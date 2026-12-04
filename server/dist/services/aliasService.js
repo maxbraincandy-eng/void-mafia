@@ -44,7 +44,7 @@ export function createMatch(hostId, socketId, nickname, opts) {
     };
     matches.set(id, m);
     playerMatch.set(hostId, id);
-    setTimeout(() => matches.delete(id), 3 * 60 * 60 * 1000);
+    setTimeout(() => matches.delete(id), 3 * 60 * 60 * 1000).unref();
     return m;
 }
 export function getMatch(id) { return matches.get(id) ?? null; }
@@ -256,9 +256,9 @@ export function rematch(matchId, byUserId) {
     }
     if (!m.players.some(p => p.userId === m.hostId))
         m.hostId = m.players[0].userId;
+    // The deck is not reshuffled: this table has already seen everything behind deckPos, and a rematch
+    // that dealt those words again would be a game played from memory.
     m.scores = [0, 0];
-    m.deck = shuffle(ALIAS_WORDS);
-    m.deckPos = 0;
     m.describerIdx = [0, 0];
     m.activeTeam = 0;
     m.turn = null;
