@@ -22,7 +22,7 @@ import { createMatch, joinMatch, startMatch, startTurn, markWord, rematch } from
  */
 const MAX_WORD_LETTERS = 16;
 /** Below this a team plays from memory within a few games. */
-const MIN_BANK = 1500;
+const MIN_BANK = 3500;
 
 const WORD = /^[ა-ჰ]+(?:[ -][ა-ჰ]+)*$/;
 
@@ -79,4 +79,34 @@ test('a rematch carries on through the same deck — it never deals a word the t
   assert.ok(startTurn(m.id, 'words_a'));
   assert.equal(m.currentWord, deck[4]);
   assert.ok(!seen.includes(m.currentWord!), `"${m.currentWord}" was already dealt in the first game`);
+});
+
+test('a new match opens with words nobody has been dealt lately, in this room or another', () => {
+  const a = createMatch('recent_a', 'sock_ra', 'A', {});
+  joinMatch(a.id, 'recent_b', 'sock_rb', 'B');
+  assert.ok(startMatch(a.id, 'recent_a'));
+  assert.ok(startTurn(a.id, 'recent_a'));
+  const dealt = [a.currentWord!];
+  for (let i = 0; i < 25; i++) {
+    assert.ok(markWord(a.id, 'recent_a', true), 'a word could not be marked');
+    dealt.push(a.currentWord!);
+  }
+
+  const next = createMatch('recent_c', 'sock_rc', 'C', {});
+  // The recent words are kept to 60% of the bank at most, so the first 40% of a new deck is all fresh.
+  const opening = new Set(next.deck.slice(0, Math.floor(ALIAS_WORDS.length * 0.4)));
+  for (const w of dealt) assert.ok(!opening.has(w), `"${w}" was dealt a moment ago and opens the next match`);
+  assert.deepEqual([...next.deck].sort(), [...ALIAS_WORDS].sort(), 'the new deck lost or repeated a word');
+});
+
+test('when a deck runs out it is dealt again, and the table carries on', () => {
+  const m = createMatch('rebuild_a', 'sock_xa', 'A', {});
+  joinMatch(m.id, 'rebuild_b', 'sock_xb', 'B');
+  assert.ok(startMatch(m.id, 'rebuild_a'));
+  assert.ok(startTurn(m.id, 'rebuild_a'));
+  m.deckPos = m.deck.length;                       // the last word of the deck has been dealt
+  assert.ok(markWord(m.id, 'rebuild_a', false));
+  assert.equal(m.deckPos, 1, 'the deck was not dealt again');
+  assert.equal(m.deck.length, ALIAS_WORDS.length);
+  assert.ok(m.currentWord, 'no word came up after the deck ran out');
 });
