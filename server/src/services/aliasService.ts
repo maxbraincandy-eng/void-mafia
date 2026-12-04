@@ -117,7 +117,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
   };
   matches.set(id, m);
   playerMatch.set(hostId, id);
-  setTimeout(() => matches.delete(id), 3 * 60 * 60 * 1000);
+  setTimeout(() => matches.delete(id), 3 * 60 * 60 * 1000).unref();
   return m;
 }
 
@@ -282,7 +282,9 @@ export function rematch(matchId: string, byUserId: string): AliasMatch | null {
   m.players.forEach((p, i) => { p.seat = i; });
   if (m.players.length === 0) { matches.delete(matchId); return null; }
   if (!m.players.some(p => p.userId === m.hostId)) m.hostId = m.players[0]!.userId;
-  m.scores = [0, 0]; m.deck = shuffle(ALIAS_WORDS); m.deckPos = 0;
+  // The deck is not reshuffled: this table has already seen everything behind deckPos, and a rematch
+  // that dealt those words again would be a game played from memory.
+  m.scores = [0, 0];
   m.describerIdx = [0, 0]; m.activeTeam = 0; m.turn = null; m.currentWord = null; m.winner = null; m.dissolved = false; m.round = 0;
   (m as any)._lastTurnLog = null;
   return m;
