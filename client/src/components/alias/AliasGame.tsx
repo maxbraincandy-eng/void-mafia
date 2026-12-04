@@ -20,14 +20,15 @@ const TEAM = [
 ];
 
 /**
- * Georgian runs wide — about 27px a letter at 36px — and the word card has 292px of room on a
- * 360px phone. So the longer the longest unbroken piece of the word, the smaller the type: what
- * the card shows must never be wider than the card. (aliasWords.test.ts caps a word at the sixteen
- * letters that still fit at the smallest size.)
+ * Georgian runs wide — up to 0.8em a letter — and the word card has 292px of room on a 360px phone,
+ * so the longer the longest unbroken piece of the word, the smaller the type, down from 36px. It is
+ * set inline on purpose: the app's "large text" mode (on by default) forces .text-2xl/.text-3xl
+ * bigger with !important, which would push a long word past the card. aliasWords.test.ts caps a
+ * word at the sixteen letters that still fit.
  */
-const wordSize = (word: string | null): string => {
-  const longest = Math.max(0, ...(word ?? '').split(/[ -]/).map(part => part.length));
-  return longest <= 10 ? 'text-4xl' : longest <= 12 ? 'text-3xl' : 'text-2xl';
+const wordSize = (word: string | null): number => {
+  const longest = Math.max(1, ...(word ?? '').split(/[ -]/).map(part => part.length));
+  return Math.min(36, Math.floor(292 / (longest * 0.8)));
 };
 
 export function AliasGame() {
@@ -197,7 +198,7 @@ export function AliasGame() {
                     <div className="text-center">
                       <p className="font-mono text-[12px] text-white/40 mb-3">აღწერე ეს სიტყვა (თავად სიტყვა არ თქვა!):</p>
                       <div className="rounded-2xl py-10 px-4 mb-6" style={{ background: 'rgba(255,255,255,0.05)', border: `2px solid ${TEAM[match.turn.team]!.color}66` }}>
-                        <p className={`font-display font-bold ${wordSize(match.myWord)} text-white break-words`}>{match.myWord}</p>
+                        <p className="font-display font-bold text-white break-words" style={{ fontSize: wordSize(match.myWord), lineHeight: 1.15 }}>{match.myWord}</p>
                       </div>
                       <div className="flex gap-3">
                         <button onClick={() => { mark(false); haptic('tap'); }} className="flex-1 py-5 rounded-2xl font-display font-bold text-lg" style={{ background: 'rgba(255,45,85,0.14)', border: '1px solid rgba(255,45,85,0.5)', color: '#ff8ca3' }}>

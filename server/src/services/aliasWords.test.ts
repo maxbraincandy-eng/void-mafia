@@ -16,9 +16,9 @@ import { ALIAS_WORDS } from './aliasWords.js';
 import { createMatch, joinMatch, startMatch, startTurn, markWord, rematch } from './aliasService.js';
 
 /**
- * Georgian runs wide — about 27px a letter at the card's 36px, which has 292px of room on a 360px
- * phone. AliasGame shrinks the type for long words (wordSize), and at its smallest 24px the longest
- * piece that still fits is sixteen letters.
+ * Georgian runs wide — up to 0.8em a letter — and the card has 292px of room on a 360px phone.
+ * AliasGame shrinks the type for long words (wordSize); sixteen letters is the longest piece that
+ * still fits at a size worth reading (22px).
  */
 const MAX_WORD_LETTERS = 16;
 /** Below this a team plays from memory within a few games. */

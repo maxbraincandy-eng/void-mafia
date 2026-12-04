@@ -2,8 +2,8 @@
 //
 // A team that has seen a word before plays it from memory, so the size of this list is what keeps
 // the game fresh — keep adding to it. aliasWords.test.ts holds the line on what a card can show:
-// Mkhedruli only, no duplicates, and no word over 16 letters (past that the card is wider than a
-// phone even in its smallest type — see wordSize in AliasGame.tsx).
+// Mkhedruli only, no duplicates, and no word over 16 letters (the card shrinks its type for long
+// words, and past 16 letters it would be too small to read — see wordSize in AliasGame.tsx).
 export const ALIAS_WORDS: string[] = [
   // ყოველდღიური
   'მაცივარი', 'სავარძელი', 'ქოლგა', 'სათვალე', 'საათი', 'ჩანთა', 'კოვზი', 'დანა', 'ჩაიდანი', 'ბალიში',
