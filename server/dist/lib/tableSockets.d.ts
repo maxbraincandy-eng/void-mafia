@@ -1,0 +1,53 @@
+import type { Server, Socket } from 'socket.io';
+import { ServerToClientEvents, ClientToServerEvents, InterServerEvents, SocketData } from '../types/index.js';
+import type { Who, Seat, Table } from '../services/tableKit.js';
+type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
+type AppServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
+/**
+ * How somebody looks at a table, and whether they are staff — from their profile. A guest has no profile, so a
+ * table shows them by name alone and they have no powers beyond a player's.
+ */
+export declare function whoIsProfile(profileId: string | null | undefined): Promise<Who>;
+/** What a game says about itself, so that what every table has the same way is registered once. */
+export interface TableAdapter<M extends Table> {
+    /** The game's event prefix: `lies` makes `lies:spectate`, `lies:kick`, … */
+    prefix: string;
+    /** The game's name, for the moderation log. */
+    label: string;
+    room(id: string): string;
+    getMatch(id: string): M | null;
+    getMatchByCode(code: string): M | null;
+    /** Sit down to watch (the game decides whether this table may be watched now). */
+    spectate(id: string, userId: string, socketId: string, nickname: string, who: Who): {
+        match: M;
+        isNew: boolean;
+    } | null;
+    kick(id: string, byUserId: string, targetUserId: string): {
+        match: M | null;
+        target: Seat;
+    } | null;
+    transferHost(id: string, byUserId: string, targetUserId: string): M | null;
+    nudge(id: string, byUserId: string, targetUserId: string): {
+        from: string;
+        to: Seat;
+    } | 'cooldown' | null;
+    listWatchable(): unknown[];
+    /** One viewer's version of the table. */
+    stateFor(m: M, viewerUserId: string): unknown;
+    /** Everybody at the table, players and watchers, is sent their own version of it. */
+    broadcast(io: AppServer, id: string): void;
+    /** After anything that changed who is at a table: the clocks, everyone's screen, and the open list. */
+    settle(io: AppServer, id: string, m: M | null): void;
+    /** One table at a time: stand them up from wherever else they were. */
+    leaveOther(io: AppServer, socket: AppSocket, keepMatchId?: string): void;
+    /** What a new watcher is sent at once besides the state (a drawing so far). */
+    onWatch?(socket: AppSocket, m: M): void;
+}
+/**
+ * Watching a table, removing somebody from it, handing it over, and waking somebody up — the events every table
+ * game answers the same way (`<prefix>:spectate`, `:watch_list`, `:kick`, `:transfer_host`, `:nudge`). The game
+ * still answers its own (create, join, leave, start, …) and sends its own states.
+ */
+export declare function registerTableExtras<M extends Table>(io: AppServer, socket: AppSocket, a: TableAdapter<M>): void;
+export {};
+//# sourceMappingURL=tableSockets.d.ts.map

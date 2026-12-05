@@ -1,6 +1,7 @@
 import { ok, err, } from './types/index.js';
-import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, leaveMatch, dissolveMatch, startMatch, beginVoting, castVote, spyGuess, startAccusation, respondAccusation, forceResolveAccusation, nextRound, rematch, disconnectSocket, getSafeState, resumeForUser, } from './services/spyfallService.js';
+import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, leaveMatch, startMatch, beginVoting, castVote, spyGuess, startAccusation, respondAccusation, forceResolveAccusation, nextRound, rematch, disconnectSocket, getSafeState, resumeForUser, spectateMatch, leaveSpectator, isSpectator, listWatchable, kickFromTable, transferHost, nudge, tableOf, } from './services/spyfallService.js';
 import { emitToPlayers } from './lib/liveSocket.js';
+import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
 import { voiceJoin as spyVoiceJoin, voiceLeave as spyVoiceLeave, voiceGetMatchId as spyVoiceGetMatchId, } from './services/spyfallVoiceService.js';
 import { buildIceConfig } from './lib/iceConfig.js';
 import { trackCompletion, ADAPTERS } from './services/gameProgressService.js';
@@ -12,8 +13,9 @@ function broadcastState(io, matchId) {
         return;
     trackCompletion(ADAPTERS.spyfall, m);
     // Resolved by identity so a reconnected player keeps receiving state — see
-    // lib/liveSocket.
-    emitToPlayers(io, m.players, 'spy:state', p => getSafeState(m, p.userId), (p, sid) => {
+    // lib/liveSocket. The audience gets the same broadcast, each viewer their own
+    // version of it (a watcher's has no card in it — see getSafeState).
+    emitToPlayers(io, [...m.players, ...m.spectators], 'spy:state', p => getSafeState(m, p.userId), (p, sid) => {
         p.socketId = sid;
         p.connected = true;
     });
@@ -85,18 +87,81 @@ function syncTimers(io, matchId) {
         clearAccuseTimer(matchId);
     }
 }
+/** After anything that changed who is at a table: the clocks, everyone's screen, and the open list (its host's name). */
+function settle(io, matchId, m) {
+    syncTimers(io, matchId);
+    if (m)
+        broadcastState(io, matchId);
+    broadcastList(io);
+}
+/**
+ * A socket that was in the legacy mesh voice of a match and is no longer at its table is taken out of it,
+ * so the others' phones drop the connection (somebody removed must not go on being heard there).
+ */
+function dropFromMeshVoice(io, socketId) {
+    const matchId = spyVoiceGetMatchId(socketId);
+    if (!matchId)
+        return;
+    spyVoiceLeave(socketId);
+    io.to(ROOM(matchId)).emit('spy:voice-peer-left', { socketId });
+    io.to(ROOM(matchId)).emit('spy:ptt-state', { socketId, speaking: false });
+}
+/**
+ * Stand up from a table — a player or a watcher. The table carries on without them (see removePlayer in the
+ * service): this is not "close the room", whoever leaves, the host included.
+ */
+function standUp(io, socket, matchId) {
+    const cur = getMatch(matchId);
+    if (!cur)
+        return;
+    const me = userId(socket);
+    const m = isSpectator(cur, me) ? leaveSpectator(matchId, me) : leaveMatch(matchId, me);
+    dropFromMeshVoice(io, socket.id);
+    socket.leave(ROOM(matchId));
+    settle(io, matchId, m);
+}
+/** One table at a time: sitting down anywhere first stands the user up from wherever they were. */
+function leaveOtherTable(io, socket, keepMatchId) {
+    const cur = tableOf(userId(socket));
+    if (cur && cur.id !== keepMatchId)
+        standUp(io, socket, cur.id);
+}
 export function registerSpyfallHandlers(io, socket) {
     const uid = () => userId(socket);
+    // Watching, removing, handing over, waking up — answered by the table kit, in this game's terms.
+    registerTableExtras(io, socket, {
+        prefix: 'spy',
+        label: 'ჯაშუში',
+        room: ROOM,
+        getMatch,
+        getMatchByCode,
+        spectate: (id, u, sid, nick, who) => spectateMatch(id, u, sid, nick, who),
+        kick: (id, by, target) => {
+            const r = kickFromTable(id, by, target);
+            if (r)
+                dropFromMeshVoice(io, r.target.socketId);
+            return r;
+        },
+        transferHost,
+        nudge: (id, by, target) => nudge(id, by, target),
+        listWatchable,
+        stateFor: getSafeState,
+        broadcast: broadcastState,
+        settle,
+        leaveOther: leaveOtherTable,
+    });
     socket.on('spy:list', (cb) => { try {
         cb(ok(listMatches()));
     }
     catch (e) {
         cb(err(e.message));
     } });
-    socket.on('spy:create', (data, cb) => {
+    socket.on('spy:create', async (data, cb) => {
         try {
             const nickname = String(data?.nickname ?? 'Host').trim().slice(0, 24) || 'Host';
-            const m = createMatch(uid(), socket.id, nickname, { maxPlayers: Number(data?.maxPlayers ?? 8), rounds: Number(data?.rounds ?? 3), discussSeconds: Number(data?.discussSeconds ?? 300) });
+            leaveOtherTable(io, socket);
+            const who = await whoIsProfile(socket.data.profileId);
+            const m = createMatch(uid(), socket.id, nickname, { maxPlayers: Number(data?.maxPlayers ?? 8), rounds: Number(data?.rounds ?? 3), discussSeconds: Number(data?.discussSeconds ?? 300) }, who);
             socket.join(ROOM(m.id));
             broadcastList(io);
             cb(ok(getSafeState(m, uid())));
@@ -105,14 +170,15 @@ export function registerSpyfallHandlers(io, socket) {
             cb(err(e.message));
         }
     });
-    socket.on('spy:join', (data, cb) => {
+    socket.on('spy:join', async (data, cb) => {
         try {
             const code = String(data?.code ?? '').trim().toUpperCase();
             const nickname = String(data?.nickname ?? 'Player').trim().slice(0, 24) || 'Player';
             const m = getMatchByCode(code);
             if (!m)
                 return cb(err('Match not found'));
-            const result = joinMatch(m.id, uid(), socket.id, nickname);
+            leaveOtherTable(io, socket, m.id);
+            const result = joinMatch(m.id, uid(), socket.id, nickname, await whoIsProfile(socket.data.profileId));
             if (!result)
                 return cb(err('Cannot join — full or already started'));
             socket.join(ROOM(m.id));
@@ -139,21 +205,13 @@ export function registerSpyfallHandlers(io, socket) {
             cb(err(e.message));
         }
     });
+    /**
+     * Stand up. Leaving no longer closes the table for the others — whoever walks out (a player, a watcher, the
+     * host) is gone and the game goes on without them when it can; see removePlayer for when it cannot.
+     */
     socket.on('spy:leave', (data, cb) => {
         try {
-            const matchId = String(data?.matchId);
-            const cur = getMatch(matchId);
-            const active = cur && cur.status !== 'waiting' && cur.status !== 'finished';
-            // The host walking out closes the table — in the lobby too. A room whose
-            // host has left is a room nobody can start, and it was still being
-            // advertised as open.
-            const close = active || cur?.hostId === uid();
-            const m = close ? dissolveMatch(matchId, uid()) : leaveMatch(matchId, uid());
-            socket.leave(ROOM(matchId));
-            if (m)
-                broadcastState(io, matchId);
-            syncTimers(io, matchId);
-            broadcastList(io);
+            standUp(io, socket, String(data?.matchId));
             cb(ok(null));
         }
         catch (e) {
@@ -307,13 +365,26 @@ export function registerSpyfallHandlers(io, socket) {
         cb?.(ok(null));
     });
     // ── voice: WebRTC signalling relay ────────────────────────────────────
+    // Only between two members of the same match's mesh. A phone in the mesh answers any offer it is relayed,
+    // so a relay open to anybody would let a watcher (who is refused at spy:voice-join) or a stranger set up a
+    // connection to a player and be heard.
+    const sameMesh = (to) => {
+        const mine = spyVoiceGetMatchId(socket.id);
+        return typeof to === 'string' && !!mine && spyVoiceGetMatchId(to) === mine;
+    };
     socket.on('spy:voice-offer', (data) => {
+        if (!sameMesh(data?.to))
+            return;
         io.to(data.to).emit('spy:voice-offer', { from: socket.id, sdp: data.sdp });
     });
     socket.on('spy:voice-answer', (data) => {
+        if (!sameMesh(data?.to))
+            return;
         io.to(data.to).emit('spy:voice-answer', { from: socket.id, sdp: data.sdp });
     });
     socket.on('spy:voice-ice', (data) => {
+        if (!sameMesh(data?.to))
+            return;
         io.to(data.to).emit('spy:voice-ice', { from: socket.id, candidate: data.candidate });
     });
     // ── PTT state ─────────────────────────────────────────────────────────

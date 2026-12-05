@@ -20,16 +20,7 @@
  */
 import { randomBytes } from 'crypto';
 import { LIES_QUESTIONS, normalizeAnswer } from '../liesQuestions.js';
-/**
- * A room is only open while somebody is still in it.
- *
- * Every listing used to go by status alone, so a lobby whose players had all
- * closed the app went on being advertised until the three-hour sweep — and a
- * player tapping it walked into an empty table. Presence is the honest test.
- */
-function hasSomeoneIn(players) {
-    return players.some(p => p.connected);
-}
+import { person, hasSomeoneIn, addWatcher, dropWatcher, isWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, viewerFlags, voiceRights, } from './tableKit.js';
 export const TRUTH_POINTS = 1000;
 export const FOOL_POINTS = 500;
 const matches = new Map();
@@ -44,12 +35,13 @@ function shuffle(a) { const r = [...a]; for (let i = r.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [r[i], r[j]] = [r[j], r[i]];
 } return r; }
-export function createMatch(hostId, socketId, nickname, opts) {
+export function createMatch(hostId, socketId, nickname, opts, who) {
     const id = randomBytes(8).toString('hex');
     const m = {
         id, code: code6(), status: 'waiting', hostId,
         maxPlayers: Math.min(12, Math.max(3, Number(opts.maxPlayers ?? 8))),
-        players: [{ userId: hostId, socketId, nickname, seat: 0, connected: true, score: 0, bluff: null, guessId: null }],
+        players: [{ userId: hostId, socketId, nickname, seat: 0, connected: true, score: 0, bluff: null, guessId: null, ...person(who) }],
+        spectators: [], kicked: new Set(), nudgedAt: new Map(), departed: [], orphanBluffs: [],
         settings: {
             rounds: Math.min(12, Math.max(1, Number(opts.rounds ?? 5))),
             writeSeconds: 75,
@@ -60,7 +52,7 @@ export function createMatch(hostId, socketId, nickname, opts) {
     };
     matches.set(id, m);
     playerMatch.set(hostId, id);
-    setTimeout(() => matches.delete(id), 3 * 60 * 60 * 1000);
+    setTimeout(() => matches.delete(id), 3 * 60 * 60 * 1000).unref();
     return m;
 }
 export function getMatch(id) { return matches.get(id) ?? null; }
@@ -70,15 +62,25 @@ export function getMatchByCode(code) { for (const m of matches.values())
 export function getMatchForSocket(socketId) { for (const m of matches.values())
     if (m.players.some(p => p.socketId === socketId))
         return m; return null; }
+function getWatchedMatchForSocket(socketId) { for (const m of matches.values())
+    if (m.spectators.some(s => s.socketId === socketId))
+        return m; return null; }
+export function isSpectator(m, userId) { return isWatcher(m, userId); }
+const listItem = (m) => ({
+    id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
+    playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status,
+});
 export function listMatches() {
-    return [...matches.values()].filter(m => m.status === 'waiting' && hasSomeoneIn(m.players)).map(m => ({
-        id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
-        playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status,
-    }));
+    return [...matches.values()].filter(m => m.status === 'waiting' && hasSomeoneIn(m.players)).map(listItem);
 }
-export function joinMatch(matchId, userId, socketId, nickname) {
+/** Tables a viewer can sit down to watch: in the lobby or in play, with somebody still there. */
+export function listWatchable() {
+    return [...matches.values()].filter(m => m.status !== 'finished' && hasSomeoneIn(m.players))
+        .map(m => ({ ...listItem(m), spectatorCount: m.spectators.length }));
+}
+export function joinMatch(matchId, userId, socketId, nickname, who) {
     const m = matches.get(matchId);
-    if (!m)
+    if (!m || m.kicked.has(userId))
         return null;
     const ex = m.players.find(p => p.userId === userId);
     if (ex) {
@@ -89,30 +91,146 @@ export function joinMatch(matchId, userId, socketId, nickname) {
     }
     if (m.status !== 'waiting' || m.players.length >= m.maxPlayers)
         return null;
-    m.players.push({ userId, socketId, nickname, seat: m.players.length, connected: true, score: 0, bluff: null, guessId: null });
+    // Somebody watching who takes a seat is a player now, not both.
+    dropWatcher(m, userId);
+    m.players.push({ userId, socketId, nickname, seat: m.players.length, connected: true, score: 0, bluff: null, guessId: null, ...person(who) });
     playerMatch.set(userId, matchId);
     return { match: m, isNew: true };
 }
-export function leaveMatch(matchId, userId) {
+/**
+ * Watch a table: in the lobby or in play, never one that is over. A watcher is not a player — no seat, no
+ * bluff, no guess — and is not counted when the table is full, when it is time to start, or when everyone
+ * has written or picked. A player asking to watch their own table is simply back at it.
+ */
+export function spectateMatch(matchId, userId, socketId, nickname, who) {
+    const m = matches.get(matchId);
+    if (!m || m.status === 'finished' || m.dissolved)
+        return null;
+    const r = addWatcher(m, userId, socketId, nickname, who);
+    if (!r)
+        return null;
+    playerMatch.set(userId, matchId);
+    return { match: m, isNew: r.isNew };
+}
+/** A watcher walks out. Nothing happens to the game; a table nobody is at any more goes with them. */
+export function leaveSpectator(matchId, userId) {
     const m = matches.get(matchId);
     if (!m)
         return null;
-    playerMatch.delete(userId);
-    if (m.status === 'waiting' || m.status === 'finished') {
-        m.players = m.players.filter(p => p.userId !== userId);
-        m.players.forEach((p, i) => { p.seat = i; });
-        if (m.players.length === 0) {
-            matches.delete(matchId);
-            return null;
-        }
-        if (m.hostId === userId)
-            m.hostId = m.players[0].userId;
-        return m;
+    dropWatcher(m, userId);
+    if (playerMatch.get(userId) === matchId)
+        playerMatch.delete(userId);
+    if (m.players.length === 0 && m.spectators.length === 0) {
+        matches.delete(matchId);
+        return null;
     }
-    const p = m.players.find(pl => pl.userId === userId);
-    if (p)
-        p.connected = false;
     return m;
+}
+/** Nobody can play any more: the table ends for whoever is still looking at it. */
+function dissolve(m) {
+    m.status = 'finished';
+    m.dissolved = true;
+    m.reveal = null;
+    m.options = null;
+    m.endsAt = 0;
+    m.winnerIds = [];
+    return m;
+}
+/**
+ * The last player has gone. A table with people still watching stays, so they are told it is over instead of
+ * staring at a game that will never move; with nobody left it is deleted. A game that had already ended keeps
+ * its results on the watchers' screens.
+ */
+function closeOrDelete(m) {
+    if (m.spectators.length === 0) {
+        matches.delete(m.id);
+        return null;
+    }
+    if (m.status !== 'finished')
+        dissolve(m);
+    return m;
+}
+/** A game under way needs this many people who are there to go on. */
+export const MIN_TO_GO_ON = 2;
+const inPlay = (m) => m.status === 'writing' || m.status === 'guessing' || m.status === 'reveal';
+/**
+ * A player leaves the table — by choice, or because they were removed. The table goes on without them:
+ *
+ * - the host passes to somebody still there;
+ * - in a game under way (or over) their points stay on the scoreboard as a dimmed line (`departed`) — they
+ *   cannot win, and nobody waits for them;
+ * - a bluff they had already written this round stays in it as an option (the others may already be reading
+ *   it); if somebody falls for it, that player is fooled all the same, but nobody is paid for it — its author
+ *   has gone. A guess they had made goes with them;
+ * - whatever the round was waiting for is asked again, so it closes the moment everyone still there is done;
+ * - with fewer than two players still there the game cannot go on: it ends as `dissolved` for the rest, the
+ *   watchers included.
+ *
+ * It used to end the game for everybody the moment anybody walked out (and the host's leaving closed even the
+ * lobby), which threw the rest of the table out of a game they were enjoying.
+ */
+function removePlayer(m, userId) {
+    if (playerMatch.get(userId) === m.id)
+        playerMatch.delete(userId);
+    const p = m.players.find(pl => pl.userId === userId);
+    if (!p)
+        return m;
+    rejectedBluff.delete(userId);
+    if (inPlay(m) || m.status === 'finished') {
+        m.departed = m.departed.filter(d => d.userId !== userId);
+        m.departed.push({ userId, nickname: p.nickname, score: p.score, ...lookOf(p) });
+    }
+    if (m.status === 'writing' && p.bluff)
+        m.orphanBluffs.push({ userId, text: p.bluff });
+    m.players = m.players.filter(pl => pl.userId !== userId);
+    m.players.forEach((pl, i) => { pl.seat = i; });
+    if (m.players.length === 0)
+        return closeOrDelete(m);
+    if (m.hostId === userId)
+        m.hostId = nextHost(m.players);
+    if (inPlay(m)) {
+        if (m.players.filter(pl => pl.connected).length < MIN_TO_GO_ON)
+            return dissolve(m);
+        if (m.status === 'writing')
+            maybeCloseWriting(m);
+        else if (m.status === 'guessing')
+            maybeCloseGuessing(m);
+    }
+    return m;
+}
+/** Stand up from the table as a player. The game goes on without them — see removePlayer. */
+export function leaveMatch(matchId, userId) {
+    const m = matches.get(matchId);
+    return m ? removePlayer(m, userId) : null;
+}
+/** The table someone is at, as a player or a watcher. */
+export function tableOf(userId) {
+    const id = playerMatch.get(userId);
+    return id ? matches.get(id) ?? null : null;
+}
+/**
+ * Remove someone from the table: the host may, and so may staff at the table. A host can be removed too (by
+ * staff), and the table passes on. The person removed cannot sit back down here, to play or to watch.
+ */
+export function kickFromTable(matchId, byUserId, targetUserId) {
+    const m = matches.get(matchId);
+    if (!m)
+        return null;
+    const target = kickTarget(m, byUserId, targetUserId);
+    if (!target)
+        return null;
+    const isPl = m.players.some(p => p.userId === targetUserId);
+    return { match: isPl ? removePlayer(m, targetUserId) : leaveSpectator(matchId, targetUserId), target };
+}
+/** The host hands the table to another player who is there. */
+export function transferHost(matchId, byUserId, targetUserId) {
+    const m = matches.get(matchId);
+    return m && handOver(m, byUserId, targetUserId) ? m : null;
+}
+/** "Wake up": players only, rate-limited per pair (see tableKit.nudgeTarget). */
+export function nudge(matchId, byUserId, targetUserId, now = Date.now()) {
+    const m = matches.get(matchId);
+    return m ? nudgeTarget(m, byUserId, targetUserId, now) : null;
 }
 /**
  * Re-attach a player who came back on a new socket.
@@ -125,6 +243,8 @@ export function leaveMatch(matchId, userId) {
  *
  * Also the answer to a full page reload: the client keeps nothing, the server
  * remembers which match this player is in, so asking is enough to get back.
+ * A watcher is re-pointed the same way while they are still listed; one who
+ * was dropped sits down again from the client.
  */
 export function resumeForUser(userId, socketId) {
     const id = playerMatch.get(userId);
@@ -135,48 +255,44 @@ export function resumeForUser(userId, socketId) {
         return null;
     }
     const p = m.players.find(pl => pl.userId === userId);
-    if (!p) {
-        playerMatch.delete(userId);
-        return null;
+    if (p) {
+        p.socketId = socketId;
+        p.connected = true;
+        return m;
     }
-    p.socketId = socketId;
-    p.connected = true;
-    return m;
+    const s = m.spectators.find(sp => sp.userId === userId);
+    if (s) {
+        s.socketId = socketId;
+        s.connected = true;
+        return m;
+    }
+    playerMatch.delete(userId);
+    return null;
 }
 export function disconnectSocket(socketId) {
+    // A watcher who drops is simply gone — nothing waits for them. A reload sits them down again.
+    const watched = getWatchedMatchForSocket(socketId);
+    if (watched) {
+        const who = watched.spectators.find(sp => sp.socketId === socketId);
+        leaveSpectator(watched.id, who.userId);
+        return watched.id;
+    }
     const m = getMatchForSocket(socketId);
     if (!m)
         return null;
     const p = m.players.find(pl => pl.socketId === socketId);
     if (m.status === 'waiting' || m.status === 'finished') {
-        leaveMatch(m.id, p.userId);
+        removePlayer(m, p.userId);
         return m.id;
     }
+    // Mid-game a drop is not a departure: the seat is kept for a phone that comes back. Nobody waits for it in
+    // the meantime, so the round may be complete now (everyone else already acted).
     p.connected = false;
-    // A drop may complete the current phase (everyone else already acted).
     if (m.status === 'writing')
         maybeCloseWriting(m);
     else if (m.status === 'guessing')
         maybeCloseGuessing(m);
     return m.id;
-}
-/** Explicit leave during active play — end the match for everyone. */
-export function dissolveMatch(matchId, leaverId) {
-    const m = matches.get(matchId);
-    if (!m)
-        return null;
-    playerMatch.delete(leaverId);
-    m.players = m.players.filter(p => p.userId !== leaverId);
-    if (m.players.length === 0) {
-        matches.delete(matchId);
-        return null;
-    }
-    if (m.hostId === leaverId)
-        m.hostId = m.players[0].userId;
-    m.status = 'finished';
-    m.dissolved = true;
-    m.reveal = null;
-    return m;
 }
 // Questions used recently across ALL matches, so consecutive games (and
 // rematches) don't reopen with the same prompt. Ring buffer of ~60% of the bank.
@@ -201,6 +317,7 @@ function setupRound(m) {
         recentQuestionIds.shift();
     m.options = null;
     m.reveal = null;
+    m.orphanBluffs = [];
     // A rejection belongs to the question that caused it. Carried into the next
     // round it would show the "that IS the answer" card over a prompt the player
     // has not even read yet.
@@ -276,17 +393,19 @@ export function beginGuessing(m) {
     // simply contributed nothing — they were caught at submit time in normal play,
     // but guard here too).
     const byNorm = new Map();
-    for (const p of m.players) {
-        if (!p.bluff)
-            continue;
-        const n = normalizeAnswer(p.bluff);
+    const written = [
+        ...m.players.filter(p => p.bluff).map(p => ({ userId: p.userId, text: p.bluff })),
+        ...m.orphanBluffs,
+    ];
+    for (const { userId, text } of written) {
+        const n = normalizeAnswer(text);
         if (n === truthNorm || truthForms(m).has(n))
             continue;
         const entry = byNorm.get(n);
         if (entry)
-            entry.authorIds.push(p.userId);
+            entry.authorIds.push(userId);
         else
-            byNorm.set(n, { text: p.bluff, authorIds: [p.userId] });
+            byNorm.set(n, { text, authorIds: [userId] });
     }
     const opts = [];
     for (const { text, authorIds } of byNorm.values()) {
@@ -376,7 +495,7 @@ function scoreRound(m) {
         optionId: opt.id,
         text: opt.text,
         isTruth: opt.isTruth,
-        authorNames: opt.authorIds.map(id => m.players.find(p => p.userId === id)?.nickname ?? '?'),
+        authorNames: opt.authorIds.map(id => m.players.find(p => p.userId === id)?.nickname ?? m.departed.find(d => d.userId === id)?.nickname ?? '?'),
         pickedBy: (picksByOption.get(opt.id) ?? []).map(p => ({ userId: p.userId, nickname: p.nickname })),
     }));
     m.reveal = {
@@ -390,10 +509,24 @@ function scoreRound(m) {
     };
     m.status = 'reveal';
 }
+/**
+ * Who may move the table on from the reveal: the host — or, while the host's phone is away (a locked screen,
+ * a dropped connection), any player who is there, so the table is never stuck waiting for somebody who
+ * cannot press the button.
+ */
+export function canAdvance(m, userId) {
+    const by = m.players.find(p => p.userId === userId);
+    if (!by)
+        return false;
+    if (m.hostId === userId)
+        return true;
+    const host = m.players.find(p => p.userId === m.hostId);
+    return !host?.connected && by.connected;
+}
 /** Host advances from reveal: next round, or final results after the last one. */
 export function nextRound(matchId, byUserId) {
     const m = matches.get(matchId);
-    if (!m || m.status !== 'reveal' || m.hostId !== byUserId)
+    if (!m || m.status !== 'reveal' || !canAdvance(m, byUserId))
         return null;
     if (m.round >= m.settings.rounds || activePlayers(m).length < 3) {
         const top = Math.max(...m.players.map(p => p.score));
@@ -409,6 +542,9 @@ export function rematch(matchId, byUserId) {
     const m = matches.get(matchId);
     if (!m || m.status !== 'finished' || m.hostId !== byUserId)
         return null;
+    for (const p of m.players.filter(pl => !pl.connected))
+        if (playerMatch.get(p.userId) === m.id)
+            playerMatch.delete(p.userId);
     m.players = m.players.filter(p => p.connected);
     m.players.forEach((p, i) => { p.seat = i; p.score = 0; p.bluff = null; p.guessId = null; });
     if (m.players.length === 0) {
@@ -417,6 +553,8 @@ export function rematch(matchId, byUserId) {
     }
     if (!m.players.some(p => p.userId === m.hostId))
         m.hostId = m.players[0].userId;
+    m.departed = [];
+    m.orphanBluffs = [];
     m.status = 'waiting';
     m.round = 0;
     m.question = null;
@@ -428,19 +566,30 @@ export function rematch(matchId, byUserId) {
     m.dissolved = false;
     return m;
 }
+/**
+ * One viewer's version of the table. A watcher is sent what a player sees with nothing of their own: the
+ * prompt, the clock, who is done, the shuffled options while everybody picks (never which is the truth, never
+ * whose they are), the reveal once it comes, and the scoreboard. Nobody's bluff before the options are dealt,
+ * and the truth only in the reveal — for a player and a watcher alike.
+ */
 export function getSafeState(m, viewerUserId) {
     const viewer = m.players.find(p => p.userId === viewerUserId) ?? null;
     const options = m.status === 'guessing' && m.options
         ? m.options.map(o => ({ id: o.id, text: o.text, mine: o.authorIds.includes(viewerUserId) }))
         : null;
-    const rejected = rejectedBluff.has(viewerUserId);
+    const rejected = !!viewer && rejectedBluff.has(viewerUserId);
     return {
         id: m.id, code: m.code, status: m.status, hostId: m.hostId, maxPlayers: m.maxPlayers,
+        // No socket ids: nobody's screen needs them, and they are a handle on somebody else's connection.
         players: m.players.map(p => ({
-            userId: p.userId, socketId: p.socketId, nickname: p.nickname, seat: p.seat,
+            userId: p.userId, nickname: p.nickname, seat: p.seat,
             connected: p.connected, score: p.score,
             done: m.status === 'writing' ? p.bluff !== null : m.status === 'guessing' ? p.guessId !== null : false,
+            ...lookOf(p),
         })),
+        departed: m.departed.map(d => ({ ...d })),
+        spectators: publicWatchers(m),
+        ...viewerFlags(m, viewerUserId),
         settings: m.settings,
         round: m.round,
         prompt: (m.status === 'writing' || m.status === 'guessing') ? (m.question?.prompt ?? null) : null,
@@ -456,4 +605,8 @@ export function getSafeState(m, viewerUserId) {
         myUserId: viewerUserId,
     };
 }
+/** The voice room of a match is named after it — the client and the token route both rely on this. */
+export const liesVoiceRoom = (matchId) => `lies_${matchId}`;
+/** Who may be HEARD in a table's voice room: its players. A watcher, or anybody else, only listens. */
+export const liesVoiceRights = voiceRights('lies', getMatch);
 //# sourceMappingURL=liesService.js.map

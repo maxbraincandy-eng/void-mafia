@@ -18,16 +18,9 @@
  */
 import { randomBytes } from 'crypto';
 import { SPYFALL_LOCATIONS, SPYFALL_LOCATION_NAMES } from './spyfallLocations.js';
-/**
- * A room is only open while somebody is still in it.
- *
- * Every listing used to go by status alone, so a lobby whose players had all
- * closed the app went on being advertised until the three-hour sweep — and a
- * player tapping it walked into an empty table. Presence is the honest test.
- */
-function hasSomeoneIn(players) {
-    return players.some(p => p.connected);
-}
+import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, viewerFlags, voiceRights, } from './tableKit.js';
+/** A round needs this many players at the table: a spy and at least two who know where they are. */
+export const MIN_PLAYERS = 3;
 /** How long jurors have to respond to a mid-round accusation before it lapses. */
 export const ACCUSE_SECONDS = 30;
 const matches = new Map();
@@ -40,12 +33,16 @@ function shuffle(a) { const r = [...a]; for (let i = r.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [r[i], r[j]] = [r[j], r[i]];
 } return r; }
-export function createMatch(hostId, socketId, nickname, opts) {
+function newPlayer(userId, socketId, nickname, seat, who) {
+    return { userId, socketId, nickname, seat, connected: true, score: 0, isSpy: false, role: null, vote: null, accusationUsed: false, ...person(who) };
+}
+export function createMatch(hostId, socketId, nickname, opts, who) {
     const id = randomBytes(8).toString('hex');
     const m = {
         id, code: code6(), status: 'waiting', hostId,
         maxPlayers: Math.min(10, Math.max(3, Number(opts.maxPlayers ?? 8))),
-        players: [{ userId: hostId, socketId, nickname, seat: 0, connected: true, score: 0, isSpy: false, role: null, vote: null, accusationUsed: false }],
+        players: [newPlayer(hostId, socketId, nickname, 0, who)],
+        spectators: [], kicked: new Set(), nudgedAt: new Map(),
         settings: {
             rounds: Math.min(10, Math.max(1, Number(opts.rounds ?? 3))),
             discussSeconds: Math.min(600, Math.max(120, Number(opts.discussSeconds ?? 300))),
@@ -55,7 +52,7 @@ export function createMatch(hostId, socketId, nickname, opts) {
     };
     matches.set(id, m);
     playerMatch.set(hostId, id);
-    setTimeout(() => matches.delete(id), 3 * 60 * 60 * 1000);
+    setTimeout(() => matches.delete(id), 3 * 60 * 60 * 1000).unref();
     return m;
 }
 export function getMatch(id) { return matches.get(id) ?? null; }
@@ -65,15 +62,27 @@ export function getMatchByCode(code) { for (const m of matches.values())
 export function getMatchForSocket(socketId) { for (const m of matches.values())
     if (m.players.some(p => p.socketId === socketId))
         return m; return null; }
+function getWatchedMatchForSocket(socketId) { for (const m of matches.values())
+    if (m.spectators.some(s => s.socketId === socketId))
+        return m; return null; }
+export function isSpectator(m, userId) { return m.spectators.some(s => s.userId === userId); }
+const hostName = (m) => m.players.find(p => p.userId === m.hostId)?.nickname ?? '?';
 export function listMatches() {
     return [...matches.values()].filter(m => m.status === 'waiting' && hasSomeoneIn(m.players)).map(m => ({
-        id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
+        id: m.id, code: m.code, hostName: hostName(m),
         playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status,
     }));
 }
-export function joinMatch(matchId, userId, socketId, nickname) {
+/** Tables a viewer can sit down to watch: in the lobby or in play, with somebody still there. */
+export function listWatchable() {
+    return [...matches.values()].filter(m => m.status !== 'finished' && hasSomeoneIn(m.players)).map(m => ({
+        id: m.id, code: m.code, hostName: hostName(m),
+        playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status, spectatorCount: m.spectators.length,
+    }));
+}
+export function joinMatch(matchId, userId, socketId, nickname, who) {
     const m = matches.get(matchId);
-    if (!m)
+    if (!m || m.kicked.has(userId))
         return null;
     const ex = m.players.find(p => p.userId === userId);
     if (ex) {
@@ -84,32 +93,159 @@ export function joinMatch(matchId, userId, socketId, nickname) {
     }
     if (m.status !== 'waiting' || m.players.length >= m.maxPlayers)
         return null;
-    m.players.push({ userId, socketId, nickname, seat: m.players.length, connected: true, score: 0, isSpy: false, role: null, vote: null, accusationUsed: false });
+    // Somebody watching who takes a seat is a player from now on, not both.
+    dropWatcher(m, userId);
+    m.players.push(newPlayer(userId, socketId, nickname, m.players.length, who));
     playerMatch.set(userId, matchId);
     return { match: m, isNew: true };
 }
-export function leaveMatch(matchId, userId) {
+/**
+ * Watch a table — in the lobby or mid-round, never one that has finished. A watcher is not a player: not
+ * counted for "full" or for the three a round needs, never dealt a role, never a juror or a voter, and sent
+ * only what a player without a role would see (see getSafeState).
+ */
+export function spectateMatch(matchId, userId, socketId, nickname, who) {
+    const m = matches.get(matchId);
+    if (!m || m.status === 'finished')
+        return null;
+    const r = addWatcher(m, userId, socketId, nickname, who);
+    if (!r)
+        return null;
+    playerMatch.set(userId, matchId);
+    return { match: m, isNew: r.isNew };
+}
+/** A watcher walks out. Nothing happens to the game; a table nobody is at any more goes with them. */
+export function leaveSpectator(matchId, userId) {
     const m = matches.get(matchId);
     if (!m)
         return null;
-    playerMatch.delete(userId);
-    if (m.status === 'waiting' || m.status === 'finished') {
-        m.players = m.players.filter(p => p.userId !== userId);
-        m.players.forEach((p, i) => { p.seat = i; });
-        if (m.players.length === 0) {
-            matches.delete(matchId);
-            return null;
-        }
-        if (m.hostId === userId)
-            m.hostId = m.players[0].userId;
-        return m;
+    dropWatcher(m, userId);
+    if (playerMatch.get(userId) === matchId)
+        playerMatch.delete(userId);
+    if (m.players.length === 0 && m.spectators.length === 0) {
+        matches.delete(matchId);
+        return null;
     }
-    const p = m.players.find(pl => pl.userId === userId);
-    if (p)
-        p.connected = false;
     return m;
 }
-/** Re-attach a player who came back on a new socket. See liesService.resumeForUser. */
+/** The table someone is at, as a player or a watcher. */
+export function tableOf(userId) {
+    const id = playerMatch.get(userId);
+    return id ? matches.get(id) ?? null : null;
+}
+/** The game cannot go on: it ends for everyone still there, watchers included, who are told why. */
+function dissolve(m) {
+    m.status = 'finished';
+    m.dissolved = true;
+    m.accusation = null;
+    m.pausedMsLeft = null;
+    m.reveal = null;
+    for (const p of m.players)
+        p.vote = null;
+}
+/**
+ * The last player has gone. A table with people still watching stays, closed, so they are told it is over
+ * instead of staring at a game that will never move; with nobody left it is deleted.
+ */
+function closeOrDelete(m) {
+    if (m.spectators.length === 0) {
+        matches.delete(m.id);
+        return null;
+    }
+    dissolve(m);
+    return m;
+}
+/**
+ * A player leaves the table — by choice, or because they were removed. It used to end the match for
+ * everybody the moment anyone walked out mid-round (and the host walking out of the lobby closed it); now
+ * the table goes on without them whenever it can:
+ *
+ * - the host passes to somebody still there;
+ * - in the lobby, between rounds (reveal) and on the results screen, they are simply gone;
+ * - mid-round (play or voting) with fewer than three players left, the game ends as `dissolved`;
+ * - mid-round, if the SPY walks out, the round ends there: the spy and the location are revealed as at any
+ *   round's end (outcome `spy_left`) and everybody else scores +1, as if they had caught the spy — walking
+ *   out is no way to deny the others their point. The host goes on to the next round as usual;
+ * - mid-round, anybody else: the round goes on. An accusation they made, or that was aimed at them, is called
+ *   off (the accuser keeps theirs when it was the accused who left); as a juror their answer no longer counts
+ *   and the rest may now be unanimous. In the vote, ballots cast for them are handed back to be cast again,
+ *   and if everybody still there has voted, the vote is counted.
+ */
+function removePlayer(m, userId) {
+    if (playerMatch.get(userId) === m.id)
+        playerMatch.delete(userId);
+    const leaver = m.players.find(p => p.userId === userId);
+    if (!leaver)
+        return m;
+    const inRound = m.status === 'play' || m.status === 'voting';
+    // The spy walking out ends the round — decided while they are still at the table, so the reveal can name them.
+    if (inRound && leaver.isSpy && m.players.length - 1 >= MIN_PLAYERS) {
+        m.accusation = null;
+        m.pausedMsLeft = null;
+        finishRound(m, 'spy_left', {});
+    }
+    m.players = m.players.filter(p => p.userId !== userId);
+    m.players.forEach((p, i) => { p.seat = i; });
+    if (m.players.length === 0)
+        return closeOrDelete(m);
+    if (m.hostId === userId)
+        m.hostId = nextHost(m.players);
+    if (m.status !== 'play' && m.status !== 'voting')
+        return m;
+    if (m.players.length < MIN_PLAYERS) {
+        dissolve(m);
+        return m;
+    }
+    const a = m.accusation;
+    if (a) {
+        if (a.targetId === userId)
+            cancelAccusation(m, false);
+        else if (a.accuserId === userId)
+            cancelAccusation(m);
+        else {
+            a.agree = a.agree.filter(id => id !== userId);
+            a.disagree = a.disagree.filter(id => id !== userId);
+            maybeResolveAccusation(m);
+        }
+    }
+    if (m.status === 'voting') {
+        for (const p of m.players)
+            if (p.vote === userId)
+                p.vote = null;
+        maybeTally(m);
+    }
+    return m;
+}
+/** Stand up from the table as a player. The table carries on without them — see removePlayer. */
+export function leaveMatch(matchId, userId) {
+    const m = matches.get(matchId);
+    return m ? removePlayer(m, userId) : null;
+}
+/**
+ * Remove someone from the table. The host may, and so may staff — a moderator or admin who is at the table.
+ * A host can be removed too (by staff), and the table passes on. The person removed cannot sit back down.
+ */
+export function kickFromTable(matchId, byUserId, targetUserId) {
+    const m = matches.get(matchId);
+    if (!m)
+        return null;
+    const target = kickTarget(m, byUserId, targetUserId);
+    if (!target)
+        return null;
+    const wasPlayer = m.players.some(p => p.userId === targetUserId);
+    return { match: wasPlayer ? removePlayer(m, targetUserId) : leaveSpectator(matchId, targetUserId), target };
+}
+/** The host hands the table to another player who is there. */
+export function transferHost(matchId, byUserId, targetUserId) {
+    const m = matches.get(matchId);
+    return m && handOver(m, byUserId, targetUserId) ? m : null;
+}
+/** "Wake up": one player pokes another — players only, once every few seconds per pair. */
+export function nudge(matchId, byUserId, targetUserId, now = Date.now()) {
+    const m = matches.get(matchId);
+    return m ? nudgeTarget(m, byUserId, targetUserId, now) : null;
+}
+/** Re-attach a player — or a watcher — who came back on a new socket. See liesService.resumeForUser. */
 export function resumeForUser(userId, socketId) {
     const id = playerMatch.get(userId);
     const m = id ? matches.get(id) : null;
@@ -118,7 +254,7 @@ export function resumeForUser(userId, socketId) {
             playerMatch.delete(userId);
         return null;
     }
-    const p = m.players.find(pl => pl.userId === userId);
+    const p = m.players.find(pl => pl.userId === userId) ?? m.spectators.find(s => s.userId === userId);
     if (!p) {
         playerMatch.delete(userId);
         return null;
@@ -128,14 +264,22 @@ export function resumeForUser(userId, socketId) {
     return m;
 }
 export function disconnectSocket(socketId) {
+    // A watcher who drops is simply gone — nothing waits for them. A reload sits them down to watch again.
+    const watched = getWatchedMatchForSocket(socketId);
+    if (watched) {
+        const who = watched.spectators.find(sp => sp.socketId === socketId);
+        leaveSpectator(watched.id, who.userId);
+        return watched.id;
+    }
     const m = getMatchForSocket(socketId);
     if (!m)
         return null;
     const p = m.players.find(pl => pl.socketId === socketId);
     if (m.status === 'waiting' || m.status === 'finished') {
-        leaveMatch(m.id, p.userId);
+        removePlayer(m, p.userId);
         return m.id;
     }
+    // Mid-game a dropped player keeps their seat and their role: they may be back in a moment.
     p.connected = false;
     // A live accusation may need cleanup: cancel if a principal dropped, else
     // the remaining jurors might now be unanimous.
@@ -149,26 +293,6 @@ export function disconnectSocket(socketId) {
     if (m.status === 'voting')
         maybeTally(m);
     return m.id;
-}
-/** Explicit leave during active play — end the match for everyone. */
-export function dissolveMatch(matchId, leaverId) {
-    const m = matches.get(matchId);
-    if (!m)
-        return null;
-    playerMatch.delete(leaverId);
-    m.players = m.players.filter(p => p.userId !== leaverId);
-    if (m.players.length === 0) {
-        matches.delete(matchId);
-        return null;
-    }
-    if (m.hostId === leaverId)
-        m.hostId = m.players[0].userId;
-    m.status = 'finished';
-    m.dissolved = true;
-    m.accusation = null;
-    m.pausedMsLeft = null;
-    m.reveal = null;
-    return m;
 }
 function setupRound(m) {
     // Fresh location, never repeated within the match while options remain.
@@ -200,7 +324,7 @@ export function startMatch(matchId, byUserId) {
     const m = matches.get(matchId);
     if (!m || m.hostId !== byUserId || m.status !== 'waiting')
         return null;
-    if (m.players.length < 3)
+    if (m.players.length < MIN_PLAYERS)
         return null;
     m.round = 1;
     for (const p of m.players)
@@ -225,7 +349,7 @@ export function beginVoting(matchId, byUserId) {
 function finishRound(m, outcome, extra) {
     const spy = m.players.find(p => p.isSpy);
     const loc = SPYFALL_LOCATIONS[m.locationIdx];
-    if (outcome === 'spy_caught' || outcome === 'spy_wrong') {
+    if (outcome === 'spy_caught' || outcome === 'spy_wrong' || outcome === 'spy_left') {
         for (const p of m.players)
             if (!p.isSpy)
                 p.score += 1;
@@ -372,10 +496,13 @@ function maybeResolveAccusation(m) {
         return; // still waiting on someone
     resolveAccusation(m);
 }
-/** Resume discussion, discarding the pending accusation (a "no", a timeout, or a principal leaving). */
-function cancelAccusation(m) {
+/**
+ * Resume discussion, discarding the pending accusation (a "no", a timeout, or a principal leaving). `spend`
+ * false gives the accuser their accusation back — the accused walked out of the table, nobody said no.
+ */
+function cancelAccusation(m, spend = true) {
     const accuser = m.accusation ? m.players.find(p => p.userId === m.accusation.accuserId) : null;
-    if (accuser)
+    if (accuser && spend)
         accuser.accusationUsed = true;
     m.endsAt = Date.now() + (m.pausedMsLeft ?? 0);
     m.pausedMsLeft = null;
@@ -420,7 +547,7 @@ export function nextRound(matchId, byUserId) {
     const m = matches.get(matchId);
     if (!m || m.status !== 'reveal' || m.hostId !== byUserId)
         return null;
-    if (m.round >= m.settings.rounds || m.players.filter(p => p.connected).length < 3) {
+    if (m.round >= m.settings.rounds || m.players.filter(p => p.connected).length < MIN_PLAYERS) {
         const top = Math.max(...m.players.map(p => p.score));
         m.winnerIds = m.players.filter(p => p.score === top).map(p => p.userId);
         m.status = 'finished';
@@ -454,6 +581,12 @@ export function rematch(matchId, byUserId) {
     m.dissolved = false;
     return m;
 }
+/**
+ * One viewer's version of the table. The secrets — the location, every role, who the spy is — reach a player
+ * only as their own card (`amSpy`, `myLocation`, `myRole`), and only while the round is on. A watcher, or anybody
+ * who is not a player at this table, has no card: they get exactly what a player without a role would, and
+ * learn the spy and the location with everybody else, from the round's own reveal.
+ */
 export function getSafeState(m, viewerUserId) {
     const viewer = m.players.find(p => p.userId === viewerUserId) ?? null;
     const inRound = m.status === 'play' || m.status === 'voting';
@@ -469,7 +602,9 @@ export function getSafeState(m, viewerUserId) {
     } : null;
     return {
         id: m.id, code: m.code, status: m.status, hostId: m.hostId, maxPlayers: m.maxPlayers,
-        players: m.players.map(p => ({ userId: p.userId, socketId: p.socketId, nickname: p.nickname, seat: p.seat, connected: p.connected, score: p.score, hasVoted: p.vote !== null })),
+        players: m.players.map(p => ({ userId: p.userId, socketId: p.socketId, nickname: p.nickname, seat: p.seat, connected: p.connected, score: p.score, hasVoted: p.vote !== null, ...lookOf(p) })),
+        spectators: publicWatchers(m),
+        ...viewerFlags(m, viewerUserId),
         settings: m.settings,
         round: m.round,
         endsAt: m.endsAt,
@@ -488,4 +623,11 @@ export function getSafeState(m, viewerUserId) {
         myUserId: viewerUserId,
     };
 }
+/** The voice room of a match is named after it — the client (`spyfall_<matchId>`) and the token route both rely on this. */
+export const spyfallVoiceRoom = (matchId) => `spyfall_${matchId}`;
+/**
+ * Who may be HEARD in a match's voice room: the players. A watcher listens, and so does anybody else who turns
+ * up in the room. Null for a room that is not a ჯაშუში one, so the token route can leave every other game alone.
+ */
+export const spyfallVoiceRights = voiceRights('spyfall', id => matches.get(id) ?? null);
 //# sourceMappingURL=spyfallService.js.map

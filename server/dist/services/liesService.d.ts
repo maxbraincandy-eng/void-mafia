@@ -1,13 +1,10 @@
 import { type LiesQuestion } from '../liesQuestions.js';
+import { type Who, type Seat } from './tableKit.js';
 export type LiesStatus = 'waiting' | 'writing' | 'guessing' | 'reveal' | 'finished';
 export declare const TRUTH_POINTS = 1000;
 export declare const FOOL_POINTS = 500;
-export interface LiesPlayer {
-    userId: string;
-    socketId: string;
-    nickname: string;
+export interface LiesPlayer extends Seat {
     seat: number;
-    connected: boolean;
     score: number;
     bluff: string | null;
     guessId: string | null;
@@ -40,6 +37,19 @@ export interface LiesReveal {
         delta: number;
     }[];
 }
+/**
+ * Somebody who walked out (or was removed) after the game had begun. They are no longer at the table — no
+ * turn, nothing to wait for, no win, no voice — but the points they had stay on the scoreboard as a dimmed line,
+ * so the others can still see what the game was.
+ */
+export interface LiesDeparted {
+    userId: string;
+    nickname: string;
+    score: number;
+    avatar: string;
+    avatarUrl: string | null;
+    frame: string | null;
+}
 export interface LiesMatch {
     id: string;
     code: string;
@@ -47,6 +57,22 @@ export interface LiesMatch {
     hostId: string;
     maxPlayers: number;
     players: LiesPlayer[];
+    /** Watching: the screen and the sound, never a seat. */
+    spectators: Seat[];
+    /** Removed by the host or by staff: they do not get back in. */
+    kicked: Set<string>;
+    /** When each "wake up" was last sent, by `from>to`. */
+    nudgedAt: Map<string, number>;
+    /** Who left a game under way, with what they had scored (see LiesDeparted). */
+    departed: LiesDeparted[];
+    /**
+     * Bluffs written this round by somebody who has since left. They stay in the round as options: the others
+     * may already be reading them, and a round whose choices change under the guessers is a worse round.
+     */
+    orphanBluffs: {
+        userId: string;
+        text: string;
+    }[];
     settings: {
         rounds: number;
         writeSeconds: number;
@@ -70,13 +96,29 @@ export interface LiesPublicState {
     maxPlayers: number;
     players: {
         userId: string;
-        socketId: string;
         nickname: string;
         seat: number;
         connected: boolean;
         score: number;
         done: boolean;
+        avatar: string;
+        avatarUrl: string | null;
+        frame: string | null;
     }[];
+    /** Left a game under way: shown dimmed on the scoreboard, never a winner. */
+    departed: LiesDeparted[];
+    /** Who is watching — shown to everyone, so the players can see their audience. */
+    spectators: {
+        userId: string;
+        nickname: string;
+        avatar: string;
+        avatarUrl: string | null;
+        frame: string | null;
+    }[];
+    /** The viewer is watching, not playing. */
+    amSpectator: boolean;
+    /** The viewer may remove people from this table: the host, or staff. */
+    canModerate: boolean;
     settings: {
         rounds: number;
         writeSeconds: number;
@@ -107,19 +149,57 @@ export interface LiesListItem {
     maxPlayers: number;
     status: LiesStatus;
 }
+/** A table that can be watched: in its lobby or being played. */
+export interface LiesWatchItem extends LiesListItem {
+    spectatorCount: number;
+}
 export declare function createMatch(hostId: string, socketId: string, nickname: string, opts: {
     maxPlayers?: number;
     rounds?: number;
-}): LiesMatch;
+}, who?: Who): LiesMatch;
 export declare function getMatch(id: string): LiesMatch | null;
 export declare function getMatchByCode(code: string): LiesMatch | null;
 export declare function getMatchForSocket(socketId: string): LiesMatch | null;
+export declare function isSpectator(m: LiesMatch, userId: string): boolean;
 export declare function listMatches(): LiesListItem[];
-export declare function joinMatch(matchId: string, userId: string, socketId: string, nickname: string): {
+/** Tables a viewer can sit down to watch: in the lobby or in play, with somebody still there. */
+export declare function listWatchable(): LiesWatchItem[];
+export declare function joinMatch(matchId: string, userId: string, socketId: string, nickname: string, who?: Who): {
     match: LiesMatch;
     isNew: boolean;
 } | null;
+/**
+ * Watch a table: in the lobby or in play, never one that is over. A watcher is not a player — no seat, no
+ * bluff, no guess — and is not counted when the table is full, when it is time to start, or when everyone
+ * has written or picked. A player asking to watch their own table is simply back at it.
+ */
+export declare function spectateMatch(matchId: string, userId: string, socketId: string, nickname: string, who?: Who): {
+    match: LiesMatch;
+    isNew: boolean;
+} | null;
+/** A watcher walks out. Nothing happens to the game; a table nobody is at any more goes with them. */
+export declare function leaveSpectator(matchId: string, userId: string): LiesMatch | null;
+/** A game under way needs this many people who are there to go on. */
+export declare const MIN_TO_GO_ON = 2;
+/** Stand up from the table as a player. The game goes on without them — see removePlayer. */
 export declare function leaveMatch(matchId: string, userId: string): LiesMatch | null;
+/** The table someone is at, as a player or a watcher. */
+export declare function tableOf(userId: string): LiesMatch | null;
+/**
+ * Remove someone from the table: the host may, and so may staff at the table. A host can be removed too (by
+ * staff), and the table passes on. The person removed cannot sit back down here, to play or to watch.
+ */
+export declare function kickFromTable(matchId: string, byUserId: string, targetUserId: string): {
+    match: LiesMatch | null;
+    target: Seat;
+} | null;
+/** The host hands the table to another player who is there. */
+export declare function transferHost(matchId: string, byUserId: string, targetUserId: string): LiesMatch | null;
+/** "Wake up": players only, rate-limited per pair (see tableKit.nudgeTarget). */
+export declare function nudge(matchId: string, byUserId: string, targetUserId: string, now?: number): {
+    from: string;
+    to: LiesPlayer;
+} | 'cooldown' | null;
 /**
  * Re-attach a player who came back on a new socket.
  *
@@ -131,11 +211,11 @@ export declare function leaveMatch(matchId: string, userId: string): LiesMatch |
  *
  * Also the answer to a full page reload: the client keeps nothing, the server
  * remembers which match this player is in, so asking is enough to get back.
+ * A watcher is re-pointed the same way while they are still listed; one who
+ * was dropped sits down again from the client.
  */
 export declare function resumeForUser(userId: string, socketId: string): LiesMatch | null;
 export declare function disconnectSocket(socketId: string): string | null;
-/** Explicit leave during active play — end the match for everyone. */
-export declare function dissolveMatch(matchId: string, leaverId: string): LiesMatch | null;
 export declare function startMatch(matchId: string, byUserId: string): LiesMatch | null;
 export type BluffResult = 'ok' | 'rejected_truth' | 'invalid';
 /** Submit a bluff during the writing phase. Rejects an empty bluff or the truth. */
@@ -150,9 +230,27 @@ export declare function beginGuessing(m: LiesMatch): void;
 export declare function submitGuess(matchId: string, byUserId: string, optionId: string): LiesMatch | null;
 /** Force the current phase to end (timer fired). */
 export declare function forcePhaseEnd(matchId: string): LiesMatch | null;
+/**
+ * Who may move the table on from the reveal: the host — or, while the host's phone is away (a locked screen,
+ * a dropped connection), any player who is there, so the table is never stuck waiting for somebody who
+ * cannot press the button.
+ */
+export declare function canAdvance(m: LiesMatch, userId: string): boolean;
 /** Host advances from reveal: next round, or final results after the last one. */
 export declare function nextRound(matchId: string, byUserId: string): LiesMatch | null;
 export declare function rematch(matchId: string, byUserId: string): LiesMatch | null;
+/**
+ * One viewer's version of the table. A watcher is sent what a player sees with nothing of their own: the
+ * prompt, the clock, who is done, the shuffled options while everybody picks (never which is the truth, never
+ * whose they are), the reveal once it comes, and the scoreboard. Nobody's bluff before the options are dealt,
+ * and the truth only in the reveal — for a player and a watcher alike.
+ */
 export declare function getSafeState(m: LiesMatch, viewerUserId: string): LiesPublicState;
+/** The voice room of a match is named after it — the client and the token route both rely on this. */
+export declare const liesVoiceRoom: (matchId: string) => string;
+/** Who may be HEARD in a table's voice room: its players. A watcher, or anybody else, only listens. */
+export declare const liesVoiceRights: (room: string, identity: string) => {
+    canPublish: boolean;
+} | null;
 export {};
 //# sourceMappingURL=liesService.d.ts.map

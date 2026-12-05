@@ -15,6 +15,7 @@ import { Router } from 'express';
  */
 export declare function gameVoiceRights(room: string, identity: string): {
     canPublish: boolean;
+    canListen?: boolean;
 } | null;
 /**
  * A room only some of a match's players may enter.

@@ -1,4 +1,5 @@
 import { randomBytes } from 'crypto';
+import { person, addWatcher, dropWatcher, kickTarget, nudgeTarget, lookOf, publicWatchers, viewerFlags, hasSomeoneIn, } from './tableKit.js';
 // ── Question Bank (35 Georgian questions) ─────────────────────────────────
 const QUESTIONS = [
     { id: 'q01', category: 'ფილოსოფია', difficulty: 'easy', questionText: 'რომელ ფილოსოფოსს ეკუთვნის გამოთქმა \"ვფიქრობ, მაშასადამე ვარსებობ\"?', correctAnswer: 'რენე დეკარტი', explanation: 'ლათ. \"Cogito, ergo sum\" — XVII ს. ფრანგი ფილოსოფოსი.' },
@@ -125,7 +126,8 @@ const QUESTIONS = [
 ];
 // ── In-memory state ────────────────────────────────────────────────────────
 const matches = new Map();
-const userMatch = new Map(); // userId → matchId
+/** userId → the match they are at: as a participant, or watching. One table at a time. */
+const userMatch = new Map();
 function code6() { return randomBytes(3).toString('hex').toUpperCase(); }
 function shuffle(arr) {
     for (let i = arr.length - 1; i > 0; i--) {
@@ -136,43 +138,81 @@ function shuffle(arr) {
 }
 /** First team to this many points wins. */
 export const WWW_WIN_SCORE = 10;
-export function toPublic(m, viewerId) {
+/** How long the host may be gone (a phone that lost signal) before the game ends for everybody. */
+export const HOST_GRACE_MS = 90000;
+/**
+ * The kit's view of a match: the same player objects in an array, the same watcher list and the same
+ * `kicked`/`nudgedAt`. A fresh view each time — never stored — so it cannot go stale.
+ */
+export function tableView(m) {
+    return { id: m.id, hostId: m.hostId, players: Object.values(m.players), spectators: m.spectators, kicked: m.kicked, nudgedAt: m.nudgedAt, match: m };
+}
+/** Run a kit call on a match, then keep what the kit may have replaced: the host, and the watcher list. */
+function withTable(m, fn) {
+    const t = tableView(m);
+    try {
+        return fn(t);
+    }
+    finally {
+        m.hostId = t.hostId;
+        m.spectators = t.spectators;
+    }
+}
+export function isWatching(m, userId) { return m.spectators.some(s => s.userId === userId); }
+/** May this viewer see the channel a chat message was sent on? The host every one; a team its own; all the broadcasts. */
+export function seesChat(m, viewerId, msg) {
+    return viewerId === m.hostId || msg.channel === 'broadcast' || (m.players[viewerId]?.teamId ?? null) === msg.channel;
+}
+// ── What a screen is sent ──────────────────────────────────────────────────
+const publicPlayer = (p) => ({ userId: p.userId, nickname: p.nickname, teamId: p.teamId, isCaptain: p.isCaptain, connected: p.connected, ...lookOf(p) });
+/**
+ * One viewer's version of the match — the isolation protocol.
+ *
+ * - Answers: the host sees every team's as it comes in; a team member only their own team's; a watcher (and
+ *   anybody else) none, until the round result is shown.
+ * - The correct answer and its explanation: the host has them from the start (they read and judge); everybody
+ *   else from the moment the answers are locked in (judging — the screen shows it to the whole table then), never
+ *   while a team could still use it.
+ * - Chat: the host every channel; a team member the broadcasts and their own team's; a watcher the broadcasts.
+ */
+export function toPublic(m, viewerId = '') {
     const q = m.questions[m.currentQuestionIndex] ?? null;
     const showQuestion = m.status !== 'waiting' && m.status !== 'finished';
-    // Isolation protocol: while teams are still thinking/being judged, only the
-    // host sees every submitted answer; a team member sees ONLY their own team's
-    // answer (never the opponent's). Answers are revealed to all once the round
-    // result is shown or the game ends.
     const revealed = m.status === 'round_result' || m.status === 'finished';
-    const isHost = viewerId != null && viewerId === m.hostId;
-    const viewerTeam = viewerId != null ? m.players[viewerId]?.teamId : undefined;
+    const isHost = viewerId !== '' && viewerId === m.hostId;
+    const viewerTeam = m.players[viewerId]?.teamId ?? null;
     let answers = m.answers;
     if (!revealed && !isHost) {
         answers = viewerTeam && m.answers[viewerTeam] ? { [viewerTeam]: m.answers[viewerTeam] } : {};
     }
-    // Chat isolation: host sees every channel; a team member sees broadcasts +
-    // only their own team's channel; a spectator sees broadcasts.
-    const chat = (isHost
-        ? m.chat
-        : m.chat.filter(c => c.channel === 'broadcast' || (viewerTeam != null && c.channel === viewerTeam))).slice(-60);
+    const answerKnown = isHost || m.status === 'judging' || m.status === 'round_result';
+    const currentQuestion = !showQuestion || !q ? null : answerKnown ? q : { ...q, correctAnswer: '', explanation: '' };
+    const chat = m.chat.filter(c => seesChat(m, viewerId, c)).slice(-60);
+    const players = {};
+    for (const p of Object.values(m.players))
+        players[p.userId] = publicPlayer(p);
     return {
         id: m.id, code: m.code, status: m.status, hostId: m.hostId,
-        players: m.players, settings: m.settings, teams: m.teams,
-        currentQuestion: showQuestion ? q : null,
+        players, spectators: publicWatchers(m), settings: m.settings, teams: m.teams,
+        currentQuestion,
         currentQuestionIndex: m.currentQuestionIndex,
         totalQuestions: m.questions.length,
-        answers, scores: m.scores,
+        answers, answeredTeams: Object.keys(m.answers), scores: m.scores,
         timerEndsAt: m.timerEndsAt, voiceSessionId: m.voiceSessionId,
-        chat,
+        chat, dissolved: m.dissolved, endReason: m.endReason,
+        myUserId: viewerId,
+        ...viewerFlags(tableView(m), viewerId),
     };
 }
 const TEAM_COLORS = ['#ff2244', '#0090ff', '#22c55e', '#f59e0b'];
 const TEAM_NAMES = ['გუნდი A', 'გუნდი B', 'გუნდი C', 'გუნდი D'];
-export function createMatch(hostId, nickname, opts = {}) {
+export function createMatch(hostId, socketId, nickname, opts = {}, who) {
     const id = randomBytes(8).toString('hex');
     const settings = {
-        maxTeams: 2, maxPlayersPerTeam: 6, questionsCount: 10,
-        discussionSeconds: 60, spectatorsAllowed: true, ...opts,
+        maxTeams: 2, maxPlayersPerTeam: 6,
+        questionsCount: opts.questionsCount === 15 ? 15 : 10,
+        discussionSeconds: Math.min(120, Math.max(20, Number(opts.discussionSeconds ?? 60) || 60)),
+        spectatorsAllowed: opts.spectatorsAllowed !== false,
     };
     const teams = [
         { id: 'team_a', name: TEAM_NAMES[0], color: TEAM_COLORS[0], captainId: null, playerIds: [] },
@@ -181,100 +221,262 @@ export function createMatch(hostId, nickname, opts = {}) {
     const scores = { team_a: 0, team_b: 0 };
     const m = {
         id, code: code6(), status: 'waiting', hostId,
-        // The creator is the HOST / moderator — not on any team (teamId null,
-        // not a spectator). Participants pick Team A or Team B in the lobby.
-        players: { [hostId]: { userId: hostId, nickname, teamId: null, isCaptain: false, isSpectator: false, connected: true } },
+        // The creator is the HOST / moderator — on no team. Participants pick Team A or Team B in the lobby.
+        players: { [hostId]: { userId: hostId, socketId, nickname, teamId: null, isCaptain: false, connected: true, ...person(who) } },
+        spectators: [], kicked: new Set(), nudgedAt: new Map(),
         settings, teams, questions: [],
         currentQuestionIndex: 0, answers: {}, scores,
         timerEndsAt: null, voiceSessionId: randomBytes(6).toString('hex'),
-        chat: [], createdAt: Date.now(),
+        chat: [], dissolved: false, endReason: null, createdAt: Date.now(),
     };
     matches.set(id, m);
     userMatch.set(hostId, id);
-    setTimeout(() => matches.delete(id), 2 * 60 * 60 * 1000);
+    setTimeout(() => matches.delete(id), 2 * 60 * 60 * 1000).unref?.();
     return m;
 }
 export function getMatch(id) { return matches.get(id) ?? null; }
 export function getMatchByCode(code) {
     for (const m of matches.values())
-        if (m.code === code.toUpperCase())
+        if (m.code === code.toUpperCase() && m.status !== 'finished')
             return m;
     return null;
 }
 export function getMatchIdForUser(userId) { return userMatch.get(userId) ?? null; }
+/** The table someone is at, as a participant or a watcher. */
+export function tableOf(userId) {
+    const id = userMatch.get(userId);
+    return id ? matches.get(id) ?? null : null;
+}
+const teamPlayerCount = (m) => m.teams.reduce((n, t) => n + t.playerIds.length, 0);
+const open = (m) => m.status !== 'finished' && hasSomeoneIn(Object.values(m.players));
+/** The hub's list: tables still going, with somebody still at them. */
 export function listMatches() {
-    return [...matches.values()]
-        .filter(m => m.status !== 'finished')
-        .map(m => ({
+    // To play: the tables still in the lobby (a game under way is watched, not joined — see listWatchable).
+    return [...matches.values()].filter(m => open(m) && m.status === 'waiting').map(m => ({
         id: m.id, code: m.code, status: m.status,
-        playerCount: Object.values(m.players).filter(p => !p.isSpectator).length,
+        playerCount: teamPlayerCount(m),
         hostNickname: m.players[m.hostId]?.nickname ?? 'Host',
         questionsCount: m.settings.questionsCount,
     }));
 }
-export function joinMatch(matchId, userId, nickname) {
+/** Tables a viewer can sit down to watch: in the lobby or in play, with somebody still there. */
+export function listWatchable() {
+    return [...matches.values()].filter(m => open(m) && m.settings.spectatorsAllowed).map(m => {
+        const hostName = m.players[m.hostId]?.nickname ?? 'Host';
+        return {
+            id: m.id, code: m.code, status: m.status,
+            playerCount: teamPlayerCount(m), hostNickname: hostName, hostName,
+            questionsCount: m.settings.questionsCount,
+            maxPlayers: m.settings.maxTeams * m.settings.maxPlayersPerTeam,
+            spectatorCount: m.spectators.filter(s => s.connected).length,
+        };
+    });
+}
+/** Take somebody off their team (they stay at the table). A captain's armband passes to the next teammate. */
+function dropFromTeam(m, userId) {
+    const p = m.players[userId];
+    for (const team of m.teams) {
+        if (!team.playerIds.includes(userId))
+            continue;
+        team.playerIds = team.playerIds.filter(id => id !== userId);
+        if (team.captainId === userId) {
+            team.captainId = team.playerIds.find(id => m.players[id]?.connected) ?? team.playerIds[0] ?? null;
+            if (team.captainId && m.players[team.captainId])
+                m.players[team.captainId].isCaptain = true;
+        }
+    }
+    if (p) {
+        p.teamId = null;
+        p.isCaptain = false;
+    }
+}
+/** Put a participant on a team; the first one there wears the armband. */
+function putOnTeam(m, p, team) {
+    p.teamId = team.id;
+    p.isCaptain = !team.captainId;
+    if (!team.captainId)
+        team.captainId = p.userId;
+    team.playerIds.push(p.userId);
+}
+const hasRoom = (m, team) => team.playerIds.length < m.settings.maxPlayersPerTeam;
+/** Somebody watching becomes a participant (a team player, or the host): off the watcher list, into `players`. */
+function watcherToPlayer(m, w) {
+    withTable(m, t => dropWatcher(t, w.userId));
+    const p = { userId: w.userId, socketId: w.socketId, nickname: w.nickname, connected: w.connected, avatar: w.avatar, avatarUrl: w.avatarUrl, frame: w.frame, staff: w.staff, teamId: null, isCaptain: false };
+    m.players[w.userId] = p;
+    return p;
+}
+/** A participant (not on a team any more) becomes somebody watching. */
+function playerToWatcher(m, p) {
+    dropFromTeam(m, p.userId);
+    delete m.players[p.userId];
+    const { teamId: _t, isCaptain: _c, ...seat } = p;
+    m.spectators.push(seat);
+}
+export function joinMatch(matchId, userId, socketId, nickname, who) {
     const m = matches.get(matchId);
-    if (!m)
+    if (!m || m.kicked.has(userId))
         return null;
-    if (m.players[userId]) {
-        m.players[userId].connected = true;
+    const ex = m.players[userId];
+    if (ex) {
+        ex.socketId = socketId;
+        ex.connected = true;
         userMatch.set(userId, matchId);
         return { match: m, isNew: false };
     }
     if (m.status !== 'waiting')
         return null;
-    // Auto-assign to team with fewer players
-    let targetTeam = m.teams.reduce((a, b) => a.playerIds.length <= b.playerIds.length ? a : b);
-    m.players[userId] = { userId, nickname, teamId: targetTeam.id, isCaptain: !targetTeam.captainId, isSpectator: false, connected: true };
-    if (!targetTeam.captainId)
-        targetTeam.captainId = userId;
-    targetTeam.playerIds.push(userId);
+    // Onto the smaller team that still has room.
+    const team = [...m.teams].filter(t => hasRoom(m, t)).sort((a, b) => a.playerIds.length - b.playerIds.length)[0];
+    if (!team)
+        return null;
+    const watcher = m.spectators.find(s => s.userId === userId);
+    const p = watcher
+        ? watcherToPlayer(m, { ...watcher, socketId, connected: true })
+        : { userId, socketId, nickname, teamId: null, isCaptain: false, connected: true, ...person(who) };
+    m.players[userId] = p;
+    putOnTeam(m, p, team);
     userMatch.set(userId, matchId);
     return { match: m, isNew: true };
 }
-export function spectateMatch(matchId, userId, nickname) {
+/**
+ * Sit down to watch — in the lobby or mid-game, never at a game that is over or at a table that does not allow
+ * it. A participant who asks to watch their own table is simply back at it.
+ */
+export function spectateMatch(matchId, userId, socketId, nickname, who) {
     const m = matches.get(matchId);
-    if (!m || !m.settings.spectatorsAllowed)
+    if (!m || m.status === 'finished' || !m.settings.spectatorsAllowed)
         return null;
-    if (!m.players[userId]) {
-        m.players[userId] = { userId, nickname, teamId: null, isCaptain: false, isSpectator: true, connected: true };
-    }
-    else {
-        m.players[userId].connected = true;
-    }
+    const res = withTable(m, t => addWatcher(t, userId, socketId, nickname, who));
+    if (!res)
+        return null;
     userMatch.set(userId, matchId);
+    return { match: m, isNew: res.isNew };
+}
+/** Nobody is left at the table: deleted, or — with somebody still there to be told — closed. */
+function closeIfEmpty(m) {
+    if (Object.keys(m.players).length > 0)
+        return m;
+    if (m.spectators.length === 0) {
+        matches.delete(m.id);
+        return null;
+    }
+    if (m.status !== 'finished')
+        endForEverybody(m, 'host_left');
     return m;
 }
-export function leaveMatch(matchId, userId) {
+/** A watcher gets up. Nothing happens to the game; a table nobody is at any more goes with them. */
+export function leaveSpectator(matchId, userId) {
     const m = matches.get(matchId);
     if (!m)
         return null;
-    const player = m.players[userId];
-    if (player) {
-        player.connected = false;
-        if (!player.isSpectator && player.teamId) {
-            const team = m.teams.find(t => t.id === player.teamId);
-            if (team) {
-                team.playerIds = team.playerIds.filter(id => id !== userId);
-                if (team.captainId === userId) {
-                    team.captainId = team.playerIds[0] ?? null;
-                    if (team.captainId && m.players[team.captainId]) {
-                        m.players[team.captainId].isCaptain = true;
-                    }
-                }
-            }
+    withTable(m, t => dropWatcher(t, userId));
+    if (userMatch.get(userId) === matchId)
+        userMatch.delete(userId);
+    return closeIfEmpty(m);
+}
+/** The game stops before its last question, for everybody at the table — watchers are told too. */
+function endForEverybody(m, reason) {
+    m.status = 'finished';
+    m.dissolved = true;
+    m.endReason = reason;
+    m.timerEndsAt = null;
+}
+/** Every team still playing has sent its answer: on to judging, without waiting for the clock. */
+function maybeCloseDiscussion(m) {
+    if (m.status !== 'discussion')
+        return;
+    const active = m.teams.filter(t => t.playerIds.length > 0);
+    if (active.length > 0 && active.every(t => m.answers[t.id])) {
+        m.status = 'judging';
+        m.timerEndsAt = null;
+    }
+}
+/**
+ * A participant leaves the table — by choice, or because they were removed.
+ *
+ * - The host: the game ends for everybody (see the top of this file) — unless it is already over.
+ * - A team player: off the team (a captain's armband passes on) and gone. In the middle of a game a team that
+ *   has nobody left cannot play, so the game ends for everybody; otherwise it goes on — and a discussion that
+ *   was only waiting for answers that are now all in moves on to judging.
+ */
+function removePlayer(m, userId) {
+    if (userMatch.get(userId) === m.id)
+        userMatch.delete(userId);
+    const p = m.players[userId];
+    if (!p)
+        return m;
+    const wasHost = m.hostId === userId;
+    dropFromTeam(m, userId);
+    delete m.players[userId];
+    const playing = m.status !== 'waiting' && m.status !== 'finished';
+    if (wasHost && m.status !== 'finished')
+        endForEverybody(m, 'host_left');
+    else if (playing && m.teams.some(t => t.playerIds.length === 0))
+        endForEverybody(m, 'team_empty');
+    else
+        maybeCloseDiscussion(m);
+    return closeIfEmpty(m);
+}
+export function leaveMatch(matchId, userId) {
+    const m = matches.get(matchId);
+    return m ? removePlayer(m, userId) : null;
+}
+/**
+ * Remove someone from the table: the host may, and so may staff at the table. A removed host ends the game
+ * like a host who walks out; a removed captain's armband passes on. They do not get back in.
+ */
+export function kickFromTable(matchId, byUserId, targetUserId) {
+    const m = matches.get(matchId);
+    if (!m)
+        return null;
+    const target = withTable(m, t => kickTarget(t, byUserId, targetUserId));
+    if (!target)
+        return null;
+    const match = m.players[targetUserId] ? removePlayer(m, targetUserId) : leaveSpectator(matchId, targetUserId);
+    return { match, target };
+}
+/**
+ * May the host hand the table to this person? Only to somebody who can fairly hold it — who has not been on a
+ * team in this game: somebody watching, at any time; a team player only in the lobby, before any question.
+ */
+export function canTakeHost(m, userId) {
+    if (m.status === 'finished' || userId === m.hostId)
+        return false;
+    if (m.spectators.some(s => s.userId === userId && s.connected))
+        return true;
+    const p = m.players[userId];
+    return !!p && p.connected && m.status === 'waiting';
+}
+/** The host hands the table over (see canTakeHost). The old host is then watching; in the lobby they may sit on a team. */
+export function transferHost(matchId, byUserId, targetUserId) {
+    const m = matches.get(matchId);
+    if (!m || m.hostId !== byUserId || !canTakeHost(m, targetUserId))
+        return null;
+    const watcher = m.spectators.find(s => s.userId === targetUserId);
+    if (watcher)
+        watcherToPlayer(m, watcher);
+    else
+        dropFromTeam(m, targetUserId);
+    m.hostId = targetUserId;
+    const old = m.players[byUserId];
+    if (old) {
+        if (old.connected)
+            playerToWatcher(m, old);
+        else {
+            delete m.players[byUserId];
+            if (userMatch.get(byUserId) === m.id)
+                userMatch.delete(byUserId);
         }
     }
-    userMatch.delete(userId);
-    // The host IS the game here — they read the questions. Passing the room to
-    // whoever was standing nearest left rooms open that nobody was running.
-    if (userId === m.hostId) {
-        m.status = 'finished';
-        for (const p of Object.values(m.players))
-            userMatch.delete(p.userId);
-        return m;
-    }
     return m;
+}
+/** "Wake up": between participants — the host included; a watcher neither pokes nor is poked. */
+export function nudge(matchId, byUserId, targetUserId, now = Date.now()) {
+    const m = matches.get(matchId);
+    if (!m)
+        return null;
+    return withTable(m, t => nudgeTarget(t, byUserId, targetUserId, now));
 }
 export function assignCaptain(matchId, hostId, teamId, newCaptainId) {
     const m = matches.get(matchId);
@@ -290,45 +492,37 @@ export function assignCaptain(matchId, hostId, teamId, newCaptainId) {
         m.players[newCaptainId].isCaptain = true;
     return m;
 }
-/** Lobby role assignment: a participant picks Team A, Team B, or spectator.
- *  The host stays the moderator (cannot join a team). */
+/**
+ * The lobby: a participant picks Team A or Team B, or to watch instead (they become a watcher), and somebody
+ * watching may take a seat on a team. The host stays the moderator.
+ */
 export function setRole(matchId, userId, role) {
     const m = matches.get(matchId);
-    if (!m || m.status !== 'waiting')
+    if (!m || m.status !== 'waiting' || userId === m.hostId || m.kicked.has(userId))
         return null;
-    if (userId === m.hostId)
-        return null; // the host is the moderator, not a team member
     const player = m.players[userId];
-    if (!player)
-        return null;
-    // Remove from the current team (reassign captaincy if they were the captain).
-    if (player.teamId) {
-        const cur = m.teams.find(t => t.id === player.teamId);
-        if (cur) {
-            cur.playerIds = cur.playerIds.filter(id => id !== userId);
-            if (cur.captainId === userId) {
-                cur.captainId = cur.playerIds[0] ?? null;
-                if (cur.captainId && m.players[cur.captainId])
-                    m.players[cur.captainId].isCaptain = true;
-            }
-        }
-    }
-    player.isCaptain = false;
     if (role === 'spectator') {
-        player.teamId = null;
-        player.isSpectator = true;
+        if (!player)
+            return isWatching(m, userId) ? m : null;
+        playerToWatcher(m, player);
         return m;
     }
     const team = m.teams.find(t => t.id === role);
     if (!team)
         return null;
-    player.teamId = role;
-    player.isSpectator = false;
-    team.playerIds.push(userId);
-    if (!team.captainId) {
-        team.captainId = userId;
-        player.isCaptain = true;
+    if (player?.teamId === role)
+        return m;
+    if (!hasRoom(m, team))
+        return null;
+    if (player) {
+        dropFromTeam(m, userId);
+        putOnTeam(m, player, team);
+        return m;
     }
+    const watcher = m.spectators.find(s => s.userId === userId && s.connected);
+    if (!watcher)
+        return null;
+    putOnTeam(m, watcherToPlayer(m, watcher), team);
     return m;
 }
 /** Host picks the game length in the lobby: 10 or 15 questions. */
@@ -384,11 +578,7 @@ export function submitAnswer(matchId, userId, answerText) {
         answerText: answerText.trim().slice(0, 200), submittedAt: Date.now(),
     };
     // Auto-advance to judging if all active teams submitted
-    const activeTeams = m.teams.filter(t => t.playerIds.length > 0);
-    if (activeTeams.every(t => m.answers[t.id])) {
-        m.status = 'judging';
-        m.timerEndsAt = null;
-    }
+    maybeCloseDiscussion(m);
     return m;
 }
 export function judgeAnswer(matchId, hostId, teamId, isCorrect) {
@@ -408,10 +598,11 @@ export function judgeAnswer(matchId, hostId, teamId, isCorrect) {
     // Score increment only happens once (guarded above)
     if (isCorrect)
         m.scores[teamId] = (m.scores[teamId] ?? 0) + 1;
-    // Check if all submitted answers are judged
+    // Check if all submitted answers are judged — and, mid-discussion, that nobody is still to answer.
     const judged = Object.values(m.answers).filter(a => a.isCorrect !== undefined).length;
     const total = Object.values(m.answers).length;
-    if (judged >= total && total > 0) {
+    const allIn = m.teams.filter(t => t.playerIds.length > 0).every(t => m.answers[t.id]);
+    if (judged >= total && total > 0 && (m.status === 'judging' || allIn)) {
         m.status = 'round_result';
         m.timerEndsAt = null;
     }
@@ -447,27 +638,107 @@ export function nextQuestion(matchId, hostId) {
     m.status = m.currentQuestionIndex >= m.questions.length ? 'finished' : 'question';
     return m;
 }
-export function sendChat(matchId, userId, nickname, text) {
+/**
+ * A chat line from a participant: the host (and only the host) broadcasts to everyone; a team member's line stays
+ * in their team's channel. A watcher does not write. The name is the table's, not whatever the client says.
+ */
+export function sendChat(matchId, userId, text) {
     const m = matches.get(matchId);
-    if (!m)
+    const player = m?.players[userId];
+    const body = text.trim().slice(0, 300);
+    if (!m || !player || !body)
         return null;
-    // Channel: the host (and team-less spectators) broadcast to everyone; a team
-    // member's message stays inside that team's isolated channel.
-    const player = m.players[userId];
-    const channel = userId === m.hostId || !player?.teamId ? 'broadcast' : player.teamId;
-    m.chat.push({ userId, nickname, text: text.slice(0, 300), ts: Date.now(), channel });
+    const channel = userId === m.hostId || !player.teamId ? 'broadcast' : player.teamId;
+    const msg = { userId, nickname: player.nickname, text: body, ts: Date.now(), channel };
+    m.chat.push(msg);
     if (m.chat.length > 200)
         m.chat = m.chat.slice(-200);
+    return { match: m, msg };
+}
+/** Back after a drop or a reload: the participant or watcher is re-pointed at their new socket. */
+export function resumeForUser(userId, socketId) {
+    const id = userMatch.get(userId);
+    const m = id ? matches.get(id) : null;
+    if (!m || m.status === 'finished') {
+        if (id)
+            userMatch.delete(userId);
+        return null;
+    }
+    const p = m.players[userId];
+    if (p) {
+        p.socketId = socketId;
+        p.connected = true;
+        return m;
+    }
+    const s = m.spectators.find(sp => sp.userId === userId);
+    if (s) {
+        s.socketId = socketId;
+        s.connected = true;
+        return m;
+    }
+    userMatch.delete(userId);
+    return null;
+}
+/**
+ * A socket went away.
+ *
+ * - A watcher is simply gone (a reload sits them down again from the client).
+ * - A team player in the lobby is taken off the table (a reload walks them back in).
+ * - Anybody else is marked away and keeps their place: a host — whose leaving would end the game — gets
+ *   HOST_GRACE_MS to come back (the socket layer keeps that clock: `hostDropped`).
+ */
+export function disconnectSocket(socketId) {
+    for (const m of matches.values()) {
+        const w = m.spectators.find(s => s.socketId === socketId);
+        if (w) {
+            leaveSpectator(m.id, w.userId);
+            return { matchId: m.id, hostDropped: false };
+        }
+        const p = Object.values(m.players).find(pl => pl.socketId === socketId);
+        if (!p)
+            continue;
+        if (m.status === 'waiting' && p.userId !== m.hostId) {
+            removePlayer(m, p.userId);
+            return { matchId: m.id, hostDropped: false };
+        }
+        p.connected = false;
+        return { matchId: m.id, hostDropped: p.userId === m.hostId && m.status !== 'finished' };
+    }
+    return null;
+}
+/** The host's grace is up: if they are still away, the game ends for everybody. The match if it ended now. */
+export function endIfHostGone(matchId) {
+    const m = matches.get(matchId);
+    if (!m || m.status === 'finished' || m.players[m.hostId]?.connected)
+        return null;
+    endForEverybody(m, 'host_left');
     return m;
 }
-export function disconnectUser(userId) {
-    const matchId = userMatch.get(userId);
-    if (!matchId)
+// ── Voice ──────────────────────────────────────────────────────────────────
+/** The voice room: the table's shared one, or — during the private discussion — a team's own. */
+export const wwwVoiceRoom = (matchId, teamId) => teamId ? `www_${matchId}_${teamId}` : `www_${matchId}`;
+/**
+ * Who may be HEARD in a WWW voice room, decided from who is at the table, never from the asker:
+ * - `www_<id>` (the shared room): the participants — the host and the team players. Watchers listen.
+ * - `www_<id>_<team>` (a team's discussion): that team's players only — to speak and to listen. The other team,
+ *   the host, a watcher or a stranger gets no token at all (`canListen: false`): what a team says to itself is
+ *   not for the others to hear, and the room's name is in everybody's state.
+ * Null for a room that is not WWW's, so the token route leaves every other game alone.
+ */
+export function wwwVoiceRights(room, identity) {
+    if (!room.startsWith('www_'))
         return null;
-    const m = matches.get(matchId);
-    if (m?.players[userId])
-        m.players[userId].connected = false;
-    userMatch.delete(userId);
-    return matchId;
+    const rest = room.slice('www_'.length);
+    const cut = rest.indexOf('_');
+    const id = cut < 0 ? rest : rest.slice(0, cut);
+    const team = cut < 0 ? null : rest.slice(cut + 1);
+    const p = matches.get(id)?.players[identity];
+    if (team !== null) {
+        const mine = !!p && p.teamId === team;
+        return { canPublish: mine, canListen: mine };
+    }
+    return { canPublish: !!p };
 }
+/** Tests only: forget every table. */
+export function _resetForTests() { matches.clear(); userMatch.clear(); }
 //# sourceMappingURL=wwwService.js.map

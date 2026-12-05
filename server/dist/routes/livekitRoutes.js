@@ -12,13 +12,20 @@ import { createAccessToken, isLiveKitEnabled } from '../services/livekitService.
 import { aliasVoiceRights } from '../services/aliasService.js';
 import { senseiVoiceRights } from '../services/senseiCoopService.js';
 import { yavelaVoiceRights } from '../services/yavelaService.js';
+import { liesVoiceRights } from '../services/liesService.js';
+import { drawVoiceRights } from '../services/drawService.js';
+import { codenamesVoiceRights } from '../services/codenamesService.js';
+import { spyfallVoiceRights } from '../services/spyfallService.js';
+import { wwwVoiceRights } from '../services/wwwService.js';
 /**
  * Who may be heard in a game's own voice room, for the games that decide it themselves: the players,
  * and nobody who is only watching. Null for a room that belongs to none of them, so every other game
  * keeps getting what it always got.
  */
 export function gameVoiceRights(room, identity) {
-    return aliasVoiceRights(room, identity) ?? senseiVoiceRights(room, identity) ?? yavelaVoiceRights(room, identity);
+    return aliasVoiceRights(room, identity) ?? senseiVoiceRights(room, identity) ?? yavelaVoiceRights(room, identity)
+        ?? liesVoiceRights(room, identity) ?? drawVoiceRights(room, identity) ?? codenamesVoiceRights(room, identity)
+        ?? spyfallVoiceRights(room, identity) ?? wwwVoiceRights(room, identity);
 }
 // LiveKit identities/room names must be safe, bounded strings.
 const SAFE = /^[A-Za-z0-9_.:\-]{1,128}$/;
@@ -77,6 +84,11 @@ export function createLiveKitRouter() {
         // players. A spectator, or a stranger with the id, gets a token that can only listen — whatever the
         // query says.
         const game = gameVoiceRights(room, identity);
+        // A room that is private to part of a table (a team's own discussion) is not open to anyone else, even to listen.
+        if (game?.canListen === false) {
+            res.status(403).json({ ok: false, error: 'This room is not open.' });
+            return;
+        }
         try {
             const { token, url } = await createAccessToken(identity, room, game ? { subscribeOnly: !game.canPublish } : { canPublish });
             res.json({ ok: true, token, url });
