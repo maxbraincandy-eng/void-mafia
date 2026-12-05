@@ -29,6 +29,27 @@ function shuffle(a) { const r = [...a]; for (let i = r.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [r[i], r[j]] = [r[j], r[i]];
 } return r; }
+/**
+ * Words dealt lately, by any table. A new deck puts them last, so a second game — in the same room
+ * or in another — does not open with words the first has just worn out. In memory only: a restart
+ * forgets them, and nothing here needs to outlive one.
+ */
+const recentlyDealt = [];
+/** Remember at most this much of the bank, so a new deck always has plenty of fresh words to start on. */
+const RECENT_CAP = Math.floor(ALIAS_WORDS.length * 0.6);
+function noteDealt(word) {
+    recentlyDealt.push(word);
+    if (recentlyDealt.length > RECENT_CAP)
+        recentlyDealt.shift();
+}
+/** The whole bank once, shuffled — the words nobody has been dealt lately first. */
+function freshDeck() {
+    const recent = new Set(recentlyDealt);
+    return [
+        ...shuffle(ALIAS_WORDS.filter(w => !recent.has(w))),
+        ...shuffle(ALIAS_WORDS.filter(w => recent.has(w))),
+    ];
+}
 export function createMatch(hostId, socketId, nickname, opts) {
     const id = randomBytes(8).toString('hex');
     const m = {
@@ -39,7 +60,7 @@ export function createMatch(hostId, socketId, nickname, opts) {
             targetScore: Math.min(100, Math.max(10, Number(opts.targetScore ?? 30))),
             roundSeconds: Math.min(120, Math.max(30, Number(opts.roundSeconds ?? 60))),
         },
-        scores: [0, 0], deck: shuffle(ALIAS_WORDS), deckPos: 0,
+        scores: [0, 0], deck: freshDeck(), deckPos: 0,
         describerIdx: [0, 0], activeTeam: 0, turn: null, currentWord: null, winner: null, dissolved: false, round: 0, createdAt: Date.now(),
     };
     matches.set(id, m);
@@ -164,10 +185,12 @@ export function dissolveMatch(matchId, leaverId) {
 }
 function drawWord(m) {
     if (m.deckPos >= m.deck.length) {
-        m.deck = shuffle(ALIAS_WORDS);
+        m.deck = freshDeck();
         m.deckPos = 0;
     }
-    return m.deck[m.deckPos++];
+    const word = m.deck[m.deckPos++];
+    noteDealt(word);
+    return word;
 }
 export function startMatch(matchId, byUserId) {
     const m = matches.get(matchId);
