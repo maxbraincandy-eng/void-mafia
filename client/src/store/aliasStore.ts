@@ -2,20 +2,25 @@ import { create } from 'zustand';
 import { socket, emitWithAck } from '@/lib/socket';
 import { registerMatchResume } from '@/lib/matchResume';
 import { useAuthStore } from '@/store/authStore';
-import type { AliasPublicState, AliasListItem, AliasGuess } from '@/types/alias';
+import type { AliasPublicState, AliasListItem, AliasGuess, AliasWatchItem } from '@/types/alias';
 
 function unwrap<T>(res: any): T { if (!res.ok) throw new Error(res.error ?? 'Unknown error'); return res.data as T; }
 
 interface AliasStore {
   match: AliasPublicState | null;
   matchList: AliasListItem[];
+  /** Tables that can be watched — fetched when the watch screen opens. */
+  watchList: AliasWatchItem[];
   guesses: AliasGuess[];
   isLoading: boolean;
   error: string | null;
 
   fetchList: () => Promise<void>;
+  fetchWatchList: () => Promise<void>;
   createMatch: (nickname: string, opts?: { maxPlayers?: number; targetScore?: number; roundSeconds?: number }) => Promise<void>;
   joinMatch: (code: string, nickname: string) => Promise<void>;
+  /** Sit down to watch a table. Resolves true when the viewer is in. */
+  spectateMatch: (code: string, nickname: string) => Promise<boolean>;
   switchTeam: () => Promise<void>;
   leaveMatch: () => Promise<void>;
   startMatch: () => Promise<void>;
@@ -27,11 +32,17 @@ interface AliasStore {
 }
 
 export const useAliasStore = create<AliasStore>((set, get) => ({
-  match: null, matchList: [], guesses: [], isLoading: false, error: null,
+  match: null, matchList: [], watchList: [], guesses: [], isLoading: false, error: null,
 
   fetchList: async () => { try { const r = await emitWithAck<void, any>('alias:list'); set({ matchList: unwrap(r) }); } catch (e: any) { set({ error: e.message }); } },
+  fetchWatchList: async () => { try { const r = await emitWithAck<void, any>('alias:watch_list'); set({ watchList: unwrap(r) }); } catch (e: any) { set({ error: e.message }); } },
   createMatch: async (nickname, opts) => { set({ isLoading: true, error: null }); try { const r = await emitWithAck<any, any>('alias:create', { nickname, ...opts }); set({ match: unwrap(r), isLoading: false, guesses: [] }); } catch (e: any) { set({ isLoading: false, error: e.message }); } },
   joinMatch: async (code, nickname) => { set({ isLoading: true, error: null }); try { const r = await emitWithAck<any, any>('alias:join', { code, nickname }); set({ match: unwrap(r), isLoading: false, guesses: [] }); } catch (e: any) { set({ isLoading: false, error: e.message }); } },
+  spectateMatch: async (code, nickname) => {
+    set({ isLoading: true, error: null });
+    try { const r = await emitWithAck<any, any>('alias:spectate', { code, nickname }); set({ match: unwrap(r), isLoading: false, guesses: [] }); return true; }
+    catch (e: any) { set({ isLoading: false, error: e.message }); return false; }
+  },
   switchTeam: async () => { const { match } = get(); if (!match) return; try { await emitWithAck<any, any>('alias:switch_team', { matchId: match.id }); } catch { /* ignore */ } },
   leaveMatch: async () => { const { match } = get(); if (!match) return; try { await emitWithAck<any, any>('alias:leave', { matchId: match.id }); } catch { /* ignore */ } set({ match: null, guesses: [] }); },
   startMatch: async () => { const { match } = get(); if (!match) return; try { const r = await emitWithAck<any, any>('alias:start', { matchId: match.id }); if (!r.ok) set({ error: r.error }); } catch (e: any) { set({ error: e.message }); } },
@@ -61,6 +72,14 @@ registerMatchResume<AliasPublicState>('alias:resume', d => {
   if (d) { useAliasStore.setState({ match: d }); return; }
   const stale = useAliasStore.getState().match;
   if (!stale) return;
+  // A watcher who dropped is not held a place: sit down to watch again, unless the table is gone.
+  if (stale.amSpectator) {
+    if (stale.status === 'finished') { useAliasStore.setState({ match: null, guesses: [] }); return; }
+    void useAliasStore.getState().spectateMatch(stale.code, myNickname()).then(ok => {
+      if (!ok) useAliasStore.setState({ match: null, guesses: [], error: null });
+    });
+    return;
+  }
   if (stale.status === 'waiting') void useAliasStore.getState().joinMatch(stale.code, myNickname());
   else useAliasStore.setState({ match: null, guesses: [] });
 });

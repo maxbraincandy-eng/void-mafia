@@ -16,7 +16,7 @@ export function LiveKitVoiceBar() {
 }
 
 /** Presentational bar — render with any LiveKit voice binding. */
-export function LiveKitVoiceBarView({ voice }: { voice: LivekitVoice & { cameraOn?: boolean; toggleCamera?: () => void } }) {
+export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only' }: { voice: LivekitVoice & { cameraOn?: boolean; toggleCamera?: () => void }; listenOnlyLabel?: string }) {
   const t = useT();
   const STATUS_LABEL: Record<string, string> = {
     disconnected: t.gamePanels.vDisconnected,
@@ -62,7 +62,7 @@ export function LiveKitVoiceBarView({ voice }: { voice: LivekitVoice & { cameraO
         </button>
       )}
       {voice.dead ? (
-        <span style={{ fontFamily: 'monospace', fontSize: 12, color: '#ff6b6b' }} title={t.gamePanels.deadListenOnly}>🔇 listen-only</span>
+        <span style={{ fontFamily: 'monospace', fontSize: 12, color: '#ff6b6b' }} title={t.gamePanels.deadListenOnly}>{listenOnlyLabel}</span>
       ) : voice.forceMuted ? (
         <span style={{ fontFamily: 'monospace', fontSize: 12, color: '#f5c542' }} title={voice.forceMuteReason ?? t.gamePanels.mutedLabel}>🔒 {t.gamePanels.mutedLabel}</span>
       ) : (

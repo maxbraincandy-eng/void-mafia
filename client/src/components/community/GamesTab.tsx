@@ -38,7 +38,8 @@ import { useWWWStore } from '@/store/wwwStore';
 import { useUnoStore } from '@/store/unoStore';
 import { useBlackoutStore } from '@/store/blackoutStore';
 import { useAliasStore } from '@/store/aliasStore';
-import type { AliasListItem } from '@/types/alias';
+import type { AliasListItem, AliasWatchItem } from '@/types/alias';
+import { EyeIcon } from '@/components/alias/EyeIcon';
 import { useSpyfallStore } from '@/store/spyfallStore';
 import { usePokerStore } from '@/store/pokerStore';
 import type { SpyfallListItem } from '@/types/spyfall';
@@ -208,6 +209,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   const {
     matchList: alList, isLoading: alLoading, error: alError,
     fetchList: alFetch, createMatch: alCreate, joinMatch: alJoin, clearError: alClear,
+    watchList: alWatch, fetchWatchList: alWatchFetch, spectateMatch: alSpectate,
   } = useAliasStore();
   const [alJoinCode, setAlJoinCode] = useState('');
 
@@ -390,6 +392,12 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
       accent: '#4d9fff', onCreate: handleAlCreate, loading: alLoading, joinCode: alJoinCode, setJoinCode: setAlJoinCode,
       onJoin: handleAlJoin, codeMax: 6, codePh: 'XXXXXX', list: alList, error: alError, clearError: alClear,
       renderRow: (m, done) => <AliasRow key={m.id} match={m} onJoin={code => { recordRecent('alias'); alJoin(code, playerName); done(); }} />,
+      // Asked first, in the middle of the screen: play, or watch.
+      watch: {
+        list: alWatch, refresh: alWatchFetch,
+        onWatch: code => alSpectate(code, playerName),
+        renderRow: (m, watch) => <AliasWatchRow key={m.id} match={m} onWatch={watch} />,
+      },
     },
     draw: {
       accent: '#ff8c26', onCreate: handleDrCreate, loading: drLoading, joinCode: drJoinCode, setJoinCode: setDrJoinCode,
@@ -695,13 +703,26 @@ interface LauncherCfg {
   /** `done` closes the launcher — a row that takes you into a game must call it. */
   renderRow: (m: any, done: () => void) => JSX.Element;
   extra?: JSX.Element;
+  /** A game that can be watched asks first whether you came to play or to watch. */
+  watch?: {
+    /** Tables that can be watched. */
+    list: any[];
+    refresh: () => void;
+    /** Sit down to watch; resolves true when it worked. */
+    onWatch: (code: string) => Promise<boolean>;
+    renderRow: (m: any, watch: (code: string) => void) => JSX.Element;
+  };
 }
 
 function MatchLauncher({ cfg, onDone, onRecord }: { cfg: LauncherCfg; onDone: () => void; onRecord: () => void }) {
+  const [mode, setMode] = useState<'choose' | 'play' | 'watch'>(cfg.watch ? 'choose' : 'play');
   const create = () => { onRecord(); cfg.onCreate(); onDone(); };
   const join = () => { if (!cfg.joinCode.trim()) return; onRecord(); cfg.onJoin(); onDone(); };
+  if (cfg.watch && mode === 'choose') return <PlayOrWatch accent={cfg.accent} onPlay={() => setMode('play')} onWatch={() => setMode('watch')} />;
+  if (cfg.watch && mode === 'watch') return <WatchScreen cfg={cfg} watch={cfg.watch} onBack={() => setMode('choose')} onDone={onDone} onRecord={onRecord} />;
   return (
     <div className="space-y-3">
+      {cfg.watch && <button onClick={() => setMode('choose')} className="font-mono text-[12px] text-white/40">‹ უკან</button>}
       {cfg.extra}
       <button onClick={create} disabled={cfg.loading}
         className="w-full py-3 rounded-2xl font-display font-bold text-white text-sm disabled:opacity-50"
@@ -711,7 +732,7 @@ function MatchLauncher({ cfg, onDone, onRecord }: { cfg: LauncherCfg; onDone: ()
       <div className="flex gap-2">
         <input value={cfg.joinCode} onChange={e => cfg.setJoinCode(e.target.value.toUpperCase())} onKeyDown={e => { if (e.key === 'Enter') join(); }}
           placeholder={cfg.codePh} maxLength={cfg.codeMax}
-          className="flex-1 bg-transparent font-mono text-sm text-white placeholder-white/20 outline-none px-3 py-2.5 rounded-xl border border-white/15 focus:border-white/35 transition-colors tracking-widest" />
+          className="flex-1 min-w-0 bg-transparent font-mono text-sm text-white placeholder-white/20 outline-none px-3 py-2.5 rounded-xl border border-white/15 focus:border-white/35 transition-colors tracking-widest" />
         <button onClick={join} disabled={!cfg.joinCode.trim() || cfg.loading}
           className="px-5 py-2.5 rounded-xl font-mono text-xs uppercase tracking-wider transition-all active:scale-95 disabled:opacity-40"
           style={{ background: `${cfg.accent}22`, border: `1px solid ${cfg.accent}66`, color: cfg.accent }}>
@@ -725,6 +746,76 @@ function MatchLauncher({ cfg, onDone, onRecord }: { cfg: LauncherCfg; onDone: ()
           {cfg.list.map((m: any) => cfg.renderRow(m, onDone))}
         </div>
       )}
+    </div>
+  );
+}
+
+/** The first thing a watchable game asks, in the middle of the screen: did you come to play, or to watch? */
+function PlayOrWatch({ accent, onPlay, onWatch }: { accent: string; onPlay: () => void; onWatch: () => void }) {
+  return (
+    <div className="space-y-3 py-1">
+      <button onClick={onPlay} className="w-full py-5 rounded-2xl text-center active:scale-[0.98] transition-transform"
+        style={{ background: `linear-gradient(135deg, ${accent}, #5e5ce6)` }}>
+        <span className="block text-3xl leading-none mb-1.5">🎮</span>
+        <span className="block font-display font-bold text-white text-lg">თამაში</span>
+        <span className="block font-mono text-[11px] text-white/75 mt-0.5">შექმენი ან შეუერთდი</span>
+      </button>
+      <button onClick={onWatch} className="w-full py-5 rounded-2xl text-center active:scale-[0.98] transition-transform"
+        style={{ background: 'rgba(255,255,255,0.04)', border: `1px solid ${accent}66` }}>
+        <span className="flex justify-center mb-1.5"><EyeIcon size={30} color={accent} /></span>
+        <span className="block font-display font-bold text-white text-lg">ყურება</span>
+        <span className="block font-mono text-[11px] text-white/50 mt-0.5">უყურე და მოუსმინე</span>
+      </button>
+    </div>
+  );
+}
+
+/** Pick a table to watch, by code or from the list. The list refreshes while this is open. */
+function WatchScreen({ cfg, watch, onBack, onDone, onRecord }: {
+  cfg: LauncherCfg; watch: NonNullable<LauncherCfg['watch']>; onBack: () => void; onDone: () => void; onRecord: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    cfg.clearError();
+    watch.refresh();
+    const iv = setInterval(watch.refresh, 4000);
+    return () => clearInterval(iv);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Stay open when it did not work, so the reason can be read — the table may be full or gone.
+  const go = async (code: string) => {
+    if (busy) return;
+    setBusy(true);
+    const ok = await watch.onWatch(code);
+    setBusy(false);
+    if (ok) { onRecord(); onDone(); }
+  };
+  const byCode = () => { const c = cfg.joinCode.trim(); if (c) void go(c.toUpperCase()); };
+
+  return (
+    <div className="space-y-3">
+      <button onClick={onBack} className="font-mono text-[12px] text-white/40">‹ უკან</button>
+      <div className="flex items-center gap-2">
+        <EyeIcon size={18} color={cfg.accent} />
+        <p className="font-mono text-[12px] text-white/50">უყურე და მოუსმინე — შენი ხმა არავის ესმის</p>
+      </div>
+      <div className="flex gap-2">
+        <input value={cfg.joinCode} onChange={e => cfg.setJoinCode(e.target.value.toUpperCase())} onKeyDown={e => { if (e.key === 'Enter') byCode(); }}
+          placeholder={cfg.codePh} maxLength={cfg.codeMax}
+          className="flex-1 min-w-0 bg-transparent font-mono text-sm text-white placeholder-white/20 outline-none px-3 py-2.5 rounded-xl border border-white/15 focus:border-white/35 transition-colors tracking-widest" />
+        <button onClick={byCode} disabled={!cfg.joinCode.trim() || busy}
+          className="px-5 py-2.5 rounded-xl font-mono text-xs uppercase tracking-wider transition-all active:scale-95 disabled:opacity-40"
+          style={{ background: `${cfg.accent}22`, border: `1px solid ${cfg.accent}66`, color: cfg.accent }}>
+          ყურება
+        </button>
+      </div>
+      {cfg.error && <p className="font-mono text-[12px] text-neon-red" onClick={cfg.clearError}>{cfg.error}</p>}
+      <div className="space-y-1 max-h-56 overflow-y-auto pt-1">
+        <p className="font-mono text-[11px] uppercase tracking-widest text-white/25">თამაშები</p>
+        {watch.list.length === 0
+          ? <p className="font-mono text-[12px] text-white/30 py-3 text-center">ახლა ყურებადი თამაში არ არის</p>
+          : watch.list.map((m: any) => watch.renderRow(m, code => { void go(code); }))}
+      </div>
     </div>
   );
 }
@@ -954,6 +1045,30 @@ function AliasRow({ match, onJoin }: { match: AliasListItem; onJoin: (code: stri
         className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
         style={{ background: 'rgba(77,159,255,0.1)', border: '1px solid rgba(77,159,255,0.25)', color: '#4d9fff' }}>
         შეუერთდი
+      </button>
+    </div>
+  );
+}
+
+function AliasWatchRow({ match, onWatch }: { match: AliasWatchItem; onWatch: (code: string) => void }) {
+  const live = match.status === 'play';
+  return (
+    <div className="flex items-center gap-3 px-2 py-2 rounded-xl" style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}>
+      <div className="flex-1 min-w-0">
+        <p className="font-mono text-xs text-white truncate">{match.hostName}</p>
+        <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+          <span className="font-mono text-[12px] text-white/25 tracking-widest">{match.code}</span>
+          <span className="font-mono text-[12px] text-white/20">{match.playerCount}/{match.maxPlayers}</span>
+          <span className="font-mono text-[11px]" style={{ color: live ? '#7fe0a0' : 'rgba(255,255,255,0.35)' }}>{live ? '● მიმდინარეობს' : 'ლობი'}</span>
+          {match.spectatorCount > 0 && (
+            <span className="inline-flex items-center gap-1 font-mono text-[11px] text-white/40"><EyeIcon size={11} color="rgba(255,255,255,0.4)" />{match.spectatorCount}</span>
+          )}
+        </div>
+      </div>
+      <button onClick={() => onWatch(match.code)}
+        className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
+        style={{ background: 'rgba(77,159,255,0.1)', border: '1px solid rgba(77,159,255,0.25)', color: '#4d9fff' }}>
+        ყურება
       </button>
     </div>
   );

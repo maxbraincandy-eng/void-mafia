@@ -36,6 +36,13 @@ export interface TokenOptions {
   canPublish?: boolean;
   /** Token lifetime in seconds (default 6h — long enough for a full match). */
   ttlSeconds?: number;
+  /**
+   * Join to listen and nothing else: the token itself carries no right to publish audio, video or
+   * data. Unlike `canPublish` (see below) this is enforced by LiveKit, so it is for people who are
+   * never meant to be heard in the room — an Alias spectator — and not for someone who may need
+   * the microphone later.
+   */
+  subscribeOnly?: boolean;
 }
 
 /**
@@ -64,9 +71,9 @@ export async function createAccessToken(
     // participant legitimately needs it later (a lobby moderator enabling voice,
     // a spectator becoming a player, a dead player reviving next round), which
     // surfaced to users as "failed to publish track, insufficient permissions".
-    canPublish: true,
+    canPublish: !opts.subscribeOnly,
     canSubscribe: true,
-    canPublishData: true,
+    canPublishData: !opts.subscribeOnly,
   });
   void opts.canPublish;
 

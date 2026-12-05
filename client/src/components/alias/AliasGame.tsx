@@ -8,6 +8,7 @@ import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { VoiceDisguiseButton } from '@/components/game/VoiceDisguiseButton';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
+import { EyeIcon } from './EyeIcon';
 
 /**
  * ალიასი — team word game. Describer sees the word + ✓/skip; teammates guess
@@ -31,6 +32,31 @@ const wordSize = (word: string | null): number => {
   return Math.min(36, Math.floor(292 / (longest * 0.8)));
 };
 
+/** Who is watching this table. Opened from the eye in the top bar. */
+function WatchersSheet({ watchers, myId, onClose }: { watchers: { userId: string; nickname: string }[]; myId: string; onClose: () => void }) {
+  return (
+    <div className="absolute inset-0 z-20 flex items-center justify-center p-6" style={{ background: 'rgba(5,4,10,0.8)' }} onClick={onClose}>
+      <div className="w-full max-w-xs rounded-2xl p-5" style={{ background: 'rgba(14,12,26,0.98)', border: '1px solid rgba(77,159,255,0.35)' }} onClick={e => e.stopPropagation()}>
+        <div className="flex items-center gap-2 mb-3">
+          <EyeIcon size={20} />
+          <p className="font-display font-bold text-white text-base flex-1">უყურებენ · {watchers.length}</p>
+          <button onClick={onClose} aria-label="დახურვა" className="w-7 h-7 rounded-full flex items-center justify-center text-white/50 text-sm" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>✕</button>
+        </div>
+        <div className="space-y-1.5 max-h-64 overflow-y-auto">
+          {watchers.map(w => (
+            <div key={w.userId} className="flex items-center gap-2 px-3 py-2 rounded-xl" style={{ background: 'rgba(255,255,255,0.04)' }}>
+              <EyeIcon size={14} color="rgba(255,255,255,0.45)" />
+              <span className="font-mono text-[13px] text-white/85 truncate flex-1">{w.nickname}</span>
+              {w.userId === myId && <span className="font-mono text-[11px] text-neon-cyan">შენ</span>}
+            </div>
+          ))}
+        </div>
+        <p className="font-mono text-[11px] text-white/35 mt-3 text-center">უყურებენ და უსმენენ — თქვენ მათ ვერ გაიგებთ</p>
+      </div>
+    </div>
+  );
+}
+
 export function AliasGame() {
   const profile = useAuthStore(s => s.profile);
   const nickname = profile?.username ?? 'Player';
@@ -39,6 +65,10 @@ export function AliasGame() {
   const [now, setNow] = useState(Date.now());
   const [guessText, setGuessText] = useState('');
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [showWatchers, setShowWatchers] = useState(false);
+  const [watchToast, setWatchToast] = useState<string | null>(null);
+  const seenWatchers = useRef<Set<string> | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevStatus = useRef<string>('');
 
   useEffect(() => { const iv = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(iv); }, []);
@@ -58,8 +88,25 @@ export function AliasGame() {
     roomId: match?.id ? `alias_${match.id}` : null,
     identity: profile?.id ?? null,
     active: livekitEnabled && !!match?.id && match?.status !== 'finished',
-    listenOnly: false,
+    // A watcher hears the table and is never heard: the microphone stays locked, and the server
+    // issues them a token that cannot publish at all (see aliasVoiceRights).
+    listenOnly: !!match?.amSpectator,
   });
+
+  // The players are told when somebody sits down to watch. What was already there when this screen
+  // opened is not news.
+  useEffect(() => {
+    if (!match) { seenWatchers.current = null; return; }
+    const now = match.spectators;
+    if (seenWatchers.current === null) { seenWatchers.current = new Set(now.map(w => w.userId)); return; }
+    const fresh = now.filter(w => !seenWatchers.current!.has(w.userId) && w.userId !== match.myUserId);
+    seenWatchers.current = new Set(now.map(w => w.userId));
+    if (fresh.length === 0) return;
+    setWatchToast(fresh.length === 1 ? `${fresh[0]!.nickname} უყურებს` : `${fresh.length} ახალი მაყურებელი`);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setWatchToast(null), 3200);
+  }, [match?.spectators, match?.myUserId]);
+  useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
   // SFX on turn/status transitions
   useEffect(() => {
@@ -71,6 +118,7 @@ export function AliasGame() {
 
   if (!match) return null;
   const myId = match.myUserId;
+  const amSpectator = match.amSpectator;
   const isHost = match.hostId === myId;
   const secondsLeft = match.turn ? Math.max(0, Math.ceil((match.turn.endsAt - now) / 1000)) : 0;
 
@@ -94,16 +142,31 @@ export function AliasGame() {
       <div className="flex items-center justify-between px-4 pt-[calc(env(safe-area-inset-top,0px)+10px)] pb-2 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
         <span className="text-[14px] font-display font-bold tracking-wide text-white">🗣 ალიასი</span>
         <div className="flex items-center gap-2">
+          {match.spectators.length > 0 && (
+            <button onClick={() => setShowWatchers(true)} aria-label={`მაყურებლები: ${match.spectators.length}`}
+              className="flex items-center gap-1.5 px-2.5 h-8 rounded-full active:scale-95 transition-transform"
+              style={{ background: 'rgba(77,159,255,0.12)', border: '1px solid rgba(77,159,255,0.4)' }}>
+              <EyeIcon size={15} />
+              <span className="font-mono text-[12px] text-white">{match.spectators.length}</span>
+            </button>
+          )}
           {match.status === 'play' && <span className="font-mono text-[12px] text-white/40">{match.settings.targetScore}-მდე</span>}
-          <button onClick={() => match.status === 'play' ? setConfirmLeave(true) : leaveMatch()} className="w-8 h-8 rounded-full flex items-center justify-center text-white/60" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>✕</button>
+          <button onClick={() => match.status === 'play' && !amSpectator ? setConfirmLeave(true) : leaveMatch()} className="w-8 h-8 rounded-full flex items-center justify-center text-white/60" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>✕</button>
         </div>
       </div>
 
-      {/* Voice — the bar, and the voice changer beside it. */}
+      {amSpectator && match.status !== 'finished' && (
+        <div className="mx-3 mt-2 px-3 py-2 rounded-xl flex items-center gap-2 flex-shrink-0" style={{ background: 'rgba(77,159,255,0.08)', border: '1px solid rgba(77,159,255,0.3)' }}>
+          <EyeIcon size={16} />
+          <p className="font-mono text-[12px] text-white/70">უყურებ და უსმენ — შენი ხმა არავის ესმის</p>
+        </div>
+      )}
+
+      {/* Voice — the bar, and the voice changer beside it. A watcher only listens, so no changer. */}
       {livekitEnabled && match.status !== 'finished' && (
         <div className="px-3 pt-2 flex-shrink-0 flex flex-col gap-2">
-          <LiveKitVoiceBarView voice={lkVoice} />
-          <div className="flex flex-col items-start"><VoiceDisguiseButton /></div>
+          <LiveKitVoiceBarView voice={lkVoice} listenOnlyLabel="🎧 მხოლოდ მოსმენა" />
+          {!amSpectator && <div className="flex flex-col items-start"><VoiceDisguiseButton /></div>}
         </div>
       )}
 
@@ -118,7 +181,7 @@ export function AliasGame() {
               <button onClick={() => { try { navigator.clipboard?.writeText(match.code); } catch { /* ignore */ } }}
                 className="font-mono font-bold text-3xl tracking-[0.3em] text-neon-cyan mb-4 mx-auto block">{match.code}</button>
               {/* A code only reaches whoever is already listening. */}
-              <div className="flex justify-center mb-4"><GameInviteButton game="alias" code={match.code} /></div>
+              {!amSpectator && <div className="flex justify-center mb-4"><GameInviteButton game="alias" code={match.code} /></div>}
 
               <div className="flex gap-2 mb-4">
                 {[0, 1].map(t => (
@@ -133,9 +196,11 @@ export function AliasGame() {
                 ))}
               </div>
 
-              <button onClick={() => switchTeam()} className="w-full py-2.5 rounded-xl font-mono text-[13px] text-white/60 mb-2" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>
-                🔄 გუნდის შეცვლა
-              </button>
+              {!amSpectator && (
+                <button onClick={() => switchTeam()} className="w-full py-2.5 rounded-xl font-mono text-[13px] text-white/60 mb-2" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>
+                  🔄 გუნდის შეცვლა
+                </button>
+              )}
               <p className="text-center font-mono text-[12px] text-white/35 mb-4">{match.players.length}/{match.maxPlayers} · {match.settings.roundSeconds}წმ რაუნდი</p>
 
               {isHost ? (
@@ -146,7 +211,7 @@ export function AliasGame() {
                   თამაშის დაწყება
                 </button>
               ) : (
-                <p className="text-center font-mono text-[13px] text-white/40">ჰოსტს ელოდები…</p>
+                <p className="text-center font-mono text-[13px] text-white/40">{amSpectator ? 'ჰოსტი დაიწყებს თამაშს…' : 'ჰოსტს ელოდები…'}</p>
               )}
               {error && <p className="mt-3 text-center font-mono text-[12px] text-neon-red" onClick={clearError}>{error}</p>}
             </div>
@@ -213,9 +278,11 @@ export function AliasGame() {
                   ) : (
                     <div className="text-center">
                       <p className="font-mono text-[13px] text-white/50 mb-1">აღწერს: <b style={{ color: TEAM[match.turn.team]!.color }}>{match.turn.describerName}</b></p>
-                      {match.myTeam === match.turn.team
-                        ? <p className="font-display font-bold text-xl text-white mb-4">🎯 გამოიცანი! ხმამაღლა ან ჩატში</p>
-                        : <p className="font-mono text-[13px] text-white/40 mb-4">დაელოდე შენს რიგს…</p>}
+                      {amSpectator
+                        ? <p className="font-display font-bold text-lg text-white/80 mb-4">🎧 უსმენ — გამოიცანი გონებაში</p>
+                        : match.myTeam === match.turn.team
+                          ? <p className="font-display font-bold text-xl text-white mb-4">🎯 გამოიცანი! ხმამაღლა ან ჩატში</p>
+                          : <p className="font-mono text-[13px] text-white/40 mb-4">დაელოდე შენს რიგს…</p>}
                       <p className="font-mono text-[12px] text-white/30">სწორი: {match.turn.correct}</p>
                     </div>
                   )}
@@ -227,7 +294,7 @@ export function AliasGame() {
                         <p key={i} className="font-mono text-[13px]"><span style={{ color: TEAM[g.team]!.color }}>{g.nickname}:</span> <span className="text-white/70">{g.text}</span></p>
                       ))}
                     </div>
-                    {!match.amDescriber && (
+                    {!match.amDescriber && !amSpectator && (
                       <div className="flex gap-2">
                         <input value={guessText} onChange={e => setGuessText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') submitGuess(); }}
                           placeholder="გამოცანა…" maxLength={60}
@@ -257,6 +324,16 @@ export function AliasGame() {
           )}
         </div>
       </div>
+
+      {showWatchers && <WatchersSheet watchers={match.spectators} myId={myId} onClose={() => setShowWatchers(false)} />}
+
+      {watchToast && (
+        <div className="absolute left-1/2 -translate-x-1/2 z-20 px-3.5 py-2 rounded-full flex items-center gap-2 pointer-events-none"
+          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 58px)', background: 'rgba(14,12,26,0.96)', border: '1px solid rgba(77,159,255,0.5)', boxShadow: '0 6px 24px rgba(0,0,0,0.5)' }}>
+          <EyeIcon size={14} />
+          <span className="font-mono text-[12px] text-white">{watchToast}</span>
+        </div>
+      )}
 
       {confirmLeave && (
         <div className="absolute inset-0 z-10 flex items-center justify-center p-6" style={{ background: 'rgba(5,4,10,0.8)' }}>
