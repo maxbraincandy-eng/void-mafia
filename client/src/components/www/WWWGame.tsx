@@ -882,7 +882,7 @@ export function WWWGame() {
   /**
    * Tapping somebody: their menu. The kit's menu decides what to offer from `isPlayer`/`isHost`; WWW's rules are
    * narrower, so they are said per person: wake-up between participants only, hand-over only to somebody who can
-   * fairly hold the table (canTakeHost — a watcher counts, so for the host an eligible watcher is offered as one).
+   * fairly hold the table (canTakeHost — a watcher counts, and is still shown as a watcher).
    */
   const pick: Pick = userId => {
     const p = match.players[userId];
@@ -892,8 +892,8 @@ export function WWWGame() {
     setShowWatchers(false);
     const eligible = isHost && canTakeHost(match, userId);
     setMenuFor({
-      target: { userId, nickname: who.nickname, avatar: who.avatar, avatarUrl: who.avatarUrl, frame: who.frame, isPlayer: !!p || eligible, isHost: userId === match.hostId },
-      viewer: { id: myId, isHost: eligible, canModerate: match.canModerate, isPlayer: amParticipant && !!p },
+      target: { userId, nickname: who.nickname, avatar: who.avatar, avatarUrl: who.avatarUrl, frame: who.frame, isPlayer: !!p, isHost: userId === match.hostId, canHandOver: eligible },
+      viewer: { id: myId, isHost, canModerate: match.canModerate, isPlayer: amParticipant && !!p },
     });
   };
 

@@ -377,7 +377,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     www: {
       accent: '#c084fc', onCreate: handleWwCreate, loading: wwLoading, joinCode: wwJoinCode, setJoinCode: setWwJoinCode,
       onJoin: handleWwJoin, codeMax: 6, codePh: 'XXXXXX', list: wwList, error: wwError, clearError: wwClear,
-      renderRow: (m, done) => <WWWRow key={m.id} match={m} onJoin={code => { recordRecent('www'); wwJoin(code, playerName); done(); }} />,
+      renderRow: (m, done) => <WWWRow key={m.id} match={m} onJoin={code => { recordRecent('www'); wwJoin(code, playerName); done(); }} onWatch={code => { wwSpectate(code, playerName); done(); }} />,
       // Asked first, in the middle of the screen: play, or watch.
       watch: {
         list: wwWatch, refresh: wwWatchFetch,
@@ -1168,7 +1168,7 @@ function BlackoutRow({ match, onJoin }: { match: BlackoutListItem; onJoin: (code
   );
 }
 
-function WWWRow({ match, onJoin }: { match: WWWListItem; onJoin: (code: string) => void }) {
+function WWWRow({ match, onJoin, onWatch }: { match: WWWListItem; onJoin: (code: string) => void; onWatch: (code: string) => void }) {
   const t = useT();
   const isWaiting = match.status === 'waiting';
   return (
@@ -1189,7 +1189,7 @@ function WWWRow({ match, onJoin }: { match: WWWListItem; onJoin: (code: string) 
           {t.games.www.join}
         </button>
       ) : (
-        <button onClick={() => onJoin(match.code)}
+        <button onClick={() => onWatch(match.code)}
           className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
           style={{ background: 'rgba(168,85,247,0.06)', border: '1px solid rgba(168,85,247,0.15)', color: 'rgba(192,132,252,0.6)' }}>
           {t.games.www.spectate}

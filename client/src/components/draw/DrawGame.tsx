@@ -155,7 +155,7 @@ export function DrawGame() {
         : match.status === 'drawing' ? `⏱ ${secondsLeft}წმ`
         : 'შედეგი');
     return (
-      <RoomPill icon="🎨" status={status} tone={TONE} label="დახაზე და გამოიცანიში დაბრუნება"
+      <RoomPill icon="🎨" status={status} tone={TONE} label="ხატვის თამაშში დაბრუნება"
         mic={livekitEnabled && !amSpectator ? { on: lkVoice.micEnabled, enabled: lkVoice.connected && !lkVoice.dead && !lkVoice.forceMuted, toggle: lkVoice.toggleMic } : null}
         onReturn={() => setMinimized(false)} />
     );

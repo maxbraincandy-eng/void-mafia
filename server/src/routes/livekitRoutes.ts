@@ -23,7 +23,7 @@ import { wwwVoiceRights } from '../services/wwwService.js';
  * and nobody who is only watching. Null for a room that belongs to none of them, so every other game
  * keeps getting what it always got.
  */
-export function gameVoiceRights(room: string, identity: string): { canPublish: boolean } | null {
+export function gameVoiceRights(room: string, identity: string): { canPublish: boolean; canListen?: boolean } | null {
   return aliasVoiceRights(room, identity) ?? senseiVoiceRights(room, identity) ?? yavelaVoiceRights(room, identity)
     ?? liesVoiceRights(room, identity) ?? drawVoiceRights(room, identity) ?? codenamesVoiceRights(room, identity)
     ?? spyfallVoiceRights(room, identity) ?? wwwVoiceRights(room, identity);
@@ -95,6 +95,11 @@ export function createLiveKitRouter(): Router {
     // players. A spectator, or a stranger with the id, gets a token that can only listen — whatever the
     // query says.
     const game = gameVoiceRights(room, identity);
+    // A room that is private to part of a table (a team's own discussion) is not open to anyone else, even to listen.
+    if (game?.canListen === false) {
+      res.status(403).json({ ok: false, error: 'This room is not open.' });
+      return;
+    }
 
     try {
       const { token, url } = await createAccessToken(identity, room, game ? { subscribeOnly: !game.canPublish } : { canPublish });

@@ -372,10 +372,12 @@ test('voice: participants are heard where they belong; watchers, the other team 
   assert.deepEqual(wwwVoiceRights(shared, 'a1'), { canPublish: true });
   assert.deepEqual(wwwVoiceRights(shared, 'eye'), { canPublish: false });
   assert.deepEqual(wwwVoiceRights(shared, 'stranger'), { canPublish: false });
-  assert.deepEqual(wwwVoiceRights(roomA, 'a1'), { canPublish: true });
-  assert.deepEqual(wwwVoiceRights(roomA, 'b1'), { canPublish: false });
-  assert.deepEqual(wwwVoiceRights(roomA, 'host'), { canPublish: false });
-  assert.deepEqual(wwwVoiceRights(roomA, 'eye'), { canPublish: false });
+  assert.deepEqual(wwwVoiceRights(roomA, 'a1'), { canPublish: true, canListen: true });
+  // a team's own room is private to it: the other team, the host, a watcher and a stranger cannot even listen
+  assert.deepEqual(wwwVoiceRights(roomA, 'b1'), { canPublish: false, canListen: false }, 'the other team can listen in');
+  assert.deepEqual(wwwVoiceRights(roomA, 'host'), { canPublish: false, canListen: false });
+  assert.deepEqual(wwwVoiceRights(roomA, 'eye'), { canPublish: false, canListen: false });
+  assert.deepEqual(wwwVoiceRights(roomA, 'stranger'), { canPublish: false, canListen: false });
   assert.deepEqual(wwwVoiceRights('www_nosuchmatch', 'a1'), { canPublish: false });
   assert.equal(wwwVoiceRights(`alias_${m.id}`, 'a1'), null, 'another game\'s room was answered');
   // A watcher promoted to host may speak; the host who handed over may not.

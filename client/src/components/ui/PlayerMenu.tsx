@@ -9,6 +9,8 @@ export interface MenuTarget {
   /** At the table, rather than watching it. */
   isPlayer: boolean;
   isHost: boolean;
+  /** For a game whose rule for "who can be handed the table" is not "whoever is at it" (რა? სად? როდის?: a watcher can hold it, a team player only in the lobby). */
+  canHandOver?: boolean;
 }
 
 /**
@@ -34,7 +36,7 @@ export function PlayerMenu({ target, viewer, actions, tone = 'rgba(77,159,255,0.
   const isMe = target.userId === viewer.id;
 
   const canWake = viewer.isPlayer && target.isPlayer && !isMe;
-  const canHand = viewer.isHost && target.isPlayer && !isMe;
+  const canHand = viewer.isHost && (target.canHandOver ?? target.isPlayer) && !isMe;
   const canKick = viewer.canModerate && !isMe;
 
   const wake = async () => {

@@ -546,7 +546,8 @@ const open = (m: WWWMatch): boolean => m.status !== 'finished' && hasSomeoneIn(O
 
 /** The hub's list: tables still going, with somebody still at them. */
 export function listMatches(): WWWListItem[] {
-  return [...matches.values()].filter(open).map(m => ({
+  // To play: the tables still in the lobby (a game under way is watched, not joined — see listWatchable).
+  return [...matches.values()].filter(m => open(m) && m.status === 'waiting').map(m => ({
     id: m.id, code: m.code, status: m.status,
     playerCount: teamPlayerCount(m),
     hostNickname: m.players[m.hostId]?.nickname ?? 'Host',
@@ -960,19 +961,20 @@ export const wwwVoiceRoom = (matchId: string, teamId?: string | null): string =>
 /**
  * Who may be HEARD in a WWW voice room, decided from who is at the table, never from the asker:
  * - `www_<id>` (the shared room): the participants — the host and the team players. Watchers listen.
- * - `www_<id>_<team>` (a team's discussion): that team's players only. Everybody else — the host, the other
- *   team, a watcher, a stranger — gets a token that cannot publish.
+ * - `www_<id>_<team>` (a team's discussion): that team's players only — to speak and to listen. The other team,
+ *   the host, a watcher or a stranger gets no token at all (`canListen: false`): what a team says to itself is
+ *   not for the others to hear, and the room's name is in everybody's state.
  * Null for a room that is not WWW's, so the token route leaves every other game alone.
  */
-export function wwwVoiceRights(room: string, identity: string): { canPublish: boolean } | null {
+export function wwwVoiceRights(room: string, identity: string): { canPublish: boolean; canListen?: boolean } | null {
   if (!room.startsWith('www_')) return null;
   const rest = room.slice('www_'.length);
   const cut = rest.indexOf('_');
   const id = cut < 0 ? rest : rest.slice(0, cut);
   const team = cut < 0 ? null : rest.slice(cut + 1);
   const p = matches.get(id)?.players[identity];
-  if (!p) return { canPublish: false };
-  return { canPublish: team === null ? true : p.teamId === team };
+  if (team !== null) { const mine = !!p && p.teamId === team; return { canPublish: mine, canListen: mine }; }
+  return { canPublish: !!p };
 }
 
 /** Tests only: forget every table. */

@@ -20,6 +20,7 @@ process.env.LIVEKIT_URL = 'wss://livekit.invalid';
 import { createLiveKitRouter, gameVoiceRights } from './livekitRoutes.js';
 import { createRoom, joinRoom, spectateRoom, senseiVoiceRoom } from '../services/senseiCoopService.js';
 import { createMatch, joinMatch, spectateMatch, yavelaVoiceRoom } from '../services/yavelaService.js';
+import { createMatch as wwwCreate, joinMatch as wwwJoin, spectateMatch as wwwSpectate, wwwVoiceRoom } from '../services/wwwService.js';
 
 let server: Server;
 let base = '';
@@ -85,4 +86,30 @@ test('one game\'s rooms are ruled on by that game only, and every other room is 
   assert.equal(gameVoiceRights('mafia_room_42', 'someone'), null);
   assert.equal((await grants('someone', 'mafia_room_42')).canPublish, true);
   assert.equal((await grants('someone', 'space_lobby')).canPublish, true);
+});
+
+test('in რა? სად? როდის? a team\'s own room is open to that team alone — nobody else is given a token, even to listen', async () => {
+  const m = wwwCreate('lkw_host', 'lkw_sh', 'Host', {});
+  wwwJoin(m.id, 'lkw_a1', 'lkw_sa', 'A1');        // the smaller team: A
+  wwwJoin(m.id, 'lkw_b1', 'lkw_sb', 'B1');        // then B
+  wwwSpectate(m.id, 'lkw_eye', 'lkw_se', 'Eye');
+  const shared = wwwVoiceRoom(m.id);
+  const roomA = wwwVoiceRoom(m.id, 'team_a');
+
+  // the shared room: the host and the players speak, a watcher listens
+  assert.equal((await grants('lkw_host', shared)).canPublish, true);
+  assert.equal((await grants('lkw_a1', shared)).canPublish, true);
+  assert.equal((await grants('lkw_eye', shared)).canPublish, false);
+  assert.equal((await grants('lkw_eye', shared)).canSubscribe, true);
+
+  // team A's room: team A speaks and hears
+  const a = await grants('lkw_a1', roomA);
+  assert.equal(a.canPublish, true);
+  assert.equal(a.canSubscribe, true);
+  // everybody else is refused outright
+  for (const who of ['lkw_b1', 'lkw_host', 'lkw_eye', 'lkw_a_stranger']) {
+    const res = await fetch(`${base}/livekit/token?identity=${who}&room=${roomA}&canPublish=1`);
+    assert.equal(res.status, 403, `${who} was given a token for team A's private room`);
+    assert.equal(((await res.json()) as { ok: boolean }).ok, false);
+  }
 });
