@@ -362,6 +362,15 @@ export const SFX = {
     ], 0.26, [12, 18, 12]);
   },
 
+  // Bright rising bell, three notes — "wake up": a poke from another player, made to be heard over a table's voices
+  wake() {
+    sfxPlay([
+      { freq: 880,  type: 'triangle', dur: 0.12, vol: 0.55, attack: 0.008, release: 0.10 },
+      { freq: 1175, type: 'triangle', dur: 0.12, vol: 0.55, at: 0.15, attack: 0.008, release: 0.10 },
+      { freq: 1568, type: 'triangle', dur: 0.22, vol: 0.60, at: 0.30, attack: 0.008, release: 0.18 },
+    ], 0.55, [70, 40, 70, 40, 140], 3200);
+  },
+
   // Urgent low pulse pair — time pressure
   timerWarning() {
     sfxPlay([

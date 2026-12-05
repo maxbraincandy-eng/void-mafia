@@ -467,6 +467,9 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   const openGame = (d: GameDef) => {
     recordRecent(d.id);
     if (d.kind === 'launch') d.launch?.();
+    // Already at an Alias table (minimized, with the voice running): the way in is back to it,
+    // not a second table — one is all a person can be at.
+    else if (d.id === 'alias' && useAliasStore.getState().match) useAliasStore.getState().setMinimized(false);
     else setSheet(d.id);
   };
 

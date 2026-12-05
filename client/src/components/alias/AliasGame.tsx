@@ -8,16 +8,22 @@ import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { VoiceDisguiseButton } from '@/components/game/VoiceDisguiseButton';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
+import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
+import type { AliasPublicState } from '@/types/alias';
 import { EyeIcon } from './EyeIcon';
+import { CrownIcon, DoorIcon } from './icons';
+import { PlayerAvatar } from './PlayerAvatar';
+import { PlayerMenu, type MenuTarget } from './PlayerMenu';
 
 /**
  * ალიასი — team word game. Describer sees the word + ✓/skip; teammates guess
  * out loud (voice) or in the guess chat. First team to the target wins.
  * Prop-less overlay reading the store (like UnoGame).
  */
+// `gen` is "…'s turn" (ლურჯების რიგია), `erg` is "…won" (ლურჯებმა მოიგო): a name cannot just be given an ending.
 const TEAM = [
-  { name: 'ლურჯები', color: '#4d9fff', bg: 'rgba(77,159,255,0.12)', border: 'rgba(77,159,255,0.5)' },
-  { name: 'წითლები', color: '#ff5d6c', bg: 'rgba(255,93,108,0.12)', border: 'rgba(255,93,108,0.5)' },
+  { name: 'ლურჯები', gen: 'ლურჯების', erg: 'ლურჯებმა', color: '#4d9fff', bg: 'rgba(77,159,255,0.12)', border: 'rgba(77,159,255,0.5)' },
+  { name: 'წითლები', gen: 'წითლების', erg: 'წითლებმა', color: '#ff5d6c', bg: 'rgba(255,93,108,0.12)', border: 'rgba(255,93,108,0.5)' },
 ];
 
 /**
@@ -32,8 +38,10 @@ const wordSize = (word: string | null): number => {
   return Math.min(36, Math.floor(292 / (longest * 0.8)));
 };
 
-/** Who is watching this table. Opened from the eye in the top bar. */
-function WatchersSheet({ watchers, myId, onClose }: { watchers: { userId: string; nickname: string }[]; myId: string; onClose: () => void }) {
+/** Who is watching this table. Opened from the eye in the top bar; tap a name for the menu. */
+function WatchersSheet({ watchers, myId, onPick, onClose }: {
+  watchers: AliasPublicState['spectators']; myId: string; onPick: (w: AliasPublicState['spectators'][number]) => void; onClose: () => void;
+}) {
   return (
     <div className="absolute inset-0 z-20 flex items-center justify-center p-6" style={{ background: 'rgba(5,4,10,0.8)' }} onClick={onClose}>
       <div className="w-full max-w-xs rounded-2xl p-5" style={{ background: 'rgba(14,12,26,0.98)', border: '1px solid rgba(77,159,255,0.35)' }} onClick={e => e.stopPropagation()}>
@@ -44,11 +52,11 @@ function WatchersSheet({ watchers, myId, onClose }: { watchers: { userId: string
         </div>
         <div className="space-y-1.5 max-h-64 overflow-y-auto">
           {watchers.map(w => (
-            <div key={w.userId} className="flex items-center gap-2 px-3 py-2 rounded-xl" style={{ background: 'rgba(255,255,255,0.04)' }}>
-              <EyeIcon size={14} color="rgba(255,255,255,0.45)" />
+            <button key={w.userId} onClick={() => onPick(w)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left active:scale-[0.98] transition-transform" style={{ background: 'rgba(255,255,255,0.04)' }}>
+              <PlayerAvatar name={w.nickname} avatar={w.avatar} avatarUrl={w.avatarUrl} frame={w.frame} size={28} />
               <span className="font-mono text-[13px] text-white/85 truncate flex-1">{w.nickname}</span>
               {w.userId === myId && <span className="font-mono text-[11px] text-neon-cyan">შენ</span>}
-            </div>
+            </button>
           ))}
         </div>
         <p className="font-mono text-[11px] text-white/35 mt-3 text-center">უყურებენ და უსმენენ — თქვენ მათ ვერ გაიგებთ</p>
@@ -57,14 +65,42 @@ function WatchersSheet({ watchers, myId, onClose }: { watchers: { userId: string
   );
 }
 
+/**
+ * Back, from the top-left corner: it does not mean leaving. Stay in the room — the voice goes on and
+ * the table is one tap away from anywhere in the app — or really go.
+ */
+function ExitMenu({ watching, onStay, onLeave, onClose }: { watching: boolean; onStay: () => void; onLeave: () => void; onClose: () => void }) {
+  return (
+    <div className="absolute inset-0 z-30 flex items-center justify-center p-6" style={{ background: 'rgba(5,4,10,0.82)' }} onClick={onClose}>
+      <div className="w-full max-w-xs rounded-2xl p-5" style={{ background: 'rgba(14,12,26,0.98)', border: '1px solid rgba(77,159,255,0.35)' }} onClick={e => e.stopPropagation()}>
+        <p className="font-display font-bold text-white text-base mb-3 text-center">სად მიდიხარ?</p>
+        <button onClick={onStay} className="w-full text-left rounded-xl p-3.5 mb-2.5 active:scale-[0.98] transition-transform" style={{ background: 'linear-gradient(135deg, rgba(77,159,255,0.22), rgba(124,58,237,0.2))', border: '1px solid rgba(77,159,255,0.5)' }}>
+          <p className="font-display font-bold text-white text-[15px]">🏠 მთავარი გვერდი</p>
+          <p className="font-mono text-[11.5px] text-white/60 mt-1 leading-snug">
+            {watching ? 'ოთახში რჩები — ხმა გრძელდება, აპს ათვალიერებ. ზედა ღილაკით დაბრუნდები.' : 'ოთახში რჩები — გესმით ერთმანეთის და ისაუბრებ, აპს კი ათვალიერებ. ზედა ღილაკით დაბრუნდები.'}
+          </p>
+        </button>
+        <button onClick={onLeave} className="w-full text-left rounded-xl p-3.5 active:scale-[0.98] transition-transform" style={{ background: 'rgba(255,45,85,0.1)', border: '1px solid rgba(255,93,108,0.45)' }}>
+          <p className="font-display font-bold text-[15px]" style={{ color: '#ff8ca3' }}>🚪 გასვლა</p>
+          <p className="font-mono text-[11.5px] text-white/55 mt-1 leading-snug">გახვალ ოთახიდან — არც შენ გესმის, არც შენ გისმენენ. თამაში სხვებისთვის გრძელდება.</p>
+        </button>
+        <button onClick={onClose} className="w-full mt-3 py-2 font-mono text-[12px] text-white/40">გაუქმება</button>
+      </div>
+    </div>
+  );
+}
+
 export function AliasGame() {
   const profile = useAuthStore(s => s.profile);
   const nickname = profile?.username ?? 'Player';
-  const { match, guesses, leaveMatch, switchTeam, startMatch, startTurn, mark, rematch, sendGuess, error, clearError } = useAliasStore();
+  const { match, minimized, setMinimized, nudgedBy, guesses, leaveMatch, switchTeam, startMatch, startTurn, mark, rematch, sendGuess, error, clearError } = useAliasStore();
 
   const [now, setNow] = useState(Date.now());
   const [guessText, setGuessText] = useState('');
-  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [showExit, setShowExit] = useState(false);
+  const [menuFor, setMenuFor] = useState<MenuTarget | null>(null);
+  const [profileId, setProfileId] = useState<string | null>(null);
+  const [wakeToast, setWakeToast] = useState<string | null>(null);
   const [showWatchers, setShowWatchers] = useState(false);
   const [watchToast, setWatchToast] = useState<string | null>(null);
   const seenWatchers = useRef<Set<string> | null>(null);
@@ -108,6 +144,14 @@ export function AliasGame() {
   }, [match?.spectators, match?.myUserId]);
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
+  // "Wake up": the sound has already played (the store does that); this says who it was from.
+  useEffect(() => {
+    if (!nudgedBy) return;
+    setWakeToast(`${nudgedBy.from} გაფხიზლებს ⏰`);
+    const t = setTimeout(() => setWakeToast(null), 3200);
+    return () => clearTimeout(t);
+  }, [nudgedBy]);
+
   // SFX on turn/status transitions
   useEffect(() => {
     if (!match) return;
@@ -122,6 +166,43 @@ export function AliasGame() {
   const isHost = match.hostId === myId;
   const secondsLeft = match.turn ? Math.max(0, Math.ceil((match.turn.endsAt - now) / 1000)) : 0;
 
+  /** Tapping a face or a name at the table opens this person's menu. */
+  const pickPlayer = (p: AliasPublicState['players'][number]) =>
+    setMenuFor({ userId: p.userId, nickname: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, isPlayer: true, isHost: p.userId === match.hostId });
+  const pickWatcher = (w: AliasPublicState['spectators'][number]) => {
+    setShowWatchers(false);
+    setMenuFor({ userId: w.userId, nickname: w.nickname, avatar: w.avatar, avatarUrl: w.avatarUrl, frame: w.frame, isPlayer: false, isHost: false });
+  };
+
+  /*
+   * Minimized: still at the table, still on its voice, but the app is free. All that is left of the
+   * game is this pill, at the top of every page (the app makes room for it — see MainApp); it holds
+   * the clock, the microphone, and the way back. Sized in pixels and kept to one line, because the
+   * app's "large text" mode would otherwise stretch it across half the screen and wrap it.
+   */
+  if (minimized) {
+    const status = wakeToast ?? (match.status === 'finished' ? 'დასრულდა' : match.turn ? `⏱ ${secondsLeft}წმ` : match.status === 'waiting' ? 'ლობი' : 'თამაში');
+    return createPortal(
+      <div className="fixed left-1/2 -translate-x-1/2 z-[330] flex items-center gap-1.5" style={{ top: 'calc(env(safe-area-inset-top, 0px) + 4px)', width: 'max-content', maxWidth: '96vw' }}>
+        <button onClick={() => setMinimized(false)} aria-label="ალიასში დაბრუნება"
+          className="flex items-center rounded-full active:scale-95 transition-transform"
+          style={{ height: 32, gap: 6, padding: '0 12px 0 10px', whiteSpace: 'nowrap', background: 'linear-gradient(135deg, rgba(77,159,255,0.96), rgba(124,58,237,0.96))', boxShadow: '0 4px 16px rgba(77,159,255,0.4)', border: '1px solid rgba(255,255,255,0.25)' }}>
+          <span style={{ fontSize: 14, lineHeight: 1 }}>🗣</span>
+          <span className="font-mono" style={{ fontSize: 11, lineHeight: 1, color: 'rgba(255,255,255,0.95)' }}>{status}</span>
+          <span className="font-display font-bold" style={{ fontSize: 12, lineHeight: 1, color: '#fff' }}>· დაბრუნება ›</span>
+        </button>
+        {livekitEnabled && !amSpectator && (
+          <button onClick={lkVoice.toggleMic} disabled={!lkVoice.connected || lkVoice.dead || lkVoice.forceMuted} aria-label="მიკროფონი"
+            className="rounded-full flex items-center justify-center active:scale-95 transition-transform disabled:opacity-40"
+            style={{ width: 32, height: 32, fontSize: 14, background: lkVoice.micEnabled ? 'rgba(34,211,107,0.92)' : 'rgba(20,18,34,0.96)', border: '1px solid rgba(255,255,255,0.25)' }}>
+            {lkVoice.micEnabled ? '🎙' : '🔇'}
+          </button>
+        )}
+      </div>,
+      document.body,
+    );
+  }
+
   const submitGuess = () => { const t = guessText.trim(); if (!t) return; sendGuess(t, nickname); setGuessText(''); };
 
   const Scoreboard = () => (
@@ -130,6 +211,15 @@ export function AliasGame() {
         <div key={t} className="flex-1 rounded-xl px-3 py-2 text-center" style={{ background: TEAM[t]!.bg, border: `1px solid ${match.activeTeam === t && match.status === 'play' ? TEAM[t]!.color : 'transparent'}` }}>
           <p className="font-mono text-[11px]" style={{ color: TEAM[t]!.color }}>{TEAM[t]!.name}</p>
           <p className="font-display font-bold text-2xl" style={{ color: TEAM[t]!.color }}>{match.scores[t]}</p>
+          <div className="flex flex-wrap justify-center gap-1 mt-1.5">
+            {match.players.filter(p => p.team === t).map(p => (
+              <button key={p.userId} onClick={() => pickPlayer(p)} aria-label={p.nickname} className="relative active:scale-90 transition-transform"
+                style={{ outline: match.turn?.describerId === p.userId ? `2px solid ${TEAM[t]!.color}` : 'none', borderRadius: '50%' }}>
+                <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={26} dim={!p.connected} />
+                {p.userId === match.hostId && <span className="absolute -top-1 -right-1"><CrownIcon size={11} /></span>}
+              </button>
+            ))}
+          </div>
         </div>
       ))}
     </div>
@@ -140,7 +230,15 @@ export function AliasGame() {
       onTouchStart={e => e.stopPropagation()} onTouchEnd={e => e.stopPropagation()}>
       {/* Top bar */}
       <div className="flex items-center justify-between px-4 pt-[calc(env(safe-area-inset-top,0px)+10px)] pb-2 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-        <span className="text-[14px] font-display font-bold tracking-wide text-white">🗣 ალიასი</span>
+        <div className="flex items-center gap-2.5">
+          <button onClick={() => setShowExit(true)} aria-label="უკან"
+            className="flex items-center gap-1.5 pl-2 pr-3 h-8 rounded-full text-white/80 active:scale-95 transition-transform"
+            style={{ border: '1px solid rgba(255,255,255,0.2)', background: 'rgba(255,255,255,0.05)' }}>
+            <DoorIcon size={17} />
+            <span className="font-mono text-[12px]">უკან</span>
+          </button>
+          <span className="text-[14px] font-display font-bold tracking-wide text-white">🗣 ალიასი</span>
+        </div>
         <div className="flex items-center gap-2">
           {match.spectators.length > 0 && (
             <button onClick={() => setShowWatchers(true)} aria-label={`მაყურებლები: ${match.spectators.length}`}
@@ -151,7 +249,6 @@ export function AliasGame() {
             </button>
           )}
           {match.status === 'play' && <span className="font-mono text-[12px] text-white/40">{match.settings.targetScore}-მდე</span>}
-          <button onClick={() => match.status === 'play' && !amSpectator ? setConfirmLeave(true) : leaveMatch()} className="w-8 h-8 rounded-full flex items-center justify-center text-white/60" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>✕</button>
         </div>
       </div>
 
@@ -189,7 +286,12 @@ export function AliasGame() {
                     <p className="font-display font-bold text-sm mb-2 text-center" style={{ color: TEAM[t]!.color }}>{TEAM[t]!.name}</p>
                     <div className="space-y-1">
                       {match.players.filter(p => p.team === t).map(p => (
-                        <p key={p.userId} className="font-mono text-[13px] text-white/80 text-center truncate">{p.nickname}{p.userId === myId ? ' ●' : ''}</p>
+                        <button key={p.userId} onClick={() => pickPlayer(p)} className="w-full flex items-center justify-center gap-2 py-1 rounded-lg active:scale-[0.98] transition-transform">
+                          <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={26} dim={!p.connected} />
+                          <span className="font-mono text-[13px] text-white/85 truncate">{p.nickname}</span>
+                          {p.userId === match.hostId && <CrownIcon size={14} />}
+                          {p.userId === myId && <span aria-label="შენ" style={{ width: 6, height: 6, borderRadius: '50%', background: '#00e5ff', flexShrink: 0 }} />}
+                        </button>
                       ))}
                     </div>
                   </div>
@@ -237,7 +339,7 @@ export function AliasGame() {
                       </div>
                     </div>
                   )}
-                  <p className="font-display font-bold text-lg mb-1" style={{ color: TEAM[match.activeTeam]!.color }}>{TEAM[match.activeTeam]!.name}ის რიგია</p>
+                  <p className="font-display font-bold text-lg mb-1" style={{ color: TEAM[match.activeTeam]!.color }}>{TEAM[match.activeTeam]!.gen} რიგია</p>
                   {match.nextDescriberId === myId ? (
                     <>
                       <p className="font-mono text-[13px] text-white/50 mb-6">შენ აღწერ სიტყვებს — შენი გუნდი გამოიცნობს</p>
@@ -314,7 +416,7 @@ export function AliasGame() {
               <p className="text-5xl mb-3">{match.dissolved ? '🚪' : '🏆'}</p>
               {match.dissolved
                 ? <p className="font-display font-bold text-xl mb-2 text-white">თამაში დასრულდა — მოთამაშემ დატოვა</p>
-                : <p className="font-display font-bold text-2xl mb-2" style={{ color: TEAM[match.winner ?? 0]!.color }}>{TEAM[match.winner ?? 0]!.name}მა მოიგო!</p>}
+                : <p className="font-display font-bold text-2xl mb-2" style={{ color: TEAM[match.winner ?? 0]!.color }}>{TEAM[match.winner ?? 0]!.erg} მოიგო!</p>}
               <p className="font-mono text-[14px] text-white/50 mb-8">{match.scores[0]} : {match.scores[1]}</p>
               <div className="flex flex-col gap-2.5 items-stretch max-w-[280px] mx-auto">
                 {isHost && <button onClick={() => rematch()} className="py-3 rounded-xl font-display font-bold text-sm text-white" style={{ background: 'linear-gradient(135deg,#4d9fff,#7c3aed)' }}>თავიდან</button>}
@@ -325,29 +427,36 @@ export function AliasGame() {
         </div>
       </div>
 
-      {showWatchers && <WatchersSheet watchers={match.spectators} myId={myId} onClose={() => setShowWatchers(false)} />}
+      {showWatchers && <WatchersSheet watchers={match.spectators} myId={myId} onPick={pickWatcher} onClose={() => setShowWatchers(false)} />}
 
       {watchToast && (
-        <div className="absolute left-1/2 -translate-x-1/2 z-20 px-3.5 py-2 rounded-full flex items-center gap-2 pointer-events-none"
+        <div className="absolute left-1/2 -translate-x-1/2 z-20 px-3.5 py-2 rounded-full flex items-center gap-2 pointer-events-none whitespace-nowrap"
           style={{ top: 'calc(env(safe-area-inset-top, 0px) + 58px)', background: 'rgba(14,12,26,0.96)', border: '1px solid rgba(77,159,255,0.5)', boxShadow: '0 6px 24px rgba(0,0,0,0.5)' }}>
           <EyeIcon size={14} />
           <span className="font-mono text-[12px] text-white">{watchToast}</span>
         </div>
       )}
 
-      {confirmLeave && (
-        <div className="absolute inset-0 z-10 flex items-center justify-center p-6" style={{ background: 'rgba(5,4,10,0.8)' }}>
-          <div className="w-full max-w-xs rounded-2xl p-5 text-center" style={{ background: 'rgba(14,12,26,0.98)', border: '1px solid rgba(77,159,255,0.35)' }}>
-            <p className="text-3xl mb-2">🚪</p>
-            <p className="font-display font-bold text-white text-base mb-1">დატოვებ თამაშს?</p>
-            <p className="font-mono text-[12px] text-white/50 mb-5">გასვლა ყველასთვის დაასრულებს მატჩს.</p>
-            <div className="flex gap-2.5">
-              <button onClick={() => setConfirmLeave(false)} className="flex-1 py-2.5 rounded-xl font-mono text-[13px] text-white/60" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>არა</button>
-              <button onClick={() => { setConfirmLeave(false); leaveMatch(); }} className="flex-1 py-2.5 rounded-xl font-display font-bold text-[13px] text-white" style={{ background: 'rgba(255,45,85,0.25)', border: '1px solid rgba(255,45,85,0.5)' }}>დიახ, გავდივარ</button>
-            </div>
-          </div>
+      {showExit && (
+        <ExitMenu watching={amSpectator} onClose={() => setShowExit(false)}
+          onStay={() => { setShowExit(false); setMinimized(true); }}
+          onLeave={() => { setShowExit(false); leaveMatch(); }} />
+      )}
+
+      {menuFor && (
+        <PlayerMenu target={menuFor} onClose={() => setMenuFor(null)} onProfile={id => setProfileId(id)}
+          viewer={{ id: myId, isHost, canModerate: match.canModerate, isPlayer: !amSpectator }} />
+      )}
+
+      {wakeToast && (
+        <div className="absolute left-1/2 -translate-x-1/2 z-40 px-4 py-2.5 rounded-full flex items-center gap-2 pointer-events-none whitespace-nowrap"
+          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 58px)', background: 'rgba(14,12,26,0.97)', border: '1px solid rgba(245,197,66,0.6)', boxShadow: '0 6px 26px rgba(0,0,0,0.55)' }}>
+          <span className="font-display font-bold text-[13px]" style={{ color: '#f5c542' }}>{wakeToast}</span>
         </div>
       )}
+
+      {/* The profile opens above the table: the app's own profile card sits beneath this overlay otherwise. */}
+      <PlayerProfileModal playerId={profileId} onClose={() => setProfileId(null)} />
     </div>,
     document.body,
   );

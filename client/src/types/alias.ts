@@ -1,7 +1,10 @@
 // ალიასი — client mirrors of server/src/services/aliasService.ts.
 export type AliasStatus = 'waiting' | 'play' | 'finished';
 
-export interface AliasPublicPlayer { userId: string; nickname: string; seat: number; connected: boolean; team: 0 | 1 }
+/** How someone looks at the table. `avatar` is the emoji they chose; `avatarUrl` the picture, if they set one. */
+export interface AliasLook { avatar: string; avatarUrl: string | null; frame: string | null }
+
+export interface AliasPublicPlayer extends AliasLook { userId: string; nickname: string; seat: number; connected: boolean; team: 0 | 1 }
 
 export interface AliasPublicState {
   id: string;
@@ -11,7 +14,7 @@ export interface AliasPublicState {
   maxPlayers: number;
   players: AliasPublicPlayer[];
   /** Who is watching — everyone is shown this, so the players can see their audience. */
-  spectators: { userId: string; nickname: string }[];
+  spectators: ({ userId: string; nickname: string } & AliasLook)[];
   settings: { targetScore: number; roundSeconds: number };
   scores: [number, number];
   activeTeam: 0 | 1;
@@ -23,6 +26,8 @@ export interface AliasPublicState {
   myTeam: 0 | 1 | null;
   /** The viewer is watching, not playing: no seat, no word, no say, and no voice. */
   amSpectator: boolean;
+  /** The viewer may remove people from this table: the host, or a moderator/admin. */
+  canModerate: boolean;
   winner: 0 | 1 | null;
   dissolved: boolean;
   myUserId: string;

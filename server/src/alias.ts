@@ -7,11 +7,14 @@ import {
 } from './types/index.js';
 import {
   createMatch, getMatch, getMatchByCode, listMatches, joinMatch, switchTeam,
-  leaveMatch, dissolveMatch, startMatch, startTurn, markWord, endTurn, rematch, disconnectSocket, getSafeState,
+  leaveMatch, startMatch, startTurn, markWord, endTurn, rematch, disconnectSocket, getSafeState,
   resumeForUser, spectateMatch, leaveSpectator, isSpectator, listWatchable,
+  kickFromTable, transferHost, nudge, tableOf, type AliasMatch, type AliasWho,
 } from './services/aliasService.js';
-import { emitToPlayers } from './lib/liveSocket.js';
+import { emitToPlayers, socketForUser } from './lib/liveSocket.js';
 import { trackCompletion, ADAPTERS } from './services/gameProgressService.js';
+import { getPlayer, getActiveMute } from './services/playerService.js';
+import { canDo, logKick } from './services/moderationService.js';
 
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 type AppServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
@@ -50,28 +53,73 @@ function scheduleTurnEnd(io: AppServer, matchId: string): void {
   turnTimers.set(matchId, t);
 }
 
+/**
+ * How someone looks at the table, and whether they are staff — from their profile. A guest has no
+ * profile, so the table shows them by name alone and they have no powers beyond a player's.
+ */
+async function whoIs(profileId: string): Promise<AliasWho> {
+  try {
+    const p = await getPlayer(profileId);
+    if (!p) return {};
+    return { avatar: p.avatar, avatarUrl: p.avatarUrl ?? null, frame: p.cosmetics?.equippedFrame ?? null, staff: canDo(p, 'kick') };
+  } catch { return {}; }
+}
+
+/** After anything that changed who is at a table: the clock, the people at it, and the open list (its host's name). */
+function settle(io: AppServer, matchId: string, m: AliasMatch | null): void {
+  if (m && m.status === 'play' && m.turn) scheduleTurnEnd(io, matchId); else clearTurnTimer(matchId);
+  if (m) broadcastState(io, matchId);
+  broadcastList(io);
+}
+
+/**
+ * Stand up from a table — a player or a watcher. The table carries on without them (see
+ * removePlayer): this is not "close the room", whoever leaves, and the host included.
+ */
+function standUp(io: AppServer, socket: AppSocket, matchId: string): void {
+  const cur = getMatch(matchId);
+  if (!cur) return;
+  const me = userId(socket);
+  const m = isSpectator(cur, me) ? leaveSpectator(matchId, me) : leaveMatch(matchId, me);
+  socket.leave(ROOM(matchId));
+  settle(io, matchId, m);
+}
+
+/**
+ * One table at a time. Sitting down anywhere first stands up from wherever they were — a person
+ * kept on two tables is sent both tables' screens, which is how somebody ends up thrown from one
+ * room to another, or looking at a "duplicate" of the room they just left.
+ */
+function leaveOtherTable(io: AppServer, socket: AppSocket, keepMatchId?: string): void {
+  const cur = tableOf(userId(socket));
+  if (cur && cur.id !== keepMatchId) standUp(io, socket, cur.id);
+}
+
 export function registerAliasHandlers(io: AppServer, socket: AppSocket): void {
   const uid = () => userId(socket);
 
   socket.on('alias:list' as any, (cb: (r: any) => void) => { try { cb(ok(listMatches())); } catch (e: any) { cb(err(e.message)); } });
 
-  socket.on('alias:create' as any, (data: { nickname?: string; maxPlayers?: number; targetScore?: number; roundSeconds?: number }, cb: (r: any) => void) => {
+  socket.on('alias:create' as any, async (data: { nickname?: string; maxPlayers?: number; targetScore?: number; roundSeconds?: number }, cb: (r: any) => void) => {
     try {
       const nickname = String(data?.nickname ?? 'Host').trim().slice(0, 24) || 'Host';
-      const m = createMatch(uid(), socket.id, nickname, { maxPlayers: Number(data?.maxPlayers ?? 8), targetScore: Number(data?.targetScore ?? 30), roundSeconds: Number(data?.roundSeconds ?? 60) });
+      leaveOtherTable(io, socket);
+      const who = await whoIs(uid());
+      const m = createMatch(uid(), socket.id, nickname, { maxPlayers: Number(data?.maxPlayers ?? 8), targetScore: Number(data?.targetScore ?? 30), roundSeconds: Number(data?.roundSeconds ?? 60) }, who);
       socket.join(ROOM(m.id));
       broadcastList(io);
       cb(ok(getSafeState(m, uid())));
     } catch (e: any) { cb(err(e.message)); }
   });
 
-  socket.on('alias:join' as any, (data: { code: string; nickname?: string }, cb: (r: any) => void) => {
+  socket.on('alias:join' as any, async (data: { code: string; nickname?: string }, cb: (r: any) => void) => {
     try {
       const code = String(data?.code ?? '').trim().toUpperCase();
       const nickname = String(data?.nickname ?? 'Player').trim().slice(0, 24) || 'Player';
       const m = getMatchByCode(code);
       if (!m) return cb(err('Match not found'));
-      const result = joinMatch(m.id, uid(), socket.id, nickname);
+      leaveOtherTable(io, socket, m.id);
+      const result = joinMatch(m.id, uid(), socket.id, nickname, await whoIs(uid()));
       if (!result) return cb(err('Cannot join — full or already started'));
       socket.join(ROOM(m.id));
       if (result.isNew) broadcastState(io, m.id);
@@ -84,13 +132,14 @@ export function registerAliasHandlers(io: AppServer, socket: AppSocket): void {
    * Sit down to watch. Same code as joining, but nobody takes a seat: the watcher gets the screen
    * and (through the voice room) the sound, and the players are told someone is looking.
    */
-  socket.on('alias:spectate' as any, (data: { code: string; nickname?: string }, cb: (r: any) => void) => {
+  socket.on('alias:spectate' as any, async (data: { code: string; nickname?: string }, cb: (r: any) => void) => {
     try {
       const code = String(data?.code ?? '').trim().toUpperCase();
       const nickname = String(data?.nickname ?? 'Viewer').trim().slice(0, 24) || 'Viewer';
       const m = getMatchByCode(code);
       if (!m) return cb(err('Match not found'));
-      const result = spectateMatch(m.id, uid(), socket.id, nickname);
+      leaveOtherTable(io, socket, m.id);
+      const result = spectateMatch(m.id, uid(), socket.id, nickname, await whoIs(uid()));
       if (!result) return cb(err('Cannot watch this table'));
       socket.join(ROOM(m.id));
       if (result.isNew) broadcastState(io, m.id);
@@ -117,27 +166,51 @@ export function registerAliasHandlers(io: AppServer, socket: AppSocket): void {
     } catch (e: any) { cb(err(e.message)); }
   });
 
+  /**
+   * Leaving never closes the table for the others. Whoever walks out — a player, a watcher, the host —
+   * is simply gone, and the game goes on without them (the host passes to someone else).
+   */
   socket.on('alias:leave' as any, (data: { matchId: string }, cb: (r: any) => void) => {
+    try { standUp(io, socket, String(data?.matchId)); cb(ok(null)); }
+    catch (e: any) { cb(err(e.message)); }
+  });
+
+  /** Remove someone from the table: the host may, and so may staff (a moderator or admin at the table). */
+  socket.on('alias:kick' as any, (data: { matchId: string; targetUserId: string }, cb: (r: any) => void) => {
     try {
       const matchId = String(data?.matchId);
-      const cur = getMatch(matchId);
-      // A watcher just stands up: no confirmation, and the game goes on without a ripple.
-      if (cur && isSpectator(cur, uid())) {
-        const left = leaveSpectator(matchId, uid());
-        socket.leave(ROOM(matchId));
-        if (left) broadcastState(io, matchId);
-        return cb(ok(null));
-      }
-      const active = cur && cur.status !== 'waiting' && cur.status !== 'finished';
-      // The host walking out closes the table — in the lobby too. A room whose
-      // host has left is a room nobody can start, and it was still being
-      // advertised as open.
-      const close = active || cur?.hostId === uid();
-      const m = close ? dissolveMatch(matchId, uid()) : leaveMatch(matchId, uid());
-      socket.leave(ROOM(matchId));
-      if (close) clearTurnTimer(matchId);
-      if (m) { broadcastState(io, matchId); if (!close && m.turn) scheduleTurnEnd(io, matchId); } else clearTurnTimer(matchId);
-      broadcastList(io);
+      const before = getMatch(matchId);
+      const asHost = before?.hostId === uid();
+      const actorName = before?.players.find(p => p.userId === uid())?.nickname ?? before?.spectators.find(s => s.userId === uid())?.nickname ?? 'Staff';
+      const res = kickFromTable(matchId, uid(), String(data?.targetUserId));
+      if (!res) return cb(err('Cannot remove them'));
+      const gone = socketForUser(io, res.target.userId, res.target.socketId);
+      gone?.emit('alias:kicked' as any, { by: asHost ? 'host' : 'staff' });
+      gone?.leave(ROOM(matchId));
+      // Staff acting on a table they do not run leave a trace in the moderation log, like a kick anywhere else.
+      if (!asHost) void logKick(uid(), actorName, res.target.userId, res.target.nickname, matchId, 'Alias — removed from the table').catch(() => {});
+      settle(io, matchId, res.match);
+      cb(ok(null));
+    } catch (e: any) { cb(err(e.message)); }
+  });
+
+  /** The host hands the table to another player. The open list shows the new host's name from then on. */
+  socket.on('alias:transfer_host' as any, (data: { matchId: string; targetUserId: string }, cb: (r: any) => void) => {
+    try {
+      const m = transferHost(String(data?.matchId), uid(), String(data?.targetUserId));
+      if (!m) return cb(err('Cannot hand over the table'));
+      settle(io, m.id, m);
+      cb(ok(null));
+    } catch (e: any) { cb(err(e.message)); }
+  });
+
+  /** "Wake up": a sound and a buzz on another player's phone. Rate-limited per pair. */
+  socket.on('alias:nudge' as any, (data: { matchId: string; targetUserId: string }, cb: (r: any) => void) => {
+    try {
+      const r = nudge(String(data?.matchId), uid(), String(data?.targetUserId));
+      if (r === null) return cb(err('Cannot wake them'));
+      if (r === 'cooldown') return cb(err('cooldown'));
+      socketForUser(io, r.to.userId, r.to.socketId)?.emit('alias:nudged' as any, { from: r.from });
       cb(ok(null));
     } catch (e: any) { cb(err(e.message)); }
   });
@@ -175,7 +248,7 @@ export function registerAliasHandlers(io: AppServer, socket: AppSocket): void {
   });
 
   // Simple in-game guess chat (guessers shout here if not on voice).
-  socket.on('alias:guess' as any, (data: { matchId: string; text: string; nickname: string }) => {
+  socket.on('alias:guess' as any, async (data: { matchId: string; text: string; nickname: string }) => {
     try {
       const m = getMatch(String(data?.matchId));
       if (!m) return;
@@ -183,6 +256,13 @@ export function registerAliasHandlers(io: AppServer, socket: AppSocket): void {
       if (!p) return;
       const text = String(data?.text ?? '').trim().slice(0, 60);
       if (!text) return;
+      // A muted player is muted here too: the moderators' mute applies to every chat, not just Mafia's.
+      // They are shown the same notice as anywhere else. A failed lookup never stops the game's chat.
+      const pid = socket.data.profileId;
+      if (pid) {
+        const mute = await getActiveMute(pid).catch(() => null);
+        if (mute) { socket.emit('mute:received', { reason: mute.reason, expiresAt: mute.expiresAt }); return; }
+      }
       io.to(ROOM(m.id)).emit('alias:guess' as any, { nickname: p.nickname, team: p.team, text, ts: Date.now() });
     } catch { /* ignore */ }
   });

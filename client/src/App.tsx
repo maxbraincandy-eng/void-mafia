@@ -49,6 +49,7 @@ import { UnoGame } from '@/components/uno/UnoGame';
 import { BlackoutGame } from '@/components/blackout/BlackoutGame';
 import { useBlackoutStore } from '@/store/blackoutStore';
 import { AliasGame } from '@/components/alias/AliasGame';
+import { AliasNotice } from '@/components/alias/AliasNotice';
 import { useAliasStore } from '@/store/aliasStore';
 import { SpyfallGame } from '@/components/spyfall/SpyfallGame';
 import { PokerGame } from '@/components/poker/PokerGame';
@@ -383,6 +384,8 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
   const unoMatch      = useUnoStore(s => s.match);
   const blackoutMatch = useBlackoutStore(s => s.match);
   const aliasMatch    = useAliasStore(s => s.match);
+  // Minimized, the table is still there (and still on its voice) but the app is free to be used.
+  const aliasMinimized = useAliasStore(s => s.minimized);
   const spyfallMatch  = useSpyfallStore(s => s.match);
   const pokerTable    = usePokerStore(s => s.table);
   const liesMatch     = useLiesStore(s => s.match);
@@ -390,7 +393,7 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
   const wpMatch       = useWatchPartyStore(s => s.match);
   const drawMatch     = useDrawStore(s => s.match);
   const cnMatch       = useCodenamesStore(s => s.match);
-  const inGame = !!(checkersMatch || ludoMatch || jokerMatch || wwwMatch || unoMatch || blackoutMatch || aliasMatch || spyfallMatch || liesMatch || xmMatch || drawMatch || cnMatch || pokerTable);
+  const inGame = !!(checkersMatch || ludoMatch || jokerMatch || wwwMatch || unoMatch || blackoutMatch || (aliasMatch && !aliasMinimized) || spyfallMatch || liesMatch || xmMatch || drawMatch || cnMatch || pokerTable);
   const [spaceOpen, setSpaceOpen] = useState(false);
   const [spaceCode, setSpaceCode] = useState<string | null>(null);
   const [backroomsOpen, setBackroomsOpen] = useState(false);
@@ -528,6 +531,8 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
   return (
     <div
       className="min-h-screen vm-main-pb vm-app-frame"
+      // The Alias "go back" pill sits in the top strip: content starts below it rather than under it.
+      style={aliasMatch && aliasMinimized ? { paddingTop: 40 } : undefined}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
@@ -554,6 +559,7 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
       <AnimatePresence>{unoMatch      && <UnoGame />}</AnimatePresence>
       <AnimatePresence>{blackoutMatch && <BlackoutGame />}</AnimatePresence>
       <AnimatePresence>{aliasMatch    && <AliasGame />}</AnimatePresence>
+      <AliasNotice />
       <AnimatePresence>{spyfallMatch  && <SpyfallGame />}</AnimatePresence>
       <AnimatePresence>{pokerTable    && <PokerGame />}</AnimatePresence>
       <SxvaMafiaKickedNotice />

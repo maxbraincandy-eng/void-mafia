@@ -47,7 +47,7 @@ test('a spectator sees the table but is not at it', () => {
   const host = getSafeState(m, 'sp1_host');
   assert.equal(host.amSpectator, false);
   // Everybody — the players above all — is shown who is watching.
-  assert.deepEqual(host.spectators, [{ userId: 'sp1_eye1', nickname: 'Eye1' }]);
+  assert.deepEqual(host.spectators, [{ userId: 'sp1_eye1', nickname: 'Eye1', avatar: '', avatarUrl: null, frame: null }]);
   assert.deepEqual(eye.spectators, host.spectators);
 });
 
