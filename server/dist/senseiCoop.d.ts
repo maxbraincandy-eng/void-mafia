@@ -7,7 +7,9 @@
  * cuts it down to numbers of a sane size, refuses it faster than a thumb could produce it, and hands
  * it on to the other seat and to nobody else.
  *
- * A room is one socket.io room. The level itself runs on the phones.
+ * A room is one socket.io room, and its watchers are another (`sensei:<id>:w`): they are told the room's
+ * news, and what each of the two players says — tagged with who said it, since a watcher has no "other
+ * player" to assume — and what they say themselves goes nowhere. The level itself runs on the phones.
  */
 import { Server, Socket } from 'socket.io';
 import { ServerToClientEvents, ClientToServerEvents, InterServerEvents, SocketData } from './types/index.js';

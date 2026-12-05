@@ -12,6 +12,8 @@
  * like the other table games: a restart ends the rounds in progress.
  */
 export const MAX_PLAYERS = 2;
+/** People who may sit and watch one room. They are not players: no seat, no role, no say in the level. */
+export const MAX_SPECTATORS = 20;
 export const LEVEL_COUNT = 15;
 const GC_MS = 3 * 60 * 60 * 1000;
 /** A seat whose phone has been gone for this long is given up: the other player is on their own. */
@@ -31,14 +33,20 @@ function newCode() {
     }
 }
 const cleanLevel = (v) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < LEVEL_COUNT ? v : null);
+/** The room is over: nobody is in it any more, players and watchers alike. */
+function closeRoom(r) {
+    rooms.delete(r.id);
+    for (const p of r.players)
+        if (userRoom.get(p.userId) === r.id)
+            userRoom.delete(p.userId);
+    for (const w of r.spectators)
+        if (userRoom.get(w.userId) === r.id)
+            userRoom.delete(w.userId);
+}
 function prune(now) {
     for (const r of rooms.values()) {
-        if (now - r.createdAt > GC_MS) {
-            rooms.delete(r.id);
-            for (const p of r.players)
-                if (userRoom.get(p.userId) === r.id)
-                    userRoom.delete(p.userId);
-        }
+        if (now - r.createdAt > GC_MS)
+            closeRoom(r);
     }
 }
 function seat(userId, socketId, nickname, role, who, now) {
@@ -64,7 +72,7 @@ export function createRoom(userId, socketId, nickname, who = {}, level = 0, now 
     prune(now);
     const r = {
         id: `sn_${now.toString(36)}${Math.random().toString(36).slice(2, 8)}`, code: newCode(), hostId: userId, status: 'lobby',
-        players: [seat(userId, socketId, nickname, 'sensei', who, now)], level: cleanLevel(level) ?? 0, round: 0, createdAt: now, startedAt: 0,
+        players: [seat(userId, socketId, nickname, 'sensei', who, now)], spectators: [], lastFull: {}, level: cleanLevel(level) ?? 0, round: 0, createdAt: now, startedAt: 0,
     };
     rooms.set(r.id, r);
     userRoom.set(userId, r.id);
@@ -89,10 +97,47 @@ export function joinRoom(code, userId, socketId, nickname, who = {}, now = Date.
     if (r.status !== 'lobby' || r.players.length >= MAX_PLAYERS)
         return null;
     const taken = new Set(r.players.map(p => p.role));
+    // Somebody who was watching and takes the free place is a player now, not both.
+    r.spectators = r.spectators.filter(w => w.userId !== userId);
     r.players.push(seat(userId, socketId, nickname, taken.has('yavela') ? 'sensei' : 'yavela', who, now));
     userRoom.set(userId, r.id);
     return r;
 }
+/**
+ * Sit down to watch a room — in its lobby or in the middle of a level, never in one with nobody left in
+ * it. A watcher takes no seat: they are not counted when the room is full, nor when it is time to
+ * start, and nothing they say reaches the players. Somebody who is already playing here and asks to
+ * watch is simply back at their own seat. `isNew` is true when the audience grew.
+ */
+export function spectateRoom(code, userId, socketId, nickname, who = {}) {
+    const r = getRoomByCode(code);
+    if (!r || !r.players.some(p => p.connected))
+        return null;
+    const player = r.players.find(p => p.userId === userId);
+    if (player) {
+        player.socketId = socketId;
+        player.connected = true;
+        player.lastSeen = Date.now();
+        userRoom.set(userId, r.id);
+        return { room: r, isNew: false };
+    }
+    const there = r.spectators.find(w => w.userId === userId);
+    if (there) {
+        there.socketId = socketId;
+        there.nickname = nickname.trim().slice(0, 24) || there.nickname;
+        userRoom.set(userId, r.id);
+        return { room: r, isNew: false };
+    }
+    if (r.spectators.length >= MAX_SPECTATORS)
+        return null;
+    r.spectators.push({
+        userId, socketId, nickname: nickname.trim().slice(0, 24) || 'Viewer', avatar: who.avatar ?? '', avatarUrl: who.avatarUrl ?? null, frame: who.frame ?? null,
+    });
+    userRoom.set(userId, r.id);
+    return { room: r, isNew: true };
+}
+export const isWatcher = (r, userId) => r.spectators.some(w => w.userId === userId);
+export const isPlayer = (r, userId) => r.players.some(p => p.userId === userId);
 /** Walk out. The one who is left goes on — and is host, if the host was the one who went. */
 export function leaveRoom(roomId, userId) {
     const r = rooms.get(roomId);
@@ -100,9 +145,15 @@ export function leaveRoom(roomId, userId) {
         return null;
     if (userRoom.get(userId) === roomId)
         userRoom.delete(userId);
+    // A watcher getting up changes nothing about the level.
+    if (r.spectators.some(w => w.userId === userId)) {
+        r.spectators = r.spectators.filter(w => w.userId !== userId);
+        return r;
+    }
     r.players = r.players.filter(p => p.userId !== userId);
+    // Nobody left to play: the room is over, and anyone still watching it is told by the caller.
     if (r.players.length === 0) {
-        rooms.delete(roomId);
+        closeRoom(r);
         return null;
     }
     if (r.hostId === userId)
@@ -117,6 +168,14 @@ export function listRooms() {
     return [...rooms.values()]
         .filter(r => r.status === 'lobby' && r.players.length < MAX_PLAYERS)
         .map(r => ({ id: r.id, code: r.code, hostName: r.players.find(p => p.userId === r.hostId)?.nickname ?? '', level: r.level, playerCount: r.players.length, maxPlayers: MAX_PLAYERS }));
+}
+export function listWatchable() {
+    return [...rooms.values()]
+        .filter(r => r.players.some(p => p.connected) && r.spectators.length < MAX_SPECTATORS)
+        .map(r => ({
+        id: r.id, code: r.code, hostName: r.players.find(p => p.userId === r.hostId)?.nickname ?? '', level: r.level, status: r.status,
+        playerCount: r.players.length, maxPlayers: MAX_PLAYERS, spectatorCount: r.spectators.length, names: r.players.map(p => p.nickname),
+    }));
 }
 /** The host chooses the level and who is who. Only before the start. */
 export function setConfig(roomId, byUserId, cfg) {
@@ -147,6 +206,7 @@ export function startRound(roomId, byUserId, cfg = {}, now = Date.now()) {
     r.status = 'playing';
     r.round += 1;
     r.startedAt = now;
+    r.lastFull = {};
     return r;
 }
 /** The host takes everybody back to the lobby (to choose another level, or to wait for someone). */
@@ -155,6 +215,7 @@ export function backToLobby(roomId, byUserId) {
     if (!r || r.hostId !== byUserId)
         return null;
     r.status = 'lobby';
+    r.lastFull = {};
     return r;
 }
 /** The other seat, if there is one. */
@@ -165,6 +226,7 @@ export function peerOf(roomId, userId) {
 /** Back on a new socket after a drop or a reload: the same seat. */
 export function resumeForUser(userId, socketId, now = Date.now()) {
     const r = roomOf(userId);
+    // A watcher who dropped is not held a place (see disconnectSocket): they sit down again by the code.
     const p = r?.players.find(x => x.userId === userId);
     if (!r || !p) {
         userRoom.delete(userId);
@@ -181,6 +243,10 @@ export function resumeForUser(userId, socketId, now = Date.now()) {
  */
 export function disconnectSocket(socketId, now = Date.now()) {
     for (const r of rooms.values()) {
+        // Somebody watching whose phone went is simply not watching any more.
+        const w = r.spectators.find(x => x.socketId === socketId);
+        if (w)
+            return { roomId: r.id, room: leaveRoom(r.id, w.userId) };
         const p = r.players.find(x => x.socketId === socketId);
         if (!p)
             continue;
@@ -219,6 +285,26 @@ export function allowRelay(userId, kind, gapMs, now = Date.now()) {
             if (now - t > 60000)
                 lastRelay.delete(k);
     return true;
+}
+/** What a player last said in full: kept for whoever sits down to watch later. Only a whole list is kept. */
+export function rememberFull(roomId, role, sync) {
+    const r = rooms.get(roomId);
+    if (r && sync.full)
+        r.lastFull[role] = sync;
+}
+/** The voice room of a Sensei room is named after it — the client and the token route both rely on this. */
+export const senseiVoiceRoom = (roomId) => `sensei_${roomId}`;
+/**
+ * Who may be HEARD in a room's voice room: the two players. Somebody watching, or a stranger who knows
+ * the room's id, gets a token that can only listen. Decided here, from who is actually in the room —
+ * never from anything the asker says. Null for a room that is not a Sensei one.
+ */
+export function senseiVoiceRights(room, identity) {
+    const prefix = senseiVoiceRoom('');
+    if (!room.startsWith(prefix))
+        return null;
+    const r = rooms.get(room.slice(prefix.length));
+    return { canPublish: !!r && r.players.some(p => p.userId === identity) };
 }
 const num = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : null);
 const ints = (v, max) => (Array.isArray(v) ? v.slice(0, max).filter((n) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < 1000000) : []);
@@ -260,6 +346,7 @@ export function publicView(r, now = Date.now()) {
     return {
         id: r.id, code: r.code, status: r.status, hostId: r.hostId, level: r.level, round: r.round, serverNow: now,
         players: r.players.map(p => ({ userId: p.userId, nickname: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, connected: p.connected, role: p.role })),
+        spectators: r.spectators.map(w => ({ userId: w.userId, nickname: w.nickname, avatar: w.avatar, avatarUrl: w.avatarUrl, frame: w.frame })),
     };
 }
 //# sourceMappingURL=senseiCoopService.js.map

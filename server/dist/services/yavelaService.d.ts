@@ -21,6 +21,10 @@
  */
 import { Rain, type Counts } from './yavelaSchedule.js';
 export declare const MAX_PLAYERS = 8;
+/** People who may sit and watch one room: no seat, no score, and nothing they do reaches the players. */
+export declare const MAX_SPECTATORS = 30;
+/** Where a player's thumb is is not told to the watchers more often than this. */
+export declare const MIN_POS_GAP_MS = 30;
 /** From "start" to the first thing appearing: time to see who is in, and to get a thumb ready. */
 export declare const COUNTDOWN_MS = 4000;
 /** After a round has been closed for being too long, how long the last claims may still arrive. */
@@ -69,6 +73,17 @@ export interface YPlayer {
     ms: number;
     finished: boolean;
     lastReportAt: number;
+    /** When this player's position was last passed on to the watchers. */
+    lastPosAt: number;
+}
+/** Somebody watching. A phone that drops is simply not watching any more and sits down again by the code. */
+export interface YSpectator {
+    userId: string;
+    socketId: string;
+    nickname: string;
+    avatar: string;
+    avatarUrl: string | null;
+    frame: string | null;
 }
 export interface YMatch {
     id: string;
@@ -77,6 +92,7 @@ export interface YMatch {
     status: Status;
     maxPlayers: number;
     players: YPlayer[];
+    spectators: YSpectator[];
     createdAt: number;
     round: number;
     seed: number;
@@ -130,6 +146,17 @@ export declare function tableOf(userId: string): YMatch | null;
 export declare function createMatch(userId: string, socketId: string, nickname: string, who?: Who, now?: number): YMatch;
 /** Sit down in a room that has not started. Somebody already in it is simply back on a new socket. */
 export declare function joinMatch(code: string, userId: string, socketId: string, nickname: string, who?: Who): YMatch | null;
+/**
+ * Sit down to watch a room: in its lobby, in the middle of a round, or over its results — never in one
+ * with nobody left in it. A watcher is not a player: they take no seat, they are not counted when the
+ * room is full or when it is time to close a round, and they can neither report nor start anything.
+ * Somebody who is already playing here and asks to watch is simply back at their own seat.
+ */
+export declare function spectateMatch(code: string, userId: string, socketId: string, nickname: string, who?: Who): {
+    match: YMatch;
+    isNew: boolean;
+} | null;
+export declare const isWatcher: (m: YMatch, userId: string) => boolean;
 /** Walk out. The room goes on without them — the host passes to someone still there. */
 export declare function leaveMatch(matchId: string, userId: string): YMatch | null;
 export declare function listMatches(): Array<{
@@ -139,6 +166,18 @@ export declare function listMatches(): Array<{
     playerCount: number;
     maxPlayers: number;
 }>;
+export interface YWatchItem {
+    id: string;
+    code: string;
+    hostName: string;
+    status: Status;
+    playerCount: number;
+    maxPlayers: number;
+    spectatorCount: number;
+    names: string[];
+}
+/** Rooms somebody can sit down to watch: any with a player still on the line, whatever it is doing. */
+export declare function listWatchable(): YWatchItem[];
 /**
  * The host starts the round. The seed is chosen now and not before, so nobody can have worked out
  * the rain while they were still waiting in the lobby.
@@ -149,6 +188,23 @@ export declare function startMatch(matchId: string, byUserId: string, now?: numb
  * late or repeated one cannot take back what an earlier one said.
  */
 export declare function report(matchId: string, userId: string, raw: unknown, now?: number, final?: boolean): boolean;
+/**
+ * Where a player's thumb is, to be shown to the watchers — and to nobody else, since the other players
+ * are busy with a rain of their own. Only somebody still playing in a round that is on may say it, and
+ * not more often than a person could move: the answer is the position to pass on, cut down to the
+ * arena, or null when this is not to be passed on.
+ */
+export declare function relayPos(matchId: string, userId: string, rawX: unknown, now?: number): number | null;
+/** The voice room of a Yavela room is named after it — the client and the token route both rely on this. */
+export declare const yavelaVoiceRoom: (matchId: string) => string;
+/**
+ * Who may be HEARD in a room's voice room: the players. Somebody watching, or a stranger who knows the
+ * room's id, gets a token that can only listen. Decided here, from who is actually in the room — never
+ * from anything the asker says. Null for a room that is not a Yavela one.
+ */
+export declare function yavelaVoiceRights(room: string, identity: string): {
+    canPublish: boolean;
+} | null;
 /**
  * Count as finished whoever has stopped reporting. A player is expected to be heard from every
  * quarter of a second; they are given `STALE_MS` before the room stops waiting. Returns whether
@@ -201,6 +257,14 @@ export interface YPublic {
         connected: boolean;
         rounds: number;
         finished: boolean;
+    }>;
+    /** Everybody is shown who is watching, the players above all. */
+    spectators: Array<{
+        userId: string;
+        nickname: string;
+        avatar: string;
+        avatarUrl: string | null;
+        frame: string | null;
     }>;
     seed: number | null;
     startAt: number | null;

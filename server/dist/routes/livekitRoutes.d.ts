@@ -9,6 +9,14 @@
  */
 import { Router } from 'express';
 /**
+ * Who may be heard in a game's own voice room, for the games that decide it themselves: the players,
+ * and nobody who is only watching. Null for a room that belongs to none of them, so every other game
+ * keeps getting what it always got.
+ */
+export declare function gameVoiceRights(room: string, identity: string): {
+    canPublish: boolean;
+} | null;
+/**
  * A room only some of a match's players may enter.
  *
  * Marked by a colon in the name rather than by a list kept somewhere else: the

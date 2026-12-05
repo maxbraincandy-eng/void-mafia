@@ -5,14 +5,18 @@
  * services/yavelaStats.ts. This file only hears a request, asks them, and tells the room.
  *
  * A room is one socket.io room. Everyone in it is sent the same thing — there is nothing here that
- * one player may see and another may not, once the round has begun — so a broadcast is enough.
+ * one player may see and another may not, once the round has begun — so a broadcast is enough. Its
+ * watchers are another (`yavela:<id>:w`): they are sent the same, and in a round the position of each
+ * player's thumb as well, which no player is sent.
  */
 import { ok, err, } from './types/index.js';
-import { createMatch, joinMatch, leaveMatch, getMatch, listMatches, startMatch, report, finalize, rematch, allFinished, closesAt, live, sweepStale, resumeForUser, disconnectSocket, publicView, soloStart, soloFinish, tableOf, } from './services/yavelaService.js';
+import { createMatch, joinMatch, spectateMatch, leaveMatch, getMatch, listMatches, listWatchable, startMatch, report, relayPos, finalize, rematch, allFinished, closesAt, live, sweepStale, resumeForUser, disconnectSocket, publicView, soloStart, soloFinish, tableOf, } from './services/yavelaService.js';
 import { recordRound, getMine, getBoard } from './services/yavelaStats.js';
 import { pointsOf } from './services/yavelaSchedule.js';
 import { getPlayer } from './services/playerService.js';
 const ROOM = (id) => `yavela:${id}`;
+/** The watchers' own socket room: they hear the room's news and where the players' thumbs are, and no player hears them. */
+const WROOM = (id) => `yavela:${id}:w`;
 const userId = (s) => s.data.profileId ?? s.id;
 /**
  * A handler may be called with a payload and an acknowledgement, or with the acknowledgement alone
@@ -30,8 +34,23 @@ const sweepers = new Map();
 const SWEEP_EVERY_MS = 3000;
 function broadcastState(io, matchId) {
     const m = getMatch(matchId);
-    if (m)
-        io.to(ROOM(matchId)).emit('yavela:state', publicView(m));
+    if (!m)
+        return;
+    const view = publicView(m);
+    io.to(ROOM(matchId)).emit('yavela:state', view);
+    io.to(WROOM(matchId)).emit('yavela:state', view);
+}
+/** After somebody has gone: the room carries on for whoever is left, or is over for anybody still watching. */
+function afterLeave(io, matchId) {
+    if (getMatch(matchId)) {
+        broadcastState(io, matchId);
+        maybeFinish(io, matchId);
+    }
+    else {
+        clearTimers(matchId);
+        io.to(WROOM(matchId)).emit('yavela:gone', { id: matchId });
+    }
+    broadcastList(io);
 }
 function broadcastList(io) { io.emit('yavela:list_update', listMatches()); }
 /** The strip of scores along the top of everyone's screen: at most four times a second. */
@@ -41,8 +60,11 @@ function queueLive(io, matchId) {
     liveTimers.set(matchId, setTimeout(() => {
         liveTimers.delete(matchId);
         const m = getMatch(matchId);
-        if (m && m.status === 'round')
-            io.to(ROOM(matchId)).emit('yavela:live', { id: matchId, rows: live(m) });
+        if (m && m.status === 'round') {
+            const rows = live(m);
+            io.to(ROOM(matchId)).emit('yavela:live', { id: matchId, rows });
+            io.to(WROOM(matchId)).emit('yavela:live', { id: matchId, rows });
+        }
     }, 250));
 }
 function clearTimers(matchId) {
@@ -134,15 +156,10 @@ export function registerYavelaHandlers(io, socket) {
         const cur = tableOf(uid());
         if (!cur || cur.id === except)
             return;
-        const m = leaveMatch(cur.id, uid());
+        leaveMatch(cur.id, uid());
         socket.leave(ROOM(cur.id));
-        if (m) {
-            broadcastState(io, cur.id);
-            maybeFinish(io, cur.id);
-        }
-        else
-            clearTimers(cur.id);
-        broadcastList(io);
+        socket.leave(WROOM(cur.id));
+        afterLeave(io, cur.id);
     }
     socket.on('yavela:me', async (cb) => {
         const ack = ackOf(cb);
@@ -227,19 +244,63 @@ export function registerYavelaHandlers(io, socket) {
             ack(err(e?.message ?? 'error'));
         }
     });
+    /** Rooms that can be watched — asked for when the watch screen opens, not pushed to everyone. */
+    socket.on('yavela:watch_list', (cb) => { const ack = ackOf(cb); ack(ok(listWatchable())); });
+    /**
+     * Sit down to watch. The same code as joining, but nobody takes a seat: the watcher gets the screen and,
+     * through the voice room, the sound — and the players are told that somebody is looking.
+     */
+    socket.on('yavela:spectate', async (a, b) => {
+        const [data, ack] = unpack(a, b);
+        try {
+            const code = String(data.code ?? '').trim().toUpperCase();
+            const there = getMatch(tableOf(uid())?.id ?? '');
+            leaveOtherRoom(there && there.code === code ? there.id : undefined);
+            const who = await whoIs(socket.data.profileId);
+            const res = spectateMatch(code, uid(), socket.id, who.name ?? String(data.nickname ?? 'Viewer'), who);
+            if (!res)
+                return ack(err('Room not found, or nobody is playing in it.'));
+            const m = res.match;
+            // Somebody who is playing here and asked to watch is back at their own seat, not an extra pair of eyes.
+            if (m.players.some(p => p.userId === uid()))
+                socket.join(ROOM(m.id));
+            else
+                socket.join(WROOM(m.id));
+            if (res.isNew) {
+                broadcastState(io, m.id);
+                broadcastList(io);
+            }
+            ack(ok(publicView(m)));
+            // The standings as they are now, so a round joined half way does not start from nothing.
+            if (m.status === 'round')
+                socket.emit('yavela:live', { id: m.id, rows: live(m) });
+        }
+        catch (e) {
+            ack(err(e?.message ?? 'error'));
+        }
+    });
+    /**
+     * Where a player's thumb is, passed on to the watchers — and to nobody else. It is not asked about, not
+     * answered, and not kept: a position that is late is worth nothing.
+     */
+    socket.on('yavela:pos', (data) => {
+        try {
+            const id = String(data?.matchId ?? '');
+            const x = relayPos(id, uid(), data?.x);
+            if (x === null)
+                return;
+            io.to(WROOM(id)).volatile.emit('yavela:pos', { u: uid(), x });
+        }
+        catch { /* a bad message is not worth a crash */ }
+    });
     socket.on('yavela:leave', (a, b) => {
         const [data, ack] = unpack(a, b);
         try {
             const id = String(data.matchId ?? '');
-            const m = leaveMatch(id, uid());
+            leaveMatch(id, uid());
             socket.leave(ROOM(id));
-            if (m) {
-                broadcastState(io, id);
-                maybeFinish(io, id);
-            }
-            else
-                clearTimers(id);
-            broadcastList(io);
+            socket.leave(WROOM(id));
+            afterLeave(io, id);
             ack(ok(null));
         }
         catch (e) {
@@ -309,12 +370,6 @@ export function handleYavelaDisconnect(io, socketId) {
     const id = disconnectSocket(socketId);
     if (!id)
         return;
-    if (getMatch(id)) {
-        broadcastState(io, id);
-        maybeFinish(io, id);
-    }
-    else
-        clearTimers(id);
-    broadcastList(io);
+    afterLeave(io, id);
 }
 //# sourceMappingURL=yavela.js.map
