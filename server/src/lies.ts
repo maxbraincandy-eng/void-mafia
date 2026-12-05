@@ -8,10 +8,13 @@ import {
 } from './types/index.js';
 import {
   createMatch, getMatch, getMatchByCode, listMatches, joinMatch,
-  leaveMatch, dissolveMatch, startMatch, submitBluff, clearRejected, submitGuess,
+  leaveMatch, startMatch, submitBluff, clearRejected, submitGuess,
   forcePhaseEnd, nextRound, rematch, disconnectSocket, getSafeState, resumeForUser,
+  spectateMatch, leaveSpectator, isSpectator, listWatchable, kickFromTable, transferHost, nudge, tableOf,
+  type LiesMatch,
 } from './services/liesService.js';
 import { emitToPlayers } from './lib/liveSocket.js';
+import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
 import { trackCompletion, ADAPTERS } from './services/gameProgressService.js';
 
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
@@ -23,11 +26,13 @@ function userId(socket: AppSocket): string { return socket.data.profileId ?? soc
 function broadcastState(io: AppServer, matchId: string): void {
   const m = getMatch(matchId);
   if (!m) return;
+  // XP is the players' alone: the adapter reads `m.players`, and a watcher is never in it.
   trackCompletion(ADAPTERS.lies, m);
   // By identity, not by the socket id the player joined with: a reconnected
   // phone has a new socket, and emitting into the old one is how a player ends
-  // up frozen mid-round while everyone can still hear them.
-  emitToPlayers(io, m.players, 'lies:state', p => getSafeState(m, p.userId), (p, sid) => {
+  // up frozen mid-round while everyone can still hear them. The audience gets
+  // the same broadcast, each viewer their own version of it.
+  emitToPlayers(io, [...m.players, ...m.spectators], 'lies:state', p => getSafeState(m, p.userId), (p, sid) => {
     p.socketId = sid;
     p.connected = true;
   });
@@ -54,28 +59,75 @@ function syncTimer(io: AppServer, matchId: string): void {
   phaseTimers.set(matchId, t);
 }
 
+/** After anything that changed who is at a table: the clock, everyone's screen, and the open list. */
+function settle(io: AppServer, matchId: string, m: LiesMatch | null): void {
+  syncTimer(io, matchId);
+  if (m) broadcastState(io, matchId);
+  broadcastList(io);
+}
+
+/**
+ * Stand up from a table — a player or a watcher. The table carries on without them (see
+ * liesService.removePlayer): whoever leaves, the host included, this is not "close the room".
+ */
+function standUp(io: AppServer, socket: AppSocket, matchId: string): void {
+  const cur = getMatch(matchId);
+  if (!cur) return;
+  const me = userId(socket);
+  const m = isSpectator(cur, me) ? leaveSpectator(matchId, me) : leaveMatch(matchId, me);
+  socket.leave(ROOM(matchId));
+  settle(io, matchId, m);
+}
+
+/** One table at a time: sitting down anywhere first stands them up from wherever they were. */
+function leaveOtherTable(io: AppServer, socket: AppSocket, keepMatchId?: string): void {
+  const cur = tableOf(userId(socket));
+  if (cur && cur.id !== keepMatchId) standUp(io, socket, cur.id);
+}
+
 export function registerLiesHandlers(io: AppServer, socket: AppSocket): void {
   const uid = () => userId(socket);
 
+  // Watching, removing, handing over, waking up: lies:spectate | watch_list | kick | transfer_host | nudge.
+  registerTableExtras<LiesMatch>(io, socket, {
+    prefix: 'lies',
+    label: 'Lies',
+    room: ROOM,
+    getMatch,
+    getMatchByCode,
+    spectate: (id, u, sid, nick, who) => spectateMatch(id, u, sid, nick, who),
+    kick: kickFromTable,
+    transferHost,
+    nudge: (id, by, to) => nudge(id, by, to),
+    listWatchable,
+    stateFor: getSafeState,
+    broadcast: broadcastState,
+    settle,
+    leaveOther: leaveOtherTable,
+  });
+
   socket.on('lies:list' as any, (cb: (r: any) => void) => { try { cb(ok(listMatches())); } catch (e: any) { cb(err(e.message)); } });
 
-  socket.on('lies:create' as any, (data: { nickname?: string; maxPlayers?: number; rounds?: number }, cb: (r: any) => void) => {
+  socket.on('lies:create' as any, async (data: { nickname?: string; maxPlayers?: number; rounds?: number }, cb: (r: any) => void) => {
     try {
       const nickname = String(data?.nickname ?? 'Host').trim().slice(0, 24) || 'Host';
-      const m = createMatch(uid(), socket.id, nickname, { maxPlayers: Number(data?.maxPlayers ?? 8), rounds: Number(data?.rounds ?? 5) });
+      leaveOtherTable(io, socket);
+      const who = await whoIsProfile(socket.data.profileId);
+      const m = createMatch(uid(), socket.id, nickname, { maxPlayers: Number(data?.maxPlayers ?? 8), rounds: Number(data?.rounds ?? 5) }, who);
       socket.join(ROOM(m.id));
       broadcastList(io);
       cb(ok(getSafeState(m, uid())));
     } catch (e: any) { cb(err(e.message)); }
   });
 
-  socket.on('lies:join' as any, (data: { code: string; nickname?: string }, cb: (r: any) => void) => {
+  socket.on('lies:join' as any, async (data: { code: string; nickname?: string }, cb: (r: any) => void) => {
     try {
       const code = String(data?.code ?? '').trim().toUpperCase();
       const nickname = String(data?.nickname ?? 'Player').trim().slice(0, 24) || 'Player';
       const m = getMatchByCode(code);
       if (!m) return cb(err('თამაში ვერ მოიძებნა'));
-      const result = joinMatch(m.id, uid(), socket.id, nickname);
+      leaveOtherTable(io, socket, m.id);
+      const result = joinMatch(m.id, uid(), socket.id, nickname, await whoIsProfile(socket.data.profileId));
       if (!result) return cb(err('ვერ შეუერთდი — სავსეა ან უკვე დაწყებულია'));
       socket.join(ROOM(m.id));
       if (result.isNew) broadcastState(io, m.id);
@@ -102,22 +154,14 @@ export function registerLiesHandlers(io: AppServer, socket: AppSocket): void {
     } catch (e: any) { cb(err(e.message)); }
   });
 
+  /**
+   * Leaving never closes the table for the others. Whoever walks out — a player, a watcher, the host — is simply
+   * gone; the host passes on, and the game goes on while at least two players are still there (otherwise it
+   * ends as dissolved for the rest, and the watchers are told).
+   */
   socket.on('lies:leave' as any, (data: { matchId: string }, cb: (r: any) => void) => {
-    try {
-      const matchId = String(data?.matchId);
-      const cur = getMatch(matchId);
-      const active = cur && cur.status !== 'waiting' && cur.status !== 'finished';
-      // The host walking out closes the table — in the lobby too. A room whose
-      // host has left is a room nobody can start, and it was still being
-      // advertised as open.
-      const close = active || cur?.hostId === uid();
-      const m = close ? dissolveMatch(matchId, uid()) : leaveMatch(matchId, uid());
-      socket.leave(ROOM(matchId));
-      if (m) broadcastState(io, matchId);
-      syncTimer(io, matchId);
-      broadcastList(io);
-      cb(ok(null));
-    } catch (e: any) { cb(err(e.message)); }
+    try { standUp(io, socket, String(data?.matchId)); cb(ok(null)); }
+    catch (e: any) { cb(err(e.message)); }
   });
 
   socket.on('lies:start' as any, (data: { matchId: string }, cb: (r: any) => void) => {
@@ -175,7 +219,7 @@ export function registerLiesHandlers(io: AppServer, socket: AppSocket): void {
   });
 
   socket.on('lies:rematch' as any, (data: { matchId: string }, cb: (r: any) => void) => {
-    try { const m = rematch(String(data?.matchId), uid()); if (!m) return cb(err('ვერ დაიწყო ხელახლა')); broadcastState(io, m.id); broadcastList(io); cb(ok(null)); }
+    try { const m = rematch(String(data?.matchId), uid()); if (!m) return cb(err('ვერ დაიწყო ხელახლა')); settle(io, m.id, m); cb(ok(null)); }
     catch (e: any) { cb(err(e.message)); }
   });
 }
@@ -184,8 +228,5 @@ export function registerLiesHandlers(io: AppServer, socket: AppSocket): void {
 export function handleLiesDisconnect(io: AppServer, socketId: string): void {
   const matchId = disconnectSocket(socketId);
   if (!matchId) return;
-  const m = getMatch(matchId);
-  if (m) broadcastState(io, matchId);
-  syncTimer(io, matchId);
-  broadcastList(io);
+  settle(io, matchId, getMatch(matchId));
 }

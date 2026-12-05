@@ -1,3 +1,5 @@
+import type { WatchItem } from '@/store/tableExtras';
+
 export type LiesStatus = 'waiting' | 'writing' | 'guessing' | 'reveal' | 'finished';
 
 export interface LiesRevealEntry {
@@ -16,13 +18,25 @@ export interface LiesReveal {
   deltas: { userId: string; nickname: string; delta: number }[];
 }
 
+export interface LiesDeparted {
+  userId: string; nickname: string; score: number; avatar: string; avatarUrl: string | null; frame: string | null;
+}
+
 export interface LiesPublicState {
   id: string;
   code: string;
   status: LiesStatus;
   hostId: string;
   maxPlayers: number;
-  players: { userId: string; socketId: string; nickname: string; seat: number; connected: boolean; score: number; done: boolean }[];
+  players: { userId: string; nickname: string; seat: number; connected: boolean; score: number; done: boolean; avatar: string; avatarUrl: string | null; frame: string | null }[];
+  /** Walked out of a game under way: a dimmed line on the scoreboard, never a winner. */
+  departed: LiesDeparted[];
+  /** Who is watching — shown to everyone. */
+  spectators: { userId: string; nickname: string; avatar: string; avatarUrl: string | null; frame: string | null }[];
+  /** The viewer is watching, not playing. */
+  amSpectator: boolean;
+  /** The viewer may remove people from this table: the host, or staff. */
+  canModerate: boolean;
   settings: { rounds: number; writeSeconds: number; guessSeconds: number };
   round: number;
   prompt: string | null;
@@ -41,5 +55,8 @@ export interface LiesPublicState {
 export interface LiesListItem {
   id: string; code: string; hostName: string; playerCount: number; maxPlayers: number; status: LiesStatus;
 }
+
+/** A table that can be watched: in its lobby (`status: 'waiting'`) or being played. */
+export interface LiesWatchItem extends WatchItem { status: LiesStatus }
 
 export type LiesBluffResult = 'ok' | 'rejected_truth' | 'invalid';
