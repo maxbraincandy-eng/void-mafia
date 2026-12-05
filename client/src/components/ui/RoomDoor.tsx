@@ -17,6 +17,18 @@ import { DoorIcon } from '@/components/alias/icons';
 /** Two colours and a line: what makes the same menu a Sensei one or a Yavela one. */
 export interface RoomTone { a: string; b: string; ring: string; ink: string }
 
+/**
+ * A game's own colours for the same door, from its accent: `#a855f7` makes that purple fade into a deeper one.
+ * The menu and the strip take their tint from `a`, `b` and `ring` by their exact format (rgba, alpha .96).
+ */
+export function toneOf(hex: string): RoomTone {
+  const n = parseInt(hex.replace('#', ''), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const deep = (c: number) => Math.round(c * 0.62);
+  const light = (c: number) => Math.min(255, Math.round(c + (255 - c) * 0.45));
+  return { a: `rgba(${r},${g},${b},0.96)`, b: `rgba(${deep(r)},${deep(g)},${deep(b)},0.96)`, ring: `rgba(${r},${g},${b},0.55)`, ink: `rgb(${light(r)},${light(g)},${light(b)})` };
+}
+
 export const SENSEI_TONE: RoomTone = { a: 'rgba(255,176,46,0.96)', b: 'rgba(232,89,12,0.96)', ring: 'rgba(255,201,74,0.55)', ink: '#ffd98a' };
 export const YAVELA_TONE: RoomTone = { a: 'rgba(61,139,255,0.96)', b: 'rgba(106,92,255,0.96)', ring: 'rgba(61,139,255,0.55)', ink: '#9cc4ff' };
 

@@ -1,0 +1,170 @@
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { EyeIcon } from '@/components/alias/EyeIcon';
+import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
+import type { Nudge, TableNotice as Notice } from '@/store/tableExtras';
+
+/**
+ * The pieces of a table that are the same in every table game: the eye with how many are watching and the sheet
+ * that says who, the line that tells a watcher what they are, the little announcements ("someone woke you up",
+ * "someone sat down to watch"), and the notice that you were removed. ალიასი's, lifted out.
+ *
+ * Sized in pixels and kept to one line wherever it can be: the app's "large text" mode would otherwise stretch
+ * a button across half the screen.
+ */
+
+export interface Watcher { userId: string; nickname: string; avatar: string; avatarUrl: string | null; frame: string | null }
+
+/** The eye and how many are looking: shown to everybody at the table, the players above all. */
+export function WatchBadge({ count, onClick, accent = '#4d9fff' }: { count: number; onClick: () => void; accent?: string }) {
+  if (count <= 0) return null;
+  return (
+    <button onClick={onClick} aria-label={`მაყურებლები: ${count}`}
+      className="flex items-center gap-1.5 px-2.5 h-8 rounded-full active:scale-95 transition-transform"
+      style={{ background: `${accent}1f`, border: `1px solid ${accent}66` }}>
+      <EyeIcon size={15} color={accent} />
+      <span className="font-mono text-[12px] text-white">{count}</span>
+    </button>
+  );
+}
+
+/** Who is watching this table. Opened from the eye; tap a name for the menu. */
+export function WatchersSheet({ watchers, myId, onPick, onClose, accent = '#4d9fff' }: {
+  watchers: Watcher[]; myId: string; onPick: (w: Watcher) => void; onClose: () => void; accent?: string;
+}) {
+  return (
+    <div className="absolute inset-0 z-20 flex items-center justify-center p-6" style={{ background: 'rgba(5,4,10,0.8)' }} onClick={onClose}>
+      <div className="w-full max-w-xs rounded-2xl p-5" style={{ background: 'rgba(14,12,26,0.98)', border: `1px solid ${accent}59` }} onClick={e => e.stopPropagation()}>
+        <div className="flex items-center gap-2 mb-3">
+          <EyeIcon size={20} color={accent} />
+          <p className="font-display font-bold text-white text-base flex-1">უყურებენ · {watchers.length}</p>
+          <button onClick={onClose} aria-label="დახურვა" className="w-7 h-7 rounded-full flex items-center justify-center text-white/50 text-sm" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>✕</button>
+        </div>
+        <div className="space-y-1.5 max-h-64 overflow-y-auto">
+          {watchers.map(w => (
+            <button key={w.userId} onClick={() => onPick(w)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left active:scale-[0.98] transition-transform" style={{ background: 'rgba(255,255,255,0.04)' }}>
+              <PlayerAvatar name={w.nickname} avatar={w.avatar} avatarUrl={w.avatarUrl} frame={w.frame} size={28} />
+              <span className="font-mono text-[13px] text-white/85 truncate flex-1">{w.nickname}</span>
+              {w.userId === myId && <span className="font-mono text-[11px] text-neon-cyan">შენ</span>}
+            </button>
+          ))}
+        </div>
+        <p className="font-mono text-[11px] text-white/35 mt-3 text-center">უყურებენ და უსმენენ — თქვენ მათ ვერ გაიგებთ</p>
+      </div>
+    </div>
+  );
+}
+
+/** What a watcher is, said to them at the top of the table. */
+export function SpectatorBanner({ accent = '#4d9fff' }: { accent?: string }) {
+  return (
+    <div className="mx-3 mt-2 px-3 py-2 rounded-xl flex items-center gap-2 flex-shrink-0" style={{ background: `${accent}14`, border: `1px solid ${accent}4d` }}>
+      <EyeIcon size={16} color={accent} />
+      <p className="font-mono text-[12px] text-white/70">უყურებ და უსმენ — შენი ხმა არავის ესმის</p>
+    </div>
+  );
+}
+
+/**
+ * The small announcements over a table. "Wake up": the sound has already played (the store does that); this says
+ * who it was from. A watcher: the players are told when somebody sits down to watch — what was already there
+ * when this screen opened is not news.
+ */
+export function useTableToasts(opts: { nudgedBy: Nudge | null; watchers: Array<{ userId: string; nickname: string }> | undefined; myUserId: string | undefined; active: boolean }): { wakeToast: string | null; watchToast: string | null } {
+  const { nudgedBy, watchers, myUserId, active } = opts;
+  const [wakeToast, setWakeToast] = useState<string | null>(null);
+  const [watchToast, setWatchToast] = useState<string | null>(null);
+  const seen = useRef<Set<string> | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!nudgedBy) return;
+    setWakeToast(`${nudgedBy.from} გაფხიზლებს ⏰`);
+    const t = setTimeout(() => setWakeToast(null), 3200);
+    return () => clearTimeout(t);
+  }, [nudgedBy]);
+
+  useEffect(() => {
+    if (!active || !watchers) { seen.current = null; return; }
+    if (seen.current === null) { seen.current = new Set(watchers.map(w => w.userId)); return; }
+    const fresh = watchers.filter(w => !seen.current!.has(w.userId) && w.userId !== myUserId);
+    seen.current = new Set(watchers.map(w => w.userId));
+    if (fresh.length === 0) return;
+    setWatchToast(fresh.length === 1 ? `${fresh[0]!.nickname} უყურებს` : `${fresh.length} ახალი მაყურებელი`);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setWatchToast(null), 3200);
+  }, [watchers, myUserId, active]);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+
+  return { wakeToast, watchToast };
+}
+
+/** Laid over the table (which must be positioned): the watcher's arrival, and the wake-up. */
+export function TableToasts({ wakeToast, watchToast, accent = '#4d9fff' }: { wakeToast: string | null; watchToast: string | null; accent?: string }) {
+  return (
+    <>
+      {watchToast && (
+        <div className="absolute left-1/2 -translate-x-1/2 z-20 px-3.5 py-2 rounded-full flex items-center gap-2 pointer-events-none whitespace-nowrap"
+          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 58px)', background: 'rgba(14,12,26,0.96)', border: `1px solid ${accent}80`, boxShadow: '0 6px 24px rgba(0,0,0,0.5)' }}>
+          <EyeIcon size={14} color={accent} />
+          <span className="font-mono text-[12px] text-white">{watchToast}</span>
+        </div>
+      )}
+      {wakeToast && (
+        <div className="absolute left-1/2 -translate-x-1/2 z-40 px-4 py-2.5 rounded-full flex items-center gap-2 pointer-events-none whitespace-nowrap"
+          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 58px)', background: 'rgba(14,12,26,0.97)', border: '1px solid rgba(245,197,66,0.6)', boxShadow: '0 6px 26px rgba(0,0,0,0.55)' }}>
+          <span className="font-display font-bold text-[13px]" style={{ color: '#f5c542' }}>{wakeToast}</span>
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
+ * Said once, over whatever the app is showing, when the host or staff took us off a table — the table's own
+ * screen is gone by then, so it cannot say it. Mounted for the whole app (see TableNotices).
+ */
+export function TableNotice({ notice, clear }: { notice: Notice | null; clear: () => void }) {
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(clear, 5000);
+    return () => clearTimeout(t);
+  }, [notice, clear]);
+  if (!notice) return null;
+  return createPortal(
+    <div className="fixed left-1/2 -translate-x-1/2 z-[600] px-4 py-3 rounded-2xl flex items-center gap-2.5" onClick={clear} role="alert"
+      style={{ top: 'calc(env(safe-area-inset-top, 0px) + 14px)', width: 'max-content', maxWidth: '92vw', background: 'rgba(14,12,26,0.98)', border: '1px solid rgba(255,93,108,0.5)', boxShadow: '0 8px 30px rgba(0,0,0,0.55)' }}>
+      <span className="text-lg">🚫</span>
+      <span className="font-mono text-[13px] text-white">
+        {notice === 'kicked-staff' ? 'ადმინისტრატორმა გაგაგდო ოთახიდან' : 'ჰოსტმა გაგაგდო ოთახიდან'}
+      </span>
+    </div>,
+    document.body,
+  );
+}
+
+/** One row of the hub's list of tables that can be watched. `live` says it is being played, not waiting. */
+export function TableWatchRow({ hostName, code, playerCount, maxPlayers, live, spectatorCount, accent, onWatch }: {
+  hostName: string; code: string; playerCount: number; maxPlayers?: number; live: boolean; spectatorCount: number; accent: string; onWatch: () => void;
+}) {
+  return (
+    <div className="flex items-center gap-3 px-2 py-2 rounded-xl" style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}>
+      <div className="flex-1 min-w-0">
+        <p className="font-mono text-xs text-white truncate">{hostName}</p>
+        <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+          <span className="font-mono text-[12px] text-white/25 tracking-widest">{code}</span>
+          <span className="font-mono text-[12px] text-white/20">{playerCount}{maxPlayers ? `/${maxPlayers}` : ''}</span>
+          <span className="font-mono text-[11px]" style={{ color: live ? '#7fe0a0' : 'rgba(255,255,255,0.35)' }}>{live ? '● მიმდინარეობს' : 'ლობი'}</span>
+          {spectatorCount > 0 && (
+            <span className="inline-flex items-center gap-1 font-mono text-[11px] text-white/40"><EyeIcon size={11} color="rgba(255,255,255,0.4)" />{spectatorCount}</span>
+          )}
+        </div>
+      </div>
+      <button onClick={onWatch}
+        className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
+        style={{ background: `${accent}1a`, border: `1px solid ${accent}40`, color: accent }}>
+        ყურება
+      </button>
+    </div>
+  );
+}
