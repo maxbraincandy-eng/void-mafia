@@ -1,0 +1,20 @@
+import { useLiesStore } from '@/store/liesStore';
+import { useDrawStore } from '@/store/drawStore';
+import { useCodenamesStore } from '@/store/codenamesStore';
+import { useSpyfallStore } from '@/store/spyfallStore';
+import { TableNotice } from '@/components/ui/tableUi';
+
+/**
+ * "The host removed you" — said once, over whatever the app is showing, for every table game that can remove
+ * somebody (ალიასი has its own, AliasNotice). The table's own screen is gone by then, so it cannot say it.
+ */
+export function TableNotices() {
+  return (
+    <>
+      <TableNotice notice={useLiesStore(s => s.notice)} clear={useLiesStore(s => s.clearNotice)} />
+      <TableNotice notice={useDrawStore(s => s.notice)} clear={useDrawStore(s => s.clearNotice)} />
+      <TableNotice notice={useCodenamesStore(s => s.notice)} clear={useCodenamesStore(s => s.clearNotice)} />
+      <TableNotice notice={useSpyfallStore(s => s.notice)} clear={useSpyfallStore(s => s.clearNotice)} />
+    </>
+  );
+}

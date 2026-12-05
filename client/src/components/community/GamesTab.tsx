@@ -47,6 +47,7 @@ import { useAliasStore } from '@/store/aliasStore';
 import { useGameDock } from '@/store/gameDockStore';
 import type { AliasListItem, AliasWatchItem } from '@/types/alias';
 import { EyeIcon } from '@/components/alias/EyeIcon';
+import { TableWatchRow } from '@/components/ui/tableUi';
 import { useSpyfallStore } from '@/store/spyfallStore';
 import { usePokerStore } from '@/store/pokerStore';
 import type { SpyfallListItem } from '@/types/spyfall';
@@ -237,6 +238,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   const {
     matchList: spList, isLoading: spLoading, error: spError,
     fetchList: spFetch, createMatch: spCreate, joinMatch: spJoin, clearError: spClear,
+    watchList: spWatch, fetchWatchList: spWatchFetch, spectateMatch: spSpectate,
   } = useSpyfallStore();
   const [spJoinCode, setSpJoinCode] = useState('');
 
@@ -244,6 +246,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   const {
     matchList: liList, isLoading: liLoading, error: liError,
     fetchList: liFetch, createMatch: liCreate, joinMatch: liJoin, clearError: liClear,
+    watchList: liWatch, fetchWatchList: liWatchFetch, spectateMatch: liSpectate,
   } = useLiesStore();
   const [liJoinCode, setLiJoinCode] = useState('');
 
@@ -254,6 +257,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   const {
     matchList: drList, isLoading: drLoading, error: drError,
     fetchList: drFetch, createMatch: drCreate, joinMatch: drJoin, clearError: drClear,
+    watchList: drWatch, fetchWatchList: drWatchFetch, spectateMatch: drSpectate,
   } = useDrawStore();
   const [drJoinCode, setDrJoinCode] = useState('');
 
@@ -261,6 +265,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   const {
     matchList: cnList, isLoading: cnLoading, error: cnError,
     fetchList: cnFetch, createMatch: cnCreate, joinMatch: cnJoin, clearError: cnClear,
+    watchList: cnWatch, fetchWatchList: cnWatchFetch, spectateMatch: cnSpectate,
   } = useCodenamesStore();
   const [cnJoinCode, setCnJoinCode] = useState('');
 
@@ -393,11 +398,23 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
       accent: '#ff5d6c', onCreate: handleSpCreate, loading: spLoading, joinCode: spJoinCode, setJoinCode: setSpJoinCode,
       onJoin: handleSpJoin, codeMax: 6, codePh: 'XXXXXX', list: spList, error: spError, clearError: spClear,
       renderRow: (m, done) => <SpyfallRow key={m.id} match={m} onJoin={code => { recordRecent('spyfall'); spJoin(code, playerName); done(); }} />,
+      // Asked first, in the middle of the screen: play, or watch.
+      watch: {
+        list: spWatch, refresh: spWatchFetch,
+        onWatch: code => spSpectate(code, playerName),
+        renderRow: (m, watch) => <TableWatchRow key={m.id} hostName={m.hostName} code={m.code} playerCount={m.playerCount} maxPlayers={m.maxPlayers} live={m.status !== 'waiting'} spectatorCount={m.spectatorCount} accent="#ff5d6c" onWatch={() => watch(m.code)} />,
+      },
     },
     lies: {
       accent: '#a855f7', onCreate: handleLiCreate, loading: liLoading, joinCode: liJoinCode, setJoinCode: setLiJoinCode,
       onJoin: handleLiJoin, codeMax: 6, codePh: 'XXXXXX', list: liList, error: liError, clearError: liClear,
       renderRow: (m, done) => <LiesRow key={m.id} match={m} onJoin={code => { recordRecent('lies'); liJoin(code, playerName); done(); }} />,
+      // Asked first, in the middle of the screen: play, or watch.
+      watch: {
+        list: liWatch, refresh: liWatchFetch,
+        onWatch: code => liSpectate(code, playerName),
+        renderRow: (m, watch) => <TableWatchRow key={m.id} hostName={m.hostName} code={m.code} playerCount={m.playerCount} maxPlayers={m.maxPlayers} live={m.status !== 'waiting'} spectatorCount={m.spectatorCount} accent="#a855f7" onWatch={() => watch(m.code)} />,
+      },
     },
     alias: {
       accent: '#4d9fff', onCreate: handleAlCreate, loading: alLoading, joinCode: alJoinCode, setJoinCode: setAlJoinCode,
@@ -414,11 +431,23 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
       accent: '#ff8c26', onCreate: handleDrCreate, loading: drLoading, joinCode: drJoinCode, setJoinCode: setDrJoinCode,
       onJoin: handleDrJoin, codeMax: 6, codePh: 'XXXXXX', list: drList, error: drError, clearError: drClear,
       renderRow: (m, done) => <DrawRow key={m.id} match={m} onJoin={code => { recordRecent('draw'); drJoin(code, playerName); done(); }} />,
+      // Asked first, in the middle of the screen: play, or watch.
+      watch: {
+        list: drWatch, refresh: drWatchFetch,
+        onWatch: code => drSpectate(code, playerName),
+        renderRow: (m, watch) => <TableWatchRow key={m.id} hostName={m.hostName} code={m.code} playerCount={m.playerCount} maxPlayers={m.maxPlayers} live={m.status !== 'waiting'} spectatorCount={m.spectatorCount} accent="#ff8c26" onWatch={() => watch(m.code)} />,
+      },
     },
     codenames: {
       accent: '#c084fc', onCreate: handleCnCreate, loading: cnLoading, joinCode: cnJoinCode, setJoinCode: setCnJoinCode,
       onJoin: handleCnJoin, codeMax: 6, codePh: 'XXXXXX', list: cnList, error: cnError, clearError: cnClear,
       renderRow: (m, done) => <CodenamesRow key={m.id} match={m} onJoin={code => { recordRecent('codenames'); cnJoin(code, playerName); done(); }} />,
+      // Asked first, in the middle of the screen: play, or watch.
+      watch: {
+        list: cnWatch, refresh: cnWatchFetch,
+        onWatch: code => cnSpectate(code, playerName),
+        renderRow: (m, watch) => <TableWatchRow key={m.id} hostName={m.hostName} code={m.code} playerCount={m.playerCount} maxPlayers={m.maxPlayers} live={m.status !== 'waiting'} spectatorCount={m.spectatorCount} accent="#c084fc" onWatch={() => watch(m.code)} />,
+      },
     },
   };
 
@@ -479,12 +508,24 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   const matchesQ = (d: GameDef) => !q || d.title.toLowerCase().includes(q) || d.keywords.toLowerCase().includes(q) || d.sub.toLowerCase().includes(q);
   const liveCount = (d: GameDef) => d.kind === 'match' ? (MATCH[d.id]?.list.length ?? 0) : 0;
 
+  /** The party games that can be put aside while their table is kept: back to the table, if this person is at one. */
+  // @returnToTable
+  const returnToTable = (id: string): boolean => {
+    const stores: Record<string, { getState: () => { match: unknown; setMinimized: (minimized: boolean) => void } }> = {
+      alias: useAliasStore, lies: useLiesStore, draw: useDrawStore, codenames: useCodenamesStore, spyfall: useSpyfallStore,
+    };
+    const st = stores[id]?.getState();
+    if (!st?.match) return false;
+    st.setMinimized(false);
+    return true;
+  };
+
   const openGame = (d: GameDef) => {
     recordRecent(d.id);
     if (d.kind === 'launch') d.launch?.();
-    // Already at an Alias table (minimized, with the voice running): the way in is back to it,
+    // Already at a table of this game (minimized, with the voice running): the way in is back to it,
     // not a second table — one is all a person can be at.
-    else if (d.id === 'alias' && useAliasStore.getState().match) useAliasStore.getState().setMinimized(false);
+    else if (returnToTable(d.id)) { /* back at the table */ }
     else setSheet(d.id);
   };
 

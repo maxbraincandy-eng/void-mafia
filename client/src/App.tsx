@@ -50,6 +50,7 @@ import { BlackoutGame } from '@/components/blackout/BlackoutGame';
 import { useBlackoutStore } from '@/store/blackoutStore';
 import { AliasGame } from '@/components/alias/AliasGame';
 import { AliasNotice } from '@/components/alias/AliasNotice';
+import { TableNotices } from '@/components/ui/TableNotices';
 import { useAliasStore } from '@/store/aliasStore';
 import { useGameDock, useDockPill } from '@/store/gameDockStore';
 import { useSenseiCoopStore } from '@/store/senseiCoopStore';
@@ -393,6 +394,10 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
   const aliasMatch    = useAliasStore(s => s.match);
   // Minimized, the table is still there (and still on its voice) but the app is free to be used.
   const aliasMinimized = useAliasStore(s => s.minimized);
+  const spyfallMinimized = useSpyfallStore(s => s.minimized);
+  const cnMinimized = useCodenamesStore(s => s.minimized);
+  const drawMinimized = useDrawStore(s => s.minimized);
+  const liesMinimized = useLiesStore(s => s.minimized);
   const spyfallMatch  = useSpyfallStore(s => s.match);
   const pokerTable    = usePokerStore(s => s.table);
   const liesMatch     = useLiesStore(s => s.match);
@@ -416,7 +421,9 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
     if (senseiRoomId && !prev.sensei) useGameDock.getState().show('sensei');
     else if (yavelaRoomId && !prev.yavela) useGameDock.getState().show('yavela');
   }, [senseiRoomId, yavelaRoomId]);
-  const inGame = !!(checkersMatch || ludoMatch || jokerMatch || wwwMatch || unoMatch || blackoutMatch || (aliasMatch && !aliasMinimized) || spyfallMatch || liesMatch || xmMatch || drawMatch || cnMatch || pokerTable);
+  const inGame = !!(checkersMatch || ludoMatch || jokerMatch || wwwMatch || unoMatch || blackoutMatch || (aliasMatch && !aliasMinimized) || (spyfallMatch && !spyfallMinimized) || (liesMatch && !liesMinimized) || xmMatch || (drawMatch && !drawMinimized) || (cnMatch && !cnMinimized) || pokerTable);
+  // A table that is held while the app is used leaves a strip at the top: content starts below it rather than under it.
+  const tablePill = !!((aliasMatch && aliasMinimized) || (liesMatch && liesMinimized) || (drawMatch && drawMinimized) || (cnMatch && cnMinimized) || (spyfallMatch && spyfallMinimized));
   const [spaceOpen, setSpaceOpen] = useState(false);
   const [spaceCode, setSpaceCode] = useState<string | null>(null);
   const [backroomsOpen, setBackroomsOpen] = useState(false);
@@ -555,7 +562,7 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
     <div
       className="min-h-screen vm-main-pb vm-app-frame"
       // The "go back" pill of a room that is held (Alias, Sensei, Yavela) sits in the top strip: content starts below it rather than under it.
-      style={(aliasMatch && aliasMinimized) || dockPill ? { paddingTop: 40 } : undefined}
+      style={tablePill || dockPill ? { paddingTop: 40 } : undefined}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
@@ -583,6 +590,7 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
       <AnimatePresence>{blackoutMatch && <BlackoutGame />}</AnimatePresence>
       <AnimatePresence>{aliasMatch    && <AliasGame />}</AnimatePresence>
       <AliasNotice />
+      <TableNotices />
       {dockOpen && (
         <Suspense fallback={null}>
           {dockOpen === 'sensei' && <SenseiGame onClose={() => useGameDock.getState().close('sensei')} />}
