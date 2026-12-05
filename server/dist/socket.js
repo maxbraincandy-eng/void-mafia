@@ -1194,6 +1194,9 @@ const INVITABLE_GAMES = {
     draw: { name: 'დახაზე & გამოიცანი', emoji: '🎨' },
     sxvamafia: { name: 'მაფია ჰოსტით', emoji: '🎬' },
     poker: { name: 'სოციალური პოკერი', emoji: '♠️' },
+    // The two games with rooms for a few people and a voice: the code is the room's code.
+    sensei: { name: 'სენსეის კუჭები', emoji: '🥟' },
+    yavela: { name: 'ყაველას თავგადასავალი', emoji: '🏆' },
 };
 /**
  * Invites now reach strangers, which is the point — a table short of players
