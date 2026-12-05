@@ -168,6 +168,9 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
     return fresh;
   }, [toast]);
 
+  // Leaving the game for any reason leaves the room: the other player must not be left waiting for somebody who is not there.
+  useEffect(() => () => { void useSenseiCoopStore.getState().leaveRoom(); }, []);
+
   // A handle for tests in the browser, in development only: a production build does not contain it.
   useEffect(() => {
     if (!import.meta.env.DEV) return;
@@ -606,7 +609,7 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
 
       {playing && g && (
         <HudView hud={hud} width={size.w} soundOn={soundOn}
-          mic={voiceOn && room ? { on: lk.micEnabled, enabled: lk.connected && !lk.dead && !lk.forceMuted, toggle: lk.toggleMic } : null}
+          mic={voiceOn && room ? { on: lk.micEnabled, enabled: lk.connected && !lk.dead && !lk.forceMuted, toggle: lk.toggleMic, blocked: lk.audioBlocked && lk.connected, unlock: lk.unlockAudio } : null}
           onPause={() => patch({ paused: true })} onSound={() => edit(s => { s.sound = !soundOn; })} />
       )}
 
@@ -667,7 +670,7 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
 const ABILITY_MARK: Record<string, string> = { double: '⇧', glide: '☂', dash: '»', spin: '✺' };
 
 function HudView({ hud, width, soundOn, mic, onPause, onSound }: {
-  hud: Hud; width: number; soundOn: boolean; mic: { on: boolean; enabled: boolean; toggle: () => void } | null; onPause: () => void; onSound: () => void;
+  hud: Hud; width: number; soundOn: boolean; mic: { on: boolean; enabled: boolean; toggle: () => void; blocked: boolean; unlock: () => void } | null; onPause: () => void; onSound: () => void;
 }) {
   const narrow = width < 520;
   const yav = hud.role === 'yavela';
@@ -720,6 +723,7 @@ function HudView({ hud, width, soundOn, mic, onPause, onSound }: {
 
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6, pointerEvents: 'auto' }}>
           <div style={{ display: 'flex', gap: 6 }}>
+            {mic?.blocked && <RoundBtn label={T.COOP.sound} onClick={mic.unlock}>🔊</RoundBtn>}
             {mic && <RoundBtn label={T.COOP.mic} onClick={mic.enabled ? mic.toggle : () => {}}>{mic.on ? '🎙' : '🔇'}</RoundBtn>}
             <RoundBtn label={T.UI.sound} onClick={onSound}>{soundOn ? '♪' : '×'}</RoundBtn>
             <RoundBtn label={T.UI.pause} onClick={onPause}>❚❚</RoundBtn>

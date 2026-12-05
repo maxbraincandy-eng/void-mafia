@@ -77,8 +77,8 @@ export interface Sync {
 }
 
 /** What this phone has already told the other, so that a message carries only what is new. */
-export interface Cursor { taken: Set<number>; killed: Set<number>; broken: Set<number>; boss: number }
-export const newCursor = (): Cursor => ({ taken: new Set(), killed: new Set(), broken: new Set(), boss: -1 });
+export interface Cursor { taken: Set<number>; killed: Set<number>; broken: Set<number>; flags: Set<number>; zones: Set<number>; boss: number }
+export const newCursor = (): Cursor => ({ taken: new Set(), killed: new Set(), broken: new Set(), flags: new Set(), zones: new Set(), boss: -1 });
 
 /**
  * What this phone knows that the other may not: the new things since the last message — or, with
@@ -96,15 +96,13 @@ export function collect(g: Game, cur: Cursor, full: boolean): Sync | null {
   add(g.taken, cur.taken, m.taken);
   add(g.killed, cur.killed, m.killed, g.fled);
   add(g.broken, cur.broken, m.broken);
-  // flags and hidden rooms are few: say all of them, every time (they are only ever up, or found)
-  for (const c of g.checkpoints) if (c.hit) m.flags.push(c.id);
-  for (const z of g.zones) if (z.found) m.zones.push(z.id);
+  for (const c of g.checkpoints) if (c.hit && (full || !cur.flags.has(c.id))) { m.flags.push(c.id); cur.flags.add(c.id); }
+  for (const z of g.zones) if (z.found && (full || !cur.zones.has(z.id))) { m.zones.push(z.id); cur.zones.add(z.id); }
   if (g.boss) {
     const hp = g.boss.alive ? g.boss.hp : 0;
     if (full || hp !== cur.boss) { m.boss = hp; cur.boss = hp; }
   }
-  const nothing = !m.taken.length && !m.killed.length && !m.broken.length && m.boss === null;
-  // a list of flags alone is worth sending only when it is the whole, or something else is going anyway
+  const nothing = !m.taken.length && !m.killed.length && !m.broken.length && !m.flags.length && !m.zones.length && m.boss === null;
   if (nothing && !full) return null;
   return m;
 }

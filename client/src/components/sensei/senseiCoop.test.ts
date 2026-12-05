@@ -101,6 +101,19 @@ test('what one has eaten, beaten, broken and reached is what the other sees, and
   assert.deepEqual(full.taken, [kuchi.id]);
 });
 
+test('a flag reached, or a hidden room found, is said at once — by itself — and only once', () => {
+  const { a, b } = pair();
+  const cur = newCursor();
+  assert.equal(collect(a, cur, false), null);
+  a.checkpoints[0]!.hit = true;
+  const m = collect(a, cur, false)!;
+  assert.deepEqual([m.flags, m.taken, m.killed], [[a.checkpoints[0]!.id], [], []], 'a flag by itself was not sent');
+  assert.equal(collect(a, cur, false), null, 'it was sent twice');
+  a.zones[0]!.found = true;
+  assert.deepEqual(collect(a, cur, false)!.zones, [a.zones[0]!.id]);
+  assert.equal(absorb(b, m, 'sensei').flags, 1);
+});
+
 test('a block the other breaks lets out something for him, and the same block broken twice is broken once', () => {
   const { a, b } = pair();
   const i = [...a.level.tiles].findIndex((t, k) => t === Tile.DOUGH && a.level.hidden[k] !== undefined);

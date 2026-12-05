@@ -109,6 +109,7 @@ export function CoopLobby({ room, meId, unlocked, lk, voiceOn, onLeave }: {
   const ready = room.players.length === 2 && room.players.every(p => p.connected);
   const hostMax = Math.min(LEVEL_COUNT - 1, unlocked);
   const seats: Array<CoopRoomView['players'][number] | null> = [room.players[0] ?? null, room.players[1] ?? null];
+  /** One level, or a whole world (three) at a time; never past what the host has opened. */
   const stepLevel = (d: number) => { const n = Math.max(0, Math.min(hostMax, room.level + d)); if (n !== room.level) void config({ level: n }); };
   return (
     <Scrim title={T.COOP.roomTitle} sub={T.COOP.roomSub} onBack={onLeave}>
@@ -141,13 +142,15 @@ export function CoopLobby({ room, meId, unlocked, lk, voiceOn, onLeave }: {
           <Btn tone="quiet" disabled={busy} onClick={() => { void config({ swap: true }); }}>{T.COOP.swap}</Btn>
         )}
 
-        <Panel style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          {isHost && <Btn tone="quiet" disabled={room.level <= 0} onClick={() => stepLevel(-1)} label="‹">‹</Btn>}
+        <Panel style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          {isHost && <Btn tone="quiet" disabled={room.level <= 0} onClick={() => stepLevel(-3)} label="‹‹" style={{ padding: '0 11px' }}>‹‹</Btn>}
+          {isHost && <Btn tone="quiet" disabled={room.level <= 0} onClick={() => stepLevel(-1)} label="‹" style={{ padding: '0 13px' }}>‹</Btn>}
           <div style={{ flex: 1, minWidth: 0, textAlign: 'center' }}>
             <div style={{ fontSize: 11, color: C.mute, fontWeight: 800 }}>{T.COOP.level}</div>
-            <div style={{ fontSize: 15, fontWeight: 900 }}>{levelName(room.level)}</div>
+            <div style={{ fontSize: 15, fontWeight: 900, lineHeight: 1.25 }}>{levelName(room.level)}</div>
           </div>
-          {isHost && <Btn tone="quiet" disabled={room.level >= hostMax} onClick={() => stepLevel(1)} label="›">›</Btn>}
+          {isHost && <Btn tone="quiet" disabled={room.level >= hostMax} onClick={() => stepLevel(1)} label="›" style={{ padding: '0 13px' }}>›</Btn>}
+          {isHost && <Btn tone="quiet" disabled={room.level >= hostMax} onClick={() => stepLevel(3)} label="››" style={{ padding: '0 11px' }}>››</Btn>}
         </Panel>
 
         {error && <div role="alert" style={{ fontSize: 12.5, color: '#ff8a7a', textAlign: 'center', cursor: 'pointer' }} onClick={clearError}>{error}</div>}
