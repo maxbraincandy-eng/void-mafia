@@ -394,6 +394,7 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
   const aliasMatch    = useAliasStore(s => s.match);
   // Minimized, the table is still there (and still on its voice) but the app is free to be used.
   const aliasMinimized = useAliasStore(s => s.minimized);
+  const wwwMinimized = useWWWStore(s => s.minimized);
   const spyfallMinimized = useSpyfallStore(s => s.minimized);
   const cnMinimized = useCodenamesStore(s => s.minimized);
   const drawMinimized = useDrawStore(s => s.minimized);
@@ -421,9 +422,9 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
     if (senseiRoomId && !prev.sensei) useGameDock.getState().show('sensei');
     else if (yavelaRoomId && !prev.yavela) useGameDock.getState().show('yavela');
   }, [senseiRoomId, yavelaRoomId]);
-  const inGame = !!(checkersMatch || ludoMatch || jokerMatch || wwwMatch || unoMatch || blackoutMatch || (aliasMatch && !aliasMinimized) || (spyfallMatch && !spyfallMinimized) || (liesMatch && !liesMinimized) || xmMatch || (drawMatch && !drawMinimized) || (cnMatch && !cnMinimized) || pokerTable);
+  const inGame = !!(checkersMatch || ludoMatch || jokerMatch || (wwwMatch && !wwwMinimized) || unoMatch || blackoutMatch || (aliasMatch && !aliasMinimized) || (spyfallMatch && !spyfallMinimized) || (liesMatch && !liesMinimized) || xmMatch || (drawMatch && !drawMinimized) || (cnMatch && !cnMinimized) || pokerTable);
   // A table that is held while the app is used leaves a strip at the top: content starts below it rather than under it.
-  const tablePill = !!((aliasMatch && aliasMinimized) || (liesMatch && liesMinimized) || (drawMatch && drawMinimized) || (cnMatch && cnMinimized) || (spyfallMatch && spyfallMinimized));
+  const tablePill = !!((aliasMatch && aliasMinimized) || (liesMatch && liesMinimized) || (drawMatch && drawMinimized) || (cnMatch && cnMinimized) || (spyfallMatch && spyfallMinimized) || (wwwMatch && wwwMinimized));
   const [spaceOpen, setSpaceOpen] = useState(false);
   const [spaceCode, setSpaceCode] = useState<string | null>(null);
   const [backroomsOpen, setBackroomsOpen] = useState(false);

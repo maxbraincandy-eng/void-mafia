@@ -2,6 +2,7 @@ import { useLiesStore } from '@/store/liesStore';
 import { useDrawStore } from '@/store/drawStore';
 import { useCodenamesStore } from '@/store/codenamesStore';
 import { useSpyfallStore } from '@/store/spyfallStore';
+import { useWWWStore } from '@/store/wwwStore';
 import { TableNotice } from '@/components/ui/tableUi';
 
 /**
@@ -15,6 +16,7 @@ export function TableNotices() {
       <TableNotice notice={useDrawStore(s => s.notice)} clear={useDrawStore(s => s.clearNotice)} />
       <TableNotice notice={useCodenamesStore(s => s.notice)} clear={useCodenamesStore(s => s.clearNotice)} />
       <TableNotice notice={useSpyfallStore(s => s.notice)} clear={useSpyfallStore(s => s.clearNotice)} />
+      <TableNotice notice={useWWWStore(s => s.notice)} clear={useWWWStore(s => s.clearNotice)} />
     </>
   );
 }

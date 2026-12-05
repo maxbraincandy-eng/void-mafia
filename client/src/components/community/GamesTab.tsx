@@ -198,6 +198,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   const {
     matchList: wwList, isLoading: wwLoading, error: wwError,
     fetchList: wwFetch, createMatch: wwCreate, joinMatch: wwJoin, clearError: wwClear,
+    watchList: wwWatch, fetchWatchList: wwWatchFetch, spectateMatch: wwSpectate,
   } = useWWWStore();
   const [wwJoinCode, setWwJoinCode] = useState('');
 
@@ -377,6 +378,12 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
       accent: '#c084fc', onCreate: handleWwCreate, loading: wwLoading, joinCode: wwJoinCode, setJoinCode: setWwJoinCode,
       onJoin: handleWwJoin, codeMax: 6, codePh: 'XXXXXX', list: wwList, error: wwError, clearError: wwClear,
       renderRow: (m, done) => <WWWRow key={m.id} match={m} onJoin={code => { recordRecent('www'); wwJoin(code, playerName); done(); }} />,
+      // Asked first, in the middle of the screen: play, or watch.
+      watch: {
+        list: wwWatch, refresh: wwWatchFetch,
+        onWatch: code => wwSpectate(code, playerName),
+        renderRow: (m, watch) => <TableWatchRow key={m.id} hostName={m.hostName} code={m.code} playerCount={m.playerCount} maxPlayers={m.maxPlayers} live={m.status !== 'waiting'} spectatorCount={m.spectatorCount} accent="#c084fc" onWatch={() => watch(m.code)} />,
+      },
     },
     blackout: {
       accent: '#ffd34d', onCreate: handleBoCreate, loading: boLoading, joinCode: boJoinCode, setJoinCode: setBoJoinCode,
@@ -512,7 +519,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   // @returnToTable
   const returnToTable = (id: string): boolean => {
     const stores: Record<string, { getState: () => { match: unknown; setMinimized: (minimized: boolean) => void } }> = {
-      alias: useAliasStore, lies: useLiesStore, draw: useDrawStore, codenames: useCodenamesStore, spyfall: useSpyfallStore,
+      alias: useAliasStore, lies: useLiesStore, draw: useDrawStore, codenames: useCodenamesStore, spyfall: useSpyfallStore, www: useWWWStore,
     };
     const st = stores[id]?.getState();
     if (!st?.match) return false;

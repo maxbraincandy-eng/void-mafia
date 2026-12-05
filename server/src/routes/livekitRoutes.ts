@@ -12,6 +12,11 @@ import { createAccessToken, isLiveKitEnabled } from '../services/livekitService.
 import { aliasVoiceRights } from '../services/aliasService.js';
 import { senseiVoiceRights } from '../services/senseiCoopService.js';
 import { yavelaVoiceRights } from '../services/yavelaService.js';
+import { liesVoiceRights } from '../services/liesService.js';
+import { drawVoiceRights } from '../services/drawService.js';
+import { codenamesVoiceRights } from '../services/codenamesService.js';
+import { spyfallVoiceRights } from '../services/spyfallService.js';
+import { wwwVoiceRights } from '../services/wwwService.js';
 
 /**
  * Who may be heard in a game's own voice room, for the games that decide it themselves: the players,
@@ -19,7 +24,9 @@ import { yavelaVoiceRights } from '../services/yavelaService.js';
  * keeps getting what it always got.
  */
 export function gameVoiceRights(room: string, identity: string): { canPublish: boolean } | null {
-  return aliasVoiceRights(room, identity) ?? senseiVoiceRights(room, identity) ?? yavelaVoiceRights(room, identity);
+  return aliasVoiceRights(room, identity) ?? senseiVoiceRights(room, identity) ?? yavelaVoiceRights(room, identity)
+    ?? liesVoiceRights(room, identity) ?? drawVoiceRights(room, identity) ?? codenamesVoiceRights(room, identity)
+    ?? spyfallVoiceRights(room, identity) ?? wwwVoiceRights(room, identity);
 }
 
 // LiveKit identities/room names must be safe, bounded strings.
