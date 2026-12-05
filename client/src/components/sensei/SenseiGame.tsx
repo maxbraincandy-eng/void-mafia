@@ -224,6 +224,9 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
     }
   }, [L, edit, say, toast, award, patch, finishLevel]);
 
+  // A finger that was down when the buttons went away (a pause, a talk) is not still pressing them.
+  useEffect(() => { if (ui.paused || ui.dialogue || ui.phase !== 'playing' || ui.screen !== 'play') L.touch = noInput(); }, [L, ui.paused, ui.dialogue, ui.phase, ui.screen]);
+
   // ── Keys ──
   useEffect(() => {
     const down = (e: KeyboardEvent) => {

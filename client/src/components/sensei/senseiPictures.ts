@@ -31,7 +31,8 @@ export function picture(kind: PictureKind, px: number): string {
       const p = newPlayer(0, 0);
       p.onGround = true;
       c.save();
-      if (kind === 'face') { c.translate(46, 118); c.scale(3.1, 3.1); } else { c.translate(36, 96); c.scale(2.2, 2.2); }
+      // the whole cap must fit: it stands about forty-four units above his feet
+      if (kind === 'face') { c.translate(48, 118); c.scale(2.3, 2.3); } else { c.translate(34, 94); c.scale(2, 2); }
       p.x = -p.w / 2; p.y = -p.h;
       drawSensei(c, p, 0.4);
       c.restore();
