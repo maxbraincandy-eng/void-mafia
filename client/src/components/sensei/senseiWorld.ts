@@ -10,7 +10,7 @@ import { TS, Tile, type ThemeId, type GameEvent, type Spawn } from './senseiType
 import { tileAt, type Game, type Shot } from './senseiEngine.js';
 import { drawItem, drawBody, drawEnemy, drawBoss, drawSensei, drawCap, drawCapShape, drawKhinkali, INK } from './senseiDraw.js';
 import { bossBox } from './senseiBosses.js';
-import { CHOMP } from './senseiText.js';
+import { CHOMP, CHEF_NAME } from './senseiText.js';
 import { figureSvg } from '../yavela/yavelaArt.js';
 
 type Ctx = CanvasRenderingContext2D;
@@ -480,6 +480,23 @@ function rrect(c: Ctx, x: number, y: number, w: number, h: number, r: number): v
   c.closePath();
 }
 
+const tagWidth = new Map<string, number>();
+
+/** A name over somebody's head: small cream letters on a dark tag. It is drawn upright whichever way he faces. */
+function nameTag(c: Ctx, x: number, y: number, text: string, font: string): void {
+  c.save();
+  c.font = `800 10.5px ${font}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  const key = `${font}|${text}`;
+  let tw = tagWidth.get(key);
+  if (tw === undefined) { tw = Math.ceil(c.measureText(text).width); tagWidth.set(key, tw); }
+  const w = tw + 14, h = 16;
+  rrect(c, x - w / 2, y - h / 2, w, h, h / 2);
+  c.fillStyle = 'rgba(34,15,9,.84)'; c.fill();
+  c.lineWidth = 1.3; c.strokeStyle = 'rgba(255,214,150,.6)'; c.stroke();
+  c.fillStyle = '#fff1d0'; c.fillText(text, x, y + 0.6);
+  c.restore();
+}
+
 function starAt(c: Ctx, cx: number, cy: number, r: number): void {
   c.beginPath();
   for (let i = 0; i < 10; i++) {
@@ -728,7 +745,13 @@ export function drawFrame(c: Ctx, g: Game, cam: Camera, fx: Fx[], t: number, vw:
 
   // the soup monster is under the surface of the soup, so it goes first
   if (g.boss && g.boss.id === 'soup') drawBoss(c, g.boss, t, g);
-  for (const e of g.enemies) if (e.x + 40 > cam.x && e.x < cam.x + viewW + 40) drawEnemy(c, e, t, g);
+  for (const e of g.enemies) {
+    if (e.x + 40 > cam.x && e.x < cam.x + viewW + 40) {
+      drawEnemy(c, e, t, g);
+      // the cook who throws the tomatoes has his name over his tall hat
+      if (e.kind === 'shooter' && e.state !== 'dying') nameTag(c, e.x + e.w / 2, e.y + e.h - 52, CHEF_NAME, font);
+    }
+  }
   if (g.boss && g.boss.id !== 'soup') drawBoss(c, g.boss, t, g);
   if (g.boss && g.boss.vulnerable && g.boss.alive) {
     const b = bossBox(g.boss);

@@ -171,6 +171,9 @@ export const NARRATOR = 'მთხრობელი';
 /** What is written on the sign over his shop, where the first stage begins. */
 export const SHOP_SIGN = 'ყაველას მაღაზია';
 
+/** The cook who throws tomatoes — every one of them — and what is written over his head. */
+export const CHEF_NAME = 'მზარეული მაზანა';
+
 export interface BossText { name: string; title: string; hpLabel: string }
 export const BOSSES: Record<'soup' | 'guardian' | 'dough' | 'chef', BossText> = {
   soup: { name: 'წვნიანი ურჩხული', title: 'ცომის მთების ტბის ბატონი', hpLabel: 'ურჩხულის წვნიანი' },

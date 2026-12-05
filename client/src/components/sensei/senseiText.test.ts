@@ -82,6 +82,10 @@ test('Yavela has taken the grandmother\'s place everywhere: she is nowhere, and 
   assert.deepEqual(speakers.filter(w => !known.has(w)), []);
 });
 
+test('the cook who throws the tomatoes has a name, and it is written the way it was asked for', () => {
+  assert.equal(T.CHEF_NAME, 'მზარეული მაზანა');
+});
+
 test('there are many ways to die and a joke for each', () => {
   for (const k of Object.keys(T.DEATHS) as Array<keyof typeof T.DEATHS>) assert.ok(T.DEATHS[k].length >= 2, `${k}: too few`);
   assert.ok(T.DEATHS.any.length >= 6);
