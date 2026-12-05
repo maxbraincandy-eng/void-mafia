@@ -59,6 +59,29 @@ test('the opening says in so many words that he is not a master of anything', ()
   assert.ok(text.includes('დიზელის ქუდი') && text.includes('კუჭები'));
 });
 
+test('Yavela has taken the grandmother\'s place everywhere: she is nowhere, and he is the one Sensei wants to make proud', () => {
+  const grandma = ALL.filter(([, s]) => /ბებია|ბებო|ნინო/.test(s));
+  assert.deepEqual(grandma, [], `the grandmother is still in: ${grandma.map(([p, s]) => `${p} = "${s}"`).join(' | ')}`);
+
+  assert.equal(T.YAVELA, 'ყაველა');
+  assert.equal(T.SHOP_SIGN, 'ყაველას მაღაზია');
+  assert.equal(T.WORLDS[0]!.stages[0]!.name, T.SHOP_SIGN, 'the first stage is called what is written on the shop');
+
+  // what he wants is said in the first minute, and paid off at the end
+  const opening = T.OPENING.map(l => l.text).join(' ');
+  assert.ok(opening.includes('ყაველამ მისით იამაყოს') && opening.includes('ეკლიფსებში შეიყვანოს'), 'the opening does not say what he wants');
+  assert.ok(T.OPENING.some(l => l.who === T.YAVELA), 'Yavela does not speak in the opening');
+  const ending = T.ENDING.filter(l => l.who === T.YAVELA).map(l => l.text).join(' ');
+  assert.ok(ending.includes('ამაყი ვარ') && ending.includes('ეკლიფსებში'), 'the ending does not pay it off');
+  assert.ok(T.WORLD_INTRO[0]!.some(l => l.who === T.YAVELA) && T.WORLD_INTRO[4]!.some(l => l.who === T.YAVELA), 'Yavela is not there to open the first world and the last');
+  assert.ok(T.CREDITS.some(l => l.includes('ყაველას')), 'the credits do not thank him');
+
+  // everybody who speaks is somebody the game knows
+  const known = new Set<string>([T.SENSEI, T.YAVELA, T.UNCLE, T.NARRATOR, ...Object.values(T.BOSSES).map(b => b.name)]);
+  const speakers = [...T.OPENING, ...T.WORLD_INTRO.flat(), ...T.ENDING, ...Object.values(T.BOSS_DIALOGUE).flatMap(d => [...d.intro, ...d.outro])].map(l => l.who);
+  assert.deepEqual(speakers.filter(w => !known.has(w)), []);
+});
+
 test('there are many ways to die and a joke for each', () => {
   for (const k of Object.keys(T.DEATHS) as Array<keyof typeof T.DEATHS>) assert.ok(T.DEATHS[k].length >= 2, `${k}: too few`);
   assert.ok(T.DEATHS.any.length >= 6);

@@ -6,11 +6,12 @@
  * and stamped, so a screenful of tiles costs a screenful of copies, not a screenful of drawing.
  */
 
-import { TS, Tile, type ThemeId, type GameEvent } from './senseiTypes.js';
+import { TS, Tile, type ThemeId, type GameEvent, type Spawn } from './senseiTypes.js';
 import { tileAt, type Game, type Shot } from './senseiEngine.js';
 import { drawItem, drawBody, drawEnemy, drawBoss, drawSensei, drawCap, drawCapShape, drawKhinkali, INK } from './senseiDraw.js';
 import { bossBox } from './senseiBosses.js';
 import { CHOMP } from './senseiText.js';
+import { figureSvg } from '../yavela/yavelaArt.js';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -447,6 +448,137 @@ function drawSign(c: Ctx, x: number, y: number, near: boolean, t: number): void 
   c.restore();
 }
 
+// ── Yavela's shop ──────────────────────────────────────────────────────────────
+
+/** Him, as a picture in each of two moods: made the first time one is wanted, drawn once it has loaded. */
+const yavelaPics: Partial<Record<'idle' | 'cheer', HTMLImageElement>> = {};
+
+function yavelaPic(mood: 'idle' | 'cheer'): HTMLImageElement | null {
+  if (typeof Image === 'undefined') return null;
+  let img = yavelaPics[mood];
+  if (!img) {
+    img = new Image();
+    // The drawing has a viewBox and no size of its own. Give it one, twice what it is shown at, so it stays sharp.
+    const svg = figureSvg(mood).replace('<svg ', '<svg width="240" height="340" ');
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    yavelaPics[mood] = img;
+  }
+  return img.complete && img.naturalWidth > 0 ? img : null;
+}
+
+const shopCache = new WeakMap<object, Spawn[]>();
+/** The shop fronts of a level (there is one, on the first stage). */
+function shopsOf(level: Game['level']): Spawn[] {
+  let list = shopCache.get(level);
+  if (!list) { list = level.spawns.filter(s => s.type === 'shop'); shopCache.set(level, list); }
+  return list;
+}
+
+function rrect(c: Ctx, x: number, y: number, w: number, h: number, r: number): void {
+  c.beginPath(); c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+
+function starAt(c: Ctx, cx: number, cy: number, r: number): void {
+  c.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5, d = i % 2 === 0 ? r : r * 0.5;
+    if (i === 0) c.moveTo(cx + Math.cos(a) * d, cy + Math.sin(a) * d); else c.lineTo(cx + Math.cos(a) * d, cy + Math.sin(a) * d);
+  }
+  c.closePath();
+}
+
+function medalAt(c: Ctx, x: number, y: number, metal: string, ribbon: string, drop: number): void {
+  c.strokeStyle = ribbon; c.lineWidth = 3.4; c.lineCap = 'butt';
+  c.beginPath(); c.moveTo(x - 3.5, y - drop); c.lineTo(x - 1.2, y - 3); c.moveTo(x + 3.5, y - drop); c.lineTo(x + 1.2, y - 3); c.stroke();
+  c.beginPath(); c.arc(x, y, 6.4, 0, TAU); c.fillStyle = metal; c.fill(); c.lineWidth = 1.6; c.strokeStyle = INK; c.stroke();
+  starAt(c, x, y + 0.4, 3.6); c.fillStyle = 'rgba(90,50,0,.55)'; c.fill();
+}
+
+function cupAt(c: Ctx, x: number, base: number): void {
+  c.lineWidth = 1.5; c.strokeStyle = INK;
+  c.fillStyle = '#c98e10'; c.fillRect(x - 7, base - 3.5, 14, 3.5); c.strokeRect(x - 7, base - 3.5, 14, 3.5);
+  c.fillStyle = '#e0a100'; c.fillRect(x - 2, base - 9, 4, 5.5); c.strokeRect(x - 2, base - 9, 4, 5.5);
+  c.beginPath(); c.moveTo(x - 8, base - 24); c.lineTo(x + 8, base - 24); c.quadraticCurveTo(x + 8, base - 9, x, base - 9); c.quadraticCurveTo(x - 8, base - 9, x - 8, base - 24); c.closePath();
+  c.fillStyle = '#ffd24a'; c.fill(); c.lineWidth = 1.7; c.stroke();
+  c.beginPath(); c.moveTo(x - 8, base - 21); c.quadraticCurveTo(x - 14, base - 20, x - 10, base - 14); c.moveTo(x + 8, base - 21); c.quadraticCurveTo(x + 14, base - 20, x + 10, base - 14); c.lineWidth = 2; c.stroke();
+  c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(x - 5, base - 21, 2, 8);
+}
+
+/**
+ * The shop the first stage begins at: a striped awning, a window with medals and a cup in it, a door,
+ * a blue sign over the roof — and Yavela, standing between the window and the door, who throws his
+ * arms up when Sensei comes near. Scenery: nothing in the game can touch it.
+ */
+function drawShop(c: Ctx, s: Spawn, g: Game, t: number, font: string): void {
+  const W = (s.w ?? 7) * TS;
+  const base = (s.y + 1) * TS;
+  c.save(); c.translate(s.x * TS, base);
+  c.lineJoin = 'round'; c.lineCap = 'round';
+
+  // the front, on a stone footing
+  c.fillStyle = '#f3e2bd'; c.fillRect(6, -88, W - 12, 88);
+  c.fillStyle = '#b79a68'; c.fillRect(6, -10, W - 12, 10);
+  c.strokeStyle = INK; c.lineWidth = 2.4; c.strokeRect(6, -88, W - 12, 88);
+  c.lineWidth = 1.6; c.beginPath(); c.moveTo(6, -10); c.lineTo(W - 6, -10); c.stroke();
+
+  // the window: dark inside, a shelf, a cup and two medals
+  const wx = 14, wy = -58, ww = 76, wh = 36;
+  c.fillStyle = '#2e3552'; c.fillRect(wx, wy, ww, wh);
+  c.fillStyle = 'rgba(255,214,120,.16)'; c.fillRect(wx, wy + wh - 12, ww, 12);
+  c.fillStyle = '#a56a35'; c.fillRect(wx + 3, wy + 22, ww - 6, 3);
+  medalAt(c, wx + 17, wy + 14, '#ffd24a', '#d63a4b', 12);
+  medalAt(c, wx + ww - 17, wy + 14, '#d8dee8', '#3d8bff', 12);
+  cupAt(c, wx + ww / 2, wy + 22);
+  c.globalAlpha = 0.45 + 0.45 * Math.sin(t * 4); c.fillStyle = '#ffffff'; starAt(c, wx + ww / 2 + 14, wy + 6, 3.2); c.fill(); c.globalAlpha = 1;
+  c.fillStyle = 'rgba(255,255,255,.13)'; c.beginPath(); c.moveTo(wx + 8, wy); c.lineTo(wx + 24, wy); c.lineTo(wx + 8, wy + wh); c.lineTo(wx, wy + wh); c.lineTo(wx, wy + 8); c.closePath(); c.fill();
+  c.strokeStyle = '#7a5226'; c.lineWidth = 4; c.strokeRect(wx, wy, ww, wh);
+  c.strokeStyle = INK; c.lineWidth = 1.6; c.strokeRect(wx - 2, wy - 2, ww + 4, wh + 4);
+
+  // the door
+  const dx = 148, dw = 38;
+  c.fillStyle = '#7a5226'; c.fillRect(dx, -60, dw, 60); c.lineWidth = 2.2; c.strokeRect(dx, -60, dw, 60);
+  c.fillStyle = '#a9dcff'; c.fillRect(dx + 6, -53, dw - 12, 24); c.lineWidth = 1.6; c.strokeRect(dx + 6, -53, dw - 12, 24);
+  c.fillStyle = 'rgba(255,255,255,.5)'; c.beginPath(); c.moveTo(dx + 10, -53); c.lineTo(dx + 17, -53); c.lineTo(dx + 10, -40); c.closePath(); c.fill();
+  c.fillStyle = '#ffcf4a'; c.beginPath(); c.arc(dx + 8, -22, 2.8, 0, TAU); c.fill(); c.lineWidth = 1.2; c.stroke();
+
+  // the striped awning, scalloped, hanging over both
+  const n = 14, sw = W / n;
+  for (let i = 0; i < n; i++) {
+    const x = i * sw;
+    c.beginPath(); c.moveTo(x, -92); c.lineTo(x + sw, -92); c.lineTo(x + sw, -72); c.arc(x + sw / 2, -72, sw / 2, 0, Math.PI); c.closePath();
+    c.fillStyle = i % 2 === 0 ? '#d9453a' : '#fff1d0'; c.fill(); c.lineWidth = 1.6; c.strokeStyle = INK; c.stroke();
+  }
+  c.lineWidth = 2.4; c.beginPath(); c.moveTo(0, -92); c.lineTo(W, -92); c.stroke();
+
+  // the sign over the roof
+  const bx = 12, bw = W - 24, bh = 34, by = -138;
+  c.fillStyle = '#7a5226'; c.lineWidth = 1.6;
+  for (const px of [bx + 24, bx + bw - 30]) { c.fillRect(px, by + bh - 2, 6, 16); c.strokeRect(px, by + bh - 2, 6, 16); }
+  const bg = c.createLinearGradient(0, by, 0, by + bh); bg.addColorStop(0, '#2c5bc4'); bg.addColorStop(1, '#14307a');
+  rrect(c, bx, by, bw, bh, 8); c.fillStyle = bg; c.fill(); c.lineWidth = 2.6; c.strokeStyle = INK; c.stroke();
+  rrect(c, bx + 3.5, by + 3.5, bw - 7, bh - 7, 5.5); c.lineWidth = 1.5; c.strokeStyle = '#ffd24a'; c.stroke();
+  for (const sx of [bx + 20, bx + bw - 20]) { starAt(c, sx, by + bh / 2, 9.5); c.fillStyle = '#6fb4ff'; c.fill(); c.lineWidth = 1.7; c.strokeStyle = INK; c.stroke(); }
+  const text = s.text ?? '';
+  let size = 17;
+  c.font = `800 ${size}px ${font}`;
+  const room = bw - 64, wide = c.measureText(text).width;
+  if (wide > room) { size = Math.max(9, Math.floor((size * room) / wide)); c.font = `800 ${size}px ${font}`; }
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.lineWidth = 3.6; c.strokeStyle = INK; c.strokeText(text, W / 2, by + bh / 2 + 1);
+  c.fillStyle = '#ffe28a'; c.fillText(text, W / 2, by + bh / 2 + 1);
+
+  // him
+  const near = Math.abs(g.player.x + g.player.w / 2 - (s.x * TS + 118)) < 140;
+  const pic = (near ? yavelaPic('cheer') : null) ?? yavelaPic('idle');
+  if (pic) {
+    const bob = near ? Math.abs(Math.sin(t * 7)) * 4 : 0;
+    c.drawImage(pic, 118 - 21, -59 - bob, 42, 60);
+  }
+  c.restore();
+}
+
 function drawSpring(c: Ctx, x: number, y: number, sq: number): void {
   c.save(); c.translate(x + 16, y + TS);
   const h = 15 - sq * 22 * 0.4;
@@ -579,6 +711,9 @@ export function drawFrame(c: Ctx, g: Game, cam: Camera, fx: Fx[], t: number, vw:
       if (!open && run >= 0) { c.fillRect(run * TS, 13 * TS, (tx - run) * TS, 4 * TS + viewH); run = -1; }
     }
   }
+
+  // the shop the first stage begins at
+  for (const sh of shopsOf(L)) { if (sh.x * TS + (sh.w ?? 7) * TS > cam.x && sh.x * TS < cam.x + viewW) drawShop(c, sh, g, t, font); }
 
   // signs, flags, springs, platforms, the door
   for (const s of g.signs) { if (s.x + TS > cam.x && s.x < cam.x + viewW) drawSign(c, s.x, s.y, Math.abs(g.player.x + 10 - (s.x + 16)) < 60, t); }

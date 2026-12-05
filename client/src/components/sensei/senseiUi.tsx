@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { picture, type PictureKind } from './senseiPictures';
+import { YAVELA } from './senseiText';
 
 /**
  * სენსეის კუჭები — the pieces the menus are made of. Sizes are in pixels on purpose: the app's
@@ -61,6 +62,7 @@ export function Bar({ value, max, color, h = 8, track = 'rgba(255,255,255,0.16)'
 
 /** What a speaker's name is coloured, so a long talk can be followed at a glance. */
 export function speakerColor(who: string): string {
+  if (who === YAVELA) return '#8ec5ff';   // the blue of the star on his lapel
   let h = 0;
   for (let i = 0; i < who.length; i++) h = (h * 31 + who.charCodeAt(i)) >>> 0;
   return ['#ffc94a', '#7ad7ff', '#ff9ab0', '#a6e36d', '#d8a6ff', '#ffb06a'][h % 6]!;

@@ -13,7 +13,7 @@
  */
 
 import { Tile, LEVEL_H, THEMES, rnd, type Level, type Spawn, type SpawnType, type BossId, type EnemyKind } from './senseiTypes.js';
-import { WORLDS, HELP, EASTER } from './senseiText.js';
+import { WORLDS, HELP, EASTER, SHOP_SIGN } from './senseiText.js';
 
 export const WORLD_COUNT = 5;
 export const STAGE_COUNT = 3;
@@ -339,7 +339,9 @@ function generated(world: number, stage: number): Level {
   const exitX = b.x + 3;
   b.run(9);
   const exit = { x: exitX, y: b.gy - 1 };
-  if (cfg.feast) b.add('sign', exitX - 4, b.gy - 1, { text: EASTER.grandmaSecret });
+  if (cfg.feast) b.add('sign', exitX - 4, b.gy - 1, { text: EASTER.yavelaSecret });
+  // The very first stage begins at the door of his shop. Added last, so that nothing else in the level moves a number.
+  if (world === 1 && stage === 1) b.add('shop', 0, BASE - 1, { w: 7, h: 4, text: SHOP_SIGN });
 
   const text = WORLDS[world - 1]!.stages[stage - 1]!;
   return finish(b, world, stage, text.name, { x: 2, y: BASE - 1 }, exit, null, null);

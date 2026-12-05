@@ -12,6 +12,7 @@ import { LEGENDARY_ID } from './senseiBosses';
 import { SenseiAudio } from './senseiAudio';
 import { loadSave, storeSave, clearSave, applyResult, grant, formatTime, type Save } from './senseiSave';
 import { C, Btn, Panel, Bar, Chip, Pic, speakerColor } from './senseiUi';
+import { YavelaIcon } from '../yavela/YavelaIcon';
 
 /**
  * სენსეის კუჭები — the whole game, as one full-screen overlay.
@@ -36,6 +37,8 @@ interface Hud {
 interface Ui { screen: Screen; phase: Phase; paused: boolean; dialogue: Dialogue | null; death: string; result: Result | null }
 
 const pick = <A,>(list: readonly A[]): A => list[Math.floor(Math.random() * list.length)]!;
+/** The first stage as the title screen shows it: close up on Sensei, without the shop front that would stand half in the picture. */
+const showLevel = () => { const l = buildLevel(1, 1); return { ...l, spawns: l.spawns.filter(s => s.type !== 'shop') }; };
 const GAME_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'KeyX', 'KeyZ']);
 const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'KeyB', 'KeyA'];
 
@@ -389,8 +392,8 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
         }
       } else {
         // the title: a little show, with Sensei and something to eat
-        if (!L.show) { L.show = createGame(buildLevel(1, 1), { baseTotal: 0 }); L.show.items = []; L.show.signs = []; L.show.checkpoints = []; L.show.enemies = []; L.show.player.x = 5 * TS; }
-        if (L.show.status !== 'play') L.show = createGame(buildLevel(1, 1), { baseTotal: 0 });
+        if (!L.show) { L.show = createGame(showLevel(), { baseTotal: 0 }); L.show.items = []; L.show.signs = []; L.show.checkpoints = []; L.show.enemies = []; L.show.player.x = 5 * TS; }
+        if (L.show.status !== 'play') L.show = createGame(showLevel(), { baseTotal: 0 });
         const g = L.show;
         g.items = g.items.filter(i => !i.taken);
         advance(g, dt, noInput());
@@ -627,7 +630,15 @@ function TalkView({ d, onNext, onSkip }: { d: Dialogue; onNext: () => void; onSk
       <div style={{ width: '100%', maxWidth: 560, marginBottom: 'max(10px, env(safe-area-inset-bottom))' }}>
         <div style={{ display: 'inline-block', padding: '4px 14px', borderRadius: '14px 14px 0 0', background: speakerColor(line.who), color: '#2a1a14', fontWeight: 900, fontSize: 14, border: '2px solid #2a1a14', borderBottom: 'none' }}>{line.who}</div>
         <div style={{ padding: '14px 16px 12px', borderRadius: '0 18px 18px 18px', background: '#fffaf0', color: '#3a1d0a', border: '2px solid #2a1a14', boxShadow: '0 5px 0 rgba(0,0,0,0.4)', fontSize: 17, fontWeight: 700, lineHeight: 1.4 }}>
-          {line.text}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            {/* when Yavela speaks, it is his face that speaks */}
+            {line.who === T.YAVELA && (
+              <div style={{ flexShrink: 0, width: 58, height: 58, borderRadius: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(180deg,#dcebff,#a9c9f5)', border: '2px solid #2a1a14', boxShadow: '0 3px 0 rgba(0,0,0,0.25)' }}>
+                <YavelaIcon size={52} />
+              </div>
+            )}
+            <div style={{ flex: 1, minWidth: 0 }}>{line.text}</div>
+          </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
             <button type="button" onPointerDown={e => e.stopPropagation()} onClick={onSkip} style={{ background: 'none', border: 'none', color: '#8a6a4a', fontSize: 12.5, fontWeight: 800, cursor: 'pointer', padding: '6px 4px' }}>{T.UI.skip}</button>
             <span style={{ fontSize: 13, fontWeight: 900, color: '#b4561a' }}>{last ? T.UI.close : T.UI.continueTalk}</span>

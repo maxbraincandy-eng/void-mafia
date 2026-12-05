@@ -10,7 +10,7 @@ import { strict as assert } from 'assert';
 import { allLevels, buildLevel, analyzeLevel, maxJump, levelId, LEVEL_COUNT, WORLD_COUNT, STAGE_COUNT, BOSS_OF_WORLD } from './senseiLevels.js';
 import { createGame, stepGame, tileAt, STEP, PLAYER_W, type Game } from './senseiEngine.js';
 import { SOUP_SLOTS } from './senseiBosses.js';
-import { WORLDS } from './senseiText.js';
+import { WORLDS, SHOP_SIGN } from './senseiText.js';
 import { TS, Tile, THEMES, noInput, type Input, type Level } from './senseiTypes.js';
 
 const I = (o: Partial<Input> = {}): Input => ({ ...noInput(), ...o });
@@ -80,6 +80,28 @@ test('the first world has creatures and no forks; the later ones add the dangers
   assert.ok(crumble(4) > 0, 'no crumbling floor underground');
   const thieves = levels.flatMap(l => l.spawns).filter(s => s.type === 'thief').length;
   assert.ok(thieves >= 5, `only ${thieves} thieves in the whole game`);
+});
+
+test('the first stage begins at the door of Yavela\'s shop, with his name on the sign — and no other stage has a shop', () => {
+  const shops = levels.flatMap(l => l.spawns.filter(s => s.type === 'shop').map(s => ({ id: l.id, s })));
+  assert.equal(shops.length, 1);
+  const { id, s } = shops[0]!;
+  assert.equal(id, '1-1');
+  assert.equal(s.text, 'ყაველას მაღაზია');
+  assert.equal(s.text, SHOP_SIGN);
+  assert.equal(levels[0]!.name, SHOP_SIGN, 'the stage is called what the sign says');
+
+  const l = levels[0]!;
+  const w = s.w ?? 0;
+  assert.ok(w >= 5, 'a shop front is wider than a doorway');
+  // he starts in front of it, and it stands on the floor
+  assert.ok(l.start.x >= s.x && l.start.x < s.x + w, 'he does not begin at the shop');
+  for (let x = s.x; x < s.x + w; x++) assert.equal(l.tiles[(s.y + 1) * l.w + x], Tile.SOLID, `the shop hangs in the air at ${x}`);
+  // scenery: added last, so that every other thing in the stage keeps its number, and the engine meets nothing of it
+  assert.equal(s.id, Math.max(...l.spawns.map(p => p.id)));
+  const g = createGame(l);
+  assert.equal(g.signs.length, l.spawns.filter(p => p.type === 'sign').length);
+  assert.equal(g.enemies.length, l.spawns.filter(p => ['walker', 'hopper', 'flyer', 'thief', 'shooter'].includes(p.type)).length);
 });
 
 test('the soup monster comes up in the middle of the gaps between the islands', () => {

@@ -27,7 +27,9 @@ export type BossId = 'soup' | 'guardian' | 'dough' | 'chef';
 
 export type SpawnType =
   | 'kuchi' | 'gold' | 'walker' | 'hopper' | 'flyer' | 'thief' | 'shooter'
-  | 'checkpoint' | 'secret' | 'spring' | 'mover' | 'sign' | 'body';
+  | 'checkpoint' | 'secret' | 'spring' | 'mover' | 'sign' | 'body'
+  /** Scenery only: a shop front the stage begins at. It is drawn, and nothing in the game can touch it. */
+  | 'shop';
 
 /** Something placed in a level. x, y and the sizes are in tiles. */
 export interface Spawn {
