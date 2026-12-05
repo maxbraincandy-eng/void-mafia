@@ -74,11 +74,18 @@ test('no section lists a game twice', () => {
   assert.deepEqual(dupes, [], `listed more than once: ${dupes.join(', ')}`);
 });
 
-test('the two games added most recently are reachable', () => {
-  // Named rather than left to the sweep above, because these are the two that
+test('the games added most recently are reachable', () => {
+  // Named rather than left to the sweep above, because these are the ones that
   // shipped invisible and the regression would otherwise be a silent one.
-  for (const id of ['word', 'whosaid']) {
+  for (const id of ['word', 'whosaid', 'skittles']) {
     assert.ok(CATALOGUE.includes(id), `${id} is not in the catalogue`);
     assert.ok(SECTION.includes(id), `${id} is in the catalogue but in no section`);
   }
+});
+
+test('დაასწარი სკიტლსებს is the first thing in the hub', () => {
+  // Asked for by name: the top of the first section, which is open when the tab is. If another game is
+  // ever put above it on purpose, this is the line to change.
+  assert.equal(SECTION[0], 'skittles');
+  assert.ok(SECTION.indexOf('skittles') < SECTION.indexOf('checkers'));
 });
