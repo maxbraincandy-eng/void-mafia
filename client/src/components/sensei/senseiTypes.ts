@@ -25,6 +25,12 @@ export const THEMES: ThemeId[] = ['village', 'mountains', 'temple', 'underground
 
 export type BossId = 'soup' | 'guardian' | 'dough' | 'chef';
 
+/**
+ * Who a phone is playing. Sensei eats the kuchebi; Yavela, in a level played by two, takes the medals.
+ * Everything else — how he runs, jumps, is hurt — is the same for both, so the rules are written once.
+ */
+export type Role = 'sensei' | 'yavela';
+
 export type SpawnType =
   | 'kuchi' | 'gold' | 'walker' | 'hopper' | 'flyer' | 'thief' | 'shooter'
   | 'checkpoint' | 'secret' | 'spring' | 'mover' | 'sign' | 'body'
@@ -44,6 +50,12 @@ export interface Spawn {
   /** A mover's range in tiles, or the contents of a block. */
   range?: number;
   text?: string;
+  /**
+   * Which cluster of kuchebi this one belongs to (a row, an arc over a gap): clusters count up through the
+   * level. Played alone it means nothing; played by two, the even ones are Sensei's to eat and the odd ones
+   * are Yavela's medals, so each of them has something to fetch from every stretch of the way.
+   */
+  grp?: number;
 }
 
 export interface Level {

@@ -1,0 +1,198 @@
+/**
+ * სენსეის კუჭები, ორნი — socket handlers.
+ *
+ * The rules of a room are in services/senseiCoopService.ts. This file hears a request, asks them, and
+ * tells the room; and it carries what the two phones say to each other — where each of them is, and
+ * what each has eaten, beaten, broken or reached — from one to the other. It reads none of it: it
+ * cuts it down to numbers of a sane size, refuses it faster than a thumb could produce it, and hands
+ * it on to the other seat and to nobody else.
+ *
+ * A room is one socket.io room. The level itself runs on the phones.
+ */
+
+import { Server, Socket } from 'socket.io';
+import { ServerToClientEvents, ClientToServerEvents, InterServerEvents, SocketData, ok, err } from './types/index.js';
+import {
+  createRoom, joinRoom, leaveRoom, getRoom, listRooms, setConfig, startRound, backToLobby, roomOf, resumeForUser, disconnectSocket, sweepSeats,
+  publicView, allowRelay, cleanState, cleanSync, type Who,
+} from './services/senseiCoopService.js';
+import { getPlayer } from './services/playerService.js';
+
+type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
+type AppServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
+type Ack = (r: unknown) => void;
+
+const ROOM = (id: string) => `sensei:${id}`;
+const userId = (s: AppSocket): string => s.data.profileId ?? s.id;
+
+/** A handler may be called with a payload and an acknowledgement, or with the acknowledgement alone. */
+function unpack<T extends object>(a: unknown, b: unknown): [T, Ack] {
+  if (typeof a === 'function') return [{} as T, a as Ack];
+  return [(a ?? {}) as T, typeof b === 'function' ? (b as Ack) : () => {}];
+}
+
+/** A phone says where it is about this often, and what it has done a little less often. */
+const STATE_GAP_MS = 30;
+const SYNC_GAP_MS = 60;
+
+function broadcastRoom(io: AppServer, roomId: string): void {
+  const r = getRoom(roomId);
+  if (r) io.to(ROOM(roomId)).emit('sensei:room' as any, publicView(r));
+}
+function broadcastList(io: AppServer): void { io.emit('sensei:list_update' as any, listRooms()); }
+
+/** How someone looks, from their profile. A guest is only a name. */
+async function whoIs(profileId: string | null | undefined): Promise<Who & { name?: string }> {
+  if (!profileId) return {};
+  try {
+    const p = await getPlayer(profileId);
+    if (!p) return {};
+    return { name: p.username, avatar: p.avatar, avatarUrl: p.avatarUrl ?? null, frame: p.cosmetics?.equippedFrame ?? null };
+  } catch { return {}; }
+}
+
+let sweeper: NodeJS.Timeout | null = null;
+function ensureSweeper(io: AppServer): void {
+  if (sweeper) return;
+  sweeper = setInterval(() => {
+    for (const id of sweepSeats()) { if (getRoom(id)) broadcastRoom(io, id); broadcastList(io); }
+  }, 10_000);
+  sweeper.unref?.();
+}
+
+export function registerSenseiCoopHandlers(io: AppServer, socket: AppSocket): void {
+  ensureSweeper(io);
+  const uid = () => userId(socket);
+  const ackOf = (cb: unknown): Ack => (typeof cb === 'function' ? (cb as Ack) : () => {});
+
+  /** One room at a time: sitting down anywhere first gets up from wherever they were. */
+  function leaveOtherRoom(except?: string): void {
+    const cur = roomOf(uid());
+    if (!cur || cur.id === except) return;
+    leaveRoom(cur.id, uid());
+    socket.leave(ROOM(cur.id));
+    if (getRoom(cur.id)) broadcastRoom(io, cur.id);
+    broadcastList(io);
+  }
+
+  socket.on('sensei:list' as any, (cb: Ack) => { ackOf(cb)(ok(listRooms())); });
+
+  socket.on('sensei:create' as any, async (a: unknown, b: unknown) => {
+    const [data, ack] = unpack<{ nickname?: string; level?: number }>(a, b);
+    try {
+      leaveOtherRoom();
+      const who = await whoIs(socket.data.profileId);
+      const r = createRoom(uid(), socket.id, who.name ?? String(data.nickname ?? 'Player'), who, data.level);
+      socket.join(ROOM(r.id));
+      broadcastList(io);
+      ack(ok(publicView(r)));
+    } catch (e: any) { ack(err(e?.message ?? 'error')); }
+  });
+
+  socket.on('sensei:join' as any, async (a: unknown, b: unknown) => {
+    const [data, ack] = unpack<{ code?: string; nickname?: string }>(a, b);
+    try {
+      const code = String(data.code ?? '').trim().toUpperCase();
+      const there = roomOf(uid());
+      leaveOtherRoom(there && there.code === code ? there.id : undefined);
+      const who = await whoIs(socket.data.profileId);
+      const r = joinRoom(code, uid(), socket.id, who.name ?? String(data.nickname ?? 'Player'), who);
+      if (!r) return ack(err('Room not found, full, or already playing.'));
+      socket.join(ROOM(r.id));
+      broadcastRoom(io, r.id);
+      broadcastList(io);
+      ack(ok(publicView(r)));
+    } catch (e: any) { ack(err(e?.message ?? 'error')); }
+  });
+
+  socket.on('sensei:leave' as any, (a: unknown, b: unknown) => {
+    const [data, ack] = unpack<{ matchId?: string }>(a, b);
+    try {
+      const id = String(data.matchId ?? '');
+      leaveRoom(id, uid());
+      socket.leave(ROOM(id));
+      if (getRoom(id)) broadcastRoom(io, id);
+      broadcastList(io);
+      ack(ok(null));
+    } catch (e: any) { ack(err(e?.message ?? 'error')); }
+  });
+
+  socket.on('sensei:config' as any, (a: unknown, b: unknown) => {
+    const [data, ack] = unpack<{ matchId?: string; level?: unknown; swap?: unknown }>(a, b);
+    try {
+      const r = setConfig(String(data.matchId ?? ''), uid(), { level: data.level, swap: data.swap });
+      if (!r) return ack(err('Cannot change that now.'));
+      broadcastRoom(io, r.id);
+      broadcastList(io);
+      ack(ok(publicView(r)));
+    } catch (e: any) { ack(err(e?.message ?? 'error')); }
+  });
+
+  socket.on('sensei:start' as any, (a: unknown, b: unknown) => {
+    const [data, ack] = unpack<{ matchId?: string; level?: unknown }>(a, b);
+    try {
+      const r = startRound(String(data.matchId ?? ''), uid(), { level: data.level });
+      if (!r) return ack(err('Cannot start: it takes two.'));
+      broadcastRoom(io, r.id);
+      broadcastList(io);
+      ack(ok(null));
+    } catch (e: any) { ack(err(e?.message ?? 'error')); }
+  });
+
+  socket.on('sensei:lobby' as any, (a: unknown, b: unknown) => {
+    const [data, ack] = unpack<{ matchId?: string }>(a, b);
+    try {
+      const r = backToLobby(String(data.matchId ?? ''), uid());
+      if (!r) return ack(err('Cannot go back.'));
+      broadcastRoom(io, r.id);
+      broadcastList(io);
+      ack(ok(null));
+    } catch (e: any) { ack(err(e?.message ?? 'error')); }
+  });
+
+  /** Where he is, many times a second: dropped if the other phone cannot keep up, and never asked about. */
+  socket.on('sensei:state' as any, (data: { matchId?: string; s?: unknown }) => {
+    try {
+      const id = String(data?.matchId ?? '');
+      const r = roomOf(uid());
+      if (!r || r.id !== id || r.status !== 'playing') return;
+      if (!allowRelay(uid(), 'state', STATE_GAP_MS)) return;
+      const s = cleanState(data?.s);
+      if (!s) return;
+      socket.to(ROOM(id)).volatile.emit('sensei:peer_state' as any, { s });
+    } catch { /* a bad message is not worth a crash */ }
+  });
+
+  /** What he has eaten, beaten, broken or reached: it always gets there, and it only ever grows. */
+  socket.on('sensei:sync' as any, (data: { matchId?: string; sync?: unknown }) => {
+    try {
+      const id = String(data?.matchId ?? '');
+      const r = roomOf(uid());
+      if (!r || r.id !== id || r.status !== 'playing') return;
+      const sync = cleanSync(data?.sync);
+      if (!sync) return;
+      // The last word (a full list, or the end of the level) is never turned away for being quick.
+      if (!sync.full && !sync.done && !allowRelay(uid(), 'sync', SYNC_GAP_MS)) return;
+      socket.to(ROOM(id)).emit('sensei:peer_sync' as any, sync);
+    } catch { /* ignore */ }
+  });
+
+  /** Back after a drop or a reload — the same seat. */
+  socket.on('sensei:resume' as any, (cb: Ack) => {
+    const ack = ackOf(cb);
+    try {
+      const r = resumeForUser(uid(), socket.id);
+      if (!r) return ack(ok(null));
+      socket.join(ROOM(r.id));
+      broadcastRoom(io, r.id);
+      ack(ok(publicView(r)));
+    } catch (e: any) { ack(err(e?.message ?? 'error')); }
+  });
+}
+
+export function handleSenseiCoopDisconnect(io: AppServer, socketId: string): void {
+  const res = disconnectSocket(socketId);
+  if (!res) return;
+  if (getRoom(res.roomId)) broadcastRoom(io, res.roomId);
+  broadcastList(io);
+}

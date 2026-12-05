@@ -64,8 +64,17 @@ class Builder {
   }
 
   set(x: number, y: number, t: number) { if (x >= 0 && x < this.cap && y >= 0 && y < H) this.tiles[y * this.cap + x] = t; }
+  private grp = -1;
+  private lastFood: { x: number; y: number } | null = null;
   add(type: SpawnType, x: number, y: number, extra: Partial<Spawn> = {}): Spawn {
     const s: Spawn = { id: this.nextId++, type, x, y, ...extra };
+    if (type === 'kuchi' || type === 'gold') {
+      // A kuchi beside the last one is in its cluster (a row, an arc over a gap); one that is not begins the next.
+      const last = this.lastFood;
+      if (!last || Math.abs(x - last.x) > 1 || Math.abs(y - last.y) > 1) this.grp++;
+      this.lastFood = { x, y };
+      s.grp = this.grp;
+    }
     this.spawns.push(s);
     return s;
   }

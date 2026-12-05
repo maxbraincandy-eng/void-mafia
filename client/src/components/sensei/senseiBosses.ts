@@ -434,19 +434,28 @@ export function bossBox(b: Boss): { x: number; y: number; w: number; h: number }
   return { x: b.x, y: b.y, w: b.w, h: b.h };
 }
 
-/** Three golden kuchebi (and, for the last of them, the legendary one), laid where he fell. */
+/**
+ * Three golden kuchebi (and, for the last of them, the legendary one), laid where he fell. In a level
+ * played by two there is a set for each of them — Sensei's kuchebi, and beside them Yavela's cups, with
+ * numbers a thousand higher — so that the end of a fight is worth the same to both.
+ */
 export function bossReward(g: Game): void {
   const b = g.boss;
   if (!b) return;
   const cx = b.x + b.w / 2;
   const y = b.floorY - 30;
-  for (let k = 0; k < 3; k++) {
-    const id = 60000 + k;
-    if (g.items.some(i => i.id === id)) continue;
-    g.items.push({ id, gold: true, x: cx + (k - 1) * 40, y, taken: g.taken.has(id), bob: k, from: 'loot' });
-  }
-  if (b.id === 'chef' && !g.items.some(i => i.id === LEGENDARY_ID)) {
-    g.items.push({ id: LEGENDARY_ID, gold: true, x: cx, y: y - 36, taken: g.taken.has(LEGENDARY_ID), bob: 0, from: 'boss' });
+  for (const own of g.coop ? (['sensei', 'yavela'] as const) : (['sensei'] as const)) {
+    const off = own === 'yavela' ? 1000 : 0;
+    const dx = own === 'yavela' ? 22 : 0, dy = own === 'yavela' ? -10 : 0;
+    for (let k = 0; k < 3; k++) {
+      const id = 60000 + off + k;
+      if (g.items.some(i => i.id === id)) continue;
+      g.items.push({ id, gold: true, x: cx + (k - 1) * 40 + dx, y: y + dy, taken: g.taken.has(id), bob: k, from: 'loot', own });
+    }
+    const lid = LEGENDARY_ID + off;
+    if (b.id === 'chef' && !g.items.some(i => i.id === lid)) {
+      g.items.push({ id: lid, gold: true, x: cx + dx, y: y - 36 + dy, taken: g.taken.has(lid), bob: 0, from: 'boss', own });
+    }
   }
 }
 
@@ -476,6 +485,13 @@ function damage(g: Game, b: Boss): void {
     case 'dough': set(b, 'idle', -0.4); break;
     case 'chef': set(b, 'rise'); break;
   }
+}
+
+/** The other player has hurt it: take it down to the strength he saw it at (it never comes back up). */
+export function bossRemoteHp(g: Game, hp: number): void {
+  const b = g.boss;
+  if (!b) return;
+  for (let guard = 0; b.alive && b.hp > hp && guard < 20; guard++) damage(g, b);
 }
 
 /** What it does to him, and what he does to it. */

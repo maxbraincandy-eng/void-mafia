@@ -15,7 +15,7 @@
  */
 
 import {
-  TS, Tile, rnd, type Level, type Spawn, type Input, type GameEvent, type Abilities, type Cause, type BossId, type EnemyKind,
+  TS, Tile, rnd, type Level, type Spawn, type Input, type GameEvent, type Abilities, type Cause, type BossId, type EnemyKind, type Role,
 } from './senseiTypes.js';
 import { makeBoss, updateBoss, interactBoss, bossReward, DYNAMIC_ID, type Boss } from './senseiBosses.js';
 
@@ -99,7 +99,8 @@ export interface Enemy extends Box {
   shootT: number;
 }
 
-export interface Item { id: number; gold: boolean; x: number; y: number; taken: boolean; bob: number; from: 'level' | 'block' | 'loot' | 'boss' }
+/** `own` is whose it is to take: the kuchebi are Sensei's, the medals Yavela's. Nothing says, and it is Sensei's. */
+export interface Item { id: number; gold: boolean; x: number; y: number; taken: boolean; bob: number; from: 'level' | 'block' | 'loot' | 'boss'; own?: Role }
 export interface Body { x: number; y: number; vx: number; vy: number; life: number; skin: number; rot: number; vr: number }
 export interface Shot {
   x: number; y: number; w: number; h: number; vx: number; vy: number; g: number; life: number;
@@ -114,6 +115,25 @@ export interface Checkpoint { id: number; x: number; y: number; hit: boolean }
 export interface Zone { id: number; x: number; y: number; w: number; h: number; found: boolean }
 export interface CapEntity { x: number; y: number; vx: number; vy: number; t: number; rot: number; onGround: boolean; away: number }
 export interface Sign { x: number; y: number; text: string }
+
+/**
+ * The other player, in a level played by two: a picture of where he was last heard to be. He is eased
+ * towards `tx`, `ty` between messages, so that fifteen of them a second look like a man running.
+ */
+export interface Ghost {
+  role: Role;
+  name: string;
+  /** What is drawn. */
+  p: Player;
+  tx: number; ty: number;
+  /** When (in the game's own seconds) he was last heard from. */
+  seenAt: number;
+  /** Heard from at all yet. */
+  has: boolean;
+  /** At the door. */
+  done: boolean;
+  paused: boolean;
+}
 
 interface Snapshot { kuchebi: number; gold: number; secrets: number; taken: number[]; killed: number[]; broken: number[]; x: number; y: number; noCapLost: boolean }
 
@@ -153,7 +173,19 @@ export interface Game {
   nextId: number;
   deaths: number;
   seed: number;
+  /** Who this phone is playing. */
+  role: Role;
+  /** A level played by two: the kuchebi and the medals are told apart, and the other one is in the picture. */
+  coop: boolean;
+  partner: Ghost | null;
+  /** Who broke which block: what is inside is for whoever broke it. */
+  brokenBy: Map<number, Role>;
+  /** Thieves that got away with their loot: gone from this phone's level, but not beaten, so the other player's phone keeps them. */
+  fled: Set<number>;
 }
+
+/** In a level played by two, which of them a kuchi is for: the clusters take turns. */
+export function coopOwner(s: Spawn): Role { return (s.grp ?? s.id) % 2 === 0 ? 'sensei' : 'yavela'; }
 
 function hashOf(s: string): number {
   let h = 2166136261;
@@ -200,7 +232,7 @@ function populate(g: Game): void {
   for (const s of g.level.spawns) {
     switch (s.type) {
       case 'kuchi': case 'gold':
-        g.items.push({ id: s.id, gold: s.type === 'gold', x: s.x * TS + TS / 2, y: s.y * TS + TS / 2, taken: g.taken.has(s.id), bob: s.id * 0.7, from: 'level' });
+        g.items.push({ id: s.id, gold: s.type === 'gold', x: s.x * TS + TS / 2, y: s.y * TS + TS / 2, taken: g.taken.has(s.id), bob: s.id * 0.7, from: 'level', own: g.coop ? coopOwner(s) : 'sensei' });
         break;
       case 'walker': case 'hopper': case 'flyer': case 'thief': case 'shooter':
         if (!g.killed.has(s.id)) g.enemies.push(spawnEnemy(g, s));
@@ -225,7 +257,7 @@ function populate(g: Game): void {
   if (g.boss && !g.boss.alive) bossReward(g);
 }
 
-export function createGame(level: Level, opts: { baseTotal?: number; abilities?: Abilities } = {}): Game {
+export function createGame(level: Level, opts: { baseTotal?: number; abilities?: Abilities; role?: Role; coop?: boolean } = {}): Game {
   const baseTotal = opts.baseTotal ?? 0;
   const g: Game = {
     level, t: 0, acc: 0, player: newPlayer(level.start.x * TS + (TS - PLAYER_W) / 2, level.start.y * TS + TS - PLAYER_H),
@@ -234,7 +266,7 @@ export function createGame(level: Level, opts: { baseTotal?: number; abilities?:
     abilities: { ...abilitiesFor(baseTotal), ...(opts.abilities ?? {}) }, baseTotal, events: [], status: 'play', cause: null, deathT: 0, boss: null,
     exitOpen: !level.boss, noCapLost: true, hatlessCheckpoint: false,
     snapshot: { kuchebi: 0, gold: 0, secrets: 0, taken: [], killed: [], broken: [], x: 0, y: 0, noCapLost: true }, nextId: DYNAMIC_ID, deaths: 0,
-    seed: hashOf(level.id),
+    seed: hashOf(level.id), role: opts.role ?? 'sensei', coop: !!opts.coop, partner: null, brokenBy: new Map(), fled: new Set(),
   };
   // Abilities already earned stay earned, however the number of this run goes.
   g.abilities = { double: g.abilities.double || baseTotal >= ABILITY_AT.double, glide: g.abilities.glide || baseTotal >= ABILITY_AT.glide, dash: g.abilities.dash || baseTotal >= ABILITY_AT.dash, spin: g.abilities.spin || baseTotal >= ABILITY_AT.spin };
@@ -338,13 +370,15 @@ function blockItem(g: Game, i: number): Item | null {
   if (!hid) return null;
   const tx = i % g.level.w, ty = Math.floor(i / g.level.w);
   const id = blockItemId(i);
-  return { id, gold: hid === 'gold', x: tx * TS + TS / 2, y: ty * TS + TS / 2 - 6, taken: g.taken.has(id), bob: 0, from: 'block' };
+  return { id, gold: hid === 'gold', x: tx * TS + TS / 2, y: ty * TS + TS / 2 - 6, taken: g.taken.has(id), bob: 0, from: 'block', own: g.brokenBy.get(i) ?? 'sensei' };
 }
 
-function breakDough(g: Game, tx: number, ty: number): void {
+/** A block is broken, by `by`: what was inside is for that one. */
+export function breakDough(g: Game, tx: number, ty: number, by: Role = g.role): void {
   const i = ty * g.level.w + tx;
   if (g.level.tiles[i] !== Tile.DOUGH || g.broken.has(i)) return;
   g.broken.add(i);
+  g.brokenBy.set(i, by);
   emit(g, { type: 'break', x: tx * TS + TS / 2, y: ty * TS + TS / 2 });
   const it = blockItem(g, i);
   if (it) g.items.push(it);
@@ -383,7 +417,7 @@ export function hurt(g: Game, cause: Cause, knock: number): void {
   emit(g, { type: 'capOff', x: p.x + p.w / 2, y: p.y });
 }
 
-function killEnemy(g: Game, e: Enemy, byStomp: boolean): void {
+export function killEnemy(g: Game, e: Enemy, byStomp: boolean): void {
   if (!e.alive) return;
   e.alive = false;
   e.state = 'dying';
@@ -394,7 +428,7 @@ function killEnemy(g: Game, e: Enemy, byStomp: boolean): void {
     // A thief that is caught drops everything it took.
     const n = e.loot;
     for (let i = 0; i < Math.min(n, 8); i++) {
-      g.items.push({ id: g.nextId++, gold: false, x: e.x + e.w / 2 + (i - 3) * 8, y: e.y - 10 - (i % 3) * 8, taken: false, bob: i, from: 'loot' });
+      g.items.push({ id: g.nextId++, gold: false, x: e.x + e.w / 2 + (i - 3) * 8, y: e.y - 10 - (i % 3) * 8, taken: false, bob: i, from: 'loot', own: g.role });
     }
     g.kuchebi += Math.max(0, n - Math.min(n, 8));
     emit(g, { type: 'recover', x: e.x + e.w / 2, y: e.y, amount: n });
@@ -459,7 +493,7 @@ function updateEnemy(g: Game, e: Enemy, dt: number): void {
         e.x += (e.homeX < p.x ? -1 : 1) * 170 * dt;
         e.y -= 60 * dt;
         // It got away, and what it took goes with it. (It is gone, not fallen: dying is past the point where it is drawn.)
-        if (e.t > 6 || e.y < -3 * TS) { e.alive = false; e.state = 'dying'; e.dying = 2; g.killed.add(e.id); }
+        if (e.t > 6 || e.y < -3 * TS) { e.alive = false; e.state = 'dying'; e.dying = 2; g.killed.add(e.id); g.fled.add(e.id); }
       }
       break;
     }
@@ -590,6 +624,7 @@ function interactions(g: Game, dt: number): void {
   for (const it of g.items) {
     if (it.taken) continue;
     it.bob += dt * 3;
+    if ((it.own ?? 'sensei') !== g.role) continue;     // not his: the medals are Yavela's to take, the kuchebi Sensei's
     const box = { x: it.x - 11, y: it.y - 11, w: 22, h: 22 };
     if (overlap(p, box) || (p.spinT > 0 && Math.hypot(it.x - (p.x + p.w / 2), it.y - (p.y + p.h / 2)) < SPIN_R)) eat(g, it);
   }
@@ -810,6 +845,21 @@ export function respawn(g: Game): void {
   for (const c of g.checkpoints) if (c.x <= (s.x || 0) + 1) c.hit = true;
   // A boss that has fallen stays fallen; one that has not starts again, with all its strength.
   if (g.level.boss && !(g.boss && !g.boss.alive)) g.boss = makeBoss(g.level);
+}
+
+/**
+ * Back on his feet after a fall, in a level played by two. Unlike a level played alone, nothing is put
+ * back: what was eaten stays eaten, what was beaten stays beaten, and the other player is still in
+ * the middle of it. Only he goes back — to the last flag either of them reached.
+ */
+export function respawnCoop(g: Game): void {
+  const s = g.snapshot;
+  const start = { x: g.level.start.x * TS + (TS - PLAYER_W) / 2, y: g.level.start.y * TS + TS - PLAYER_H };
+  g.status = 'play'; g.cause = null; g.deathT = 0; g.cap = null;
+  g.player = newPlayer(s.x > 0 ? s.x : start.x, s.x > 0 ? s.y : start.y);
+  g.player.invuln = 1.2;
+  g.shots = [];
+  g.crumble = new Map();
 }
 
 export type { Boss };
