@@ -46,10 +46,38 @@ function isTouch(): boolean {
   try { return window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0; } catch { return false; }
 }
 
+/**
+ * Holding a button down is not a long press on a word. A phone does not know that: with a thumb kept
+ * on the jump button for a moment, iOS decides something is being selected and offers to copy it or
+ * look it up. So, for as long as the game is open, nothing in the page can be selected, no menu of
+ * copy-and-look-up can open, and a selection that somehow starts is cleared at once.
+ */
+function useNoSelect(): void {
+  useEffect(() => {
+    const stop = (e: Event) => { e.preventDefault(); };
+    const clear = () => { const sel = window.getSelection?.(); if (sel && sel.rangeCount > 0 && !sel.isCollapsed) sel.removeAllRanges(); };
+    document.addEventListener('selectstart', stop);
+    document.addEventListener('contextmenu', stop);
+    document.addEventListener('selectionchange', clear);
+    const body = document.body.style;
+    const before = { select: body.getPropertyValue('user-select'), webkit: body.getPropertyValue('-webkit-user-select'), callout: body.getPropertyValue('-webkit-touch-callout') };
+    body.setProperty('user-select', 'none'); body.setProperty('-webkit-user-select', 'none'); body.setProperty('-webkit-touch-callout', 'none');
+    return () => {
+      document.removeEventListener('selectstart', stop);
+      document.removeEventListener('contextmenu', stop);
+      document.removeEventListener('selectionchange', clear);
+      for (const [name, v] of [['user-select', before.select], ['-webkit-user-select', before.webkit], ['-webkit-touch-callout', before.callout]] as const) {
+        if (v) body.setProperty(name, v); else body.removeProperty(name);
+      }
+    };
+  }, []);
+}
+
 // ── The game itself ────────────────────────────────────────────────────────────
 
 export function SenseiGame({ onClose }: { onClose: () => void }) {
   useFullscreenOverlay();
+  useNoSelect();
   const sfxSetting = useSettingsStore(s => s.sfxEnabled);
   const musicSetting = useSettingsStore(s => s.musicEnabled);
 
@@ -410,7 +438,7 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
   const root: CSSProperties = { background: `radial-gradient(900px 520px at 80% -10%, ${C.bg2} 0, transparent 60%), ${C.bg}`, color: C.ink, touchAction: 'manipulation' };
 
   return createPortal(
-    <div ref={rootRef} role="dialog" aria-modal="true" aria-label={T.TITLE} className="fixed inset-0 z-[730] select-none overflow-hidden" style={root}
+    <div ref={rootRef} role="dialog" aria-modal="true" aria-label={T.TITLE} className="sensei-root fixed inset-0 z-[730] select-none overflow-hidden" style={root}
       onPointerDown={() => audio.current.unlock()} onPointerUp={() => audio.current.unlock()} onTouchEnd={() => audio.current.unlock()}>
       <canvas ref={canvasRef} onPointerDown={tapTitle} style={{ position: 'absolute', left: 0, top: 0, display: 'block', touchAction: 'none' }} />
 
@@ -463,7 +491,7 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
       {playing && ui.phase === 'dead' && !ui.dialogue && <DeadView message={ui.death} hasFlag={hasFlag} onFlag={restartFromFlag} onRestart={() => startLevel(L.index)} onMenu={() => { toTitle(); patch({ screen: 'worlds' }); }} />}
       {playing && ui.phase === 'done' && ui.result && !ui.dialogue && <DoneView r={ui.result} last={ui.result.index >= LEVEL_COUNT - 1} onNext={startNext} onRetry={() => startLevel(L.index)} onMenu={() => { toTitle(); patch({ screen: 'worlds' }); }} />}
 
-      <style>{'@keyframes senseiPop{from{transform:translateY(-8px) scale(.94);opacity:0}to{transform:none;opacity:1}}@keyframes senseiBlink{50%{opacity:.35}}'}</style>
+      <style>{'@keyframes senseiPop{from{transform:translateY(-8px) scale(.94);opacity:0}to{transform:none;opacity:1}}@keyframes senseiBlink{50%{opacity:.35}}.sensei-root,.sensei-root *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}'}</style>
     </div>,
     document.body,
   );
@@ -554,7 +582,7 @@ function Hold({ label, onChange, style, children }: { label: string; onChange: (
     <div role="button" aria-label={label}
       onPointerDown={e => { try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* not capturable */ } onChange(true); }}
       onPointerUp={() => onChange(false)} onPointerCancel={() => onChange(false)} onLostPointerCapture={() => onChange(false)} onContextMenu={e => e.preventDefault()}
-      style={{ touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', ...style }}>
+      style={{ touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', ...style }}>
       {children}
     </div>
   );
@@ -565,9 +593,20 @@ function TouchControls({ abilities, portrait, stageH, height, width, onInput }: 
   const big = Math.round(Math.min(portrait ? 90 : 78, Math.max(58, (width - 28 - jump - small - 30) / 2)));
   const pad: CSSProperties = { position: 'absolute', borderRadius: 999, background: 'rgba(255,244,222,0.22)', border: '2px solid rgba(255,244,222,0.55)', color: '#fff4de', fontWeight: 900, fontSize: 15, boxShadow: '0 4px 14px rgba(0,0,0,0.35)', backdropFilter: 'blur(2px)' };
   const bottom = portrait ? Math.max(18, (height - stageH) * 0.5 - big / 2) : 14;
+  // A finger on a button belongs to the game, whatever it does and however long it stays: no scroll, no zoom, no
+  // press-and-hold. React's own touch handlers cannot say so (they are passive), so these are the page's.
+  const pad$ = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = pad$.current;
+    if (!el) return;
+    const own = (e: TouchEvent) => { if (e.cancelable) e.preventDefault(); };
+    el.addEventListener('touchstart', own, { passive: false });
+    el.addEventListener('touchmove', own, { passive: false });
+    return () => { el.removeEventListener('touchstart', own); el.removeEventListener('touchmove', own); };
+  }, []);
   return (
     <div style={{ position: 'absolute', left: 0, right: 0, top: portrait ? stageH : undefined, bottom: 0, zIndex: 7, pointerEvents: 'none' }}>
-      <div style={{ pointerEvents: 'auto' }}>
+      <div ref={pad$} style={{ pointerEvents: 'auto' }}>
         <Hold label="◀" onChange={d => onInput({ left: d })} style={{ ...pad, left: 14, bottom, width: big, height: big, fontSize: 30 }}>◀</Hold>
         <Hold label="▶" onChange={d => onInput({ right: d })} style={{ ...pad, left: 14 + big + 14, bottom, width: big, height: big, fontSize: 30 }}>▶</Hold>
         <Hold label={T.UI.touchJump} onChange={d => onInput({ jump: d })} style={{ ...pad, right: 14, bottom, width: jump, height: jump, background: 'rgba(255,201,74,0.34)', borderColor: 'rgba(255,224,138,0.8)' }}>{T.UI.touchJump}</Hold>

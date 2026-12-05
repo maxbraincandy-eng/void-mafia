@@ -264,7 +264,7 @@ export function YavelaArena({ rain, clock, onProgress, onOver, onEvent, top, chi
         </span>
       </div>
       {top}
-      <div ref={wrap} className="relative flex-1 min-h-0" style={{ touchAction: 'none', cursor: 'none', overscrollBehavior: 'none', marginBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+      <div ref={wrap} className="relative flex-1 min-h-0" style={{ touchAction: 'none', cursor: 'none', overscrollBehavior: 'none', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', marginBottom: 'env(safe-area-inset-bottom, 0px)' }}>
         <canvas ref={canvas} className="absolute inset-0 w-full h-full" />
         {hud.countdown > 0 && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
