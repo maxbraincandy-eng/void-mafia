@@ -22,7 +22,7 @@ import { createMatch, joinMatch, startMatch, startTurn, markWord, rematch } from
  */
 const MAX_WORD_LETTERS = 16;
 /** Below this a team plays from memory within a few games. */
-const MIN_BANK = 3500;
+const MIN_BANK = 3000;
 
 const WORD = /^[ა-ჰ]+(?:[ -][ა-ჰ]+)*$/;
 
