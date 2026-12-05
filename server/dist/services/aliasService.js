@@ -19,6 +19,8 @@ import { ALIAS_WORDS } from './aliasWords.js';
 function hasSomeoneIn(players) {
     return players.some(p => p.connected);
 }
+/** A table has room for this many watchers; past it the screen is a crowd, not an audience. */
+export const MAX_SPECTATORS = 30;
 const matches = new Map();
 const playerMatch = new Map();
 function code6() {
@@ -56,6 +58,7 @@ export function createMatch(hostId, socketId, nickname, opts) {
         id, code: code6(), status: 'waiting', hostId,
         maxPlayers: Math.min(12, Math.max(2, Number(opts.maxPlayers ?? 8))),
         players: [{ userId: hostId, socketId, nickname, seat: 0, connected: true, team: 0 }],
+        spectators: [],
         settings: {
             targetScore: Math.min(100, Math.max(10, Number(opts.targetScore ?? 30))),
             roundSeconds: Math.min(120, Math.max(30, Number(opts.roundSeconds ?? 60))),
@@ -75,10 +78,21 @@ export function getMatchByCode(code) { for (const m of matches.values())
 export function getMatchForSocket(socketId) { for (const m of matches.values())
     if (m.players.some(p => p.socketId === socketId))
         return m; return null; }
+function getWatchedMatchForSocket(socketId) { for (const m of matches.values())
+    if (m.spectators.some(s => s.socketId === socketId))
+        return m; return null; }
+export function isSpectator(m, userId) { return m.spectators.some(s => s.userId === userId); }
 export function listMatches() {
     return [...matches.values()].filter(m => m.status === 'waiting' && hasSomeoneIn(m.players)).map(m => ({
         id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
         playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status,
+    }));
+}
+/** Tables a viewer can sit down to watch: in the lobby or in play, with somebody still there. */
+export function listWatchable() {
+    return [...matches.values()].filter(m => m.status !== 'finished' && hasSomeoneIn(m.players)).map(m => ({
+        id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
+        playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status, spectatorCount: m.spectators.length,
     }));
 }
 export function joinMatch(matchId, userId, socketId, nickname) {
@@ -100,6 +114,67 @@ export function joinMatch(matchId, userId, socketId, nickname) {
     playerMatch.set(userId, matchId);
     return { match: m, isNew: true };
 }
+/**
+ * Watch a table. Allowed in the lobby and in play, never at a table that has finished.
+ *
+ * A spectator is not a player: no team, no seat, no word, and they are not counted when the table
+ * is full or when it is time to start. Someone who is already playing and asks to watch their own
+ * table is simply back at it. `isNew` is true when the audience grew, so the players can be told.
+ */
+export function spectateMatch(matchId, userId, socketId, nickname) {
+    const m = matches.get(matchId);
+    if (!m || m.status === 'finished')
+        return null;
+    const player = m.players.find(p => p.userId === userId);
+    if (player) {
+        player.socketId = socketId;
+        player.connected = true;
+        playerMatch.set(userId, matchId);
+        return { match: m, isNew: false };
+    }
+    const ex = m.spectators.find(s => s.userId === userId);
+    if (ex) {
+        ex.socketId = socketId;
+        ex.connected = true;
+        ex.nickname = nickname;
+        playerMatch.set(userId, matchId);
+        return { match: m, isNew: false };
+    }
+    if (m.spectators.length >= MAX_SPECTATORS)
+        return null;
+    m.spectators.push({ userId, socketId, nickname, connected: true });
+    playerMatch.set(userId, matchId);
+    return { match: m, isNew: true };
+}
+/** A spectator walks out. Nothing happens to the game; a table nobody is at any more goes with them. */
+export function leaveSpectator(matchId, userId) {
+    const m = matches.get(matchId);
+    if (!m)
+        return null;
+    m.spectators = m.spectators.filter(s => s.userId !== userId);
+    if (playerMatch.get(userId) === matchId)
+        playerMatch.delete(userId);
+    if (m.players.length === 0 && m.spectators.length === 0) {
+        matches.delete(matchId);
+        return null;
+    }
+    return m;
+}
+/**
+ * The last player has gone. A table with people still watching stays, closed, so they are told it
+ * is over instead of staring at a game that will never move; with nobody left it is deleted.
+ */
+function closeOrDelete(m) {
+    if (m.spectators.length === 0) {
+        matches.delete(m.id);
+        return null;
+    }
+    m.status = 'finished';
+    m.dissolved = true;
+    m.turn = null;
+    m.currentWord = null;
+    return m;
+}
 export function switchTeam(matchId, userId) {
     const m = matches.get(matchId);
     if (!m || m.status !== 'waiting')
@@ -118,10 +193,8 @@ export function leaveMatch(matchId, userId) {
     if (m.status === 'waiting' || m.status === 'finished') {
         m.players = m.players.filter(p => p.userId !== userId);
         m.players.forEach((p, i) => { p.seat = i; });
-        if (m.players.length === 0) {
-            matches.delete(matchId);
-            return null;
-        }
+        if (m.players.length === 0)
+            return closeOrDelete(m);
         if (m.hostId === userId)
             m.hostId = m.players[0].userId;
         return m;
@@ -144,15 +217,29 @@ export function resumeForUser(userId, socketId) {
         return null;
     }
     const p = m.players.find(pl => pl.userId === userId);
-    if (!p) {
-        playerMatch.delete(userId);
-        return null;
+    if (p) {
+        p.socketId = socketId;
+        p.connected = true;
+        return m;
     }
-    p.socketId = socketId;
-    p.connected = true;
-    return m;
+    const s = m.spectators.find(sp => sp.userId === userId);
+    if (s) {
+        s.socketId = socketId;
+        s.connected = true;
+        return m;
+    }
+    playerMatch.delete(userId);
+    return null;
 }
 export function disconnectSocket(socketId) {
+    // A watcher who drops is simply gone — nothing waits for them. If they are back in a moment (a
+    // reload), the client sits down to watch again.
+    const watched = getWatchedMatchForSocket(socketId);
+    if (watched) {
+        const who = watched.spectators.find(sp => sp.socketId === socketId);
+        leaveSpectator(watched.id, who.userId);
+        return watched.id;
+    }
     const m = getMatchForSocket(socketId);
     if (!m)
         return null;
@@ -171,10 +258,8 @@ export function dissolveMatch(matchId, leaverId) {
         return null;
     playerMatch.delete(leaverId);
     m.players = m.players.filter(p => p.userId !== leaverId);
-    if (m.players.length === 0) {
-        matches.delete(matchId);
-        return null;
-    }
+    if (m.players.length === 0)
+        return closeOrDelete(m);
     if (m.hostId === leaverId)
         m.hostId = m.players[0].userId;
     m.status = 'finished';
@@ -305,6 +390,7 @@ export function getSafeState(m, viewerUserId) {
     return {
         id: m.id, code: m.code, status: m.status, hostId: m.hostId, maxPlayers: m.maxPlayers,
         players: m.players.map(p => ({ userId: p.userId, nickname: p.nickname, seat: p.seat, connected: p.connected, team: p.team })),
+        spectators: m.spectators.filter(sp => sp.connected).map(sp => ({ userId: sp.userId, nickname: sp.nickname })),
         settings: m.settings, scores: m.scores, activeTeam: m.activeTeam,
         turn: m.turn ? { team: m.turn.team, describerId: m.turn.describerId, describerName, endsAt: m.turn.endsAt, correct: m.turn.correct, skipped: m.turn.skipped } : null,
         nextDescriberId,
@@ -312,10 +398,31 @@ export function getSafeState(m, viewerUserId) {
         myWord: amDescriber ? m.currentWord : null,
         amDescriber,
         myTeam: viewer?.team ?? null,
+        amSpectator: !viewer && isSpectator(m, viewerUserId),
         winner: m.winner,
         dissolved: m.dissolved,
         myUserId: viewerUserId,
         round: m.round,
     };
+}
+/** The voice room of a match is named after it — the client and the token route both rely on this. */
+export const aliasVoiceRoom = (matchId) => `alias_${matchId}`;
+/**
+ * Who may be HEARD in a match's voice room.
+ *
+ * Only the players. A spectator listens, and so does anyone else who turns up in the room — a
+ * stranger who knows the match id gets a token like anybody, but not a microphone. Returns null for
+ * a room that is not an Alias one, so the token route can leave every other game alone.
+ *
+ * This is decided here, from who is actually at the table, and not from anything the asker says —
+ * the token route takes the identity from the query string, so a spectator's own phone cannot be
+ * what keeps them quiet.
+ */
+export function aliasVoiceRights(room, identity) {
+    const prefix = aliasVoiceRoom('');
+    if (!room.startsWith(prefix))
+        return null;
+    const m = matches.get(room.slice(prefix.length));
+    return { canPublish: !!m && m.players.some(p => p.userId === identity) };
 }
 //# sourceMappingURL=aliasService.js.map

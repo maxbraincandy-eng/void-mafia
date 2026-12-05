@@ -12,6 +12,13 @@ export interface TokenOptions {
     canPublish?: boolean;
     /** Token lifetime in seconds (default 6h — long enough for a full match). */
     ttlSeconds?: number;
+    /**
+     * Join to listen and nothing else: the token itself carries no right to publish audio, video or
+     * data. Unlike `canPublish` (see below) this is enforced by LiveKit, so it is for people who are
+     * never meant to be heard in the room — an Alias spectator — and not for someone who may need
+     * the microphone later.
+     */
+    subscribeOnly?: boolean;
 }
 /**
  * Mint a LiveKit JWT for `identity` to join `room`.

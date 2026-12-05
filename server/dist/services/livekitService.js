@@ -45,9 +45,9 @@ export async function createAccessToken(identity, room, opts = {}) {
         // participant legitimately needs it later (a lobby moderator enabling voice,
         // a spectator becoming a player, a dead player reviving next round), which
         // surfaced to users as "failed to publish track, insufficient permissions".
-        canPublish: true,
+        canPublish: !opts.subscribeOnly,
         canSubscribe: true,
-        canPublishData: true,
+        canPublishData: !opts.subscribeOnly,
     });
     void opts.canPublish;
     // livekit-server-sdk v2: toJwt() is async.

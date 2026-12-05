@@ -9,6 +9,7 @@
  */
 import { Router } from 'express';
 import { createAccessToken, isLiveKitEnabled } from '../services/livekitService.js';
+import { aliasVoiceRights } from '../services/aliasService.js';
 // LiveKit identities/room names must be safe, bounded strings.
 const SAFE = /^[A-Za-z0-9_.:\-]{1,128}$/;
 /**
@@ -62,8 +63,11 @@ export function createLiveKitRouter() {
         // canPublish defaults to true; pass canPublish=0/false for dead/listen-only.
         const cp = String(req.query.canPublish ?? '').toLowerCase();
         const canPublish = !(cp === '0' || cp === 'false' || cp === 'no');
+        // An Alias table decides for itself who may be heard in its room: its players. A spectator, or a
+        // stranger with the match id, gets a token that can only listen — whatever the query says.
+        const alias = aliasVoiceRights(room, identity);
         try {
-            const { token, url } = await createAccessToken(identity, room, { canPublish });
+            const { token, url } = await createAccessToken(identity, room, alias ? { subscribeOnly: !alias.canPublish } : { canPublish });
             res.json({ ok: true, token, url });
         }
         catch (e) {

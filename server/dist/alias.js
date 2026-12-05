@@ -1,5 +1,5 @@
 import { ok, err, } from './types/index.js';
-import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, switchTeam, leaveMatch, dissolveMatch, startMatch, startTurn, markWord, endTurn, rematch, disconnectSocket, getSafeState, resumeForUser, } from './services/aliasService.js';
+import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, switchTeam, leaveMatch, dissolveMatch, startMatch, startTurn, markWord, endTurn, rematch, disconnectSocket, getSafeState, resumeForUser, spectateMatch, leaveSpectator, isSpectator, listWatchable, } from './services/aliasService.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { trackCompletion, ADAPTERS } from './services/gameProgressService.js';
 const ROOM = (id) => `alias:${id}`;
@@ -10,8 +10,8 @@ function broadcastState(io, matchId) {
         return;
     trackCompletion(ADAPTERS.alias, m);
     // Resolved by identity so a reconnected player keeps receiving state — see
-    // lib/liveSocket.
-    emitToPlayers(io, m.players, 'alias:state', p => getSafeState(m, p.userId), (p, sid) => {
+    // lib/liveSocket. The audience gets the same broadcast, each viewer's own version of it.
+    emitToPlayers(io, [...m.players, ...m.spectators], 'alias:state', p => getSafeState(m, p.userId), (p, sid) => {
         p.socketId = sid;
         p.connected = true;
     });
@@ -78,6 +78,36 @@ export function registerAliasHandlers(io, socket) {
             cb(err(e.message));
         }
     });
+    /**
+     * Sit down to watch. Same code as joining, but nobody takes a seat: the watcher gets the screen
+     * and (through the voice room) the sound, and the players are told someone is looking.
+     */
+    socket.on('alias:spectate', (data, cb) => {
+        try {
+            const code = String(data?.code ?? '').trim().toUpperCase();
+            const nickname = String(data?.nickname ?? 'Viewer').trim().slice(0, 24) || 'Viewer';
+            const m = getMatchByCode(code);
+            if (!m)
+                return cb(err('Match not found'));
+            const result = spectateMatch(m.id, uid(), socket.id, nickname);
+            if (!result)
+                return cb(err('Cannot watch this table'));
+            socket.join(ROOM(m.id));
+            if (result.isNew)
+                broadcastState(io, m.id);
+            cb(ok(getSafeState(result.match, uid())));
+        }
+        catch (e) {
+            cb(err(e.message));
+        }
+    });
+    /** Tables that can be watched — asked for when the watch screen opens, not pushed to everyone. */
+    socket.on('alias:watch_list', (cb) => { try {
+        cb(ok(listWatchable()));
+    }
+    catch (e) {
+        cb(err(e.message));
+    } });
     socket.on('alias:switch_team', (data, cb) => {
         try {
             const m = switchTeam(String(data?.matchId), uid());
@@ -108,6 +138,14 @@ export function registerAliasHandlers(io, socket) {
         try {
             const matchId = String(data?.matchId);
             const cur = getMatch(matchId);
+            // A watcher just stands up: no confirmation, and the game goes on without a ripple.
+            if (cur && isSpectator(cur, uid())) {
+                const left = leaveSpectator(matchId, uid());
+                socket.leave(ROOM(matchId));
+                if (left)
+                    broadcastState(io, matchId);
+                return cb(ok(null));
+            }
             const active = cur && cur.status !== 'waiting' && cur.status !== 'finished';
             // The host walking out closes the table — in the lobby too. A room whose
             // host has left is a room nobody can start, and it was still being

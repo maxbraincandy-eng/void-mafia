@@ -7,6 +7,13 @@ export interface AliasPlayer {
     connected: boolean;
     team: 0 | 1;
 }
+/** Someone watching: at the table's screen, on its voice, but not at the table. */
+export interface AliasSpectator {
+    userId: string;
+    socketId: string;
+    nickname: string;
+    connected: boolean;
+}
 export interface AliasTurn {
     team: 0 | 1;
     describerId: string;
@@ -26,6 +33,7 @@ export interface AliasMatch {
     hostId: string;
     maxPlayers: number;
     players: AliasPlayer[];
+    spectators: AliasSpectator[];
     settings: {
         targetScore: number;
         roundSeconds: number;
@@ -56,6 +64,11 @@ export interface AliasPublicState {
         connected: boolean;
         team: 0 | 1;
     }[];
+    /** Who is watching — shown to everyone, so the players can see their audience. */
+    spectators: {
+        userId: string;
+        nickname: string;
+    }[];
     settings: {
         targetScore: number;
         roundSeconds: number;
@@ -80,6 +93,8 @@ export interface AliasPublicState {
     myWord: string | null;
     amDescriber: boolean;
     myTeam: 0 | 1 | null;
+    /** The viewer is watching, not playing. */
+    amSpectator: boolean;
     winner: 0 | 1 | null;
     dissolved: boolean;
     myUserId: string;
@@ -93,6 +108,12 @@ export interface AliasListItem {
     maxPlayers: number;
     status: AliasStatus;
 }
+/** A table that can be watched: still in its lobby or being played. */
+export interface AliasWatchItem extends AliasListItem {
+    spectatorCount: number;
+}
+/** A table has room for this many watchers; past it the screen is a crowd, not an audience. */
+export declare const MAX_SPECTATORS = 30;
 export declare function createMatch(hostId: string, socketId: string, nickname: string, opts: {
     maxPlayers?: number;
     targetScore?: number;
@@ -101,11 +122,27 @@ export declare function createMatch(hostId: string, socketId: string, nickname: 
 export declare function getMatch(id: string): AliasMatch | null;
 export declare function getMatchByCode(code: string): AliasMatch | null;
 export declare function getMatchForSocket(socketId: string): AliasMatch | null;
+export declare function isSpectator(m: AliasMatch, userId: string): boolean;
 export declare function listMatches(): AliasListItem[];
+/** Tables a viewer can sit down to watch: in the lobby or in play, with somebody still there. */
+export declare function listWatchable(): AliasWatchItem[];
 export declare function joinMatch(matchId: string, userId: string, socketId: string, nickname: string): {
     match: AliasMatch;
     isNew: boolean;
 } | null;
+/**
+ * Watch a table. Allowed in the lobby and in play, never at a table that has finished.
+ *
+ * A spectator is not a player: no team, no seat, no word, and they are not counted when the table
+ * is full or when it is time to start. Someone who is already playing and asks to watch their own
+ * table is simply back at it. `isNew` is true when the audience grew, so the players can be told.
+ */
+export declare function spectateMatch(matchId: string, userId: string, socketId: string, nickname: string): {
+    match: AliasMatch;
+    isNew: boolean;
+} | null;
+/** A spectator walks out. Nothing happens to the game; a table nobody is at any more goes with them. */
+export declare function leaveSpectator(matchId: string, userId: string): AliasMatch | null;
 export declare function switchTeam(matchId: string, userId: string): AliasMatch | null;
 export declare function leaveMatch(matchId: string, userId: string): AliasMatch | null;
 /** Re-attach a player who came back on a new socket. See liesService.resumeForUser. */
@@ -122,4 +159,20 @@ export declare function markWord(matchId: string, byUserId: string, got: boolean
 export declare function endTurn(matchId: string): AliasMatch | null;
 export declare function rematch(matchId: string, byUserId: string): AliasMatch | null;
 export declare function getSafeState(m: AliasMatch, viewerUserId: string): AliasPublicState;
+/** The voice room of a match is named after it — the client and the token route both rely on this. */
+export declare const aliasVoiceRoom: (matchId: string) => string;
+/**
+ * Who may be HEARD in a match's voice room.
+ *
+ * Only the players. A spectator listens, and so does anyone else who turns up in the room — a
+ * stranger who knows the match id gets a token like anybody, but not a microphone. Returns null for
+ * a room that is not an Alias one, so the token route can leave every other game alone.
+ *
+ * This is decided here, from who is actually at the table, and not from anything the asker says —
+ * the token route takes the identity from the query string, so a spectator's own phone cannot be
+ * what keeps them quiet.
+ */
+export declare function aliasVoiceRights(room: string, identity: string): {
+    canPublish: boolean;
+} | null;
 //# sourceMappingURL=aliasService.d.ts.map
