@@ -21,6 +21,7 @@ const TrickOrTreat = lazy(() => import('@/components/halloween/TrickOrTreat'));
 import { isHalloweenSeason } from '@/components/halloween/season';
 const MarsTerminal = lazy(() => import('@/components/mars/MarsTerminal').then(m => ({ default: m.MarsTerminal })));
 const SkittlesGame = lazy(() => import('@/components/skittles/SkittlesGame').then(m => ({ default: m.SkittlesGame })));
+const YavelaGame = lazy(() => import('@/components/yavela/YavelaGame').then(m => ({ default: m.YavelaGame })));
 import { IQLogo } from '@/components/iq/IQLogo';
 import { LogicLogo } from '@/components/logic/LogicLogo';
 import { MaxSeal } from '@/components/maxpuzzle/MaxSeal';
@@ -30,6 +31,7 @@ import { UnoLogo } from '@/components/ui/UnoLogo';
 import { NinjaEmblem } from '@/components/ui/NinjaEmblem';
 import { SageIcon } from '@/components/philotest/SageIcon';
 import { SkittlesIcon } from '@/components/skittles/SkittlesArt';
+import { YavelaIcon } from '@/components/yavela/YavelaIcon';
 import { CrossedFingersIcon } from '@/components/lies/CrossedFingersIcon';
 import { useT } from '@/store/langStore';
 import { useAuthStore } from '@/store/authStore';
@@ -83,8 +85,8 @@ const SECTIONS: SectionDef[] = [
   {
     id: 'fun', title: 'გართობა', emoji: '🎉', accent: '#ff8c26',
     ids: [
-      // The newest joke game goes first: the top of the hub is the first thing anybody sees.
-      'skittles',
+      // The newest joke games go first: the top of the hub is the first thing anybody sees.
+      'skittles', 'yavela',
       // Seasonal: only in the catalogue in October, so the slot is empty otherwise.
       'trickortreat',
       'checkers', 'ludo',
@@ -124,7 +126,7 @@ interface GameDef {
   kind: 'match' | 'launch';
   accent: string;
   emoji?: string;
-  logo?: 'iq' | 'logic' | 'ganab' | 'vspace' | 'philosophy' | 'uno' | 'codenames' | 'sage' | 'maxseal' | 'liar' | 'mafianight' | 'skittles';
+  logo?: 'iq' | 'logic' | 'ganab' | 'vspace' | 'philosophy' | 'uno' | 'codenames' | 'sage' | 'maxseal' | 'liar' | 'mafianight' | 'skittles' | 'yavela';
   badge?: boolean;
   keywords: string;
   launch?: () => void;
@@ -161,6 +163,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   const [totOpen, setTotOpen] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [skittlesOpen, setSkittlesOpen] = useState(false);
+  const [yavelaOpen, setYavelaOpen] = useState(false);
 
   // ── Checkers ────────────────────────────────────────────────────────
   const {
@@ -457,6 +460,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   defs.push({ id: 'dumbtest', title: 'დებილების ტესტი', sub: '4 კატეგორია · 12 კითხვა · ლიდერბორდი', kind: 'launch', accent: '#c46bff', emoji: '🤪', badge: true, keywords: 'დებილი ტესტი კითხვა სულელური სასაცილო აბსურდი ვიქტორინა quiz dumb test funny absurd trivia იუმორი ხუმრობა უცხოპლანეტური ვორტექსი ჰიპერნახტომი კატეგორია alien vortex', launch: () => setDumbOpen(true) });
   defs.push({ id: 'camera', title: 'კამერა', sub: 'სენსორის სრული ხარისხი · დეტალიზაცია · ტელეფონში შენახვა', kind: 'launch', accent: '#4a76c4', emoji: '📷', badge: true, keywords: 'camera კამერა ფოტო სურათი გადაღება photo picture ხარისხი დეტალი zoom ზუმი selfie სელფი შენახვა', launch: () => setCameraOpen(true) });
   defs.push({ id: 'skittles', title: 'დაასწარი სკიტლსებს', sub: 'მოასწარი ადგილზე · რეაქციის თამაში', kind: 'launch', accent: '#ff4d5e', logo: 'skittles', emoji: '🍬', badge: true, keywords: 'სკიტლსი დაასწარი skittles რეაქცია სისწრაფე ხუმრობა მაფია ლობი ადგილი კანფეტი reaction speed funny sweets', launch: () => setSkittlesOpen(true) });
+  defs.push({ id: 'yavela', title: 'ყაველას თავგადასავალი', sub: 'მედლები · თასები · ონლაინში ერთად', kind: 'launch', accent: '#3d8bff', logo: 'yavela', emoji: '🏆', badge: true, keywords: 'ყაველა yavela თავგადასავალი მედალი მედლები თასი თასები ჯილდო შეჯიბრი ონლაინ ხმა ვარსკვლავი consigliere medals cups trophy adventure', launch: () => setYavelaOpen(true) });
   defs.push({ id: 'watchparty', title: 'კინო სივრცე', sub: 'ერთად უყურეთ ვიდეოს · სინქრონში + ხმა', kind: 'launch', accent: '#ff5d5d', emoji: '🎬', badge: true, keywords: 'watch party კინო ფილმი youtube ვიდეო together სინქრონი co-watch cinema', launch: () => setWatchPartyOpen(true) });
 
   const byId = (id: string) => defs.find(d => d.id === id);
@@ -637,6 +641,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
       {whoSaidOpen && <Suspense fallback={null}><WhoSaidGame onClose={() => setWhoSaidOpen(false)} myName={playerName} /></Suspense>}
       {mergeOpen && <Suspense fallback={null}><MergeEvolution onClose={() => setMergeOpen(false)} /></Suspense>}
       {skittlesOpen && <Suspense fallback={null}><SkittlesGame onClose={() => setSkittlesOpen(false)} /></Suspense>}
+      {yavelaOpen && <Suspense fallback={null}><YavelaGame onClose={() => setYavelaOpen(false)} /></Suspense>}
       {aristocracyOpen && <Suspense fallback={null}><AristocracyTest onClose={() => setAristocracyOpen(false)} /></Suspense>}
     </div>
   );
@@ -851,6 +856,7 @@ function GameArt({ d, size }: { d: GameDef; size: number }) {
     case 'liar':       return <CrossedFingersIcon size={size} mask="#181026" />;
     case 'mafianight': return <img src="/mafia-night.webp" alt="" style={{ width: size, height: size, objectFit: 'contain' }} />;
     case 'skittles':   return <SkittlesIcon size={size + 2} />;
+    case 'yavela':     return <YavelaIcon size={size + 2} />;
     case 'ganab':      return <img src="/ganab-star.png" alt="" style={{ width: size * 0.72, height: size * 0.72, objectFit: 'contain' }} />;
     default:           return <span style={{ fontSize: Math.round(size * 0.68), lineHeight: 1 }}>{d.emoji}</span>;
   }
@@ -861,7 +867,7 @@ function GameArt({ d, size }: { d: GameDef; size: number }) {
  * carried the badge, which is the same as none of them carrying it. Keep this
  * list short and prune it as things stop being new.
  */
-const NEW_GAMES = new Set(['skittles', 'noir', 'mergeevo', 'logic', 'poker', 'trickortreat']);
+const NEW_GAMES = new Set(['skittles', 'yavela', 'noir', 'mergeevo', 'logic', 'poker', 'trickortreat']);
 
 function NumPicker({ label, values, value, onChange, accent }: { label: string; values: number[]; value: number; onChange: (n: number) => void; accent: string }) {
   return (

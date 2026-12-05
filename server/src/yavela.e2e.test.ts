@@ -1,0 +1,250 @@
+/**
+ * ყაველას თავგადასავალი — socket-level tests, with a real server, real clients and a real database.
+ *
+ * The service tests cover the rules. What they cannot see is the order things happen in on the
+ * wire: that the seed is not sent until the host presses start, that a round closes by itself the
+ * moment the last phone says it is done (nobody waits a minute for it), and that what was won has
+ * been written down before the result reaches the screen — the first thing a player does on the
+ * result is ask what they hold.
+ *
+ *   YAVELA_TEST_DATABASE_URL=postgres://vm:vm@localhost:5432/livetest \
+ *     npx tsx --test src/yavela.e2e.test.ts
+ */
+
+import { test, before, after } from 'node:test';
+import { strict as assert } from 'assert';
+import { createServer, type Server as HttpServer } from 'http';
+import { Server } from 'socket.io';
+import { io as connect, type Socket as ClientSocket } from 'socket.io-client';
+
+const url = process.env.YAVELA_TEST_DATABASE_URL;
+const skip = url ? false : 'set YAVELA_TEST_DATABASE_URL to run the ყაველა socket tests';
+if (url) process.env.DATABASE_URL = url;
+
+type Yav = typeof import('./yavela.js');
+type Db = typeof import('./db.js');
+type Stats = typeof import('./services/yavelaStats.js');
+type Svc = typeof import('./services/yavelaService.js');
+type Sched = typeof import('./services/yavelaSchedule.js');
+
+let Y: Yav, db: Db, S: Stats, V: Svc, K: Sched;
+let http: HttpServer;
+let server: Server;
+let port: number;
+
+const A = 'yte_alice', B = 'yte_bob', C = 'yte_carol';
+
+before(async () => {
+  if (!url) return;
+  db = await import('./db.js');
+  const [{ ok }] = await db.sql<{ ok: boolean }[]>`SELECT to_regclass('public.players') IS NOT NULL AS ok`;
+  if (!ok) await db.initializeDatabase();
+  Y = await import('./yavela.js');
+  S = await import('./services/yavelaStats.js');
+  V = await import('./services/yavelaService.js');
+  K = await import('./services/yavelaSchedule.js');
+  await S.ensureSchema();
+  await clean();
+  for (const [id, name] of [[A, 'Alice'], [B, 'Bob'], [C, 'Carol']]) {
+    await db.sql`INSERT INTO players (id, username, avatar, joined_at, last_seen_at) VALUES (${id}, ${name}, '🙂', ${Date.now()}, ${Date.now()})`;
+  }
+  http = createServer();
+  server = new Server(http, { cors: { origin: '*' } });
+  server.use((socket, next) => {
+    (socket.data as { profileId: string | null }).profileId = (socket.handshake.auth as { profileId?: string })?.profileId ?? null;
+    next();
+  });
+  server.on('connection', socket => {
+    Y.registerYavelaHandlers(server as never, socket as never);
+    // What socket.ts does on every disconnect.
+    socket.on('disconnect', () => Y.handleYavelaDisconnect(server as never, socket.id));
+  });
+  await new Promise<void>(resolve => http.listen(0, () => resolve()));
+  port = (http.address() as { port: number }).port;
+});
+
+after(async () => {
+  if (!url) return;
+  server.disconnectSockets(true);
+  server.close();
+  http.closeAllConnections?.();
+  await new Promise<void>(resolve => http.close(() => resolve()));
+  await clean();
+  await db.sql.end({ timeout: 1 });
+});
+
+async function clean(): Promise<void> {
+  await db.sql`DELETE FROM yavela_stats WHERE player_id LIKE 'yte\\_%'`;
+  await db.sql`DELETE FROM players WHERE id LIKE 'yte\\_%'`;
+}
+
+const open = (profileId?: string): Promise<ClientSocket> => new Promise((resolve, reject) => {
+  const socket = connect(`http://localhost:${port}`, { auth: profileId ? { profileId } : {}, transports: ['websocket'], forceNew: true });
+  socket.on('connect', () => resolve(socket));
+  socket.on('connect_error', reject);
+});
+
+type Ack = { ok: true; data: any } | { ok: false; error: string };
+/** Events with no payload are sent with the acknowledgement alone, as the app does. */
+const send = (socket: ClientSocket, event: string, data?: unknown): Promise<Ack> =>
+  new Promise(resolve => {
+    const timer = setTimeout(() => resolve({ ok: false, error: 'TIMEOUT' }), 3000);
+    const cb = (res: Ack) => { clearTimeout(timer); resolve(res); };
+    if (data === undefined) socket.emit(event, cb); else socket.emit(event, data, cb);
+  });
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+
+/** Everything a client is told, in order. */
+function listen(socket: ClientSocket) {
+  const states: any[] = [], lives: any[] = [];
+  socket.on('yavela:state', (p: any) => states.push(p));
+  socket.on('yavela:live', (p: any) => lives.push(p));
+  return { states, lives, last: () => states[states.length - 1] };
+}
+
+test('a room is played from the lobby to the result, and what was won is kept', { skip }, async () => {
+  const [a, b] = await Promise.all([open(A), open(B)]);
+  const la = listen(a), lb = listen(b);
+  try {
+    const made = await send(a, 'yavela:create', { nickname: 'whatever I say' });
+    assert.ok(made.ok);
+    const room = (made as any).data;
+    assert.equal(room.status, 'lobby');
+    assert.equal(room.seed, null, 'the rain was sent to the lobby');
+    assert.equal(room.players[0].nickname, 'Alice', 'a name was taken from the client instead of the profile');
+
+    const joined = await send(b, 'yavela:join', { code: room.code });
+    assert.ok(joined.ok);
+    await sleep(80);
+    assert.equal(la.last().players.length, 2, 'the host was not told someone came in');
+
+    assert.equal((await send(b, 'yavela:start', { matchId: room.id })).ok, false, 'a guest started the round');
+    const started = await send(a, 'yavela:start', { matchId: room.id });
+    assert.ok(started.ok);
+    await sleep(80);
+    for (const l of [la, lb]) {
+      const s = l.last();
+      assert.equal(s.status, 'round');
+      assert.equal(typeof s.seed, 'number');
+      assert.ok(s.startAt > s.serverNow, 'the countdown has to be ahead of the clock it is measured by');
+    }
+    assert.equal(la.last().seed, lb.last().seed, 'two phones were given different rain');
+
+    const seed = la.last().seed as number;
+    // Nothing can have been caught before the first medal arrives: wait until one has, and a little past it.
+    const sched = K.makeSchedule(seed);
+    const firstGood = Math.min(...sched.filter(it => !K.isBad(it.kind)).map(it => it.arrive));
+    // ...and long enough to count as a hand.
+    const playedMs = Math.max(firstGood + 400, V.MIN_HAND_MS + 100);
+    const ahead = K.arrived(sched, playedMs);
+    assert.ok(K.pointsOf(ahead.counts) > 0);
+    await sleep(la.last().startAt + playedMs - Date.now());
+    const lateJoin = await open(C);
+    assert.equal((await send(lateJoin, 'yavela:join', { code: room.code })).ok, false, 'somebody joined in the middle of a round');
+    lateJoin.close();
+
+    // Bob tells it as it goes; Alice sits there and says it is over. The room closes on the last word.
+    b.emit('yavela:report', { matchId: room.id, counts: { bronze: 1 }, hits: 0, ms: playedMs });
+    await sleep(350);
+    assert.ok(la.lives.length > 0, 'nobody was shown how the others were doing');
+    assert.ok(la.lives.at(-1).rows.some((r: any) => r.userId === B), 'the strip does not have Bob in it');
+    const mine = { counts: { bronze: 999, silver: 999, gold: 999, cup: 999 }, hits: 0, ms: playedMs };
+    a.emit('yavela:report', { matchId: room.id, ...mine, final: true });
+    b.emit('yavela:report', { matchId: room.id, counts: {}, hits: 3, ms: playedMs, final: true });
+    await sleep(500);
+
+    const done = la.last();
+    assert.equal(done.status, 'results', 'the round did not close when both were done');
+    assert.equal(done.results.length, 2);
+    const first = done.results[0];
+    assert.equal(first.userId, A);
+    // Alice claimed far more than any phone could have, a few seconds in: she is paid what the rain allowed.
+    assert.equal(first.points, K.pointsOf(ahead.counts));
+    assert.equal(first.won, true, 'the winner of a room of two got no cup');
+    assert.deepEqual(lb.last().results.map((r: any) => r.userId), [A, B]);
+
+    // It is already written down.
+    const written = await S.getMine(A);
+    assert.equal(written.all.rounds, 1);
+    assert.equal(written.all.points, first.points);
+    assert.equal(written.all.wins, 1);
+    assert.equal(written.all.cups, first.cupsGained);
+    assert.equal((await S.getMine(B)).all.rounds, 1);
+
+    // The room can be played again, by the host only.
+    assert.equal((await send(b, 'yavela:rematch', { matchId: room.id })).ok, false);
+    assert.ok((await send(a, 'yavela:rematch', { matchId: room.id })).ok);
+    await sleep(80);
+    assert.equal(lb.last().status, 'lobby');
+    assert.equal(lb.last().seed, null);
+  } finally { a.close(); b.close(); }
+});
+
+test('a round on one\'s own is paid once, and only for what could have happened', { skip }, async () => {
+  const c = await open(C);
+  try {
+    const run = await send(c, 'yavela:solo_start');
+    assert.ok(run.ok);
+    const { runId, seed } = (run as any).data;
+    await sleep(4300);
+    const ceiling = K.arrived(K.makeSchedule(seed), 4200);
+    const claim = { runId, counts: { bronze: 50, silver: 50, gold: 50, cup: 50 }, hits: 50, ms: 4200 };
+    const done = await send(c, 'yavela:solo_finish', claim);
+    assert.ok(done.ok, JSON.stringify(done));
+    const d = (done as any).data;
+    assert.equal(d.points, K.pointsOf(ceiling.counts), 'the points were not worked out from the rain');
+    assert.equal(d.saved, true);
+    assert.equal(d.counted, true);
+    assert.equal(d.stats.all.rounds, 1);
+    assert.equal(d.stats.all.points, d.points);
+    assert.equal((await send(c, 'yavela:solo_finish', claim)).ok, false, 'the same run was paid twice');
+    assert.equal((await send(c, 'yavela:solo_finish', { ...claim, runId: 'ys_nope' })).ok, false);
+  } finally { c.close(); }
+});
+
+test('a guest can play but nothing is written down for them', { skip }, async () => {
+  const g = await open();
+  try {
+    const run = await send(g, 'yavela:solo_start');
+    assert.ok(run.ok);
+    const done = await send(g, 'yavela:solo_finish', { runId: (run as any).data.runId, counts: {}, hits: 0, ms: 0 });
+    assert.ok(done.ok);
+    assert.equal((done as any).data.saved, false);
+    assert.equal((done as any).data.counted, false, 'a zero-second run was counted');
+    assert.equal((done as any).data.stats, null);
+    const me = await send(g, 'yavela:me');
+    assert.equal((me as any).data.saved, false);
+  } finally { g.close(); }
+});
+
+test('the board has them, in order, and says who is asking', { skip }, async () => {
+  const a = await open(A);
+  try {
+    const board = await send(a, 'yavela:board', { scope: 'all' });
+    assert.ok(board.ok);
+    const rows = (board as any).data.rows.filter((r: any) => r.userId.startsWith('yte_'));
+    assert.deepEqual(rows.map((r: any) => r.username).sort(), ['Alice', 'Bob', 'Carol']);
+    assert.ok(rows.every((r: any) => r.rounds >= 1 && r.totalRounds >= 1));
+    assert.ok(rows.every((r: any, i: number, all: any[]) => i === 0 || r.cups <= all[i - 1].cups), 'not in order of cups');
+    const season = await send(a, 'yavela:board');
+    assert.ok(season.ok, 'the season board is the one asked for when nothing is said');
+  } finally { a.close(); }
+});
+
+test('a phone that drops mid-round no longer holds the round up', { skip }, async () => {
+  const [a, b] = await Promise.all([open(A), open(B)]);
+  const la = listen(a);
+  try {
+    const room = ((await send(a, 'yavela:create')) as any).data;
+    await send(b, 'yavela:join', { code: room.code });
+    await send(a, 'yavela:start', { matchId: room.id });
+    await sleep(150);
+    await sleep(Math.max(0, la.last().startAt - Date.now()) + 250);
+    a.emit('yavela:report', { matchId: room.id, counts: {}, hits: 0, ms: 200, final: true });
+    await sleep(150);
+    assert.equal(la.last().status, 'round', 'the round closed with Bob still playing');
+    b.close();                                   // Bob's phone goes
+    await sleep(500);
+    assert.equal(la.last().status, 'results', 'a dropped player held the round up for a minute');
+  } finally { a.close(); b.close(); }
+});

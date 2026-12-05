@@ -1,0 +1,246 @@
+/**
+ * ყაველას თავგადასავალი — socket handlers and the clock that closes a round.
+ *
+ * The rules and the checking are in services/yavelaService.ts; what is kept is in
+ * services/yavelaStats.ts. This file only hears a request, asks them, and tells the room.
+ *
+ * A room is one socket.io room. Everyone in it is sent the same thing — there is nothing here that
+ * one player may see and another may not, once the round has begun — so a broadcast is enough.
+ */
+
+import { Server, Socket } from 'socket.io';
+import {
+  ServerToClientEvents, ClientToServerEvents, InterServerEvents, SocketData, ok, err,
+} from './types/index.js';
+import {
+  createMatch, joinMatch, leaveMatch, getMatch, listMatches, startMatch, report, finalize, rematch, allFinished, closesAt, live,
+  resumeForUser, disconnectSocket, publicView, soloStart, soloFinish, tableOf, type Who,
+} from './services/yavelaService.js';
+import { recordRound, getMine, getBoard } from './services/yavelaStats.js';
+import { pointsOf } from './services/yavelaSchedule.js';
+import { getPlayer } from './services/playerService.js';
+
+type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
+type AppServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
+type Ack = (r: unknown) => void;
+
+const ROOM = (id: string) => `yavela:${id}`;
+const userId = (s: AppSocket): string => s.data.profileId ?? s.id;
+
+/**
+ * A handler may be called with a payload and an acknowledgement, or with the acknowledgement alone
+ * (a client with nothing to say). Either way it gets both.
+ */
+function unpack<T extends object>(a: unknown, b: unknown): [T, Ack] {
+  if (typeof a === 'function') return [{} as T, a as Ack];
+  return [(a ?? {}) as T, typeof b === 'function' ? (b as Ack) : () => {}];
+}
+
+const closers = new Map<string, NodeJS.Timeout>();
+const liveTimers = new Map<string, NodeJS.Timeout>();
+
+function broadcastState(io: AppServer, matchId: string): void {
+  const m = getMatch(matchId);
+  if (m) io.to(ROOM(matchId)).emit('yavela:state' as any, publicView(m));
+}
+function broadcastList(io: AppServer): void { io.emit('yavela:list_update' as any, listMatches()); }
+
+/** The strip of scores along the top of everyone's screen: at most four times a second. */
+function queueLive(io: AppServer, matchId: string): void {
+  if (liveTimers.has(matchId)) return;
+  liveTimers.set(matchId, setTimeout(() => {
+    liveTimers.delete(matchId);
+    const m = getMatch(matchId);
+    if (m && m.status === 'round') io.to(ROOM(matchId)).emit('yavela:live' as any, { id: matchId, rows: live(m) });
+  }, 250));
+}
+
+function clearTimers(matchId: string): void {
+  const c = closers.get(matchId); if (c) { clearTimeout(c); closers.delete(matchId); }
+  const l = liveTimers.get(matchId); if (l) { clearTimeout(l); liveTimers.delete(matchId); }
+}
+
+/**
+ * Close the round — once — and write down what was won *before* anyone is told, so that the first
+ * thing a player does with the result (ask what they hold now) finds it already there.
+ */
+async function finishRound(io: AppServer, matchId: string): Promise<void> {
+  clearTimers(matchId);
+  const done = finalize(matchId);
+  if (!done) return;
+  const results = await Promise.allSettled(done.awards.map(a => recordRound(a)));
+  results.forEach(r => { if (r.status === 'rejected') console.warn('[yavela] could not save a round:', (r.reason as Error)?.message ?? r.reason); });
+  broadcastState(io, matchId);
+  broadcastList(io);
+}
+
+/** Make sure the round will be closed at its end whatever the phones do. */
+function scheduleClose(io: AppServer, matchId: string): void {
+  const m = getMatch(matchId);
+  if (!m) return;
+  const c = closers.get(matchId); if (c) clearTimeout(c);
+  closers.set(matchId, setTimeout(() => { void finishRound(io, matchId); }, Math.max(0, closesAt(m) - Date.now())));
+}
+
+/** Close early when nobody left in the room has anything more to do. */
+function maybeFinish(io: AppServer, matchId: string): void {
+  const m = getMatch(matchId);
+  if (m && m.status === 'round' && allFinished(m)) void finishRound(io, matchId);
+}
+
+/** How someone looks, whether their medals can be kept, and how many hands they have played. */
+async function whoIs(profileId: string | null | undefined): Promise<Who & { name?: string }> {
+  if (!profileId) return {};
+  try {
+    const [p, mine] = await Promise.all([getPlayer(profileId), getMine(profileId).catch(() => null)]);
+    if (!p) return { saved: true };
+    return { name: p.username, avatar: p.avatar, avatarUrl: p.avatarUrl ?? null, frame: p.cosmetics?.equippedFrame ?? null, saved: true, rounds: mine?.all.rounds ?? 0 };
+  } catch { return { saved: true }; }
+}
+
+export function registerYavelaHandlers(io: AppServer, socket: AppSocket): void {
+  const uid = () => userId(socket);
+  const saved = () => !!socket.data.profileId;
+  const ackOf = (cb: unknown): Ack => (typeof cb === 'function' ? (cb as Ack) : () => {});
+
+  /** One room at a time: sitting down anywhere first gets up from wherever they were. */
+  function leaveOtherRoom(except?: string): void {
+    const cur = tableOf(uid());
+    if (!cur || cur.id === except) return;
+    const m = leaveMatch(cur.id, uid());
+    socket.leave(ROOM(cur.id));
+    if (m) { broadcastState(io, cur.id); maybeFinish(io, cur.id); } else clearTimers(cur.id);
+    broadcastList(io);
+  }
+
+  socket.on('yavela:me' as any, async (cb: Ack) => {
+    const ack = ackOf(cb);
+    try { ack(ok({ saved: saved(), stats: saved() ? await getMine(uid()) : null })); } catch (e: any) { ack(err(e?.message ?? 'error')); }
+  });
+
+  socket.on('yavela:board' as any, async (a: unknown, b: unknown) => {
+    const [data, ack] = unpack<{ scope?: string }>(a, b);
+    try { ack(ok(await getBoard(data.scope === 'all' ? 'all' : 'season', saved() ? uid() : null))); } catch (e: any) { ack(err(e?.message ?? 'error')); }
+  });
+
+  // ── Alone ────────────────────────────────────────────────────────────────────
+
+  socket.on('yavela:solo_start' as any, (cb: Ack) => {
+    const ack = ackOf(cb);
+    try { ack(ok(soloStart(uid()))); } catch (e: any) { ack(err(e?.message ?? 'error')); }
+  });
+
+  socket.on('yavela:solo_finish' as any, async (a: unknown, b: unknown) => {
+    const [data, ack] = unpack<{ runId?: string; counts?: unknown; hits?: unknown; ms?: unknown }>(a, b);
+    try {
+      const res = soloFinish(uid(), String(data.runId ?? ''), { counts: data.counts, hits: data.hits, ms: data.ms });
+      if (!res) return ack(err('This run is not open any more.'));
+      let stats = null;
+      const counted = !!res.award;
+      if (saved()) {
+        if (res.award) await recordRound(res.award).catch(e => console.warn('[yavela] could not save a run:', e?.message ?? e));
+        stats = await getMine(uid()).catch(() => null);
+      }
+      ack(ok({ claim: res.claim, points: pointsOf(res.claim.counts), saved: saved(), counted, stats }));
+    } catch (e: any) { ack(err(e?.message ?? 'error')); }
+  });
+
+  // ── Rooms ────────────────────────────────────────────────────────────────────
+
+  socket.on('yavela:list' as any, (cb: Ack) => { const ack = ackOf(cb); ack(ok(listMatches())); });
+
+  socket.on('yavela:create' as any, async (a: unknown, b: unknown) => {
+    const [data, ack] = unpack<{ nickname?: string }>(a, b);
+    try {
+      leaveOtherRoom();
+      const who = await whoIs(socket.data.profileId);
+      const m = createMatch(uid(), socket.id, who.name ?? String(data.nickname ?? 'Player'), who);
+      socket.join(ROOM(m.id));
+      broadcastList(io);
+      ack(ok(publicView(m)));
+    } catch (e: any) { ack(err(e?.message ?? 'error')); }
+  });
+
+  socket.on('yavela:join' as any, async (a: unknown, b: unknown) => {
+    const [data, ack] = unpack<{ code?: string; nickname?: string }>(a, b);
+    try {
+      const code = String(data.code ?? '').trim().toUpperCase();
+      const there = getMatch(tableOf(uid())?.id ?? '');
+      leaveOtherRoom(there && there.code === code ? there.id : undefined);
+      const who = await whoIs(socket.data.profileId);
+      const m = joinMatch(code, uid(), socket.id, who.name ?? String(data.nickname ?? 'Player'), who);
+      if (!m) return ack(err('Room not found, full, or already playing.'));
+      socket.join(ROOM(m.id));
+      broadcastState(io, m.id);
+      broadcastList(io);
+      ack(ok(publicView(m)));
+    } catch (e: any) { ack(err(e?.message ?? 'error')); }
+  });
+
+  socket.on('yavela:leave' as any, (a: unknown, b: unknown) => {
+    const [data, ack] = unpack<{ matchId?: string }>(a, b);
+    try {
+      const id = String(data.matchId ?? '');
+      const m = leaveMatch(id, uid());
+      socket.leave(ROOM(id));
+      if (m) { broadcastState(io, id); maybeFinish(io, id); } else clearTimers(id);
+      broadcastList(io);
+      ack(ok(null));
+    } catch (e: any) { ack(err(e?.message ?? 'error')); }
+  });
+
+  socket.on('yavela:start' as any, (a: unknown, b: unknown) => {
+    const [data, ack] = unpack<{ matchId?: string }>(a, b);
+    try {
+      const id = String(data.matchId ?? '');
+      const m = startMatch(id, uid());
+      if (!m) return ack(err('Cannot start.'));
+      scheduleClose(io, id);
+      broadcastState(io, id);
+      broadcastList(io);
+      ack(ok(null));
+    } catch (e: any) { ack(err(e?.message ?? 'error')); }
+  });
+
+  /** A phone's word on how it is going. No answer is wanted, and none is needed. */
+  socket.on('yavela:report' as any, (data: { matchId?: string; counts?: unknown; hits?: unknown; ms?: unknown; final?: unknown }) => {
+    try {
+      const id = String(data?.matchId ?? '');
+      if (!report(id, uid(), { counts: data?.counts, hits: data?.hits, ms: data?.ms }, Date.now(), data?.final === true)) return;
+      queueLive(io, id);
+      maybeFinish(io, id);
+    } catch { /* a bad report is not worth a crash */ }
+  });
+
+  socket.on('yavela:rematch' as any, (a: unknown, b: unknown) => {
+    const [data, ack] = unpack<{ matchId?: string }>(a, b);
+    try {
+      const id = String(data.matchId ?? '');
+      const m = rematch(id, uid());
+      if (!m) return ack(err('Cannot start another.'));
+      clearTimers(id);
+      broadcastState(io, id);
+      broadcastList(io);
+      ack(ok(null));
+    } catch (e: any) { ack(err(e?.message ?? 'error')); }
+  });
+
+  /** Back after a drop or a reload — the same seat, the same score. */
+  socket.on('yavela:resume' as any, (cb: Ack) => {
+    const ack = ackOf(cb);
+    try {
+      const m = resumeForUser(uid(), socket.id);
+      if (!m) return ack(ok(null));
+      socket.join(ROOM(m.id));
+      broadcastState(io, m.id);
+      ack(ok(publicView(m)));
+    } catch (e: any) { ack(err(e?.message ?? 'error')); }
+  });
+}
+
+export function handleYavelaDisconnect(io: AppServer, socketId: string): void {
+  const id = disconnectSocket(socketId);
+  if (!id) return;
+  if (getMatch(id)) { broadcastState(io, id); maybeFinish(io, id); } else clearTimers(id);
+  broadcastList(io);
+}

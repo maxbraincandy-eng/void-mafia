@@ -33,6 +33,7 @@ import { registerDeathrunHandlers } from './deathrun.js';
 import { registerLogicHandlers } from './logic.js';
 import { registerMergeHandlers } from './merge.js';
 import { registerAliasHandlers, handleAliasDisconnect } from './alias.js';
+import { registerYavelaHandlers, handleYavelaDisconnect } from './yavela.js';
 import { registerDrawHandlers, handleDrawDisconnect } from './draw.js';
 import { registerCodenamesHandlers, handleCodenamesDisconnect } from './codenames.js';
 import { registerSpyfallHandlers, handleSpyfallDisconnect } from './spyfall.js';
@@ -8712,6 +8713,9 @@ export function attachSocketHandlers(io: AppServer): void {
     // ── Alias word game ──────────────────────────────────────────────
     registerAliasHandlers(io, socket);
 
+    // ── ყაველას თავგადასავალი ───────────────────────────────────────
+    registerYavelaHandlers(io, socket);
+
     // ── Draw & Guess ─────────────────────────────────────────────────
     registerDrawHandlers(io, socket);
 
@@ -10004,6 +10008,7 @@ export function attachSocketHandlers(io: AppServer): void {
       handleUnoDisconnect(io, socket.id);
       handleBlackoutDisconnect(io, socket.id);
       handleAliasDisconnect(io, socket.id);
+      handleYavelaDisconnect(io, socket.id);
       handleDrawDisconnect(io, socket.id);
       handleCodenamesDisconnect(io, socket.id);
       handleSpyfallDisconnect(io, socket.id);
