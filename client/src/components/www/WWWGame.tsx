@@ -7,9 +7,41 @@ import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { useT } from '@/store/langStore';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
-import type { WWWMatchPublic, WWWTeam, WWWAnswer } from '@/types/www';
+import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
+import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
+import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
+import { WatchBadge, WatchersSheet, SpectatorBanner, useTableToasts, TableToasts } from '@/components/ui/tableUi';
+import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
+import { CrownIcon } from '@/components/alias/icons';
+import type { WWWMatchPublic, WWWTeam, WWWAnswer, WWWPlayer } from '@/types/www';
 
 const ACCENT = '#a855f7';
+/** The game's colour for what every table has the same way: the door, the strip, the eye. */
+const TABLE_ACCENT = '#c084fc';
+const TONE = toneOf(TABLE_ACCENT);
+
+/** Tapping somebody's face or name: whose menu to open. */
+type Pick = (userId: string) => void;
+
+/**
+ * May the host hand the table to this person? The server's rule (wwwService.canTakeHost), mirrored so the menu
+ * only offers what will work: somebody watching, at any time; a team player only in the lobby.
+ */
+function canTakeHost(m: WWWMatchPublic, userId: string): boolean {
+  if (m.status === 'finished' || userId === m.hostId) return false;
+  if (m.spectators.some(s => s.userId === userId)) return true;
+  return !!m.players[userId]?.connected && m.status === 'waiting';
+}
+
+/** A face at the table, tappable: it opens that person's menu. */
+function Face({ p, size, onPick, isHost }: { p: WWWPlayer; size: number; onPick: Pick; isHost?: boolean }) {
+  return (
+    <button type="button" onClick={() => onPick(p.userId)} aria-label={p.nickname} className="relative flex-shrink-0 active:scale-90 transition-transform" style={{ borderRadius: '50%', lineHeight: 0 }}>
+      <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={size} dim={!p.connected} />
+      {isHost && <span className="absolute" style={{ top: -5, right: -5 }}><CrownIcon size={11} /></span>}
+    </button>
+  );
+}
 
 // ── Timer ring ────────────────────────────────────────────────────────────────
 function TimerRing({ seconds, total }: { seconds: number; total: number }) {
@@ -111,7 +143,7 @@ function VoiceStatusBar({ status, peers }: { status: string; peers: any[] }) {
 
 // ── TeamPanel ─────────────────────────────────────────────────────────────────
 function TeamPanel({
-  team, match, myId, speakingSocketIds, peers, isTalking,
+  team, match, myId, speakingSocketIds, peers, isTalking, onPick,
 }: {
   team: WWWTeam;
   match: WWWMatchPublic;
@@ -119,6 +151,7 @@ function TeamPanel({
   speakingSocketIds: string[];
   peers: Array<{ socketId: string; name: string }>;
   isTalking: boolean;
+  onPick: Pick;
 }) {
   const t = useT();
   const answer: WWWAnswer | undefined = match.answers[team.id];
@@ -126,7 +159,10 @@ function TeamPanel({
   const captain = team.captainId ? match.players[team.captainId] : null;
 
   const answerStatus = () => {
-    if (!answer) return { text: t.wwwGame.waiting, color: 'rgba(255,255,255,0.3)' };
+    // Another team's answer is hidden until the reveal — but that they have answered is shown.
+    if (!answer) return (match.answeredTeams ?? []).includes(team.id)
+      ? { text: t.wwwGame.sent, color: '#f59e0b' }
+      : { text: t.wwwGame.waiting, color: 'rgba(255,255,255,0.3)' };
     if (answer.isCorrect === true) return { text: t.wwwGame.correct, color: '#22c55e' };
     if (answer.isCorrect === false) return { text: t.wwwGame.wrong, color: '#ff2d55' };
     return { text: t.wwwGame.sent, color: '#f59e0b' };
@@ -151,10 +187,10 @@ function TeamPanel({
 
       {/* Captain */}
       {captain && (
-        <div className="px-3 pt-2 pb-1 flex items-center gap-1.5">
+        <button type="button" onClick={() => onPick(captain.userId)} className="w-full px-3 pt-2 pb-1 flex items-center gap-1.5 text-left active:opacity-70">
           <span className="text-[12px]">👑</span>
           <span className="font-mono text-[12px] text-white/50 truncate">{captain.nickname}</span>
-        </div>
+        </button>
       )}
 
       {/* Members */}
@@ -168,21 +204,17 @@ function TeamPanel({
             ? isTalking
             : peer ? speakingSocketIds.includes(peer.socketId) : false;
           return (
-            <div key={uid} className="flex items-center gap-1.5">
-              <span
-                className="w-1.5 h-1.5 rounded-full flex-shrink-0 transition-all"
-                style={{
-                  background: p.connected ? '#22c55e' : 'rgba(255,255,255,0.15)',
-                  boxShadow: (isSpeaking && p.connected) ? `0 0 6px #22c55e` : 'none',
-                }}
-              />
+            <button type="button" key={uid} onClick={() => onPick(uid)} className="w-full flex items-center gap-1.5 text-left active:opacity-70">
+              <span className="flex-shrink-0 transition-all" style={{ borderRadius: '50%', lineHeight: 0, boxShadow: (isSpeaking && p.connected) ? '0 0 0 2px #22c55e' : 'none' }}>
+                <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={18} dim={!p.connected} />
+              </span>
               <span
                 className="font-mono text-[12px] truncate"
                 style={{ color: uid === myId ? ACCENT : 'rgba(255,255,255,0.55)' }}
               >
                 {p.nickname}{uid === myId ? ' ★' : ''}{team.captainId === uid ? ' 👑' : ''}
               </span>
-            </div>
+            </button>
           );
         })}
         {team.playerIds.length === 0 && (
@@ -205,14 +237,15 @@ function TeamPanel({
 
 // ── WaitingScreen ─────────────────────────────────────────────────────────────
 function WaitingScreen({
-  match, isHost, myId, onStart, onSetRole, onSetQuestions,
+  match, isHost, myId, onStart, onSetRole, onSetQuestions, onPick,
 }: {
   match: WWWMatchPublic; isHost: boolean; myId: string; onStart: () => void;
   onSetRole: (role: 'team_a' | 'team_b' | 'spectator') => void;
   onSetQuestions: (count: number) => void;
+  onPick: Pick;
 }) {
   const t = useT();
-  const connectedPlayers = Object.values(match.players).filter(p => !p.isSpectator);
+  const connectedPlayers = Object.values(match.players);
   const host = match.players[match.hostId];
   const myTeam = match.players[myId]?.teamId ?? null;
   const bothTeamsReady = match.teams.every(t => t.playerIds.length > 0);
@@ -229,16 +262,16 @@ function WaitingScreen({
       </div>
 
       {/* A code only reaches whoever is already listening. */}
-      <div className="flex justify-center"><GameInviteButton game="www" code={match.code} /></div>
+      {!match.amSpectator && <div className="flex justify-center"><GameInviteButton game="www" code={match.code} /></div>}
 
       {/* Host / moderator */}
-      <div className="rounded-2xl px-4 py-3 flex items-center gap-2.5" style={{ background: 'rgba(168,85,247,0.08)', border: `1px solid ${ACCENT}30` }}>
-        <span style={{ fontSize: 18 }}>🎙️</span>
+      <button type="button" onClick={() => host && onPick(host.userId)} className="w-full text-left rounded-2xl px-4 py-3 flex items-center gap-2.5 active:scale-[0.99] transition-transform" style={{ background: 'rgba(168,85,247,0.08)', border: `1px solid ${ACCENT}30` }}>
+        {host ? <PlayerAvatar name={host.nickname} avatar={host.avatar} avatarUrl={host.avatarUrl} frame={host.frame} size={30} dim={!host.connected} /> : <span style={{ fontSize: 18 }}>🎙️</span>}
         <div className="min-w-0">
-          <p className="font-mono text-[11px] uppercase tracking-widest" style={{ color: ACCENT }}>{t.wwwGame.host}</p>
+          <p className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-widest" style={{ color: ACCENT }}>{t.wwwGame.host}<CrownIcon size={12} /></p>
           <p className="font-mono text-[13px] text-white/75 truncate">{host?.nickname ?? '—'}{match.hostId === myId ? ` ${t.wwwGame.youParen}` : ''}</p>
         </div>
-      </div>
+      </button>
 
       {/* Role picker hint */}
       {!isHost && (
@@ -267,14 +300,16 @@ function WaitingScreen({
                 {team.playerIds.length === 0 ? (
                   <p className="font-mono text-[12px] text-white/20">{t.wwwGame.noOneYet}</p>
                 ) : team.playerIds.map(uid => (
-                  <div key={uid} className="flex items-center gap-2">
-                    <span className={`w-1.5 h-1.5 rounded-full ${match.players[uid]?.connected ? 'bg-green-400' : 'bg-white/20'}`} />
+                  <button type="button" key={uid} onClick={() => onPick(uid)} className="w-full flex items-center gap-2 text-left active:opacity-70">
+                    {match.players[uid]
+                      ? <PlayerAvatar name={match.players[uid]!.nickname} avatar={match.players[uid]!.avatar} avatarUrl={match.players[uid]!.avatarUrl} frame={match.players[uid]!.frame} size={20} dim={!match.players[uid]!.connected} />
+                      : <span className="w-1.5 h-1.5 rounded-full bg-white/20" />}
                     <span className="font-mono text-[12px] text-white/65 truncate">{match.players[uid]?.nickname ?? uid}</span>
                     {team.captainId === uid && (
                       <span className="font-mono text-[11px] px-1.5 rounded-full flex-shrink-0" style={{ background: `${team.color}20`, color: team.color }}>{t.wwwGame.captainShort}</span>
                     )}
                     {uid === myId && <span className="font-mono text-[11px] text-white/25 flex-shrink-0">{t.wwwGame.youParen}</span>}
-                  </div>
+                  </button>
                 ))}
               </div>
               {/* Join button — participants (not the host) pick a team */}
@@ -438,7 +473,7 @@ function DiscussionScreen({
       {/* Team answer status */}
       <div className="space-y-2">
         {match.teams.filter(t => t.playerIds.length > 0).map(team => {
-          const submitted = match.answers[team.id];
+          const submitted = !!match.answers[team.id] || (match.answeredTeams ?? []).includes(team.id);
           return (
             <div
               key={team.id}
@@ -548,7 +583,9 @@ function JudgingScreen({
               className="px-3 py-3 rounded-xl"
               style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}
             >
-              <span className="font-mono text-xs text-white/30">{team.name} {t.wwwGame.noAnswerSubmitted}</span>
+              <span className="font-mono text-xs text-white/30">
+                {team.name} {(match.answeredTeams ?? []).includes(team.id) ? '— პასუხი გამოცხადებამდე დამალულია 🔒' : t.wwwGame.noAnswerSubmitted}
+              </span>
             </div>
           );
           const judged = answer.isCorrect !== undefined;
@@ -696,6 +733,14 @@ function FinishedScreen({ match, onLeave }: { match: WWWMatchPublic; onLeave: ()
 
   return (
     <div className="space-y-4 pt-4 text-center">
+      {match.dissolved ? (
+        <div>
+          <p className="text-5xl mb-3">🚪</p>
+          <p className="font-display font-bold text-xl text-white">
+            {match.endReason === 'team_empty' ? 'თამაში დასრულდა — ერთ-ერთ გუნდში აღარავინ დარჩა' : 'თამაში დასრულდა — ჰოსტი წავიდა'}
+          </p>
+        </div>
+      ) : (
       <div>
         <p className="font-mono text-[12px] text-white/30 uppercase tracking-wide mb-3">{t.wwwGame.winner}</p>
         <div
@@ -713,6 +758,7 @@ function FinishedScreen({ match, onLeave }: { match: WWWMatchPublic; onLeave: ()
         </p>
         <p className="font-mono text-sm text-white/40 mt-1">{t.wwwGame.points.replace('{n}', String(match.scores[winner?.id ?? ''] ?? 0))}</p>
       </div>
+      )}
 
       <div className="space-y-2">
         {sorted.map((team, i) => (
@@ -746,22 +792,25 @@ export function WWWGame() {
   const {
     match, leaveMatch, startMatch, setRole, setQuestionCount, advanceDiscussion,
     submitAnswer, judgeAnswer, nextQuestion, sendChat,
-    error, clearError,
+    error, clearError, minimized, setMinimized, nudgedBy, nudge, kick, transferHost,
   } = useWWWStore();
   const t = useT();
   const profile = useAuthStore(s => s.profile);
-  const myId = profile?.id ?? '';
+  // Who this screen is at the table: the server says (a guest is their socket), the profile is the fallback.
+  const myId = match?.myUserId || profile?.id || '';
   const myNickname = profile?.username ?? 'Player';
 
   const voice = useWWWVoice();
 
+  // A watcher: at the screen and on the shared voice, never heard, never acting (see wwwService).
+  const amSpectator = !!match?.amSpectator;
+
   // LiveKit voice (each match == one LiveKit room). Replaces the mesh voice when
-  // enabled; spectators are listen-only.
+  // enabled; watchers are listen-only (the server's token says so too — wwwVoiceRights).
   const { enabled: livekitEnabled, resolved: livekitResolved } = useLiveKitGate();
-  const lkSpectator = !!match && (match.players[myId]?.isSpectator ?? false);
   // Voice isolation: during the private discussion each team gets its OWN LiveKit
-  // room (A and B can't hear each other; the host sits in the shared room). In
-  // every other phase everyone shares one room so the host presents & reveals.
+  // room (A and B can't hear each other; the host and the watchers sit in the shared
+  // room). In every other phase everyone shares one room so the host presents & reveals.
   const lkMyTeam = match ? (match.players[myId]?.teamId ?? null) : null;
   const lkRoomId = match?.id
     ? (match.status === 'discussion' && lkMyTeam ? `www_${match.id}_${lkMyTeam}` : `www_${match.id}`)
@@ -770,30 +819,32 @@ export function WWWGame() {
     roomId: lkRoomId,
     identity: myId || null,
     active: livekitEnabled && !!match?.id && match?.status !== 'finished',
-    listenOnly: lkSpectator,
+    listenOnly: amSpectator,
   });
 
   const [chatOpen, setChatOpen] = useState(false);
   const [chatText, setChatText] = useState('');
   const [answerText, setAnswerText] = useState('');
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
+  const [showExit, setShowExit] = useState(false);
+  const [showWatchers, setShowWatchers] = useState(false);
+  const [menuFor, setMenuFor] = useState<{ target: MenuTarget; viewer: { id: string; isHost: boolean; canModerate: boolean; isPlayer: boolean } } | null>(null);
+  const [profileId, setProfileId] = useState<string | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Auto-join the legacy mesh voice — skipped when LiveKit owns voice.
+  const { wakeToast, watchToast } = useTableToasts({ nudgedBy, watchers: match?.spectators, myUserId: myId, active: !!match });
+
+  // Auto-join the legacy mesh voice — skipped when LiveKit owns voice. A watcher is never on the mesh: a mesh
+  // cannot let somebody listen without being part of it, and the server turns them away.
   useEffect(() => {
-    if (!match) return;
+    if (!match || amSpectator) return;
     if (!livekitResolved || livekitEnabled) return;
-    const myPlayer = match.players[myId];
-    if (myPlayer?.isSpectator) {
-      voice.joinListen(match.id);
-    } else {
-      voice.joinVoice(match.id);
-    }
+    voice.joinVoice(match.id);
     return () => {
       voice.leave();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [match?.id, livekitResolved, livekitEnabled]);
+  }, [match?.id, livekitResolved, livekitEnabled, amSpectator]);
 
   // Timer countdown
   useEffect(() => {
@@ -824,9 +875,50 @@ export function WWWGame() {
 
   const isHost = match.hostId === myId;
   const myPlayer = match.players[myId];
-  const myTeam = myPlayer?.teamId ? match.teams.find(t => t.id === myPlayer.teamId) : null;
   const isCaptain = myPlayer?.isCaptain ?? false;
-  const isSpectator = myPlayer?.isSpectator ?? false;
+  const amParticipant = !!myPlayer && !amSpectator;
+  const host = match.players[match.hostId];
+
+  /**
+   * Tapping somebody: their menu. The kit's menu decides what to offer from `isPlayer`/`isHost`; WWW's rules are
+   * narrower, so they are said per person: wake-up between participants only, hand-over only to somebody who can
+   * fairly hold the table (canTakeHost — a watcher counts, so for the host an eligible watcher is offered as one).
+   */
+  const pick: Pick = userId => {
+    const p = match.players[userId];
+    const w = p ? null : match.spectators.find(s => s.userId === userId);
+    const who = p ?? w;
+    if (!who) return;
+    setShowWatchers(false);
+    const eligible = isHost && canTakeHost(match, userId);
+    setMenuFor({
+      target: { userId, nickname: who.nickname, avatar: who.avatar, avatarUrl: who.avatarUrl, frame: who.frame, isPlayer: !!p || eligible, isHost: userId === match.hostId },
+      viewer: { id: myId, isHost: eligible, canModerate: match.canModerate, isPlayer: amParticipant && !!p },
+    });
+  };
+
+  const leaveHint = amSpectator
+    ? undefined
+    : isHost && match.status !== 'finished'
+      ? 'ჰოსტი ხარ — გასვლა თამაშს ყველასთვის დასრულებს'
+      : 'გახვალ ოთახიდან — არც შენ გესმის, არც შენ გისმენენ. თამაში დანარჩენებისთვის გრძელდება.';
+
+  /*
+   * Minimized: still at the table, still on its voice, but the app is free. All that is left of the game is the
+   * strip at the top of every page — the hooks above (the voice!) stay alive because this component still renders.
+   */
+  if (minimized) {
+    const status = wakeToast
+      ?? (match.status === 'finished' ? 'დასრულდა'
+        : match.status === 'discussion' && timeLeft !== null ? `⏱ ${timeLeft}წმ`
+        : match.status === 'waiting' ? 'ლობი'
+        : `${t.wwwGame.questionAbbr} ${match.currentQuestionIndex + 1}/${match.totalQuestions}`);
+    return (
+      <RoomPill icon="❓" status={status} tone={TONE} label="რა? სად? როდის?-ში დაბრუნება"
+        mic={livekitEnabled && !amSpectator ? { on: lkVoice.micEnabled, enabled: lkVoice.connected && !lkVoice.dead && !lkVoice.forceMuted, toggle: lkVoice.toggleMic } : null}
+        onReturn={() => setMinimized(false)} />
+    );
+  }
 
   return (
     <motion.div
@@ -841,28 +933,33 @@ export function WWWGame() {
         className="flex items-center gap-3 px-4 py-3 border-b flex-shrink-0"
         style={{ borderColor: 'rgba(168,85,247,0.15)', background: 'rgba(168,85,247,0.05)' }}
       >
-        <button
-          onClick={() => leaveMatch()}
-          className="w-8 h-8 flex items-center justify-center rounded-lg transition-all active:scale-90"
-          style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.5)' }}
-        >
-          ←
-        </button>
+        {/* Back is not leaving: stay at the table (the strip at the top) or really go. */}
+        <DoorButton onClick={() => setShowExit(true)} />
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
             <span className="text-base">🧠</span>
-            <span className="font-display font-bold text-sm" style={{ color: ACCENT }}>{t.wwwGame.gameTitle}</span>
+            <span className="font-display font-bold text-sm truncate" style={{ color: ACCENT }}>{t.wwwGame.gameTitle}</span>
             <StatusBadge status={match.status} />
           </div>
-          <p className="font-mono text-[12px] text-white/30 mt-0.5">
-            {match.status !== 'waiting' && match.status !== 'finished'
-              ? `${t.wwwGame.questionAbbr} ${match.currentQuestionIndex + 1}/${match.totalQuestions}`
-              : `${t.wwwGame.code}: ${match.code}`}
+          <p className="font-mono text-[12px] text-white/30 mt-0.5 flex items-center gap-1.5 min-w-0">
+            {host && match.status !== 'waiting' && (
+              <button type="button" onClick={() => pick(host.userId)} className="flex items-center gap-1 min-w-0 active:opacity-70" aria-label={host.nickname}>
+                <CrownIcon size={11} />
+                <span className="truncate" style={{ maxWidth: 90 }}>{host.nickname}</span>
+                <span>·</span>
+              </button>
+            )}
+            <span className="flex-shrink-0">
+              {match.status !== 'waiting' && match.status !== 'finished'
+                ? `${t.wwwGame.questionAbbr} ${match.currentQuestionIndex + 1}/${match.totalQuestions}`
+                : `${t.wwwGame.code}: ${match.code}`}
+            </span>
           </p>
         </div>
+        <WatchBadge count={match.spectators.length} onClick={() => setShowWatchers(true)} accent={TABLE_ACCENT} />
         <button
           onClick={() => setChatOpen(o => !o)}
-          className="relative w-8 h-8 flex items-center justify-center rounded-lg transition-all active:scale-90"
+          className="relative w-8 h-8 flex items-center justify-center rounded-lg transition-all active:scale-90 flex-shrink-0"
           style={{
             background: 'rgba(168,85,247,0.1)',
             border: `1px solid ${chatOpen ? ACCENT + '50' : 'rgba(168,85,247,0.25)'}`,
@@ -875,6 +972,8 @@ export function WWWGame() {
           )}
         </button>
       </div>
+
+      {amSpectator && match.status !== 'finished' && <SpectatorBanner accent={TABLE_ACCENT} />}
 
       {/* Error banner */}
       <AnimatePresence>
@@ -903,13 +1002,14 @@ export function WWWGame() {
             speakingSocketIds={voice.speakingSocketIds}
             peers={voice.peers}
             isTalking={voice.isTalking}
+            onPick={pick}
           />
         ))}
       </div>
 
       {/* Voice status — LiveKit bar when enabled, else the legacy mesh status */}
       {livekitEnabled ? (
-        <div className="px-4 pb-1 flex-shrink-0"><LiveKitVoiceBarView voice={lkVoice} /></div>
+        match.status !== 'finished' && <div className="px-4 pb-1 flex-shrink-0"><LiveKitVoiceBarView voice={lkVoice} listenOnlyLabel="🎧 მხოლოდ მოსმენა" /></div>
       ) : voice.joined && (
         <div className="px-4 pb-1 flex-shrink-0">
           <VoiceStatusBar status={voice.status} peers={voice.peers} />
@@ -919,7 +1019,7 @@ export function WWWGame() {
       {/* Main content */}
       <div className="flex-1 overflow-y-auto px-4 pb-4">
         {match.status === 'waiting' && (
-          <WaitingScreen match={match} isHost={isHost} myId={myId} onStart={startMatch} onSetRole={setRole} onSetQuestions={setQuestionCount} />
+          <WaitingScreen match={match} isHost={isHost} myId={myId} onStart={startMatch} onSetRole={setRole} onSetQuestions={setQuestionCount} onPick={pick} />
         )}
         {match.status === 'question' && (
           <QuestionScreen match={match} isHost={isHost} onAdvance={advanceDiscussion} />
@@ -930,7 +1030,7 @@ export function WWWGame() {
             isHost={isHost}
             myId={myId}
             isCaptain={isCaptain}
-            isSpectator={isSpectator}
+            isSpectator={amSpectator}
             answerText={answerText}
             onAnswerChange={setAnswerText}
             onSubmit={handleSubmitAnswer}
@@ -945,7 +1045,7 @@ export function WWWGame() {
           <RoundResultScreen match={match} isHost={isHost} onNext={nextQuestion} />
         )}
         {match.status === 'finished' && (
-          <FinishedScreen match={match} onLeave={leaveMatch} />
+          <FinishedScreen match={match} onLeave={() => setShowExit(true)} />
         )}
       </div>
 
@@ -985,6 +1085,9 @@ export function WWWGame() {
                 );
               })}
             </div>
+            {amSpectator ? (
+              <p className="px-4 py-3 border-t font-mono text-[12px] text-white/35 text-center" style={{ borderColor: 'rgba(168,85,247,0.1)' }}>უყურებ — ჩატში წერა მხოლოდ მოთამაშეებს შეუძლიათ</p>
+            ) : (
             <div className="flex gap-2 px-4 py-3 border-t" style={{ borderColor: 'rgba(168,85,247,0.1)' }}>
               <input
                 value={chatText}
@@ -1001,9 +1104,31 @@ export function WWWGame() {
                 →
               </button>
             </div>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
+
+      {showWatchers && (
+        <WatchersSheet watchers={match.spectators} myId={myId} accent={TABLE_ACCENT}
+          onPick={w => pick(w.userId)} onClose={() => setShowWatchers(false)} />
+      )}
+
+      <TableToasts wakeToast={wakeToast} watchToast={watchToast} accent={TABLE_ACCENT} />
+
+      {showExit && (
+        <ExitMenu tone={TONE} watching={amSpectator} leaveHint={leaveHint} onClose={() => setShowExit(false)}
+          onStay={() => { setShowExit(false); setMinimized(true); }}
+          onLeave={() => { setShowExit(false); leaveMatch(); }} />
+      )}
+
+      {menuFor && (
+        <PlayerMenu target={menuFor.target} viewer={menuFor.viewer} actions={{ nudge, kick, transferHost }} tone={TONE.ring}
+          onClose={() => setMenuFor(null)} onProfile={id => setProfileId(id)} />
+      )}
+
+      {/* The profile opens above the table: the app's own profile card sits beneath this overlay otherwise. */}
+      <PlayerProfileModal playerId={profileId} onClose={() => setProfileId(null)} />
     </motion.div>
   );
 }

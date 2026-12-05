@@ -1,34 +1,45 @@
 /**
  * "What? Where? When?" (რა? სად? როდის?) team quiz game socket handlers.
+ *
+ * Who is who at the table, and why the host leaving ends the game, is at the top of services/wwwService.ts.
+ * Watching, removing, handing over and waking up are answered by the shared table kit (registerTableExtras,
+ * `www:spectate|watch_list|kick|transfer_host|nudge`) through the adapter below.
  */
 import { Server, Socket } from 'socket.io';
 import { ServerToClientEvents, ClientToServerEvents, InterServerEvents, SocketData, ok, err } from './types/index.js';
 import {
-  createMatch, getMatch, getMatchByCode, getMatchIdForUser, listMatches,
-  joinMatch, spectateMatch, leaveMatch, assignCaptain, setRole, setQuestionCount, startMatch,
-  advanceToDiscussion, submitAnswer, judgeAnswer, nextQuestion, sendChat,
-  disconnectUser, toPublic, autoAdvanceToJudging, type WWWMatch,
+  createMatch, getMatch, getMatchByCode, listMatches, listWatchable,
+  joinMatch, spectateMatch, leaveMatch, leaveSpectator, isWatching, assignCaptain, setRole, setQuestionCount, startMatch,
+  advanceToDiscussion, submitAnswer, judgeAnswer, nextQuestion, sendChat, seesChat,
+  disconnectSocket, endIfHostGone, resumeForUser, kickFromTable, transferHost, nudge, tableOf, tableView,
+  toPublic, autoAdvanceToJudging, HOST_GRACE_MS, type WWWMatch, type WWWTable,
 } from './services/wwwService.js';
 import { voiceJoin, voiceLeave, voiceGetMatchId } from './services/wwwVoiceService.js';
 import { buildIceConfig } from './lib/iceConfig.js';
+import { emitToPlayers } from './lib/liveSocket.js';
+import { registerTableExtras, whoIsProfile, type TableAdapter } from './lib/tableSockets.js';
+import type { Seat } from './services/tableKit.js';
 
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 type AppServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 
 const WWW_ROOM = (id: string) => `www:${id}`;
+const userIdOf = (s: AppSocket): string => s.data.profileId ?? s.id;
 
-// Per-viewer broadcast so the isolation protocol holds: each socket receives a
-// state filtered for its own user (host sees all answers; a team sees only its
-// own until reveal). Single-node Socket.IO → the room's sockets are local.
+/** Everybody at the table — the participants and the watchers. */
+const everyone = (m: WWWMatch): Seat[] => [...Object.values(m.players), ...m.spectators];
+
+/**
+ * Everybody at the table — participants AND watchers — is sent their own version of it, so the isolation
+ * protocol holds per viewer (see toPublic). Resolved by identity, so somebody back on a new socket keeps
+ * receiving it (and is put back in the table's socket.io room, which the voice signalling uses).
+ */
 function broadcast(io: AppServer, m: WWWMatch): void {
-  const room = io.sockets.adapter.rooms.get(WWW_ROOM(m.id));
-  if (!room) return;
-  for (const sid of room) {
-    const s = io.sockets.sockets.get(sid);
-    if (!s) continue;
-    const viewerId = s.data.profileId ?? s.id;
-    s.emit('www:state' as any, toPublic(m, viewerId));
-  }
+  emitToPlayers(io, everyone(m), 'www:state', p => toPublic(m, p.userId), (p, sid) => {
+    p.socketId = sid;
+    p.connected = true;
+    io.sockets.sockets.get(sid)?.join(WWW_ROOM(m.id));
+  });
 }
 
 function broadcastList(io: AppServer): void {
@@ -48,18 +59,94 @@ function clearDiscussionTimer(matchId: string): void {
 function scheduleAutoJudge(io: AppServer, m: WWWMatch): void {
   clearDiscussionTimer(m.id);
   const roundToken = m.timerEndsAt; // identifies THIS discussion round
+  if (roundToken == null) return;
   const t = setTimeout(() => {
     discussionTimers.delete(m.id);
     const cur = getMatch(m.id);
     if (!cur || cur.status !== 'discussion' || cur.timerEndsAt !== roundToken) return; // stale / round changed
     const updated = autoAdvanceToJudging(m.id);
     if (updated) broadcast(io, updated);
-  }, Math.max(0, m.settings.discussionSeconds * 1000));
+  }, Math.max(0, roundToken - Date.now()));
   discussionTimers.set(m.id, t);
 }
 
+/** A host who dropped has HOST_GRACE_MS to come back; after that the game ends for everybody. */
+const hostTimers = new Map<string, ReturnType<typeof setTimeout>>();
+function scheduleHostGrace(io: AppServer, matchId: string): void {
+  const prev = hostTimers.get(matchId);
+  if (prev) clearTimeout(prev);
+  const t = setTimeout(() => {
+    hostTimers.delete(matchId);
+    const m = endIfHostGone(matchId);
+    if (m) settle(io, matchId, m);
+  }, HOST_GRACE_MS);
+  t.unref?.();
+  hostTimers.set(matchId, t);
+}
+
+/** After anything that changed who is at a table: the clocks, everyone's screen, and the open list. */
+function settle(io: AppServer, matchId: string, m: WWWMatch | null): void {
+  if (m?.status === 'discussion') { if (!discussionTimers.has(matchId)) scheduleAutoJudge(io, m); }
+  else clearDiscussionTimer(matchId);
+  if (!m || m.status === 'finished') { const h = hostTimers.get(matchId); if (h) { clearTimeout(h); hostTimers.delete(matchId); } }
+  if (m) broadcast(io, m);
+  broadcastList(io);
+}
+
+/**
+ * Stand up from a table — a participant or a watcher. A watcher or a team player is simply gone and the game
+ * goes on; the host's leaving ends it for everybody (see removePlayer in the service).
+ */
+function standUp(io: AppServer, socket: AppSocket, matchId: string): void {
+  const cur = getMatch(matchId);
+  if (!cur) return;
+  const me = userIdOf(socket);
+  const m = isWatching(cur, me) ? leaveSpectator(matchId, me) : leaveMatch(matchId, me);
+  socket.leave(WWW_ROOM(matchId));
+  // The table's legacy mesh voice, if this socket was on it.
+  if (voiceGetMatchId(socket.id) === matchId) {
+    voiceLeave(socket.id);
+    socket.to(WWW_ROOM(matchId)).emit('www:voice-peer-left' as any, { socketId: socket.id });
+  }
+  settle(io, matchId, m);
+}
+
+/** One table at a time: sitting down anywhere first stands the user up from wherever else they were. */
+function leaveOtherTable(io: AppServer, socket: AppSocket, keepMatchId?: string): void {
+  const cur = tableOf(userIdOf(socket));
+  if (cur && cur.id !== keepMatchId) standUp(io, socket, cur.id);
+}
+
+/** What WWW says about itself to the table kit. The kit works on `tableView`s of the match (see the service). */
+const view = (m: WWWMatch | null): WWWTable | null => (m ? tableView(m) : null);
+const adapter: TableAdapter<WWWTable> = {
+  prefix: 'www',
+  label: 'რა? სად? როდის?',
+  room: WWW_ROOM,
+  getMatch: id => view(getMatch(id)),
+  getMatchByCode: code => view(getMatchByCode(code)),
+  spectate: (id, uid, sid, nickname, who) => {
+    const r = spectateMatch(id, uid, sid, nickname, who);
+    return r ? { match: tableView(r.match), isNew: r.isNew } : null;
+  },
+  kick: (id, by, target) => {
+    const r = kickFromTable(id, by, target);
+    return r ? { match: view(r.match), target: r.target } : null;
+  },
+  transferHost: (id, by, target) => view(transferHost(id, by, target)),
+  nudge: (id, by, target) => nudge(id, by, target),
+  listWatchable,
+  stateFor: (t, uid) => toPublic(t.match, uid),
+  broadcast: (io, id) => { const m = getMatch(id); if (m) broadcast(io, m); },
+  settle: (io, id, t) => settle(io, id, t?.match ?? null),
+  leaveOther: (io, socket, keep) => leaveOtherTable(io, socket, keep),
+};
+
 export function registerWWWHandlers(io: AppServer, socket: AppSocket): void {
-  const userId = (): string => socket.data.profileId ?? socket.id;
+  const userId = (): string => userIdOf(socket);
+
+  // ── watch / kick / hand over / wake up (the shared table kit) ──────────
+  registerTableExtras(io, socket, adapter);
 
   // ── list ──────────────────────────────────────────────────────────────
   socket.on('www:list' as any, (cb: (r: any) => void) => {
@@ -67,10 +154,11 @@ export function registerWWWHandlers(io: AppServer, socket: AppSocket): void {
   });
 
   // ── create ────────────────────────────────────────────────────────────
-  socket.on('www:create' as any, (data: { nickname?: string; opts?: any }, cb: (r: any) => void) => {
+  socket.on('www:create' as any, async (data: { nickname?: string; opts?: any }, cb: (r: any) => void) => {
     try {
       const nickname = String(data?.nickname ?? 'Host').trim().slice(0, 24) || 'Host';
-      const match = createMatch(userId(), nickname, data?.opts ?? {});
+      leaveOtherTable(io, socket);
+      const match = createMatch(userId(), socket.id, nickname, data?.opts ?? {}, await whoIsProfile(socket.data.profileId));
       socket.join(WWW_ROOM(match.id));
       broadcastList(io);
       cb(ok(toPublic(match, userId())));
@@ -78,13 +166,14 @@ export function registerWWWHandlers(io: AppServer, socket: AppSocket): void {
   });
 
   // ── join ──────────────────────────────────────────────────────────────
-  socket.on('www:join' as any, (data: { code: string; nickname?: string }, cb: (r: any) => void) => {
+  socket.on('www:join' as any, async (data: { code: string; nickname?: string }, cb: (r: any) => void) => {
     try {
       const code = String(data?.code ?? '').trim().toUpperCase();
       const nickname = String(data?.nickname ?? 'Player').trim().slice(0, 24) || 'Player';
       const m = getMatchByCode(code);
       if (!m) return cb(err('Match not found'));
-      const result = joinMatch(m.id, userId(), nickname);
+      leaveOtherTable(io, socket, m.id);
+      const result = joinMatch(m.id, userId(), socket.id, nickname, await whoIsProfile(socket.data.profileId));
       if (!result) return cb(err('Cannot join — match already started or full'));
       socket.join(WWW_ROOM(m.id));
       if (result.isNew) broadcast(io, result.match);
@@ -93,28 +182,21 @@ export function registerWWWHandlers(io: AppServer, socket: AppSocket): void {
     } catch (e: any) { cb(err(e.message)); }
   });
 
-  // ── spectate ──────────────────────────────────────────────────────────
-  socket.on('www:spectate' as any, (data: { matchId: string; nickname?: string }, cb: (r: any) => void) => {
+  // ── resume (back after a drop or a reload) ────────────────────────────
+  socket.on('www:resume' as any, (cb: (r: any) => void) => {
     try {
-      const nickname = String(data?.nickname ?? 'Spectator').trim().slice(0, 24) || 'Spectator';
-      const m = spectateMatch(String(data?.matchId), userId(), nickname);
-      if (!m) return cb(err('Cannot spectate'));
+      const m = resumeForUser(userId(), socket.id);
+      if (!m) return cb(ok(null));
       socket.join(WWW_ROOM(m.id));
+      broadcast(io, m);
       cb(ok(toPublic(m, userId())));
     } catch (e: any) { cb(err(e.message)); }
   });
 
-  // ── leave ─────────────────────────────────────────────────────────────
+  // ── leave: stand up (a watcher, a player, or the host — see standUp) ──
   socket.on('www:leave' as any, (data: { matchId: string }, cb: (r: any) => void) => {
-    try {
-      const matchId = String(data?.matchId);
-      const m = leaveMatch(matchId, userId());
-      socket.leave(WWW_ROOM(matchId));
-      if (!m) clearDiscussionTimer(matchId); // match gone → drop its timer
-      if (m) broadcast(io, m);
-      broadcastList(io);
-      cb(ok(null));
-    } catch (e: any) { cb(err(e.message)); }
+    try { standUp(io, socket, String(data?.matchId)); cb(ok(null)); }
+    catch (e: any) { cb(err(e.message)); }
   });
 
   // ── assign captain ────────────────────────────────────────────────────
@@ -127,12 +209,13 @@ export function registerWWWHandlers(io: AppServer, socket: AppSocket): void {
     } catch (e: any) { cb(err(e.message)); }
   });
 
-  // ── set role (lobby: pick Team A / Team B / spectator) ────────────────
+  // ── set role (lobby: Team A / Team B / watch) ─────────────────────────
   socket.on('www:set_role' as any, (data: { matchId: string; role: 'team_a' | 'team_b' | 'spectator' }, cb: (r: any) => void) => {
     try {
       const m = setRole(String(data?.matchId), userId(), data?.role);
       if (!m) return cb(err('Cannot change role'));
       broadcast(io, m);
+      broadcastList(io);
       cb(ok(null));
     } catch (e: any) { cb(err(e.message)); }
   });
@@ -165,7 +248,7 @@ export function registerWWWHandlers(io: AppServer, socket: AppSocket): void {
       if (!m) return cb(err('Cannot advance'));
       broadcast(io, m);
       cb(ok(null));
-      // Auto-advance to judging when the 60s timer expires (single guarded timer).
+      // Auto-advance to judging when the timer expires (single guarded timer).
       scheduleAutoJudge(io, m);
     } catch (e: any) { cb(err(e.message)); }
   });
@@ -175,6 +258,7 @@ export function registerWWWHandlers(io: AppServer, socket: AppSocket): void {
     try {
       const m = submitAnswer(String(data?.matchId), userId(), String(data?.answerText ?? ''));
       if (!m) return cb(err('Cannot submit answer'));
+      if (m.status !== 'discussion') clearDiscussionTimer(m.id);
       broadcast(io, m);
       cb(ok(null));
     } catch (e: any) { cb(err(e.message)); }
@@ -185,6 +269,7 @@ export function registerWWWHandlers(io: AppServer, socket: AppSocket): void {
     try {
       const m = judgeAnswer(String(data?.matchId), userId(), String(data?.teamId), !!data?.isCorrect);
       if (!m) return cb(err('Cannot judge'));
+      if (m.status !== 'discussion') clearDiscussionTimer(m.id);
       broadcast(io, m);
       cb(ok(null));
     } catch (e: any) { cb(err(e.message)); }
@@ -196,39 +281,32 @@ export function registerWWWHandlers(io: AppServer, socket: AppSocket): void {
       const m = nextQuestion(String(data?.matchId), userId());
       if (!m) return cb(err('Cannot advance'));
       broadcast(io, m);
+      if (m.status === 'finished') broadcastList(io);
       cb(ok(null));
     } catch (e: any) { cb(err(e.message)); }
   });
 
   // ── chat ──────────────────────────────────────────────────────────────
-  socket.on('www:chat' as any, (data: { matchId: string; text: string; nickname: string }, _cb?: (r: any) => void) => {
+  socket.on('www:chat' as any, (data: { matchId: string; text: string }, cb?: (r: any) => void) => {
     try {
-      const m = sendChat(String(data?.matchId), userId(), String(data?.nickname ?? 'Player').slice(0, 24), String(data?.text ?? ''));
-      if (!m) return;
-      const msg = m.chat[m.chat.length - 1]!;
-      // Route per viewer for isolation: host gets every message; a team member
-      // gets broadcasts + only their own team's channel.
-      const room = io.sockets.adapter.rooms.get(WWW_ROOM(m.id));
-      if (!room) return;
-      for (const sid of room) {
-        const s = io.sockets.sockets.get(sid);
-        if (!s) continue;
-        const vid = s.data.profileId ?? s.id;
-        const vTeam = m.players[vid]?.teamId;
-        if (vid === m.hostId || msg.channel === 'broadcast' || msg.channel === vTeam) {
-          s.emit('www:chat' as any, msg);
-        }
-      }
+      const r = sendChat(String(data?.matchId), userId(), String(data?.text ?? ''));
+      if (!r) { if (typeof cb === 'function') cb(err('Cannot chat')); return; }
+      const { match: m, msg } = r;
+      // Per viewer, for isolation: the host every channel, a team its own and the broadcasts, a watcher the broadcasts.
+      emitToPlayers(io, everyone(m).filter(p => seesChat(m, p.userId, msg)), 'www:chat', () => msg);
+      if (typeof cb === 'function') cb(ok(null));
     } catch { /* ignore */ }
   });
 
-  // ── voice: join ───────────────────────────────────────────────────────
+  // ── voice (legacy WebRTC mesh): join ──────────────────────────────────
   socket.on('www:voice-join' as any, (data: { matchId: string }, cb: (res: any) => void) => {
     try {
       const match = getMatch(String(data?.matchId));
       if (!match) return cb(err('Match not found.'));
       if (match.status === 'finished') return cb(err('Match has ended.'));
 
+      // Participants only. A watcher is never heard — and a mesh has no way to let someone listen without
+      // being part of it — so a watcher hears the table through LiveKit (listen-only) or not at all.
       const player = match.players[userId()];
       if (!player) return cb(err('Not in this match.'));
 
@@ -244,7 +322,7 @@ export function registerWWWHandlers(io: AppServer, socket: AppSocket): void {
         peers: existingPeers,
         iceServers: iceConfig.iceServers,
         iceTransportPolicy: iceConfig.iceTransportPolicy,
-        canSpeak: !player.isSpectator,
+        canSpeak: true,
       }));
     } catch (e: any) { cb(err(e.message)); }
   });
@@ -274,16 +352,14 @@ export function registerWWWHandlers(io: AppServer, socket: AppSocket): void {
   // ── voice: Push-to-Talk state ─────────────────────────────────────────
   socket.on('www:ptt-start' as any, (data: { matchId: string }) => {
     const match = getMatch(String(data?.matchId));
-    if (!match) return;
-    const player = match.players[userId()];
-    if (!player || player.isSpectator) return;
-    socket.to(WWW_ROOM(data.matchId)).emit('www:ptt-state' as any, { socketId: socket.id, speaking: true });
+    if (!match || !match.players[userId()]) return;
+    socket.to(WWW_ROOM(match.id)).emit('www:ptt-state' as any, { socketId: socket.id, speaking: true });
   });
 
   socket.on('www:ptt-stop' as any, (data: { matchId: string }) => {
     const match = getMatch(String(data?.matchId));
     if (!match) return;
-    socket.to(WWW_ROOM(data.matchId)).emit('www:ptt-state' as any, { socketId: socket.id, speaking: false });
+    socket.to(WWW_ROOM(match.id)).emit('www:ptt-state' as any, { socketId: socket.id, speaking: false });
   });
 }
 
@@ -296,9 +372,8 @@ export function handleWWWDisconnect(io: AppServer, socketId: string): void {
     io.to(WWW_ROOM(voiceMatchId)).emit('www:ptt-state' as any, { socketId, speaking: false });
   }
 
-  const matchId = disconnectUser(socketId);
-  if (matchId) {
-    const m = getMatch(matchId);
-    if (m) broadcast(io, m);
-  }
+  const r = disconnectSocket(socketId);
+  if (!r) return;
+  if (r.hostDropped) scheduleHostGrace(io, r.matchId);
+  settle(io, r.matchId, getMatch(r.matchId));
 }
