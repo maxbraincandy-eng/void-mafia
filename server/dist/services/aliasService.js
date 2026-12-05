@@ -19,6 +19,7 @@ import { ALIAS_WORDS } from './aliasWords.js';
 function hasSomeoneIn(players) {
     return players.some(p => p.connected);
 }
+const person = (who = {}) => ({ avatar: who.avatar ?? '', avatarUrl: who.avatarUrl ?? null, frame: who.frame ?? null, staff: !!who.staff });
 /** A table has room for this many watchers; past it the screen is a crowd, not an audience. */
 export const MAX_SPECTATORS = 30;
 const matches = new Map();
@@ -52,13 +53,15 @@ function freshDeck() {
         ...shuffle(ALIAS_WORDS.filter(w => recent.has(w))),
     ];
 }
-export function createMatch(hostId, socketId, nickname, opts) {
+export function createMatch(hostId, socketId, nickname, opts, who) {
     const id = randomBytes(8).toString('hex');
     const m = {
         id, code: code6(), status: 'waiting', hostId,
         maxPlayers: Math.min(12, Math.max(2, Number(opts.maxPlayers ?? 8))),
-        players: [{ userId: hostId, socketId, nickname, seat: 0, connected: true, team: 0 }],
+        players: [{ userId: hostId, socketId, nickname, seat: 0, connected: true, team: 0, ...person(who) }],
         spectators: [],
+        kicked: new Set(),
+        nudgedAt: new Map(),
         settings: {
             targetScore: Math.min(100, Math.max(10, Number(opts.targetScore ?? 30))),
             roundSeconds: Math.min(120, Math.max(30, Number(opts.roundSeconds ?? 60))),
@@ -95,9 +98,9 @@ export function listWatchable() {
         playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status, spectatorCount: m.spectators.length,
     }));
 }
-export function joinMatch(matchId, userId, socketId, nickname) {
+export function joinMatch(matchId, userId, socketId, nickname, who) {
     const m = matches.get(matchId);
-    if (!m)
+    if (!m || m.kicked.has(userId))
         return null;
     const ex = m.players.find(p => p.userId === userId);
     if (ex) {
@@ -110,7 +113,7 @@ export function joinMatch(matchId, userId, socketId, nickname) {
         return null;
     // Auto-balance onto the smaller team.
     const t0 = m.players.filter(p => p.team === 0).length, t1 = m.players.filter(p => p.team === 1).length;
-    m.players.push({ userId, socketId, nickname, seat: m.players.length, connected: true, team: t0 <= t1 ? 0 : 1 });
+    m.players.push({ userId, socketId, nickname, seat: m.players.length, connected: true, team: t0 <= t1 ? 0 : 1, ...person(who) });
     playerMatch.set(userId, matchId);
     return { match: m, isNew: true };
 }
@@ -121,9 +124,9 @@ export function joinMatch(matchId, userId, socketId, nickname) {
  * is full or when it is time to start. Someone who is already playing and asks to watch their own
  * table is simply back at it. `isNew` is true when the audience grew, so the players can be told.
  */
-export function spectateMatch(matchId, userId, socketId, nickname) {
+export function spectateMatch(matchId, userId, socketId, nickname, who) {
     const m = matches.get(matchId);
-    if (!m || m.status === 'finished')
+    if (!m || m.status === 'finished' || m.kicked.has(userId))
         return null;
     const player = m.players.find(p => p.userId === userId);
     if (player) {
@@ -142,7 +145,7 @@ export function spectateMatch(matchId, userId, socketId, nickname) {
     }
     if (m.spectators.length >= MAX_SPECTATORS)
         return null;
-    m.spectators.push({ userId, socketId, nickname, connected: true });
+    m.spectators.push({ userId, socketId, nickname, connected: true, ...person(who) });
     playerMatch.set(userId, matchId);
     return { match: m, isNew: true };
 }
@@ -185,27 +188,97 @@ export function switchTeam(matchId, userId) {
     p.team = p.team === 0 ? 1 : 0;
     return m;
 }
+/**
+ * A player leaves the table — by choice, or because they were removed. The table goes on without
+ * them: the host passes to someone else, the turn of a describer who left is cut short, and the
+ * game ends only if a team is left with nobody to play it (or nobody is left at all).
+ *
+ * It used to end the match for everybody the moment anyone walked out mid-game, which threw the
+ * rest of the table out of a game they were enjoying — and left some of them holding a screen for
+ * a table that no longer existed.
+ */
+function removePlayer(m, userId) {
+    if (playerMatch.get(userId) === m.id)
+        playerMatch.delete(userId);
+    if (!m.players.some(p => p.userId === userId))
+        return m;
+    m.players = m.players.filter(p => p.userId !== userId);
+    m.players.forEach((p, i) => { p.seat = i; });
+    if (m.players.length === 0)
+        return closeOrDelete(m);
+    if (m.hostId === userId)
+        m.hostId = (m.players.find(p => p.connected) ?? m.players[0]).userId;
+    if (m.status === 'play') {
+        const bothTeams = [0, 1].every(t => m.players.some(p => p.team === t));
+        if (!bothTeams) {
+            m.status = 'finished';
+            m.dissolved = true;
+            m.turn = null;
+            m.currentWord = null;
+            return m;
+        }
+        // The describer left: their clock stops now, and the other team's turn comes round.
+        if (m.turn && m.turn.describerId === userId)
+            m.turn.endsAt = Date.now();
+    }
+    return m;
+}
 export function leaveMatch(matchId, userId) {
     const m = matches.get(matchId);
-    if (!m)
+    return m ? removePlayer(m, userId) : null;
+}
+/** The table someone is at, as a player or a watcher. */
+export function tableOf(userId) {
+    const id = playerMatch.get(userId);
+    return id ? matches.get(id) ?? null : null;
+}
+/**
+ * Remove someone from the table. The host may, and so may staff — a moderator or admin who is at
+ * the table. A host can be removed too (by staff), and the table passes to someone else. The
+ * person removed cannot sit back down at this table.
+ */
+export function kickFromTable(matchId, byUserId, targetUserId) {
+    const m = matches.get(matchId);
+    if (!m || targetUserId === byUserId)
         return null;
-    playerMatch.delete(userId);
-    if (m.status === 'waiting' || m.status === 'finished') {
-        m.players = m.players.filter(p => p.userId !== userId);
-        m.players.forEach((p, i) => { p.seat = i; });
-        if (m.players.length === 0)
-            return closeOrDelete(m);
-        if (m.hostId === userId)
-            m.hostId = m.players[0].userId;
-        return m;
-    }
-    const p = m.players.find(pl => pl.userId === userId);
-    if (p)
-        p.connected = false;
-    // If the describer left, end the turn early.
-    if (m.turn && m.turn.describerId === userId)
-        m.turn.endsAt = Date.now();
+    const by = m.players.find(p => p.userId === byUserId) ?? m.spectators.find(s => s.userId === byUserId);
+    if (byUserId !== m.hostId && !by?.staff)
+        return null;
+    const player = m.players.find(p => p.userId === targetUserId);
+    const target = player ?? m.spectators.find(s => s.userId === targetUserId);
+    if (!target)
+        return null;
+    m.kicked.add(targetUserId);
+    return { match: player ? removePlayer(m, targetUserId) : leaveSpectator(matchId, targetUserId), target };
+}
+/** The host hands the table to another player who is there. */
+export function transferHost(matchId, byUserId, targetUserId) {
+    const m = matches.get(matchId);
+    if (!m || m.hostId !== byUserId || targetUserId === byUserId)
+        return null;
+    if (!m.players.some(p => p.userId === targetUserId && p.connected))
+        return null;
+    m.hostId = targetUserId;
     return m;
+}
+/** A player can be buzzed by the same person only this often. */
+export const NUDGE_COOLDOWN_MS = 8000;
+/**
+ * "Wake up": one player pokes another. Players only — a watcher is not heard, and does not poke
+ * either. Returns who it is from, `'cooldown'` if they did it a moment ago, or null if it is not
+ * allowed.
+ */
+export function nudge(matchId, byUserId, targetUserId, now = Date.now()) {
+    const m = matches.get(matchId);
+    const by = m?.players.find(p => p.userId === byUserId);
+    const to = m?.players.find(p => p.userId === targetUserId);
+    if (!m || !by || !to || by === to)
+        return null;
+    const key = `${byUserId}>${targetUserId}`;
+    if (now - (m.nudgedAt.get(key) ?? 0) < NUDGE_COOLDOWN_MS)
+        return 'cooldown';
+    m.nudgedAt.set(key, now);
+    return { from: by.nickname, to };
 }
 /** Re-attach a player who came back on a new socket. See liesService.resumeForUser. */
 export function resumeForUser(userId, socketId) {
@@ -389,8 +462,8 @@ export function getSafeState(m, viewerUserId) {
     }
     return {
         id: m.id, code: m.code, status: m.status, hostId: m.hostId, maxPlayers: m.maxPlayers,
-        players: m.players.map(p => ({ userId: p.userId, nickname: p.nickname, seat: p.seat, connected: p.connected, team: p.team })),
-        spectators: m.spectators.filter(sp => sp.connected).map(sp => ({ userId: sp.userId, nickname: sp.nickname })),
+        players: m.players.map(p => ({ userId: p.userId, nickname: p.nickname, seat: p.seat, connected: p.connected, team: p.team, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame })),
+        spectators: m.spectators.filter(sp => sp.connected).map(sp => ({ userId: sp.userId, nickname: sp.nickname, avatar: sp.avatar, avatarUrl: sp.avatarUrl, frame: sp.frame })),
         settings: m.settings, scores: m.scores, activeTeam: m.activeTeam,
         turn: m.turn ? { team: m.turn.team, describerId: m.turn.describerId, describerName, endsAt: m.turn.endsAt, correct: m.turn.correct, skipped: m.turn.skipped } : null,
         nextDescriberId,
@@ -399,6 +472,7 @@ export function getSafeState(m, viewerUserId) {
         amDescriber,
         myTeam: viewer?.team ?? null,
         amSpectator: !viewer && isSpectator(m, viewerUserId),
+        canModerate: viewerUserId === m.hostId || !!(viewer?.staff || m.spectators.find(sp => sp.userId === viewerUserId)?.staff),
         winner: m.winner,
         dissolved: m.dissolved,
         myUserId: viewerUserId,

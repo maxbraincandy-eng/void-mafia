@@ -1,5 +1,16 @@
 export type AliasStatus = 'waiting' | 'play' | 'finished';
-export interface AliasPlayer {
+/**
+ * What the table knows about someone beyond their name: how they look, and whether they are staff.
+ * Looked up from their profile when they sit down; a guest has none of it.
+ */
+export interface AliasWho {
+    avatar?: string;
+    avatarUrl?: string | null;
+    frame?: string | null;
+    /** A moderator or admin, who may remove people from any table they are in. */
+    staff?: boolean;
+}
+export interface AliasPlayer extends Required<AliasWho> {
     userId: string;
     socketId: string;
     nickname: string;
@@ -8,7 +19,7 @@ export interface AliasPlayer {
     team: 0 | 1;
 }
 /** Someone watching: at the table's screen, on its voice, but not at the table. */
-export interface AliasSpectator {
+export interface AliasSpectator extends Required<AliasWho> {
     userId: string;
     socketId: string;
     nickname: string;
@@ -34,6 +45,10 @@ export interface AliasMatch {
     maxPlayers: number;
     players: AliasPlayer[];
     spectators: AliasSpectator[];
+    /** Removed by the host or by staff: they do not get back in. */
+    kicked: Set<string>;
+    /** When each "wake up" was last sent, by `from>to`, so nobody can be buzzed over and over. */
+    nudgedAt: Map<string, number>;
     settings: {
         targetScore: number;
         roundSeconds: number;
@@ -63,11 +78,17 @@ export interface AliasPublicState {
         seat: number;
         connected: boolean;
         team: 0 | 1;
+        avatar: string;
+        avatarUrl: string | null;
+        frame: string | null;
     }[];
     /** Who is watching — shown to everyone, so the players can see their audience. */
     spectators: {
         userId: string;
         nickname: string;
+        avatar: string;
+        avatarUrl: string | null;
+        frame: string | null;
     }[];
     settings: {
         targetScore: number;
@@ -95,6 +116,8 @@ export interface AliasPublicState {
     myTeam: 0 | 1 | null;
     /** The viewer is watching, not playing. */
     amSpectator: boolean;
+    /** The viewer may remove people from this table: they are the host, or staff. */
+    canModerate: boolean;
     winner: 0 | 1 | null;
     dissolved: boolean;
     myUserId: string;
@@ -118,7 +141,7 @@ export declare function createMatch(hostId: string, socketId: string, nickname: 
     maxPlayers?: number;
     targetScore?: number;
     roundSeconds?: number;
-}): AliasMatch;
+}, who?: AliasWho): AliasMatch;
 export declare function getMatch(id: string): AliasMatch | null;
 export declare function getMatchByCode(code: string): AliasMatch | null;
 export declare function getMatchForSocket(socketId: string): AliasMatch | null;
@@ -126,7 +149,7 @@ export declare function isSpectator(m: AliasMatch, userId: string): boolean;
 export declare function listMatches(): AliasListItem[];
 /** Tables a viewer can sit down to watch: in the lobby or in play, with somebody still there. */
 export declare function listWatchable(): AliasWatchItem[];
-export declare function joinMatch(matchId: string, userId: string, socketId: string, nickname: string): {
+export declare function joinMatch(matchId: string, userId: string, socketId: string, nickname: string, who?: AliasWho): {
     match: AliasMatch;
     isNew: boolean;
 } | null;
@@ -137,7 +160,7 @@ export declare function joinMatch(matchId: string, userId: string, socketId: str
  * is full or when it is time to start. Someone who is already playing and asks to watch their own
  * table is simply back at it. `isNew` is true when the audience grew, so the players can be told.
  */
-export declare function spectateMatch(matchId: string, userId: string, socketId: string, nickname: string): {
+export declare function spectateMatch(matchId: string, userId: string, socketId: string, nickname: string, who?: AliasWho): {
     match: AliasMatch;
     isNew: boolean;
 } | null;
@@ -145,6 +168,30 @@ export declare function spectateMatch(matchId: string, userId: string, socketId:
 export declare function leaveSpectator(matchId: string, userId: string): AliasMatch | null;
 export declare function switchTeam(matchId: string, userId: string): AliasMatch | null;
 export declare function leaveMatch(matchId: string, userId: string): AliasMatch | null;
+/** The table someone is at, as a player or a watcher. */
+export declare function tableOf(userId: string): AliasMatch | null;
+/**
+ * Remove someone from the table. The host may, and so may staff — a moderator or admin who is at
+ * the table. A host can be removed too (by staff), and the table passes to someone else. The
+ * person removed cannot sit back down at this table.
+ */
+export declare function kickFromTable(matchId: string, byUserId: string, targetUserId: string): {
+    match: AliasMatch | null;
+    target: AliasPlayer | AliasSpectator;
+} | null;
+/** The host hands the table to another player who is there. */
+export declare function transferHost(matchId: string, byUserId: string, targetUserId: string): AliasMatch | null;
+/** A player can be buzzed by the same person only this often. */
+export declare const NUDGE_COOLDOWN_MS = 8000;
+/**
+ * "Wake up": one player pokes another. Players only — a watcher is not heard, and does not poke
+ * either. Returns who it is from, `'cooldown'` if they did it a moment ago, or null if it is not
+ * allowed.
+ */
+export declare function nudge(matchId: string, byUserId: string, targetUserId: string, now?: number): {
+    from: string;
+    to: AliasPlayer;
+} | 'cooldown' | null;
 /** Re-attach a player who came back on a new socket. See liesService.resumeForUser. */
 export declare function resumeForUser(userId: string, socketId: string): AliasMatch | null;
 export declare function disconnectSocket(socketId: string): string | null;
