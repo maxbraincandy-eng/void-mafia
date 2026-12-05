@@ -25,7 +25,7 @@ interface YavelaStore {
 
   fetchList: () => Promise<void>;
   fetchMe: () => Promise<void>;
-  fetchBoard: (scope: 'season' | 'all') => Promise<void>;
+  fetchBoard: (scope: 'top' | 'all') => Promise<void>;
   createRoom: (nickname: string) => Promise<boolean>;
   joinRoom: (code: string, nickname: string) => Promise<boolean>;
   leaveRoom: () => Promise<void>;

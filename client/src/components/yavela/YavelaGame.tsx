@@ -5,7 +5,7 @@ import { useFullscreenOverlay } from '@/lib/overlayGuard';
 import { useAuthStore } from '@/store/authStore';
 import { useYavelaStore } from '@/store/yavelaStore';
 import type { YMine, YCounts } from '@/types/yavela';
-import { makeSchedule, rankOf, RANKS } from './yavelaSchedule';
+import { Rain, rankOf, RANKS } from './yavelaSchedule';
 import { YavelaArena, type ArenaResult } from './YavelaArena';
 import { OnlineHome, RoomScreen } from './YavelaRoom';
 import { BoardScreen } from './YavelaBoard';
@@ -18,8 +18,10 @@ import { starSvg } from './yavelaArt';
  * ყაველას თავგადასავალი — the whole game, as one full-screen overlay.
  *
  * Medals and cups fall; "საფრთხე" and "დანებებული შავი" fall with them; he has three lives and a
- * finger to be moved by. Alone, or in a room of up to eight on their own phones playing the very
- * same rain, with voice. Whoever holds more cups and medals is more Yavela.
+ * finger to be moved by, and no clock: the rain goes on, a little quicker all the time, until the
+ * third life is gone. Alone, or in a room of up to eight on their own phones playing the very same
+ * rain, with voice. Whoever holds more cups and medals is more Yavela, and whoever once scored most
+ * in a single run holds the TOP score.
  */
 
 type Screen = 'menu' | 'solo' | 'online' | 'board';
@@ -46,7 +48,7 @@ function Totals({ me, wide }: { me: YMine; wide?: boolean }) {
     <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 18, padding: wide ? 14 : 12 }}>
       <div className="flex items-center justify-between" style={{ gap: 8 }}>
         <Haul counts={{ bronze: t.bronze, silver: t.silver, gold: t.gold, cup: t.cups }} size={24} />
-        <span className="font-mono" style={{ fontSize: 11, color: C.mute }}>{t.rounds} ხელი</span>
+        <span className="font-mono" style={{ fontSize: 11, color: C.mute }}>{t.rounds} ხელი{t.best > 0 ? ` · TOP ${t.best}` : ''}</span>
       </div>
       <div className="flex items-center" style={{ gap: 8, marginTop: 10 }}>
         <RankStar rounds={t.rounds} size={26} name />
@@ -99,6 +101,7 @@ function MenuScreen({ onSolo, onOnline, onBoard, onClose }: { onSolo: () => void
           <BigButton tone="ghost" onClick={onBoard}>🏆 ვინ უფრო ყაველა?</BigButton>
           <p className="text-center font-mono" style={{ fontSize: 11, color: C.mute, margin: '2px 0 0', lineHeight: 1.5 }}>
             თითი გადაასრიალე ეკრანზე და ყაველა გაგყვება. მედლებს და თასებს აიღე — „საფრთხეს“ და „დანებებულ შავს“ აარიდე თავი.
+            დრო არ არის: თამაში მთავრდება, როცა სამივე სიცოცხლე დაგეხარჯება, და წვიმა თანდათან ჩქარდება.
           </p>
         </div>
       </div>
@@ -108,17 +111,19 @@ function MenuScreen({ onSolo, onOnline, onBoard, onClose }: { onSolo: () => void
 
 // ── Alone ───────────────────────────────────────────────────────────────────────
 
-interface SoloOutcome { counts: YCounts; hits: number; ms: number; reason: 'time' | 'lives'; points: number; saved: boolean; counted: boolean; stats: YMine | null; before: number }
+interface SoloOutcome { counts: YCounts; hits: number; ms: number; points: number; saved: boolean; counted: boolean; stats: YMine | null; before: number; bestBefore: number }
 
 function SoloScreen({ onMenu }: { onMenu: () => void }) {
   const { soloStart, soloFinish, me } = useYavelaStore();
-  const [run, setRun] = useState<{ runId: string; seed: number; durationMs: number; clock: ReturnType<typeof soloClock> } | null>(null);
+  const [run, setRun] = useState<{ runId: string; seed: number; clock: ReturnType<typeof soloClock> } | null>(null);
   const [out, setOut] = useState<SoloOutcome | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const { line, say } = useSpeech();
   const before = useRef(0);
   before.current = me?.stats?.all.rounds ?? 0;
+  const bestBefore = useRef(0);
+  bestBefore.current = me?.stats?.all.best ?? 0;
 
   useEffect(() => {
     let cancelled = false;
@@ -126,7 +131,7 @@ function SoloScreen({ onMenu }: { onMenu: () => void }) {
     soloStart().then(r => {
       if (cancelled) return;
       if (!r) { setFailed(true); return; }
-      setRun({ runId: r.runId, seed: r.seed, durationMs: r.durationMs, clock: soloClock(3000) });
+      setRun({ runId: r.runId, seed: r.seed, clock: soloClock(3000) });
     });
     return () => { cancelled = true; };
   }, [attempt, soloStart]);
@@ -139,7 +144,7 @@ function SoloScreen({ onMenu }: { onMenu: () => void }) {
     return () => document.removeEventListener('visibilitychange', onVis);
   }, [run]);
 
-  const schedule = useMemo(() => (run ? makeSchedule(run.seed, run.durationMs) : null), [run]);
+  const rain = useMemo(() => (run ? new Rain(run.seed) : null), [run]);
 
   const over = useCallback(async (r: ArenaResult) => {
     if (!run) return;
@@ -148,8 +153,8 @@ function SoloScreen({ onMenu }: { onMenu: () => void }) {
     const stats = res?.stats ?? null;
     if (stats) useYavelaStore.setState({ me: { saved: true, stats } });
     setOut({
-      counts: res?.claim.counts ?? r.counts, hits: res?.claim.hits ?? r.hits, ms: res?.claim.ms ?? r.ms, reason: r.reason,
-      points: res?.points ?? r.score, saved: !!res?.saved, counted: !!res?.counted, stats, before: before.current,
+      counts: res?.claim.counts ?? r.counts, hits: res?.claim.hits ?? r.hits, ms: res?.claim.ms ?? r.ms,
+      points: res?.points ?? r.score, saved: !!res?.saved, counted: !!res?.counted, stats, before: before.current, bestBefore: bestBefore.current,
     });
   }, [run, soloFinish]);
 
@@ -166,11 +171,11 @@ function SoloScreen({ onMenu }: { onMenu: () => void }) {
 
   return (
     <Shell title="მარტო" sub="თითი გადაასრიალე" onClose={onMenu} back>
-      {!run || !schedule ? (
+      {!run || !rain ? (
         <div className="flex-1 flex items-center justify-center"><Figure height={120} /></div>
       ) : (
         <div className="relative flex-1 min-h-0">
-          <YavelaArena key={run.runId} schedule={schedule} durationMs={run.durationMs} clock={run.clock.now}
+          <YavelaArena key={run.runId} rain={rain} clock={run.clock.now}
             onProgress={() => {}} onOver={r => { void over(r); }}
             onEvent={ev => { const l = lineFor(ev); if (l) say(l.text, { force: l.force }); }}>
             <SpeechOverlay line={line} />
@@ -187,15 +192,21 @@ function SoloDone({ out, onAgain, onMenu }: { out: SoloOutcome; onAgain: () => v
   const r = rankOf(after);
   const climbed = out.saved && out.counted && rankOf(out.before).index < r.index;
   const line = useMemo(() => (out.points >= 40 ? 'კარგია, კარგია... თასი ჯერ ჩემია.' : pick(LINES.lost)), [out.points]);
+  // A new TOP score: more than anything he had scored in a single run before, and the run counted.
+  const record = out.saved && out.counted && out.points > 0 && out.points > out.bestBefore;
+  const top = Math.max(out.stats?.all.best ?? 0, out.bestBefore, record ? out.points : 0);
   return (
     <div className="absolute inset-0 z-10 flex flex-col items-center justify-center text-center" style={{ background: 'rgba(8,11,26,0.93)', padding: 20, gap: 12 }}>
       <Bubble style={{ maxWidth: 300 }}>{line}</Bubble>
       <Figure mood={out.points >= 20 ? 'cheer' : 'idle'} height={130} />
       <p className="font-display font-black" style={{ fontSize: 34, margin: 0, color: C.gold }}>{out.points} <span style={{ fontSize: 14, color: C.mute }}>ქულა</span></p>
       <Haul counts={out.counts} size={30} />
-      <p className="font-mono" style={{ fontSize: 12, color: C.mute, margin: 0 }}>
-        {out.reason === 'lives' ? 'სამივე სიცოცხლე დაიხარჯა' : 'წუთი გავიდა'} · {Math.round(out.ms / 1000)} წმ
-      </p>
+      <p className="font-mono" style={{ fontSize: 12, color: C.mute, margin: 0 }}>სამივე სიცოცხლე დაიხარჯა</p>
+      {out.saved && (
+        record
+          ? <p className="font-display font-black" style={{ fontSize: 16, margin: 0, color: C.gold }}>🏆 ახალი TOP ქულა!</p>
+          : top > 0 && <p className="font-mono" style={{ fontSize: 12, color: C.mute, margin: 0 }}>TOP ქულა: <b style={{ color: C.gold }}>{top}</b></p>
+      )}
       {out.saved ? (
         <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 14, padding: '8px 12px' }}>
           <p className="font-display font-bold" style={{ fontSize: 14, margin: 0, color: out.counted ? C.green : C.mute }}>

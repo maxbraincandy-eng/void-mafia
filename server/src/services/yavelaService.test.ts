@@ -2,9 +2,10 @@
  * ყაველას თავგადასავალი — the rooms, the clock and the claims.
  *
  * What can go wrong here is quiet. A phone that is believed about a medal it never had; a round that
- * is never closed because the last player dropped; a winner's cup handed to somebody who beat
- * nobody. So most of these tests are about what the server refuses, and about what is left when
- * somebody walks out.
+ * is never closed because the last player dropped or went quiet (there is no clock to close it
+ * now: a run lasts as long as the player does); a winner's cup handed to somebody who beat nobody.
+ * So most of these tests are about what the server refuses, and about what is left when somebody
+ * walks out.
  *
  *   npx tsx --test src/services/yavelaService.test.ts
  */
@@ -13,14 +14,14 @@ import { test, beforeEach } from 'node:test';
 import { strict as assert } from 'assert';
 
 import {
-  createMatch, joinMatch, leaveMatch, listMatches, startMatch, report, finalize, rematch, allFinished, closesAt, live,
+  createMatch, joinMatch, leaveMatch, listMatches, startMatch, report, finalize, rematch, allFinished, closesAt, live, sweepStale,
   resumeForUser, disconnectSocket, publicView, clampClaim, soloStart, soloFinish, tableOf, getMatch, _reset,
-  COUNTDOWN_MS, GRACE_MS, MAX_PLAYERS, MIN_REPORT_GAP_MS, MIN_HAND_MS,
+  COUNTDOWN_MS, GRACE_MS, MAX_PLAYERS, MIN_REPORT_GAP_MS, MIN_HAND_MS, STALE_MS, MAX_ROUND_MS,
 } from './yavelaService.js';
-import { makeSchedule, arrived, pointsOf, ROUND_MS, LIVES, type Item } from './yavelaSchedule.js';
+import { Rain, makeSchedule, arrived, pointsOf, LIVES, type Item } from './yavelaSchedule.js';
 
 /** The same fixture as the client's test: this file is a copy, and has to stay one. */
-const GOLDEN = { seed: 20241206, length: 130, hash: 247421673 };
+const GOLDEN = { seed: 20241206, length: 122, hash: 888726295 };
 const KINDS = ['cup', 'gold', 'silver', 'bronze', 'danger', 'surrender'];
 const fingerprint = (items: Item[]) => {
   let h = 0;
@@ -40,10 +41,14 @@ function room(n: number, tag = 'r') {
 const SEED = 5150;
 const sched = makeSchedule(SEED);
 
-test('golden: the server\'s schedule is the client\'s, number for number', () => {
+test('golden: the server\'s rain is the client\'s, number for number', () => {
   const s = makeSchedule(GOLDEN.seed);
   assert.equal(s.length, GOLDEN.length);
   assert.equal(fingerprint(s), GOLDEN.hash);
+  // made as it goes, it is the same rain
+  const rain = new Rain(GOLDEN.seed);
+  for (let ms = 0; ms <= 60_000; ms += 3_000) rain.ensure(ms);
+  assert.equal(fingerprint(rain.items.filter(i => i.t < 60_000)), GOLDEN.hash);
 });
 
 test('a room: made, found by its code, joined, and left', () => {
@@ -89,22 +94,26 @@ test('only the host starts, only from the lobby; the rain is chosen then, and st
   assert.equal(s!.status, 'round');
   assert.equal(s!.startAt, T0 + COUNTDOWN_MS);
   assert.equal(s!.startedWith, 2);
-  assert.deepEqual(s!.schedule, sched);
+  assert.ok(s!.schedule instanceof Rain);
+  s!.schedule!.ensure(60_000);
+  assert.deepEqual(s!.schedule!.items.filter(i => i.t < 60_000), sched);
   assert.equal(publicView(s!, T0).seed, SEED);
+  assert.equal('durationMs' in publicView(s!, T0), false, 'a round has no length to tell anybody');
   assert.equal(publicView(s!, T0).serverNow, T0);
   assert.equal(startMatch(m.id, 'r_1', T0, SEED), null, 'started twice');
 });
 
 test('a claim is cut down to what could have reached him, and what the clock allows', () => {
+  const rain = new Rain(SEED);
   const ceiling = arrived(sched, 20_000);
   const greedy = { counts: { bronze: 9999, silver: 9999, gold: 9999, cup: 9999 }, hits: 9999, ms: 20_000 };
-  const c = clampClaim(sched, greedy, 60_000);
+  const c = clampClaim(rain, greedy, 60_000);
   assert.deepEqual(c.counts, ceiling.counts);
   assert.equal(c.hits, Math.min(LIVES, ceiling.hazards));
-  assert.equal(clampClaim(sched, greedy, 5000).ms, 5000, 'he cannot have played longer than the clock says');
-  assert.deepEqual(clampClaim(sched, { counts: { bronze: 5 }, hits: 1, ms: 0 }, 60_000).counts, { bronze: 0, silver: 0, gold: 0, cup: 0 }, 'a claim of nothing having happened yet');
+  assert.equal(clampClaim(rain, greedy, 5000).ms, 5000, 'he cannot have played longer than the clock says');
+  assert.deepEqual(clampClaim(rain, { counts: { bronze: 5 }, hits: 1, ms: 0 }, 60_000).counts, { bronze: 0, silver: 0, gold: 0, cup: 0 }, 'a claim of nothing having happened yet');
   for (const junk of [null, undefined, 7, 'x', { counts: 'x', hits: 'y', ms: NaN }, { counts: { bronze: -4, silver: Infinity, gold: {}, cup: [] }, hits: -1, ms: -5 }]) {
-    const j = clampClaim(sched, junk, 60_000);
+    const j = clampClaim(rain, junk, 60_000);
     assert.deepEqual(j.counts, { bronze: 0, silver: 0, gold: 0, cup: 0 });
     assert.equal(j.hits, 0);
     assert.equal(j.ms, 0);
@@ -151,7 +160,7 @@ test('a claim cannot say more time has passed than the clock allows', () => {
   assert.deepEqual(p.counts, arrived(sched, p.ms).counts);
 });
 
-test('three hits, a full minute, or a final word all end a phone\'s round; the room closes when all are done', () => {
+test('three hits or a final word end a phone\'s round — and nothing else does, there is no clock; the room closes when all are done', () => {
   const m = room(3);
   startMatch(m.id, 'r_1', T0, SEED);
   const go = T0 + COUNTDOWN_MS;
@@ -160,11 +169,35 @@ test('three hits, a full minute, or a final word all end a phone\'s round; the r
   report(m.id, 'r_2', { counts: {}, hits: 3, ms: 40_000 }, go + 40_000);
   assert.equal(m.players[1]!.finished, true, 'out of lives');
   assert.equal(allFinished(m), false);
-  report(m.id, 'r_1', { counts: {}, hits: 0, ms: ROUND_MS }, go + ROUND_MS + 100);
-  assert.equal(m.players[0]!.finished, true, 'a full minute');
+  // Two minutes in, a minute longer than a round used to be, and still playing: still heard, still not done.
+  report(m.id, 'r_1', { counts: { bronze: 9999 }, hits: 1, ms: 120_000 }, go + 120_000);
+  assert.equal(m.players[0]!.finished, false, 'a round used to end at a minute');
+  assert.equal(m.players[0]!.ms, 120_000);
+  assert.deepEqual(m.players[0]!.counts, { bronze: arrived(new Rain(SEED), 120_000).counts.bronze, silver: 0, gold: 0, cup: 0 }, 'claimed bronze, got what had reached him by then');
+  report(m.id, 'r_1', { counts: {}, hits: 1, ms: 130_000 }, go + 130_000, true);
+  assert.equal(m.players[0]!.finished, true, 'a final word');
   disconnectSocket('r_s3');
   assert.equal(allFinished(m), true, 'a player who dropped holds the round up');
-  assert.equal(closesAt(m), go + ROUND_MS + GRACE_MS);
+  assert.equal(closesAt(m), go + MAX_ROUND_MS + GRACE_MS, 'the fence that stands behind it all');
+});
+
+test('a phone that goes quiet is counted out after a while — but not one that is still being heard from', () => {
+  const m = room(3);
+  startMatch(m.id, 'r_1', T0, SEED);
+  const go = T0 + COUNTDOWN_MS;
+  report(m.id, 'r_1', { counts: {}, hits: 0, ms: 30_000 }, go + 30_000);
+  report(m.id, 'r_2', { counts: {}, hits: 0, ms: 5_000 }, go + 5_000);
+  assert.equal(sweepStale(m.id, go + 10_000), false, 'nobody had been quiet for long');
+  // 25 s on: r_1 spoke a moment ago, r_2 not for 20 s, r_3 never since the start
+  const now = go + 30_000 + 1000;
+  assert.equal(sweepStale(m.id, now), true);
+  assert.deepEqual(m.players.map(p => p.finished), [false, true, true]);
+  assert.equal(m.players[1]!.ms, 5_000, 'what they claimed is what they keep');
+  assert.equal(allFinished(m), false, 'one is still playing');
+  assert.equal(sweepStale(m.id, now), false, 'counted out twice');
+  assert.equal(sweepStale(m.id, go + 30_000 + STALE_MS + 1), true);
+  assert.equal(allFinished(m), true);
+  assert.equal(sweepStale('no-such-room', now), false);
 });
 
 test('the board: in order of points, then fewer hits, then longer on their feet', () => {
@@ -252,10 +285,10 @@ test('a dropped connection: gone from a lobby, kept in a round, and back on a ne
   assert.equal(resumeForUser('nobody', 'x'), null);
 });
 
-test('a round on one\'s own: the seed comes from here, once, for the one who asked', () => {
+test('a run on one\'s own: the seed comes from here, once, for the one who asked', () => {
   const run = soloStart('u1', T0, 777);
   assert.equal(run.seed, 777);
-  assert.equal(run.durationMs, ROUND_MS);
+  assert.equal('durationMs' in run, false, 'a run has no length');
   const ahead = makeSchedule(777);
   const ms = 25_000;
   const reach = arrived(ahead, ms);
@@ -276,13 +309,28 @@ test('a run cannot claim more than the time it was given', () => {
   assert.equal(soloFinish('u1', 'ys_made_up', {}, T0), null);
 });
 
-test('open runs are limited, and old ones expire', () => {
+test('a good run can go on as long as it likes: ten minutes in, the rain is still there to be claimed against', () => {
+  const run = soloStart('u1', T0, 2468);
+  const ten = 10 * 60_000;
+  const reach = arrived(new Rain(2468), ten);
+  assert.ok(reach.counts.bronze > 300, `only ${reach.counts.bronze} bronze in ten minutes`);
+  const done = soloFinish('u1', run.runId, { counts: { bronze: 99999, silver: 99999, gold: 99999, cup: 99999 }, hits: 3, ms: ten }, T0 + ten)!;
+  assert.equal(done.claim.ms, ten);
+  assert.deepEqual(done.claim.counts, reach.counts);
+  assert.equal(done.claim.hits, LIVES);
+  assert.ok(done.award && done.award.points === pointsOf(reach.counts));
+});
+
+test('open runs are limited, and old ones expire — after hours, not minutes: a run may be a long one', () => {
   const ids = [1, 2, 3, 4].map(i => soloStart('u1', T0 + i, i).runId);
   assert.equal(soloFinish('u1', ids[0]!, {}, T0 + 10), null, 'the oldest of four open runs is still there');
   assert.ok(soloFinish('u1', ids[3]!, {}, T0 + 10));
   const old = soloStart('u2', T0, 9).runId;
-  soloStart('u3', T0 + 11 * 60_000, 10);
-  assert.equal(soloFinish('u2', old, {}, T0 + 11 * 60_000), null, 'a run from eleven minutes ago');
+  soloStart('u3', T0 + 30 * 60_000, 10);
+  assert.ok(soloFinish('u2', old, { counts: {}, hits: 0, ms: 10_000 }, T0 + 30 * 60_000), 'a run of half an hour was dropped');
+  const older = soloStart('u4', T0, 11).runId;
+  soloStart('u5', T0 + 4 * 60 * 60_000, 12);
+  assert.equal(soloFinish('u4', older, {}, T0 + 4 * 60 * 60_000), null, 'a run from four hours ago');
 });
 
 test('a hand has to be played: a round that is over in a blink counts for nothing, solo or in a room', () => {

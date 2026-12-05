@@ -8,7 +8,7 @@ import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
 import type { YState, YResult, YLiveRow } from '@/types/yavela';
-import { makeSchedule, LIVES } from './yavelaSchedule';
+import { Rain, LIVES } from './yavelaSchedule';
 import { YavelaArena, type ArenaResult } from './YavelaArena';
 import { SpeechOverlay, lineFor, useSpeech } from './yavelaSpeech';
 import { LINES, pick } from './yavelaLines';
@@ -155,7 +155,7 @@ export function RoomScreen({ onLeft }: { onLeft: () => void }) {
     frozen.current = { key, offset, late: Date.now() + offset > (room.startAt ?? 0) + 3000 };
   }
   const clock = useCallback(() => Date.now() + (frozen.current?.offset ?? 0) - (room?.startAt ?? 0), [room?.startAt]);
-  const schedule = useMemo(() => (room?.seed != null ? makeSchedule(room.seed, room.durationMs) : null), [room?.seed, room?.durationMs]);
+  const rain = useMemo(() => (room?.seed != null ? new Rain(room.seed) : null), [room?.seed]);
 
   // The result is what we hold now: ask again when it arrives.
   const status = room?.status;
@@ -191,7 +191,7 @@ export function RoomScreen({ onLeft }: { onLeft: () => void }) {
                   <RankStar rounds={p.rounds} size={22} />
                 </div>
               ))}
-              <p className="font-mono text-center" style={{ fontSize: 11.5, color: C.mute, margin: 0 }}>{room.players.length}/{room.maxPlayers} · 60 წამი · ერთი და იგივე წვიმა ყველასთვის</p>
+              <p className="font-mono text-center" style={{ fontSize: 11.5, color: C.mute, margin: 0 }}>{room.players.length}/{room.maxPlayers} · სანამ სიცოცხლე გაქვს · ერთი და იგივე წვიმა ყველასთვის</p>
             </div>
             {error && <p className="font-mono text-center" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError}>{error}</p>}
             {isHost
@@ -225,13 +225,13 @@ export function RoomScreen({ onLeft }: { onLeft: () => void }) {
   }
 
   // ── The round ─────────────────────────────────────────────────────────────
-  const playing = room.status === 'round' && schedule && !frozen.current?.late && doneKey !== key;
-  if (playing && schedule) {
+  const playing = room.status === 'round' && rain && !frozen.current?.late && doneKey !== key;
+  if (playing && rain) {
     const over = (r: ArenaResult) => { report({ counts: r.counts, hits: r.hits, ms: r.ms }, true); setDoneKey(key); };
     return (
       <Shell title="შეჯიბრი" sub={`რაუნდი ${room.round}`} onClose={() => setConfirm(true)}>
         <div className="relative flex-1 min-h-0">
-          <YavelaArena key={key} schedule={schedule} durationMs={room.durationMs} clock={clock}
+          <YavelaArena key={key} rain={rain} clock={clock}
             top={<Standings room={room} live={live} meId={meId} />}
             onProgress={c => report(c)} onOver={over}
             onEvent={ev => { const l = lineFor(ev); if (l) say(l.text, { force: l.force }); }}>
@@ -259,7 +259,6 @@ export function RoomScreen({ onLeft }: { onLeft: () => void }) {
   }
 
   // ── Waiting for the others to finish ─────────────────────────────────────
-  const endsIn = Math.max(0, Math.ceil(((room.startAt ?? 0) + room.durationMs - (Date.now() + offset)) / 1000));
   return (
     <Shell title="შეჯიბრი" sub={doneKey === key ? 'შენ დაასრულე' : 'რაუნდი უკვე მიდის'} onClose={() => { void leave(); }} back>
       {voiceBar}
@@ -280,7 +279,7 @@ export function RoomScreen({ onLeft }: { onLeft: () => void }) {
               </div>
             ))}
           </div>
-          <p className="font-mono" style={{ fontSize: 12, color: C.mute, margin: 0 }}>რაუნდი მთავრდება დაახლოებით {endsIn} წმ-ში</p>
+          <p className="font-mono" style={{ fontSize: 12, color: C.mute, margin: 0 }}>რაუნდი მთავრდება, როცა ყველა დაასრულებს</p>
         </div>
       </div>
     </Shell>

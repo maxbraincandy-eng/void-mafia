@@ -29,7 +29,12 @@ export interface BoardRow extends Totals {
   totalRounds: number;
 }
 
-export type Scope = 'season' | 'all';
+/**
+ * Which board. `top`: who scored most in one single run, ever. `all`: who holds the most, added up over
+ * every hand. `season` (this month, added up) is no longer shown, but a phone that has not been
+ * reloaded since it was could still ask for it, so it is still answered.
+ */
+export type Scope = 'top' | 'season' | 'all';
 
 /** "2026-12" — the month, in UTC. */
 export function seasonOf(now: number = Date.now()): string { return new Date(now).toISOString().slice(0, 7); }
@@ -56,6 +61,7 @@ export function ensureSchema(): Promise<void> {
         )
       `;
       await sql`CREATE INDEX IF NOT EXISTS idx_yavela_board ON yavela_stats (season, cups DESC, points DESC)`;
+      await sql`CREATE INDEX IF NOT EXISTS idx_yavela_top ON yavela_stats (season, best DESC)`;
     })().catch(e => { ready = null; throw e; });
   }
   return ready;
@@ -107,18 +113,27 @@ export async function getMine(userId: string, now: number = Date.now()): Promise
   };
 }
 
-/** The board: cups, then medals, then points. `me` is added if they are not in the top. */
+/**
+ * The board. `top`: the best single run, then cups, then points. `all` and `season`: cups, then medals,
+ * then points. `me` is added if they are not in the top.
+ */
 export async function getBoard(scope: Scope, userId: string | null, now: number = Date.now(), limit = 30): Promise<{ rows: BoardRow[]; me: BoardRow | null; seasonKey: string }> {
   await ensureSchema();
   const key = seasonOf(now);
-  const season = scope === 'all' ? 'all' : key;
+  const top = scope === 'top';
+  const season = scope === 'season' ? key : 'all';
+  const order = top
+    ? sql`s.best DESC, s.cups DESC, s.points DESC, s.rounds DESC, s.player_id`
+    : sql`s.cups DESC, (s.bronze + s.silver + s.gold) DESC, s.points DESC, s.rounds DESC, s.player_id`;
+  // Somebody who has never scored is not on the TOP board at all.
+  const where = top ? sql`s.season = 'all' AND s.best > 0` : sql`s.season = ${season}`;
   const rows = await sql<Record<string, unknown>[]>`
     SELECT s.*, p.username, p.avatar, p.avatar_url, a.rounds AS total_rounds,
-           ROW_NUMBER() OVER (ORDER BY s.cups DESC, (s.bronze + s.silver + s.gold) DESC, s.points DESC, s.rounds DESC, s.player_id) AS pos
+           ROW_NUMBER() OVER (ORDER BY ${order}) AS pos
       FROM yavela_stats s
       LEFT JOIN players p ON p.id = s.player_id
       LEFT JOIN yavela_stats a ON a.player_id = s.player_id AND a.season = 'all'
-     WHERE s.season = ${season}
+     WHERE ${where}
      ORDER BY pos
      LIMIT ${Math.min(100, Math.max(1, limit))}
   `;
@@ -132,11 +147,11 @@ export async function getBoard(scope: Scope, userId: string | null, now: number 
     const [mine] = await sql<Record<string, unknown>[]>`
       SELECT * FROM (
         SELECT s.*, p.username, p.avatar, p.avatar_url, a.rounds AS total_rounds,
-               ROW_NUMBER() OVER (ORDER BY s.cups DESC, (s.bronze + s.silver + s.gold) DESC, s.points DESC, s.rounds DESC, s.player_id) AS pos
+               ROW_NUMBER() OVER (ORDER BY ${order}) AS pos
           FROM yavela_stats s
           LEFT JOIN players p ON p.id = s.player_id
           LEFT JOIN yavela_stats a ON a.player_id = s.player_id AND a.season = 'all'
-         WHERE s.season = ${season}
+         WHERE ${where}
       ) ranked WHERE player_id = ${userId}
     `;
     if (mine) me = shape(mine);

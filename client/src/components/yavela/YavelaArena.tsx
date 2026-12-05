@@ -3,7 +3,7 @@ import { SFX } from '@/lib/audioEngine';
 import { haptic } from '@/lib/haptics';
 import {
   ARENA_W, ARENA_H, PLAYER_W, PLAYER_H, PLAYER_TOP, LIVES, POINTS, isBad,
-  mulberry32, type Item, type Counts, type Good,
+  mulberry32, type Rain, type Counts, type Good,
 } from './yavelaSchedule';
 import { createSim, stepSim, itemY, drainEvents, scoreOf, type SimEvent } from './yavelaSim';
 import { loadSprites, type Sprites } from './yavelaSprites';
@@ -20,16 +20,16 @@ import { loadSprites, type Sprites } from './yavelaSprites';
  * the arrow keys and A/D move him too.
  */
 
-export interface ArenaResult { counts: Counts; hits: number; ms: number; reason: 'time' | 'lives'; score: number }
+export interface ArenaResult { counts: Counts; hits: number; ms: number; score: number }
 
 interface Props {
-  schedule: Item[];
-  durationMs: number;
-  /** Milliseconds into the round — negative while the countdown runs. */
+  /** The rain: made as far ahead as it is needed, for as long as he lasts. */
+  rain: Rain;
+  /** Milliseconds into the run — negative while the countdown runs. */
   clock: () => number;
   /** Called about four times a second while it is going. */
   onProgress: (c: { counts: Counts; hits: number; ms: number }) => void;
-  /** Called once, when it ends: out of lives, or out of time. */
+  /** Called once, when it ends: out of lives. There is no clock. */
   onOver: (r: ArenaResult) => void;
   /** Catches and hits, for what he has to say about them. */
   onEvent?: (e: SimEvent) => void;
@@ -44,12 +44,12 @@ const SPEED_KEYS = 560;   // units per second with the arrow keys
 
 interface Particle { x: number; y: number; vx: number; vy: number; born: number; life: number; color: string; text?: string; size: number }
 
-export function YavelaArena({ schedule, durationMs, clock, onProgress, onOver, onEvent, top, children }: Props) {
+export function YavelaArena({ rain, clock, onProgress, onOver, onEvent, top, children }: Props) {
   const wrap = useRef<HTMLDivElement | null>(null);
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const live = useRef({ onProgress, onOver, onEvent, clock });
   live.current = { onProgress, onOver, onEvent, clock };
-  const [hud, setHud] = useState({ score: 0, lives: LIVES, ms: 0, countdown: 0 });
+  const [hud, setHud] = useState({ score: 0, lives: LIVES, countdown: 0 });
 
   useEffect(() => {
     const wrapEl = wrap.current, canvasEl = canvas.current;
@@ -57,7 +57,7 @@ export function YavelaArena({ schedule, durationMs, clock, onProgress, onOver, o
     const g = canvasEl.getContext('2d');
     if (!g) return;
 
-    const sim = createSim(schedule, durationMs);
+    const sim = createSim(rain);
     const stars = (() => { const r = mulberry32(7); return Array.from({ length: 36 }, () => ({ x: r() * ARENA_W, y: r() * ARENA_H, s: 0.6 + r() * 1.4, k: 6 + r() * 22 })); })();
     const particles: Particle[] = [];
     let sprites: Sprites | null = null;
@@ -224,7 +224,7 @@ export function YavelaArena({ schedule, durationMs, clock, onProgress, onOver, o
         }
         if (sim.over) {
           over = true;
-          const r: ArenaResult = { counts: { ...sim.counts }, hits: sim.hits, ms: sim.endedAt ?? sim.t, reason: sim.reason ?? 'time', score: scoreOf(sim) };
+          const r: ArenaResult = { counts: { ...sim.counts }, hits: sim.hits, ms: sim.endedAt ?? sim.t, score: scoreOf(sim) };
           live.current.onProgress({ counts: r.counts, hits: r.hits, ms: r.ms });
           live.current.onOver(r);
         } else if (t > 0 && now - lastProgress > 250) {
@@ -234,8 +234,8 @@ export function YavelaArena({ schedule, durationMs, clock, onProgress, onOver, o
       }
       if (now - lastHud > 100) {
         lastHud = now;
-        const next = { score: scoreOf(sim), lives: sim.lives, ms: Math.min(durationMs, Math.max(0, sim.t)), countdown: t < 0 ? Math.ceil(-t / 1000) : 0 };
-        setHud(h => (h.score === next.score && h.lives === next.lives && Math.abs(h.ms - next.ms) < 90 && h.countdown === next.countdown ? h : next));
+        const next = { score: scoreOf(sim), lives: sim.lives, countdown: t < 0 ? Math.ceil(-t / 1000) : 0 };
+        setHud(h => (h.score === next.score && h.lives === next.lives && h.countdown === next.countdown ? h : next));
       }
       paint(t, now);
       raf = requestAnimationFrame(frame);
@@ -253,20 +253,15 @@ export function YavelaArena({ schedule, durationMs, clock, onProgress, onOver, o
       window.removeEventListener('keydown', keyDown);
       window.removeEventListener('keyup', keyUp);
     };
-  }, [schedule, durationMs]);
+  }, [rain]);
 
-  const left = Math.max(0, durationMs - hud.ms);
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="flex items-center gap-3 px-4 flex-shrink-0" style={{ height: 40 }}>
-        <span className="font-display font-black" style={{ fontSize: 24, color: '#ffd24a', minWidth: 46 }}>{hud.score}</span>
-        <span aria-label={`სიცოცხლე: ${hud.lives}`} style={{ fontSize: 19, letterSpacing: 2, color: '#ff4d5e' }}>
+      <div className="flex items-center justify-between gap-3 px-4 flex-shrink-0" style={{ height: 40 }}>
+        <span className="font-display font-black" style={{ fontSize: 26, color: '#ffd24a', minWidth: 46 }}>{hud.score}</span>
+        <span aria-label={`სიცოცხლე: ${hud.lives}`} style={{ fontSize: 22, letterSpacing: 3, color: '#ff4d5e' }}>
           {'♥'.repeat(Math.max(0, hud.lives))}{'♡'.repeat(LIVES - Math.max(0, hud.lives))}
         </span>
-        <div className="flex-1 rounded-full overflow-hidden" style={{ height: 8, background: 'rgba(255,255,255,0.1)' }} aria-hidden>
-          <div style={{ width: `${(left / durationMs) * 100}%`, height: '100%', background: left < 10_000 ? '#ff4d5e' : '#3d8bff', transition: 'width .1s linear' }} />
-        </div>
-        <span className="font-mono" style={{ fontSize: 13, color: 'rgba(255,255,255,0.7)', minWidth: 28, textAlign: 'right' }}>{Math.ceil(left / 1000)}</span>
       </div>
       {top}
       <div ref={wrap} className="relative flex-1 min-h-0" style={{ touchAction: 'none', cursor: 'none', overscrollBehavior: 'none', marginBottom: 'env(safe-area-inset-bottom, 0px)' }}>

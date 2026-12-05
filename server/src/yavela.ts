@@ -13,7 +13,7 @@ import {
   ServerToClientEvents, ClientToServerEvents, InterServerEvents, SocketData, ok, err,
 } from './types/index.js';
 import {
-  createMatch, joinMatch, leaveMatch, getMatch, listMatches, startMatch, report, finalize, rematch, allFinished, closesAt, live,
+  createMatch, joinMatch, leaveMatch, getMatch, listMatches, startMatch, report, finalize, rematch, allFinished, closesAt, live, sweepStale,
   resumeForUser, disconnectSocket, publicView, soloStart, soloFinish, tableOf, type Who,
 } from './services/yavelaService.js';
 import { recordRound, getMine, getBoard } from './services/yavelaStats.js';
@@ -38,6 +38,9 @@ function unpack<T extends object>(a: unknown, b: unknown): [T, Ack] {
 
 const closers = new Map<string, NodeJS.Timeout>();
 const liveTimers = new Map<string, NodeJS.Timeout>();
+/** While a round is on: every few seconds, count out whoever has gone quiet. */
+const sweepers = new Map<string, NodeJS.Timeout>();
+const SWEEP_EVERY_MS = 3000;
 
 function broadcastState(io: AppServer, matchId: string): void {
   const m = getMatch(matchId);
@@ -58,6 +61,7 @@ function queueLive(io: AppServer, matchId: string): void {
 function clearTimers(matchId: string): void {
   const c = closers.get(matchId); if (c) { clearTimeout(c); closers.delete(matchId); }
   const l = liveTimers.get(matchId); if (l) { clearTimeout(l); liveTimers.delete(matchId); }
+  const w = sweepers.get(matchId); if (w) { clearInterval(w); sweepers.delete(matchId); }
 }
 
 /**
@@ -74,12 +78,22 @@ async function finishRound(io: AppServer, matchId: string): Promise<void> {
   broadcastList(io);
 }
 
-/** Make sure the round will be closed at its end whatever the phones do. */
+/**
+ * Make sure the round will be closed whatever the phones do. A round ends when everyone has finished;
+ * this is for the ones who never will — a phone that went quiet is counted out after a while, and a
+ * round that has gone on for a very long time is closed.
+ */
 function scheduleClose(io: AppServer, matchId: string): void {
   const m = getMatch(matchId);
   if (!m) return;
   const c = closers.get(matchId); if (c) clearTimeout(c);
   closers.set(matchId, setTimeout(() => { void finishRound(io, matchId); }, Math.max(0, closesAt(m) - Date.now())));
+  const old = sweepers.get(matchId); if (old) clearInterval(old);
+  sweepers.set(matchId, setInterval(() => {
+    const cur = getMatch(matchId);
+    if (!cur || cur.status !== 'round') { clearTimers(matchId); return; }
+    if (sweepStale(matchId)) { broadcastState(io, matchId); maybeFinish(io, matchId); }
+  }, SWEEP_EVERY_MS));
 }
 
 /** Close early when nobody left in the room has anything more to do. */
@@ -120,7 +134,8 @@ export function registerYavelaHandlers(io: AppServer, socket: AppSocket): void {
 
   socket.on('yavela:board' as any, async (a: unknown, b: unknown) => {
     const [data, ack] = unpack<{ scope?: string }>(a, b);
-    try { ack(ok(await getBoard(data.scope === 'all' ? 'all' : 'season', saved() ? uid() : null))); } catch (e: any) { ack(err(e?.message ?? 'error')); }
+    const scope = data.scope === 'all' ? 'all' : data.scope === 'season' ? 'season' : 'top';
+    try { ack(ok(await getBoard(scope, saved() ? uid() : null))); } catch (e: any) { ack(err(e?.message ?? 'error')); }
   });
 
   // ── Alone ────────────────────────────────────────────────────────────────────

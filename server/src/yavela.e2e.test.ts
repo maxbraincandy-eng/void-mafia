@@ -3,9 +3,9 @@
  *
  * The service tests cover the rules. What they cannot see is the order things happen in on the
  * wire: that the seed is not sent until the host presses start, that a round closes by itself the
- * moment the last phone says it is done (nobody waits a minute for it), and that what was won has
- * been written down before the result reaches the screen — the first thing a player does on the
- * result is ask what they hold.
+ * moment the last phone says it is done — and not before, there being no clock to end it — and that
+ * what was won has been written down before the result reaches the screen: the first thing a player
+ * does on the result is ask what they hold.
  *
  *   YAVELA_TEST_DATABASE_URL=postgres://vm:vm@localhost:5432/livetest \
  *     npx tsx --test src/yavela.e2e.test.ts
@@ -150,6 +150,8 @@ test('a room is played from the lobby to the result, and what was won is kept', 
     assert.ok(la.lives.at(-1).rows.some((r: any) => r.userId === B), 'the strip does not have Bob in it');
     const mine = { counts: { bronze: 999, silver: 999, gold: 999, cup: 999 }, hits: 0, ms: playedMs };
     a.emit('yavela:report', { matchId: room.id, ...mine, final: true });
+    await sleep(400);
+    assert.equal(la.last().status, 'round', 'the round closed with Bob still playing — or a clock closed it');
     b.emit('yavela:report', { matchId: room.id, counts: {}, hits: 3, ms: playedMs, final: true });
     await sleep(500);
 
@@ -227,7 +229,14 @@ test('the board has them, in order, and says who is asking', { skip }, async () 
     assert.ok(rows.every((r: any) => r.rounds >= 1 && r.totalRounds >= 1));
     assert.ok(rows.every((r: any, i: number, all: any[]) => i === 0 || r.cups <= all[i - 1].cups), 'not in order of cups');
     const season = await send(a, 'yavela:board');
-    assert.ok(season.ok, 'the season board is the one asked for when nothing is said');
+    assert.ok(season.ok, 'the board is answered when nothing is said (it is the TOP one)');
+    const top = (season as any).data.rows.filter((r: any) => r.userId.startsWith('yte_'));
+    assert.ok(top.length >= 1 && top.every((r: any) => r.best > 0), 'somebody who never scored is on the TOP board');
+    assert.ok(top.every((r: any, i: number, all: any[]) => i === 0 || r.best <= all[i - 1].best), 'the TOP board is not in order of the best run');
+    const named = await send(a, 'yavela:board', { scope: 'top' });
+    assert.deepEqual((named as any).data.rows.map((r: any) => r.userId), (season as any).data.rows.map((r: any) => r.userId));
+    const old = await send(a, 'yavela:board', { scope: 'season' });
+    assert.ok(old.ok, 'a phone that has not reloaded yet asks for the season board and must still be answered');
   } finally { a.close(); }
 });
 
@@ -245,6 +254,6 @@ test('a phone that drops mid-round no longer holds the round up', { skip }, asyn
     assert.equal(la.last().status, 'round', 'the round closed with Bob still playing');
     b.close();                                   // Bob's phone goes
     await sleep(500);
-    assert.equal(la.last().status, 'results', 'a dropped player held the round up for a minute');
+    assert.equal(la.last().status, 'results', 'a dropped player held the round up');
   } finally { a.close(); b.close(); }
 });

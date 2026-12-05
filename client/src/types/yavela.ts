@@ -20,7 +20,6 @@ export interface YState {
   /** Null until the host starts the round. */
   seed: number | null;
   startAt: number | null;
-  durationMs: number;
   /** The server's clock when this was sent. */
   serverNow: number;
   results: YResult[] | null;
@@ -36,5 +35,5 @@ export interface YBoardRow extends YTotals {
 }
 export interface YBoard { rows: YBoardRow[]; me: YBoardRow | null; seasonKey: string }
 
-export interface YSoloRun { runId: string; seed: number; durationMs: number; serverNow: number }
+export interface YSoloRun { runId: string; seed: number; serverNow: number }
 export interface YSoloDone { claim: { counts: YCounts; hits: number; ms: number }; points: number; saved: boolean; counted: boolean; stats: YMine | null }

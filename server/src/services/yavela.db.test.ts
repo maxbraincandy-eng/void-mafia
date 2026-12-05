@@ -4,7 +4,8 @@
  * "Who is more Yavela" is a sentence with an order in it — cups first, then medals, then points —
  * and the order is in a SQL expression nobody reads twice. So it is written down here: the player
  * with fewer medals does not overtake the one with more cups, however many points they have, and a
- * month that is over does not leak into the new one.
+ * month that is over does not leak into the new one. The TOP board has an order of its own: the best
+ * single run, whenever it was.
  *
  *   YAVELA_TEST_DATABASE_URL=postgres://vm:vm@localhost:5432/livetest \
  *     npx tsx --test src/services/yavela.db.test.ts
@@ -116,4 +117,34 @@ test('two rounds ending at once both count', { skip }, async () => {
   assert.equal(mine.all.bronze, 5);
   assert.equal(mine.all.points, 15);
   assert.equal(mine.all.best, 5);
+});
+
+test('TOP ქულა: the best single run ever, then cups — and somebody who never scored is not on it', { skip }, async () => {
+  const now = inMonth(2026, 12);
+  await S.recordRound(aw(A, { points: 30, cups: 1 }), now);                 // her best is 30…
+  await S.recordRound(aw(A, { points: 12 }), now + 1);                      // …and a worse run does not take it away
+  await S.recordRound(aw(B, { points: 31 }), now);
+  await S.recordRound(aw(B, { points: 44 }), inMonth(2026, 11));            // last month's record is still a record
+  await S.recordRound(aw(C, { points: 0 }), now);                           // played, never scored
+  const top = (await S.getBoard('top', null, now)).rows.filter(r => r.userId.startsWith('ytu_'));
+  assert.deepEqual(top.map(r => [r.userId, r.best]), [[B, 44], [A, 30]]);
+  assert.ok(top.every((r, i, all) => i === 0 || r.rank > all[i - 1]!.rank));
+  // The same players on the other board are in another order: that one is about cups.
+  const all = (await S.getBoard('all', null, now)).rows.filter(r => r.userId.startsWith('ytu_'));
+  assert.equal(all[0]!.userId, A, 'the cups board put the record holder first');
+});
+
+test('TOP ქულა: a tie on the best run is settled by cups, and somebody outside the shown few is told their own place', { skip }, async () => {
+  const now = inMonth(2026, 12);
+  await S.recordRound(aw(A, { points: 25, cups: 0 }), now);
+  await S.recordRound(aw(B, { points: 25, cups: 2 }), now);
+  await S.recordRound(aw(C, { points: 10 }), now);
+  const board = await S.getBoard('top', C, now, 1);
+  assert.equal(board.rows.length, 1);
+  assert.equal(board.me?.userId, C, 'somebody below the shown few was not told where they stand');
+  assert.equal(board.me!.best, 10);
+  assert.ok(board.me!.rank > board.rows[0]!.rank);
+  const full = (await S.getBoard('top', null, now)).rows.filter(r => r.userId.startsWith('ytu_'));
+  assert.deepEqual(full.map(r => r.userId), [B, A, C]);
+  assert.equal((await S.getBoard('top', B, now, 100)).me, null, 'somebody in the list was listed twice');
 });
