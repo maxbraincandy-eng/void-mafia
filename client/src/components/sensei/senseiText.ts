@@ -370,6 +370,70 @@ export const THIEF_LINES = [
 
 // ── Achievements and abilities ──────────────────────────────────────────────────
 
+// ── Two together ────────────────────────────────────────────────────────────────
+
+/**
+ * A level played by two: Sensei, who eats the kuchebi, and Yavela, who takes the medals, on two phones,
+ * hearing each other. (The room's code is typed in Latin letters and shown that way; it is not a word,
+ * so it is not here.)
+ */
+export const COOP = {
+  button: 'ერთად ითამაშე',
+  homeTitle: 'ორნი ერთად',
+  homeSub: 'სენსეი და ყაველა ერთ დონეზე · ხმით',
+  create: '＋ ოთახის შექმნა',
+  enter: 'შესვლა',
+  open: 'ღია ოთახები',
+  noRooms: 'ახლა ღია ოთახი არ არის. შექმენი და მეგობარს კოდი გაუგზავნე.',
+  roomTitle: 'ოთახი',
+  roomSub: 'მოიწვიე მეგობარი კოდით',
+  tapToCopy: 'დააჭირე — დაკოპირდება',
+  copied: 'დაკოპირდა ✓',
+  waiting: 'მეორე მოთამაშეს ველოდებით…',
+  you: 'შენ',
+  host: 'ჰოსტი',
+  senseiJob: 'ჭამს კუჭებს',
+  yavelaJob: 'იღებს მედლებს',
+  swap: '⇄ როლების გაცვლა',
+  level: 'დონე',
+  start: 'დაწყება',
+  waitHost: 'ჰოსტს ელოდები…',
+  needTwo: 'დასაწყებად ორი მოთამაშე უნდა',
+  leave: 'ოთახიდან გასვლა',
+  counter: 'აღებული მედლები',
+  starOn: 'ვარსკვლავი ადგილზეა',
+  starOff: 'ვარსკვლავი ჩამოვარდა!',
+  starHint: 'ვარსკვლავს მიხედე!',
+  star: 'ვარსკვლავი',
+  atDoor: 'კართანაა',
+  paused: 'პაუზაზეა',
+  gone: 'კავშირი გაწყდა',
+  flag: 'მეწყვილემ დროშა აფრიალა!',
+  respawn: 'დროშიდან ვაგრძელებ!',
+  waitingPartner: 'კართან ხარ. ელოდები მეწყვილეს…',
+  bothDone: 'ორივემ გაიარეთ!',
+  results: 'ორივეს შედეგი',
+  nextLevel: 'შემდეგი დონე',
+  toLobby: 'ოთახში დაბრუნება',
+  waitHostNext: 'ჰოსტი გადაწყვეტს, რა იქნება შემდეგ…',
+  alone: 'მეწყვილე გავიდა. შეგიძლია ოთახში დაბრუნდე და ახალს დაელოდო.',
+  mic: 'მიკროფონი',
+  listenOnly: '🎧 მხოლოდ მოსმენა',
+  help: 'ორნი: სენსეი ჭამს კუჭებს, ყაველა იღებს მედლებს. ერთ დონეზე ხართ — რასაც ერთი დაამარცხებს, ორივესთვის მარცხდება; დროშა ორივესთვის აფრიალდება.',
+  takeLines: ['ეს ჩემია!', 'მედალი არასოდეს მაკმარა.', 'ესეც რანგისთვის.', 'ყველა მედალი ჩემთან უკეთ გამოიყურება.'],
+  starOffLines: ['ჩემი ვარსკვლავი!!!', 'რანგი ცვივა!', 'ამ ვარსკვლავს მედალზე მეტად ვუფრთხილდები!'],
+  starBackLines: ['ვარსკვლავი ადგილზეა. რანგი უსაფრთხოა.', 'მედლები მშვიდად შეიძლება დავთვალო.'],
+  thiefLines: ['ეგ ჩემი მედლებია!', 'ქურდო! მედლები დამიბრუნე!'],
+  thiefHint: 'ქურდმა მედლები წაიღო!',
+  recovered: 'მედლები დაგიბრუნდა!',
+  deaths: [
+    'ყაველა დაეცა, მაგრამ მედლებს არაფერი უჭირთ.',
+    'ეს რანგი ახლა ძალიან ძვირი დაჯდა.',
+    'ყაველამ თქვა: „ჯერ მაგიდა შემიფასეთ“. მტერმა არ მოუსმინა.',
+    'ვარსკვლავი რანგზე მძიმე აღმოჩნდა.',
+  ],
+};
+
 export interface AchievementText { id: string; name: string; desc: string }
 
 export const ACHIEVEMENTS: AchievementText[] = [
@@ -392,6 +456,7 @@ export const ACHIEVEMENTS: AchievementText[] = [
   { id: 'cap5', name: 'ქუდზე ხუთი დაჭერა', desc: 'სათაურის ეკრანზე ხუთჯერ დაეჭი ქუდს.' },
   { id: 'konami', name: 'ძველი კოდი', desc: 'შეიყვანე ძველი ცნობილი კოდი.' },
   { id: 'abilities', name: 'სრული ძალა', desc: 'გახსენი ყველა უნარი.' },
+  { id: 'together', name: 'ორნი ერთად', desc: 'გაიარე დონე სხვა მოთამაშესთან ერთად — სენსეი კუჭებს ჭამს, ყაველა მედლებს იღებს.' },
 ];
 
 export interface AbilityText { id: 'double' | 'glide' | 'dash' | 'spin'; name: string; desc: string; at: number }

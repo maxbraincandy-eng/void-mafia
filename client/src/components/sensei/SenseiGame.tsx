@@ -3,9 +3,13 @@ import type { CSSProperties, PointerEvent as RPointerEvent, ReactNode } from 're
 import { createPortal } from 'react-dom';
 import { useFullscreenOverlay } from '@/lib/overlayGuard';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useAuthStore } from '@/store/authStore';
+import { socket } from '@/lib/socket';
+import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
+import { useSenseiCoopStore, coopInbox } from '@/store/senseiCoopStore';
 import * as T from './senseiText';
-import { createGame, advance, takeEvents, respawn, hurt, abilitiesFor, MAX_ENERGY, type Game } from './senseiEngine';
-import { noInput, TS, type Input, type GameEvent, type Abilities, type BossId } from './senseiTypes';
+import { createGame, advance, takeEvents, respawn, respawnCoop, hurt, abilitiesFor, MAX_ENERGY, type Game } from './senseiEngine';
+import { noInput, TS, type Input, type GameEvent, type Abilities, type BossId, type Role } from './senseiTypes';
 import { buildLevel, levelAt, levelIndex, LEVEL_COUNT } from './senseiLevels';
 import { makeCamera, updateCamera, drawFrame, addFx, eventFx, updateFx, type Fx } from './senseiWorld';
 import { LEGENDARY_ID } from './senseiBosses';
@@ -13,6 +17,8 @@ import { SenseiAudio } from './senseiAudio';
 import { loadSave, storeSave, clearSave, applyResult, grant, formatTime, type Save } from './senseiSave';
 import { C, Btn, Panel, Bar, Chip, Pic, speakerColor } from './senseiUi';
 import { YavelaIcon } from '../yavela/YavelaIcon';
+import { CoopHome, CoopLobby, CoopDone, CoopPause, type CoopResult } from './SenseiCoop';
+import { encodeState, newGhost, hearState, stepGhost, collect, absorb, newCursor, tallyOf, type Cursor, type Tally } from './senseiCoop';
 
 /**
  * სენსეის კუჭები — the whole game, as one full-screen overlay.
@@ -22,7 +28,7 @@ import { YavelaIcon } from '../yavela/YavelaIcon';
  * pictures in senseiDraw.ts and senseiWorld.ts, and every word the player reads in senseiText.ts.
  */
 
-type Screen = 'title' | 'worlds' | 'help' | 'achievements' | 'settings' | 'credits' | 'play';
+type Screen = 'title' | 'worlds' | 'help' | 'achievements' | 'settings' | 'credits' | 'play' | 'coop' | 'lobby';
 type Phase = 'playing' | 'dead' | 'done';
 type Line = T.Line;
 
@@ -33,8 +39,20 @@ interface Result {
 interface Toast { id: number; title: string; text: string; tone: 'ach' | 'ability' | 'info' }
 interface Hud {
   kuchebi: number; energy: number; hatless: boolean; abilities: Abilities; boss: { name: string; hp: number; max: number } | null; sign: string; tag: string; name: string;
+  /** Who this phone is playing, and — in a level for two — the other one. */
+  role: Role;
+  partner: { name: string; role: Role; done: boolean; paused: boolean; gone: boolean } | null;
+  /** At the door, waiting for the other. */
+  waiting: boolean;
 }
-interface Ui { screen: Screen; phase: Phase; paused: boolean; dialogue: Dialogue | null; death: string; result: Result | null }
+interface Ui { screen: Screen; phase: Phase; paused: boolean; dialogue: Dialogue | null; death: string; result: Result | null; coopDone: CoopResult | null }
+
+/** What a phone keeps about the level it is playing with somebody else. */
+interface CoopRun {
+  roomId: string; round: number; meId: string; role: Role; partnerRole: Role; partnerName: string; myName: string;
+  cursor: Cursor; stateAt: number; syncAt: number; fullAt: number; doneAt: number; flagToastAt: number;
+  myTally: Tally | null; theirTally: Tally | null; finished: boolean;
+}
 
 const pick = <A,>(list: readonly A[]): A => list[Math.floor(Math.random() * list.length)]!;
 /** The first stage as the title screen shows it: close up on Sensei, without the shop front that would stand half in the picture. */
@@ -42,7 +60,10 @@ const showLevel = () => { const l = buildLevel(1, 1); return { ...l, spawns: l.s
 const GAME_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'KeyX', 'KeyZ']);
 const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'KeyB', 'KeyA'];
 
-const EMPTY_HUD: Hud = { kuchebi: 0, energy: MAX_ENERGY, hatless: false, abilities: abilitiesFor(0), boss: null, sign: '', tag: '', name: '' };
+const EMPTY_HUD: Hud = { kuchebi: 0, energy: MAX_ENERGY, hatless: false, abilities: abilitiesFor(0), boss: null, sign: '', tag: '', name: '', role: 'sensei', partner: null, waiting: false };
+
+/** What counts toward the achievements while a level is running: the kuchebi eaten (medals are not kuchebi). */
+const liveKuchebi = (g: Game) => (g.role === 'sensei' ? g.kuchebi : 0);
 
 /** Is this a screen with fingers on it? */
 function isTouch(): boolean {
@@ -89,7 +110,7 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
   const edit = useCallback((fn: (s: Save) => void) => { fn(saveRef.current); storeSave(saveRef.current); bump(); }, []);
   const save = saveRef.current;
 
-  const [ui, setUi] = useState<Ui>({ screen: 'title', phase: 'playing', paused: false, dialogue: null, death: '', result: null });
+  const [ui, setUi] = useState<Ui>({ screen: 'title', phase: 'playing', paused: false, dialogue: null, death: '', result: null, coopDone: null });
   const uiRef = useRef(ui);
   const patch = useCallback((p: Partial<Ui>) => { uiRef.current = { ...uiRef.current, ...p }; setUi(uiRef.current); }, []);
   const [hud, setHud] = useState<Hud>(EMPTY_HUD);
@@ -107,8 +128,15 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
   const L = useRef({
     g: null as Game | null, show: null as Game | null, showAt: 0, index: 0, cam: makeCamera(), fx: [] as Fx[], t: 0, runTime: 0,
     keys: new Set<string>(), touch: noInput() as Input, bubble: { text: '', until: 0 }, idle: 0, hudSig: '', hudAt: 0, outroAt: -1, outroBoss: null as BossId | null,
-    konami: 0, toastId: 1, snap: true, theme: 'village' as string,
+    konami: 0, toastId: 1, snap: true, theme: 'village' as string, coop: null as CoopRun | null,
   }).current;
+
+  // ── Two together: the room, the voice ──
+  const profile = useAuthStore(s => s.profile);
+  const meId = profile?.id ?? (socket as unknown as { id?: string }).id ?? '';
+  const room = useSenseiCoopStore(s => s.room);
+  const { enabled: voiceOn } = useLiveKitGate();
+  const lk = useLivekitRoomVoice({ roomId: room ? `sensei_${room.id}` : null, identity: profile?.id ?? null, active: voiceOn && !!room });
 
   // ── Sound follows the app's switch until he picks one of his own ──
   const soundOn = save.sound ?? sfxSetting;
@@ -167,7 +195,8 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
   const startLevel = useCallback((index: number) => {
     const { world, stage } = levelAt(index);
     const lvl = buildLevel(world, stage);
-    L.g = createGame(lvl, { baseTotal: saveRef.current.total });
+    L.g = createGame(lvl, { baseTotal: saveRef.current.total + saveRef.current.medals });
+    L.coop = null;
     L.index = index; L.fx = []; L.runTime = 0; L.snap = true; L.idle = 0; L.outroAt = -1; L.outroBoss = null; L.bubble = { text: '', until: 0 };
     L.theme = lvl.boss ? 'boss' : lvl.theme;
     if (audio.current.musicOn) audio.current.startMusic(lvl.theme);
@@ -177,7 +206,7 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
     if (stage === 1 && !saveRef.current.seenWorlds.includes(world)) lines.push(...T.WORLD_INTRO[world - 1]!);
     if (lines.length) dialogue = { lines, i: 0, after: 'none' };
     edit(s => { if (index === 0) s.seenOpening = true; if (stage === 1 && !s.seenWorlds.includes(world)) s.seenWorlds.push(world); });
-    patch({ screen: 'play', phase: 'playing', paused: false, dialogue, death: '', result: null });
+    patch({ screen: 'play', phase: 'playing', paused: false, dialogue, death: '', result: null, coopDone: null });
     setHud({ ...EMPTY_HUD, abilities: L.g.abilities, tag: `${world}-${stage}`, name: lvl.name });
   }, [L, edit, patch]);
 
@@ -198,18 +227,116 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
   }, [L, edit, award, patch]);
 
   const toTitle = useCallback(() => {
-    L.g = null; L.theme = 'village';
+    L.g = null; L.theme = 'village'; L.coop = null;
     if (audio.current.musicOn) audio.current.startMusic('village');
-    patch({ screen: 'title', phase: 'playing', paused: false, dialogue: null, result: null });
+    patch({ screen: 'title', phase: 'playing', paused: false, dialogue: null, result: null, coopDone: null });
   }, [L, patch]);
+
+  // ── Two together ──
+
+  /** A level begins, for the two in the room: each phone runs all of it, for its own player. */
+  const startCoopLevel = useCallback((rm: NonNullable<typeof room>) => {
+    const me = rm.players.find(p => p.userId === meId) ?? rm.players[0]!;
+    const other = rm.players.find(p => p !== me) ?? null;
+    const role: Role = me.role;
+    const partnerRole: Role = other?.role ?? (role === 'sensei' ? 'yavela' : 'sensei');
+    const { world, stage } = levelAt(rm.level);
+    const lvl = buildLevel(world, stage);
+    const g = createGame(lvl, { baseTotal: saveRef.current.total + saveRef.current.medals, role, coop: true });
+    g.partner = newGhost(partnerRole, other?.nickname ?? '…');
+    L.g = g; L.index = rm.level; L.fx = []; L.runTime = 0; L.snap = true; L.idle = 0; L.outroAt = -1; L.outroBoss = null; L.bubble = { text: '', until: 0 };
+    L.coop = {
+      roomId: rm.id, round: rm.round, meId, role, partnerRole, partnerName: other?.nickname ?? '…', myName: me.nickname,
+      cursor: newCursor(), stateAt: 0, syncAt: 0, fullAt: 0, doneAt: 0, flagToastAt: -9, myTally: null, theirTally: null, finished: false,
+    };
+    coopInbox.clear();
+    L.theme = lvl.boss ? 'boss' : lvl.theme;
+    if (audio.current.musicOn) audio.current.startMusic(lvl.theme);
+    patch({ screen: 'play', phase: 'playing', paused: false, dialogue: null, death: '', result: null, coopDone: null });
+    setHud({ ...EMPTY_HUD, role, abilities: g.abilities, tag: `${world}-${stage}`, name: lvl.name, partner: { name: other?.nickname ?? '…', role: partnerRole, done: false, paused: false, gone: false } });
+  }, [L, patch, meId]);
+
+  /** Both are at the door: what each did goes in his own book, and the result of the two is shown. */
+  const finishCoop = useCallback((g: Game) => {
+    const co = L.coop;
+    if (!co || co.finished || !co.myTally) return;
+    co.finished = true;
+    const l = g.level;
+    const index = levelIndex(l.world, l.stage), mine = co.myTally, sensei = co.role === 'sensei';
+    edit(s => applyResult(s, index, {
+      kuchebi: sensei ? mine.items : 0, medals: sensei ? 0 : mine.items, gold: mine.gold, secrets: mine.secrets, time: mine.time, capKept: mine.capKept,
+      boss: l.boss, legendary: mine.legendary, together: true,
+    }));
+    const fresh = award(0);
+    patch({ phase: 'done', coopDone: { index, mine, theirs: co.theirTally, myName: co.myName, theirName: co.partnerName, last: index >= LEVEL_COUNT - 1, fresh } });
+  }, [L, edit, award, patch]);
+
+  /** He has reached the door: what he has to show for the level is written down, and the other is told. */
+  const coopDoor = useCallback((g: Game) => {
+    const co = L.coop;
+    if (!co || co.myTally) return;
+    co.myTally = tallyOf(g, L.runTime, g.taken.has(g.role === 'sensei' ? LEGENDARY_ID : LEGENDARY_ID + 1000));
+    co.syncAt = 0;
+  }, [L]);
+
+  /** Each frame of a level for two: take in what the other says, say what is new, and see whether it is over. */
+  const coopTick = useCallback((g: Game, dt: number, paused: boolean) => {
+    const co = L.coop;
+    if (!co || !g.partner) return;
+    const now = L.t;
+    for (const m of coopInbox.states.splice(0)) hearState(g.partner, m, now);
+    for (const m of coopInbox.syncs.splice(0)) {
+      const got = absorb(g, m, co.partnerRole);
+      if (m.done) co.theirTally = m.done;
+      if (got.flags > 0 && now - co.flagToastAt > 1.5) { co.flagToastAt = now; toast(T.COOP.flag); }
+    }
+    stepGhost(g.partner, dt, now);
+    const st = useSenseiCoopStore.getState();
+    if (now - co.stateAt >= 1 / 15) { co.stateAt = now; st.sendState(encodeState(g, paused)); }
+    if (now - co.syncAt >= 0.12) {
+      co.syncAt = now;
+      const full = now - co.fullAt >= 4;
+      const m = collect(g, co.cursor, full);
+      if (m) { if (full) co.fullAt = now; st.sendSync({ ...m, done: co.myTally }); }
+      else if (co.myTally && now - co.doneAt >= 1.5) { co.doneAt = now; st.sendSync({ taken: [], killed: [], broken: [], flags: [], zones: [], boss: null, done: co.myTally, full: false }); }
+    }
+    if (co.myTally && !co.finished) {
+      const rm = st.room;
+      const gone = !rm || rm.players.length < 2 || rm.players.some(p => p.userId !== co.meId && !p.connected);
+      if (co.theirTally || gone) finishCoop(g);
+    }
+  }, [L, toast, finishCoop]);
+
+  const leaveCoop = useCallback(async () => {
+    await useSenseiCoopStore.getState().leaveRoom();
+    toTitle();
+  }, [toTitle]);
+
+  // The room says what happens: a level begins, or everybody is back in the lobby, or it is over.
+  useEffect(() => {
+    const s = uiRef.current;
+    if (!room) {
+      if (L.coop || s.screen === 'lobby') { toTitle(); }
+      return;
+    }
+    if (room.status === 'playing') {
+      if (!L.coop || L.coop.roomId !== room.id || L.coop.round !== room.round) startCoopLevel(room);
+    } else if (L.coop || s.screen === 'coop' || s.screen === 'title') {
+      L.g = null; L.coop = null; L.theme = 'village';
+      if (audio.current.musicOn) audio.current.startMusic('village');
+      patch({ screen: 'lobby', phase: 'playing', paused: false, dialogue: null, result: null, coopDone: null });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room?.id, room?.status, room?.round]);
 
   const goBack = useCallback(() => {
     const s = uiRef.current;
     if (s.dialogue) return;
     if (s.screen === 'title') onClose();
     else if (s.screen === 'play') patch({ paused: !s.paused });
+    else if (s.screen === 'lobby') void leaveCoop();
     else patch({ screen: 'title' });
-  }, [onClose, patch]);
+  }, [onClose, patch, leaveCoop]);
 
   // ── What the game says happened ──
   const onEvents = useCallback((g: Game, evs: GameEvent[]) => {
@@ -219,41 +346,57 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
       eventFx(L.fx, e, L.cam, Math.random);
       switch (e.type) {
         case 'eat':
+          if (g.role === 'yavela') {
+            // a medal, or a cup: he takes it and says so, now and then
+            if (e.gold) edit(s => { s.gold += 1; });
+            if (Math.random() < (e.gold ? 0.6 : 0.12)) say(pick(T.COOP.takeLines));
+            award(0);
+            break;
+          }
           if (e.gold) { edit(s => { s.gold += 1; }); say(T.EASTER.gold, 2600); toast(T.UI.goldFound); }
           else if (Math.random() < 0.11) say(pick(T.EAT_LINES));
-          award(g.kuchebi);
+          award(liveKuchebi(g));
           break;
-        case 'capOff': edit(s => { s.capsLost += 1; }); say(pick(T.CAP_OFF_LINES), 1900); toast(T.UI.capOff, T.UI.hitHint); break;
-        case 'capBack': say(pick(T.CAP_BACK_LINES), 1900); break;
-        case 'steal': say(pick(T.THIEF_LINES), 2000); toast(T.UI.thiefHint); break;
-        case 'recover': edit(s => { s.thiefCaught = true; }); toast(T.UI.recovered); award(g.kuchebi); break;
-        case 'secret': edit(s => { s.secrets += 1; }); say(T.EASTER.secretRoom, 2800); toast(T.UI.secretFound); award(g.kuchebi); break;
-        case 'checkpoint': if (g.player.hatless) edit(s => { s.hatlessFlag = true; }); toast(T.UI.checkpoint); award(g.kuchebi); break;
+        case 'capOff':
+          edit(s => { s.capsLost += 1; });
+          if (g.role === 'yavela') { say(pick(T.COOP.starOffLines), 1900); toast(T.COOP.starOff, T.COOP.starHint); }
+          else { say(pick(T.CAP_OFF_LINES), 1900); toast(T.UI.capOff, T.UI.hitHint); }
+          break;
+        case 'capBack': say(pick(g.role === 'yavela' ? T.COOP.starBackLines : T.CAP_BACK_LINES), 1900); break;
+        case 'steal': say(pick(g.role === 'yavela' ? T.COOP.thiefLines : T.THIEF_LINES), 2000); toast(g.role === 'yavela' ? T.COOP.thiefHint : T.UI.thiefHint); break;
+        case 'recover': edit(s => { s.thiefCaught = true; }); toast(g.role === 'yavela' ? T.COOP.recovered : T.UI.recovered); award(liveKuchebi(g)); break;
+        case 'secret': edit(s => { s.secrets += 1; }); say(T.EASTER.secretRoom, 2800); toast(T.UI.secretFound); award(liveKuchebi(g)); break;
+        case 'checkpoint': if (g.player.hatless) edit(s => { s.hatlessFlag = true; }); toast(T.UI.checkpoint); award(liveKuchebi(g)); break;
         case 'unlock': {
           const ab = T.ABILITIES.find(x => x.id === e.ability);
           if (ab) toast(`${T.UI.newAbility} ${ab.name}`, ab.desc, 'ability');
-          award(g.kuchebi);
+          award(liveKuchebi(g));
           break;
         }
         case 'bossIntro': {
           const boss = g.boss!.id;
           a.startMusic('boss'); L.theme = 'boss';
-          patch({ dialogue: { lines: T.BOSS_DIALOGUE[boss].intro, i: 0, after: 'none' } });
+          if (!L.coop) patch({ dialogue: { lines: T.BOSS_DIALOGUE[boss].intro, i: 0, after: 'none' } });
           break;
         }
-        case 'bossDie': L.outroAt = L.t + 1.8; L.outroBoss = e.boss; break;
+        case 'bossDie': if (L.coop) award(0); else { L.outroAt = L.t + 1.8; L.outroBoss = e.boss; } break;
         case 'die': {
           edit(s => { s.deaths += 1; });
-          const pool = [...(T.DEATHS[e.cause] ?? []), ...T.DEATHS.any];
-          patch({ death: pick(pool) });
-          award(g.kuchebi);
+          if (L.coop) {
+            // nobody waits: a line, and he is back on his feet at the last flag
+            toast(pick(g.role === 'yavela' ? T.COOP.deaths : [...(T.DEATHS[e.cause] ?? []), ...T.DEATHS.any]), T.COOP.respawn);
+          } else {
+            const pool = [...(T.DEATHS[e.cause] ?? []), ...T.DEATHS.any];
+            patch({ death: pick(pool) });
+          }
+          award(liveKuchebi(g));
           break;
         }
-        case 'levelDone': finishLevel(g); break;
+        case 'levelDone': if (L.coop) { coopDoor(g); award(liveKuchebi(g)); } else finishLevel(g); break;
         default: break;
       }
     }
-  }, [L, edit, say, toast, award, patch, finishLevel]);
+  }, [L, edit, say, toast, award, patch, finishLevel, coopDoor]);
 
   // A finger that was down when the buttons went away (a pause, a talk) is not still pressing them.
   useEffect(() => { if (ui.paused || ui.dialogue || ui.phase !== 'playing' || ui.screen !== 'play') L.touch = noInput(); }, [L, ui.paused, ui.dialogue, ui.phase, ui.screen]);
@@ -357,7 +500,7 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
             advance(g, dt, s.phase === 'dead' ? noInput() : input);
             if (g.status === 'play') L.runTime += dt;
             // standing still for long: he talks to himself
-            if (g.status === 'play' && !input.left && !input.right && !input.jump) { L.idle += dt; if (L.idle > 9) { L.idle = 0; say(pick(T.IDLE_LINES), 2600); } } else L.idle = 0;
+            if (g.status === 'play' && !input.left && !input.right && !input.jump) { L.idle += dt; if (L.idle > 9) { L.idle = 0; if (g.role === 'sensei') say(pick(T.IDLE_LINES), 2600); } } else L.idle = 0;
           }
           const evs = takeEvents(g);
           if (evs.length) onEvents(g, evs);
@@ -367,8 +510,10 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
             award(g.kuchebi);
             patch({ dialogue: { lines: T.BOSS_DIALOGUE[boss].outro, i: 0, after: 'none' } });
           }
-          if (g.status === 'dead' && g.deathT > 0.9 && s.phase === 'playing') patch({ phase: 'dead' });
+          if (L.coop) { if (g.status === 'dead' && g.deathT > 1.1) { respawnCoop(g); L.snap = true; } }     // nobody waits: back on his feet at the last flag
+          else if (g.status === 'dead' && g.deathT > 0.9 && s.phase === 'playing') patch({ phase: 'dead' });
         }
+        if (L.coop) coopTick(g, dt, s.paused);
         updateCamera(L.cam, g, vw, vh, dt, L.snap); L.snap = false;
         updateFx(L.fx, running ? dt : 0);
         drawFrame(c, g, L.cam, L.fx, L.t, vw, vh, dpr, font);
@@ -386,8 +531,16 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
           L.hudAt = now;
           const near = g.signs.find(sg => Math.abs(g.player.x + 10 - (sg.x + 16)) < 70 && Math.abs(g.player.y - sg.y) < 90);
           const b = g.boss && g.boss.started && g.boss.alive ? { name: T.BOSSES[g.boss.id].hpLabel, hp: g.boss.hp, max: g.boss.maxHp } : null;
-          const h: Hud = { kuchebi: g.kuchebi, energy: Math.round(g.player.energy), hatless: g.player.hatless, abilities: g.abilities, boss: b, sign: near?.text ?? '', tag: `${g.level.world}-${g.level.stage}`, name: g.level.name };
-          const sig = `${h.kuchebi}|${h.energy}|${h.hatless}|${h.abilities.double}${h.abilities.glide}${h.abilities.dash}${h.abilities.spin}|${b ? b.hp : ''}|${h.sign}|${h.tag}`;
+          const co = L.coop;
+          const rm = useSenseiCoopStore.getState().room;
+          const partner = co && g.partner
+            ? { name: co.partnerName, role: co.partnerRole, done: g.partner.done, paused: g.partner.paused, gone: !rm || rm.players.length < 2 || rm.players.some(p => p.userId !== co.meId && !p.connected) }
+            : null;
+          const h: Hud = {
+            kuchebi: g.kuchebi, energy: Math.round(g.player.energy), hatless: g.player.hatless, abilities: g.abilities, boss: b, sign: near?.text ?? '', tag: `${g.level.world}-${g.level.stage}`, name: g.level.name,
+            role: g.role, partner, waiting: !!co && !!co.myTally && !co.finished,
+          };
+          const sig = `${h.kuchebi}|${h.energy}|${h.hatless}|${h.abilities.double}${h.abilities.glide}${h.abilities.dash}${h.abilities.spin}|${b ? b.hp : ''}|${h.sign}|${h.tag}|${h.role}|${partner ? `${partner.done}${partner.paused}${partner.gone}` : ''}|${h.waiting}`;
           if (sig !== L.hudSig) { L.hudSig = sig; setHud(h); }
         }
       } else {
@@ -453,6 +606,7 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
 
       {playing && g && (
         <HudView hud={hud} width={size.w} soundOn={soundOn}
+          mic={voiceOn && room ? { on: lk.micEnabled, enabled: lk.connected && !lk.dead && !lk.forceMuted, toggle: lk.toggleMic } : null}
           onPause={() => patch({ paused: true })} onSound={() => edit(s => { s.sound = !soundOn; })} />
       )}
 
@@ -475,10 +629,12 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
       {ui.screen === 'title' && !ui.dialogue && (
         <TitleScreen w={size.w} h={size.h} fresh={fresh} total={save.total} onPlay={() => startLevel(fresh ? 0 : continueIndex)}
           onWorlds={() => patch({ screen: 'worlds' })} onAch={() => patch({ screen: 'achievements' })} onSettings={() => patch({ screen: 'settings' })} onHelp={() => patch({ screen: 'help' })}
-          onClose={onClose} sound={soundOn} />
+          onCoop={() => patch({ screen: 'coop' })} onClose={onClose} sound={soundOn} />
       )}
+      {ui.screen === 'coop' && <CoopHome nickname={profile?.username ?? 'Player'} level={continueIndex} onBack={() => patch({ screen: 'title' })} />}
+      {ui.screen === 'lobby' && room && <CoopLobby room={room} meId={meId} unlocked={save.unlocked} lk={lk} voiceOn={voiceOn} onLeave={() => { void leaveCoop(); }} />}
       {ui.screen === 'worlds' && <WorldsScreen save={save} w={size.w} onBack={() => patch({ screen: 'title' })} onPlay={startLevel} />}
-      {ui.screen === 'help' && <HelpScreen onBack={() => patch({ screen: 'title' })} total={save.total} />}
+      {ui.screen === 'help' && <HelpScreen onBack={() => patch({ screen: 'title' })} total={save.total + save.medals} />}
       {ui.screen === 'achievements' && <AchScreen save={save} onBack={() => patch({ screen: 'title' })} />}
       {ui.screen === 'settings' && (
         <SettingsScreen sound={soundOn} music={musicOn} onSound={() => edit(s => { s.sound = !soundOn; })} onMusic={() => edit(s => { s.music = !musicOn; })}
@@ -487,11 +643,17 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
       {ui.screen === 'credits' && <CreditsScreen onBack={toTitle} />}
 
       {playing && ui.dialogue && <TalkView d={ui.dialogue} onNext={advanceTalk} onSkip={() => { patch({ dialogue: null }); if (ui.dialogue?.after === 'ending') patch({ screen: 'credits' }); }} />}
-      {playing && ui.paused && !ui.dialogue && ui.phase === 'playing' && (
-        <PauseView sound={soundOn} music={musicOn} onSound={() => edit(s => { s.sound = !soundOn; })} onMusic={() => edit(s => { s.music = !musicOn; })}
-          onResume={() => patch({ paused: false })} onRestart={() => startLevel(L.index)} onMenu={() => { patch({ paused: false }); toTitle(); patch({ screen: 'worlds' }); }} />
-      )}
+      {playing && ui.paused && !ui.dialogue && ui.phase === 'playing' && (L.coop
+        ? <CoopPause sound={soundOn} music={musicOn} onSound={() => edit(s => { s.sound = !soundOn; })} onMusic={() => edit(s => { s.music = !musicOn; })}
+            onResume={() => patch({ paused: false })} onLeave={() => { void leaveCoop(); }} />
+        : <PauseView sound={soundOn} music={musicOn} onSound={() => edit(s => { s.sound = !soundOn; })} onMusic={() => edit(s => { s.music = !musicOn; })}
+            onResume={() => patch({ paused: false })} onRestart={() => startLevel(L.index)} onMenu={() => { patch({ paused: false }); toTitle(); patch({ screen: 'worlds' }); }} />)}
       {playing && ui.phase === 'dead' && !ui.dialogue && <DeadView message={ui.death} hasFlag={hasFlag} onFlag={restartFromFlag} onRestart={() => startLevel(L.index)} onMenu={() => { toTitle(); patch({ screen: 'worlds' }); }} />}
+      {playing && ui.phase === 'done' && ui.coopDone && L.coop && (
+        <CoopDone r={ui.coopDone} role={L.coop.role} partnerRole={L.coop.partnerRole} isHost={room?.hostId === meId}
+          onNext={() => { void useSenseiCoopStore.getState().start(Math.min(LEVEL_COUNT - 1, ui.coopDone!.index + 1)); }}
+          onLobby={() => { void useSenseiCoopStore.getState().toLobby(); }} />
+      )}
       {playing && ui.phase === 'done' && ui.result && !ui.dialogue && <DoneView r={ui.result} last={ui.result.index >= LEVEL_COUNT - 1} onNext={startNext} onRetry={() => startLevel(L.index)} onMenu={() => { toTitle(); patch({ screen: 'worlds' }); }} />}
 
       <style>{'@keyframes senseiPop{from{transform:translateY(-8px) scale(.94);opacity:0}to{transform:none;opacity:1}}@keyframes senseiBlink{50%{opacity:.35}}.sensei-root,.sensei-root *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}'}</style>
@@ -504,16 +666,19 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
 
 const ABILITY_MARK: Record<string, string> = { double: '⇧', glide: '☂', dash: '»', spin: '✺' };
 
-function HudView({ hud, width, soundOn, onPause, onSound }: { hud: Hud; width: number; soundOn: boolean; onPause: () => void; onSound: () => void }) {
+function HudView({ hud, width, soundOn, mic, onPause, onSound }: {
+  hud: Hud; width: number; soundOn: boolean; mic: { on: boolean; enabled: boolean; toggle: () => void } | null; onPause: () => void; onSound: () => void;
+}) {
   const narrow = width < 520;
+  const yav = hud.role === 'yavela';
   return (
     <div style={{ position: 'absolute', left: 0, right: 0, top: 0, padding: '10px 12px', pointerEvents: 'none', zIndex: 5 }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
         <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 12px 5px 6px', borderRadius: 999, background: 'rgba(36,16,11,0.82)', border: `1px solid ${C.line}` }}>
-            <Pic kind="kuchi" size={32} />
+            <Pic kind={yav ? 'medal' : 'kuchi'} size={32} />
             <div style={{ lineHeight: 1.1 }}>
-              <div style={{ fontSize: 10.5, fontWeight: 700, color: C.mute }}>{T.COUNTER}</div>
+              <div style={{ fontSize: 10.5, fontWeight: 700, color: C.mute }}>{yav ? T.COOP.counter : T.COUNTER}</div>
               <div style={{ fontSize: 22, fontWeight: 900, color: C.gold }} aria-live="off">{hud.kuchebi}</div>
             </div>
           </div>
@@ -522,9 +687,17 @@ function HudView({ hud, width, soundOn, onPause, onSound }: { hud: Hud; width: n
             <Bar value={hud.energy} max={MAX_ENERGY} color={hud.energy > 25 ? 'linear-gradient(90deg,#7ad07a,#c8f06a)' : 'linear-gradient(90deg,#f06a5a,#ffb04a)'} h={8} />
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 10px 3px 6px', borderRadius: 999, background: hud.hatless ? 'rgba(224,72,58,0.9)' : 'rgba(36,16,11,0.72)', border: `1px solid ${hud.hatless ? '#ffb0a8' : C.line}`, animation: hud.hatless ? 'senseiBlink .6s infinite' : undefined, width: 'fit-content' }}>
-            <Pic kind="cap" size={22} />
-            <span style={{ fontSize: 11.5, fontWeight: 800, color: hud.hatless ? '#fff' : C.green }}>{hud.hatless ? T.UI.capOff : T.UI.capOn}</span>
+            <Pic kind={yav ? 'star' : 'cap'} size={22} />
+            <span style={{ fontSize: 11.5, fontWeight: 800, color: hud.hatless ? '#fff' : C.green }}>{hud.hatless ? (yav ? T.COOP.starOff : T.UI.capOff) : (yav ? T.COOP.starOn : T.UI.capOn)}</span>
           </div>
+          {hud.partner && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '2px 10px 2px 4px', borderRadius: 999, background: 'rgba(36,16,11,0.72)', border: `1px solid ${hud.partner.role === 'yavela' ? 'rgba(142,197,255,0.6)' : 'rgba(255,201,74,0.55)'}`, width: 'fit-content', maxWidth: narrow ? 150 : 200 }}>
+              <Pic kind={hud.partner.role === 'yavela' ? 'yface' : 'face'} size={26} />
+              <span style={{ fontSize: 11.5, fontWeight: 800, color: hud.partner.gone ? '#ff9a8a' : C.ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {hud.partner.name}{hud.partner.gone ? ` · ${T.COOP.gone}` : hud.partner.done ? ` · ${T.COOP.atDoor}` : hud.partner.paused ? ` · ${T.COOP.paused}` : ''}
+              </span>
+            </div>
+          )}
         </div>
 
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
@@ -537,6 +710,9 @@ function HudView({ hud, width, soundOn, onPause, onSound }: { hud: Hud; width: n
               <Bar value={hud.boss.hp} max={hud.boss.max} color="linear-gradient(90deg,#f06a5a,#ffb04a)" h={10} />
             </div>
           )}
+          {hud.waiting && (
+            <div style={{ maxWidth: 320, padding: '8px 12px', borderRadius: 14, background: 'rgba(36,16,11,0.9)', color: C.gold, border: `1px solid ${C.line}`, fontWeight: 800, fontSize: 13, textAlign: 'center' }}>{T.COOP.waitingPartner}</div>
+          )}
           {hud.sign && (
             <div style={{ maxWidth: 360, padding: '8px 12px', borderRadius: 14, background: '#fffaf0', color: '#3a1d0a', border: '2px solid #2a1a14', fontWeight: 700, fontSize: 13, lineHeight: 1.3, textAlign: 'center', boxShadow: '0 3px 0 rgba(0,0,0,0.35)' }}>{hud.sign}</div>
           )}
@@ -544,6 +720,7 @@ function HudView({ hud, width, soundOn, onPause, onSound }: { hud: Hud; width: n
 
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6, pointerEvents: 'auto' }}>
           <div style={{ display: 'flex', gap: 6 }}>
+            {mic && <RoundBtn label={T.COOP.mic} onClick={mic.enabled ? mic.toggle : () => {}}>{mic.on ? '🎙' : '🔇'}</RoundBtn>}
             <RoundBtn label={T.UI.sound} onClick={onSound}>{soundOn ? '♪' : '×'}</RoundBtn>
             <RoundBtn label={T.UI.pause} onClick={onPause}>❚❚</RoundBtn>
           </div>
@@ -665,8 +842,8 @@ function Scrim({ children, onBack, title, wide }: { children: ReactNode; onBack:
   );
 }
 
-function TitleScreen({ w, h, fresh, total, onPlay, onWorlds, onAch, onSettings, onHelp, onClose, sound }: {
-  w: number; h: number; fresh: boolean; total: number; onPlay: () => void; onWorlds: () => void; onAch: () => void; onSettings: () => void; onHelp: () => void; onClose: () => void; sound: boolean;
+function TitleScreen({ w, h, fresh, total, onPlay, onCoop, onWorlds, onAch, onSettings, onHelp, onClose, sound }: {
+  w: number; h: number; fresh: boolean; total: number; onPlay: () => void; onCoop: () => void; onWorlds: () => void; onAch: () => void; onSettings: () => void; onHelp: () => void; onClose: () => void; sound: boolean;
 }) {
   const wide = w > h * 1.15;
   const fs = Math.max(30, Math.min(wide ? 52 : 46, w / (wide ? 11 : 8.4)));
@@ -681,6 +858,9 @@ function TitleScreen({ w, h, fresh, total, onPlay, onWorlds, onAch, onSettings, 
       <div style={{ flex: wide ? '0 0 auto' : 1 }} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, width: wide ? 300 : 'min(100%, 340px)', pointerEvents: 'auto', marginBottom: wide ? 0 : 'max(8px, env(safe-area-inset-bottom))' }}>
         <Btn big onClick={onPlay}>{fresh ? T.UI.play : T.UI.continue}</Btn>
+        <Btn big tone="quiet" onClick={onCoop} style={{ borderColor: 'rgba(142,197,255,0.7)', color: '#cfe6ff', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+          <Pic kind="pair" size={34} />{T.COOP.button}
+        </Btn>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
           <Btn tone="quiet" onClick={onWorlds}>{T.UI.worlds}</Btn>
           <Btn tone="quiet" onClick={onAch}>{T.UI.achievements}</Btn>

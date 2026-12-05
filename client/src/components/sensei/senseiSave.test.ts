@@ -91,11 +91,29 @@ test('the last boss only counts once the legendary kuchi has been eaten', () => 
 
 test('every achievement there is can be earned', () => {
   const s: Save = {
-    ...freshSave(), total: 2000, deaths: 20, gold: 9, secrets: 4, thiefCaught: true, hatlessFlag: true, capTaps: 9, konami: true,
+    ...freshSave(), total: 2000, deaths: 20, gold: 9, secrets: 4, thiefCaught: true, hatlessFlag: true, capTaps: 9, konami: true, together: 1,
     bosses: ['soup', 'guardian', 'dough', 'chef'], legendary: true,
     records: { '1-1': { kuchebi: 1, gold: 0, secrets: 0, time: 1, capKept: true }, '1-3': { kuchebi: 1, gold: 0, secrets: 0, time: 1, capKept: false } },
   };
   assert.deepEqual(earned(s).sort(), ACHIEVEMENTS.map(a => a.id).sort());
+});
+
+test('a level played by two keeps the medals apart from the kuchebi, and counts toward the abilities and a trophy of its own', () => {
+  const s = freshSave();
+  applyResult(s, 0, { kuchebi: 0, medals: 40, gold: 1, secrets: 0, time: 80, capKept: true, boss: null, legendary: false, together: true });
+  assert.equal(s.total, 0, 'a medal was counted as a kuchi');
+  assert.equal(s.medals, 40);
+  assert.equal(s.together, 1);
+  assert.equal(s.unlocked, 1);
+  assert.ok(earned(s).includes('together'));
+  assert.ok(!earned(freshSave()).includes('together'));
+  // read back, the medals are still there; and an old save without them reads as none
+  assert.equal(parseSave(JSON.stringify(s)).medals, 40);
+  assert.equal(parseSave(JSON.stringify({ v: 1, total: 5 })).medals, 0);
+  assert.equal(parseSave(JSON.stringify({ v: 1, medals: -3, together: 'x' })).medals, 0);
+  // eaten and taken together open every ability
+  const t = freshSave(); t.total = 100; t.medals = 70;
+  assert.ok(earned(t).includes('abilities'));
 });
 
 test('times read as minutes and seconds', () => {

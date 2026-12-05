@@ -7,8 +7,8 @@
  */
 
 import { TS, Tile, type ThemeId, type GameEvent, type Spawn } from './senseiTypes.js';
-import { tileAt, type Game, type Shot } from './senseiEngine.js';
-import { drawItem, drawBody, drawEnemy, drawBoss, drawSensei, drawCap, drawCapShape, drawKhinkali, INK } from './senseiDraw.js';
+import { tileAt, type Game, type Shot, type Ghost } from './senseiEngine.js';
+import { drawItem, drawBody, drawEnemy, drawBoss, drawSensei, drawCap, drawStarPin, drawCapShape, drawKhinkali, INK } from './senseiDraw.js';
 import { bossBox } from './senseiBosses.js';
 import { CHOMP, CHEF_NAME } from './senseiText.js';
 import { figureSvg } from '../yavela/yavelaArt.js';
@@ -483,7 +483,7 @@ function rrect(c: Ctx, x: number, y: number, w: number, h: number, r: number): v
 const tagWidth = new Map<string, number>();
 
 /** A name over somebody's head: small cream letters on a dark tag. It is drawn upright whichever way he faces. */
-function nameTag(c: Ctx, x: number, y: number, text: string, font: string): void {
+function nameTag(c: Ctx, x: number, y: number, text: string, font: string, accent = 'rgba(255,214,150,.6)'): void {
   c.save();
   c.font = `800 10.5px ${font}`; c.textAlign = 'center'; c.textBaseline = 'middle';
   const key = `${font}|${text}`;
@@ -492,7 +492,7 @@ function nameTag(c: Ctx, x: number, y: number, text: string, font: string): void
   const w = tw + 14, h = 16;
   rrect(c, x - w / 2, y - h / 2, w, h, h / 2);
   c.fillStyle = 'rgba(34,15,9,.84)'; c.fill();
-  c.lineWidth = 1.3; c.strokeStyle = 'rgba(255,214,150,.6)'; c.stroke();
+  c.lineWidth = 1.3; c.strokeStyle = accent; c.stroke();
   c.fillStyle = '#fff1d0'; c.fillText(text, x, y + 0.6);
   c.restore();
 }
@@ -593,6 +593,26 @@ function drawShop(c: Ctx, s: Spawn, g: Game, t: number, font: string): void {
     const bob = near ? Math.abs(Math.sin(t * 7)) * 4 : 0;
     c.drawImage(pic, 118 - 21, -59 - bob, 42, 60);
   }
+  c.restore();
+}
+
+const ROLE_COLOR: Record<'sensei' | 'yavela', string> = { sensei: '#ffc94a', yavela: '#7fb8ff' };
+
+/** When the other player is out of sight: a coloured disc at the edge of the screen, with an arrow towards him. */
+function drawPartnerEdge(c: Ctx, gh: Ghost, cam: { x: number; y: number; scale: number }, vw: number, vh: number, font: string): void {
+  const u = cam.scale;
+  const sx = (gh.p.x + gh.p.w / 2 - cam.x) * u, sy = (gh.p.y + gh.p.h / 2 - cam.y) * u;
+  if (sx > 6 && sx < vw - 6 && sy > 6 && sy < vh - 6) return;
+  const ex = Math.max(26, Math.min(vw - 26, sx)), ey = Math.max(118, Math.min(vh - 26, sy));
+  const a = Math.atan2(sy - ey, sx - ex);
+  const col = ROLE_COLOR[gh.role];
+  c.save();
+  c.translate(ex, ey);
+  c.globalAlpha = 0.95;
+  c.beginPath(); c.arc(0, 0, 16, 0, TAU); c.fillStyle = col; c.fill(); c.lineWidth = 2.4; c.strokeStyle = INK; c.stroke();
+  c.save(); c.rotate(a); c.beginPath(); c.moveTo(25, 0); c.lineTo(17, -7); c.lineTo(17, 7); c.closePath(); c.fillStyle = col; c.fill(); c.lineWidth = 2; c.stroke(); c.restore();
+  c.fillStyle = INK; c.font = `900 15px ${font}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(gh.role === 'yavela' ? 'ყ' : 'ს', 0, 1);
   c.restore();
 }
 
@@ -778,11 +798,20 @@ export function drawFrame(c: Ctx, g: Game, cam: Camera, fx: Fx[], t: number, vw:
   c.globalAlpha = 1;
 
   for (const s of g.shots) drawShot(c, s, t, g.boss ? g.boss.floorY : L.h * TS);
-  if (g.cap) drawCap(c, g.cap, t);
-  drawSensei(c, g.player, t);
+  if (g.cap) (g.role === 'yavela' ? drawStarPin : drawCap)(c, g.cap, t);
+  // the other player: in the picture, with his name over his head, a little less solid than the one who is playing
+  const gh = g.partner;
+  if (gh && gh.has) {
+    c.save(); c.globalAlpha = gh.paused ? 0.5 : 0.9;
+    drawSensei(c, gh.p, t, gh.role);
+    c.restore();
+    nameTag(c, gh.p.x + gh.p.w / 2, gh.p.y + gh.p.h - 53, gh.name, font, ROLE_COLOR[gh.role]);
+  }
+  drawSensei(c, g.player, t, g.role);
   drawFx(c, fx, font);
 
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (gh && gh.has) drawPartnerEdge(c, gh, cam, vw, vh, font);
   // a darker edge, to keep the eye in the middle
   const vg = c.createRadialGradient(vw / 2, vh / 2, Math.min(vw, vh) * 0.45, vw / 2, vh / 2, Math.max(vw, vh) * 0.78);
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.28)');

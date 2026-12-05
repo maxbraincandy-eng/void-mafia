@@ -11,6 +11,7 @@
 
 import type { Player, Enemy, CapEntity, Item, Body, Game } from './senseiEngine.js';
 import type { Boss } from './senseiBosses.js';
+import type { Role } from './senseiTypes.js';
 
 export const INK = '#2a1a14';
 const TAU = Math.PI * 2;
@@ -94,9 +95,80 @@ export function drawSteam(c: Ctx, x: number, y: number, t: number, s = 1): void 
   c.restore();
 }
 
+// ── Medals: what Yavela takes where Sensei eats ────────────────────────────────
+
+const METALS = {
+  bronze: { hi: '#f0b27a', mid: '#cd7f32', lo: '#7a4318', ribbon: '#d63a4b' },
+  silver: { hi: '#ffffff', mid: '#c4ccd8', lo: '#7d8999', ribbon: '#3d8bff' },
+  gold: { hi: '#fff3b0', mid: '#ffd24a', lo: '#b97a00', ribbon: '#d63a4b' },
+};
+export type Metal = keyof typeof METALS;
+
+/** A medal on its ribbon, `s` across. */
+export function drawMedal(c: Ctx, x: number, y: number, s: number, metal: Metal, t = 0): void {
+  const m = METALS[metal], r = s * 0.3;
+  c.save();
+  c.translate(x, y);
+  // the ribbon
+  c.fillStyle = m.ribbon; c.strokeStyle = INK; c.lineWidth = 1.4; c.lineJoin = 'round';
+  c.beginPath(); c.moveTo(-r * 0.9, -r * 2.3); c.lineTo(-r * 0.15, -r * 0.5); c.lineTo(-r * 0.95, -r * 0.1); c.lineTo(-r * 1.55, -r * 2.1); c.closePath(); c.fill(); c.stroke();
+  c.beginPath(); c.moveTo(r * 0.9, -r * 2.3); c.lineTo(r * 0.15, -r * 0.5); c.lineTo(r * 0.95, -r * 0.1); c.lineTo(r * 1.55, -r * 2.1); c.closePath(); c.fill(); c.stroke();
+  // the disc
+  const gr = c.createRadialGradient(-r * 0.35, -r * 0.35, r * 0.1, 0, 0, r * 1.2);
+  gr.addColorStop(0, m.hi); gr.addColorStop(0.55, m.mid); gr.addColorStop(1, m.lo);
+  c.beginPath(); c.arc(0, 0, r, 0, TAU); paint(c, gr, 1.8);
+  c.beginPath(); c.arc(0, 0, r * 0.72, 0, TAU); c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 1; c.stroke();
+  star(c, 0, r * 0.05, r * 0.5, 0, m.lo);
+  // a glint that goes across now and then
+  const k = (t * 0.7) % 1;
+  if (k < 0.3) { c.globalAlpha = Math.sin(k / 0.3 * Math.PI) * 0.75; c.fillStyle = '#fff'; c.beginPath(); c.ellipse(-r * 0.4 + k * r * 2, -r * 0.25, r * 0.16, r * 0.5, 0.6, 0, TAU); c.fill(); c.globalAlpha = 1; }
+  c.restore();
+}
+
+/** The cup: what a golden kuchi is, to Yavela. */
+export function drawCup(c: Ctx, x: number, y: number, s: number, t = 0): void {
+  const k = s / 28;
+  c.save();
+  c.translate(x, y + 9 * k);
+  c.scale(k, k);
+  c.lineJoin = 'round'; c.lineCap = 'round'; c.strokeStyle = INK;
+  const gr = c.createLinearGradient(-10, -22, 10, 0); gr.addColorStop(0, '#fff3b0'); gr.addColorStop(0.5, '#ffd24a'); gr.addColorStop(1, '#b97a00');
+  // the handles
+  c.lineWidth = 2.6; c.beginPath(); c.moveTo(-9, -18); c.quadraticCurveTo(-17, -17, -12, -9); c.stroke();
+  c.beginPath(); c.moveTo(9, -18); c.quadraticCurveTo(17, -17, 12, -9); c.stroke();
+  c.strokeStyle = '#e0a100'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(-9, -18); c.quadraticCurveTo(-17, -17, -12, -9); c.moveTo(9, -18); c.quadraticCurveTo(17, -17, 12, -9); c.stroke();
+  // the bowl, the stem, the foot
+  c.strokeStyle = INK;
+  c.beginPath(); c.moveTo(-10, -24); c.lineTo(10, -24); c.quadraticCurveTo(10, -8, 0, -7); c.quadraticCurveTo(-10, -8, -10, -24); c.closePath(); paint(c, gr, 1.8);
+  c.fillStyle = '#e0a100'; c.fillRect(-2.4, -8, 4.8, 6); c.lineWidth = 1.4; c.strokeRect(-2.4, -8, 4.8, 6);
+  c.fillStyle = '#b97a00'; c.fillRect(-8, -2.6, 16, 4); c.strokeRect(-8, -2.6, 16, 4);
+  star(c, 0, -16, 4.6, 0, '#b97a00');
+  c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(-7, -22, 2.2, 10);
+  c.restore();
+  void t;
+}
+
 export function drawItem(c: Ctx, it: Item, t: number): void {
   if (it.taken) return;
   const bob = Math.sin(it.bob) * 2.2;
+  if ((it.own ?? 'sensei') === 'yavela') {
+    // a medal for the ones that are worth one, a cup for the ones that are worth ten
+    const big = it.from === 'boss';
+    const size = big ? 46 : it.gold ? 30 : 24;
+    if (it.gold) {
+      const gr = c.createRadialGradient(it.x, it.y + bob, 2, it.x, it.y + bob, size * 0.95);
+      gr.addColorStop(0, 'rgba(255,224,110,.55)'); gr.addColorStop(1, 'rgba(255,224,110,0)');
+      c.fillStyle = gr; c.beginPath(); c.arc(it.x, it.y + bob, size * 0.95, 0, TAU); c.fill();
+      drawCup(c, it.x, it.y + bob, size, t);
+      for (let i = 0; i < (big ? 4 : 2); i++) {
+        const a = t * 2.2 + i * (TAU / (big ? 4 : 2)) + it.id;
+        star(c, it.x + Math.cos(a) * size * 0.62, it.y + bob + Math.sin(a) * size * 0.5, big ? 4.5 : 3, a, '#fff6b0');
+      }
+    } else {
+      drawMedal(c, it.x, it.y + bob + 3, size, (['bronze', 'silver', 'gold'] as const)[it.id % 3]!, t + it.id);
+    }
+    return;
+  }
   const big = it.from === 'boss';
   const size = big ? 46 : it.gold ? 28 : 22;
   drawKhinkali(c, it.x, it.y + bob, size, { gold: it.gold, t: t + it.id, glow: !it.gold && it.from !== 'level' });
@@ -167,17 +239,45 @@ export function drawCap(c: Ctx, cap: CapEntity, t: number): void {
   c.restore();
 }
 
+/** The blue star of his rank, knocked off his lapel: it lies where it fell, and then it comes back. */
+export function drawStarPin(c: Ctx, cap: CapEntity, t: number): void {
+  c.save();
+  c.translate(cap.x + 9, cap.y + 8);
+  if (cap.onGround) {
+    c.save();
+    c.translate(0, -16 + Math.sin(t * 6) * 3);
+    c.beginPath(); c.moveTo(-5, -4); c.lineTo(5, -4); c.lineTo(0, 4); c.closePath(); paint(c, '#ffd23a', 1.6);
+    c.restore();
+  }
+  c.rotate(cap.rot);
+  star(c, 0, 0, 10, 0, '#4aa3ff');
+  star(c, 0, 0, 4.4, 0, '#bfe0ff');
+  c.restore();
+}
+
 // ── Sensei ─────────────────────────────────────────────────────────────────────
 
 const SKIN = '#f2c79c';
 const SHIRT = '#2f7aa8';
 const PANTS = '#4a5368';
+// Yavela: dark suit, dark hair, a short beard
+const YSKIN = '#e3a982';
+const YSUIT = '#15171f';
+const YPANTS = '#1c1f2b';
+const YHAIR = '#2b1d15';
+const YBEARD = '#3a2a22';
 
 /**
  * Sensei: round, hungry, and in the cap. He leans into a run, stretches in a jump, puffs his cheeks
  * when he eats, and without the cap he is a different man: a few stiff hairs, wide eyes, sweat.
+ *
+ * `who` says whose body this is. Yavela moves exactly as he does — the same legs, the same lean, the
+ * same stretch — in a dark suit and a short beard, with the blue star of his rank on the lapel where
+ * Sensei has the cap: knocked off it, he is the same man in the same panic.
  */
-export function drawSensei(c: Ctx, p: Player, t: number): void {
+export function drawSensei(c: Ctx, p: Player, t: number, who: Role = 'sensei'): void {
+  const yav = who === 'yavela';
+  const skin = yav ? YSKIN : SKIN, pants = yav ? YPANTS : PANTS, sleeve = yav ? YSUIT : SKIN;
   const cx = p.x + p.w / 2, by = p.y + p.h;
   const moving = Math.abs(p.vx) > 25 && p.onGround;
   const air = !p.onGround;
@@ -215,8 +315,8 @@ export function drawSensei(c: Ctx, p: Player, t: number): void {
   for (const [a, off] of [[l2, -3], [l1, 3]] as const) {
     const hx = off, hy = -9.5;
     const fx = hx + Math.sin(a) * 9.5, fy = hy + Math.cos(a) * 9.5 - (air && a > 0.5 ? 2 : 0);
-    limb(c, hx, hy, fx, fy, 4.6, PANTS);
-    ell(c, fx + 1.8, fy - 0.4, 4.8, 3); paint(c, '#f6f6f6', 1.5);
+    limb(c, hx, hy, fx, fy, 4.6, pants);
+    ell(c, fx + 1.8, fy - 0.4, 4.8, 3); paint(c, yav ? '#0e0f14' : '#f6f6f6', 1.5);
   }
 
   // arms behind the body
@@ -226,25 +326,43 @@ export function drawSensei(c: Ctx, p: Player, t: number): void {
     const sxp = side * 7.5, syp = -19.5;
     const ang = armUp ? -2.7 + side * 0.25 : a * side + side * 0.2 + (p.eatT > 0 && side > 0 ? -2.2 + Math.sin(t * 30) * 0.15 : 0);
     const ex = sxp + Math.sin(ang) * 9.5, ey = syp + Math.cos(ang) * 9.5;
-    limb(c, sxp, syp, ex, ey, 4, SKIN);
-    c.fillStyle = SKIN; c.beginPath(); c.arc(ex, ey, 2.6, 0, TAU); c.fill(); c.strokeStyle = INK; c.lineWidth = 1.2; c.stroke();
-    if (p.eatT > 0 && side > 0) drawKhinkali(c, ex + 2, ey - 3, 9, { top: p.eatT > 0.28 });
+    limb(c, sxp, syp, ex, ey, yav ? 4.4 : 4, sleeve);
+    c.fillStyle = skin; c.beginPath(); c.arc(ex, ey, 2.6, 0, TAU); c.fill(); c.strokeStyle = INK; c.lineWidth = 1.2; c.stroke();
+    if (p.eatT > 0 && side > 0) { if (yav) drawMedal(c, ex + 2, ey - 1, 9, 'gold', t); else drawKhinkali(c, ex + 2, ey - 3, 9, { top: p.eatT > 0.28 }); }
   };
   drawArm(-1, armSwing);
 
-  // body, with the napkin tucked in
-  rrect(c, -8.5, -24, 17, 16, 6); paint(c, SHIRT, 2);
-  c.beginPath(); c.moveTo(-5, -24); c.lineTo(5, -24); c.lineTo(0, -15.5); c.closePath(); paint(c, '#fdfdf6', 1.3);
-  c.strokeStyle = 'rgba(200,60,60,.7)'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(-2.6, -21.5); c.lineTo(2.6, -21.5); c.stroke();
-  c.beginPath(); c.moveTo(-1.5, -19); c.lineTo(1.5, -19); c.stroke();
+  if (yav) {
+    // the suit: a white shirt, a red tie, the blue star on the lapel (until it is knocked off), and his medals
+    rrect(c, -8.5, -24, 17, 16, 6); paint(c, YSUIT, 2);
+    c.beginPath(); c.moveTo(-4.4, -24); c.lineTo(4.4, -24); c.lineTo(0, -13.5); c.closePath(); paint(c, '#f4f4f7', 1.2);
+    c.beginPath(); c.moveTo(-0.9, -23); c.lineTo(0.9, -23); c.lineTo(1.5, -16); c.lineTo(0, -13.8); c.lineTo(-1.5, -16); c.closePath(); paint(c, '#a3222f', 1);
+    c.fillStyle = '#2a2e3d';
+    c.beginPath(); c.moveTo(-5, -24); c.lineTo(-0.6, -14.5); c.lineTo(-7.6, -16.6); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(5, -24); c.lineTo(0.6, -14.5); c.lineTo(7.6, -16.6); c.closePath(); c.fill();
+    if (!p.hatless) star(c, -4.5, -19.3, 3.1, Math.sin(t * 2) * 0.15, '#4aa3ff');
+    for (const [mx, col] of [[2.4, '#cd7f32'], [4.9, '#c4ccd8'], [7.2, '#ffd24a']] as const) { c.beginPath(); c.arc(mx, -14.4, 1.4, 0, TAU); c.fillStyle = col; c.fill(); c.lineWidth = 0.7; c.strokeStyle = INK; c.stroke(); }
+  } else {
+    // body, with the napkin tucked in
+    rrect(c, -8.5, -24, 17, 16, 6); paint(c, SHIRT, 2);
+    c.beginPath(); c.moveTo(-5, -24); c.lineTo(5, -24); c.lineTo(0, -15.5); c.closePath(); paint(c, '#fdfdf6', 1.3);
+    c.strokeStyle = 'rgba(200,60,60,.7)'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(-2.6, -21.5); c.lineTo(2.6, -21.5); c.stroke();
+    c.beginPath(); c.moveTo(-1.5, -19); c.lineTo(1.5, -19); c.stroke();
+  }
   drawArm(1, -armSwing);
 
   // head
   const hy = -30.5;
-  ell(c, 0, hy, 9.4, 9.2); paint(c, SKIN, 2);
-  ell(c, -9, hy + 1, 2.4, 3); paint(c, SKIN, 1.3);
+  ell(c, 0, hy, 9.4, 9.2); paint(c, skin, 2);
+  ell(c, -9, hy + 1, 2.4, 3); paint(c, skin, 1.3);
   const cheek = p.eatT > 0 ? 3.3 + Math.sin(t * 34) * 0.9 : 2.2;
   c.fillStyle = 'rgba(255,120,120,.45)'; c.beginPath(); c.ellipse(5, hy + 4, cheek, cheek * 0.75, 0, 0, TAU); c.fill();
+  if (yav) {
+    // a short, unkempt beard along the jaw
+    c.beginPath(); c.moveTo(-8.6, hy + 1.5); c.quadraticCurveTo(-8.8, hy + 10.5, 0, hy + 11); c.quadraticCurveTo(8.6, hy + 10.6, 9.2, hy + 1.8);
+    c.quadraticCurveTo(7.4, hy + 5.6, 4.6, hy + 5.4); c.quadraticCurveTo(0.8, hy + 4.4, -3, hy + 5.4); c.quadraticCurveTo(-6.6, hy + 5.6, -8.6, hy + 1.5); c.closePath();
+    c.fillStyle = YBEARD; c.fill(); c.lineWidth = 1.3; c.strokeStyle = INK; c.lineJoin = 'round'; c.stroke();
+  }
 
   const panic = p.hatless && p.alive;
   const hurt = p.hurtT > 0 || !p.alive;
@@ -263,8 +381,8 @@ export function drawSensei(c: Ctx, p: Player, t: number): void {
     c.strokeStyle = INK; c.lineWidth = 1.5; c.lineCap = 'round';
     c.beginPath(); c.moveTo(0.4, hy - (panic ? 7.2 : 5.4)); c.lineTo(3.8, hy - (panic ? 6.3 : 5.9)); c.moveTo(5.2, hy - (panic ? 6.3 : 5.9)); c.lineTo(8.6, hy - (panic ? 7.2 : 5.6)); c.stroke();
   }
-  // mouth
-  c.strokeStyle = INK; c.lineWidth = 1.5; c.lineCap = 'round';
+  // mouth (on a beard it is the light line of a smile)
+  c.strokeStyle = yav ? '#f1d2bd' : INK; c.lineWidth = 1.5; c.lineCap = 'round';
   if (p.eatT > 0) {
     const o = (Math.sin(t * 34) + 1) * 0.5;
     ell(c, 4.6, hy + 4.6, 2.8, 1 + o * 2.2); paint(c, '#8c2b2b', 1.3);
@@ -274,18 +392,31 @@ export function drawSensei(c: Ctx, p: Player, t: number): void {
     c.beginPath(); c.arc(4.6, hy + 2.6, 3.1, 0.15, Math.PI - 0.25); c.stroke();
   }
   // stubble
-  c.fillStyle = 'rgba(60,40,30,.28)';
-  for (let i = 0; i < 5; i++) { c.beginPath(); c.arc(1.6 + i * 1.8, hy + 7.4 + (i % 2) * 0.7, 0.45, 0, TAU); c.fill(); }
+  if (!yav) {
+    c.fillStyle = 'rgba(60,40,30,.28)';
+    for (let i = 0; i < 5; i++) { c.beginPath(); c.arc(1.6 + i * 1.8, hy + 7.4 + (i % 2) * 0.7, 0.45, 0, TAU); c.fill(); }
+  }
 
   if (p.hatless) {
     // hair, standing on end
-    c.fillStyle = '#17171c'; c.strokeStyle = INK; c.lineWidth = 1.2; c.lineJoin = 'round';
+    c.fillStyle = yav ? YHAIR : '#17171c'; c.strokeStyle = INK; c.lineWidth = 1.2; c.lineJoin = 'round';
     c.beginPath();
     c.moveTo(-8, hy - 4); c.lineTo(-9.5, hy - 12); c.lineTo(-5.5, hy - 8); c.lineTo(-4.2, hy - 15); c.lineTo(-0.8, hy - 9); c.lineTo(2.2, hy - 15.5); c.lineTo(3.4, hy - 8.6); c.lineTo(7.4, hy - 13); c.lineTo(7.6, hy - 5);
     c.quadraticCurveTo(0, hy - 8, -8, hy - 4); c.closePath(); c.fill(); c.stroke();
     // sweat
     c.fillStyle = '#8fd4ff';
     for (let i = 0; i < 2; i++) { const s2 = (t * 3 + i * 0.5) % 1; c.beginPath(); c.ellipse(-10 - i * 3, hy - 4 + s2 * 12, 1.4, 2.1, 0, 0, TAU); c.globalAlpha *= 1 - s2 * 0.6; c.fill(); c.globalAlpha = 1; }
+  } else if (yav) {
+    // dark hair, brushed back
+    c.beginPath(); c.moveTo(-9.2, hy - 1.5); c.quadraticCurveTo(-10.4, hy - 11.5, 0, hy - 10.8); c.quadraticCurveTo(10.4, hy - 11.5, 9.1, hy - 2.8);
+    c.quadraticCurveTo(5.4, hy - 6.6, -0.6, hy - 6.4); c.quadraticCurveTo(-6.4, hy - 6.2, -9.2, hy - 1.5); c.closePath();
+    c.fillStyle = YHAIR; c.fill(); c.lineWidth = 1.5; c.strokeStyle = INK; c.lineJoin = 'round'; c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,.18)'; c.lineWidth = 1; c.beginPath(); c.moveTo(-5.6, hy - 8.4); c.quadraticCurveTo(-2, hy - 10.2, 2.2, hy - 9.6); c.stroke();
+    if (p.gliding) {
+      // the star of his rank turns into a propeller
+      c.strokeStyle = INK; c.lineWidth = 1.6; c.beginPath(); c.moveTo(-0.6, hy - 10.5); c.lineTo(-0.6, hy - 15); c.stroke();
+      c.save(); c.translate(-0.6, hy - 17); c.rotate(t * 26); star(c, 0, 0, 11, 0, '#4aa3ff'); c.restore();
+    }
   } else {
     c.save(); c.translate(-0.6, hy - 7.2); c.rotate(-0.04); drawCapShape(c, 1.12); c.restore();
     if (p.gliding) {

@@ -16,6 +16,10 @@ export interface Save {
   unlocked: number;
   /** Every კუჭი eaten, ever (the abilities come from this). */
   total: number;
+  /** Every medal taken as Yavela, ever: a level played by two. The abilities come from this and the kuchebi together. */
+  medals: number;
+  /** Levels finished with somebody else. */
+  together: number;
   deaths: number;
   capsLost: number;
   gold: number;
@@ -39,7 +43,7 @@ const KEY = 'sensei.save.v1';
 
 export function freshSave(): Save {
   return {
-    v: 1, unlocked: 0, total: 0, deaths: 0, capsLost: 0, gold: 0, secrets: 0, thiefCaught: false, hatlessFlag: false, capTaps: 0, konami: false,
+    v: 1, unlocked: 0, total: 0, medals: 0, together: 0, deaths: 0, capsLost: 0, gold: 0, secrets: 0, thiefCaught: false, hatlessFlag: false, capTaps: 0, konami: false,
     bosses: [], legendary: false, records: {}, achievements: [], seenOpening: false, seenWorlds: [], sound: null, music: null,
   };
 }
@@ -55,7 +59,7 @@ export function parseSave(raw: string | null): Save {
   try { o = JSON.parse(raw) as Record<string, unknown>; } catch { return s; }
   if (!o || typeof o !== 'object' || o.v !== 1) return s;
   s.unlocked = Math.min(LEVEL_COUNT - 1, num(o.unlocked, 99));
-  s.total = num(o.total); s.deaths = num(o.deaths); s.capsLost = num(o.capsLost); s.gold = num(o.gold); s.secrets = num(o.secrets); s.capTaps = num(o.capTaps);
+  s.total = num(o.total); s.medals = num(o.medals); s.together = num(o.together); s.deaths = num(o.deaths); s.capsLost = num(o.capsLost); s.gold = num(o.gold); s.secrets = num(o.secrets); s.capTaps = num(o.capTaps);
   s.thiefCaught = bool(o.thiefCaught); s.hatlessFlag = bool(o.hatlessFlag); s.konami = bool(o.konami); s.legendary = bool(o.legendary); s.seenOpening = bool(o.seenOpening);
   s.bosses = Array.isArray(o.bosses) ? (o.bosses as unknown[]).filter((b): b is BossId => b === 'soup' || b === 'guardian' || b === 'dough' || b === 'chef') : [];
   const known = new Set(ACHIEVEMENTS.map(a => a.id));
@@ -86,13 +90,19 @@ export function clearSave(): Save {
   return freshSave();
 }
 
-export interface Result { kuchebi: number; gold: number; secrets: number; time: number; capKept: boolean; boss: BossId | null; legendary: boolean }
+export interface Result {
+  kuchebi: number; gold: number; secrets: number; time: number; capKept: boolean; boss: BossId | null; legendary: boolean;
+  /** Medals taken as Yavela in a level played by two (the kuchebi are then none), and whether it was one. */
+  medals?: number; together?: boolean;
+}
 
 /** A level has been finished: put what happened in the book, and open the next one. */
 export function applyResult(s: Save, index: number, r: Result): void {
   const { world, stage } = levelAt(index);
   const id = levelId(world, stage);
   s.total += r.kuchebi;
+  s.medals += r.medals ?? 0;
+  if (r.together) s.together += 1;
   s.unlocked = Math.max(s.unlocked, Math.min(LEVEL_COUNT - 1, index + 1));
   const old = s.records[id];
   s.records[id] = {
@@ -126,7 +136,8 @@ export function earned(s: Save, live: { kuchebi?: number } = {}): string[] {
     die10: s.deaths >= 10,
     cap5: s.capTaps >= 5,
     konami: s.konami,
-    abilities: total >= 170,
+    abilities: total + s.medals >= 170,
+    together: s.together >= 1,
   };
   return ACHIEVEMENTS.filter(a => has[a.id]).map(a => a.id);
 }
