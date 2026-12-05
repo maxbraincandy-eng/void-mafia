@@ -8,7 +8,7 @@
  * one player may see and another may not, once the round has begun — so a broadcast is enough.
  */
 import { ok, err, } from './types/index.js';
-import { createMatch, joinMatch, leaveMatch, getMatch, listMatches, startMatch, report, finalize, rematch, allFinished, closesAt, live, resumeForUser, disconnectSocket, publicView, soloStart, soloFinish, tableOf, } from './services/yavelaService.js';
+import { createMatch, joinMatch, leaveMatch, getMatch, listMatches, startMatch, report, finalize, rematch, allFinished, closesAt, live, sweepStale, resumeForUser, disconnectSocket, publicView, soloStart, soloFinish, tableOf, } from './services/yavelaService.js';
 import { recordRound, getMine, getBoard } from './services/yavelaStats.js';
 import { pointsOf } from './services/yavelaSchedule.js';
 import { getPlayer } from './services/playerService.js';
@@ -25,6 +25,9 @@ function unpack(a, b) {
 }
 const closers = new Map();
 const liveTimers = new Map();
+/** While a round is on: every few seconds, count out whoever has gone quiet. */
+const sweepers = new Map();
+const SWEEP_EVERY_MS = 3000;
 function broadcastState(io, matchId) {
     const m = getMatch(matchId);
     if (m)
@@ -53,6 +56,11 @@ function clearTimers(matchId) {
         clearTimeout(l);
         liveTimers.delete(matchId);
     }
+    const w = sweepers.get(matchId);
+    if (w) {
+        clearInterval(w);
+        sweepers.delete(matchId);
+    }
 }
 /**
  * Close the round — once — and write down what was won *before* anyone is told, so that the first
@@ -69,7 +77,11 @@ async function finishRound(io, matchId) {
     broadcastState(io, matchId);
     broadcastList(io);
 }
-/** Make sure the round will be closed at its end whatever the phones do. */
+/**
+ * Make sure the round will be closed whatever the phones do. A round ends when everyone has finished;
+ * this is for the ones who never will — a phone that went quiet is counted out after a while, and a
+ * round that has gone on for a very long time is closed.
+ */
 function scheduleClose(io, matchId) {
     const m = getMatch(matchId);
     if (!m)
@@ -78,6 +90,20 @@ function scheduleClose(io, matchId) {
     if (c)
         clearTimeout(c);
     closers.set(matchId, setTimeout(() => { void finishRound(io, matchId); }, Math.max(0, closesAt(m) - Date.now())));
+    const old = sweepers.get(matchId);
+    if (old)
+        clearInterval(old);
+    sweepers.set(matchId, setInterval(() => {
+        const cur = getMatch(matchId);
+        if (!cur || cur.status !== 'round') {
+            clearTimers(matchId);
+            return;
+        }
+        if (sweepStale(matchId)) {
+            broadcastState(io, matchId);
+            maybeFinish(io, matchId);
+        }
+    }, SWEEP_EVERY_MS));
 }
 /** Close early when nobody left in the room has anything more to do. */
 function maybeFinish(io, matchId) {
@@ -129,8 +155,9 @@ export function registerYavelaHandlers(io, socket) {
     });
     socket.on('yavela:board', async (a, b) => {
         const [data, ack] = unpack(a, b);
+        const scope = data.scope === 'all' ? 'all' : data.scope === 'season' ? 'season' : 'top';
         try {
-            ack(ok(await getBoard(data.scope === 'all' ? 'all' : 'season', saved() ? uid() : null)));
+            ack(ok(await getBoard(scope, saved() ? uid() : null)));
         }
         catch (e) {
             ack(err(e?.message ?? 'error'));

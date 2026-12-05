@@ -33,7 +33,12 @@ export interface BoardRow extends Totals {
     /** Hands played, ever — the rank star is drawn from this, even on the season's board. */
     totalRounds: number;
 }
-export type Scope = 'season' | 'all';
+/**
+ * Which board. `top`: who scored most in one single run, ever. `all`: who holds the most, added up over
+ * every hand. `season` (this month, added up) is no longer shown, but a phone that has not been
+ * reloaded since it was could still ask for it, so it is still answered.
+ */
+export type Scope = 'top' | 'season' | 'all';
 /** "2026-12" — the month, in UTC. */
 export declare function seasonOf(now?: number): string;
 /** Create the table once per process. A failure is not remembered: the next call tries again. */
@@ -46,7 +51,10 @@ export declare function getMine(userId: string, now?: number): Promise<{
     season: Totals;
     seasonKey: string;
 }>;
-/** The board: cups, then medals, then points. `me` is added if they are not in the top. */
+/**
+ * The board. `top`: the best single run, then cups, then points. `all` and `season`: cups, then medals,
+ * then points. `me` is added if they are not in the top.
+ */
 export declare function getBoard(scope: Scope, userId: string | null, now?: number, limit?: number): Promise<{
     rows: BoardRow[];
     me: BoardRow | null;

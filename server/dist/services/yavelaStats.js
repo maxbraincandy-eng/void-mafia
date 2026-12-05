@@ -38,6 +38,7 @@ export function ensureSchema() {
         )
       `;
             await sql `CREATE INDEX IF NOT EXISTS idx_yavela_board ON yavela_stats (season, cups DESC, points DESC)`;
+            await sql `CREATE INDEX IF NOT EXISTS idx_yavela_top ON yavela_stats (season, best DESC)`;
         })().catch(e => { ready = null; throw e; });
     }
     return ready;
@@ -86,18 +87,27 @@ export async function getMine(userId, now = Date.now()) {
         seasonKey: key,
     };
 }
-/** The board: cups, then medals, then points. `me` is added if they are not in the top. */
+/**
+ * The board. `top`: the best single run, then cups, then points. `all` and `season`: cups, then medals,
+ * then points. `me` is added if they are not in the top.
+ */
 export async function getBoard(scope, userId, now = Date.now(), limit = 30) {
     await ensureSchema();
     const key = seasonOf(now);
-    const season = scope === 'all' ? 'all' : key;
+    const top = scope === 'top';
+    const season = scope === 'season' ? key : 'all';
+    const order = top
+        ? sql `s.best DESC, s.cups DESC, s.points DESC, s.rounds DESC, s.player_id`
+        : sql `s.cups DESC, (s.bronze + s.silver + s.gold) DESC, s.points DESC, s.rounds DESC, s.player_id`;
+    // Somebody who has never scored is not on the TOP board at all.
+    const where = top ? sql `s.season = 'all' AND s.best > 0` : sql `s.season = ${season}`;
     const rows = await sql `
     SELECT s.*, p.username, p.avatar, p.avatar_url, a.rounds AS total_rounds,
-           ROW_NUMBER() OVER (ORDER BY s.cups DESC, (s.bronze + s.silver + s.gold) DESC, s.points DESC, s.rounds DESC, s.player_id) AS pos
+           ROW_NUMBER() OVER (ORDER BY ${order}) AS pos
       FROM yavela_stats s
       LEFT JOIN players p ON p.id = s.player_id
       LEFT JOIN yavela_stats a ON a.player_id = s.player_id AND a.season = 'all'
-     WHERE s.season = ${season}
+     WHERE ${where}
      ORDER BY pos
      LIMIT ${Math.min(100, Math.max(1, limit))}
   `;
@@ -111,11 +121,11 @@ export async function getBoard(scope, userId, now = Date.now(), limit = 30) {
         const [mine] = await sql `
       SELECT * FROM (
         SELECT s.*, p.username, p.avatar, p.avatar_url, a.rounds AS total_rounds,
-               ROW_NUMBER() OVER (ORDER BY s.cups DESC, (s.bronze + s.silver + s.gold) DESC, s.points DESC, s.rounds DESC, s.player_id) AS pos
+               ROW_NUMBER() OVER (ORDER BY ${order}) AS pos
           FROM yavela_stats s
           LEFT JOIN players p ON p.id = s.player_id
           LEFT JOIN yavela_stats a ON a.player_id = s.player_id AND a.season = 'all'
-         WHERE s.season = ${season}
+         WHERE ${where}
       ) ranked WHERE player_id = ${userId}
     `;
         if (mine)

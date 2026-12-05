@@ -1,23 +1,27 @@
 /**
  * ყაველას თავგადასავალი — what falls, when, and where, from one number.
  *
- * Medals and cups fall from the top; "საფრთხე" and "დანებებული შავი" fall with them. Everybody in a
- * room is given the same seed, so every phone draws the same rain at the same moment and the
- * contest is about hands, not luck. The server keeps the same list for the other reason: whatever a
- * phone says it caught, it cannot have caught more than was ever going to reach it.
+ * Medals and cups fall from the top; "საფრთხე" and "დანებებული შავი" fall with them. There is no
+ * clock to beat: the rain goes on for as long as he has a life left, and it gets a little quicker
+ * and a little thicker the longer he lasts. Everybody in a room is given the same seed, so every
+ * phone draws the same rain at the same moment and the contest is about hands, not luck. The server
+ * keeps the same rain for the other reason: whatever a phone says it caught, it cannot have caught
+ * more than was ever going to reach it.
+ *
+ * Because it never ends, the rain is made as it is needed (`Rain.ensure`) and not all at once; made
+ * in pieces or made in one go, it is the same rain.
  *
  * KEEP IN SYNC. This file exists twice — client/src/components/yavela/yavelaSchedule.ts and
  * server/src/services/yavelaSchedule.ts — because the two packages share no code. Both are tested
  * against the same fixture, so a change made to one and not the other fails a test, not a player.
  *
  * Nothing in here may use Math.sin, Math.pow or the like: those are allowed to differ in the last
- * bit from one engine to the next, and the schedule has to come out identical on all of them.
- * Plain arithmetic is exact, so plain arithmetic it is.
+ * bit from one engine to the next, and the rain has to come out identical on all of them. Plain
+ * arithmetic is exact, so plain arithmetic it is.
  */
 /** The arena is a fixed 360 × 640 world, scaled to whatever screen it is shown on. */
 export const ARENA_W = 360;
 export const ARENA_H = 640;
-export const ROUND_MS = 60000;
 export const LIVES = 3;
 /** After a hit nothing else can hurt for this long, so a wall of hazards costs one life, not three. */
 export const INVULN_MS = 1200;
@@ -54,16 +58,24 @@ export function mulberry32(seed) {
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
 }
+/**
+ * How hard the rain is `t` milliseconds in: 0 at the start, then rising towards 1 and never quite
+ * reaching it. At forty seconds it is half way, at two minutes three quarters, at five minutes
+ * nearly all there is. One division, so it is exact.
+ */
+export const HARDEN_MS = 40000;
+export const hardness = (t) => t / (t + HARDEN_MS);
 const ORDER = ['cup', 'gold', 'silver', 'bronze', 'danger', 'surrender'];
 const SPEED_OF = { bronze: 1, silver: 1.05, gold: 1.12, cup: 1.2, danger: 1, surrender: 0.95 };
 /** The first twelve seconds are gentler: somebody who has just learnt where his thumb goes is not ambushed. */
 const WARM_UP_MS = 12000;
-function pickKind(roll, p, sinceCup, t) {
-    // A cup is rare: never two within five seconds, and only about one in thirty after that.
+function pickKind(roll, q, sinceCup, t) {
+    // A cup is rare: never two within five seconds, and only about one in thirty after that. The
+    // hazards grow more common the longer he has lasted.
     const warm = 0.35 + 0.65 * Math.min(1, t / WARM_UP_MS);
     const weight = {
         cup: sinceCup > 5000 ? 0.035 : 0, gold: 0.07, silver: 0.14, bronze: 0.34,
-        danger: (0.22 + 0.08 * p) * warm, surrender: (0.20 + 0.06 * p) * warm,
+        danger: (0.22 + 0.14 * q) * warm, surrender: (0.20 + 0.12 * q) * warm,
     };
     let total = 0;
     for (const k of ORDER)
@@ -77,61 +89,90 @@ function pickKind(roll, p, sinceCup, t) {
     return 'bronze';
 }
 /**
- * Can this go here? Two hazards close together in time must be far apart across — wide enough that
- * he always fits between them — and nothing is dropped on top of something that has just appeared.
+ * Can this go here? Two hazards that reach him within 0.6 s of each other must be far apart across
+ * — wide enough that he always fits between them — and nothing is dropped on top of something that
+ * has just appeared. Hazards fall at different speeds, so it is the moment they *arrive* that is
+ * compared, not the moment they appear.
  */
-function fits(items, kind, t, x, w) {
+function fits(items, kind, t, arrive, x, w) {
     for (let i = items.length - 1; i >= 0; i--) {
         const it = items[i];
-        const dt = t - it.t;
-        if (dt >= 600)
-            break;
-        if (isBad(kind) && isBad(it.kind) && Math.abs(x - it.x) < 190)
+        if (t - it.t > 3500)
+            break; // too long ago to be anywhere near him at the same time
+        if (isBad(kind) && isBad(it.kind) && Math.abs(arrive - it.arrive) < 600 && Math.abs(x - it.x) < 190)
             return false;
-        if (dt < 240 && Math.abs(x - it.x) < (w + it.w) / 2 + 8)
+        if (t - it.t < 240 && Math.abs(x - it.x) < (w + it.w) / 2 + 8)
             return false;
     }
     return true;
 }
-/** The whole round, in the order things appear. */
-export function makeSchedule(seed, durationMs = ROUND_MS) {
-    const r = mulberry32(seed);
-    const items = [];
-    let t = 700;
-    let lastCup = -1e9;
-    let id = 0;
-    while (t < durationMs) {
-        const p = t / durationMs;
-        let kind = pickKind(r(), p, t - lastCup, t);
+/**
+ * The rain for one seed, made as far ahead as it is asked for. Everything that appears at or before
+ * `ensure(ms)` is in `items`, in the order it appears, and asking again for less changes nothing.
+ */
+export class Rain {
+    constructor(seed) {
+        this.items = [];
+        /** When the next thing will appear. */
+        this.t = 700;
+        this.lastCup = -1e9;
+        this.seed = seed >>> 0;
+        this.r = mulberry32(this.seed);
+    }
+    ensure(ms) {
+        while (this.t <= ms)
+            this.next();
+    }
+    next() {
+        const r = this.r, t = this.t;
+        const q = hardness(t);
+        let kind = pickKind(r(), q, t - this.lastCup, t);
         let size = SIZE[kind];
+        const jitter = 0.92 + 0.16 * r();
+        const speed = (k) => Math.round((190 + 300 * q) * SPEED_OF[k] * jitter);
+        let vy = speed(kind);
+        let arrive = t + Math.round(1000 * PLAYER_TOP / vy);
         let x = 0;
         let placed = false;
         for (let tries = 0; tries < 8 && !placed; tries++) {
             x = Math.round(size.w / 2 + 10 + r() * (ARENA_W - size.w - 20));
-            placed = fits(items, kind, t, x, size.w);
+            placed = fits(this.items, kind, t, arrive, x, size.w);
         }
         if (!placed && isBad(kind)) {
             // No room for a hazard that is fair to dodge: a medal goes there instead.
             kind = 'bronze';
             size = SIZE.bronze;
+            vy = speed(kind);
+            arrive = t + Math.round(1000 * PLAYER_TOP / vy);
             x = Math.round(size.w / 2 + 10 + r() * (ARENA_W - size.w - 20));
         }
         if (kind === 'cup')
-            lastCup = t;
-        const vy = Math.round((190 + 190 * p) * SPEED_OF[kind] * (0.92 + 0.16 * r()));
-        items.push({ id: id++, kind, t, x, vy, w: size.w, h: size.h, arrive: t + Math.round(1000 * PLAYER_TOP / vy) });
-        t += Math.round((660 - 340 * p) * (0.75 + 0.5 * r()));
+            this.lastCup = t;
+        this.items.push({ id: this.items.length, kind, t, x, vy, w: size.w, h: size.h, arrive });
+        this.t += Math.round((660 - 400 * q) * (0.75 + 0.5 * r()));
     }
-    return items;
+}
+/** The first `horizonMs` of the rain, all at once — for the tests and for anything that wants a plain list. */
+export function makeSchedule(seed, horizonMs = 60000) {
+    const rain = new Rain(seed);
+    rain.ensure(horizonMs);
+    return rain.items.filter(it => it.t < horizonMs);
 }
 /**
  * How much could have reached him by `ms` — the ceiling on any claim made at that moment.
  * Goods are counted per kind; hazards together.
  */
 export function arrived(schedule, ms) {
+    let items;
+    if (schedule instanceof Rain) {
+        schedule.ensure(ms);
+        items = schedule.items;
+    }
+    else
+        items = schedule;
     const counts = emptyCounts();
     let hazards = 0;
-    for (const it of schedule) {
+    for (const it of items) {
         if (it.arrive > ms)
             continue;
         if (isBad(it.kind))
