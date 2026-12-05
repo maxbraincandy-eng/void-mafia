@@ -191,7 +191,13 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
   }, [toast]);
 
   // Leaving the game for any reason leaves the room: the other player must not be left waiting for somebody who is not there.
-  useEffect(() => () => { void useSenseiCoopStore.getState().leaveRoom(); }, []);
+  // (Deferred a moment: a development build pretends to unmount and mount every component once, and that is not
+  // the game closing — it must not walk somebody out of a room they have just been brought into by an invitation.)
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; window.setTimeout(() => { if (!alive.current) void useSenseiCoopStore.getState().leaveRoom(); }, 0); };
+  }, []);
 
   // A handle for tests in the browser, in development only: a production build does not contain it.
   useEffect(() => {
@@ -755,7 +761,7 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
           onCoop={() => patch({ screen: 'coop' })} onClose={onClose} sound={soundOn} />
       )}
       {ui.screen === 'coop' && <CoopHome nickname={profile?.username ?? 'Player'} level={continueIndex} onBack={() => patch({ screen: 'title' })} />}
-      {ui.screen === 'lobby' && room && <CoopLobby room={room} meId={meId} unlocked={save.unlocked} lk={lk} voiceOn={voiceOn} watching={watching} onDoor={() => setExitOpen(true)} onLeave={() => { void leaveCoop(); }} />}
+      {ui.screen === 'lobby' && room && <CoopLobby room={room} meId={meId} unlocked={save.unlocked} lk={lk} voiceOn={voiceOn} watching={watching} onDoor={() => setExitOpen(true)} />}
       {ui.screen === 'worlds' && <WorldsScreen save={save} w={size.w} onBack={() => patch({ screen: 'title' })} onPlay={startLevel} />}
       {ui.screen === 'help' && <HelpScreen onBack={() => patch({ screen: 'title' })} total={save.total + save.medals} />}
       {ui.screen === 'achievements' && <AchScreen save={save} onBack={() => patch({ screen: 'title' })} />}

@@ -10,6 +10,7 @@ import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
 import { EyeIcon } from '@/components/alias/EyeIcon';
 import { ExitMenu, RoomPill, YAVELA_TONE } from '@/components/ui/RoomDoor';
+import { GameInviteButton } from '@/components/social/GameInviteButton';
 import type { YState, YResult, YLiveRow, YWatchItem } from '@/types/yavela';
 import { Rain, LIVES, ARENA_W } from './yavelaSchedule';
 import { YavelaArena, type ArenaResult } from './YavelaArena';
@@ -356,6 +357,8 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
             <button onClick={() => { try { void navigator.clipboard?.writeText(room.code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } }}
               className="font-mono font-bold mx-auto block" style={{ fontSize: 34, letterSpacing: 10, color: C.blue }}>{room.code}</button>
             <p className="font-mono text-center" style={{ fontSize: 11, color: C.mute, margin: '-6px 0 0' }}>{copied ? 'დაკოპირდა ✓' : 'დააჭირე — დაკოპირდება'}</p>
+            {/* Whoever is online comes first, in green; the code goes with the invitation. Nothing to invite to when the room is full, and a watcher has no code to give. */}
+            {!amSpectator && room.players.length < room.maxPlayers && <div className="flex justify-center"><GameInviteButton game="yavela" code={room.code} /></div>}
             <div className="flex flex-col" style={{ gap: 8 }}>
               {room.players.map(p => (
                 <div key={p.userId} className="flex items-center" style={{ gap: 10, padding: '9px 12px', borderRadius: 14, background: p.userId === meId ? 'rgba(61,139,255,0.14)' : C.panel, border: `1px solid ${p.userId === meId ? 'rgba(61,139,255,0.5)' : C.line}`, opacity: p.connected ? 1 : 0.5 }}>
@@ -399,7 +402,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
               : isHost
                 ? <BigButton tone="gold" onClick={() => { void rematch(); }}>კიდევ ერთი რაუნდი</BigButton>
                 : <p className="font-mono text-center" style={{ fontSize: 12.5, color: C.mute, margin: 0 }}>ჰოსტი დაიწყებს ახალ რაუნდს…</p>}
-            <BigButton tone="ghost" onClick={() => { void leave(); }}>გასვლა</BigButton>
+            <BigButton tone="ghost" onClick={() => setExit(true)}>გასვლა</BigButton>
           </div>
         </div>
       </Shell>,

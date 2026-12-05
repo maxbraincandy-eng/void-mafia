@@ -281,7 +281,13 @@ export function YavelaGame({ onClose }: { onClose: () => void }) {
 
   useEffect(() => { void useYavelaStore.getState().fetchMe(); void useYavelaStore.getState().resume(); }, []);
   // Whatever way this closes, a room is not left behind with somebody's name in it.
-  useEffect(() => () => { void useYavelaStore.getState().leaveRoom(); }, []);
+  // (Deferred a moment: a development build pretends to unmount and mount every component once, and that is not
+  // the game closing — it must not walk somebody out of a room they have just been brought into by an invitation.)
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; window.setTimeout(() => { if (!alive.current) void useYavelaStore.getState().leaveRoom(); }, 0); };
+  }, []);
 
   const toMenu = useCallback(() => { setScreen('menu'); void useYavelaStore.getState().fetchMe(); }, []);
   const close = () => { if (played.current) setLeaving(true); else onClose(); };

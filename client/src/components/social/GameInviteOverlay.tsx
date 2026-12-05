@@ -15,6 +15,9 @@ import { useAliasStore } from '@/store/aliasStore';
 import { useDrawStore } from '@/store/drawStore';
 import { usePokerStore } from '@/store/pokerStore';
 import { useSxvaMafiaStore } from '@/store/sxvaMafiaStore';
+import { useSenseiCoopStore } from '@/store/senseiCoopStore';
+import { useYavelaStore } from '@/store/yavelaStore';
+import { useGameDock } from '@/store/gameDockStore';
 import { tNow } from '@/store/langStore';
 
 interface GameInvite { game: string; code: string; fromName: string; fromAvatar: string }
@@ -22,13 +25,27 @@ interface GameInvite { game: string; code: string; fromName: string; fromAvatar:
 const GAME_LABEL: Record<string, string> = {
   checkers: 'შაშკი', ludo: 'ლუდო', uno: 'UNO', joker: 'ჯოკერი', www: 'ვინ იქნება მილიონერი',
   lies: 'ტყუილების ოსტატი', spyfall: 'ჯაშუში', codenames: 'Codenames', alias: 'ალიასი', draw: 'დახაზე & გამოიცანი',
-  sxvamafia: 'მაფია ჰოსტით', poker: 'სოციალური პოკერი',
+  sxvamafia: 'მაფია ჰოსტით', poker: 'სოციალური პოკერი', sensei: 'სენსეის კუჭები', yavela: 'ყაველას თავგადასავალი',
 };
 const GAME_EMOJI: Record<string, string> = {
   checkers: '⚪', ludo: '🎲', uno: '🎴', joker: '🃏', www: '❓',
   lies: '🎭', spyfall: '🕵️', codenames: '🔤', alias: '🗣', draw: '🎨', sxvamafia: '🎬',
-  poker: '♠️',
+  poker: '♠️', sensei: '🥟', yavela: '🏆',
 };
+
+/**
+ * Into a room by an invitation: the two games that have rooms with voices (Sensei, Yavela). They need two
+ * things the older games do not. The game itself has to be brought up — it is drawn by the app, not by a
+ * page (see gameDockStore) — and a room that is full, has begun or is gone is a reason to tell the person,
+ * not to leave them looking at a game's title screen with no idea why.
+ */
+async function enterRoom(game: 'sensei' | 'yavela', code: string, name: string): Promise<boolean> {
+  const store = game === 'sensei' ? useSenseiCoopStore.getState() : useYavelaStore.getState();
+  const ok = await store.joinRoom(code, name);
+  if (ok) useGameDock.getState().show(game);
+  else store.clearError();
+  return ok;
+}
 
 /**
  * App-wide strict overlay for incoming game invites (Checkers/Ludo/UNO/…).
@@ -36,6 +53,8 @@ const GAME_EMOJI: Record<string, string> = {
  */
 export function GameInviteOverlay() {
   const [invite, setInvite] = useState<GameInvite | null>(null);
+  /** An invitation was accepted and the room could not be entered: said once, for a few seconds. */
+  const [missed, setMissed] = useState(false);
 
   useEffect(() => {
     const onInvite = (data: GameInvite) => setInvite(data);
@@ -49,12 +68,23 @@ export function GameInviteOverlay() {
     return () => clearTimeout(t);
   }, [invite]);
 
-  if (!invite) return null;
+  useEffect(() => {
+    if (!missed) return;
+    const t = setTimeout(() => setMissed(false), 4500);
+    return () => clearTimeout(t);
+  }, [missed]);
+
+  if (!invite && !missed) return null;
 
   const accept = () => {
+    if (!invite) return;
     const name = useAuthStore.getState().profile?.username ?? 'Player';
     const { game, code } = invite;
     setInvite(null);
+    if (game === 'sensei' || game === 'yavela') {
+      void enterRoom(game, code, name).then(ok => { if (!ok) setMissed(true); });
+      return;
+    }
     const join =
       game === 'checkers' ? useCheckersStore.getState().joinMatch :
       game === 'ludo' ? useLudoStore.getState().joinMatch :
@@ -74,6 +104,15 @@ export function GameInviteOverlay() {
   };
 
   return createPortal(
+    <>
+    {missed && (
+      <div role="alert" style={{ position: 'fixed', left: 0, right: 0, top: 'calc(env(safe-area-inset-top, 0px) + 56px)', zIndex: 2950, display: 'flex', justifyContent: 'center', padding: '0 16px', pointerEvents: 'none' }}>
+        <div style={{ maxWidth: 340, padding: '10px 16px', borderRadius: 14, background: 'rgba(10,4,26,0.98)', border: '1px solid rgba(255,45,85,0.5)', boxShadow: '0 10px 30px rgba(0,0,0,0.6)', fontFamily: 'monospace', fontSize: 12.5, color: '#ff8ca3', textAlign: 'center', lineHeight: 1.4 }}>
+          ვერ შეხვედი — ოთახი სავსეა, უკვე დაიწყო ან დაიხურა.
+        </div>
+      </div>
+    )}
+    {invite && (
     <div style={{ position: 'fixed', inset: 0, zIndex: 2900, background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
       <motion.div
         initial={{ opacity: 0, y: 20, scale: 0.94 }} animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -93,7 +132,9 @@ export function GameInviteOverlay() {
             style={{ flex: 1, padding: '13px', borderRadius: 14, fontFamily: 'monospace', fontSize: 14, fontWeight: 700, background: 'rgba(0,255,136,0.16)', border: '1px solid rgba(0,255,136,0.45)', color: '#00ff88', cursor: 'pointer' }}>✓ Accept</button>
         </div>
       </motion.div>
-    </div>,
+    </div>
+    )}
+    </>,
     document.body
   );
 }

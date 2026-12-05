@@ -8,6 +8,7 @@ import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
 import { EyeIcon } from '@/components/alias/EyeIcon';
 import { DoorButton, ExitMenu, SENSEI_TONE } from '@/components/ui/RoomDoor';
+import { GameInviteButton } from '@/components/social/GameInviteButton';
 import type { CoopRoomView, CoopRole, CoopWatchItem } from '@/types/senseiCoop';
 import * as T from './senseiText';
 import { levelAt, LEVEL_COUNT } from './senseiLevels';
@@ -196,8 +197,8 @@ function WatchRow({ item, busy, onWatch }: { item: CoopWatchItem; busy: boolean;
 
 // ── Waiting in a room ───────────────────────────────────────────────────────────
 
-export function CoopLobby({ room, meId, unlocked, lk, voiceOn, watching, onDoor, onLeave }: {
-  room: CoopRoomView; meId: string; unlocked: number; lk: LivekitVoice; voiceOn: boolean; watching: boolean; onDoor: () => void; onLeave: () => void;
+export function CoopLobby({ room, meId, unlocked, lk, voiceOn, watching, onDoor }: {
+  room: CoopRoomView; meId: string; unlocked: number; lk: LivekitVoice; voiceOn: boolean; watching: boolean; onDoor: () => void;
 }) {
   const { config, start, busy, error, clearError } = useSenseiCoopStore();
   const [copied, setCopied] = useState(false);
@@ -220,6 +221,8 @@ export function CoopLobby({ room, meId, unlocked, lk, voiceOn, watching, onDoor,
           <button type="button" aria-label={room.code} onClick={() => { try { void navigator.clipboard?.writeText(room.code); setCopied(true); window.setTimeout(() => setCopied(false), 1500); } catch { /* not allowed */ } }}
             style={{ alignSelf: 'center', background: 'none', border: 'none', color: C.gold, fontFamily: 'monospace', fontWeight: 800, fontSize: 36, letterSpacing: 9, cursor: 'pointer', padding: '2px 6px' }}>{room.code}</button>
           <div style={{ textAlign: 'center', fontSize: 11.5, color: C.mute, marginTop: -8 }}>{copied ? T.COOP.copied : T.COOP.tapToCopy}</div>
+          {/* Whoever is online comes first, in green; the code goes with the invitation. Nothing to invite to when the seat is taken, and a watcher has no code to give. */}
+          {!watching && room.players.length < 2 && <div style={{ display: 'flex', justifyContent: 'center' }}><GameInviteButton game="sensei" code={room.code} /></div>}
 
           {seats.map((p, i) => (
             p ? (
@@ -261,7 +264,8 @@ export function CoopLobby({ room, meId, unlocked, lk, voiceOn, watching, onDoor,
             : isHost
               ? <Btn big disabled={!ready || busy} onClick={() => { void start(); }}>{ready ? T.COOP.start : T.COOP.needTwo}</Btn>
               : <div style={{ textAlign: 'center', fontSize: 13.5, color: C.mute }}>{T.COOP.waitHost}</div>}
-          <Btn tone="quiet" onClick={onLeave}>{T.COOP.leave}</Btn>
+          {/* leaving is chosen in the door's question, where staying in the room is the other answer */}
+          <Btn tone="quiet" onClick={onDoor}>{T.COOP.leave}</Btn>
         </div>
       </Scrim>
     </>

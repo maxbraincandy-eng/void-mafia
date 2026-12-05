@@ -1350,6 +1350,9 @@ const INVITABLE_GAMES: Record<string, { name: string; emoji: string }> = {
   draw:      { name: 'დახაზე & გამოიცანი',    emoji: '🎨' },
   sxvamafia: { name: 'მაფია ჰოსტით',          emoji: '🎬' },
   poker:     { name: 'სოციალური პოკერი',      emoji: '♠️' },
+  // The two games with rooms for a few people and a voice: the code is the room's code.
+  sensei:    { name: 'სენსეის კუჭები',         emoji: '🥟' },
+  yavela:    { name: 'ყაველას თავგადასავალი',  emoji: '🏆' },
 };
 
 /**

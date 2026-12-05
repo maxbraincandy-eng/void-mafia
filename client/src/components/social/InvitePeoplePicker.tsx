@@ -83,14 +83,18 @@ export function InvitePeoplePicker({
         )}
         {people?.map(p => (
           <div key={p.profileId} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 8, borderRadius: 12, background: 'rgba(255,255,255,.03)', border: '1px solid rgba(255,255,255,.06)' }}>
-            <div style={{ width: 30, height: 30, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(155,0,255,.15)', border: '1px solid rgba(155,0,255,.25)', fontSize: 14, overflow: 'hidden' }}>
-              {p.avatarUrl ? <img src={p.avatarUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : p.avatar}
+            {/* A green dot on whoever is online right now: they come first in the list, and the dot says why. */}
+            <div style={{ position: 'relative', width: 30, height: 30, flexShrink: 0 }}>
+              <div style={{ width: 30, height: 30, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(155,0,255,.15)', border: `1px solid ${p.isOnline ? 'rgba(0,255,136,.45)' : 'rgba(155,0,255,.25)'}`, fontSize: 14, overflow: 'hidden' }}>
+                {p.avatarUrl ? <img src={p.avatarUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : p.avatar}
+              </div>
+              {p.isOnline && <span aria-hidden style={{ position: 'absolute', right: -1, bottom: -1, width: 10, height: 10, borderRadius: '50%', background: '#00ff88', border: '2px solid rgba(8,3,22,.99)', boxShadow: '0 0 6px rgba(0,255,136,.8)' }} />}
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <p style={{ fontFamily: 'monospace', fontSize: 13, color: 'rgba(255,255,255,.85)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {p.username}{p.isKnown ? ' ★' : ''}
               </p>
-              <p style={{ fontFamily: 'monospace', fontSize: 9, color: p.isOnline ? '#00ff88' : 'rgba(255,255,255,.25)' }}>
+              <p style={{ fontFamily: 'monospace', fontSize: p.isOnline ? 10 : 9, fontWeight: p.isOnline ? 700 : 400, color: p.isOnline ? '#00ff88' : 'rgba(255,255,255,.25)' }}>
                 {p.isOnline ? 'ონლაინ' : 'ოფლაინ'}{p.publicId ? ` · #${p.publicId}` : ''}
               </p>
             </div>
