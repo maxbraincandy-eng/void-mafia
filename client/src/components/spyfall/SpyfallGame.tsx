@@ -9,7 +9,17 @@ import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { VoiceDisguiseButton } from '@/components/game/VoiceDisguiseButton';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
+import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
+import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
+import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
+import { WatchBadge, WatchersSheet, SpectatorBanner, useTableToasts, TableToasts, type Watcher } from '@/components/ui/tableUi';
+import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
+import { CrownIcon } from '@/components/alias/icons';
 import type { SpyfallPublicPlayer, SpyfallReveal } from '@/types/spyfall';
+
+/** The game's colour, for the door, the strip at the top of the app, the eye and the menus. */
+const ACCENT = '#ff5d6c';
+const TONE = toneOf(ACCENT);
 
 /**
  * ჯაშუში (Spyfall) — social deduction overlay. One player is the spy; the rest
@@ -24,6 +34,7 @@ const OUTCOME_TEXT: Record<SpyfallReveal['outcome'], { emoji: string; title: str
   spy_escaped:   { emoji: '🕵️', title: 'ჯაშუში გაიქცა!',              sub: r => `ხმები გაიყო — ჯაშუში (${r.spyName}) +2`, spyWon: true },
   spy_guessed:   { emoji: '🎯', title: 'ჯაშუშმა გამოიცნო ლოკაცია!',    sub: r => `${r.spyName}-მა ზუსტად დაასახელა — ჯაშუში +3`, spyWon: true },
   spy_wrong:     { emoji: '❌', title: 'ჯაშუშმა ვერ გამოიცნო',         sub: r => `${r.spyName}-მა თქვა „${r.guessedLocation}" — მოქალაქეები +1`, spyWon: false },
+  spy_left:      { emoji: '🚪', title: 'ჯაშუშმა მაგიდა დატოვა!',       sub: r => `${r.spyName} იყო ჯაშუში და წავიდა — მოქალაქეები +1`, spyWon: false },
 };
 
 function fmtTime(totalSec: number): string {
@@ -33,10 +44,18 @@ function fmtTime(totalSec: number): string {
 
 export function SpyfallGame() {
   const profile = useAuthStore(s => s.profile);
-  const { match, leaveMatch, startMatch, beginVote, vote, accuse, respondAccusation, guessLocation, nextRound, rematch, error, clearError } = useSpyfallStore();
+  const {
+    match, leaveMatch, startMatch, beginVote, vote, accuse, respondAccusation, guessLocation, nextRound, rematch, error, clearError,
+    minimized, setMinimized, nudgedBy, nudge, kick, transferHost,
+  } = useSpyfallStore();
+  const amSpectator = !!match?.amSpectator;
 
   const [now, setNow] = useState(Date.now());
-  const [confirmLeave, setConfirmLeave] = useState(false);
+  /** "Where are you going?" — every way out of the table opens it, none leaves at once. */
+  const [showExit, setShowExit] = useState(false);
+  const [menuFor, setMenuFor] = useState<MenuTarget | null>(null);
+  const [profileId, setProfileId] = useState<string | null>(null);
+  const [showWatchers, setShowWatchers] = useState(false);
   const [roleHidden, setRoleHidden] = useState(false);
   const [guessTarget, setGuessTarget] = useState<string | null>(null);   // spy: location pending confirmation
   const [voteTarget, setVoteTarget] = useState<SpyfallPublicPlayer | null>(null);
@@ -48,23 +67,30 @@ export function SpyfallGame() {
   const voice = useSpyfallVoice();
 
   // LiveKit voice (each match == one LiveKit room). Replaces the mesh PTT when
-  // enabled. Everyone in a Spyfall match is a player, so everyone can speak.
+  // enabled. Declared above the `!match` return (hooks cannot be conditional),
+  // and kept alive while the table is minimized — the voice goes on.
   const { enabled: livekitEnabled, resolved: livekitResolved } = useLiveKitGate();
   const lkVoice = useLivekitRoomVoice({
     roomId: match?.id ? `spyfall_${match.id}` : null,
     identity: profile?.id ?? null,
     active: livekitEnabled && !!match?.id && match?.status !== 'finished',
-    listenOnly: false,
+    // A watcher hears the table and is never heard: the microphone stays locked, and the server
+    // issues them a token that cannot publish at all (see spyfallVoiceRights).
+    listenOnly: amSpectator,
   });
 
-  // Auto-join the legacy mesh voice — skipped when LiveKit owns voice.
+  // Auto-join the legacy mesh voice — skipped when LiveKit owns voice. A watcher
+  // is not let into the mesh (the server refuses them), so they do not ask.
   useEffect(() => {
-    if (!match) return;
+    if (!match || amSpectator) return;
     if (!livekitResolved || livekitEnabled) return;
     voice.joinVoice(match.id);
     return () => { voice.leave(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [match?.id, livekitResolved, livekitEnabled]);
+  }, [match?.id, livekitResolved, livekitEnabled, amSpectator]);
+
+  // "Somebody woke you up" and "somebody sat down to watch".
+  const { wakeToast, watchToast } = useTableToasts({ nudgedBy, watchers: match?.spectators, myUserId: match?.myUserId, active: !!match });
 
   // Leave voice when finished
   useEffect(() => {
@@ -106,7 +132,43 @@ export function SpyfallGame() {
 
   const meshVoiceOn = !livekitEnabled && voice.joined;
 
-  // 'none' → read-only, 'vote' → tap to vote (final ballot), 'accuse' → tap to accuse (mid-round)
+  /** Tapping a face opens this person's menu (wake up, hand over, remove, profile). */
+  const pickPlayer = (p: SpyfallPublicPlayer) =>
+    setMenuFor({ userId: p.userId, nickname: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, isPlayer: true, isHost: p.userId === match.hostId });
+  const pickWatcher = (w: Watcher) => {
+    setShowWatchers(false);
+    setMenuFor({ userId: w.userId, nickname: w.nickname, avatar: w.avatar, avatarUrl: w.avatarUrl, frame: w.frame, isPlayer: false, isHost: false });
+  };
+
+  /*
+   * Minimized: still at the table, still on its voice, but the app is free. All that is left of the game is
+   * this strip at the top of every page — where the round stands, the microphone, and the way back.
+   */
+  if (minimized) {
+    const status = wakeToast ?? (
+      match.status === 'finished' ? 'დასრულდა'
+        : match.accusation ? '⚖️ ბრალდება'
+        : match.status === 'play' ? `${paused ? '⏸' : '⏱'} ${fmtTime(secondsLeft)}`
+        : match.status === 'voting' ? '🗳 კენჭისყრა'
+        : match.status === 'reveal' ? 'შედეგი'
+        : 'ლობი');
+    return (
+      <RoomPill icon="🕵️" status={status} tone={TONE} label="ჯაშუშში დაბრუნება" onReturn={() => setMinimized(false)}
+        mic={livekitEnabled && !amSpectator && match.status !== 'finished'
+          ? { on: lkVoice.micEnabled, enabled: lkVoice.connected && !lkVoice.dead && !lkVoice.forceMuted, toggle: lkVoice.toggleMic }
+          : null} />
+    );
+  }
+
+  /** What walking out does, said before it is done. */
+  const leaveHint = amSpectator ? undefined
+    : inRound && match.players.length - 1 < 3 ? 'გახვალ ოთახიდან — სამზე ნაკლები დარჩება და თამაში ყველასთვის დასრულდება.'
+    : inRound && match.amSpy ? 'გახვალ ოთახიდან — რაუნდი დასრულდება და ყველა გაიგებს, რომ ჯაშუში შენ იყავი.'
+    : undefined;
+
+  // 'none' → read-only, 'vote' → tap to vote (final ballot), 'accuse' → tap to accuse (mid-round).
+  // The face on each chip is its own button and always opens the person's menu; in 'vote' and 'accuse'
+  // the name keeps its meaning (vote / accuse), in 'none' the name opens the menu too.
   type ChipMode = 'none' | 'vote' | 'accuse';
   const PlayerChips = ({ mode }: { mode: ChipMode }) => (
     <div className="flex flex-wrap gap-2 justify-center">
@@ -116,9 +178,8 @@ export function SpyfallGame() {
         const myPick = match.myVote === p.userId;
         const tappable = mode !== 'none' && !isMe && p.connected;
         return (
-          <button key={p.userId} disabled={!tappable}
-            onClick={() => { if (!tappable) return; if (mode === 'vote') setVoteTarget(p); else if (mode === 'accuse') setAccuseTarget(p); }}
-            className="px-3 py-1.5 rounded-xl font-mono text-[13px] transition-all"
+          <div key={p.userId}
+            className="flex items-center rounded-xl font-mono text-[13px] transition-all"
             style={{
               background: myPick ? 'rgba(255,45,85,0.2)' : 'rgba(255,255,255,0.04)',
               border: speaking ? '1px solid rgba(63,174,90,0.9)' : myPick ? '1px solid rgba(255,45,85,0.7)' : '1px solid rgba(255,255,255,0.1)',
@@ -126,11 +187,20 @@ export function SpyfallGame() {
               color: p.connected ? '#fff' : 'rgba(255,255,255,0.3)',
               opacity: mode !== 'none' && isMe ? 0.4 : 1,
             }}>
-            {p.nickname}{isMe ? ' ●' : ''}
-            {mode === 'accuse' && tappable && <span className="ml-1 text-white/40">⚖️</span>}
-            {inRound && match.status === 'voting' && p.hasVoted && <span className="ml-1" style={{ color: '#7fe0a0' }}>✓</span>}
-            {match.status !== 'waiting' && <span className="ml-1.5 text-white/35">{p.score}</span>}
-          </button>
+            <button onClick={() => pickPlayer(p)} aria-label={`${p.nickname} — მენიუ`}
+              className="relative flex items-center pl-1.5 pr-1 py-1 active:scale-90 transition-transform">
+              <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={22} dim={!p.connected} />
+              {p.userId === match.hostId && <span className="absolute" style={{ top: -3, right: -2 }}><CrownIcon size={11} /></span>}
+            </button>
+            <button disabled={mode !== 'none' && !tappable}
+              onClick={() => { if (mode === 'none') { pickPlayer(p); return; } if (!tappable) return; if (mode === 'vote') setVoteTarget(p); else if (mode === 'accuse') setAccuseTarget(p); }}
+              className="pl-1 pr-3 py-1.5">
+              {p.nickname}{isMe ? ' ●' : ''}
+              {mode === 'accuse' && tappable && <span className="ml-1 text-white/40">⚖️</span>}
+              {inRound && match.status === 'voting' && p.hasVoted && <span className="ml-1" style={{ color: '#7fe0a0' }}>✓</span>}
+              {match.status !== 'waiting' && <span className="ml-1.5 text-white/35">{p.score}</span>}
+            </button>
+          </div>
         );
       })}
     </div>
@@ -158,12 +228,14 @@ export function SpyfallGame() {
       {[...match.players].sort((a, b) => b.score - a.score).map(p => {
         const isWinner = highlightWinners && match.winnerIds.includes(p.userId);
         return (
-          <div key={p.userId} className="flex items-center justify-between px-1">
-            <span className="font-mono text-[13px]" style={{ color: isWinner ? '#ffd34d' : 'rgba(255,255,255,0.75)' }}>
-              {isWinner ? '👑 ' : ''}{p.nickname}{p.userId === myId ? ' ●' : ''}
+          <button key={p.userId} onClick={() => pickPlayer(p)} className="w-full flex items-center justify-between px-1 py-0.5 rounded-lg active:scale-[0.98] transition-transform">
+            <span className="flex items-center gap-2 font-mono text-[13px] min-w-0" style={{ color: isWinner ? '#ffd34d' : 'rgba(255,255,255,0.75)' }}>
+              <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={22} dim={!p.connected} />
+              <span className="truncate">{isWinner ? '🏆 ' : ''}{p.nickname}{p.userId === myId ? ' ●' : ''}</span>
+              {p.userId === match.hostId && <CrownIcon size={12} />}
             </span>
             <span className="font-display font-bold text-[15px]" style={{ color: isWinner ? '#ffd34d' : '#fff' }}>{p.score}</span>
-          </div>
+          </button>
         );
       })}
     </div>
@@ -175,26 +247,30 @@ export function SpyfallGame() {
 
       {/* Top bar */}
       <div className="flex items-center justify-between px-4 pt-[calc(env(safe-area-inset-top,0px)+10px)] pb-2 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-        <span className="text-[14px] font-display font-bold tracking-wide text-white">🕵️ ჯაშუში</span>
+        <div className="flex items-center gap-2.5">
+          <DoorButton onClick={() => setShowExit(true)} />
+          <span className="text-[14px] font-display font-bold tracking-wide text-white">🕵️ ჯაშუში</span>
+        </div>
         <div className="flex items-center gap-2">
+          <WatchBadge count={match.spectators.length} onClick={() => setShowWatchers(true)} accent={ACCENT} />
           {inRound && <span className="font-mono text-[12px] text-white/40">რაუნდი {match.round}/{match.settings.rounds}</span>}
           {match.status === 'play' && (
             <span className="font-display font-bold text-[15px]" style={{ color: paused ? '#ffd34d' : secondsLeft <= 30 ? '#ff5d6c' : '#fff' }}>{paused ? '⏸' : '⏱'} {fmtTime(secondsLeft)}</span>
           )}
-          <button onClick={() => inRound || match.status === 'reveal' ? setConfirmLeave(true) : leaveMatch()}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-white/60" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>✕</button>
         </div>
       </div>
 
-      {/* Voice bar — LiveKit when enabled, mesh PTT fallback otherwise */}
+      {amSpectator && match.status !== 'finished' && <SpectatorBanner accent={ACCENT} />}
+
+      {/* Voice bar — LiveKit when enabled, mesh PTT fallback otherwise. A watcher only listens: no changer, no PTT. */}
       {livekitEnabled && match.status !== 'finished' && (
         <div className="px-3 pt-2 flex-shrink-0 flex flex-col gap-2">
-          <LiveKitVoiceBarView voice={lkVoice} />
+          <LiveKitVoiceBarView voice={lkVoice} listenOnlyLabel="🎧 მხოლოდ მოსმენა" />
           {/* The spy has the most to gain from not sounding like themselves. */}
-          <div className="flex flex-col items-start"><VoiceDisguiseButton /></div>
+          {!amSpectator && <div className="flex flex-col items-start"><VoiceDisguiseButton /></div>}
         </div>
       )}
-      {!livekitEnabled && livekitResolved && match.status !== 'finished' && (
+      {!livekitEnabled && livekitResolved && !amSpectator && match.status !== 'finished' && (
         <div className="px-4 pt-2 flex items-center gap-3 flex-shrink-0">
           <button
             onPointerDown={() => voice.startTalk(match.id)}
@@ -223,7 +299,7 @@ export function SpyfallGame() {
               <button onClick={() => { try { navigator.clipboard?.writeText(match.code); } catch { /* ignore */ } }}
                 className="font-mono font-bold text-3xl tracking-[0.3em] text-neon-cyan mb-4 mx-auto block">{match.code}</button>
               {/* A code only reaches whoever is already listening. */}
-              <div className="flex justify-center mb-4"><GameInviteButton game="spyfall" code={match.code} /></div>
+              {!amSpectator && <div className="flex justify-center mb-4"><GameInviteButton game="spyfall" code={match.code} /></div>}
 
               <div className="rounded-xl p-3 mb-4" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
                 <p className="font-mono text-[11px] text-white/30 mb-2 text-center">მოთამაშეები · {match.players.length}/{match.maxPlayers}</p>
@@ -251,7 +327,7 @@ export function SpyfallGame() {
                   {match.players.length < 3 ? `თამაშის დაწყება (მინ. 3 მოთამაშე)` : '🕵️ თამაშის დაწყება'}
                 </button>
               ) : (
-                <p className="text-center font-mono text-[13px] text-white/40">ჰოსტს ელოდები…</p>
+                <p className="text-center font-mono text-[13px] text-white/40">{amSpectator ? 'ჰოსტი დაიწყებს თამაშს…' : 'ჰოსტს ელოდები…'}</p>
               )}
               {error && <p className="mt-3 text-center font-mono text-[12px] text-neon-red" onClick={clearError}>{error}</p>}
             </div>
@@ -261,7 +337,14 @@ export function SpyfallGame() {
           {inRound && (
             <div className="pt-1 space-y-4">
 
-              {/* Role card */}
+              {/* Role card — a watcher has none: they learn the spy and the place with everybody, at the reveal. */}
+              {amSpectator ? (
+                <div className="rounded-2xl p-4 text-center" style={{ background: 'rgba(255,93,108,0.06)', border: '2px dashed rgba(255,93,108,0.3)' }}>
+                  <p className="text-3xl mb-1">👁</p>
+                  <p className="font-display font-bold text-lg text-white mb-1">უყურებ რაუნდს</p>
+                  <p className="font-mono text-[12px] text-white/50">ლოკაცია და ჯაშუში შენთვისაც საიდუმლოა — გაიგებ რაუნდის ბოლოს, ყველასთან ერთად. მოუსმინე და გამოიცანი გონებაში</p>
+                </div>
+              ) : (
               <div className="rounded-2xl p-4 text-center relative"
                 style={match.amSpy
                   ? { background: 'rgba(255,45,85,0.1)', border: '2px solid rgba(255,45,85,0.5)' }
@@ -287,25 +370,27 @@ export function SpyfallGame() {
                   </>
                 )}
               </div>
+              )}
 
               {/* Players */}
               <div>
                 <p className="font-mono text-[11px] uppercase tracking-widest text-white/25 mb-2 text-center">
-                  {match.status === 'voting' ? '🗳 ვინ არის ჯაშუში? — აირჩიე' : 'მოთამაშეები'}
+                  {match.status === 'voting' ? (amSpectator ? '🗳 კენჭისყრა — ვინ არის ჯაშუში?' : '🗳 ვინ არის ჯაშუში? — აირჩიე') : 'მოთამაშეები'}
                 </p>
-                <PlayerChips mode={match.status === 'voting' ? 'vote' : (!match.myAccusationUsed ? 'accuse' : 'none')} />
+                <PlayerChips mode={amSpectator ? 'none' : match.status === 'voting' ? 'vote' : (!match.myAccusationUsed ? 'accuse' : 'none')} />
                 {match.status === 'voting' ? (
                   <p className="text-center font-mono text-[12px] text-white/35 mt-2">
                     ხმა მისცა {match.players.filter(p => p.hasVoted).length}/{match.players.filter(p => p.connected).length}-მა
                     {match.myVote && ' · შენი ხმა შეგიძლია შეცვალო'}
                   </p>
-                ) : (
+                ) : !amSpectator && (
                   <p className="text-center font-mono text-[12px] text-white/35 mt-2">
                     {match.myAccusationUsed
                       ? '⚖️ ბრალდება ამ რაუნდში უკვე გამოიყენე'
-                      : '⚖️ დააჭირე მოთამაშეს, რომ ჯაშუშობაში დაადანაშაულო'}
+                      : '⚖️ დააჭირე მოთამაშის სახელს, რომ ჯაშუშობაში დაადანაშაულო'}
                   </p>
                 )}
+                {!amSpectator && <p className="text-center font-mono text-[11px] text-white/25 mt-1">სურათზე დაჭერა — მოთამაშის მენიუ</p>}
               </div>
 
               {/* Host: early vote */}
@@ -357,7 +442,7 @@ export function SpyfallGame() {
                     {match.round >= match.settings.rounds ? '🏁 საბოლოო შედეგები' : `▶ რაუნდი ${match.round + 1}`}
                   </button>
                 ) : (
-                  <p className="font-mono text-[13px] text-white/40">ჰოსტს ელოდები…</p>
+                  <p className="font-mono text-[13px] text-white/40">{amSpectator ? 'ჰოსტი გააგრძელებს…' : 'ჰოსტს ელოდები…'}</p>
                 )}
               </div>
             );
@@ -382,7 +467,8 @@ export function SpyfallGame() {
                 {isHost && !match.dissolved && (
                   <button onClick={() => rematch()} className="py-3 rounded-xl font-display font-bold text-sm text-white" style={{ background: 'linear-gradient(135deg,#ff5d6c,#7c3aed)' }}>თავიდან</button>
                 )}
-                <button onClick={() => leaveMatch()} className="py-3 rounded-xl font-mono text-sm text-white/50" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>გასვლა</button>
+                {/* Like every way out: it asks where to — the app with the room kept, or out. */}
+                <button onClick={() => setShowExit(true)} className="py-3 rounded-xl font-mono text-sm text-white/50" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>გასვლა</button>
               </div>
             </div>
           )}
@@ -439,27 +525,13 @@ export function SpyfallGame() {
         </div>
       )}
 
-      {/* Leave confirm — dissolves for everyone during a live match */}
-      {confirmLeave && (
-        <div className="absolute inset-0 z-10 flex items-center justify-center p-6" style={{ background: 'rgba(5,4,10,0.8)' }}>
-          <div className="w-full max-w-xs rounded-2xl p-5 text-center" style={{ background: 'rgba(14,12,26,0.98)', border: '1px solid rgba(255,45,85,0.35)' }}>
-            <p className="text-3xl mb-2">🚪</p>
-            <p className="font-display font-bold text-white text-base mb-1">დატოვებ თამაშს?</p>
-            <p className="font-mono text-[12px] text-white/50 mb-5">გასვლა ყველასთვის დაასრულებს მატჩს.</p>
-            <div className="flex gap-2.5">
-              <button onClick={() => setConfirmLeave(false)} className="flex-1 py-2.5 rounded-xl font-mono text-[13px] text-white/60" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>არა</button>
-              <button onClick={() => { setConfirmLeave(false); leaveMatch(); }} className="flex-1 py-2.5 rounded-xl font-display font-bold text-[13px] text-white" style={{ background: 'rgba(255,45,85,0.25)', border: '1px solid rgba(255,45,85,0.5)' }}>დიახ, გავდივარ</button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* ══ LIVE ACCUSATION — full takeover ══ */}
       {match.accusation && inRound && (() => {
         const a = match.accusation;
         const amAccuser = a.accuserId === myId;
         const amTarget = a.targetId === myId;
-        const amJuror = !amAccuser && !amTarget;
+        // A watcher is not on the jury: they see the accusation and the count, nothing to press.
+        const amJuror = !amSpectator && !amAccuser && !amTarget;
         const iAgreed = a.agreeIds.includes(myId);
         const iRefused = a.disagreeIds.includes(myId);
         const iResponded = iAgreed || iRefused;
@@ -505,10 +577,33 @@ export function SpyfallGame() {
               {amTarget && (
                 <p className="font-mono text-[13px]" style={{ color: '#ff8ca3' }}>🎯 შენ გადანაშაულებენ! დაიცავი თავი — ილაპარაკე ხმით.</p>
               )}
+              {amSpectator && (
+                <p className="font-mono text-[12px] text-white/50">👁 უყურებ — წყვეტენ მოთამაშეები. ერთი „არა"-ც კმარა ჩასაშლელად.</p>
+              )}
             </div>
           </div>
         );
       })()}
+
+      {showWatchers && <WatchersSheet watchers={match.spectators} myId={myId} onPick={pickWatcher} onClose={() => setShowWatchers(false)} accent={ACCENT} />}
+
+      <TableToasts wakeToast={wakeToast} watchToast={watchToast} accent={ACCENT} />
+
+      {showExit && (
+        <ExitMenu tone={TONE} watching={amSpectator} leaveHint={leaveHint} onClose={() => setShowExit(false)}
+          onStay={() => { setShowExit(false); setMinimized(true); }}
+          onLeave={() => { setShowExit(false); leaveMatch(); }} />
+      )}
+
+      {menuFor && (
+        <PlayerMenu target={menuFor} onClose={() => setMenuFor(null)} onProfile={id => setProfileId(id)}
+          actions={{ nudge, kick, transferHost }} tone="rgba(255,93,108,0.35)"
+          viewer={{ id: myId, isHost, canModerate: match.canModerate, isPlayer: !amSpectator }} />
+      )}
+
+      {/* The profile opens above the table: the app's own profile card sits beneath this overlay otherwise. */}
+      <PlayerProfileModal playerId={profileId} onClose={() => setProfileId(null)} />
+
     </div>,
     document.body,
   );
