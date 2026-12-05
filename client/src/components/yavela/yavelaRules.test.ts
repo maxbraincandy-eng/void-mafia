@@ -17,9 +17,9 @@ import { strict as assert } from 'assert';
 
 import {
   Rain, makeSchedule, mulberry32, arrived, pointsOf, rankOf, isBad, hardness, BAD_LABEL, SIZE, POINTS, RANKS,
-  ARENA_W, LIVES, INVULN_MS, PLAYER_TOP, HIT_HALF_W, HIT_TOP, HIT_BOTTOM, type Item,
+  ARENA_W, ARENA_H, LIVES, INVULN_MS, PLAYER_TOP, HIT_HALF_W, HIT_TOP, HIT_BOTTOM, emptyCounts, type Item,
 } from './yavelaSchedule.js';
-import { createSim, stepSim, itemY, drainEvents, scoreOf, isInvulnerable, STEP_MS } from './yavelaSim.js';
+import { createSim, stepSim, seekSim, reviveSim, itemY, drainEvents, scoreOf, isInvulnerable, STEP_MS } from './yavelaSim.js';
 
 /** The same fixture sits in the server's test. If one file changes and the other does not, this fails. */
 const GOLDEN = {
@@ -333,4 +333,54 @@ test('the first twelve seconds are gentler on hazards than the rest', () => {
     }
   }
   assert.ok(early / earlyN < late / lateN - 0.03, `${(early / earlyN * 100).toFixed(1)}% early vs ${(late / lateN * 100).toFixed(1)}% after`);
+});
+
+
+test('somebody who sits down to watch in the middle of a round starts where the rain is: nothing is caught or lost for the time skipped', () => {
+  const rain = new Rain(777);
+  const sim = createSim(rain);
+  seekSim(sim, 90_000);
+  assert.equal(sim.t, 90_000);
+  assert.equal(sim.over, false, 'the copy was out before it began');
+  assert.equal(sim.hits, 0);
+  assert.equal(sim.lives, LIVES);
+  assert.deepEqual(sim.counts, emptyCounts(), 'something was caught in time that was skipped');
+  // what is in the air is in the air, and what has already fallen is gone
+  assert.ok(sim.active.length > 0, 'an hour-and-a-half in, nothing at all is falling?');
+  for (const it of sim.active) {
+    assert.ok(it.t <= 90_000, 'something that has not appeared yet is falling');
+    assert.ok(itemY(it, 90_000) - it.h / 2 <= ARENA_H + 10, 'something that has already fallen is still there');
+  }
+  // the next thing to appear is the first that has not
+  rain.ensure(95_000);                       // the rain is made only as far as it is asked for
+  assert.ok(rain.items[sim.next - 1]!.t <= 90_000 && rain.items[sim.next]!.t > 90_000);
+  // and from there it is like any other run, in the very same rain: a copy that is seeked and one that was played agree on what comes next
+  assert.equal(isInvulnerable(sim), true, 'the first moments after the seek could hurt');
+  stepSim(sim, 91_000, 180);
+  assert.equal(sim.t, 91_000);
+  assert.ok(!sim.over || sim.hits >= LIVES, 'it ended without three hits');
+});
+
+test('seeking early is the same as not seeking: the start of the round is the start of the rain', () => {
+  const a = createSim(new Rain(5)), b = createSim(new Rain(5));
+  seekSim(a, 0);
+  stepSim(a, 20_000, 180); stepSim(b, 20_000, 180);
+  assert.deepEqual(a.counts, b.counts);
+  assert.equal(a.hits, b.hits);
+});
+
+test('a copy of somebody else\'s run is given its lives back: it may run out a moment before the real one, and must not stop', () => {
+  const sim = createSim(new Rain(99));
+  stepSim(sim, 900_000, 180);                      // standing still: it is out
+  assert.equal(sim.over, true);
+  reviveSim(sim);
+  assert.equal(sim.over, false);
+  assert.equal(sim.lives, LIVES);
+  assert.equal(sim.hits, 0);
+  assert.equal(sim.endedAt, null);
+  const t = sim.t;
+  assert.equal(isInvulnerable(sim), true, 'a revived copy could be hit at once');
+  stepSim(sim, t + 500, 180);
+  assert.equal(sim.over, false);
+  assert.ok(sim.t >= t + 500, 'a revived copy did not play on');
 });

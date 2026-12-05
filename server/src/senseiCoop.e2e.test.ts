@@ -225,3 +225,135 @@ test('the host going leaves the other as host; going in the lobby is going', { s
     assert.equal((open2 as any).data.length, 1, 'a room with a free place was not offered');
   } finally { a.close(); b.close(); }
 });
+
+
+/** What a watcher is told, in order. */
+function watch(socket: ClientSocket) {
+  const rooms: any[] = [], states: any[] = [], syncs: any[] = [], gone: any[] = [];
+  socket.on('sensei:room', (p: any) => rooms.push(p));
+  socket.on('sensei:watch_state', (p: any) => states.push(p));
+  socket.on('sensei:watch_sync', (p: any) => syncs.push(p));
+  socket.on('sensei:gone', (p: any) => gone.push(p));
+  // anything meant for the players that reaches a watcher is a leak
+  const leaked: any[] = [];
+  socket.on('sensei:peer_state', (p: any) => leaked.push(p));
+  socket.on('sensei:peer_sync', (p: any) => leaked.push(p));
+  return { rooms, states, syncs, gone, leaked, last: () => rooms[rooms.length - 1] };
+}
+
+test('a watcher sees the room and both players, says nothing, and is told when the room is over', { skip }, async () => {
+  const [a, b, x] = await Promise.all([open(A), open(B), open(X)]);
+  const la = listen(a), lb = listen(b), wx = watch(x);
+  let late: ClientSocket | null = null;
+  try {
+    const room = ((await send(a, 'sensei:create', { nickname: 'x', level: 1 })) as any).data;
+
+    // nothing to watch but a room with somebody in it: and a room that does not exist is refused
+    assert.equal((await send(x, 'sensei:spectate', { code: 'NOSUCH' })).ok, false);
+    const listed = await send(x, 'sensei:watch_list');
+    assert.ok(listed.ok);
+    assert.ok((listed as any).data.some((r: any) => r.id === room.id && r.status === 'lobby' && r.spectatorCount === 0), 'a room with somebody in it was not offered to watch');
+
+    // a third person cannot be a player, but can watch — and takes no place
+    await send(b, 'sensei:join', { code: room.code });
+    const watching = await send(x, 'sensei:spectate', { code: room.code.toLowerCase(), nickname: 'whatever I say' });
+    assert.ok(watching.ok, (watching as any).error);
+    const seen = (watching as any).data;
+    assert.equal(seen.players.length, 2);
+    assert.equal(seen.spectators.length, 1);
+    assert.equal(seen.spectators[0].nickname, 'Carol', 'a name was taken from the client instead of the profile');
+    assert.ok(!JSON.stringify(seen).includes('socketId'));
+    await sleep(80);
+    assert.deepEqual(la.last().spectators.map((w: any) => w.userId), [X], 'the players were not told somebody is watching');
+    assert.deepEqual(lb.last().spectators.map((w: any) => w.userId), [X]);
+
+    // a watcher has no say in how the room goes
+    assert.equal((await send(x, 'sensei:start', { matchId: room.id })).ok, false);
+    assert.equal((await send(x, 'sensei:config', { matchId: room.id, level: 9 })).ok, false);
+    assert.equal((await send(x, 'sensei:lobby', { matchId: room.id })).ok, false);
+
+    // the round begins: the watcher is told, like the players
+    assert.ok((await send(a, 'sensei:start', { matchId: room.id })).ok);
+    await sleep(80);
+    assert.equal(wx.last().status, 'playing', 'the watcher was not told the level began');
+    assert.equal(wx.last().round, 1);
+
+    // where each of them is: to the other player, and to the watcher with who said it
+    a.emit('sensei:state', { matchId: room.id, s: [10.55, 20, 3, 4, 1] });
+    await sleep(60);
+    b.emit('sensei:state', { matchId: room.id, s: [70, 80, 1, 2, 0] });
+    await sleep(100);
+    assert.deepEqual(wx.states.map((m: any) => [m.r, m.s[0], m.rd]), [['sensei', 10.55, 1], ['yavela', 70, 1]], 'the watcher was not told where the players are, and who is who');
+    assert.deepEqual(lb.states.map(m => m.s[0]), [10.55]);
+    assert.deepEqual(la.states.map(m => m.s[0]), [70]);
+    assert.equal(wx.leaked.length, 0, 'a message meant for the players reached a watcher');
+
+    // what each has done, tagged the same way; and the whole list is kept for whoever comes late
+    a.emit('sensei:sync', { matchId: room.id, sync: { taken: [4, 5], killed: [9], full: true } });
+    await sleep(80);
+    b.emit('sensei:sync', { matchId: room.id, sync: { taken: [6], flags: [2] } });
+    await sleep(100);
+    assert.equal(wx.syncs.length, 2);
+    assert.deepEqual([wx.syncs[0].r, wx.syncs[0].m.taken, wx.syncs[0].m.killed, wx.syncs[0].rd], ['sensei', [4, 5], [9], 1]);
+    assert.deepEqual([wx.syncs[1].r, wx.syncs[1].m.taken, wx.syncs[1].m.flags], ['yavela', [6], [2]]);
+
+    // a watcher cannot speak into the room
+    x.emit('sensei:state', { matchId: room.id, s: [9, 9, 9, 9] });
+    x.emit('sensei:sync', { matchId: room.id, sync: { taken: [99], full: true } });
+    await sleep(100);
+    assert.equal(la.states.length, 1);
+    assert.equal(lb.states.length, 1);
+    assert.ok(!lb.syncs.some(m => m.taken.includes(99)), 'a watcher spoke into the room');
+    assert.ok(!la.syncs.some(m => m.taken.includes(99)), 'a watcher spoke into the room');
+
+    // somebody who sits down halfway through is given what the player last said in full
+    late = await open();
+    const wl = watch(late);
+    const joinedLate = await send(late, 'sensei:spectate', { code: room.code, nickname: 'Latecomer' });
+    assert.ok(joinedLate.ok);
+    await sleep(100);
+    assert.equal(wl.syncs.length, 1, 'a late watcher was given nothing of what has been done');
+    assert.deepEqual([wl.syncs[0].r, wl.syncs[0].m.taken, wl.syncs[0].rd], ['sensei', [4, 5], 1]);
+    const listed2 = (await send(late, 'sensei:watch_list') as any).data.find((r: any) => r.id === room.id);
+    assert.equal(listed2.status, 'playing');
+    assert.equal(listed2.spectatorCount, 2);
+    assert.deepEqual(listed2.names, ['Alice', 'Bob']);
+
+    // a watcher getting up changes nothing for the players, who are told
+    assert.ok((await send(late, 'sensei:leave', { matchId: room.id })).ok);
+    await sleep(80);
+    assert.deepEqual(la.last().spectators.map((w: any) => w.userId), [X]);
+    assert.equal(la.last().status, 'playing');
+    late.close(); late = null;
+
+    // when the players have all gone the room is over, and the watcher is told
+    assert.ok((await send(b, 'sensei:leave', { matchId: room.id })).ok);
+    assert.ok((await send(a, 'sensei:leave', { matchId: room.id })).ok);
+    await sleep(100);
+    assert.deepEqual(wx.gone, [{ id: room.id }], 'a watcher was left looking at a room that is gone');
+    const back = await send(x, 'sensei:resume');
+    assert.ok(back.ok);
+    assert.equal((back as any).data, null, 'a watcher was put back into a room that is gone');
+  } finally { a.close(); b.close(); x.close(); late?.close(); }
+});
+
+test('a phone that was watching and drops is no longer watching; one that was playing is held its seat', { skip }, async () => {
+  const [a, b, x] = await Promise.all([open(A), open(B), open(X)]);
+  const la = listen(a);
+  try {
+    const room = ((await send(a, 'sensei:create', { nickname: 'x' })) as any).data;
+    await send(b, 'sensei:join', { code: room.code });
+    assert.ok((await send(x, 'sensei:spectate', { code: room.code })).ok);
+    await sleep(60);
+    assert.equal(la.last().spectators.length, 1);
+    x.close();
+    await sleep(150);
+    assert.equal(la.last().spectators.length, 0, 'the players were not told the watcher went');
+    assert.equal(la.last().players.length, 2);
+    const x2 = await open(X);
+    try {
+      assert.equal((await send(x2, 'sensei:resume') as any).data, null, 'a watcher was held a place');
+      assert.ok((await send(x2, 'sensei:spectate', { code: room.code })).ok, 'a watcher cannot sit down again');
+    } finally { x2.close(); }
+  } finally { a.close(); b.close(); x.close(); }
+});

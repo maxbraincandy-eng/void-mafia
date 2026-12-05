@@ -7,14 +7,16 @@
  * cuts it down to numbers of a sane size, refuses it faster than a thumb could produce it, and hands
  * it on to the other seat and to nobody else.
  *
- * A room is one socket.io room. The level itself runs on the phones.
+ * A room is one socket.io room, and its watchers are another (`sensei:<id>:w`): they are told the room's
+ * news, and what each of the two players says — tagged with who said it, since a watcher has no "other
+ * player" to assume — and what they say themselves goes nowhere. The level itself runs on the phones.
  */
 
 import { Server, Socket } from 'socket.io';
 import { ServerToClientEvents, ClientToServerEvents, InterServerEvents, SocketData, ok, err } from './types/index.js';
 import {
-  createRoom, joinRoom, leaveRoom, getRoom, listRooms, setConfig, startRound, backToLobby, roomOf, resumeForUser, disconnectSocket, sweepSeats,
-  publicView, allowRelay, cleanState, cleanSync, type Who,
+  createRoom, joinRoom, leaveRoom, getRoom, listRooms, listWatchable, spectateRoom, setConfig, startRound, backToLobby, roomOf, resumeForUser, disconnectSocket, sweepSeats,
+  publicView, allowRelay, cleanState, cleanSync, rememberFull, type Who,
 } from './services/senseiCoopService.js';
 import { getPlayer } from './services/playerService.js';
 
@@ -23,6 +25,8 @@ type AppServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerE
 type Ack = (r: unknown) => void;
 
 const ROOM = (id: string) => `sensei:${id}`;
+/** The watchers' own socket room: they hear the room's news and both players, and no player hears them. */
+const WROOM = (id: string) => `sensei:${id}:w`;
 const userId = (s: AppSocket): string => s.data.profileId ?? s.id;
 
 /** A handler may be called with a payload and an acknowledgement, or with the acknowledgement alone. */
@@ -37,7 +41,16 @@ const SYNC_GAP_MS = 60;
 
 function broadcastRoom(io: AppServer, roomId: string): void {
   const r = getRoom(roomId);
-  if (r) io.to(ROOM(roomId)).emit('sensei:room' as any, publicView(r));
+  if (!r) return;
+  const view = publicView(r);
+  io.to(ROOM(roomId)).emit('sensei:room' as any, view);
+  io.to(WROOM(roomId)).emit('sensei:room' as any, view);
+}
+/** After somebody has gone: the room carries on for whoever is left, or is over for anybody still watching. */
+function afterLeave(io: AppServer, roomId: string): void {
+  if (getRoom(roomId)) broadcastRoom(io, roomId);
+  else io.to(WROOM(roomId)).emit('sensei:gone' as any, { id: roomId });
+  broadcastList(io);
 }
 function broadcastList(io: AppServer): void { io.emit('sensei:list_update' as any, listRooms()); }
 
@@ -55,7 +68,7 @@ let sweeper: NodeJS.Timeout | null = null;
 function ensureSweeper(io: AppServer): void {
   if (sweeper) return;
   sweeper = setInterval(() => {
-    for (const id of sweepSeats()) { if (getRoom(id)) broadcastRoom(io, id); broadcastList(io); }
+    for (const id of sweepSeats()) afterLeave(io, id);
   }, 10_000);
   sweeper.unref?.();
 }
@@ -71,11 +84,13 @@ export function registerSenseiCoopHandlers(io: AppServer, socket: AppSocket): vo
     if (!cur || cur.id === except) return;
     leaveRoom(cur.id, uid());
     socket.leave(ROOM(cur.id));
-    if (getRoom(cur.id)) broadcastRoom(io, cur.id);
-    broadcastList(io);
+    socket.leave(WROOM(cur.id));
+    afterLeave(io, cur.id);
   }
 
   socket.on('sensei:list' as any, (cb: Ack) => { ackOf(cb)(ok(listRooms())); });
+  /** Rooms that can be watched — asked for when the watch screen opens, not pushed to everyone. */
+  socket.on('sensei:watch_list' as any, (cb: Ack) => { ackOf(cb)(ok(listWatchable())); });
 
   socket.on('sensei:create' as any, async (a: unknown, b: unknown) => {
     const [data, ack] = unpack<{ nickname?: string; level?: number }>(a, b);
@@ -105,14 +120,37 @@ export function registerSenseiCoopHandlers(io: AppServer, socket: AppSocket): vo
     } catch (e: any) { ack(err(e?.message ?? 'error')); }
   });
 
+  /**
+   * Sit down to watch. The same code as joining, but nobody takes a seat: the watcher gets the screen and,
+   * through the voice room, the sound — and the players are told that somebody is looking.
+   */
+  socket.on('sensei:spectate' as any, async (a: unknown, b: unknown) => {
+    const [data, ack] = unpack<{ code?: string; nickname?: string }>(a, b);
+    try {
+      const code = String(data.code ?? '').trim().toUpperCase();
+      const there = roomOf(uid());
+      leaveOtherRoom(there && there.code === code ? there.id : undefined);
+      const who = await whoIs(socket.data.profileId);
+      const res = spectateRoom(code, uid(), socket.id, who.name ?? String(data.nickname ?? 'Viewer'), who);
+      if (!res) return ack(err('Room not found, or nobody is playing in it.'));
+      const r = res.room;
+      // Somebody who is playing here and asked to watch is back at their own seat, not an extra pair of eyes.
+      if (r.players.some(p => p.userId === uid())) socket.join(ROOM(r.id)); else socket.join(WROOM(r.id));
+      if (res.isNew) { broadcastRoom(io, r.id); broadcastList(io); }
+      // What the players have already done, so that a level joined half way does not start from nothing.
+      if (r.status === 'playing') for (const role of ['sensei', 'yavela'] as const) { const m = r.lastFull[role]; if (m) socket.emit('sensei:watch_sync' as any, { r: role, m, rd: r.round }); }
+      ack(ok(publicView(r)));
+    } catch (e: any) { ack(err(e?.message ?? 'error')); }
+  });
+
   socket.on('sensei:leave' as any, (a: unknown, b: unknown) => {
     const [data, ack] = unpack<{ matchId?: string }>(a, b);
     try {
       const id = String(data.matchId ?? '');
       leaveRoom(id, uid());
       socket.leave(ROOM(id));
-      if (getRoom(id)) broadcastRoom(io, id);
-      broadcastList(io);
+      socket.leave(WROOM(id));
+      afterLeave(io, id);
       ack(ok(null));
     } catch (e: any) { ack(err(e?.message ?? 'error')); }
   });
@@ -155,11 +193,14 @@ export function registerSenseiCoopHandlers(io: AppServer, socket: AppSocket): vo
     try {
       const id = String(data?.matchId ?? '');
       const r = roomOf(uid());
-      if (!r || r.id !== id || r.status !== 'playing') return;
+      // Only the two who are playing may say where they are: somebody watching has nothing to say.
+      const me = r?.players.find(p => p.userId === uid());
+      if (!r || !me || r.id !== id || r.status !== 'playing') return;
       if (!allowRelay(uid(), 'state', STATE_GAP_MS)) return;
       const s = cleanState(data?.s);
       if (!s) return;
       socket.to(ROOM(id)).volatile.emit('sensei:peer_state' as any, { s });
+      if (r.spectators.length > 0) io.to(WROOM(id)).volatile.emit('sensei:watch_state' as any, { r: me.role, s, rd: r.round });
     } catch { /* a bad message is not worth a crash */ }
   });
 
@@ -168,12 +209,15 @@ export function registerSenseiCoopHandlers(io: AppServer, socket: AppSocket): vo
     try {
       const id = String(data?.matchId ?? '');
       const r = roomOf(uid());
-      if (!r || r.id !== id || r.status !== 'playing') return;
+      const me = r?.players.find(p => p.userId === uid());
+      if (!r || !me || r.id !== id || r.status !== 'playing') return;
       const sync = cleanSync(data?.sync);
       if (!sync) return;
       // The last word (a full list, or the end of the level) is never turned away for being quick.
       if (!sync.full && !sync.done && !allowRelay(uid(), 'sync', SYNC_GAP_MS)) return;
       socket.to(ROOM(id)).emit('sensei:peer_sync' as any, sync);
+      rememberFull(id, me.role, sync);
+      if (r.spectators.length > 0) io.to(WROOM(id)).emit('sensei:watch_sync' as any, { r: me.role, m: sync, rd: r.round });
     } catch { /* ignore */ }
   });
 
@@ -193,6 +237,5 @@ export function registerSenseiCoopHandlers(io: AppServer, socket: AppSocket): vo
 export function handleSenseiCoopDisconnect(io: AppServer, socketId: string): void {
   const res = disconnectSocket(socketId);
   if (!res) return;
-  if (getRoom(res.roomId)) broadcastRoom(io, res.roomId);
-  broadcastList(io);
+  afterLeave(io, res.roomId);
 }

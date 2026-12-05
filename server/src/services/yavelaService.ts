@@ -20,9 +20,13 @@
  * Rooms are held in memory, like the other table games: a restart ends the round in progress.
  */
 
-import { Rain, arrived, pointsOf, emptyCounts, LIVES, type Counts } from './yavelaSchedule.js';
+import { Rain, arrived, pointsOf, emptyCounts, LIVES, ARENA_W, type Counts } from './yavelaSchedule.js';
 
 export const MAX_PLAYERS = 8;
+/** People who may sit and watch one room: no seat, no score, and nothing they do reaches the players. */
+export const MAX_SPECTATORS = 30;
+/** Where a player's thumb is is not told to the watchers more often than this. */
+export const MIN_POS_GAP_MS = 30;
 /** From "start" to the first thing appearing: time to see who is in, and to get a thumb ready. */
 export const COUNTDOWN_MS = 4000;
 /** After a round has been closed for being too long, how long the last claims may still arrive. */
@@ -72,6 +76,18 @@ export interface YPlayer {
   ms: number;
   finished: boolean;
   lastReportAt: number;
+  /** When this player's position was last passed on to the watchers. */
+  lastPosAt: number;
+}
+
+/** Somebody watching. A phone that drops is simply not watching any more and sits down again by the code. */
+export interface YSpectator {
+  userId: string;
+  socketId: string;
+  nickname: string;
+  avatar: string;
+  avatarUrl: string | null;
+  frame: string | null;
 }
 
 export interface YMatch {
@@ -81,6 +97,7 @@ export interface YMatch {
   status: Status;
   maxPlayers: number;
   players: YPlayer[];
+  spectators: YSpectator[];
   createdAt: number;
   round: number;
   seed: number;
@@ -129,10 +146,17 @@ function newCode(): string {
   }
 }
 
+/** The room is over: nobody is in it any more, players and watchers alike. */
+function closeMatch(m: YMatch): void {
+  matches.delete(m.id);
+  for (const p of m.players) if (playerMatch.get(p.userId) === m.id) playerMatch.delete(p.userId);
+  for (const w of m.spectators) if (playerMatch.get(w.userId) === m.id) playerMatch.delete(w.userId);
+}
+
 /** Forget rooms nobody has touched for hours. */
 function prune(now: number): void {
   for (const m of matches.values()) {
-    if (now - m.createdAt > GC_MS) { matches.delete(m.id); for (const p of m.players) if (playerMatch.get(p.userId) === m.id) playerMatch.delete(p.userId); }
+    if (now - m.createdAt > GC_MS) closeMatch(m);
   }
 }
 
@@ -140,7 +164,7 @@ function seat(userId: string, socketId: string, nickname: string, who: Who = {})
   return {
     userId, socketId, nickname: nickname.trim().slice(0, 24) || 'Player', avatar: who.avatar ?? '', avatarUrl: who.avatarUrl ?? null,
     frame: who.frame ?? null, connected: true, saved: !!who.saved, rounds: Math.max(0, Math.floor(who.rounds ?? 0)),
-    counts: emptyCounts(), hits: 0, ms: 0, finished: false, lastReportAt: 0,
+    counts: emptyCounts(), hits: 0, ms: 0, finished: false, lastReportAt: 0, lastPosAt: 0,
   };
 }
 
@@ -187,7 +211,7 @@ export function createMatch(userId: string, socketId: string, nickname: string, 
   prune(now);
   const m: YMatch = {
     id: `yv_${now.toString(36)}${Math.random().toString(36).slice(2, 8)}`, code: newCode(), hostId: userId, status: 'lobby',
-    maxPlayers: MAX_PLAYERS, players: [seat(userId, socketId, nickname, who)], createdAt: now, round: 0, seed: 0, startAt: 0,
+    maxPlayers: MAX_PLAYERS, players: [seat(userId, socketId, nickname, who)], spectators: [], createdAt: now, round: 0, seed: 0, startAt: 0,
     startedWith: 0, schedule: null, results: null,
   };
   matches.set(m.id, m);
@@ -202,18 +226,46 @@ export function joinMatch(code: string, userId: string, socketId: string, nickna
   const there = m.players.find(p => p.userId === userId);
   if (there) { there.socketId = socketId; there.connected = true; playerMatch.set(userId, m.id); return m; }
   if (m.status !== 'lobby' || m.players.length >= m.maxPlayers) return null;
+  // Somebody who was watching and takes a seat is a player now, not both.
+  m.spectators = m.spectators.filter(w => w.userId !== userId);
   m.players.push(seat(userId, socketId, nickname, who));
   playerMatch.set(userId, m.id);
   return m;
 }
+
+/**
+ * Sit down to watch a room: in its lobby, in the middle of a round, or over its results — never in one
+ * with nobody left in it. A watcher is not a player: they take no seat, they are not counted when the
+ * room is full or when it is time to close a round, and they can neither report nor start anything.
+ * Somebody who is already playing here and asks to watch is simply back at their own seat.
+ */
+export function spectateMatch(code: string, userId: string, socketId: string, nickname: string, who: Who = {}): { match: YMatch; isNew: boolean } | null {
+  const m = getMatchByCode(code);
+  if (!m || !m.players.some(p => p.connected)) return null;
+  const player = m.players.find(p => p.userId === userId);
+  if (player) { player.socketId = socketId; player.connected = true; playerMatch.set(userId, m.id); return { match: m, isNew: false }; }
+  const there = m.spectators.find(w => w.userId === userId);
+  if (there) { there.socketId = socketId; playerMatch.set(userId, m.id); return { match: m, isNew: false }; }
+  if (m.spectators.length >= MAX_SPECTATORS) return null;
+  m.spectators.push({
+    userId, socketId, nickname: nickname.trim().slice(0, 24) || 'Viewer', avatar: who.avatar ?? '', avatarUrl: who.avatarUrl ?? null, frame: who.frame ?? null,
+  });
+  playerMatch.set(userId, m.id);
+  return { match: m, isNew: true };
+}
+
+export const isWatcher = (m: YMatch, userId: string): boolean => m.spectators.some(w => w.userId === userId);
 
 /** Walk out. The room goes on without them — the host passes to someone still there. */
 export function leaveMatch(matchId: string, userId: string): YMatch | null {
   const m = matches.get(matchId);
   if (!m) return null;
   if (playerMatch.get(userId) === matchId) playerMatch.delete(userId);
+  // A watcher getting up changes nothing about the room.
+  if (m.spectators.some(w => w.userId === userId)) { m.spectators = m.spectators.filter(w => w.userId !== userId); return m; }
   m.players = m.players.filter(p => p.userId !== userId);
-  if (m.players.length === 0) { matches.delete(matchId); return null; }
+  // Nobody left to play: the room is over, and anyone still watching it is told by the caller.
+  if (m.players.length === 0) { closeMatch(m); return null; }
   if (m.hostId === userId) m.hostId = (m.players.find(p => p.connected) ?? m.players[0]!).userId;
   return m;
 }
@@ -223,6 +275,17 @@ export function listMatches(): Array<{ id: string; code: string; hostName: strin
     .filter(m => m.status === 'lobby')
     .map(m => ({
       id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '', playerCount: m.players.length, maxPlayers: m.maxPlayers,
+    }));
+}
+
+export interface YWatchItem { id: string; code: string; hostName: string; status: Status; playerCount: number; maxPlayers: number; spectatorCount: number; names: string[] }
+/** Rooms somebody can sit down to watch: any with a player still on the line, whatever it is doing. */
+export function listWatchable(): YWatchItem[] {
+  return [...matches.values()]
+    .filter(m => m.players.some(p => p.connected) && m.spectators.length < MAX_SPECTATORS)
+    .map(m => ({
+      id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '', status: m.status,
+      playerCount: m.players.length, maxPlayers: m.maxPlayers, spectatorCount: m.spectators.length, names: m.players.map(p => p.nickname),
     }));
 }
 
@@ -240,7 +303,7 @@ export function startMatch(matchId: string, byUserId: string, now: number = Date
   m.startAt = now + COUNTDOWN_MS;
   m.startedWith = m.players.length;
   m.results = null;
-  for (const p of m.players) { p.counts = emptyCounts(); p.hits = 0; p.ms = 0; p.finished = false; p.lastReportAt = 0; }
+  for (const p of m.players) { p.counts = emptyCounts(); p.hits = 0; p.ms = 0; p.finished = false; p.lastReportAt = 0; p.lastPosAt = 0; }
   return m;
 }
 
@@ -265,6 +328,38 @@ export function report(matchId: string, userId: string, raw: unknown, now: numbe
   p.ms = Math.max(p.ms, c.ms);
   if (final || p.hits >= LIVES) p.finished = true;
   return true;
+}
+
+/**
+ * Where a player's thumb is, to be shown to the watchers — and to nobody else, since the other players
+ * are busy with a rain of their own. Only somebody still playing in a round that is on may say it, and
+ * not more often than a person could move: the answer is the position to pass on, cut down to the
+ * arena, or null when this is not to be passed on.
+ */
+export function relayPos(matchId: string, userId: string, rawX: unknown, now: number = Date.now()): number | null {
+  const m = matches.get(matchId);
+  if (!m || m.status !== 'round' || m.spectators.length === 0) return null;
+  const p = m.players.find(x => x.userId === userId);
+  if (!p || p.finished || now < m.startAt - 200) return null;
+  if (typeof rawX !== 'number' || !Number.isFinite(rawX)) return null;
+  if (now - p.lastPosAt < MIN_POS_GAP_MS) return null;
+  p.lastPosAt = now;
+  return Math.round(Math.max(0, Math.min(ARENA_W, rawX)));
+}
+
+/** The voice room of a Yavela room is named after it — the client and the token route both rely on this. */
+export const yavelaVoiceRoom = (matchId: string): string => `yavela_${matchId}`;
+
+/**
+ * Who may be HEARD in a room's voice room: the players. Somebody watching, or a stranger who knows the
+ * room's id, gets a token that can only listen. Decided here, from who is actually in the room — never
+ * from anything the asker says. Null for a room that is not a Yavela one.
+ */
+export function yavelaVoiceRights(room: string, identity: string): { canPublish: boolean } | null {
+  const prefix = yavelaVoiceRoom('');
+  if (!room.startsWith(prefix)) return null;
+  const m = matches.get(room.slice(prefix.length));
+  return { canPublish: !!m && m.players.some(p => p.userId === identity) };
 }
 
 /**
@@ -357,14 +452,14 @@ export function resumeForUser(userId: string, socketId: string): YMatch | null {
  */
 export function disconnectSocket(socketId: string): string | null {
   for (const m of matches.values()) {
+    // Somebody watching whose phone went is simply not watching any more.
+    const w = m.spectators.find(x => x.socketId === socketId);
+    if (w) { leaveMatch(m.id, w.userId); return m.id; }
     const p = m.players.find(x => x.socketId === socketId);
     if (!p) continue;
     if (m.status === 'lobby') { leaveMatch(m.id, p.userId); return m.id; }
     p.connected = false;
-    if (m.players.every(x => !x.connected) && m.status === 'results') {
-      matches.delete(m.id);
-      for (const q of m.players) if (playerMatch.get(q.userId) === m.id) playerMatch.delete(q.userId);
-    }
+    if (m.players.every(x => !x.connected) && m.status === 'results') closeMatch(m);
     return m.id;
   }
   return null;
@@ -379,6 +474,8 @@ export interface YPublic {
   maxPlayers: number;
   round: number;
   players: Array<{ userId: string; nickname: string; avatar: string; avatarUrl: string | null; frame: string | null; connected: boolean; rounds: number; finished: boolean }>;
+  /** Everybody is shown who is watching, the players above all. */
+  spectators: Array<{ userId: string; nickname: string; avatar: string; avatarUrl: string | null; frame: string | null }>;
   seed: number | null;
   startAt: number | null;
   /** The server's clock when this was sent — a phone corrects its own by it. */
@@ -393,6 +490,7 @@ export function publicView(m: YMatch, now: number = Date.now()): YPublic {
     players: m.players.map(p => ({
       userId: p.userId, nickname: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, connected: p.connected, rounds: p.rounds, finished: p.finished,
     })),
+    spectators: m.spectators.map(w => ({ userId: w.userId, nickname: w.nickname, avatar: w.avatar, avatarUrl: w.avatarUrl, frame: w.frame })),
     seed: started ? m.seed : null, startAt: started ? m.startAt : null, serverNow: now, results: m.results,
   };
 }

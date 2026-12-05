@@ -808,6 +808,8 @@ export function drawFrame(c: Ctx, g: Game, cam: Camera, fx: Fx[], t: number, vw:
     nameTag(c, gh.p.x + gh.p.w / 2, gh.p.y + gh.p.h - 53, gh.name, font, ROLE_COLOR[gh.role]);
   }
   drawSensei(c, g.player, t, g.role);
+  // somebody watching sees both of them named: the one the picture follows has his name over his head too
+  if (g.observer?.name) nameTag(c, g.player.x + g.player.w / 2, g.player.y + g.player.h - 53, g.observer.name, font, ROLE_COLOR[g.role]);
   drawFx(c, fx, font);
 
   c.setTransform(dpr, 0, 0, dpr, 0, 0);

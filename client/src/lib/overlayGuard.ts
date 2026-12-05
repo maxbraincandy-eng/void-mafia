@@ -37,11 +37,14 @@ export function onOverlayChange(fn: () => void): () => void {
  * What a full-screen panel should call: blocks the app's swipe navigation and
  * stops the page behind from scrolling, both undone on unmount.
  */
-export function useFullscreenOverlay(): void {
+export function useFullscreenOverlay(active = true): void {
+  // An overlay that is put aside (a room that is held while the app is used) gives the page back: it
+  // scrolls and swipes again until the overlay comes back.
   useEffect(() => {
+    if (!active) return;
     const release = pushOverlay();
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => { release(); document.body.style.overflow = prevOverflow; };
-  }, []);
+  }, [active]);
 }

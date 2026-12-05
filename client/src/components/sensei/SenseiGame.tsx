@@ -6,7 +6,9 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useAuthStore } from '@/store/authStore';
 import { socket } from '@/lib/socket';
 import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
-import { useSenseiCoopStore, coopInbox } from '@/store/senseiCoopStore';
+import { useSenseiCoopStore, coopInbox, watchInbox, isWatching } from '@/store/senseiCoopStore';
+import { useGameDock } from '@/store/gameDockStore';
+import { RoomPill, SENSEI_TONE } from '@/components/ui/RoomDoor';
 import * as T from './senseiText';
 import { createGame, advance, takeEvents, respawn, respawnCoop, hurt, abilitiesFor, MAX_ENERGY, type Game } from './senseiEngine';
 import { noInput, TS, type Input, type GameEvent, type Abilities, type BossId, type Role } from './senseiTypes';
@@ -17,8 +19,9 @@ import { SenseiAudio } from './senseiAudio';
 import { loadSave, storeSave, clearSave, applyResult, grant, formatTime, type Save } from './senseiSave';
 import { C, Btn, Panel, Bar, Chip, Pic, speakerColor } from './senseiUi';
 import { YavelaIcon } from '../yavela/YavelaIcon';
-import { CoopHome, CoopLobby, CoopDone, CoopPause, type CoopResult } from './SenseiCoop';
+import { CoopHome, CoopLobby, CoopDone, CoopPause, RoomExit, WatchHud, type CoopResult, type WatchHudState } from './SenseiCoop';
 import { encodeState, newGhost, hearState, stepGhost, collect, absorb, newCursor, tallyOf, type Cursor, type Tally } from './senseiCoop';
+import { newWatchRun, createWatchGame, setFollow, hearWatch, absorbWatch, stepWatch, takeFor, progressOf, bothDone, type WatchRun } from './senseiWatch';
 
 /**
  * სენსეის კუჭები — the whole game, as one full-screen overlay.
@@ -76,8 +79,9 @@ function isTouch(): boolean {
  * look it up. So, for as long as the game is open, nothing in the page can be selected, no menu of
  * copy-and-look-up can open, and a selection that somehow starts is cleared at once.
  */
-function useNoSelect(): void {
+function useNoSelect(active = true): void {
   useEffect(() => {
+    if (!active) return undefined;
     const stop = (e: Event) => { e.preventDefault(); };
     const clear = () => { const sel = window.getSelection?.(); if (sel && sel.rangeCount > 0 && !sel.isCollapsed) sel.removeAllRanges(); };
     document.addEventListener('selectstart', stop);
@@ -94,14 +98,19 @@ function useNoSelect(): void {
         if (v) body.setProperty(name, v); else body.removeProperty(name);
       }
     };
-  }, []);
+  }, [active]);
 }
 
 // ── The game itself ────────────────────────────────────────────────────────────
 
 export function SenseiGame({ onClose }: { onClose: () => void }) {
-  useFullscreenOverlay();
-  useNoSelect();
+  // Put aside (see store/gameDockStore.ts): still in the room and on its voice, but the screen is the app's. The
+  // game gives the page back — scrolling, swiping, selecting text — and draws nothing but the strip across the top.
+  const minimized = useGameDock(s => s.minimized);
+  const room = useSenseiCoopStore(s => s.room);
+  const hidden = minimized && !!room;
+  useFullscreenOverlay(!hidden);
+  useNoSelect(!hidden);
   const sfxSetting = useSettingsStore(s => s.sfxEnabled);
   const musicSetting = useSettingsStore(s => s.musicEnabled);
 
@@ -128,15 +137,21 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
   const L = useRef({
     g: null as Game | null, show: null as Game | null, showAt: 0, index: 0, cam: makeCamera(), fx: [] as Fx[], t: 0, runTime: 0,
     keys: new Set<string>(), touch: noInput() as Input, bubble: { text: '', until: 0 }, idle: 0, hudSig: '', hudAt: 0, outroAt: -1, outroBoss: null as BossId | null,
-    konami: 0, toastId: 1, snap: true, theme: 'village' as string, coop: null as CoopRun | null,
+    konami: 0, toastId: 1, snap: true, theme: 'village' as string, coop: null as CoopRun | null, watch: null as WatchRun | null, watchHudSig: '',
   }).current;
+  const hiddenRef = useRef(hidden);
+  hiddenRef.current = hidden;
+  const [exitOpen, setExitOpen] = useState(false);
+  const [watchHud, setWatchHud] = useState<WatchHudState | null>(null);
 
   // ── Two together: the room, the voice ──
   const profile = useAuthStore(s => s.profile);
   const meId = profile?.id ?? (socket as unknown as { id?: string }).id ?? '';
-  const room = useSenseiCoopStore(s => s.room);
+  // Somebody who is only watching hears all of it and is never heard: the server gives them a token that cannot
+  // publish at all (see senseiVoiceRights), and the microphone stays locked.
+  const watching = isWatching(room, meId);
   const { enabled: voiceOn } = useLiveKitGate();
-  const lk = useLivekitRoomVoice({ roomId: room ? `sensei_${room.id}` : null, identity: profile?.id ?? null, active: voiceOn && !!room });
+  const lk = useLivekitRoomVoice({ roomId: room ? `sensei_${room.id}` : null, identity: profile?.id ?? null, active: voiceOn && !!room, listenOnly: watching });
 
   // ── Sound follows the app's switch until he picks one of his own ──
   const soundOn = save.sound ?? sfxSetting;
@@ -148,6 +163,13 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
     if (!musicOn) audio.current.stopMusic(); else if (audio.current) audio.current.startMusic((L.theme as 'village') ?? 'village');
   }, [musicOn, L]);
   useEffect(() => () => { audio.current.dispose(); }, []);
+  // The room put aside is silent: its music must not play over the app.
+  useEffect(() => {
+    if (hidden) audio.current.stopMusic();
+    else if (audio.current.musicOn) audio.current.startMusic((L.theme as 'village') ?? 'village');
+  }, [hidden, L]);
+  // The room is gone while it was put aside (it closed, or this phone was dropped from it): nothing to come back to.
+  useEffect(() => { if (!room && minimized) useGameDock.getState().setMinimized(false); }, [room, minimized]);
 
   const toast = useCallback((title: string, text = '', tone: Toast['tone'] = 'info') => {
     const id = L.toastId++;
@@ -182,7 +204,8 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
   // ── Size ──
   useEffect(() => {
     const el = rootRef.current;
-    const measure = () => { const r = el?.getBoundingClientRect(); setSize({ w: Math.round(r?.width ?? window.innerWidth), h: Math.round(r?.height ?? window.innerHeight) }); };
+    // A game that is put aside is not on the screen and measures as nothing: keep the size it had.
+    const measure = () => { const r = el?.getBoundingClientRect(); if (r && (r.width < 10 || r.height < 10)) return; setSize({ w: Math.round(r?.width ?? window.innerWidth), h: Math.round(r?.height ?? window.innerHeight) }); };
     measure();
     const ro = typeof ResizeObserver !== 'undefined' && el ? new ResizeObserver(measure) : null;
     ro?.observe(el!);
@@ -230,7 +253,8 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
   }, [L, edit, award, patch]);
 
   const toTitle = useCallback(() => {
-    L.g = null; L.theme = 'village'; L.coop = null;
+    L.g = null; L.theme = 'village'; L.coop = null; L.watch = null;
+    setWatchHud(null); L.watchHudSig = '';
     if (audio.current.musicOn) audio.current.startMusic('village');
     patch({ screen: 'title', phase: 'playing', paused: false, dialogue: null, result: null, coopDone: null });
   }, [L, patch]);
@@ -315,31 +339,76 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
     toTitle();
   }, [toTitle]);
 
+  // ── Watching two ──
+
+  /** A level begins in a room somebody is watching: the level is run for nobody, and the two players are pictures in it. */
+  const startWatchLevel = useCallback((rm: NonNullable<typeof room>) => {
+    const sensei = rm.players.find(p => p.role === 'sensei'), yavela = rm.players.find(p => p.role === 'yavela');
+    const names = { sensei: sensei?.nickname ?? T.SENSEI, yavela: yavela?.nickname ?? T.YAVELA };
+    const { world, stage } = levelAt(rm.level);
+    const lvl = buildLevel(world, stage);
+    const run = newWatchRun(rm.id, rm.round, names, lvl);
+    L.g = createWatchGame(lvl, run);
+    L.watch = run; L.coop = null; L.index = rm.level; L.fx = []; L.runTime = 0; L.snap = true; L.idle = 0; L.outroAt = -1; L.outroBoss = null; L.bubble = { text: '', until: 0 };
+    L.watchHudSig = '';
+    L.theme = lvl.boss ? 'boss' : lvl.theme;
+    if (audio.current.musicOn && !hiddenRef.current) audio.current.startMusic(lvl.theme);
+    patch({ screen: 'play', phase: 'playing', paused: false, dialogue: null, death: '', result: null, coopDone: null });
+    setHud({ ...EMPTY_HUD, tag: `${world}-${stage}`, name: lvl.name });
+    setWatchHud(null);
+  }, [L, patch]);
+
+  /** Both are at the door: the two results, side by side — as the players see them, but nobody's own. */
+  const finishWatch = useCallback((run: WatchRun) => {
+    const g = L.g;
+    if (!g || !run.tallies.sensei || !run.tallies.yavela) return;
+    const index = levelIndex(g.level.world, g.level.stage);
+    patch({ phase: 'done', coopDone: { index, mine: run.tallies.sensei, theirs: run.tallies.yavela, myName: run.names.sensei, theirName: run.names.yavela, last: index >= LEVEL_COUNT - 1, fresh: [] } });
+  }, [L, patch]);
+
+  /** Take in what the two players say, without drawing anything: the room put aside keeps up with the level. */
+  const watchTake = useCallback((g: Game, run: WatchRun, now: number) => {
+    for (const m of takeFor(watchInbox.states, run.round)) hearWatch(run, m.r, m.s, now);
+    for (const m of takeFor(watchInbox.syncs, run.round)) absorbWatch(g, run, m.r, m.m);
+  }, []);
+
   // The room says what happens: a level begins, or everybody is back in the lobby, or it is over.
   useEffect(() => {
     const s = uiRef.current;
+    setExitOpen(false);
     if (!room) {
-      if (L.coop || s.screen === 'lobby') { toTitle(); }
+      if (L.coop || L.watch || s.screen === 'lobby') {
+        toTitle();
+        // The room closed under somebody who was watching: the place that says so is the front door of the rooms.
+        if (useSenseiCoopStore.getState().notice === 'closed') patch({ screen: 'coop' });
+      }
       return;
     }
+    // A level begins while the room is put aside: the other player does not wait, so neither does the screen.
+    if (room.status === 'playing' && !watching && useGameDock.getState().minimized) { useGameDock.getState().setMinimized(false); audio.current.click(); }
     if (room.status === 'playing') {
-      if (!L.coop || L.coop.roomId !== room.id || L.coop.round !== room.round) startCoopLevel(room);
-    } else if (L.coop || s.screen === 'coop' || s.screen === 'title') {
-      L.g = null; L.coop = null; L.theme = 'village';
-      if (audio.current.musicOn) audio.current.startMusic('village');
+      if (watching) { if (!L.watch || L.watch.roomId !== room.id || L.watch.round !== room.round) startWatchLevel(room); }
+      else if (!L.coop || L.coop.roomId !== room.id || L.coop.round !== room.round) startCoopLevel(room);
+    } else if (L.coop || L.watch || s.screen === 'coop' || s.screen === 'title') {
+      L.g = null; L.coop = null; L.watch = null; L.theme = 'village';
+      setWatchHud(null); L.watchHudSig = '';
+      if (audio.current.musicOn && !hiddenRef.current) audio.current.startMusic('village');
       patch({ screen: 'lobby', phase: 'playing', paused: false, dialogue: null, result: null, coopDone: null });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room?.id, room?.status, room?.round]);
+  }, [room?.id, room?.status, room?.round, watching]);
 
   const goBack = useCallback(() => {
     const s = uiRef.current;
     if (s.dialogue) return;
     if (s.screen === 'title') onClose();
+    // somebody watching has nothing to pause: back is the door
+    else if (s.screen === 'play' && L.watch) setExitOpen(o => !o);
     else if (s.screen === 'play') patch({ paused: !s.paused });
-    else if (s.screen === 'lobby') void leaveCoop();
+    // back, from a room, does not mean leaving it: it asks where you are going
+    else if (s.screen === 'lobby') setExitOpen(o => !o);
     else patch({ screen: 'title' });
-  }, [onClose, patch, leaveCoop]);
+  }, [L, onClose, patch]);
 
   // ── What the game says happened ──
   const onEvents = useCallback((g: Game, evs: GameEvent[]) => {
@@ -407,6 +476,8 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
   // ── Keys ──
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
+      // Put aside, the game is not there: the keys are the app's.
+      if (hiddenRef.current) return;
       audio.current.unlock();
       const s = uiRef.current;
       if (e.code === 'Escape') { e.preventDefault(); if (!e.repeat) goBack(); return; }
@@ -420,7 +491,7 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
       if (GAME_KEYS.has(e.code)) { e.preventDefault(); L.keys.add(e.code); }
     };
     const up = (e: KeyboardEvent) => { L.keys.delete(e.code); };
-    const blur = () => { L.keys.clear(); L.touch = noInput(); if (uiRef.current.screen === 'play' && !uiRef.current.paused) patch({ paused: true }); };
+    const blur = () => { L.keys.clear(); L.touch = noInput(); if (uiRef.current.screen === 'play' && !uiRef.current.paused && !L.watch) patch({ paused: true }); };
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
     window.addEventListener('blur', blur);
@@ -478,10 +549,21 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
     };
     const font = getComputedStyle(document.body).fontFamily || 'sans-serif';
 
+    let wasHidden = false;
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
       const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
+      // The room is put aside: nothing is drawn and nothing is played, but the other player is still told that
+      // this one is paused (and the level is still kept up with, for somebody watching).
+      if (hiddenRef.current) {
+        wasHidden = true;
+        L.t += dt;
+        const g = L.g, s = uiRef.current;
+        if (g && s.screen === 'play') { if (L.watch) watchTake(g, L.watch, L.t); else if (L.coop) coopTick(g, dt, true); }
+        return;
+      }
+      if (wasHidden) { wasHidden = false; L.snap = true; }
       const cv = canvasRef.current, root = rootRef.current;
       if (!cv || !root) return;
       const rect = root.getBoundingClientRect();
@@ -494,7 +576,39 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
       if (!c) return;
       L.t += dt;
 
-      if (s.screen === 'play' && L.g) {
+      if (s.screen === 'play' && L.g && L.watch) {
+        // ── somebody else's level: the world goes on, the two players are pictures in it ──
+        const g = L.g, w = L.watch;
+        watchTake(g, w, L.t);
+        advance(g, dt, noInput());
+        stepWatch(g, w, dt, L.t);
+        for (const e of takeEvents(g)) {
+          if (e.type === 'bossIntro') { audio.current.startMusic('boss'); L.theme = 'boss'; }
+          audio.current.play(e);
+          eventFx(L.fx, e, L.cam, Math.random);
+        }
+        if (bothDone(w) && uiRef.current.phase !== 'done') finishWatch(w);
+        updateCamera(L.cam, g, vw, vh, dt, L.snap); L.snap = false;
+        updateFx(L.fx, dt);
+        drawFrame(c, g, L.cam, L.fx, L.t, vw, vh, dpr, font);
+        const bub = bubbleRef.current;
+        if (bub) bub.style.display = 'none';
+        // the numbers, ten times a second
+        if (now - L.hudAt > 100) {
+          L.hudAt = now;
+          const rm = useSenseiCoopStore.getState().room;
+          const prog = progressOf(g);
+          const row = (role: 'sensei' | 'yavela') => ({
+            name: w.names[role], items: prog[role].items, total: prog[role].total,
+            atDoor: w.ghosts[role].done || !!w.tallies[role], paused: w.ghosts[role].paused,
+            gone: !!rm && rm.players.some(p => p.role === role && !p.connected),
+          });
+          const b = g.boss && g.boss.started && g.boss.alive ? { name: T.BOSSES[g.boss.id].hpLabel, hp: g.boss.hp, max: g.boss.maxHp } : null;
+          const h: WatchHudState = { follow: w.follow, rows: { sensei: row('sensei'), yavela: row('yavela') }, boss: b };
+          const sig = JSON.stringify(h);
+          if (sig !== L.watchHudSig) { L.watchHudSig = sig; setWatchHud(h); }
+        }
+      } else if (s.screen === 'play' && L.g) {
         const g = L.g;
         const running = !s.paused && !s.dialogue;
         if (running) {
@@ -597,7 +711,8 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
   const root: CSSProperties = { background: `radial-gradient(900px 520px at 80% -10%, ${C.bg2} 0, transparent 60%), ${C.bg}`, color: C.ink, touchAction: 'manipulation' };
 
   return createPortal(
-    <div ref={rootRef} role="dialog" aria-modal="true" aria-label={T.TITLE} className="sensei-root fixed inset-0 z-[730] select-none overflow-hidden" style={root}
+    <>
+    <div ref={rootRef} role="dialog" aria-modal="true" aria-label={T.TITLE} className="sensei-root fixed inset-0 z-[730] select-none overflow-hidden" style={{ ...root, display: hidden ? 'none' : undefined }}
       onPointerDown={() => audio.current.unlock()} onPointerUp={() => audio.current.unlock()} onTouchEnd={() => audio.current.unlock()}>
       <canvas ref={canvasRef} onPointerDown={tapTitle} style={{ position: 'absolute', left: 0, top: 0, display: 'block', touchAction: 'none' }} />
 
@@ -607,10 +722,15 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
         border: '2px solid #2a1a14', fontWeight: 800, fontSize: 14, lineHeight: 1.25, textAlign: 'center', boxShadow: '0 3px 0 rgba(0,0,0,0.35)', zIndex: 6,
       }} />
 
-      {playing && g && (
+      {playing && g && !L.watch && (
         <HudView hud={hud} width={size.w} soundOn={soundOn}
           mic={voiceOn && room ? { on: lk.micEnabled, enabled: lk.connected && !lk.dead && !lk.forceMuted, toggle: lk.toggleMic, blocked: lk.audioBlocked && lk.connected, unlock: lk.unlockAudio } : null}
           onPause={() => patch({ paused: true })} onSound={() => edit(s => { s.sound = !soundOn; })} />
+      )}
+      {playing && g && L.watch && watchHud && room && (
+        <WatchHud hud={watchHud} room={room} width={size.w} soundOn={soundOn}
+          onFollow={role => { if (L.g && L.watch) { setFollow(L.g, L.watch, role); L.watchHudSig = ''; } }}
+          onDoor={() => setExitOpen(true)} onSound={() => edit(s => { s.sound = !soundOn; })} />
       )}
 
       {/* toasts */}
@@ -623,10 +743,10 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
         ))}
       </div>
 
-      {playing && touch && !ui.paused && !ui.dialogue && ui.phase === 'playing' && (
+      {playing && !L.watch && touch && !ui.paused && !ui.dialogue && ui.phase === 'playing' && (
         <TouchControls abilities={abilities} portrait={portrait} stageH={stageH} height={size.h} width={size.w} onInput={(p) => { L.touch = { ...L.touch, ...p }; }} />
       )}
-      {playing && !touch && ui.phase === 'playing' && !ui.paused && <KeyHint />}
+      {playing && !L.watch && !touch && ui.phase === 'playing' && !ui.paused && <KeyHint />}
 
       {/* the screens */}
       {ui.screen === 'title' && !ui.dialogue && (
@@ -635,7 +755,7 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
           onCoop={() => patch({ screen: 'coop' })} onClose={onClose} sound={soundOn} />
       )}
       {ui.screen === 'coop' && <CoopHome nickname={profile?.username ?? 'Player'} level={continueIndex} onBack={() => patch({ screen: 'title' })} />}
-      {ui.screen === 'lobby' && room && <CoopLobby room={room} meId={meId} unlocked={save.unlocked} lk={lk} voiceOn={voiceOn} onLeave={() => { void leaveCoop(); }} />}
+      {ui.screen === 'lobby' && room && <CoopLobby room={room} meId={meId} unlocked={save.unlocked} lk={lk} voiceOn={voiceOn} watching={watching} onDoor={() => setExitOpen(true)} onLeave={() => { void leaveCoop(); }} />}
       {ui.screen === 'worlds' && <WorldsScreen save={save} w={size.w} onBack={() => patch({ screen: 'title' })} onPlay={startLevel} />}
       {ui.screen === 'help' && <HelpScreen onBack={() => patch({ screen: 'title' })} total={save.total + save.medals} />}
       {ui.screen === 'achievements' && <AchScreen save={save} onBack={() => patch({ screen: 'title' })} />}
@@ -648,19 +768,30 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
       {playing && ui.dialogue && <TalkView d={ui.dialogue} onNext={advanceTalk} onSkip={() => { patch({ dialogue: null }); if (ui.dialogue?.after === 'ending') patch({ screen: 'credits' }); }} />}
       {playing && ui.paused && !ui.dialogue && ui.phase === 'playing' && (L.coop
         ? <CoopPause sound={soundOn} music={musicOn} onSound={() => edit(s => { s.sound = !soundOn; })} onMusic={() => edit(s => { s.music = !musicOn; })}
-            onResume={() => patch({ paused: false })} onLeave={() => { void leaveCoop(); }} />
+            onResume={() => patch({ paused: false })} onDoor={() => useGameDock.getState().setMinimized(true)} onLeave={() => { void leaveCoop(); }} />
         : <PauseView sound={soundOn} music={musicOn} onSound={() => edit(s => { s.sound = !soundOn; })} onMusic={() => edit(s => { s.music = !musicOn; })}
             onResume={() => patch({ paused: false })} onRestart={() => startLevel(L.index)} onMenu={() => { patch({ paused: false }); toTitle(); patch({ screen: 'worlds' }); }} />)}
       {playing && ui.phase === 'dead' && !ui.dialogue && <DeadView message={ui.death} hasFlag={hasFlag} onFlag={restartFromFlag} onRestart={() => startLevel(L.index)} onMenu={() => { toTitle(); patch({ screen: 'worlds' }); }} />}
       {playing && ui.phase === 'done' && ui.coopDone && L.coop && (
         <CoopDone r={ui.coopDone} role={L.coop.role} partnerRole={L.coop.partnerRole} isHost={room?.hostId === meId}
           onNext={() => { void useSenseiCoopStore.getState().start(Math.min(LEVEL_COUNT - 1, ui.coopDone!.index + 1)); }}
-          onLobby={() => { void useSenseiCoopStore.getState().toLobby(); }} />
+          onLobby={() => { void useSenseiCoopStore.getState().toLobby(); }} onDoor={() => useGameDock.getState().setMinimized(true)} />
+      )}
+      {playing && ui.phase === 'done' && ui.coopDone && L.watch && (
+        <CoopDone r={ui.coopDone} role="sensei" partnerRole="yavela" isHost={false} watching onNext={() => {}} onLobby={() => {}} onDoor={() => setExitOpen(true)} />
       )}
       {playing && ui.phase === 'done' && ui.result && !ui.dialogue && <DoneView r={ui.result} last={ui.result.index >= LEVEL_COUNT - 1} onNext={startNext} onRetry={() => startLevel(L.index)} onMenu={() => { toTitle(); patch({ screen: 'worlds' }); }} />}
 
+      {exitOpen && room && <RoomExit watching={watching} onClose={() => setExitOpen(false)} onLeave={() => { setExitOpen(false); void leaveCoop(); }} />}
+
       <style>{'@keyframes senseiPop{from{transform:translateY(-8px) scale(.94);opacity:0}to{transform:none;opacity:1}}@keyframes senseiBlink{50%{opacity:.35}}.sensei-root,.sensei-root *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}'}</style>
-    </div>,
+    </div>
+    {hidden && room && (
+      <RoomPill icon="🥟" status={watching ? T.COOP.pillWatching : room.status === 'lobby' ? T.COOP.pillLobby : ui.phase === 'done' ? T.COOP.pillDone : T.COOP.pillPaused} tone={SENSEI_TONE} label={T.COOP.pillBack}
+        mic={voiceOn && !watching ? { on: lk.micEnabled, enabled: lk.connected && !lk.dead && !lk.forceMuted, toggle: lk.toggleMic } : null}
+        onReturn={() => useGameDock.getState().setMinimized(false)} />
+    )}
+    </>,
     document.body,
   );
 }

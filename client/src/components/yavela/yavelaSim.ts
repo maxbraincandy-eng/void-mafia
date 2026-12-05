@@ -73,6 +73,37 @@ function finish(s: Sim, at: number): void {
   s.events.push({ type: 'over' });
 }
 
+/**
+ * Jump to `toMs` without playing what came before it: for somebody watching who sits down in the middle
+ * of a round. What is already in the air is in the air, what has already fallen is gone, and nothing is
+ * caught, missed or owed for the time skipped — playing it through with him standing wherever he stands
+ * now would "catch" things he never caught and lose him his lives. What he has scored is not for the
+ * simulation to say here: the server has it.
+ */
+export function seekSim(s: Sim, toMs: number): void {
+  s.rain.ensure(toMs);
+  s.t = Math.max(0, toMs);
+  s.active = [];
+  s.next = 0;
+  const items = s.rain.items;
+  while (s.next < items.length && items[s.next]!.t <= s.t) {
+    const it = items[s.next++]!;
+    if (itemY(it, s.t) - it.h / 2 <= ARENA_H + 10) s.active.push(it);
+  }
+  // Whatever is already on top of him does not hurt for the first moments: he has only just been seen.
+  s.invulnUntil = s.t + 800;
+}
+
+/**
+ * Somebody watching is shown a run that is not theirs, and their copy of it may end a moment before or
+ * after the real one (a thumb that is a few units out is a hit that was not). It must not stop: the
+ * real run ends when the server says it does. So a copy that has run out of lives is given them again.
+ */
+export function reviveSim(s: Sim): void {
+  s.over = false; s.endedAt = null; s.hits = 0; s.lives = LIVES;
+  s.invulnUntil = s.t + INVULN_MS;
+}
+
 /** Play on to `toMs` with him standing at `px`. */
 export function stepSim(s: Sim, toMs: number, px: number): void {
   s.x = Math.min(ARENA_W - HIT_HALF_W, Math.max(HIT_HALF_W, px));

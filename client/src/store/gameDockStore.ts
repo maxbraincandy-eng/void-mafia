@@ -1,0 +1,48 @@
+import { create } from 'zustand';
+import { useSenseiCoopStore } from '@/store/senseiCoopStore';
+import { useYavelaStore } from '@/store/yavelaStore';
+
+/**
+ * Which of the two games that have rooms is open — and whether it has been put aside.
+ *
+ * THE PROBLEM THIS EXISTS FOR
+ * ───────────────────────────
+ * A game was opened by the hub, drawn by the hub, and gone the moment the hub was: leave the Games page
+ * for another tab and the game closed, and with it the room and the voice. ალიასი can be left without
+ * leaving — a room is a place, and you can stand in it while you look at your messages — because its
+ * table lives in the store and the app draws it. These two have rooms now, with voices, so they need the
+ * same. The overlay is drawn from here by the app itself (see MainApp), above all the pages, and
+ * "minimized" means: still in the room, still on its voice, the screen given back to the app, one
+ * button at the top of every page to return.
+ *
+ * Only one is open at a time. Opening the other leaves the first one's room, as closing it would.
+ */
+
+export type DockGame = 'sensei' | 'yavela';
+
+interface GameDock {
+  open: DockGame | null;
+  /** Put aside: the room goes on, the voice goes on, the app is free. */
+  minimized: boolean;
+  /** Open one — or, when it is the one already open, come back to it. */
+  show: (g: DockGame) => void;
+  close: (g?: DockGame) => void;
+  setMinimized: (minimized: boolean) => void;
+}
+
+export const useGameDock = create<GameDock>(set => ({
+  open: null, minimized: false,
+  show: g => set(s => (s.open === g ? { minimized: false } : { open: g, minimized: false })),
+  close: g => set(s => (!g || s.open === g ? { open: null, minimized: false } : {})),
+  // There is nothing to put aside unless something is open.
+  setMinimized: minimized => set(s => (s.open ? { minimized } : {})),
+}));
+
+/** Whether the game is put aside while a room is still held — the pill is on screen, and the app makes room for it. */
+export function useDockPill(): boolean {
+  const open = useGameDock(s => s.open);
+  const minimized = useGameDock(s => s.minimized);
+  const senseiRoom = useSenseiCoopStore(s => !!s.room);
+  const yavelaRoom = useYavelaStore(s => !!s.room);
+  return !!open && minimized && (open === 'sensei' ? senseiRoom : yavelaRoom);
+}

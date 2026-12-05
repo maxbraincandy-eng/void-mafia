@@ -51,6 +51,9 @@ import { useBlackoutStore } from '@/store/blackoutStore';
 import { AliasGame } from '@/components/alias/AliasGame';
 import { AliasNotice } from '@/components/alias/AliasNotice';
 import { useAliasStore } from '@/store/aliasStore';
+import { useGameDock, useDockPill } from '@/store/gameDockStore';
+import { useSenseiCoopStore } from '@/store/senseiCoopStore';
+import { useYavelaStore } from '@/store/yavelaStore';
 import { SpyfallGame } from '@/components/spyfall/SpyfallGame';
 import { PokerGame } from '@/components/poker/PokerGame';
 import { useSpyfallStore } from '@/store/spyfallStore';
@@ -66,6 +69,10 @@ import { useDrawStore } from '@/store/drawStore';
 import { CodenamesGame } from '@/components/codenames/CodenamesGame';
 import { useCodenamesStore } from '@/store/codenamesStore';
 import { VirtualSpace } from '@/components/space/VirtualSpace';
+// The two games that have rooms — with voices — are drawn from here and not from the Games page, so that a
+// room outlives the page: see store/gameDockStore.ts. They load when first opened, like any other game.
+const SenseiGame = lazy(() => import('@/components/sensei/SenseiGame').then(m => ({ default: m.SenseiGame })));
+const YavelaGame = lazy(() => import('@/components/yavela/YavelaGame').then(m => ({ default: m.YavelaGame })));
 // Backrooms (3D horror mode) is lazy-loaded so Three.js stays out of the main bundle.
 const Backrooms = lazy(() => import('@/components/backrooms/Backrooms'));
 const GanabSimulator = lazy(() => import('@/components/ganab/GanabSimulator').then(m => ({ default: m.GanabSimulator })));
@@ -393,6 +400,22 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
   const wpMatch       = useWatchPartyStore(s => s.match);
   const drawMatch     = useDrawStore(s => s.match);
   const cnMatch       = useCodenamesStore(s => s.match);
+  // Sensei's and Yavela's rooms: which is open, and whether it is put aside while the room is held.
+  const dockOpen = useGameDock(s => s.open);
+  const dockPill = useDockPill();
+  const senseiRoomId = useSenseiCoopStore(s => s.room?.id ?? null);
+  const yavelaRoomId = useYavelaStore(s => s.room?.id ?? null);
+  // A room the server hands back after a reload or a dropped connection is walked back into, as ალიასი
+  // is: its overlay is drawn from the store, so that is all it takes. Only a room that has just appeared
+  // counts — one that is being left is still in the store for a moment after its overlay is gone.
+  const prevRooms = useRef<{ sensei: string | null; yavela: string | null }>({ sensei: null, yavela: null });
+  useEffect(() => {
+    const prev = prevRooms.current;
+    prevRooms.current = { sensei: senseiRoomId, yavela: yavelaRoomId };
+    if (useGameDock.getState().open) return;
+    if (senseiRoomId && !prev.sensei) useGameDock.getState().show('sensei');
+    else if (yavelaRoomId && !prev.yavela) useGameDock.getState().show('yavela');
+  }, [senseiRoomId, yavelaRoomId]);
   const inGame = !!(checkersMatch || ludoMatch || jokerMatch || wwwMatch || unoMatch || blackoutMatch || (aliasMatch && !aliasMinimized) || spyfallMatch || liesMatch || xmMatch || drawMatch || cnMatch || pokerTable);
   const [spaceOpen, setSpaceOpen] = useState(false);
   const [spaceCode, setSpaceCode] = useState<string | null>(null);
@@ -531,8 +554,8 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
   return (
     <div
       className="min-h-screen vm-main-pb vm-app-frame"
-      // The Alias "go back" pill sits in the top strip: content starts below it rather than under it.
-      style={aliasMatch && aliasMinimized ? { paddingTop: 40 } : undefined}
+      // The "go back" pill of a room that is held (Alias, Sensei, Yavela) sits in the top strip: content starts below it rather than under it.
+      style={(aliasMatch && aliasMinimized) || dockPill ? { paddingTop: 40 } : undefined}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
@@ -560,6 +583,12 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
       <AnimatePresence>{blackoutMatch && <BlackoutGame />}</AnimatePresence>
       <AnimatePresence>{aliasMatch    && <AliasGame />}</AnimatePresence>
       <AliasNotice />
+      {dockOpen && (
+        <Suspense fallback={null}>
+          {dockOpen === 'sensei' && <SenseiGame onClose={() => useGameDock.getState().close('sensei')} />}
+          {dockOpen === 'yavela' && <YavelaGame onClose={() => useGameDock.getState().close('yavela')} />}
+        </Suspense>
+      )}
       <AnimatePresence>{spyfallMatch  && <SpyfallGame />}</AnimatePresence>
       <AnimatePresence>{pokerTable    && <PokerGame />}</AnimatePresence>
       <SxvaMafiaKickedNotice />

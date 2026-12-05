@@ -5,7 +5,7 @@ import {
   ARENA_W, ARENA_H, PLAYER_W, PLAYER_H, PLAYER_TOP, LIVES, POINTS, isBad,
   mulberry32, type Rain, type Counts, type Good,
 } from './yavelaSchedule';
-import { createSim, stepSim, itemY, drainEvents, scoreOf, type SimEvent } from './yavelaSim';
+import { createSim, stepSim, seekSim, reviveSim, itemY, drainEvents, scoreOf, type SimEvent } from './yavelaSim';
 import { loadSprites, type Sprites } from './yavelaSprites';
 
 /**
@@ -18,6 +18,9 @@ import { loadSprites, type Sprites } from './yavelaSprites';
  * Moving him: on a touch screen the finger is a handle — slide anywhere and he moves by as much as
  * the finger does, so the thumb never covers him. A mouse over the arena places him where it points;
  * the arrow keys and A/D move him too.
+ *
+ * Watching: the same rain, the same him — moved not by a finger but by where the player's thumb was
+ * last said to be, and showing the server's numbers rather than his own (see `follow` and `hud`).
  */
 
 export interface ArenaResult { counts: Counts; hits: number; ms: number; score: number }
@@ -33,6 +36,15 @@ interface Props {
   onOver: (r: ArenaResult) => void;
   /** Catches and hits, for what he has to say about them. */
   onEvent?: (e: SimEvent) => void;
+  /**
+   * Somebody watching: no finger moves him — `x` says where he is, in arena units, at this moment — and
+   * nothing he does is reported. The run is not theirs to end: the server says when it is over.
+   */
+  follow?: { x: (nowMs: number) => number };
+  /** What to show for the score and the lives instead of his own: the server's, for somebody watching. */
+  hud?: { score: number; lives: number } | null;
+  /** Where his thumb is, about thirty times a second: for whoever is watching the player. */
+  onPos?: (x: number) => void;
   /** Whatever the room wants above the arena — the standings, usually. */
   top?: ReactNode;
   /** Laid over the arena. */
@@ -44,11 +56,12 @@ const SPEED_KEYS = 560;   // units per second with the arrow keys
 
 interface Particle { x: number; y: number; vx: number; vy: number; born: number; life: number; color: string; text?: string; size: number }
 
-export function YavelaArena({ rain, clock, onProgress, onOver, onEvent, top, children }: Props) {
+export function YavelaArena({ rain, clock, onProgress, onOver, onEvent, follow, hud: hudOverride, onPos, top, children }: Props) {
   const wrap = useRef<HTMLDivElement | null>(null);
   const canvas = useRef<HTMLCanvasElement | null>(null);
-  const live = useRef({ onProgress, onOver, onEvent, clock });
-  live.current = { onProgress, onOver, onEvent, clock };
+  const live = useRef({ onProgress, onOver, onEvent, clock, follow, hudOverride, onPos });
+  live.current = { onProgress, onOver, onEvent, clock, follow, hudOverride, onPos };
+  const watching = !!follow;
   const [hud, setHud] = useState({ score: 0, lives: LIVES, countdown: 0 });
 
   useEffect(() => {
@@ -58,10 +71,12 @@ export function YavelaArena({ rain, clock, onProgress, onOver, onEvent, top, chi
     if (!g) return;
 
     const sim = createSim(rain);
+    // A handle for tests in the browser, in development only: a production build does not contain it.
+    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__yavelaSim = sim;
     const stars = (() => { const r = mulberry32(7); return Array.from({ length: 36 }, () => ({ x: r() * ARENA_W, y: r() * ARENA_H, s: 0.6 + r() * 1.4, k: 6 + r() * 22 })); })();
     const particles: Particle[] = [];
     let sprites: Sprites | null = null;
-    let raf = 0, last = 0, lastProgress = 0, lastHud = 0, over = false, disposed = false;
+    let raf = 0, last = 0, lastProgress = 0, lastHud = 0, lastPos = 0, over = false, disposed = false;
     let px = ARENA_W / 2;
     let dragging = false, lastPointerX = 0, keyDir = 0;
     let flashUntil = 0, shakeUntil = 0, happyUntil = 0, hurtUntil = 0, pulseUntil = 0;
@@ -73,6 +88,9 @@ export function YavelaArena({ rain, clock, onProgress, onOver, onEvent, top, chi
     inner.addColorStop(0, '#0d1230'); inner.addColorStop(1, '#241a58');
     const floor = g.createLinearGradient(0, ARENA_H - 16, 0, ARENA_H);
     floor.addColorStop(0, '#2b2166'); floor.addColorStop(1, '#120d33');
+
+    // Sitting down in the middle of a round: start from where the rain is, not from its beginning.
+    if (watching) { const t0 = live.current.clock(); if (t0 > 1500) seekSim(sim, t0); }
 
     loadSprites().then(s => { if (!disposed) sprites = s; }).catch(() => { /* nothing to draw with; the round still runs */ });
 
@@ -115,12 +133,15 @@ export function YavelaArena({ rain, clock, onProgress, onOver, onEvent, top, chi
       if ((e.code === 'ArrowLeft' || e.code === 'KeyA') && keyDir < 0) keyDir = 0;
       if ((e.code === 'ArrowRight' || e.code === 'KeyD') && keyDir > 0) keyDir = 0;
     };
-    wrapEl.addEventListener('pointerdown', down);
-    wrapEl.addEventListener('pointermove', move);
-    wrapEl.addEventListener('pointerup', up);
-    wrapEl.addEventListener('pointercancel', up);
-    window.addEventListener('keydown', keyDown);
-    window.addEventListener('keyup', keyUp);
+    // Somebody who is only watching has no finger on the arena: nothing here is theirs to move.
+    if (!watching) {
+      wrapEl.addEventListener('pointerdown', down);
+      wrapEl.addEventListener('pointermove', move);
+      wrapEl.addEventListener('pointerup', up);
+      wrapEl.addEventListener('pointercancel', up);
+      window.addEventListener('keydown', keyDown);
+      window.addEventListener('keyup', keyUp);
+    }
 
     // ── what happened ───────────────────────────────────────────────────────────
     const handle = (ev: SimEvent, now: number) => {
@@ -213,7 +234,12 @@ export function YavelaArena({ rain, clock, onProgress, onOver, onEvent, top, chi
       if (disposed) return;
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
       last = now;
-      if (keyDir) px += keyDir * SPEED_KEYS * dt;
+      const fw = live.current.follow;
+      if (fw) {
+        // eased towards where the thumb was last said to be: a few messages a second, drawn as a hand that moves
+        const target = fw.x(now);
+        px += (target - px) * (1 - Math.exp(-26 * dt));
+      } else if (keyDir) px += keyDir * SPEED_KEYS * dt;
       px = Math.min(ARENA_W, Math.max(0, px));
       const t = live.current.clock();
       if (!over) {
@@ -222,7 +248,10 @@ export function YavelaArena({ rain, clock, onProgress, onOver, onEvent, top, chi
           if (ev.type === 'over') continue;
           handle(ev, now);
         }
-        if (sim.over) {
+        if (fw) {
+          // Not theirs to end: the server says when the run is over.
+          if (sim.over) reviveSim(sim);
+        } else if (sim.over) {
           over = true;
           const r: ArenaResult = { counts: { ...sim.counts }, hits: sim.hits, ms: sim.endedAt ?? sim.t, score: scoreOf(sim) };
           live.current.onProgress({ counts: r.counts, hits: r.hits, ms: r.ms });
@@ -231,10 +260,13 @@ export function YavelaArena({ rain, clock, onProgress, onOver, onEvent, top, chi
           lastProgress = now;
           live.current.onProgress({ counts: { ...sim.counts }, hits: sim.hits, ms: sim.t });
         }
+        // Where the thumb is, for whoever is watching: not before the rain has begun, not once he is out.
+        if (!fw && !sim.over && t > 0 && live.current.onPos && now - lastPos > 33) { lastPos = now; live.current.onPos(Math.round(sim.x)); }
       }
       if (now - lastHud > 100) {
         lastHud = now;
-        const next = { score: scoreOf(sim), lives: sim.lives, countdown: t < 0 ? Math.ceil(-t / 1000) : 0 };
+        const ho = live.current.hudOverride;
+        const next = { score: ho ? ho.score : scoreOf(sim), lives: ho ? ho.lives : sim.lives, countdown: t < 0 ? Math.ceil(-t / 1000) : 0 };
         setHud(h => (h.score === next.score && h.lives === next.lives && h.countdown === next.countdown ? h : next));
       }
       paint(t, now);
@@ -253,7 +285,7 @@ export function YavelaArena({ rain, clock, onProgress, onOver, onEvent, top, chi
       window.removeEventListener('keydown', keyDown);
       window.removeEventListener('keyup', keyUp);
     };
-  }, [rain]);
+  }, [rain]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="flex flex-col h-full min-h-0">
@@ -264,7 +296,7 @@ export function YavelaArena({ rain, clock, onProgress, onOver, onEvent, top, chi
         </span>
       </div>
       {top}
-      <div ref={wrap} className="relative flex-1 min-h-0" style={{ touchAction: 'none', cursor: 'none', overscrollBehavior: 'none', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', marginBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+      <div ref={wrap} className="relative flex-1 min-h-0" style={{ touchAction: 'none', cursor: watching ? 'default' : 'none', overscrollBehavior: 'none', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', marginBottom: 'env(safe-area-inset-bottom, 0px)' }}>
         <canvas ref={canvas} className="absolute inset-0 w-full h-full" />
         {hud.countdown > 0 && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">

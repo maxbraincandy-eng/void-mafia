@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { starSvg, medalSvg, cupSvg, figureSvg, type Mood } from './yavelaArt';
 import { rankOf } from './yavelaSchedule';
 import type { YCounts } from '@/types/yavela';
+import { DoorButton } from '@/components/ui/RoomDoor';
 
 /** Colours and sizes shared by every screen of the game. Sizes are pixels: "large text" must not move them. */
 export const C = {
@@ -72,21 +73,27 @@ export function BigButton({ children, onClick, tone = 'blue', disabled = false }
 
 /**
  * The frame every screen sits in: a close (or back) button, a title, and the rest of the height.
+ * `back="door"` is the door of a room — it asks where you are going instead of going (see RoomDoor).
  */
-export function Shell({ title, sub, onClose, back, children, footer }: {
-  title: string; sub?: string; onClose: () => void; back?: boolean; children: ReactNode; footer?: ReactNode;
+export function Shell({ title, sub, onClose, back, right, children, footer }: {
+  title: string; sub?: string; onClose: () => void; back?: boolean | 'door'; right?: ReactNode; children: ReactNode; footer?: ReactNode;
 }) {
   return (
     <div className="flex flex-col h-full min-h-0">
       <div className="flex items-center gap-2.5 px-3 flex-shrink-0" style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 8px)', paddingBottom: 6 }}>
-        <button onClick={onClose} aria-label={back ? 'უკან' : 'დახურვა'} className="flex items-center justify-center flex-shrink-0 rounded-full"
-          style={{ width: 36, height: 36, fontSize: 16, color: 'rgba(255,255,255,0.8)', background: 'rgba(255,255,255,0.07)', border: `1px solid ${C.line}` }}>
-          {back ? '‹' : '✕'}
-        </button>
+        {back === 'door'
+          ? <DoorButton onClick={onClose} style={{ flexShrink: 0 }} />
+          : (
+            <button onClick={onClose} aria-label={back ? 'უკან' : 'დახურვა'} className="flex items-center justify-center flex-shrink-0 rounded-full"
+              style={{ width: 36, height: 36, fontSize: 16, color: 'rgba(255,255,255,0.8)', background: 'rgba(255,255,255,0.07)', border: `1px solid ${C.line}` }}>
+              {back ? '‹' : '✕'}
+            </button>
+          )}
         <div className="flex-1 min-w-0">
           <p className="font-display font-bold truncate" style={{ fontSize: 17, lineHeight: 1.2, color: C.ink }}>{title}</p>
           {sub && <p className="font-mono truncate" style={{ fontSize: 10.5, color: C.mute }}>{sub}</p>}
         </div>
+        {right}
       </div>
       <div className="flex-1 min-h-0 flex flex-col">{children}</div>
       {footer}

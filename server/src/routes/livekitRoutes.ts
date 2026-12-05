@@ -10,6 +10,17 @@
 import { Router } from 'express';
 import { createAccessToken, isLiveKitEnabled } from '../services/livekitService.js';
 import { aliasVoiceRights } from '../services/aliasService.js';
+import { senseiVoiceRights } from '../services/senseiCoopService.js';
+import { yavelaVoiceRights } from '../services/yavelaService.js';
+
+/**
+ * Who may be heard in a game's own voice room, for the games that decide it themselves: the players,
+ * and nobody who is only watching. Null for a room that belongs to none of them, so every other game
+ * keeps getting what it always got.
+ */
+export function gameVoiceRights(room: string, identity: string): { canPublish: boolean } | null {
+  return aliasVoiceRights(room, identity) ?? senseiVoiceRights(room, identity) ?? yavelaVoiceRights(room, identity);
+}
 
 // LiveKit identities/room names must be safe, bounded strings.
 const SAFE = /^[A-Za-z0-9_.:\-]{1,128}$/;
@@ -73,12 +84,13 @@ export function createLiveKitRouter(): Router {
     const cp = String(req.query.canPublish ?? '').toLowerCase();
     const canPublish = !(cp === '0' || cp === 'false' || cp === 'no');
 
-    // An Alias table decides for itself who may be heard in its room: its players. A spectator, or a
-    // stranger with the match id, gets a token that can only listen — whatever the query says.
-    const alias = aliasVoiceRights(room, identity);
+    // An Alias table, a Sensei room or a Yavela room decides for itself who may be heard in its room: its
+    // players. A spectator, or a stranger with the id, gets a token that can only listen — whatever the
+    // query says.
+    const game = gameVoiceRights(room, identity);
 
     try {
-      const { token, url } = await createAccessToken(identity, room, alias ? { subscribeOnly: !alias.canPublish } : { canPublish });
+      const { token, url } = await createAccessToken(identity, room, game ? { subscribeOnly: !game.canPublish } : { canPublish });
       res.json({ ok: true, token, url });
     } catch (e: any) {
       console.error('[LiveKit] token error:', e?.message);

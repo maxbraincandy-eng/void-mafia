@@ -257,3 +257,114 @@ test('a phone that drops mid-round no longer holds the round up', { skip }, asyn
     assert.equal(la.last().status, 'results', 'a dropped player held the round up');
   } finally { a.close(); b.close(); }
 });
+
+
+/** What a watcher is told, in order. */
+function watch(socket: ClientSocket) {
+  const states: any[] = [], lives: any[] = [], pos: any[] = [], gone: any[] = [];
+  socket.on('yavela:state', (p: any) => states.push(p));
+  socket.on('yavela:live', (p: any) => lives.push(p));
+  socket.on('yavela:pos', (p: any) => pos.push(p));
+  socket.on('yavela:gone', (p: any) => gone.push(p));
+  return { states, lives, pos, gone, last: () => states[states.length - 1] };
+}
+
+test('a watcher sees the room, the round and where each thumb is — and the players see only who is watching', { skip }, async () => {
+  const [a, b, c] = await Promise.all([open(A), open(B), open(C)]);
+  const la = listen(a), lb = listen(b), wc = watch(c);
+  const posA: any[] = [], posB: any[] = [];
+  a.on('yavela:pos', (p: any) => posA.push(p));
+  b.on('yavela:pos', (p: any) => posB.push(p));
+  try {
+    const room = ((await send(a, 'yavela:create', { nickname: 'x' })) as any).data;
+    await send(b, 'yavela:join', { code: room.code });
+
+    assert.equal((await send(c, 'yavela:spectate', { code: 'NOSUCH' })).ok, false);
+    const listed = await send(c, 'yavela:watch_list');
+    assert.ok((listed as any).data.some((r: any) => r.id === room.id && r.status === 'lobby' && r.playerCount === 2), 'a room with players in it was not offered to watch');
+
+    const watching = await send(c, 'yavela:spectate', { code: room.code.toLowerCase(), nickname: 'whatever I say' });
+    assert.ok(watching.ok, (watching as any).error);
+    const seen = (watching as any).data;
+    assert.equal(seen.players.length, 2, 'a watcher was counted as a player');
+    assert.equal(seen.spectators.length, 1);
+    assert.equal(seen.spectators[0].nickname, 'Carol', 'a name was taken from the client instead of the profile');
+    assert.ok(!JSON.stringify(seen).includes('socketId'));
+    await sleep(80);
+    assert.deepEqual(la.last().spectators.map((w: any) => w.userId), [C], 'the players were not told somebody is watching');
+    assert.deepEqual(lb.last().spectators.map((w: any) => w.userId), [C]);
+
+    // a watcher has no say in how the room goes
+    assert.equal((await send(c, 'yavela:start', { matchId: room.id })).ok, false);
+    c.emit('yavela:report', { matchId: room.id, counts: { bronze: 5 }, hits: 0, ms: 10 });
+    assert.equal((await send(c, 'yavela:rematch', { matchId: room.id })).ok, false);
+
+    // the round begins: the watcher gets the same seed and the same start as the players
+    assert.ok((await send(a, 'yavela:start', { matchId: room.id })).ok);
+    await sleep(100);
+    assert.equal(wc.last().status, 'round');
+    assert.equal(wc.last().seed, la.last().seed, 'a watcher was given another rain than the players');
+    assert.equal(wc.last().startAt, la.last().startAt);
+
+    // thumbs: only after the countdown, only from the players, only to the watcher
+    a.emit('yavela:pos', { matchId: room.id, x: 123.4 });
+    await sleep(100);
+    assert.equal(wc.pos.length, 0, 'a position was passed on during the countdown');
+    await sleep(Math.max(0, la.last().startAt - Date.now()) + 300);
+    a.emit('yavela:pos', { matchId: room.id, x: 123.4 });
+    b.emit('yavela:pos', { matchId: room.id, x: 300 });
+    c.emit('yavela:pos', { matchId: room.id, x: 5 });
+    await sleep(150);
+    assert.deepEqual(wc.pos.map((p: any) => [p.u, p.x]).sort(), [[A, 123], [B, 300]], 'the watcher was not told where the thumbs are');
+    assert.equal(posA.length + posB.length, 0, 'a thumb\'s position reached another player');
+
+    // the standings reach the watcher as they reach the players
+    a.emit('yavela:report', { matchId: room.id, counts: { bronze: 1 }, hits: 0, ms: 1500 });
+    await sleep(500);
+    assert.ok(wc.lives.length > 0, 'the watcher was not given the standings');
+    assert.deepEqual(wc.lives[wc.lives.length - 1].rows.map((r: any) => r.userId).sort(), [A, B]);
+
+    // the end: both finish, the result reaches the watcher too
+    const startAt = la.last().startAt as number;
+    const sched = K.makeSchedule(la.last().seed as number);
+    const playedMs = Math.max(V.MIN_HAND_MS + 100, 1500);
+    await sleep(Math.max(0, startAt + playedMs - Date.now()));
+    for (const s of [a, b]) s.emit('yavela:report', { matchId: room.id, counts: K.emptyCounts(), hits: K.LIVES, ms: playedMs, final: true });
+    await sleep(500);
+    void sched;
+    assert.equal(wc.last().status, 'results', 'the watcher was not shown the result');
+    assert.equal(wc.last().results.length, 2, 'a watcher was ranked');
+
+    // the players get up one by one; when the last has gone the room is over and the watcher is told
+    assert.ok((await send(a, 'yavela:leave', { matchId: room.id })).ok);
+    assert.equal(wc.gone.length, 0);
+    assert.ok((await send(b, 'yavela:leave', { matchId: room.id })).ok);
+    await sleep(100);
+    assert.deepEqual(wc.gone, [{ id: room.id }], 'a watcher was left looking at a room that is gone');
+    const back = await send(c, 'yavela:resume');
+    assert.ok(back.ok);
+    assert.equal((back as any).data, null, 'a watcher was put back into a room that is gone');
+  } finally { a.close(); b.close(); c.close(); }
+});
+
+test('a phone that was watching and drops is no longer watching; getting up changes nothing for the players', { skip }, async () => {
+  const [a, b, c] = await Promise.all([open(A), open(B), open(C)]);
+  const la = listen(a);
+  try {
+    const room = ((await send(a, 'yavela:create', { nickname: 'x' })) as any).data;
+    await send(b, 'yavela:join', { code: room.code });
+    assert.ok((await send(c, 'yavela:spectate', { code: room.code })).ok);
+    await sleep(60);
+    assert.equal(la.last().spectators.length, 1);
+    assert.ok((await send(c, 'yavela:leave', { matchId: room.id })).ok);
+    await sleep(80);
+    assert.equal(la.last().spectators.length, 0);
+    assert.equal(la.last().players.length, 2);
+    assert.ok((await send(c, 'yavela:spectate', { code: room.code })).ok, 'a watcher cannot sit down again');
+    c.close();
+    await sleep(150);
+    assert.equal(la.last().spectators.length, 0, 'the players were not told the watcher went');
+    const c2 = await open(C);
+    try { assert.equal(((await send(c2, 'yavela:resume')) as any).data, null, 'a watcher was held a place'); } finally { c2.close(); }
+  } finally { a.close(); b.close(); c.close(); }
+});

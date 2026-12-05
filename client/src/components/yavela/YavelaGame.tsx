@@ -4,6 +4,7 @@ import { SFX } from '@/lib/audioEngine';
 import { useFullscreenOverlay } from '@/lib/overlayGuard';
 import { useAuthStore } from '@/store/authStore';
 import { useYavelaStore } from '@/store/yavelaStore';
+import { useGameDock } from '@/store/gameDockStore';
 import type { YMine, YCounts } from '@/types/yavela';
 import { Rain, rankOf, RANKS } from './yavelaSchedule';
 import { YavelaArena, type ArenaResult } from './YavelaArena';
@@ -264,12 +265,19 @@ function ExitDialog({ onLeave, onStay }: { onLeave: () => void; onStay: () => vo
 // ── The game ────────────────────────────────────────────────────────────────────
 
 export function YavelaGame({ onClose }: { onClose: () => void }) {
-  useFullscreenOverlay();
   const profile = useAuthStore(s => s.profile);
   const room = useYavelaStore(s => s.room);
+  // Put aside: still in the room and on its voice, but the screen is the app's. The game gives the page
+  // back (scrolling, swiping) and draws nothing but the strip across the top, which the room itself draws.
+  const minimized = useGameDock(s => s.minimized);
+  const hidden = minimized && !!room;
+  useFullscreenOverlay(!hidden);
   const [screen, setScreen] = useState<Screen>('menu');
   const [leaving, setLeaving] = useState(false);
   const played = useRef(false);
+
+  // The room is gone while it was put aside (it closed, or this phone was dropped from it): nothing to come back to.
+  useEffect(() => { if (!room && minimized) useGameDock.getState().setMinimized(false); }, [room, minimized]);
 
   useEffect(() => { void useYavelaStore.getState().fetchMe(); void useYavelaStore.getState().resume(); }, []);
   // Whatever way this closes, a room is not left behind with somebody's name in it.
@@ -279,7 +287,7 @@ export function YavelaGame({ onClose }: { onClose: () => void }) {
   const close = () => { if (played.current) setLeaving(true); else onClose(); };
 
   let body;
-  if (room) body = <RoomScreen onLeft={() => { played.current = true; setScreen('online'); }} />;
+  if (room) body = <RoomScreen hidden={hidden} onLeft={() => { played.current = true; setScreen('online'); }} />;
   else if (screen === 'solo') body = <SoloScreen onMenu={() => { played.current = true; toMenu(); }} />;
   else if (screen === 'online') body = <OnlineHome nickname={profile?.username ?? 'Player'} onBack={toMenu} />;
   else if (screen === 'board') body = <BoardScreen onBack={toMenu} />;
@@ -287,7 +295,7 @@ export function YavelaGame({ onClose }: { onClose: () => void }) {
 
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label="ყაველას თავგადასავალი" className="fixed inset-0 z-[730] select-none"
-      style={{ background: 'radial-gradient(900px 520px at 80% -10%, #1f2d6b 0, transparent 60%), #0b1020', color: C.ink }}>
+      style={{ background: 'radial-gradient(900px 520px at 80% -10%, #1f2d6b 0, transparent 60%), #0b1020', color: C.ink, display: hidden ? 'none' : undefined }}>
       {body}
       {leaving && <ExitDialog onLeave={onClose} onStay={() => setLeaving(false)} />}
     </div>,

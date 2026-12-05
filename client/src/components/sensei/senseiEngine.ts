@@ -182,6 +182,13 @@ export interface Game {
   brokenBy: Map<number, Role>;
   /** Thieves that got away with their loot: gone from this phone's level, but not beaten, so the other player's phone keeps them. */
   fled: Set<number>;
+  /**
+   * Somebody watching, not playing: nobody is in the level but the two players' pictures. The world goes
+   * on around them — the creatures walk, the platforms move, the boss fights — but nothing is eaten,
+   * nobody is hurt and nothing is decided here: what has happened comes from the players' phones, and
+   * where each of them is comes from their phones too. `name` is whose picture is the one being followed.
+   */
+  observer: { name: string } | null;
 }
 
 /** In a level played by two, which of them a kuchi is for: the clusters take turns. */
@@ -257,7 +264,7 @@ function populate(g: Game): void {
   if (g.boss && !g.boss.alive) bossReward(g);
 }
 
-export function createGame(level: Level, opts: { baseTotal?: number; abilities?: Abilities; role?: Role; coop?: boolean } = {}): Game {
+export function createGame(level: Level, opts: { baseTotal?: number; abilities?: Abilities; role?: Role; coop?: boolean; observer?: boolean } = {}): Game {
   const baseTotal = opts.baseTotal ?? 0;
   const g: Game = {
     level, t: 0, acc: 0, player: newPlayer(level.start.x * TS + (TS - PLAYER_W) / 2, level.start.y * TS + TS - PLAYER_H),
@@ -267,6 +274,7 @@ export function createGame(level: Level, opts: { baseTotal?: number; abilities?:
     exitOpen: !level.boss, noCapLost: true, hatlessCheckpoint: false,
     snapshot: { kuchebi: 0, gold: 0, secrets: 0, taken: [], killed: [], broken: [], x: 0, y: 0, noCapLost: true }, nextId: DYNAMIC_ID, deaths: 0,
     seed: hashOf(level.id), role: opts.role ?? 'sensei', coop: !!opts.coop, partner: null, brokenBy: new Map(), fled: new Set(),
+    observer: opts.observer ? { name: '' } : null,
   };
   // Abilities already earned stay earned, however the number of this run goes.
   g.abilities = { double: g.abilities.double || baseTotal >= ABILITY_AT.double, glide: g.abilities.glide || baseTotal >= ABILITY_AT.glide, dash: g.abilities.dash || baseTotal >= ABILITY_AT.dash, spin: g.abilities.spin || baseTotal >= ABILITY_AT.spin };
@@ -788,9 +796,25 @@ function updateCrumble(g: Game, dt: number): void {
 
 // ── The step ───────────────────────────────────────────────────────────────────
 
+/**
+ * One step of a level somebody is only watching. Everything that belongs to a player is left out — his
+ * movement, what he touches, what hurts him, the fight with the boss — because the players' phones are
+ * running those, and what comes of them arrives as what has been eaten, beaten and broken (see
+ * senseiCoop.ts). What is left is the world itself.
+ */
+function stepObserver(g: Game, dt: number): void {
+  updateMovers(g, dt);
+  for (const e of g.enemies) updateEnemy(g, e, dt);
+  g.enemies = g.enemies.filter(e => e.alive || e.dying < 1.2);
+  if (g.boss) updateBoss(g, dt);
+  updateBodies(g, dt);
+  updateCrumble(g, dt);
+}
+
 export function stepGame(g: Game, input: Input): void {
   const dt = STEP;
   g.t += dt;
+  if (g.observer) { stepObserver(g, dt); return; }
   if (g.status === 'done') return;
   if (g.status === 'dead') {
     g.deathT += dt;
