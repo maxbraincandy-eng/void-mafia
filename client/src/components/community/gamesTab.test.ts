@@ -77,7 +77,7 @@ test('no section lists a game twice', () => {
 test('the games added most recently are reachable', () => {
   // Named rather than left to the sweep above, because these are the ones that
   // shipped invisible and the regression would otherwise be a silent one.
-  for (const id of ['word', 'whosaid', 'skittles', 'yavela']) {
+  for (const id of ['word', 'whosaid', 'skittles', 'yavela', 'sensei']) {
     assert.ok(CATALOGUE.includes(id), `${id} is not in the catalogue`);
     assert.ok(SECTION.includes(id), `${id} is in the catalogue but in no section`);
   }
@@ -93,4 +93,10 @@ test('დაასწარი სკიტლსებს is the first thing in
 test('ყაველას თავგადასავალი sits right beside it, second in the hub', () => {
   assert.equal(SECTION[1], 'yavela');
   assert.ok(SECTION.indexOf('yavela') < SECTION.indexOf('checkers'));
+});
+
+test('სენსეის კუჭები comes third, right after the other two', () => {
+  // Asked for in this order: დაასწარი სკიტლსებს, then ყაველას თავგადასავალი, and then this one.
+  assert.equal(SECTION[2], 'sensei');
+  assert.ok(SECTION.indexOf('sensei') < SECTION.indexOf('checkers'));
 });

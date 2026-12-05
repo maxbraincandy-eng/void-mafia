@@ -1,0 +1,74 @@
+/**
+ * სენსეის კუჭები — all of it in Georgian.
+ *
+ * It was asked for plainly: title, menus, buttons, levels, characters, dialogue, achievements and
+ * jokes, every one of them in Georgian. The cheapest way to be sure a stray English word has not
+ * crept into any of them is to read every string and refuse a Latin letter, so that is the test.
+ *
+ *   npx tsx --test src/components/sensei/senseiText.test.ts
+ */
+
+import { test } from 'node:test';
+import { strict as assert } from 'assert';
+
+import * as T from './senseiText.js';
+
+/** Every string that can be read on screen. An `id` is how the code names a thing, never something shown. */
+function strings(v: unknown, path = '', out: Array<[string, string]> = []): Array<[string, string]> {
+  if (typeof v === 'string') out.push([path, v]);
+  else if (Array.isArray(v)) v.forEach((x, i) => strings(x, `${path}[${i}]`, out));
+  else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (k !== 'id') strings(x, path ? `${path}.${k}` : k, out); }
+  return out;
+}
+
+const ALL = strings({ ...T });
+
+test('every string the player can read is Georgian: not one Latin letter in any of them', () => {
+  assert.ok(ALL.length > 250, `only ${ALL.length} strings were found — the walk is not reaching them`);
+  const bad = ALL.filter(([, s]) => /[A-Za-z]/.test(s));
+  assert.deepEqual(bad, [], `Latin letters in: ${bad.map(([p, s]) => `${p} = "${s}"`).join(' | ')}`);
+});
+
+test('a string that is shown has Georgian letters in it (nothing is just punctuation or a number)', () => {
+  const hollow = ALL.filter(([, s]) => s.trim().length > 0 && !/[ა-ჿ]/.test(s) && !/^[\d\s.,:;!?…‹›«»„“”—–-]*$/.test(s));
+  assert.deepEqual(hollow, []);
+});
+
+test('the title, the currency and the counter are exactly as they were named', () => {
+  assert.equal(T.TITLE, 'სენსეის კუჭები');
+  assert.equal(T.CURRENCY, 'კუჭები');
+  assert.equal(T.COUNTER, 'შეჭმული კუჭები');
+});
+
+test('five worlds of three stages, four bosses, and a line for every beat of the story', () => {
+  assert.equal(T.WORLDS.length, 5);
+  for (const w of T.WORLDS) { assert.equal(w.stages.length, 3); assert.ok(w.name && w.subtitle); for (const s of w.stages) assert.ok(s.name && s.blurb); }
+  assert.deepEqual(T.WORLDS.map(w => w.name), ['ხინკლის სოფელი', 'ცომის მთები', 'წმინდა ხინკლის ტაძარი', 'მიწისქვეშა ცომის სამეფო', 'ლეგენდარული ხინკლის ციხესიმაგრე']);
+  assert.equal(T.WORLD_INTRO.length, 5);
+  assert.deepEqual(Object.keys(T.BOSSES).sort(), ['chef', 'dough', 'guardian', 'soup']);
+  for (const k of Object.keys(T.BOSSES) as Array<keyof typeof T.BOSSES>) {
+    assert.ok(T.BOSS_DIALOGUE[k].intro.length >= 2 && T.BOSS_DIALOGUE[k].outro.length >= 2, `${k} has no speech`);
+  }
+  assert.ok(T.OPENING.length >= 5 && T.ENDING.length >= 5);
+});
+
+test('the opening says in so many words that he is not a master of anything', () => {
+  const text = T.OPENING.map(l => l.text).join(' ');
+  assert.ok(text.includes('კარატეს მასწავლებელი არ არის'));
+  assert.ok(text.includes('ზედმეტსახელია'));
+  assert.ok(text.includes('დიზელის ქუდი') && text.includes('კუჭები'));
+});
+
+test('there are many ways to die and a joke for each', () => {
+  for (const k of Object.keys(T.DEATHS) as Array<keyof typeof T.DEATHS>) assert.ok(T.DEATHS[k].length >= 2, `${k}: too few`);
+  assert.ok(T.DEATHS.any.length >= 6);
+  const all = Object.values(T.DEATHS).flat();
+  assert.equal(new Set(all).size, all.length, 'the same joke twice');
+});
+
+test('achievements and abilities are well formed', () => {
+  assert.equal(new Set(T.ACHIEVEMENTS.map(a => a.id)).size, T.ACHIEVEMENTS.length);
+  assert.ok(T.ACHIEVEMENTS.length >= 15);
+  assert.deepEqual(T.ABILITIES.map(a => a.id), ['double', 'glide', 'dash', 'spin']);
+  assert.ok(T.ABILITIES.every((a, i, all) => i === 0 || a.at > all[i - 1]!.at), 'abilities are not in the order they unlock');
+});
