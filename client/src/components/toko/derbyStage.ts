@@ -47,8 +47,11 @@ export interface StageOpts {
   /** Milliseconds since the lake's t = 0 (negative before it begins): the one clock everything goes by. */
   clock: () => number;
   audio: DerbyAudio | null;
-  /** `demo`: nobody is playing — the stage throws what it is given (autoCasts) and takes no taps, and keeps quiet. */
-  role: 'play' | 'demo';
+  /**
+   * `demo`: nobody is playing — the stage throws what it is given (autoCasts) and takes no taps, shows no numbers, keeps quiet.
+   * `watch`: somebody else is playing — the same, but with the numbers, and the noises if it is given any; throws can be fed to it as they come.
+   */
+  role: 'play' | 'demo' | 'watch';
   /** A phone that came back in the middle of a round: what it had thrown, to be played on at once. */
   initialCasts?: readonly Cast[];
   autoCasts?: readonly Cast[];
@@ -77,6 +80,9 @@ export class Stage {
   private w = 360; private h = 640; private dpr = 1;
   private pending: { x: number; y: number; at: number } | null = null;
   private autoAt = 0;
+  /** The throws still to be made on this stage, in order: given at the start, and fed as they arrive. */
+  private queue: Cast[];
+  private lastFed = -1;
   private lastFrame = 0;
   private time = 0;
   private shown = 0;
@@ -100,6 +106,8 @@ export class Stage {
   constructor(private o: StageOpts) {
     this.run = new Run(o.seed);
     this.fx.mute = o.role === 'demo';
+    this.queue = o.autoCasts ? [...o.autoCasts] : [];
+    this.lastFed = this.queue.length ? this.queue[this.queue.length - 1]!.t : -1;
     const sch = buildSchedule(o.seed);
     this.swimmers = sch.swimmers;
     this.bubblesList = sch.bubbles;
@@ -117,6 +125,9 @@ export class Stage {
   }
 
   destroy(): void { this.killed = true; }
+
+  /** A throw made by the one being watched arrives: it is made on this lake when its moment comes (in order, once). */
+  feed(c: Cast): void { if (c.t <= this.lastFed) return; this.lastFed = c.t; this.queue.push(c); }
 
   resize(w: number, h: number, dpr: number): void { this.w = Math.max(120, w); this.h = Math.max(160, h); this.dpr = dpr; }
 
@@ -177,10 +188,11 @@ export class Stage {
 
   /** Everything that happens as the clock moves on: buffered throws, nets that close, the golden hour, the end. */
   private advance(t: number, dt: number): void {
-    // somebody else's throws (a demo), at their moments
-    if (this.o.role === 'demo' && this.o.autoCasts) {
-      const list = this.o.autoCasts;
-      while (this.autoAt < list.length && list[this.autoAt]!.t <= t) { const c = list[this.autoAt++]!; if (c.t > t - 400) this.makeThrow(c.t, c.x, c.y); else this.run.throwNet(c.t, c.x, c.y); }
+    // somebody else's throws (a demonstration, or a player being watched), at their moments: the ones that are old by now are
+    // counted without being shown flying
+    if (this.o.role !== 'play') {
+      const list = this.queue;
+      while (this.autoAt < list.length && list[this.autoAt]!.t <= t) { const c = list[this.autoAt++]!; if (c.t > t - 400) this.makeThrow(c.t, c.x, c.y); else this.replay(c); }
     }
     if (this.pending) {
       if (t - this.pending.at > BUFFER_MS + 120) this.pending = null;
@@ -219,7 +231,7 @@ export class Stage {
   /** A net has closed: what it took is shown to be taken, and what it came to is added to the score on the screen. */
   private close(th: Throw): void {
     const a = this.o.audio;
-    const quiet = this.o.role !== 'play';
+    const quiet = this.o.role === 'demo';
     this.fx.splash(th.x, th.y, th.r, 14);
     this.fx.keepIn = this.visibleX();
     let any = false;
@@ -329,12 +341,12 @@ export class Stage {
     // the frame round it (when the sides are cut off there is no frame to see there)
     c.save();
     roundRect(c, lx, ly, W * s, H * s, 16 * s);
-    c.lineWidth = 3; c.strokeStyle = hourK > 0 ? `rgba(255,${Math.round(lerp(255, 200, hourK))},${Math.round(lerp(255, 80, hourK))},.95)` : 'rgba(255,255,255,.55)'; if (this.o.role === 'play') c.stroke();
+    c.lineWidth = 3; c.strokeStyle = hourK > 0 ? `rgba(255,${Math.round(lerp(255, 200, hourK))},${Math.round(lerp(255, 80, hourK))},.95)` : 'rgba(255,255,255,.55)'; if (this.o.role !== 'demo') c.stroke();
     c.restore();
 
-    if (this.o.role === 'play') { this.drawHud(c, t, hudH, hourK); this.drawFoot(c, t, this.h - footH, footH); }
-    if (t < 0 && this.o.role === 'play') this.drawCountdown(c, t);
-    if (this.ended && this.o.role === 'play') this.drawEnd(c, t);
+    if (this.o.role !== 'demo') { this.drawHud(c, t, hudH, hourK); this.drawFoot(c, t, this.h - footH, footH); }
+    if (t < 0 && this.o.role !== 'demo') this.drawCountdown(c, t);
+    if (this.ended && this.o.role !== 'demo') this.drawEnd(c, t);
     c.restore();
 
     // a few numbers for the screen around, a few times a second

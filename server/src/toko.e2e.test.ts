@@ -107,7 +107,7 @@ const warpTo = (startAt: number, ms: number) => { skew = startAt + ms - realNow(
 
 /** Everything a client is told, in order. */
 function listen(socket: ClientSocket) {
-  const states: any[] = [], lives: any[] = [], feeds: any[] = [], emotes: any[] = [], kicked: any[] = [], nudged: any[] = [], gone: any[] = [], beaten: any[] = [];
+  const states: any[] = [], lives: any[] = [], feeds: any[] = [], emotes: any[] = [], kicked: any[] = [], nudged: any[] = [], gone: any[] = [], beaten: any[] = [], thrown: any[] = [];
   const all: Array<{ event: string; payload: unknown }> = [];
   socket.on('toko:state', (p: any) => states.push(p));
   socket.on('toko:live', (p: any) => lives.push(p));
@@ -117,8 +117,9 @@ function listen(socket: ClientSocket) {
   socket.on('toko:nudged', (p: any) => nudged.push(p));
   socket.on('toko:gone', (p: any) => gone.push(p));
   socket.on('toko:beaten', (p: any) => beaten.push(p));
+  socket.on('toko:cast', (p: any) => thrown.push(p));
   socket.onAny((event: string, payload: unknown) => all.push({ event, payload }));
-  return { states, lives, feeds, emotes, kicked, nudged, gone, beaten, all, last: () => states[states.length - 1] };
+  return { states, lives, feeds, emotes, kicked, nudged, gone, beaten, thrown, all, last: () => states[states.length - 1] };
 }
 
 const GOOD = new Set(['sprat', 'red', 'trout', 'carp', 'golden', 'catfish']);
@@ -283,6 +284,17 @@ test('a room on the wire: the throws come down as the scores, the round ends wit
     const row = (la.lives[la.lives.length - 1].rows as any[]).find(x => x.u === A);
     assert.ok(row && row.s > 0, 'the standings did not move');
     assert.ok(le.lives.length > 0, 'a watcher was not sent the standings');
+    // the watcher is sent the throws as they are made, to show them; the players are not
+    await sleep(150);
+    const relayed = le.thrown.filter((x: any) => x.u === A).flatMap((x: any) => x.casts);
+    assert.deepEqual(relayed, castsA.slice(0, 24), 'the watcher was not sent the throws Alice made, in order');
+    assert.equal(lb.thrown.length + la.thrown.length, 0, 'the players were sent each other\'s throws');
+    // and one who sits down late can ask for what a player has thrown so far
+    const follow = (await send(e, 'toko:follow', { matchId: room.id, targetUserId: A })) as any;
+    assert.ok(follow.ok, follow.error);
+    assert.deepEqual(follow.data.casts, castsA.slice(0, 24));
+    assert.equal(((await send(c, 'toko:follow', { matchId: room.id, targetUserId: A })) as any).ok, false, 'a stranger asked what a player was throwing');
+    assert.equal(((await send(e, 'toko:follow', { matchId: room.id, targetUserId: 'nobody' })) as any).ok, false);
     // a message that jumps ahead is answered with where to start again, and nothing is lost
     const gap = (await send(a, 'toko:casts', { matchId: room.id, from: 30, casts: castsA.slice(24, 32) })) as any;
     assert.equal(gap.data.have, 24);

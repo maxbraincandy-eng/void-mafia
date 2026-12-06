@@ -28,6 +28,8 @@ type AppServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerE
 type Ack = (r: unknown) => void;
 
 const ROOM = (id: string) => `toko:${id}`;
+/** The watchers' own socket room: they are sent every player's throws, as they are made, to show a round being played — the players are not. */
+const WROOM = (id: string) => `toko:${id}:w`;
 const userId = (s: AppSocket): string => s.data.profileId ?? s.id;
 
 /** A handler may be called with a payload and an acknowledgement, or with the acknowledgement alone. Either way it gets both. */
@@ -101,6 +103,15 @@ function maybeFinish(io: AppServer, matchId: string): void {
   if (m && m.status === 'round' && allFinished(m)) void finishRound(io, matchId);
 }
 
+/** Whether anybody is watching this room's round — the throws are only sent where somebody can use them. */
+function hasWatchers(io: AppServer, matchId: string): boolean { return (io.sockets.adapter.rooms.get(WROOM(matchId))?.size ?? 0) > 0; }
+
+/** The throws a player has just made, to whoever is watching: they play them again on their own copy of the lake. */
+function relayThrows(io: AppServer, matchId: string, u: string, fresh: Array<{ t: number; x: number; y: number }>): void {
+  if (!fresh.length || !hasWatchers(io, matchId)) return;
+  io.to(WROOM(matchId)).emit('toko:cast' as any, { id: matchId, u, casts: fresh.map(c => [c.t, c.x, c.y]) });
+}
+
 /** After anything that changed who is at a table: everyone's screen, and the open list. */
 function settle(io: AppServer, matchId: string, m: TkMatch | null): void {
   if (m) { broadcastState(io, matchId); maybeFinish(io, matchId); }
@@ -115,6 +126,7 @@ function standUp(io: AppServer, socket: AppSocket, matchId: string): void {
   const me = userId(socket);
   const m = isSpectator(cur, me) ? leaveSpectator(matchId, me) : leaveMatch(matchId, me);
   socket.leave(ROOM(matchId));
+  socket.leave(WROOM(matchId));
   settle(io, matchId, m);
 }
 
@@ -163,7 +175,7 @@ export function registerTokoHandlers(io: AppServer, socket: AppSocket): void {
     settle,
     leaveOther: leaveOtherTable,
     // Sat down in the middle of a round: the standings as they are now, so it does not start from nothing.
-    onWatch: (s, m) => { if (m.status === 'round') s.emit('toko:live' as any, { id: m.id, rows: live(m) }); },
+    onWatch: (s, m) => { s.join(WROOM(m.id)); if (m.status === 'round') s.emit('toko:live' as any, { id: m.id, rows: live(m) }); },
   });
 
   const on = (event: string, handler: (data: any, cb: Ack) => void | Promise<void>) =>
@@ -281,6 +293,7 @@ export function registerTokoHandlers(io: AppServer, socket: AppSocket): void {
     const r = applyCasts(id, uid(), d.from, d.casts);
     if (!r) return ack(ok({ have: -1 }));
     if (r.fresh.length) queueLive(io, id);
+    relayThrows(io, id, uid(), r.fresh);
     if (r.feed.length) io.to(ROOM(id)).emit('toko:feed' as any, { id, items: r.feed });
     ack(ok({ have: r.have }));
   });
@@ -290,6 +303,7 @@ export function registerTokoHandlers(io: AppServer, socket: AppSocket): void {
     const id = String(d.matchId ?? '');
     const r = applyCasts(id, uid(), d.from, d.casts, Date.now(), true);
     if (!r) return ack(ok({ have: -1 }));
+    relayThrows(io, id, uid(), r.fresh);
     if (r.feed.length) io.to(ROOM(id)).emit('toko:feed' as any, { id, items: r.feed });
     queueLive(io, id);
     ack(ok({ have: r.have }));
@@ -306,6 +320,19 @@ export function registerTokoHandlers(io: AppServer, socket: AppSocket): void {
     ack(ok(null));
   });
 
+  /**
+   * A watcher picks a player to watch: what that player has thrown so far (all the throws the server has played for them),
+   * so that the watcher's copy of the lake can catch up; what they throw next comes as `toko:cast`.
+   */
+  on('follow', (d, ack) => {
+    const m = getMatch(String(d.matchId ?? ''));
+    if (!m || (!isSpectator(m, uid()) && !m.players.some(p => p.userId === uid()))) return ack(err('Cannot watch this player'));
+    const p = m.players.find(x => x.userId === String(d.targetUserId ?? ''));
+    if (!p || m.status !== 'round') return ack(err('Nothing to watch'));
+    socket.join(WROOM(m.id));
+    ack(ok({ casts: p.casts.map(c => [c.t, c.x, c.y]), serverNow: Date.now() }));
+  });
+
   /** A shout across the room — one of the few allowed. */
   on('emote', (d, ack) => {
     const id = String(d.matchId ?? '');
@@ -319,6 +346,7 @@ export function registerTokoHandlers(io: AppServer, socket: AppSocket): void {
     const m = resumeForUser(uid(), socket.id);
     if (!m) return ack(ok(null));
     socket.join(ROOM(m.id));
+    if (isSpectator(m, uid())) socket.join(WROOM(m.id));
     broadcastState(io, m.id);
     // In a round: the throws heard so far, so that a phone that was reloaded plays on from where the server has it.
     ack(ok({ ...stateFor(m, uid()), ...(resumeInfo(m, uid()) ?? {}) }));

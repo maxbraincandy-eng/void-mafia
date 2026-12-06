@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '@/store/authStore';
-import { useTokoStore, myId, isWatching, pushCast, finishCasts, resumedCasts, type FeedEntry, type EmoteEntry } from '@/store/tokoStore';
+import { useTokoStore, myId, isWatching, pushCast, finishCasts, resumedCasts, watchFeed, type FeedEntry, type EmoteEntry } from '@/store/tokoStore';
 import { useGameDock } from '@/store/gameDockStore';
 import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
@@ -9,12 +9,13 @@ import { CrownIcon } from '@/components/alias/icons';
 import { EyeIcon } from '@/components/alias/EyeIcon';
 import { ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
-import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, Countdown, type Watcher } from '@/components/ui/tableUi';
+import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
 import type { TkState, TkResult, TkLiveRow, TkWatchItem } from '@/types/toko';
 import { DerbyArena } from './DerbyArena';
-import { ROUND_MS } from './derbyCore';
+import { ROUND_MS, type Cast } from './derbyCore';
+import { TokoIcon } from './TokoIcon';
 import { ACCENT, BigButton, C, Card, Label, Shell, SoundSwitches, fmt, type DerbySound } from './derbyUi';
 
 /**
@@ -302,6 +303,63 @@ function Results({ results, meId, onPick }: { results: TkResult[]; meId: string;
   );
 }
 
+// ── Watching a round ────────────────────────────────────────────────────────────
+
+/** How far behind the players the watched lake runs: long enough for their throws to have reached the watcher. */
+const WATCH_DELAY_MS = 1200;
+
+/** The players, to pick whose lake to watch. */
+function WatchStrip({ room, live, target, onPick }: { room: TkState; live: TkLiveRow[]; target: string | null; onPick: (id: string) => void }) {
+  return (
+    <div className="flex flex-shrink-0 overflow-x-auto" style={{ gap: 6, padding: '2px 12px 8px', scrollbarWidth: 'none' }} aria-label="მოთამაშეები">
+      {room.players.map(p => {
+        const l = live.find(x => x.u === p.userId);
+        const on = p.userId === target;
+        return (
+          <button key={p.userId} onClick={() => onPick(p.userId)} aria-pressed={on} className="flex items-center flex-shrink-0 active:scale-95 transition-transform" style={{
+            gap: 5, padding: '4px 10px 4px 4px', borderRadius: 999, background: on ? 'rgba(52,224,207,0.28)' : 'rgba(255,255,255,0.12)',
+            border: `1px solid ${on ? 'rgba(52,224,207,0.85)' : C.line}`, opacity: l?.f ? 0.65 : 1,
+          }}>
+            <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={24} />
+            <span className="font-display font-bold" style={{ fontSize: 12, maxWidth: 70, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: C.ink }}>{p.nickname}</span>
+            <span className="font-display font-black" style={{ fontSize: 13, color: C.gold }}>{fmt(l?.s ?? 0)}</span>
+            {(l?.c ?? 0) >= 5 && <span style={{ fontSize: 10.5, color: '#ffb02e' }}>🔥{l?.c}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Somebody else's lake, as it is being played: what they had thrown when this was opened, and then each throw as it comes,
+ * played again on a copy of the same lake a moment behind them. The watcher sees the nets fly and the fish come up.
+ */
+function WatchLake({ room, target, offset, sound, feed }: { room: TkState; target: string; offset: number; sound: DerbySound; feed: FeedEntry[] }) {
+  const [back, setBack] = useState<Cast[] | null>(null);
+  const feedRef = useRef<((c: Cast) => void) | null>(null);
+  const buffer = useRef<Cast[]>([]);
+  useEffect(() => {
+    let alive = true;
+    setBack(null); buffer.current = [];
+    // listening before asking: what arrives while the answer is on its way is kept, and added to it
+    const off = watchFeed.on(target, c => { if (feedRef.current) feedRef.current(c); else buffer.current.push(c); });
+    void useTokoStore.getState().follow(target).then(r => { if (alive) setBack(r ?? []); });
+    return () => { alive = false; off(); };
+  }, [room.id, room.round, target]);
+  // (the lake has been made by now: what came in the moment between is handed over, and a throw heard twice is made once)
+  useEffect(() => { if (back && feedRef.current) { for (const c of buffer.current) feedRef.current(c); buffer.current = []; } }, [back]);
+  const clock = useCallback(() => Date.now() + offset - (room.startAt ?? 0) - WATCH_DELAY_MS, [offset, room.startAt]);
+  if (!back || room.seed == null) return <div className="flex-1 flex items-center justify-center"><TokoIcon size={72} /></div>;
+  const lastBack = back.length ? back[back.length - 1]!.t : -1;
+  const auto = [...back, ...buffer.current.filter(c => c.t > lastBack)];
+  return (
+    <DerbyArena key={`${room.id}:${room.round}:${target}`} seed={room.seed} clock={clock} audio={sound.audio} role="watch" autoCasts={auto} feedRef={feedRef}>
+      <FeedLines feed={feed} room={room} />
+    </DerbyArena>
+  );
+}
+
 // ── The room ────────────────────────────────────────────────────────────────────
 
 /**
@@ -327,6 +385,7 @@ export function RoomScreen({ onLeft, hidden, sound }: { onLeft: () => void; hidd
   const [watchers, setWatchers] = useState(false);
   const [menuFor, setMenuFor] = useState<MenuTarget | null>(null);
   const [profileId, setProfileId] = useState<string | null>(null);
+  const [follow, setFollow] = useState<string | null>(null);
   const hud = useRef({ left: 75, score: 0 });
 
   // Voice for the whole stay: in the lobby they talk, in the round they shout, on the result they gloat. Somebody who is
@@ -470,37 +529,21 @@ export function RoomScreen({ onLeft, hidden, sound }: { onLeft: () => void; hidd
 
   // ── Watching a round ──────────────────────────────────────────────────────
   if (amSpectator && room.status === 'round') {
-    const endsAt = (room.startAt ?? 0) + ROUND_MS - offset;
-    const startsAt = (room.startAt ?? 0) - offset;
-    const rows = room.players.map(p => ({ p, l: live.find(x => x.u === p.userId) })).sort((a, b) => (b.l?.s ?? 0) - (a.l?.s ?? 0));
+    // Whose lake: the one in the lead when the watcher sat down, until they pick another.
+    const leader = [...room.players].sort((a, b) => (live.find(l => l.u === b.userId)?.s ?? 0) - (live.find(l => l.u === a.userId)?.s ?? 0))[0]?.userId ?? null;
+    const target = follow && room.players.some(p => p.userId === follow) ? follow : leader;
+    const who = room.players.find(p => p.userId === target);
+    const row = live.find(l => l.u === target);
     return withExit(
-      <Shell title="უყურებ" sub={`რაუნდი ${room.round}`} onClose={() => setExit(true)} back="door" right={<>{eye}<SoundSwitches s={sound} /></>}>
+      <Shell title="უყურებ" sub={`რაუნდი ${room.round}${who ? ` · ${who.nickname}` : ''}`} onClose={() => setExit(true)} back="door" right={<>{eye}<SoundSwitches s={sound} /></>}>
         {voiceBar}
-        <div className="flex-1 min-h-0 overflow-y-auto relative">
-          <div className="mx-auto w-full flex flex-col items-center" style={{ maxWidth: 460, padding: '4px 16px 16px', gap: 12 }}>
-            <Countdown endsAt={startsAt}>{secs => secs > 0
-              ? <p className="font-display font-black" style={{ fontSize: 54, margin: 0, color: C.gold }}>{secs}</p>
-              : <Countdown endsAt={endsAt}>{left => <p className="font-display font-black" style={{ fontSize: 54, margin: 0, color: left <= 10 ? C.red : left <= 15 ? C.gold : C.ink }}>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</p>}</Countdown>}
-            </Countdown>
-            <div className="w-full flex flex-col" style={{ gap: 7 }}>
-              {rows.map(({ p, l }, i) => (
-                <button key={p.userId} onClick={() => pickPlayer(p)} className="text-left">
-                  <Card tone={i === 0 ? 'gold' : undefined}>
-                    <div className="flex items-center" style={{ gap: 10 }}>
-                      <span className="font-display font-black" style={{ fontSize: 16, width: 20, textAlign: 'center', color: i === 0 ? C.gold : C.mute }}>{i + 1}</span>
-                      <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
-                      <span className="flex-1 min-w-0 font-display font-bold truncate" style={{ fontSize: 14 }}>{p.nickname}</span>
-                      {(l?.c ?? 0) >= 5 && <span className="font-display font-black" style={{ fontSize: 13, color: '#ffb02e' }}>🔥{l?.c}</span>}
-                      <span className="font-display font-black" style={{ fontSize: 20, color: C.gold }}>{fmt(l?.s ?? 0)}</span>
-                      {l?.f ? <span style={{ fontSize: 12, color: C.green }}>✓</span> : null}
-                    </div>
-                  </Card>
-                </button>
-              ))}
-            </div>
-            <FeedLinesStatic feed={feed} room={room} />
-          </div>
-        </div>
+        <WatchStrip room={room} live={live} target={target} onPick={setFollow} />
+        {target
+          ? <WatchLake room={room} target={target} offset={offset} sound={sound} feed={feed} />
+          : <p className="font-mono text-center" style={{ fontSize: 12.5, color: C.mute, padding: 24 }}>🎣 მოთამაშეები ჯერ არ არიან…</p>}
+        {row?.f ? (
+          <p className="font-display font-bold text-center" style={{ fontSize: 12.5, margin: 0, padding: '6px 0 8px', color: C.mute }}>{who?.nickname} დაასრულა · {fmt(row.s)} ქულა — აირჩიე სხვა</p>
+        ) : null}
       </Shell>,
     );
   }
@@ -568,16 +611,3 @@ export function RoomScreen({ onLeft, hidden, sound }: { onLeft: () => void; hidd
     </Shell>,
   );
 }
-
-/** The same lines for a screen that is not the lake (a watcher's): they stay until the next ones come. */
-function FeedLinesStatic({ feed, room }: { feed: FeedEntry[]; room: TkState }) {
-  const nameOf = (u: string) => room.players.find(p => p.userId === u)?.nickname ?? '…';
-  const last = feed.slice(-4).reverse();
-  if (!last.length) return <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: 0 }}>🎣 ბადეები დაფრინავს…</p>;
-  const text = (f: FeedEntry): string => {
-    const n = nameOf(f.u);
-    return f.k === 'golden' ? `⭐ ${n}: ოქროს ქაშაყუნა` : f.k === 'catfish' ? `🐋 ${n}: ლოქო` : f.k === 'combo' ? `🔥 ${n}: კომბო ${f.n}` : f.k === 'school' ? `🌊 ${n}: ერთი ბადით ${f.n} თევზი` : `🎆 ${n}: ფეიერვერკი`;
-  };
-  return <div className="w-full flex flex-col items-center" style={{ gap: 4 }}>{last.map(f => <p key={f.id} className="font-display font-bold" style={{ fontSize: 12.5, margin: 0, color: C.ink }}>{text(f)}</p>)}</div>;
-}
-

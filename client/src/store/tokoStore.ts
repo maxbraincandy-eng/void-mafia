@@ -38,6 +38,21 @@ export const castsSoFar = (): Cast[] => pipe.heard();
 
 // ── The store ───────────────────────────────────────────────────────────────────
 
+/**
+ * The throws a player makes, as the server passes them on to somebody watching: they are played again on the watcher's own
+ * copy of the lake. Not in the store — a store would tell React about a thing React does not draw.
+ */
+export const watchFeed = {
+  listeners: new Map<string, Set<(c: Cast) => void>>(),
+  on(u: string, fn: (c: Cast) => void): () => void {
+    let set = this.listeners.get(u);
+    if (!set) { set = new Set(); this.listeners.set(u, set); }
+    set.add(fn);
+    return () => { set!.delete(fn); };
+  },
+  emit(u: string, casts: Cast[]): void { const set = this.listeners.get(u); if (set) for (const c of casts) for (const fn of set) fn(c); },
+};
+
 export interface FeedEntry extends TkFeedItem { id: number; at: number }
 export interface EmoteEntry { id: number; u: string; e: string; at: number }
 let seq = 1;
@@ -74,6 +89,8 @@ interface TokoStore {
   startRound: () => Promise<void>;
   rematch: () => Promise<void>;
   emote: (e: string) => void;
+  /** Pick a player to watch: what they have thrown so far, to catch up with. */
+  follow: (userId: string) => Promise<Cast[] | null>;
   soloStart: (mode: TkSoloMode, opts?: { target?: string; kind?: 'best' | 'day' }) => Promise<TkSoloRun | null>;
   soloFinish: (runId: string, casts: Cast[]) => Promise<TkSoloDone | 'early' | null>;
   clearClosed: () => void;
@@ -181,6 +198,15 @@ export const useTokoStore = create<TokoStore>((set, get) => ({
     try { (socket as any).emit('toko:emote', { matchId: room.id, e }); } catch { /* ignore */ }
   },
 
+  follow: async userId => {
+    const { room } = get();
+    if (!room) return null;
+    try {
+      const d = unwrap<{ casts: TkWireCast[] }>(await emitWithAck<any, any>('toko:follow', { matchId: room.id, targetUserId: userId }));
+      return d.casts.map(c => ({ t: c[0], x: c[1], y: c[2] }));
+    } catch { return null; }
+  },
+
   soloStart: async (mode, opts = {}) => {
     try { return unwrap<TkSoloRun>(await emitWithAck<any, any>('toko:solo_start', { mode, target: opts.target, kind: opts.kind, engine: ENGINE })); }
     catch (e: any) { set({ error: e.message }); return null; }
@@ -232,6 +258,10 @@ export const useTokoStore = create<TokoStore>((set, get) => ({
     const at = Date.now();
     return { emotes: [...s.emotes.filter(x => at - x.at < 3000), { id: seq++, u: d.u, e: d.e, at }].slice(-10) };
   });
+});
+(socket as any).on('toko:cast', (d: { id: string; u: string; casts: TkWireCast[] }) => {
+  if (useTokoStore.getState().room?.id !== d?.id || !Array.isArray(d.casts)) return;
+  watchFeed.emit(d.u, d.casts.map(c => ({ t: c[0], x: c[1], y: c[2] })));
 });
 (socket as any).on('toko:list_update', (l: TkListItem[]) => useTokoStore.setState({ list: l }));
 // The last player went while somebody was watching: the room is over.
