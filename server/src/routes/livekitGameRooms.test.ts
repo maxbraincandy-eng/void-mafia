@@ -21,6 +21,7 @@ import { createLiveKitRouter, gameVoiceRights } from './livekitRoutes.js';
 import { setInvisible, _resetStealthForTests } from '../lib/stealth.js';
 import { createRoom, joinRoom, spectateRoom, senseiVoiceRoom } from '../services/senseiCoopService.js';
 import { createMatch, joinMatch, spectateMatch, yavelaVoiceRoom } from '../services/yavelaService.js';
+import { createMatch as tokoCreate, joinMatch as tokoJoin, spectateMatch as tokoSpectate, tokoVoiceRoom } from '../services/tokoService.js';
 import { createMatch as wwwCreate, joinMatch as wwwJoin, spectateMatch as wwwSpectate, wwwVoiceRoom } from '../services/wwwService.js';
 
 let server: Server;
@@ -75,6 +76,22 @@ test('in a Yavela room the players may publish and a watcher may only listen', a
   assert.equal(eye.canSubscribe, true);
   assert.equal((await grants('lky_eye', room, '&canPublish=1')).canPublish, false);
   assert.equal((await grants('lky_a_stranger', room, '&canPublish=true')).canPublish, false);
+});
+
+test('in a Toko room the players may publish and a watcher may only listen', async () => {
+  const m = tokoCreate('lkt_p1', 'lkt_s1', 'Host', {}, {}, true);
+  tokoJoin(m.id, 'lkt_p2', 'lkt_s2', 'Two', {}, true);
+  tokoSpectate(m.id, 'lkt_eye', 'lkt_se', 'Eye', {});
+  const room = tokoVoiceRoom(m.id);
+
+  assert.equal((await grants('lkt_p1', room)).canPublish, true);
+  assert.equal((await grants('lkt_p2', room)).canPublish, true);
+  const eye = await grants('lkt_eye', room);
+  assert.equal(eye.canPublish, false, 'a watcher can be heard');
+  assert.equal(eye.canSubscribe, true);
+  assert.equal((await grants('lkt_eye', room, '&canPublish=1')).canPublish, false);
+  assert.equal((await grants('lkt_a_stranger', room, '&canPublish=true')).canPublish, false);
+  assert.deepEqual(gameVoiceRights(room, 'lkt_p1'), { canPublish: true });
 });
 
 test('one game\'s rooms are ruled on by that game only, and every other room is left as it was', async () => {

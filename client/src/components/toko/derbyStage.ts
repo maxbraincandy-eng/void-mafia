@@ -99,6 +99,7 @@ export class Stage {
 
   constructor(private o: StageOpts) {
     this.run = new Run(o.seed);
+    this.fx.mute = o.role === 'demo';
     const sch = buildSchedule(o.seed);
     this.swimmers = sch.swimmers;
     this.bubblesList = sch.bubbles;

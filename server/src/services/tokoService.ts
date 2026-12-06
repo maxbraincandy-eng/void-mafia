@@ -29,7 +29,7 @@ export const MAX_PLAYERS = 6;
 /** From "start" to the first fish: time to see who is in, and to get a thumb ready. */
 export const COUNTDOWN_MS = 5000;
 /** After the round has ended, how long the last throws may still arrive on a slow network. */
-export const GRACE_MS = 3500;
+export const GRACE_MS = 6000;
 /** A phone is not heard more often than this; its final word always is. (What it did not get through is sent again.) */
 export const MIN_MSG_GAP_MS = 120;
 /** How far ahead of the server's clock a phone may say it has thrown — a slow network, not a head start. */

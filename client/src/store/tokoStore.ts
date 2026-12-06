@@ -4,6 +4,7 @@ import { registerMatchResume } from '@/lib/matchResume';
 import { useAuthStore } from '@/store/authStore';
 import { tableActions, bindTableEvents, fetchWatchItems, myTableId, type TableNotice, type Nudge, type TableStore } from '@/store/tableExtras';
 import { ENGINE, type Cast } from '@/components/toko/derbyCore';
+import { Pipe } from '@/components/toko/derbyPipe';
 import type {
   TkState, TkListItem, TkWatchItem, TkLiveRow, TkFeedItem, TkMine, TkBoard, TkScope, TkSoloRun, TkSoloDone, TkSoloMode, TkBeaten, TkWireCast,
 } from '@/types/toko';
@@ -24,65 +25,16 @@ export const isWatching = (room: TkState | null, meId: string): boolean => !!roo
 
 // ── The throws on their way to the server ───────────────────────────────────────
 
-/**
- * The phone plays the round itself and tells the server only what it did: where, and when, it threw. They are sent
- * in small messages a few times a second, each saying how many the phone believes were heard; the answer says how
- * many were, so what is lost on the way is sent again. The last message says the phone is done.
- */
-interface Pipe {
-  matchId: string | null; round: number; casts: Array<Cast | null>; acked: number; inflight: boolean; timer: ReturnType<typeof setTimeout> | null;
-  wantFinal: boolean; finalDone: boolean; tries: number;
-  /** A phone that has just been reloaded in the middle of a round knows nothing of what the server has heard: it says nothing until it is told. */
-  hold: boolean;
-}
-const pipe: Pipe = { matchId: null, round: 0, casts: [], acked: 0, inflight: false, timer: null, wantFinal: false, finalDone: false, tries: 0, hold: false };
-const BATCH = 80;
-const FLUSH_MS = 450;
-
-function resetPipe(matchId: string | null, round: number): void {
-  if (pipe.timer) clearTimeout(pipe.timer);
-  Object.assign(pipe, { matchId, round, casts: [], acked: 0, inflight: false, timer: null, wantFinal: false, finalDone: false, tries: 0, hold: false });
-}
-function scheduleFlush(ms: number): void {
-  if (pipe.timer || pipe.finalDone) return;
-  pipe.timer = setTimeout(() => { pipe.timer = null; flush(); }, ms);
-}
-function flush(): void {
-  if (!pipe.matchId || pipe.finalDone) return;
-  if (pipe.hold) { scheduleFlush(300); return; }
-  if (pipe.inflight) { scheduleFlush(250); return; }
-  const from = pipe.acked;
-  const slice = pipe.casts.slice(from, from + BATCH);
-  const last = from + slice.length >= pipe.casts.length;
-  const final = pipe.wantFinal && last;
-  if (!slice.length && !final) return;
-  pipe.inflight = true;
-  const matchId = pipe.matchId, round = pipe.round;
-  const guard = setTimeout(() => { pipe.inflight = false; scheduleFlush(300); }, 4000);
-  const body = { matchId, from, casts: slice.map(c => (c ? [c.t, c.x, c.y] : [0, -1, -1])) };
-  (socket as any).emit(final ? 'toko:done' : 'toko:casts', body, (res: any) => {
-    clearTimeout(guard);
-    if (pipe.matchId !== matchId || pipe.round !== round) return;
-    pipe.inflight = false;
-    const have = res?.ok ? res.data?.have : undefined;
-    if (typeof have === 'number' && have >= 0) {
-      pipe.acked = Math.min(have, pipe.casts.length);
-      pipe.tries = 0;
-      if (final && pipe.acked >= pipe.casts.length) { pipe.finalDone = true; return; }
-      if (pipe.acked < pipe.casts.length || pipe.wantFinal) scheduleFlush(final ? 120 : 80);
-    } else {
-      // Turned away (too often, or the round is not on): try again a little later — a few times, then let the room go on without it.
-      if (++pipe.tries < 8) scheduleFlush(300);
-    }
-  });
-}
+/** See derbyPipe.ts: the conversation with the server about what this phone has thrown, one per phone. */
+const pipe = new Pipe({ emit: (event, body, ack) => { (socket as any).emit(event, body, ack); } });
+const resetPipe = (matchId: string | null, round: number): void => pipe.reset(matchId, round);
 
 /** A throw was made: it goes to the server with the next message. */
-export function pushCast(c: Cast): void { pipe.casts.push(c); scheduleFlush(FLUSH_MS); }
+export const pushCast = (c: Cast): void => pipe.push(c);
 /** The round is over for this phone: everything not yet sent goes, and the last word with it. */
-export function finishCasts(): void { pipe.wantFinal = true; if (pipe.timer) { clearTimeout(pipe.timer); pipe.timer = null; } flush(); }
+export const finishCasts = (): void => pipe.finish();
 /** The throws this phone has made in the round it is playing, as the server heard them (for a phone that came back). */
-export const castsSoFar = (): Cast[] => pipe.casts.filter((c): c is Cast => !!c);
+export const castsSoFar = (): Cast[] => pipe.heard();
 
 // ── The store ───────────────────────────────────────────────────────────────────
 
@@ -133,7 +85,12 @@ interface TokoStore {
   transferHost: TableStore['transferHost'];
 }
 
-const nowOffset = (d: TkState) => d.serverNow - Date.now();
+/**
+ * The server's clock minus ours. A state says what the server's clock read when it was sent, which is a little earlier than it
+ * is when it arrives; a few pings (syncClock) do better, and once they have, a state does not undo it.
+ */
+let syncedOffset: number | null = null;
+const nowOffset = (d: TkState) => syncedOffset ?? d.serverNow - Date.now();
 
 /** What to keep when a room (state) arrives: the room, a rough clock, and — when a new round begins — a clean slate. */
 function seat(d: TkState, prev: TkState | null): Partial<TokoStore> {
@@ -173,7 +130,7 @@ export const useTokoStore = create<TokoStore>((set, get) => ({
         if (!best || rtt < best.rtt) best = { rtt, offset: r.now + rtt / 2 - t1 };
       } catch { /* try the next */ }
     }
-    if (best) set({ offset: best.offset });
+    if (best) { syncedOffset = best.offset; set({ offset: best.offset }); }
   },
 
   createRoom: async (nickname, duel) => {
@@ -310,9 +267,7 @@ registerMatchResume<TkResume>('toko:resume', d => {
     if (d.status === 'round' && !d.amSpectator && (pipe.matchId !== d.id || pipe.round !== d.round || pipe.hold)) {
       resetPipe(d.id, d.round);
       const heard = (d.myCasts ?? []).map(c => ({ t: c[0], x: c[1], y: c[2] }));
-      const received = Math.max(d.received ?? 0, heard.length);
-      pipe.casts = [...heard, ...Array<null>(received - heard.length).fill(null)];
-      pipe.acked = received;
+      pipe.adopt(heard, d.received ?? 0);
       resumedCasts.casts = heard; resumedCasts.matchId = d.id; resumedCasts.round = d.round;
     }
     const { myCasts: _m, received: _r, ...state } = d;

@@ -365,7 +365,10 @@ export class Fx {
     }
   }
   ring(x: number, y: number, r0: number, r1: number, color: string, life = 0.5, w = 4): void { this.waves.push({ x, y, r0, r1, life, max: life, color, w }); }
+  /** A picture behind a menu has no words on it. */
+  mute = false;
   float(x: number, y: number, text: string, color: string, size = 22, life = 0.95, weight = 900): void {
+    if (this.mute) return;
     if (this.floats.length > 24) this.floats.shift();
     const pad = Math.max(40, text.length * size * 0.36 + 6);
     const x2 = clamp(x, this.keepIn[0] + pad, Math.max(this.keepIn[0] + pad, this.keepIn[1] - pad));

@@ -79,9 +79,12 @@ after(async () => {
 });
 
 async function clean(): Promise<void> {
-  await db.sql`DELETE FROM toko_stats WHERE player_id LIKE 'tkte\\_%'`.catch(() => {});
-  await db.sql`DELETE FROM toko_best WHERE player_id LIKE 'tkte\\_%'`.catch(() => {});
-  await db.sql`DELETE FROM toko_daily WHERE player_id LIKE 'tkte\\_%'`.catch(() => {});
+  // The boards are for everybody, so a board that is to hold only this test's players has to be empty first: this is a
+  // scratch database (the name says so), and what other runs left in it is of no use to anybody.
+  if (!/test/i.test(url ?? '')) throw new Error('the Toko socket tests empty the boards: point them at a database made for testing');
+  await db.sql`DELETE FROM toko_stats`.catch(() => {});
+  await db.sql`DELETE FROM toko_best`.catch(() => {});
+  await db.sql`DELETE FROM toko_daily`.catch(() => {});
   await db.sql`DELETE FROM players WHERE id LIKE 'tkte\\_%'`;
 }
 
