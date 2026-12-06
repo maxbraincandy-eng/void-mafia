@@ -29,6 +29,9 @@ test('a stored photo becomes a short address; anything else is left as it is', (
   assert.equal(lightAvatar('p1', undefined), null);
   assert.equal(lightAvatar('p1', 'https://example.com/me.jpg'), 'https://example.com/me.jpg', 'somebody else\'s link was rewritten');
   assert.equal(lightAvatar(null, PIXEL), PIXEL, 'a photo with nobody to ask for was dropped');
+  const svg = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=';
+  assert.equal(lightAvatar('p1', svg), svg, 'a picture the route would refuse was given an address that shows nothing');
+  assert.equal(lightAvatar('p1', 'data:image/jpeg;charset=utf-8;base64,/9j/'), 'data:image/jpeg;charset=utf-8;base64,/9j/', 'an unusual data URL was given an address that shows nothing');
   assert.equal(lightAvatar('a b/c', PIXEL), `/api/avatar/a%20b%2Fc?v=${avatarVersion(PIXEL)}`, 'an id was put in the address as it is');
 });
 

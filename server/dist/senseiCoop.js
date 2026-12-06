@@ -14,6 +14,7 @@
 import { ok, err } from './types/index.js';
 import { createRoom, joinRoom, leaveRoom, getRoom, listRooms, listWatchable, spectateRoom, setConfig, startRound, backToLobby, roomOf, resumeForUser, disconnectSocket, sweepSeats, publicView, allowRelay, cleanState, cleanSync, rememberFull, } from './services/senseiCoopService.js';
 import { getPlayer } from './services/playerService.js';
+import { lightAvatar } from './lib/avatarUrl.js';
 const ROOM = (id) => `sensei:${id}`;
 /** The watchers' own socket room: they hear the room's news and both players, and no player hears them. */
 const WROOM = (id) => `sensei:${id}:w`;
@@ -52,7 +53,7 @@ async function whoIs(profileId) {
         const p = await getPlayer(profileId);
         if (!p)
             return {};
-        return { name: p.username, avatar: p.avatar, avatarUrl: p.avatarUrl ?? null, frame: p.cosmetics?.equippedFrame ?? null };
+        return { name: p.username, avatar: p.avatar, avatarUrl: lightAvatar(p.id, p.avatarUrl), frame: p.cosmetics?.equippedFrame ?? null };
     }
     catch {
         return {};

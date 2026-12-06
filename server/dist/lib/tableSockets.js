@@ -1,6 +1,7 @@
 import { ok, err, } from '../types/index.js';
 import { socketForUser } from './liveSocket.js';
 import { getPlayer } from '../services/playerService.js';
+import { lightAvatar } from './avatarUrl.js';
 import { canDo, logKick } from '../services/moderationService.js';
 /**
  * How somebody looks at a table, and whether they are staff — from their profile. A guest has no profile, so a
@@ -13,7 +14,7 @@ export async function whoIsProfile(profileId) {
         const p = await getPlayer(profileId);
         if (!p)
             return {};
-        return { avatar: p.avatar, avatarUrl: p.avatarUrl ?? null, frame: p.cosmetics?.equippedFrame ?? null, staff: canDo(p, 'kick') };
+        return { avatar: p.avatar, avatarUrl: lightAvatar(p.id, p.avatarUrl), frame: p.cosmetics?.equippedFrame ?? null, staff: canDo(p, 'kick') };
     }
     catch {
         return {};

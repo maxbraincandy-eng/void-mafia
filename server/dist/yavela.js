@@ -14,6 +14,7 @@ import { createMatch, joinMatch, spectateMatch, leaveMatch, getMatch, listMatche
 import { recordRound, getMine, getBoard } from './services/yavelaStats.js';
 import { pointsOf } from './services/yavelaSchedule.js';
 import { getPlayer } from './services/playerService.js';
+import { lightAvatar } from './lib/avatarUrl.js';
 const ROOM = (id) => `yavela:${id}`;
 /** The watchers' own socket room: they hear the room's news and where the players' thumbs are, and no player hears them. */
 const WROOM = (id) => `yavela:${id}:w`;
@@ -141,7 +142,7 @@ async function whoIs(profileId) {
         const [p, mine] = await Promise.all([getPlayer(profileId), getMine(profileId).catch(() => null)]);
         if (!p)
             return { saved: true };
-        return { name: p.username, avatar: p.avatar, avatarUrl: p.avatarUrl ?? null, frame: p.cosmetics?.equippedFrame ?? null, saved: true, rounds: mine?.all.rounds ?? 0 };
+        return { name: p.username, avatar: p.avatar, avatarUrl: lightAvatar(p.id, p.avatarUrl), frame: p.cosmetics?.equippedFrame ?? null, saved: true, rounds: mine?.all.rounds ?? 0 };
     }
     catch {
         return { saved: true };

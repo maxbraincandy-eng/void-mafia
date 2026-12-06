@@ -27,6 +27,7 @@ import { computeTrending, settleWeeklyLeaderboard } from './services/communitySe
 import { createHermesRouter } from './routes/hermes.js';
 import { createLiveKitRouter } from './routes/livekitRoutes.js';
 import { createGifRouter } from './routes/gifRoutes.js';
+import { createAvatarRouter } from './routes/avatarRoutes.js';
 import { createOEmbedRouter } from './routes/oembedRoutes.js';
 // ── Stripe setup ──────────────────────────────────────────────────────
 const STRIPE_SECRET = process.env.STRIPE_SECRET_KEY ?? '';
@@ -52,7 +53,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 3000);
 const CLIENT_URL = process.env.CLIENT_URL ?? 'http://localhost:5173';
 const IS_PROD = process.env.NODE_ENV === 'production';
-const CLIENT_BUILD = '2026-12-05-v719';
+const CLIENT_BUILD = '2026-12-06-v720';
 console.log('[Startup] Void Mafia server starting');
 console.log(`[Startup] Client build: ${CLIENT_BUILD}`);
 console.log(`[Startup] NODE_ENV=${process.env.NODE_ENV ?? 'development'}`);
@@ -122,6 +123,8 @@ app.use(express.json());
 app.use('/api/hermes', createHermesRouter());
 app.use('/livekit', createLiveKitRouter());
 app.use('/api/gif', createGifRouter());
+// A profile photo as an image, so a table's state can carry its address instead of the photo itself.
+app.use('/api/avatar', createAvatarRouter());
 app.use('/api/oembed', createOEmbedRouter());
 // ── Lightweight health endpoint (no DB dependency) ────────────────────
 // Railway healthcheck hits this — must always respond 200 instantly.

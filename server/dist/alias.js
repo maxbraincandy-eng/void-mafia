@@ -3,6 +3,7 @@ import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, switchTe
 import { emitToPlayers, socketForUser } from './lib/liveSocket.js';
 import { trackCompletion, ADAPTERS } from './services/gameProgressService.js';
 import { getPlayer, getActiveMute } from './services/playerService.js';
+import { lightAvatar } from './lib/avatarUrl.js';
 import { canDo, logKick } from './services/moderationService.js';
 const ROOM = (id) => `alias:${id}`;
 function userId(socket) { return socket.data.profileId ?? socket.id; }
@@ -49,7 +50,7 @@ async function whoIs(profileId) {
         const p = await getPlayer(profileId);
         if (!p)
             return {};
-        return { avatar: p.avatar, avatarUrl: p.avatarUrl ?? null, frame: p.cosmetics?.equippedFrame ?? null, staff: canDo(p, 'kick') };
+        return { avatar: p.avatar, avatarUrl: lightAvatar(p.id, p.avatarUrl), frame: p.cosmetics?.equippedFrame ?? null, staff: canDo(p, 'kick') };
     }
     catch {
         return {};
