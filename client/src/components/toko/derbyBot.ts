@@ -46,7 +46,8 @@ export const BOT_STYLES = {
   /** Sees everything, never errs. The ceiling. */
   perfect: { lead: FLIGHT_MS, noise: 0,  think: [0, 30],    mistake: 0,    junkCare: 1,    cluster: true,  bubbles: true,  patient: true },
 } satisfies Record<string, BotStyle>;
-export type BotLevel = keyof typeof BOT_STYLES;
+/** The four a person can race; `blind` (random taps) exists only to measure against. */
+export type BotLevel = Exclude<keyof typeof BOT_STYLES, 'blind'>;
 export const BOT_LEVELS: BotLevel[] = ['rookie', 'amateur', 'pro', 'perfect'];
 
 /** What the bot would call a net worth, for a net whose centre is (x, y) at time `at` (when it will close). */

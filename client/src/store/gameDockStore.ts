@@ -1,9 +1,10 @@
 import { create } from 'zustand';
 import { useSenseiCoopStore } from '@/store/senseiCoopStore';
 import { useYavelaStore } from '@/store/yavelaStore';
+import { useTokoStore } from '@/store/tokoStore';
 
 /**
- * Which of the two games that have rooms is open — and whether it has been put aside.
+ * Which of the games that have rooms is open — and whether it has been put aside.
  *
  * THE PROBLEM THIS EXISTS FOR
  * ───────────────────────────
@@ -18,7 +19,7 @@ import { useYavelaStore } from '@/store/yavelaStore';
  * Only one is open at a time. Opening the other leaves the first one's room, as closing it would.
  */
 
-export type DockGame = 'sensei' | 'yavela';
+export type DockGame = 'sensei' | 'yavela' | 'toko';
 
 interface GameDock {
   open: DockGame | null;
@@ -44,5 +45,6 @@ export function useDockPill(): boolean {
   const minimized = useGameDock(s => s.minimized);
   const senseiRoom = useSenseiCoopStore(s => !!s.room);
   const yavelaRoom = useYavelaStore(s => !!s.room);
-  return !!open && minimized && (open === 'sensei' ? senseiRoom : yavelaRoom);
+  const tokoRoom = useTokoStore(s => !!s.room);
+  return !!open && minimized && (open === 'sensei' ? senseiRoom : open === 'yavela' ? yavelaRoom : tokoRoom);
 }

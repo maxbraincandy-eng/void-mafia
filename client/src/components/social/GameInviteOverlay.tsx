@@ -17,6 +17,7 @@ import { usePokerStore } from '@/store/pokerStore';
 import { useSxvaMafiaStore } from '@/store/sxvaMafiaStore';
 import { useSenseiCoopStore } from '@/store/senseiCoopStore';
 import { useYavelaStore } from '@/store/yavelaStore';
+import { useTokoStore } from '@/store/tokoStore';
 import { useGameDock } from '@/store/gameDockStore';
 import { tNow } from '@/store/langStore';
 
@@ -25,12 +26,12 @@ interface GameInvite { game: string; code: string; fromName: string; fromAvatar:
 const GAME_LABEL: Record<string, string> = {
   checkers: 'შაშკი', ludo: 'ლუდო', uno: 'UNO', joker: 'ჯოკერი', www: 'ვინ იქნება მილიონერი',
   lies: 'ტყუილების ოსტატი', spyfall: 'ჯაშუში', codenames: 'Codenames', alias: 'ალიასი', draw: 'დახაზე & გამოიცანი',
-  sxvamafia: 'მაფია ჰოსტით', poker: 'სოციალური პოკერი', sensei: 'სენსეის კუჭები', yavela: 'ყაველას თავგადასავალი',
+  sxvamafia: 'მაფია ჰოსტით', poker: 'სოციალური პოკერი', sensei: 'სენსეის კუჭები', yavela: 'ყაველას თავგადასავალი', toko: 'თოკო და ქაშაყუნები',
 };
 const GAME_EMOJI: Record<string, string> = {
   checkers: '⚪', ludo: '🎲', uno: '🎴', joker: '🃏', www: '❓',
   lies: '🎭', spyfall: '🕵️', codenames: '🔤', alias: '🗣', draw: '🎨', sxvamafia: '🎬',
-  poker: '♠️', sensei: '🥟', yavela: '🏆',
+  poker: '♠️', sensei: '🥟', yavela: '🏆', toko: '🎣',
 };
 
 /**
@@ -39,8 +40,8 @@ const GAME_EMOJI: Record<string, string> = {
  * page (see gameDockStore) — and a room that is full, has begun or is gone is a reason to tell the person,
  * not to leave them looking at a game's title screen with no idea why.
  */
-async function enterRoom(game: 'sensei' | 'yavela', code: string, name: string): Promise<boolean> {
-  const store = game === 'sensei' ? useSenseiCoopStore.getState() : useYavelaStore.getState();
+async function enterRoom(game: 'sensei' | 'yavela' | 'toko', code: string, name: string): Promise<boolean> {
+  const store = game === 'sensei' ? useSenseiCoopStore.getState() : game === 'toko' ? useTokoStore.getState() : useYavelaStore.getState();
   const ok = await store.joinRoom(code, name);
   if (ok) useGameDock.getState().show(game);
   else store.clearError();
@@ -81,7 +82,7 @@ export function GameInviteOverlay() {
     const name = useAuthStore.getState().profile?.username ?? 'Player';
     const { game, code } = invite;
     setInvite(null);
-    if (game === 'sensei' || game === 'yavela') {
+    if (game === 'sensei' || game === 'yavela' || game === 'toko') {
       void enterRoom(game, code, name).then(ok => { if (!ok) setMissed(true); });
       return;
     }

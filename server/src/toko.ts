@@ -15,7 +15,7 @@ import {
 import {
   createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch,
   kickFromTable, transferHost, nudge, startMatch, applyCasts, allFinished, closesAt, live, finalize, rematch, emote, resumeForUser,
-  disconnectSocket, stateFor, tableOf, soloStart, soloFinish, soloCounts, fishOf, dailySeed, ENGINE, type TkMatch,
+  disconnectSocket, stateFor, resumeInfo, tableOf, soloStart, soloFinish, soloCounts, fishOf, dailySeed, ENGINE, type TkMatch,
 } from './services/tokoService.js';
 import { recordRound, recordDaily, getMine, getBoard, getGhost, type Scope } from './services/tokoStats.js';
 import { emitToPlayers } from './lib/liveSocket.js';
@@ -320,7 +320,8 @@ export function registerTokoHandlers(io: AppServer, socket: AppSocket): void {
     if (!m) return ack(ok(null));
     socket.join(ROOM(m.id));
     broadcastState(io, m.id);
-    ack(ok(stateFor(m, uid())));
+    // In a round: the throws heard so far, so that a phone that was reloaded plays on from where the server has it.
+    ack(ok({ ...stateFor(m, uid()), ...(resumeInfo(m, uid()) ?? {}) }));
     if (m.status === 'round') socket.emit('toko:live' as any, { id: m.id, rows: live(m) });
   });
 }

@@ -22,7 +22,6 @@ const TrickOrTreat = lazy(() => import('@/components/halloween/TrickOrTreat'));
 import { isHalloweenSeason } from '@/components/halloween/season';
 const MarsTerminal = lazy(() => import('@/components/mars/MarsTerminal').then(m => ({ default: m.MarsTerminal })));
 const SkittlesGame = lazy(() => import('@/components/skittles/SkittlesGame').then(m => ({ default: m.SkittlesGame })));
-const TokoGame = lazy(() => import('@/components/toko/TokoGame').then(m => ({ default: m.TokoGame })));
 import { IQLogo } from '@/components/iq/IQLogo';
 import { LogicLogo } from '@/components/logic/LogicLogo';
 import { MaxSeal } from '@/components/maxpuzzle/MaxSeal';
@@ -177,7 +176,6 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   const [totOpen, setTotOpen] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [skittlesOpen, setSkittlesOpen] = useState(false);
-  const [tokoOpen, setTokoOpen] = useState(false);
 
   // ── Checkers ────────────────────────────────────────────────────────
   const {
@@ -511,7 +509,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   defs.push({ id: 'skittles', title: 'დაასწარი სკიტლსებს', sub: 'მოასწარი ადგილზე · რეაქციის თამაში', kind: 'launch', accent: '#ff4d5e', logo: 'skittles', emoji: '🍬', badge: true, keywords: 'სკიტლსი დაასწარი skittles რეაქცია სისწრაფე ხუმრობა მაფია ლობი ადგილი კანფეტი reaction speed funny sweets', launch: () => setSkittlesOpen(true) });
   defs.push({ id: 'yavela', title: 'ყაველას თავგადასავალი', sub: 'მედლები · თასები · ონლაინში ერთად', kind: 'launch', accent: '#3d8bff', logo: 'yavela', emoji: '🏆', badge: true, keywords: 'ყაველა yavela თავგადასავალი მედალი მედლები თასი თასები ჯილდო შეჯიბრი ონლაინ ხმა ვარსკვლავი consigliere medals cups trophy adventure', launch: () => useGameDock.getState().show('yavela') });
   defs.push({ id: 'sensei', title: 'სენსეის კუჭები', sub: 'კუჭებზე ნადირობა · მარტო ან ორნი ხმით', kind: 'launch', accent: '#ffb02e', logo: 'sensei', emoji: '🥟', badge: true, keywords: 'სენსეი კუჭი კუჭები ხინკალი ხინკლის ქუდი დიზელი ბოსი პლატფორმერი თამაში სირბილი ახტომა ორნი ერთად ონლაინ ხმა ყაველა მედლები sensei khinkali kuchebi diesel cap platformer boss run jump coop together voice', launch: () => useGameDock.getState().show('sensei') });
-  defs.push({ id: 'toko', title: 'თოკო და ქაშაყუნები', sub: 'თევზაობა ხევისპარკში · ქაშაყუნების დაჭერა', kind: 'launch', accent: '#2ea8d8', logo: 'toko', emoji: '🎣', badge: true, keywords: 'თოკო ქაშაყი ქაშაყუნა ქაშაყუნები თევზი თევზაობა ანკესი ხევისპარკი თემქა ტბა ვედრო toko fishing fish herring kashaquna pond angler', launch: () => setTokoOpen(true) });
+  defs.push({ id: 'toko', title: 'თოკო და ქაშაყუნები', sub: 'ბადის დერბი · 75 წამი · შეჯიბრი, დუელი, ლიდერბორდი', kind: 'launch', accent: '#2ea8d8', logo: 'toko', emoji: '🎣', badge: true, keywords: 'თოკო ქაშაყი ქაშაყუნა ქაშაყუნები თევზი თევზაობა ბადე დერბი შეჯიბრი დუელი გამოწვევა ლიდერბორდი რეკორდი ხევისპარკი ტბა ოქროს ქაშაყუნა ლოქო toko net derby fishing fish herring pond duel leaderboard challenge', launch: () => useGameDock.getState().show('toko') });
   defs.push({ id: 'watchparty', title: 'კინო სივრცე', sub: 'ერთად უყურეთ ვიდეოს · სინქრონში + ხმა', kind: 'launch', accent: '#ff5d5d', emoji: '🎬', badge: true, keywords: 'watch party კინო ფილმი youtube ვიდეო together სინქრონი co-watch cinema', launch: () => setWatchPartyOpen(true) });
 
   const byId = (id: string) => defs.find(d => d.id === id);
@@ -705,7 +703,6 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
       {mergeOpen && <Suspense fallback={null}><MergeEvolution onClose={() => setMergeOpen(false)} /></Suspense>}
       {skittlesOpen && <Suspense fallback={null}><SkittlesGame onClose={() => setSkittlesOpen(false)} /></Suspense>}
       {/* Yavela and Sensei have rooms with voices: the app draws them (see MainApp), so that a room outlives this page. */}
-      {tokoOpen && <Suspense fallback={null}><TokoGame onClose={() => setTokoOpen(false)} /></Suspense>}
       {aristocracyOpen && <Suspense fallback={null}><AristocracyTest onClose={() => setAristocracyOpen(false)} /></Suspense>}
     </div>
   );

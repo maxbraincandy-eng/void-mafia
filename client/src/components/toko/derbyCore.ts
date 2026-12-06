@@ -115,7 +115,7 @@ export function rng(seed: number): () => number {
 const KIND_RANGE: Record<Kind, { v: [number, number] }> = {
   sprat: { v: [85, 150] }, red: { v: [70, 120] }, trout: { v: [140, 205] }, carp: { v: [38, 70] },
   golden: { v: [190, 230] }, catfish: { v: [30, 40] }, boot: { v: [18, 46] }, can: { v: [18, 46] },
-  duck: { v: [16, 30] }, puffer: { v: [55, 100] },
+  duck: { v: [36, 60] }, puffer: { v: [55, 100] },
 };
 
 // ── The schedule: the lake for a seed ───────────────────────────────────────
@@ -163,7 +163,7 @@ export function buildSchedule(seed: number): Schedule {
     } else if (roll < 0.88) {                                       // boots and tins drift about
       enter(R() < 0.5 ? 'boot' : 'can', t, lane(), dir, ri(18, 46));
     } else if (roll < 0.94) {                                       // the duck, on the top
-      enter('duck', t, 64, dir, ri(16, 30), { amp: 3, period: 2200 });
+      enter('duck', t, 64, dir, ri(36, 60), { amp: 3, period: 2200 });
     } else {                                                        // the puffer
       enter('puffer', t, lane(), dir, ri(55, 100));
     }

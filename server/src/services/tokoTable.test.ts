@@ -13,7 +13,7 @@ import { strict as assert } from 'node:assert';
 
 import {
   createMatch, joinMatch, spectateMatch, leaveMatch, leaveSpectator, kickFromTable, transferHost, startMatch, applyCasts, finalize, rematch,
-  allFinished, closesAt, live, stateFor, emote, resumeForUser, disconnectSocket, listMatches, listWatchable, tableOf, getMatch, getMatchByCode,
+  allFinished, closesAt, live, stateFor, resumeInfo, emote, resumeForUser, disconnectSocket, listMatches, listWatchable, tableOf, getMatch, getMatchByCode,
   soloStart, soloFinish, dailySeed, dayKey, tokoVoiceRights, tokoVoiceRoom, parseCasts, _reset,
   COUNTDOWN_MS, GRACE_MS, MAX_CASTS_PER_MESSAGE, MIN_MSG_GAP_MS, CLOCK_SLACK_MS, MIN_PLAYED_THROWS, SOLO_COUNTDOWN_MS, MAX_PLAYERS, EMOTE_GAP_MS, ENGINE,
 } from './tokoService.js';
@@ -323,6 +323,22 @@ test('back after a drop: the same seat; in a round the seat is kept and the room
   const back = resumeForUser('bob', 's2b')!;
   assert.ok(back && back.players.find(p => p.userId === 'bob')!.connected);
   assert.equal(resumeForUser('stranger', 'sx'), null);
+});
+
+test('a phone that came back in the middle of a round is given the throws the server has heard, and where to start sending again from', () => {
+  const { m, t0 } = twoInARound(31);
+  assert.equal(resumeInfo(m, 'alice')!.received, 0);
+  const casts = player(31).slice(0, 12);
+  applyCasts(m.id, 'alice', 0, wire(casts), t0 + casts[casts.length - 1]!.t + 300);
+  // one the arm would not allow, which is heard and turned away
+  applyCasts(m.id, 'alice', 12, [[casts[casts.length - 1]!.t + 20, 300, 400]], t0 + casts[casts.length - 1]!.t + 600);
+  const info = resumeInfo(m, 'alice')!;
+  assert.deepEqual(info.myCasts, wire(casts));
+  assert.equal(info.received, 13, 'the throw that was turned away is still counted as heard');
+  assert.equal(resumeInfo(m, 'nobody'), null);
+  assert.equal(resumeInfo(m, 'alice')!.myCasts.length, 12);
+  finalize(m.id);
+  assert.equal(resumeInfo(m, 'alice'), null, 'a finished round has nothing to carry on');
 });
 
 test('the voice room: the players may speak, a watcher and a stranger only listen', () => {

@@ -509,6 +509,17 @@ export function stateFor(m: TkMatch, viewerUserId: string, now: number = Date.no
   };
 }
 
+/**
+ * What a phone that came back in the middle of a round needs to carry on: the throws the server has played for it, and
+ * how many it heard in all (what was turned away is counted too: it is where the phone starts sending again from).
+ */
+export function resumeInfo(m: TkMatch, userId: string): { myCasts: Array<[number, number, number]>; received: number } | null {
+  if (m.status !== 'round') return null;
+  const p = m.players.find(x => x.userId === userId);
+  if (!p) return null;
+  return { myCasts: p.casts.map(c => [c.t, c.x, c.y]), received: p.received };
+}
+
 /** The voice room of a Toko room is named after it — the client (`toko_<id>`) and the token route both rely on this. */
 export const tokoVoiceRoom = (matchId: string): string => `toko_${matchId}`;
 /** Who may be HEARD in a room's voice room: the players. A watcher only listens. Null for any other kind of room. */
