@@ -11,10 +11,12 @@ import { createHash } from 'crypto';
 export function lightAvatar(playerId, avatarUrl) {
     if (!avatarUrl)
         return null;
-    if (!avatarUrl.startsWith('data:') || !playerId)
+    // Only what the route would serve is given an address; anything else (another format, a link) goes as it always did.
+    if (!playerId || !SERVABLE.test(avatarUrl))
         return avatarUrl;
     return `/api/avatar/${encodeURIComponent(playerId)}?v=${avatarVersion(avatarUrl)}`;
 }
+const SERVABLE = /^data:image\/(?:jpeg|png|webp|gif);base64,/;
 /** A short fingerprint of a stored picture. */
 export function avatarVersion(dataUrl) {
     return createHash('md5').update(dataUrl).digest('hex').slice(0, 10);
