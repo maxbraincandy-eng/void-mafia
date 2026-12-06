@@ -12,7 +12,7 @@ import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
-import { WatchBadge, WatchersSheet, SpectatorBanner, useTableToasts, TableToasts, type Watcher } from '@/components/ui/tableUi';
+import { Countdown, WatchBadge, WatchersSheet, SpectatorBanner, useTableToasts, TableToasts, type Watcher } from '@/components/ui/tableUi';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
 import type { SpyfallPublicPlayer, SpyfallReveal } from '@/types/spyfall';
@@ -44,13 +44,17 @@ function fmtTime(totalSec: number): string {
 
 export function SpyfallGame() {
   const profile = useAuthStore(s => s.profile);
+  // Only what this screen draws is followed (the whole store would redraw it on every unrelated change); the actions never change.
+  const match = useSpyfallStore(s => s.match);
+  const error = useSpyfallStore(s => s.error);
+  const minimized = useSpyfallStore(s => s.minimized);
+  const nudgedBy = useSpyfallStore(s => s.nudgedBy);
   const {
-    match, leaveMatch, startMatch, beginVote, vote, accuse, respondAccusation, guessLocation, nextRound, rematch, error, clearError,
-    minimized, setMinimized, nudgedBy, nudge, kick, transferHost,
-  } = useSpyfallStore();
+    leaveMatch, startMatch, beginVote, vote, accuse, respondAccusation, guessLocation, nextRound, rematch, clearError,
+    setMinimized, nudge, kick, transferHost,
+  } = useSpyfallStore.getState();
   const amSpectator = !!match?.amSpectator;
 
-  const [now, setNow] = useState(Date.now());
   /** "Where are you going?" — every way out of the table opens it, none leaves at once. */
   const [showExit, setShowExit] = useState(false);
   const [menuFor, setMenuFor] = useState<MenuTarget | null>(null);
@@ -98,7 +102,6 @@ export function SpyfallGame() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [match?.status]);
 
-  useEffect(() => { const iv = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(iv); }, []);
 
   // SFX + per-round UI resets on transitions
   useEffect(() => {
@@ -126,9 +129,9 @@ export function SpyfallGame() {
   const inRound = match.status === 'play' || match.status === 'voting';
   // While an accusation is live the discussion clock is frozen.
   const paused = match.status === 'play' && !!match.accusation && match.pausedMsLeft != null;
-  const secondsLeft = paused
-    ? Math.max(0, Math.ceil((match.pausedMsLeft ?? 0) / 1000))
-    : match.status === 'play' ? Math.max(0, Math.ceil((match.endsAt - now) / 1000)) : 0;
+  // The round's clock redraws only itself (see Countdown). While an accusation is live it is frozen at what was left.
+  const clockEnd = match.status === 'play' && !paused ? match.endsAt : null;
+  const frozenSecs = Math.max(0, Math.ceil((match.pausedMsLeft ?? 0) / 1000));
 
   const meshVoiceOn = !livekitEnabled && voice.joined;
 
@@ -145,15 +148,15 @@ export function SpyfallGame() {
    * this strip at the top of every page — where the round stands, the microphone, and the way back.
    */
   if (minimized) {
-    const status = wakeToast ?? (
+    const status = (secs: number) => wakeToast ?? (
       match.status === 'finished' ? 'დასრულდა'
         : match.accusation ? '⚖️ ბრალდება'
-        : match.status === 'play' ? `${paused ? '⏸' : '⏱'} ${fmtTime(secondsLeft)}`
+        : match.status === 'play' ? `${paused ? '⏸' : '⏱'} ${fmtTime(paused ? frozenSecs : secs)}`
         : match.status === 'voting' ? '🗳 კენჭისყრა'
         : match.status === 'reveal' ? 'შედეგი'
         : 'ლობი');
     return (
-      <RoomPill icon="🕵️" status={status} tone={TONE} label="ჯაშუშში დაბრუნება" onReturn={() => setMinimized(false)}
+      <RoomPill icon="🕵️" status={<Countdown endsAt={clockEnd}>{status}</Countdown>} tone={TONE} label="ჯაშუშში დაბრუნება" onReturn={() => setMinimized(false)}
         mic={livekitEnabled && !amSpectator && match.status !== 'finished'
           ? { on: lkVoice.micEnabled, enabled: lkVoice.connected && !lkVoice.dead && !lkVoice.forceMuted, toggle: lkVoice.toggleMic }
           : null} />
@@ -170,6 +173,8 @@ export function SpyfallGame() {
   // The face on each chip is its own button and always opens the person's menu; in 'vote' and 'accuse'
   // the name keeps its meaning (vote / accuse), in 'none' the name opens the menu too.
   type ChipMode = 'none' | 'vote' | 'accuse';
+  // PlayerChips, LocationChips and Scoreboard below are CALLED ({PlayerChips({ mode })}), never rendered as <PlayerChips />: a function
+  // declared in this body is a new component type on every draw, and React would rebuild everything inside it — taps included — each time.
   const PlayerChips = ({ mode }: { mode: ChipMode }) => (
     <div className="flex flex-wrap gap-2 justify-center">
       {match.players.map(p => {
@@ -255,7 +260,10 @@ export function SpyfallGame() {
           <WatchBadge count={match.spectators.length} onClick={() => setShowWatchers(true)} accent={ACCENT} />
           {inRound && <span className="font-mono text-[12px] text-white/40">რაუნდი {match.round}/{match.settings.rounds}</span>}
           {match.status === 'play' && (
-            <span className="font-display font-bold text-[15px]" style={{ color: paused ? '#ffd34d' : secondsLeft <= 30 ? '#ff5d6c' : '#fff' }}>{paused ? '⏸' : '⏱'} {fmtTime(secondsLeft)}</span>
+            <Countdown endsAt={clockEnd}>{secs => {
+              const secondsLeft = paused ? frozenSecs : secs;
+              return <span className="font-display font-bold text-[15px]" style={{ color: paused ? '#ffd34d' : secondsLeft <= 30 ? '#ff5d6c' : '#fff' }}>{paused ? '⏸' : '⏱'} {fmtTime(secondsLeft)}</span>;
+            }}</Countdown>
           )}
         </div>
       </div>
@@ -303,7 +311,7 @@ export function SpyfallGame() {
 
               <div className="rounded-xl p-3 mb-4" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
                 <p className="font-mono text-[11px] text-white/30 mb-2 text-center">მოთამაშეები · {match.players.length}/{match.maxPlayers}</p>
-                <PlayerChips mode="none" />
+                {PlayerChips({ mode: 'none' })}
               </div>
 
               <div className="rounded-xl p-3 mb-4" style={{ background: 'rgba(255,211,77,0.05)', border: '1px solid rgba(255,211,77,0.2)' }}>
@@ -377,7 +385,7 @@ export function SpyfallGame() {
                 <p className="font-mono text-[11px] uppercase tracking-widest text-white/25 mb-2 text-center">
                   {match.status === 'voting' ? (amSpectator ? '🗳 კენჭისყრა — ვინ არის ჯაშუში?' : '🗳 ვინ არის ჯაშუში? — აირჩიე') : 'მოთამაშეები'}
                 </p>
-                <PlayerChips mode={amSpectator ? 'none' : match.status === 'voting' ? 'vote' : (!match.myAccusationUsed ? 'accuse' : 'none')} />
+                {PlayerChips({ mode: amSpectator ? 'none' : match.status === 'voting' ? 'vote' : (!match.myAccusationUsed ? 'accuse' : 'none') })}
                 {match.status === 'voting' ? (
                   <p className="text-center font-mono text-[12px] text-white/35 mt-2">
                     ხმა მისცა {match.players.filter(p => p.hasVoted).length}/{match.players.filter(p => p.connected).length}-მა
@@ -407,7 +415,7 @@ export function SpyfallGame() {
                 <p className="font-mono text-[11px] uppercase tracking-widest text-white/25 mb-2 text-center">
                   {match.amSpy ? '📍 ლოკაციები — აირჩიე თუ მიხვდი' : '📍 ყველა შესაძლო ლოკაცია'}
                 </p>
-                <LocationChips tappable={match.amSpy} />
+                {LocationChips({ tappable: match.amSpy })}
               </div>
             </div>
           )}
@@ -434,7 +442,7 @@ export function SpyfallGame() {
                     ))}
                   </div>
                 )}
-                <Scoreboard />
+                {Scoreboard({})}
                 {isHost ? (
                   <button onClick={() => nextRound()}
                     className="w-full py-3 rounded-xl font-display font-bold text-sm text-white"
@@ -460,7 +468,7 @@ export function SpyfallGame() {
                     {match.players.filter(p => match.winnerIds.includes(p.userId)).map(p => p.nickname).join(', ')}
                   </p>
                   <p className="font-mono text-[13px] text-white/50 mb-6">გაიმარჯვ{match.winnerIds.length > 1 ? 'ეს' : 'ა'}!</p>
-                  <div className="mb-6"><Scoreboard highlightWinners /></div>
+                  <div className="mb-6">{Scoreboard({ highlightWinners: true })}</div>
                 </>
               )}
               <div className="flex flex-col gap-2.5 items-stretch max-w-[280px] mx-auto">
@@ -536,7 +544,6 @@ export function SpyfallGame() {
         const iRefused = a.disagreeIds.includes(myId);
         const iResponded = iAgreed || iRefused;
         const answered = a.agreeIds.length + a.disagreeIds.length;
-        const accSecondsLeft = Math.max(0, Math.ceil((a.deadline - now) / 1000));
         return (
           <div className="absolute inset-0 z-20 flex items-center justify-center p-6" style={{ background: 'rgba(6,3,8,0.92)' }}>
             <div className="w-full max-w-sm rounded-2xl p-5 text-center" style={{ background: 'rgba(18,10,16,0.99)', border: '2px solid rgba(255,45,85,0.55)', boxShadow: '0 0 40px rgba(255,45,85,0.25)' }}>
@@ -547,7 +554,9 @@ export function SpyfallGame() {
               <p className="font-mono text-[14px] text-white/85 mb-1">
                 <b style={{ color: '#fff' }}>{a.accuserName}</b> ადანაშაულებს <b style={{ color: '#ff8ca3' }}>{a.targetName}</b>-ს ჯაშუშობაში!
               </p>
-              <p className="font-mono text-[12px] mb-4" style={{ color: accSecondsLeft <= 8 ? '#ff5d6c' : 'rgba(255,255,255,0.4)' }}>⏱ {accSecondsLeft}წმ · უპასუხა {answered}/{a.jurorCount}</p>
+              <Countdown endsAt={a.deadline}>{accSecondsLeft => (
+                <p className="font-mono text-[12px] mb-4" style={{ color: accSecondsLeft <= 8 ? '#ff5d6c' : 'rgba(255,255,255,0.4)' }}>⏱ {accSecondsLeft}წმ · უპასუხა {answered}/{a.jurorCount}</p>
+              )}</Countdown>
 
               {/* Tally bar */}
               <div className="flex items-center justify-center gap-4 mb-5">

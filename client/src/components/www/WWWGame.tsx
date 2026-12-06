@@ -789,11 +789,16 @@ function FinishedScreen({ match, onLeave }: { match: WWWMatchPublic; onLeave: ()
 
 // ── Main WWWGame component ─────────────────────────────────────────────────────
 export function WWWGame() {
+  // Only what this screen draws is followed (the whole store would redraw it on every unrelated change); the actions never change.
+  const match = useWWWStore(s => s.match);
+  const error = useWWWStore(s => s.error);
+  const minimized = useWWWStore(s => s.minimized);
+  const nudgedBy = useWWWStore(s => s.nudgedBy);
   const {
-    match, leaveMatch, startMatch, setRole, setQuestionCount, advanceDiscussion,
+    leaveMatch, startMatch, setRole, setQuestionCount, advanceDiscussion,
     submitAnswer, judgeAnswer, nextQuestion, sendChat,
-    error, clearError, minimized, setMinimized, nudgedBy, nudge, kick, transferHost,
-  } = useWWWStore();
+    clearError, setMinimized, nudge, kick, transferHost,
+  } = useWWWStore.getState();
   const t = useT();
   const profile = useAuthStore(s => s.profile);
   // Who this screen is at the table: the server says (a guest is their socket), the profile is the fallback.

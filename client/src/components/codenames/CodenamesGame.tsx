@@ -45,10 +45,15 @@ function cardStyle(color: CnColor | null, revealed: boolean): React.CSSPropertie
 
 export function CodenamesGame() {
   const profile = useAuthStore(s => s.profile);
+  // Only what this screen draws is followed (the whole store would redraw it on every unrelated change); the actions never change.
+  const match = useCodenamesStore(s => s.match);
+  const minimized = useCodenamesStore(s => s.minimized);
+  const nudgedBy = useCodenamesStore(s => s.nudgedBy);
+  const error = useCodenamesStore(s => s.error);
   const {
-    match, minimized, setMinimized, nudgedBy, nudge, kick, transferHost,
-    leaveMatch, switchTeam, toggleSpymaster, startMatch, giveClue, guess, pass, rematch, error, clearError,
-  } = useCodenamesStore();
+    setMinimized, nudge, kick, transferHost,
+    leaveMatch, switchTeam, toggleSpymaster, startMatch, giveClue, guess, pass, rematch, clearError,
+  } = useCodenamesStore.getState();
   const [clueWord, setClueWord] = useState('');
   const [clueNum, setClueNum] = useState(2);
   const [showExit, setShowExit] = useState(false);
@@ -126,7 +131,11 @@ export function CodenamesGame() {
     setMenuFor({ userId: w.userId, nickname: w.nickname, avatar: w.avatar, avatarUrl: w.avatarUrl, frame: w.frame, isPlayer: false, isHost: false });
   };
 
-  /** One team's people in play: small faces, tappable; the spymaster keeps their mark, the host their crown. */
+  /**
+   * One team's people in play: small faces, tappable; the spymaster keeps their mark, the host their crown.
+   * CALLED ({Roster({ t })}), never rendered as <Roster />: a function declared in this body is a new component type on
+   * every draw, and React would rebuild its faces — taps included — each time.
+   */
   const Roster = ({ t }: { t: 0 | 1 }) => (
     <div className="flex flex-wrap gap-1" style={{ justifyContent: t === 0 ? 'flex-start' : 'flex-end' }}>
       {match.players.filter(p => p.team === t).map(p => (
@@ -225,8 +234,8 @@ export function CodenamesGame() {
               {/* Who is on each side — tap a face for the menu (wake up, hand over, remove, profile). */}
               {match.players.length > 0 && (
                 <div className="flex items-start justify-between gap-3 mb-2 px-1">
-                  <Roster t={0} />
-                  <Roster t={1} />
+                  {Roster({ t: 0 })}
+                  {Roster({ t: 1 })}
                 </div>
               )}
 

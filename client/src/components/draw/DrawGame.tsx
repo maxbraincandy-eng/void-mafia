@@ -11,7 +11,7 @@ import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
-import { WatchBadge, WatchersSheet, SpectatorBanner, useTableToasts, TableToasts, type Watcher } from '@/components/ui/tableUi';
+import { Countdown, WatchBadge, WatchersSheet, SpectatorBanner, useTableToasts, TableToasts, type Watcher } from '@/components/ui/tableUi';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
 import type { DrawSeg, DrawPublicPlayer, DrawLeaver } from '@/types/draw';
@@ -32,13 +32,18 @@ const TONE = toneOf(ACCENT);
 
 export function DrawGame() {
   const profile = useAuthStore(s => s.profile);
+  // Only what this screen draws is followed (the whole store would redraw it on every unrelated change); the actions never change.
+  const match = useDrawStore(s => s.match);
+  const chat = useDrawStore(s => s.chat);
+  const minimized = useDrawStore(s => s.minimized);
+  const nudgedBy = useDrawStore(s => s.nudgedBy);
+  const error = useDrawStore(s => s.error);
   const {
-    match, chat, minimized, setMinimized, nudgedBy, nudge, kick, transferHost,
-    leaveMatch, startMatch, chooseWord, sendGuess, sendSeg, clearCanvas, rematch, error, clearError,
-  } = useDrawStore();
+    setMinimized, nudge, kick, transferHost,
+    leaveMatch, startMatch, chooseWord, sendGuess, sendSeg, clearCanvas, rematch, clearError,
+  } = useDrawStore.getState();
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [now, setNow] = useState(Date.now());
   const [guessText, setGuessText] = useState('');
   const [color, setColor] = useState('#141414');
   const [sizeI, setSizeI] = useState(1);
@@ -57,7 +62,6 @@ export function DrawGame() {
   // The <canvas> element last painted: coming back from the pill mounts a new one, which must be repainted.
   const lastCanvas = useRef<HTMLCanvasElement | null>(null);
 
-  useEffect(() => { const iv = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(iv); }, []);
 
   // ── Canvas render loop: clear on new turn, drain incoming remote segments ──
   // Re-attaches whenever we enter a canvas phase (the <canvas> only mounts for
@@ -140,7 +144,6 @@ export function DrawGame() {
   const myId = match.myUserId;
   const amSpectator = match.amSpectator;
   const isHost = match.hostId === myId;
-  const secondsLeft = Math.max(0, Math.ceil((match.endsAt - now) / 1000));
   const canDraw = match.status === 'drawing' && match.amDrawer && !amSpectator;
 
   /*
@@ -148,14 +151,14 @@ export function DrawGame() {
    * game is the pill at the top of every page — where it stands, the microphone, and the way back.
    */
   if (minimized) {
-    const status = wakeToast ?? (
+    const status = (secondsLeft: number) => wakeToast ?? (
       match.status === 'waiting' ? 'ლობი'
         : match.status === 'finished' ? 'დასრულდა'
         : match.status === 'choosing' ? 'სიტყვას ირჩევს…'
         : match.status === 'drawing' ? `⏱ ${secondsLeft}წმ`
         : 'შედეგი');
     return (
-      <RoomPill icon="🎨" status={status} tone={TONE} label="ხატვის თამაშში დაბრუნება"
+      <RoomPill icon="🎨" status={<Countdown endsAt={match.endsAt}>{status}</Countdown>} tone={TONE} label="ხატვის თამაშში დაბრუნება"
         mic={livekitEnabled && !amSpectator ? { on: lkVoice.micEnabled, enabled: lkVoice.connected && !lkVoice.dead && !lkVoice.forceMuted, toggle: lkVoice.toggleMic } : null}
         onReturn={() => setMinimized(false)} />
     );
@@ -275,7 +278,9 @@ export function DrawGame() {
               {match.status === 'choosing' && <span className="font-mono text-sm text-white/60">{match.amDrawer ? 'აირჩიე სიტყვა' : `${match.drawerName ?? '…'} ირჩევს…`}</span>}
               {match.status === 'turnend' && <span className="font-display font-bold text-base text-white">სიტყვა: <span style={{ color: '#ffd34d' }}>{match.revealedWord}</span></span>}
             </div>
-            <span className="font-display font-bold text-xl flex-shrink-0" style={{ color: secondsLeft <= 10 && match.status === 'drawing' ? '#ff5d6c' : '#fff' }}>⏱{secondsLeft}</span>
+            <Countdown endsAt={match.endsAt}>{secondsLeft => (
+              <span className="font-display font-bold text-xl flex-shrink-0" style={{ color: secondsLeft <= 10 && match.status === 'drawing' ? '#ff5d6c' : '#fff' }}>⏱{secondsLeft}</span>
+            )}</Countdown>
           </div>
 
           {/* Scoreboard strip — tap anybody for their menu */}

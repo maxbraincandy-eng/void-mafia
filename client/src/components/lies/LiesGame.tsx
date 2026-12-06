@@ -12,7 +12,7 @@ import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
-import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher } from '@/components/ui/tableUi';
+import { Countdown, WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher } from '@/components/ui/tableUi';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
 import type { LiesPublicState } from '@/types/lies';
@@ -37,9 +37,13 @@ function fmtTime(totalSec: number): string {
 
 export function LiesGame() {
   const profile = useAuthStore(s => s.profile);
-  const { match, minimized, setMinimized, nudgedBy, nudge, kick, transferHost, leaveMatch, startMatch, submitBluff, clearRejected, guess, nextRound, rematch, error, clearError } = useLiesStore();
+  // Only what this screen draws is followed (the whole store would redraw it on every unrelated change); the actions never change.
+  const match = useLiesStore(s => s.match);
+  const minimized = useLiesStore(s => s.minimized);
+  const nudgedBy = useLiesStore(s => s.nudgedBy);
+  const error = useLiesStore(s => s.error);
+  const { setMinimized, nudge, kick, transferHost, leaveMatch, startMatch, submitBluff, clearRejected, guess, nextRound, rematch, clearError } = useLiesStore.getState();
 
-  const [now, setNow] = useState(Date.now());
   const [showExit, setShowExit] = useState(false);
   const [showWatchers, setShowWatchers] = useState(false);
   const [menuFor, setMenuFor] = useState<MenuTarget | null>(null);
@@ -49,7 +53,6 @@ export function LiesGame() {
   const prevStatus = useRef<string>('');
   const prevRound = useRef<number>(0);
 
-  useEffect(() => { const iv = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(iv); }, []);
 
   /*
    * Voice, on the same footing as mafia and spyfall.
@@ -88,7 +91,6 @@ export function LiesGame() {
   const me = match.players.find(p => p.userId === match.myUserId) ?? null;
   const amSpectator = match.amSpectator;
   const isHost = match.hostId === match.myUserId;
-  const secLeft = match.endsAt ? Math.round((match.endsAt - now) / 1000) : 0;
   const sorted = [...match.players].sort((a, b) => b.score - a.score);
   const departed = [...(match.departed ?? [])].sort((a, b) => b.score - a.score);
   const live = match.status === 'writing' || match.status === 'guessing' || match.status === 'reveal';
@@ -101,12 +103,12 @@ export function LiesGame() {
    * the top of every page (the hooks above stay alive, so the voice does too).
    */
   if (minimized) {
-    const phase = match.status === 'waiting' ? `ლობი · ${match.players.length}/${match.maxPlayers}`
+    const phase = (secLeft: number) => match.status === 'waiting' ? `ლობი · ${match.players.length}/${match.maxPlayers}`
       : match.status === 'writing' ? `✍️ ${fmtTime(secLeft)}`
       : match.status === 'guessing' ? `🕵️ ${fmtTime(secLeft)}`
       : match.status === 'reveal' ? 'პასუხი' : 'დასრულდა';
     return (
-      <RoomPill icon="🎭" status={wakeToast ?? phase} tone={TONE} label="ტყუილების ოსტატში დაბრუნება"
+      <RoomPill icon="🎭" status={<Countdown endsAt={match.endsAt}>{secLeft => wakeToast ?? phase(secLeft)}</Countdown>} tone={TONE} label="ტყუილების ოსტატში დაბრუნება"
         mic={livekitEnabled && !amSpectator ? { on: lkVoice.micEnabled, enabled: lkVoice.connected && !lkVoice.dead && !lkVoice.forceMuted, toggle: lkVoice.toggleMic } : null}
         onReturn={() => setMinimized(false)} />
     );
@@ -190,9 +192,11 @@ export function LiesGame() {
           <div className="flex items-center gap-2">
             <WatchBadge count={match.spectators.length} onClick={() => setShowWatchers(true)} accent={ACCENT} />
             {(match.status === 'writing' || match.status === 'guessing') && (
-              <span className="font-mono text-[13px] px-2.5 py-1 rounded-lg whitespace-nowrap" style={{ color: secLeft <= 10 ? '#ff6b6b' : '#fff', background: 'rgba(255,255,255,0.06)', fontVariantNumeric: 'tabular-nums' }}>
-                ⏱ {fmtTime(secLeft)}
-              </span>
+              <Countdown endsAt={match.endsAt}>{secLeft => (
+                <span className="font-mono text-[13px] px-2.5 py-1 rounded-lg whitespace-nowrap" style={{ color: secLeft <= 10 ? '#ff6b6b' : '#fff', background: 'rgba(255,255,255,0.06)', fontVariantNumeric: 'tabular-nums' }}>
+                  ⏱ {fmtTime(secLeft)}
+                </span>
+              )}</Countdown>
             )}
           </div>
         </div>

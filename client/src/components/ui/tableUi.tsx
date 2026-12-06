@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useSecondsLeft } from '@/hooks/useSecondsLeft';
 import { EyeIcon } from '@/components/alias/EyeIcon';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import type { Nudge, TableNotice as Notice } from '@/store/tableExtras';
@@ -14,6 +15,14 @@ import type { Nudge, TableNotice as Notice } from '@/store/tableExtras';
  */
 
 export interface Watcher { userId: string; nickname: string; avatar: string; avatarUrl: string | null; frame: string | null }
+
+/**
+ * A countdown that redraws only itself: `children` gets the whole seconds left until `endsAt`. A screen that kept
+ * the clock as its own state would be redrawn from top to bottom every tick, and every button on it rebuilt.
+ */
+export function Countdown({ endsAt, children }: { endsAt: number | null | undefined; children: (secs: number) => ReactNode }) {
+  return <>{children(useSecondsLeft(endsAt))}</>;
+}
 
 /** The eye and how many are looking: shown to everybody at the table, the players above all. */
 export function WatchBadge({ count, onClick, accent = '#4d9fff' }: { count: number; onClick: () => void; accent?: string }) {

@@ -22,7 +22,7 @@ export function PlayerMenu({ target, viewer, onClose, onProfile }: {
   onClose: () => void;
   onProfile: (userId: string) => void;
 }) {
-  const { nudge, kick, transferHost } = useAliasStore();
+  const { nudge, kick, transferHost } = useAliasStore.getState();   // actions never change: no need to follow the store
   const [note, setNote] = useState<string | null>(null);
   const [confirmKick, setConfirmKick] = useState(false);
   const [busy, setBusy] = useState(false);

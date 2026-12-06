@@ -78,7 +78,8 @@ export function ExitMenu({ tone, watching, leaveHint, onStay, onLeave, onClose }
  * back, and the microphone. The app makes room for it (see MainApp).
  */
 export function RoomPill({ icon, status, tone, label, mic, onReturn }: {
-  icon: ReactNode; status: string; tone: RoomTone; label: string;
+  /** What the strip says — text, or a small component that follows a clock by itself (see `Countdown`). */
+  icon: ReactNode; status: ReactNode; tone: RoomTone; label: string;
   /** Null for somebody who cannot speak (a watcher): there is nothing to switch. */
   mic: { on: boolean; enabled: boolean; toggle: () => void } | null;
   onReturn: () => void;

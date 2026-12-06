@@ -71,12 +71,17 @@ export interface LivekitRoomVoiceOpts {
  * and leaves on teardown. One LiveKit room at a time (module singleton), so
  * switching screens cleanly hands the connection over.
  */
-export function useLivekitRoomVoice({ roomId, identity, active, listenOnly = false }: LivekitRoomVoiceOpts) {
-  const [state, setState] = useState<LiveKitVoiceState>(getLiveKitState);
+export function useLivekitRoomVoice(opts: LivekitRoomVoiceOpts) {
+  useLivekitRoomJoin(opts);
+  return useLivekitState();
+}
 
-  // Mirror the module-level voice state into React.
-  useEffect(() => subscribeLiveKit(setState), []);
-
+/**
+ * Joins `roomId` while `active`, force-mutes when `listenOnly`, leaves on teardown — and nothing else. It does
+ * not follow the voice state, so the screen that calls it is not redrawn each time somebody starts or stops
+ * talking; whatever shows the state (a speaking ring, the mic button) calls `useLivekitState` itself.
+ */
+export function useLivekitRoomJoin({ roomId, identity, active, listenOnly = false }: LivekitRoomVoiceOpts): void {
   const on = active && !!roomId && !!identity;
 
   // Auto-join / leave: room id maps 1:1 to a LiveKit room of the same name.
@@ -98,6 +103,14 @@ export function useLivekitRoomVoice({ roomId, identity, active, listenOnly = fal
 
   // Leave on unmount.
   useEffect(() => () => { leaveLiveKitVoice().catch(() => {}); }, []);
+}
+
+/** The voice state and its controls — for the one component that shows them. */
+export function useLivekitState() {
+  const [state, setState] = useState<LiveKitVoiceState>(getLiveKitState);
+
+  // Mirror the module-level voice state into React.
+  useEffect(() => subscribeLiveKit(setState), []);
 
   const toggleMic = useCallback(() => { toggleLiveKitMic().catch(() => {}); }, []);
   const setMic = useCallback((m: boolean) => { setLiveKitMic(m).catch(() => {}); }, []);
@@ -115,7 +128,7 @@ export function useLivekitRoomVoice({ roomId, identity, active, listenOnly = fal
   };
 }
 
-export type LivekitVoice = ReturnType<typeof useLivekitRoomVoice>;
+export type LivekitVoice = ReturnType<typeof useLivekitState>;
 
 /** Mafia game binding: each game room == one LiveKit room; death → listen-only. */
 export function useLivekitVoice() {

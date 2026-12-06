@@ -31,6 +31,7 @@ import { bearerTokenFromHeader, verifySocketToken } from './services/socketAuth.
 import { computeTrending, settleWeeklyLeaderboard } from './services/communityService.js';
 import { createHermesRouter } from './routes/hermes.js';
 import { createLiveKitRouter } from './routes/livekitRoutes.js';
+import { createAvatarRouter } from './routes/avatarRoutes.js';
 import { createGifRouter } from './routes/gifRoutes.js';
 import { createOEmbedRouter } from './routes/oembedRoutes.js';
 
@@ -140,6 +141,8 @@ app.use('/api/auth', createAuthRouter());
 app.use('/api/hermes', createHermesRouter());
 app.use('/livekit', createLiveKitRouter());
 app.use('/api/gif', createGifRouter());
+// A profile photo as an image, so a table's state can carry its address instead of the photo itself.
+app.use('/api/avatar', createAvatarRouter());
 app.use('/api/oembed', createOEmbedRouter());
 
 // ── Lightweight health endpoint (no DB dependency) ────────────────────

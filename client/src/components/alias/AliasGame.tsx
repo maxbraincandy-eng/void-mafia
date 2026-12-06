@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { SFX } from '@/lib/audioEngine';
 import { haptic } from '@/lib/haptics';
 import { useAuthStore } from '@/store/authStore';
 import { useAliasStore } from '@/store/aliasStore';
-import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
+import { useLiveKitGate, useLivekitRoomJoin, useLivekitState } from '@/hooks/useLivekitVoice';
+import { useSecondsLeft } from '@/hooks/useSecondsLeft';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { VoiceDisguiseButton } from '@/components/game/VoiceDisguiseButton';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
@@ -19,12 +20,18 @@ import { PlayerMenu, type MenuTarget } from './PlayerMenu';
  * ალიასი — team word game. Describer sees the word + ✓/skip; teammates guess
  * out loud (voice) or in the guess chat. First team to the target wins.
  * Prop-less overlay reading the store (like UnoGame).
+ *
+ * Built so that a finger can always land on what it is aimed at: nothing here is a component declared
+ * inside another (that would be a different component on every draw, torn down and rebuilt under the
+ * finger), the clock and the chat redraw only themselves, and the voice state is read where it is shown.
  */
 // `gen` is "…'s turn" (ლურჯების რიგია), `erg` is "…won" (ლურჯებმა მოიგო): a name cannot just be given an ending.
 const TEAM = [
   { name: 'ლურჯები', gen: 'ლურჯების', erg: 'ლურჯებმა', color: '#4d9fff', bg: 'rgba(77,159,255,0.12)', border: 'rgba(77,159,255,0.5)' },
   { name: 'წითლები', gen: 'წითლების', erg: 'წითლებმა', color: '#ff5d6c', bg: 'rgba(255,93,108,0.12)', border: 'rgba(255,93,108,0.5)' },
 ];
+
+type Player = AliasPublicState['players'][number];
 
 /**
  * Georgian runs wide — up to 0.8em a letter — and the word card has 292px of room on a 360px phone,
@@ -37,6 +44,97 @@ const wordSize = (word: string | null): number => {
   const longest = Math.max(1, ...(word ?? '').split(/[ -]/).map(part => part.length));
   return Math.min(36, Math.floor(292 / (longest * 0.8)));
 };
+
+/** The big countdown of a turn. */
+const TurnClock = memo(function TurnClock({ endsAt }: { endsAt: number }) {
+  const secs = useSecondsLeft(endsAt);
+  return <span className="font-display font-bold text-3xl" style={{ color: secs <= 10 ? '#ff5d6c' : '#fff' }}>⏱ {secs}წმ</span>;
+});
+
+/** What the pill at the top of the app says: a toast, the clock, or where the table is. */
+function PillStatus({ wake, finished, waiting, endsAt }: { wake: string | null; finished: boolean; waiting: boolean; endsAt: number | null }) {
+  const secs = useSecondsLeft(endsAt);
+  const text = wake ?? (finished ? 'დასრულდა' : endsAt ? `⏱ ${secs}წმ` : waiting ? 'ლობი' : 'თამაში');
+  return <span className="font-mono" style={{ fontSize: 11, lineHeight: 1, color: 'rgba(255,255,255,0.95)' }}>{text}</span>;
+}
+
+/** The microphone beside the pill — the one thing in it that follows the voice. */
+function PillMic() {
+  const lk = useLivekitState();
+  return (
+    <button onClick={lk.toggleMic} disabled={!lk.connected || lk.dead || lk.forceMuted} aria-label="მიკროფონი"
+      className="rounded-full flex items-center justify-center active:scale-95 transition-transform disabled:opacity-40"
+      style={{ width: 32, height: 32, fontSize: 14, background: lk.micEnabled ? 'rgba(34,211,107,0.92)' : 'rgba(20,18,34,0.96)', border: '1px solid rgba(255,255,255,0.25)' }}>
+      {lk.micEnabled ? '🎙' : '🔇'}
+    </button>
+  );
+}
+
+/** Voice — the bar, and the voice changer beside it. A watcher only listens, so no changer. It follows the voice by itself. */
+const AliasVoiceBar = memo(function AliasVoiceBar({ spectator }: { spectator: boolean }) {
+  const voice = useLivekitState();
+  return (
+    <div className="px-3 pt-2 flex-shrink-0 flex flex-col gap-2">
+      <LiveKitVoiceBarView voice={voice} listenOnlyLabel="🎧 მხოლოდ მოსმენა" />
+      {!spectator && <div className="flex flex-col items-start"><VoiceDisguiseButton /></div>}
+    </div>
+  );
+});
+
+/**
+ * Both teams with their scores and faces; a face opens that person's menu. It is its own component (declared
+ * here, not inside the table) and redraws only when what it shows changes, so a tap on a face is never aimed
+ * at something that is rebuilt a moment later.
+ */
+const Scoreboard = memo(function Scoreboard({ players, scores, activeTeam, playing, describerId, hostId, onPick }: {
+  players: Player[]; scores: AliasPublicState['scores']; activeTeam: number; playing: boolean; describerId: string | undefined; hostId: string; onPick: (p: Player) => void;
+}) {
+  return (
+    <div className="flex gap-2 justify-center">
+      {[0, 1].map(t => (
+        <div key={t} className="flex-1 rounded-xl px-3 py-2 text-center" style={{ background: TEAM[t]!.bg, border: `1px solid ${activeTeam === t && playing ? TEAM[t]!.color : 'transparent'}` }}>
+          <p className="font-mono text-[11px]" style={{ color: TEAM[t]!.color }}>{TEAM[t]!.name}</p>
+          <p className="font-display font-bold text-2xl" style={{ color: TEAM[t]!.color }}>{scores[t]}</p>
+          <div className="flex flex-wrap justify-center gap-1 mt-1.5">
+            {players.filter(p => p.team === t).map(p => (
+              <button key={p.userId} onClick={() => onPick(p)} aria-label={p.nickname} className="relative active:scale-90 transition-transform"
+                style={{ outline: describerId === p.userId ? `2px solid ${TEAM[t]!.color}` : 'none', borderRadius: '50%' }}>
+                <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={26} dim={!p.connected} />
+                {p.userId === hostId && <span className="absolute -top-1 -right-1"><CrownIcon size={11} /></span>}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+});
+
+/** What has been typed at the table. It follows the chat itself, so a new line redraws this list and nothing else. */
+const GuessChat = memo(function GuessChat() {
+  const guesses = useAliasStore(s => s.guesses);
+  return (
+    <div className="max-h-40 overflow-y-auto space-y-1 mb-2 px-1">
+      {guesses.slice(-20).map((g, i) => (
+        <p key={i} className="font-mono text-[13px]"><span style={{ color: TEAM[g.team]!.color }}>{g.nickname}:</span> <span className="text-white/70">{g.text}</span></p>
+      ))}
+    </div>
+  );
+});
+
+/** Where a guesser types. The text is its own state: a keystroke redraws the box and nothing else. */
+const GuessBox = memo(function GuessBox({ nickname }: { nickname: string }) {
+  const [text, setText] = useState('');
+  const submit = () => { const t = text.trim(); if (!t) return; useAliasStore.getState().sendGuess(t, nickname); setText(''); };
+  return (
+    <div className="flex gap-2">
+      <input value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') submit(); }}
+        placeholder="გამოცანა…" maxLength={60}
+        className="flex-1 px-3 py-2 rounded-xl font-mono text-[14px] text-white bg-white/5 border border-white/10 outline-none focus:border-neon-cyan/40" />
+      <button onClick={submit} className="px-4 rounded-xl font-mono text-neon-cyan" style={{ border: '1px solid rgba(0,229,255,0.35)' }}>➤</button>
+    </div>
+  );
+});
 
 /** Who is watching this table. Opened from the eye in the top bar; tap a name for the menu. */
 function WatchersSheet({ watchers, myId, onPick, onClose }: {
@@ -93,10 +191,14 @@ function ExitMenu({ watching, onStay, onLeave, onClose }: { watching: boolean; o
 export function AliasGame() {
   const profile = useAuthStore(s => s.profile);
   const nickname = profile?.username ?? 'Player';
-  const { match, minimized, setMinimized, nudgedBy, guesses, leaveMatch, switchTeam, startMatch, startTurn, mark, rematch, sendGuess, error, clearError } = useAliasStore();
+  // Only what this screen draws is followed. (The whole store would redraw the table on every chat line.)
+  const match = useAliasStore(s => s.match);
+  const minimized = useAliasStore(s => s.minimized);
+  const nudgedBy = useAliasStore(s => s.nudgedBy);
+  const error = useAliasStore(s => s.error);
+  // The actions never change.
+  const { setMinimized, leaveMatch, switchTeam, startMatch, startTurn, mark, rematch, clearError } = useAliasStore.getState();
 
-  const [now, setNow] = useState(Date.now());
-  const [guessText, setGuessText] = useState('');
   const [showExit, setShowExit] = useState(false);
   const [menuFor, setMenuFor] = useState<MenuTarget | null>(null);
   const [profileId, setProfileId] = useState<string | null>(null);
@@ -106,8 +208,8 @@ export function AliasGame() {
   const seenWatchers = useRef<Set<string> | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevStatus = useRef<string>('');
-
-  useEffect(() => { const iv = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(iv); }, []);
+  const hostIdRef = useRef<string | null>(null);
+  hostIdRef.current = match?.hostId ?? null;
 
   /*
    * Voice, because ალიასი without it is not the game.
@@ -117,10 +219,13 @@ export function AliasGame() {
    * right now. One LiveKit room per match, live from the lobby so the team can
    * sort out who is on which side before the clock starts.
    *
+   * This screen only joins the room; the bar and the pill's microphone follow the voice themselves, so
+   * somebody starting to talk does not redraw the table.
+   *
    * Declared above the `!match` return: hooks cannot be conditional.
    */
   const { enabled: livekitEnabled } = useLiveKitGate();
-  const lkVoice = useLivekitRoomVoice({
+  useLivekitRoomJoin({
     roomId: match?.id ? `alias_${match.id}` : null,
     identity: profile?.id ?? null,
     active: livekitEnabled && !!match?.id && match?.status !== 'finished',
@@ -160,15 +265,15 @@ export function AliasGame() {
     prevStatus.current = match.status;
   }, [match?.status]);
 
+  /** Tapping a face or a name at the table opens this person's menu. Stable, so the scoreboard need not be redrawn for it. */
+  const pickPlayer = useCallback((p: Player) =>
+    setMenuFor({ userId: p.userId, nickname: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, isPlayer: true, isHost: p.userId === hostIdRef.current }), []);
+
   if (!match) return null;
   const myId = match.myUserId;
   const amSpectator = match.amSpectator;
   const isHost = match.hostId === myId;
-  const secondsLeft = match.turn ? Math.max(0, Math.ceil((match.turn.endsAt - now) / 1000)) : 0;
 
-  /** Tapping a face or a name at the table opens this person's menu. */
-  const pickPlayer = (p: AliasPublicState['players'][number]) =>
-    setMenuFor({ userId: p.userId, nickname: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, isPlayer: true, isHost: p.userId === match.hostId });
   const pickWatcher = (w: AliasPublicState['spectators'][number]) => {
     setShowWatchers(false);
     setMenuFor({ userId: w.userId, nickname: w.nickname, avatar: w.avatar, avatarUrl: w.avatarUrl, frame: w.frame, isPlayer: false, isHost: false });
@@ -181,49 +286,20 @@ export function AliasGame() {
    * app's "large text" mode would otherwise stretch it across half the screen and wrap it.
    */
   if (minimized) {
-    const status = wakeToast ?? (match.status === 'finished' ? 'დასრულდა' : match.turn ? `⏱ ${secondsLeft}წმ` : match.status === 'waiting' ? 'ლობი' : 'თამაში');
     return createPortal(
       <div className="fixed left-1/2 -translate-x-1/2 z-[330] flex items-center gap-1.5" style={{ top: 'calc(env(safe-area-inset-top, 0px) + 4px)', width: 'max-content', maxWidth: '96vw' }}>
         <button onClick={() => setMinimized(false)} aria-label="ალიასში დაბრუნება"
           className="flex items-center rounded-full active:scale-95 transition-transform"
           style={{ height: 32, gap: 6, padding: '0 12px 0 10px', whiteSpace: 'nowrap', background: 'linear-gradient(135deg, rgba(77,159,255,0.96), rgba(124,58,237,0.96))', boxShadow: '0 4px 16px rgba(77,159,255,0.4)', border: '1px solid rgba(255,255,255,0.25)' }}>
           <span style={{ fontSize: 14, lineHeight: 1 }}>🗣</span>
-          <span className="font-mono" style={{ fontSize: 11, lineHeight: 1, color: 'rgba(255,255,255,0.95)' }}>{status}</span>
+          <PillStatus wake={wakeToast} finished={match.status === 'finished'} waiting={match.status === 'waiting'} endsAt={match.turn?.endsAt ?? null} />
           <span className="font-display font-bold" style={{ fontSize: 12, lineHeight: 1, color: '#fff' }}>· დაბრუნება ›</span>
         </button>
-        {livekitEnabled && !amSpectator && (
-          <button onClick={lkVoice.toggleMic} disabled={!lkVoice.connected || lkVoice.dead || lkVoice.forceMuted} aria-label="მიკროფონი"
-            className="rounded-full flex items-center justify-center active:scale-95 transition-transform disabled:opacity-40"
-            style={{ width: 32, height: 32, fontSize: 14, background: lkVoice.micEnabled ? 'rgba(34,211,107,0.92)' : 'rgba(20,18,34,0.96)', border: '1px solid rgba(255,255,255,0.25)' }}>
-            {lkVoice.micEnabled ? '🎙' : '🔇'}
-          </button>
-        )}
+        {livekitEnabled && !amSpectator && <PillMic />}
       </div>,
       document.body,
     );
   }
-
-  const submitGuess = () => { const t = guessText.trim(); if (!t) return; sendGuess(t, nickname); setGuessText(''); };
-
-  const Scoreboard = () => (
-    <div className="flex gap-2 justify-center">
-      {[0, 1].map(t => (
-        <div key={t} className="flex-1 rounded-xl px-3 py-2 text-center" style={{ background: TEAM[t]!.bg, border: `1px solid ${match.activeTeam === t && match.status === 'play' ? TEAM[t]!.color : 'transparent'}` }}>
-          <p className="font-mono text-[11px]" style={{ color: TEAM[t]!.color }}>{TEAM[t]!.name}</p>
-          <p className="font-display font-bold text-2xl" style={{ color: TEAM[t]!.color }}>{match.scores[t]}</p>
-          <div className="flex flex-wrap justify-center gap-1 mt-1.5">
-            {match.players.filter(p => p.team === t).map(p => (
-              <button key={p.userId} onClick={() => pickPlayer(p)} aria-label={p.nickname} className="relative active:scale-90 transition-transform"
-                style={{ outline: match.turn?.describerId === p.userId ? `2px solid ${TEAM[t]!.color}` : 'none', borderRadius: '50%' }}>
-                <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={26} dim={!p.connected} />
-                {p.userId === match.hostId && <span className="absolute -top-1 -right-1"><CrownIcon size={11} /></span>}
-              </button>
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
 
   return createPortal(
     <div className="fixed inset-0 z-[500] flex flex-col select-none" style={{ background: '#0a0a18' }}
@@ -259,13 +335,7 @@ export function AliasGame() {
         </div>
       )}
 
-      {/* Voice — the bar, and the voice changer beside it. A watcher only listens, so no changer. */}
-      {livekitEnabled && match.status !== 'finished' && (
-        <div className="px-3 pt-2 flex-shrink-0 flex flex-col gap-2">
-          <LiveKitVoiceBarView voice={lkVoice} listenOnlyLabel="🎧 მხოლოდ მოსმენა" />
-          {!amSpectator && <div className="flex flex-col items-start"><VoiceDisguiseButton /></div>}
-        </div>
-      )}
+      {livekitEnabled && match.status !== 'finished' && <AliasVoiceBar spectator={amSpectator} />}
 
       <div className="flex-1 overflow-y-auto p-4">
         <div className="max-w-md mx-auto">
@@ -322,7 +392,9 @@ export function AliasGame() {
           {/* ══ PLAY ══ */}
           {match.status === 'play' && (
             <div className="pt-1">
-              <div className="mb-4"><Scoreboard /></div>
+              <div className="mb-4">
+                <Scoreboard players={match.players} scores={match.scores} activeTeam={match.activeTeam} playing describerId={match.turn?.describerId} hostId={match.hostId} onPick={pickPlayer} />
+              </div>
 
               {/* Between turns — waiting for the next describer to start */}
               {!match.turn && (
@@ -358,7 +430,7 @@ export function AliasGame() {
                 <>
                   {/* Timer */}
                   <div className="text-center mb-4">
-                    <span className="font-display font-bold text-3xl" style={{ color: secondsLeft <= 10 ? '#ff5d6c' : '#fff' }}>⏱ {secondsLeft}წმ</span>
+                    <TurnClock endsAt={match.turn.endsAt} />
                   </div>
 
                   {match.amDescriber ? (
@@ -391,19 +463,8 @@ export function AliasGame() {
 
                   {/* Guess chat */}
                   <div className="mt-6">
-                    <div className="max-h-40 overflow-y-auto space-y-1 mb-2 px-1">
-                      {guesses.slice(-20).map((g, i) => (
-                        <p key={i} className="font-mono text-[13px]"><span style={{ color: TEAM[g.team]!.color }}>{g.nickname}:</span> <span className="text-white/70">{g.text}</span></p>
-                      ))}
-                    </div>
-                    {!match.amDescriber && !amSpectator && (
-                      <div className="flex gap-2">
-                        <input value={guessText} onChange={e => setGuessText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') submitGuess(); }}
-                          placeholder="გამოცანა…" maxLength={60}
-                          className="flex-1 px-3 py-2 rounded-xl font-mono text-[14px] text-white bg-white/5 border border-white/10 outline-none focus:border-neon-cyan/40" />
-                        <button onClick={submitGuess} className="px-4 rounded-xl font-mono text-neon-cyan" style={{ border: '1px solid rgba(0,229,255,0.35)' }}>➤</button>
-                      </div>
-                    )}
+                    <GuessChat />
+                    {!match.amDescriber && !amSpectator && <GuessBox nickname={nickname} />}
                   </div>
                 </>
               )}

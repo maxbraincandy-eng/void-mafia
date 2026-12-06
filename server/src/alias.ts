@@ -14,6 +14,7 @@ import {
 import { emitToPlayers, socketForUser } from './lib/liveSocket.js';
 import { trackCompletion, ADAPTERS } from './services/gameProgressService.js';
 import { getPlayer, getActiveMute } from './services/playerService.js';
+import { lightAvatar } from './lib/avatarUrl.js';
 import { canDo, logKick } from './services/moderationService.js';
 
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
@@ -61,7 +62,7 @@ async function whoIs(profileId: string): Promise<AliasWho> {
   try {
     const p = await getPlayer(profileId);
     if (!p) return {};
-    return { avatar: p.avatar, avatarUrl: p.avatarUrl ?? null, frame: p.cosmetics?.equippedFrame ?? null, staff: canDo(p, 'kick') };
+    return { avatar: p.avatar, avatarUrl: lightAvatar(p.id, p.avatarUrl), frame: p.cosmetics?.equippedFrame ?? null, staff: canDo(p, 'kick') };
   } catch { return {}; }
 }
 

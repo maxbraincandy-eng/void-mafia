@@ -385,13 +385,14 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
   const isMod   = profile?.isModerator ?? false;
   const isOwner = profile?.moderatorLevel === 'owner';
   const { openDmList, openMoreMenu } = useSocialStore();
-  const checkersMatch = useCheckersStore(s => s.match);
-  const ludoMatch     = useLudoStore(s => s.match);
-  const jokerMatch    = useJokerStore(s => s.match);
-  const wwwMatch      = useWWWStore(s => s.match);
-  const unoMatch      = useUnoStore(s => s.match);
-  const blackoutMatch = useBlackoutStore(s => s.match);
-  const aliasMatch    = useAliasStore(s => s.match);
+  // Only whether a game is open matters here — following the match itself would redraw the whole app on every move of every game.
+  const checkersMatch = useCheckersStore(s => !!s.match);
+  const ludoMatch     = useLudoStore(s => !!s.match);
+  const jokerMatch    = useJokerStore(s => !!s.match);
+  const wwwMatch      = useWWWStore(s => !!s.match);
+  const unoMatch      = useUnoStore(s => !!s.match);
+  const blackoutMatch = useBlackoutStore(s => !!s.match);
+  const aliasMatch    = useAliasStore(s => !!s.match);
   // Minimized, the table is still there (and still on its voice) but the app is free to be used.
   const aliasMinimized = useAliasStore(s => s.minimized);
   const wwwMinimized = useWWWStore(s => s.minimized);
@@ -399,13 +400,13 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
   const cnMinimized = useCodenamesStore(s => s.minimized);
   const drawMinimized = useDrawStore(s => s.minimized);
   const liesMinimized = useLiesStore(s => s.minimized);
-  const spyfallMatch  = useSpyfallStore(s => s.match);
-  const pokerTable    = usePokerStore(s => s.table);
-  const liesMatch     = useLiesStore(s => s.match);
-  const xmMatch       = useSxvaMafiaStore(s => s.match);
-  const wpMatch       = useWatchPartyStore(s => s.match);
-  const drawMatch     = useDrawStore(s => s.match);
-  const cnMatch       = useCodenamesStore(s => s.match);
+  const spyfallMatch  = useSpyfallStore(s => !!s.match);
+  const pokerTable    = usePokerStore(s => !!s.table);
+  const liesMatch     = useLiesStore(s => !!s.match);
+  const xmMatch       = useSxvaMafiaStore(s => !!s.match);
+  const wpMatch       = useWatchPartyStore(s => !!s.match);
+  const drawMatch     = useDrawStore(s => !!s.match);
+  const cnMatch       = useCodenamesStore(s => !!s.match);
   // Sensei's and Yavela's rooms: which is open, and whether it is put aside while the room is held.
   const dockOpen = useGameDock(s => s.open);
   const dockPill = useDockPill();

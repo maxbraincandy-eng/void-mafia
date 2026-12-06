@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow';
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -66,6 +67,15 @@ import type { WWWListItem } from '@/types/www';
 import type { UnoListItem } from '@/types/uno';
 import { T } from '@/design/tokens';
 import { haptic } from '@/lib/haptics';
+
+/**
+ * The few fields of a game's store this screen shows (its list of open tables, whether it is busy, its actions) —
+ * not the store. Following the whole store redraws this big screen on every move of a game that is being played
+ * on top of it, whether it is on screen or not.
+ */
+function pick<S extends object, K extends keyof S>(keys: readonly K[]) {
+  return (s: S): Pick<S, K> => { const o = {} as Pick<S, K>; for (const k of keys) o[k] = s[k]; return o; };
+}
 
 
 // ── Sections ─────────────────────────────────────────────────────────────────
@@ -199,7 +209,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     matchList: wwList, isLoading: wwLoading, error: wwError,
     fetchList: wwFetch, createMatch: wwCreate, joinMatch: wwJoin, clearError: wwClear,
     watchList: wwWatch, fetchWatchList: wwWatchFetch, spectateMatch: wwSpectate,
-  } = useWWWStore();
+  } = useWWWStore(useShallow(pick(['matchList', 'isLoading', 'error', 'fetchList', 'createMatch', 'joinMatch', 'clearError', 'watchList', 'fetchWatchList', 'spectateMatch'] as const)));
   const [wwJoinCode, setWwJoinCode] = useState('');
 
   // ── UNO ─────────────────────────────────────────────────────────────
@@ -207,7 +217,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     matchList: unoList, isLoading: unoLoading, error: unoError,
     fetchList: unoFetch, createMatch: unoCreate, joinMatch: unoJoin,
     spectateMatch: unoSpectate, clearError: unoClear,
-  } = useUnoStore();
+  } = useUnoStore(useShallow(pick(['matchList', 'isLoading', 'error', 'fetchList', 'createMatch', 'joinMatch', 'spectateMatch', 'clearError'] as const)));
   const [unoJoinCode, setUnoJoinCode] = useState('');
   const [unoMaxPlayers, setUnoMaxPlayers] = useState(4);
 
@@ -215,7 +225,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   const {
     matchList: boList, isLoading: boLoading, error: boError,
     fetchList: boFetch, createMatch: boCreate, joinMatch: boJoin, clearError: boClear,
-  } = useBlackoutStore();
+  } = useBlackoutStore(useShallow(pick(['matchList', 'isLoading', 'error', 'fetchList', 'createMatch', 'joinMatch', 'clearError'] as const)));
   const [boJoinCode, setBoJoinCode] = useState('');
 
   // ── Alias ───────────────────────────────────────────────────────────
@@ -223,14 +233,14 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     matchList: alList, isLoading: alLoading, error: alError,
     fetchList: alFetch, createMatch: alCreate, joinMatch: alJoin, clearError: alClear,
     watchList: alWatch, fetchWatchList: alWatchFetch, spectateMatch: alSpectate,
-  } = useAliasStore();
+  } = useAliasStore(useShallow(pick(['matchList', 'isLoading', 'error', 'fetchList', 'createMatch', 'joinMatch', 'clearError', 'watchList', 'fetchWatchList', 'spectateMatch'] as const)));
   const [alJoinCode, setAlJoinCode] = useState('');
 
   // ── სოციალური პოკერი ────────────────────────────────────────────────
   const {
     tables: pkList, isLoading: pkLoading, error: pkError,
     fetchList: pkFetch, createTable: pkCreate, joinTable: pkJoin, clearError: pkClear,
-  } = usePokerStore();
+  } = usePokerStore(useShallow(pick(['tables', 'isLoading', 'error', 'fetchList', 'createTable', 'joinTable', 'clearError'] as const)));
   const [pkJoinCode, setPkJoinCode] = useState('');
   const [pkBlind, setPkBlind] = useState(10);
   const [pkSeats, setPkSeats] = useState(6);
@@ -240,7 +250,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     matchList: spList, isLoading: spLoading, error: spError,
     fetchList: spFetch, createMatch: spCreate, joinMatch: spJoin, clearError: spClear,
     watchList: spWatch, fetchWatchList: spWatchFetch, spectateMatch: spSpectate,
-  } = useSpyfallStore();
+  } = useSpyfallStore(useShallow(pick(['matchList', 'isLoading', 'error', 'fetchList', 'createMatch', 'joinMatch', 'clearError', 'watchList', 'fetchWatchList', 'spectateMatch'] as const)));
   const [spJoinCode, setSpJoinCode] = useState('');
 
   // ── ტყუილების ოსტატი (Master of Lies) ───────────────────────────────
@@ -248,7 +258,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     matchList: liList, isLoading: liLoading, error: liError,
     fetchList: liFetch, createMatch: liCreate, joinMatch: liJoin, clearError: liClear,
     watchList: liWatch, fetchWatchList: liWatchFetch, spectateMatch: liSpectate,
-  } = useLiesStore();
+  } = useLiesStore(useShallow(pick(['matchList', 'isLoading', 'error', 'fetchList', 'createMatch', 'joinMatch', 'clearError', 'watchList', 'fetchWatchList', 'spectateMatch'] as const)));
   const [liJoinCode, setLiJoinCode] = useState('');
 
   // მაფია ჰოსტით used to live here. It is a mafia game, so it now opens from
@@ -259,7 +269,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     matchList: drList, isLoading: drLoading, error: drError,
     fetchList: drFetch, createMatch: drCreate, joinMatch: drJoin, clearError: drClear,
     watchList: drWatch, fetchWatchList: drWatchFetch, spectateMatch: drSpectate,
-  } = useDrawStore();
+  } = useDrawStore(useShallow(pick(['matchList', 'isLoading', 'error', 'fetchList', 'createMatch', 'joinMatch', 'clearError', 'watchList', 'fetchWatchList', 'spectateMatch'] as const)));
   const [drJoinCode, setDrJoinCode] = useState('');
 
   // ── Codenames ───────────────────────────────────────────────────────
@@ -267,7 +277,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     matchList: cnList, isLoading: cnLoading, error: cnError,
     fetchList: cnFetch, createMatch: cnCreate, joinMatch: cnJoin, clearError: cnClear,
     watchList: cnWatch, fetchWatchList: cnWatchFetch, spectateMatch: cnSpectate,
-  } = useCodenamesStore();
+  } = useCodenamesStore(useShallow(pick(['matchList', 'isLoading', 'error', 'fetchList', 'createMatch', 'joinMatch', 'clearError', 'watchList', 'fetchWatchList', 'spectateMatch'] as const)));
   const [cnJoinCode, setCnJoinCode] = useState('');
 
   // ── Hub UI state ─────────────────────────────────────────────────────
