@@ -15,6 +15,7 @@ import {
 } from './services/jokerService.js';
 import { getPlayer } from './services/playerService.js';
 import { award } from './services/legacyService.js';
+import { visibleSocketIds } from './lib/stealth.js';
 import {
   voiceJoin as jokerVoiceJoin,
   voiceLeave as jokerVoiceLeave,
@@ -53,7 +54,7 @@ function toPublic(match: JokerMatch) {
       avatar: p.avatar ?? '🃏',
       avatarUrl: p.avatarUrl ?? null,
     })),
-    spectatorCount: match.spectatorSocketIds.length,
+    spectatorCount: visibleSocketIds(match.spectatorSocketIds).length,
     botPlayerIds: match.botPlayerIds,
     roundPlan: match.roundPlan,
     pulkaIds: match.pulkaIds,
@@ -87,7 +88,7 @@ function toListItem(match: JokerMatch) {
     mode: match.settings.mode,
     playerNames: match.players.map(p => p.name),
     playerCount: match.players.length,
-    spectatorCount: match.spectatorSocketIds.length,
+    spectatorCount: visibleSocketIds(match.spectatorSocketIds).length,
     createdAt: match.createdAt,
   };
 }

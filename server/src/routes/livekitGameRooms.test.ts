@@ -18,6 +18,7 @@ process.env.LIVEKIT_API_SECRET = 'test_secret_that_is_long_enough_for_hs256_sign
 process.env.LIVEKIT_URL = 'wss://livekit.invalid';
 
 import { createLiveKitRouter, gameVoiceRights } from './livekitRoutes.js';
+import { setInvisible, _resetStealthForTests } from '../lib/stealth.js';
 import { createRoom, joinRoom, spectateRoom, senseiVoiceRoom } from '../services/senseiCoopService.js';
 import { createMatch, joinMatch, spectateMatch, yavelaVoiceRoom } from '../services/yavelaService.js';
 import { createMatch as wwwCreate, joinMatch as wwwJoin, spectateMatch as wwwSpectate, wwwVoiceRoom } from '../services/wwwService.js';
@@ -34,7 +35,7 @@ before(async () => {
 after(() => { server?.close(); });
 
 /** What the token lets its holder do, read straight out of the JWT. */
-async function grants(identity: string, room: string, extra = ''): Promise<{ canPublish: boolean; canSubscribe: boolean; canPublishData: boolean; room: string }> {
+async function grants(identity: string, room: string, extra = ''): Promise<{ canPublish: boolean; canSubscribe: boolean; canPublishData: boolean; room: string; hidden?: boolean }> {
   const res = await fetch(`${base}/livekit/token?identity=${identity}&room=${room}${extra}`);
   const body = await res.json() as { ok: boolean; token: string };
   assert.ok(body.ok, 'no token was issued');
@@ -112,4 +113,30 @@ test('in რა? სად? როდის? a team\'s own room is open to that 
     assert.equal(res.status, 403, `${who} was given a token for team A's private room`);
     assert.equal(((await res.json()) as { ok: boolean }).ok, false);
   }
+});
+
+test('the owner who listens in stealth is hidden from the room\'s participants — a listener only, and only the owner', async () => {
+  _resetStealthForTests();
+  const r = createRoom('lkh_alice', 'lkh_sa', 'Alice');
+  joinRoom(r.code, 'lkh_bob', 'lkh_sb', 'Bob');
+  spectateRoom(r.code, 'lkh_eye', 'lkh_se', 'Eye');
+  spectateRoom(r.code, 'lkh_owner', 'lkh_so', 'Owner');
+  const room = senseiVoiceRoom(r.id);
+
+  // Nobody in stealth: nobody is hidden.
+  assert.ok(!(await grants('lkh_owner', room)).hidden, 'hidden without stealth');
+  setInvisible('lkh_owner', true);
+  const owner = await grants('lkh_owner', room);
+  assert.equal(owner.hidden, true, 'the listening owner is listed among the room\'s participants');
+  assert.equal(owner.canPublish, false);
+  assert.equal(owner.canSubscribe, true, 'hidden, they must still hear the table');
+  assert.ok(!(await grants('lkh_eye', room)).hidden, 'an ordinary watcher was hidden');
+  // A player is heard, so is not hidden: LiveKit does not let a hidden participant publish.
+  setInvisible('lkh_alice', true);
+  const alice = await grants('lkh_alice', room);
+  assert.equal(alice.canPublish, true);
+  assert.ok(!alice.hidden, 'a player who speaks was hidden');
+  // What the asker says changes nothing.
+  assert.equal((await grants('lkh_owner', room, '&canPublish=1')).hidden, true);
+  _resetStealthForTests();
 });

@@ -14,6 +14,7 @@ import {
   type LudoMatch, type LudoColor,
 } from './services/ludoService.js';
 import { award } from './services/legacyService.js';
+import { visibleSocketIds } from './lib/stealth.js';
 import {
   voiceJoin as ludoVoiceJoin,
   voiceLeave as ludoVoiceLeave,
@@ -53,7 +54,7 @@ function toPublic(match: LudoMatch) {
     consecutiveSixes: match.consecutiveSixes,
     winnerColor: match.winnerColor,
     chat: match.chat.slice(-80),
-    spectatorCount: match.spectatorSocketIds.length,
+    spectatorCount: visibleSocketIds(match.spectatorSocketIds).length,
   };
 }
 
@@ -68,7 +69,7 @@ function toListItem(match: LudoMatch) {
     playerCount: playerNames.length,
     maxPlayers: match.maxPlayers,
     playerNames,
-    spectatorCount: match.spectatorSocketIds.length,
+    spectatorCount: visibleSocketIds(match.spectatorSocketIds).length,
     createdAt: match.createdAt,
   };
 }

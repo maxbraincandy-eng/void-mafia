@@ -13,6 +13,7 @@ import {
   type CheckersMatch, type PieceColor, type CheckersChatMsg,
 } from './services/checkersService.js';
 import { award } from './services/legacyService.js';
+import { visibleSocketIds } from './lib/stealth.js';
 import { buildIceConfig } from './lib/iceConfig.js';
 import { voiceJoin, voiceLeave, voiceGetMatchId } from './services/checkersVoiceService.js';
 
@@ -47,7 +48,7 @@ function toPublic(match: CheckersMatch) {
     winnerColor: match.winnerColor,
     settings: match.settings,
     chat: match.chat.slice(-80),
-    spectatorCount: match.spectatorSocketIds.length,
+    spectatorCount: visibleSocketIds(match.spectatorSocketIds).length,
     mustContinueFrom: match.mustContinueFrom,
   };
 }
@@ -60,7 +61,7 @@ function toListItem(match: CheckersMatch) {
     redName: match.red.name,
     blackName: match.black?.name ?? null,
     currentTurn: match.currentTurn,
-    spectatorCount: match.spectatorSocketIds.length,
+    spectatorCount: visibleSocketIds(match.spectatorSocketIds).length,
     createdAt: match.createdAt,
   };
 }
@@ -447,7 +448,7 @@ function handleCheckersLeave(io: AppServer, socketId: string, match: CheckersMat
     io.emit('checkers:list_update' as any, getOpenMatches().map(m => ({
       id: m.id, code: m.code, status: m.status,
       redName: m.red.name, blackName: m.black?.name ?? null,
-      currentTurn: m.currentTurn, spectatorCount: m.spectatorSocketIds.length, createdAt: m.createdAt,
+      currentTurn: m.currentTurn, spectatorCount: visibleSocketIds(m.spectatorSocketIds).length, createdAt: m.createdAt,
     })));
   }
 }

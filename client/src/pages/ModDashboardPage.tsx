@@ -1,3 +1,4 @@
+import { rememberStealth } from '@/lib/stealthPref';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -294,18 +295,18 @@ export function ModPanel({ open, onClose }: { open: boolean; onClose: () => void
 
   const loadStealth = () => {
     socket.emit('mod:get_ghost' as any, (res: Res<{ ghost: boolean; invisible: boolean }>) => {
-      if (res.ok) { setGhost(res.data.ghost); setInvisible(res.data.invisible); }
+      if (res.ok) { setGhost(res.data.ghost); setInvisible(res.data.invisible); rememberStealth(res.data); }
     });
   };
   const toggleInvisible = (newVal: boolean) => {
     socket.emit('mod:set_invisible' as any, { enabled: newVal }, (res: Res<{ enabled: boolean }>) => {
-      if (res.ok) { setInvisible(res.data.enabled); addToast(`Invisible Mode ${res.data.enabled ? 'ON' : 'OFF'}`, 'success'); }
+      if (res.ok) { setInvisible(res.data.enabled); rememberStealth({ invisible: res.data.enabled, ghost: ghost && res.data.enabled }); addToast(`Invisible Mode ${res.data.enabled ? 'ON' : 'OFF'}`, 'success'); }
       else addToast((res as any).error ?? 'Failed', 'error');
     });
   };
   const toggleGhost = (newVal: boolean) => {
     socket.emit('mod:set_ghost' as any, { enabled: newVal }, (res: Res<{ ghost: boolean; invisible: boolean }>) => {
-      if (res.ok) { setGhost(res.data.ghost); setInvisible(res.data.invisible); addToast(`Ghost Mode ${res.data.ghost ? 'ON' : 'OFF'}`, 'success'); }
+      if (res.ok) { setGhost(res.data.ghost); setInvisible(res.data.invisible); rememberStealth(res.data); addToast(`Ghost Mode ${res.data.ghost ? 'ON' : 'OFF'}`, 'success'); }
       else addToast((res as any).error ?? 'Failed', 'error');
     });
   };
@@ -375,10 +376,10 @@ export function ModPanel({ open, onClose }: { open: boolean; onClose: () => void
         emit('mod:toggle_maintenance', { enabled: onoff(parts[1]) }, (d) => `maintenance ${d.enabled ? 'ON' : 'OFF'}`);
         break;
       case 'invisible':
-        emit('mod:set_invisible', { enabled: onoff(parts[1]) }, (d) => `invisible ${d.enabled ? 'ON' : 'OFF'}`);
+        emit('mod:set_invisible', { enabled: onoff(parts[1]) }, (d) => { rememberStealth({ invisible: !!d.enabled, ghost: ghost && !!d.enabled }); return `invisible ${d.enabled ? 'ON' : 'OFF'}`; });
         break;
       case 'ghost':
-        emit('mod:set_ghost', { enabled: onoff(parts[1]) }, (d) => `ghost ${d.ghost ? 'ON' : 'OFF'} (invisible ${d.invisible ? 'ON' : 'OFF'})`);
+        emit('mod:set_ghost', { enabled: onoff(parts[1]) }, (d) => { rememberStealth({ invisible: !!d.invisible, ghost: !!d.ghost }); return `ghost ${d.ghost ? 'ON' : 'OFF'} (invisible ${d.invisible ? 'ON' : 'OFF'})`; });
         break;
       case 'inspect': {
         const t = needTarget(parts[1]); if (!t) break;
@@ -1410,6 +1411,9 @@ export function ModPanel({ open, onClose }: { open: boolean; onClose: () => void
               </div>
               <p className="text-white/30 font-mono text-[11px] leading-relaxed">
                 Hidden from the online count, friends' presence, "currently playing", and friend pings.
+                In every game you can sit down to watch (ალიასი, ყაველა, სენსეი, ტყუილების ოსტატი, დახაზე, Codenames, ჯაშუში,
+                რა? სად? როდის?, UNO, ჯოკერი, დამკა, ლუდო, პოკერი, სხვა მაფია, მაფია), you are not in the list of
+                watchers, not in the count, and nobody is told you sat down; in voice you are not shown among the participants.
                 You stay fully functional — only what other users see changes. All your actions are still audit-logged.
               </p>
               {invisible && (

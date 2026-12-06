@@ -21,6 +21,7 @@
  */
 
 import { Rain, arrived, pointsOf, emptyCounts, LIVES, ARENA_W, type Counts } from './yavelaSchedule.js';
+import { visibleWatchers } from '../lib/stealth.js';
 
 export const MAX_PLAYERS = 8;
 /** People who may sit and watch one room: no seat, no score, and nothing they do reaches the players. */
@@ -285,7 +286,7 @@ export function listWatchable(): YWatchItem[] {
     .filter(m => m.players.some(p => p.connected) && m.spectators.length < MAX_SPECTATORS)
     .map(m => ({
       id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '', status: m.status,
-      playerCount: m.players.length, maxPlayers: m.maxPlayers, spectatorCount: m.spectators.length, names: m.players.map(p => p.nickname),
+      playerCount: m.players.length, maxPlayers: m.maxPlayers, spectatorCount: visibleWatchers(m.spectators).length, names: m.players.map(p => p.nickname),
     }));
 }
 
@@ -490,7 +491,8 @@ export function publicView(m: YMatch, now: number = Date.now()): YPublic {
     players: m.players.map(p => ({
       userId: p.userId, nickname: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, connected: p.connected, rounds: p.rounds, finished: p.finished,
     })),
-    spectators: m.spectators.map(w => ({ userId: w.userId, nickname: w.nickname, avatar: w.avatar, avatarUrl: w.avatarUrl, frame: w.frame })),
+    // The owner who watches in stealth is not listed, nor counted anywhere (lib/stealth.ts) — they still get this state.
+    spectators: visibleWatchers(m.spectators).map(w => ({ userId: w.userId, nickname: w.nickname, avatar: w.avatar, avatarUrl: w.avatarUrl, frame: w.frame })),
     seed: started ? m.seed : null, startAt: started ? m.startAt : null, serverNow: now, results: m.results,
   };
 }

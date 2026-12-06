@@ -33,6 +33,7 @@ import { registerDeathrunHandlers } from './deathrun.js';
 import { registerLogicHandlers } from './logic.js';
 import { registerMergeHandlers } from './merge.js';
 import { registerAliasHandlers, handleAliasDisconnect } from './alias.js';
+import { bindStealthIo } from './lib/stealth.js';
 import { registerYavelaHandlers, handleYavelaDisconnect } from './yavela.js';
 import { registerSenseiCoopHandlers, handleSenseiCoopDisconnect } from './senseiCoop.js';
 import { registerDrawHandlers, handleDrawDisconnect } from './draw.js';
@@ -444,7 +445,8 @@ function shown(p: Player): string { return p.anonAlias ?? p.name; }
 
 async function applySpectatorInvisibility(player: Player, profileId: string | null): Promise<boolean> {
   if (!player.isSpectator) return false;
-  try { player.invisibleSpectator = await resolveSpectatorInvisible(profileId); } catch { /* non-fatal */ }
+  // The saved default (a bought perk) — or the owner's stealth, which hides them from every game's spectator list.
+  try { player.invisibleSpectator = (await resolveSpectatorInvisible(profileId)) || isInvisible(profileId); } catch { /* non-fatal */ }
   return !!player.invisibleSpectator;
 }
 
@@ -8716,6 +8718,7 @@ export function attachSocketHandlers(io: AppServer): void {
 
     // ── Alias word game ──────────────────────────────────────────────
     registerAliasHandlers(io, socket);
+    bindStealthIo(io);   // so a socket id can be traced back to the owner it belongs to (lib/stealth.ts)
 
     // ── ყაველას თავგადასავალი ───────────────────────────────────────
     registerYavelaHandlers(io, socket);

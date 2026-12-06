@@ -51,6 +51,7 @@ import { useBlackoutStore } from '@/store/blackoutStore';
 import { AliasGame } from '@/components/alias/AliasGame';
 import { AliasNotice } from '@/components/alias/AliasNotice';
 import { TableNotices } from '@/components/ui/TableNotices';
+import { useStealthRestore } from '@/hooks/useStealthRestore';
 import { useAliasStore } from '@/store/aliasStore';
 import { useGameDock, useDockPill } from '@/store/gameDockStore';
 import { useSenseiCoopStore } from '@/store/senseiCoopStore';
@@ -384,6 +385,8 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
   const profile = useAuthStore(s => s.profile);
   const isMod   = profile?.isModerator ?? false;
   const isOwner = profile?.moderatorLevel === 'owner';
+  // The owner's stealth is kept in the server's memory; put it back after a restart (see the hook).
+  useStealthRestore(isOwner);
   const { openDmList, openMoreMenu } = useSocialStore();
   // Only whether a game is open matters here — following the match itself would redraw the whole app on every move of every game.
   const checkersMatch = useCheckersStore(s => !!s.match);

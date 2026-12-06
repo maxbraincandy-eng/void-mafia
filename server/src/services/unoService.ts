@@ -1,4 +1,5 @@
 import { randomBytes } from 'crypto';
+import { visibleSocketIds } from '../lib/stealth.js';
 
 /**
  * A room is only open while somebody is still in it.
@@ -720,7 +721,7 @@ export function getSafeState(m: UnoMatch, viewerUserId: string): UnoPublicState 
       calledUno: p.calledUno,
       cardCount: (m.hands[p.userId] ?? []).length,
     })),
-    spectatorCount: m.spectatorIds.length,
+    spectatorCount: visibleSocketIds(m.spectatorIds).length,
     settings: m.settings,
     topDiscard: m.discardPile[m.discardPile.length - 1] ?? null,
     currentColor: m.currentColor,

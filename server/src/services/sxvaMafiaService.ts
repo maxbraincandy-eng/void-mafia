@@ -24,6 +24,7 @@ import {
   sheriffSees, agreedTarget, teamHasActed, tribunalElectorate, tribunalVerdict,
 } from './sportMafiaRules.js';
 import { limitsForSync } from './vipService.js';
+import { visibleWatchers } from '../lib/stealth.js';
 
 /**
  * The roles.
@@ -2141,7 +2142,7 @@ export function getSafeState(m: XmMatch, viewerUserId: string): XmSafeState {
     hostId: m.hostId, hostName: m.hostName, hostSocketId: m.hostSocketId, hostConnected: m.hostConnected,
     maxSeats: m.maxSeats,
     seats,
-    spectatorCount: m.spectators.filter(s => s.connected).length,
+    spectatorCount: visibleWatchers(m.spectators.filter(s => s.connected)).length,
     settings: m.settings,
     setup: effectiveCounts(m),
     roleConfigCustom: m.roleConfig !== null,
