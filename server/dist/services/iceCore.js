@@ -1,7 +1,7 @@
 /**
  * ყინულის ბიძგი — the rules and the physics of one round, and nothing else.
  *
- * Four of them (Sensei on a Mercedes, Yavela on a blue star, Mazana on a frying pan, Toko on a herring) slide about
+ * Four of them (Sensei on a khinkali, Yavela on a blue star, Mazana on a frying pan, Toko on a herring) slide about
  * on a round slab of ice in the sea and push each other off it. The ice has an edge of blocks round it; the first time
  * anyone is slammed into a block it breaks there, and a gap is a way out. Whoever is pushed through a gap does not fall
  * at once: they hang by the edge, flailing, and can pull themselves back with a dodge — if the dodge has come back —

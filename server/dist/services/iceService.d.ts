@@ -7,7 +7,7 @@
  * dodge or fire — and is never trusted with a position, a score or a hit; so there is nothing to cheat with but the
  * thumbs, which is what the game is.
  *
- * Up to four sit in a room (two are enough to start), each as one of the four riders — Sensei on his Mercedes, Yavela
+ * Up to four sit in a room (two are enough to start), each as one of the four riders — Sensei on a khinkali, Yavela
  * on the blue star, Mazana on her pan, Toko on a herring — and nobody else can take that rider while it is taken. A
  * room is either every rider for themself ("solo") or two teams of two ("duo": a team of one against a team of one with
  * two players), and the host may fill a seat with a computer player. The first side to take five rounds wins the match.
