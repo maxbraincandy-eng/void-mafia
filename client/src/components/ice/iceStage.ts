@@ -108,7 +108,7 @@ export class Stage {
   resize(w: number, h: number, dpr: number): void {
     this.W = w; this.H = h; this.dpr = dpr;
     // the floe fills the width; what is left above is sky and below is where the thumbs go
-    this.s = Math.min(w * 0.485 / (R_PLAY + 30), h * 0.46 / ((R_PLAY + 30) * TILT + 70));
+    this.s = Math.min(w * 0.462 / (R_PLAY + 30), h * 0.46 / ((R_PLAY + 30) * TILT + 70));
     this.cx = w / 2; this.cy = h * 0.5;
     this.skyGrad = null;
   }
