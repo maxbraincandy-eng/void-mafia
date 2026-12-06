@@ -18,6 +18,7 @@ import { codenamesVoiceRights } from '../services/codenamesService.js';
 import { spyfallVoiceRights } from '../services/spyfallService.js';
 import { wwwVoiceRights } from '../services/wwwService.js';
 import { tokoVoiceRights } from '../services/tokoService.js';
+import { iceVoiceRights } from '../services/iceService.js';
 import { isInvisible } from '../lib/stealth.js';
 /**
  * Who may be heard in a game's own voice room, for the games that decide it themselves: the players,
@@ -27,7 +28,7 @@ import { isInvisible } from '../lib/stealth.js';
 export function gameVoiceRights(room, identity) {
     return aliasVoiceRights(room, identity) ?? senseiVoiceRights(room, identity) ?? yavelaVoiceRights(room, identity)
         ?? liesVoiceRights(room, identity) ?? drawVoiceRights(room, identity) ?? codenamesVoiceRights(room, identity)
-        ?? spyfallVoiceRights(room, identity) ?? wwwVoiceRights(room, identity) ?? tokoVoiceRights(room, identity);
+        ?? spyfallVoiceRights(room, identity) ?? wwwVoiceRights(room, identity) ?? tokoVoiceRights(room, identity) ?? iceVoiceRights(room, identity);
 }
 // LiveKit identities/room names must be safe, bounded strings.
 const SAFE = /^[A-Za-z0-9_.:\-]{1,128}$/;
