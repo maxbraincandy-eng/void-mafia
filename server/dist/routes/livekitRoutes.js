@@ -17,6 +17,7 @@ import { drawVoiceRights } from '../services/drawService.js';
 import { codenamesVoiceRights } from '../services/codenamesService.js';
 import { spyfallVoiceRights } from '../services/spyfallService.js';
 import { wwwVoiceRights } from '../services/wwwService.js';
+import { isInvisible } from '../lib/stealth.js';
 /**
  * Who may be heard in a game's own voice room, for the games that decide it themselves: the players,
  * and nobody who is only watching. Null for a room that belongs to none of them, so every other game
@@ -90,7 +91,8 @@ export function createLiveKitRouter() {
             return;
         }
         try {
-            const { token, url } = await createAccessToken(identity, room, game ? { subscribeOnly: !game.canPublish } : { canPublish });
+            // A listener who is the owner in stealth is not shown to the others in the room either (lib/stealth.ts).
+            const { token, url } = await createAccessToken(identity, room, game ? { subscribeOnly: !game.canPublish, hidden: !game.canPublish && isInvisible(identity) } : { canPublish });
             res.json({ ok: true, token, url });
         }
         catch (e) {

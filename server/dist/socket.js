@@ -16,6 +16,7 @@ import { registerMergeHandlers } from './merge.js';
 import { registerAliasHandlers, handleAliasDisconnect } from './alias.js';
 import { registerYavelaHandlers, handleYavelaDisconnect } from './yavela.js';
 import { registerSenseiCoopHandlers, handleSenseiCoopDisconnect } from './senseiCoop.js';
+import { bindStealthIo } from './lib/stealth.js';
 import { registerDrawHandlers, handleDrawDisconnect } from './draw.js';
 import { registerCodenamesHandlers, handleCodenamesDisconnect } from './codenames.js';
 import { registerSpyfallHandlers, handleSpyfallDisconnect } from './spyfall.js';
@@ -265,8 +266,9 @@ function shown(p) { return p.anonAlias ?? p.name; }
 async function applySpectatorInvisibility(player, profileId) {
     if (!player.isSpectator)
         return false;
+    // The saved default (a bought perk) — or the owner's stealth, which hides them from every game's spectator list.
     try {
-        player.invisibleSpectator = await resolveSpectatorInvisible(profileId);
+        player.invisibleSpectator = (await resolveSpectatorInvisible(profileId)) || isInvisible(profileId);
     }
     catch { /* non-fatal */ }
     return !!player.invisibleSpectator;
@@ -9810,6 +9812,7 @@ export function attachSocketHandlers(io) {
         registerAliasHandlers(io, socket);
         registerYavelaHandlers(io, socket);
         registerSenseiCoopHandlers(io, socket);
+        bindStealthIo(io); // so a socket id can be traced back to the owner it belongs to (lib/stealth.ts)
         // ── Draw & Guess ─────────────────────────────────────────────────
         registerDrawHandlers(io, socket);
         // ── Codenames ────────────────────────────────────────────────────

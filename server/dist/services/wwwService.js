@@ -1,5 +1,5 @@
 import { randomBytes } from 'crypto';
-import { person, addWatcher, dropWatcher, kickTarget, nudgeTarget, lookOf, publicWatchers, viewerFlags, hasSomeoneIn, } from './tableKit.js';
+import { person, addWatcher, dropWatcher, kickTarget, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, hasSomeoneIn, } from './tableKit.js';
 // ── Question Bank (35 Georgian questions) ─────────────────────────────────
 const QUESTIONS = [
     { id: 'q01', category: 'ფილოსოფია', difficulty: 'easy', questionText: 'რომელ ფილოსოფოსს ეკუთვნის გამოთქმა \"ვფიქრობ, მაშასადამე ვარსებობ\"?', correctAnswer: 'რენე დეკარტი', explanation: 'ლათ. \"Cogito, ergo sum\" — XVII ს. ფრანგი ფილოსოფოსი.' },
@@ -268,7 +268,7 @@ export function listWatchable() {
             playerCount: teamPlayerCount(m), hostNickname: hostName, hostName,
             questionsCount: m.settings.questionsCount,
             maxPlayers: m.settings.maxTeams * m.settings.maxPlayersPerTeam,
-            spectatorCount: m.spectators.filter(s => s.connected).length,
+            spectatorCount: watcherCount(m),
         };
     });
 }

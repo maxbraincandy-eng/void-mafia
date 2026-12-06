@@ -48,6 +48,7 @@ export async function createAccessToken(identity, room, opts = {}) {
         canPublish: !opts.subscribeOnly,
         canSubscribe: true,
         canPublishData: !opts.subscribeOnly,
+        hidden: !!opts.hidden && !!opts.subscribeOnly,
     });
     void opts.canPublish;
     // livekit-server-sdk v2: toJwt() is async.

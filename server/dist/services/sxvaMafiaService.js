@@ -21,6 +21,7 @@
 import { randomBytes } from 'crypto';
 import { SPORT_ROLES, SPORT_TIMES, canStartSport, sheriffSees, agreedTarget, teamHasActed, tribunalElectorate, tribunalVerdict, } from './sportMafiaRules.js';
 import { limitsForSync } from './vipService.js';
+import { visibleWatchers } from '../lib/stealth.js';
 export const XM_FOULS_TO_ELIMINATE = 4;
 const matches = new Map();
 function code6() {
@@ -1910,7 +1911,7 @@ export function getSafeState(m, viewerUserId) {
         hostId: m.hostId, hostName: m.hostName, hostSocketId: m.hostSocketId, hostConnected: m.hostConnected,
         maxSeats: m.maxSeats,
         seats,
-        spectatorCount: m.spectators.filter(s => s.connected).length,
+        spectatorCount: visibleWatchers(m.spectators.filter(s => s.connected)).length,
         settings: m.settings,
         setup: effectiveCounts(m),
         roleConfigCustom: m.roleConfig !== null,

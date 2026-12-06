@@ -6,27 +6,13 @@ const onlineProfiles = new Set();
 // ── Invisible Mode (owner stealth) ────────────────────────────────────
 // Owners in this set are still internally online (onlineProfiles), but are
 // masked from every presence-display surface: online count, friend presence,
-// status, currently-playing. Toggled only by the owner-only mod handler.
-const invisibleProfiles = new Set();
-export function setInvisible(profileId, on) {
-    if (on)
-        invisibleProfiles.add(profileId);
-    else
-        invisibleProfiles.delete(profileId);
-}
-export function isInvisible(profileId) { return invisibleProfiles.has(profileId); }
-// Ghost Mode extends Invisible: owner observes rooms/spaces without spawning a
-// participant. Enabling ghost forces invisible on.
-const ghostProfiles = new Set();
-export function setGhost(profileId, on) {
-    if (on) {
-        ghostProfiles.add(profileId);
-        invisibleProfiles.add(profileId);
-    }
-    else
-        ghostProfiles.delete(profileId);
-}
-export function isGhost(profileId) { return ghostProfiles.has(profileId); }
+// status, currently-playing — and, in every game, the lists and counts of who
+// is watching a table. The switches live in lib/stealth.ts (which knows nothing
+// else, so the games can ask without pulling the database in); toggled only by
+// the owner-only mod handler. Ghost Mode extends Invisible: enabling it forces
+// invisible on.
+export { setInvisible, isInvisible, setGhost, isGhost } from '../lib/stealth.js';
+import { isInvisible } from '../lib/stealth.js';
 // Lounge presence — set by the socket layer when a player joins/leaves a space.
 const loungePresence = new Map();
 export function setLoungePresence(profileId, info) { loungePresence.set(profileId, info); }
@@ -41,11 +27,11 @@ export function markOnline(profileId) {
 }
 export function markOffline(profileId) { onlineProfiles.delete(profileId); loungePresence.delete(profileId); }
 // Invisible owners read as offline to everyone (internally still online).
-export function isOnline(profileId) { return onlineProfiles.has(profileId) && !invisibleProfiles.has(profileId); }
+export function isOnline(profileId) { return onlineProfiles.has(profileId) && !isInvisible(profileId); }
 export function getOnlineCount() {
     let n = 0;
     for (const p of onlineProfiles)
-        if (!invisibleProfiles.has(p))
+        if (!isInvisible(p))
             n++;
     return n;
 }
@@ -54,7 +40,7 @@ export function getOnlineCount() {
 export function isOnlineRaw(profileId) { return onlineProfiles.has(profileId); }
 export function getOnlineCountRaw() { return onlineProfiles.size; }
 export function getPlayerStatus(profileId) {
-    if (!onlineProfiles.has(profileId) || invisibleProfiles.has(profileId))
+    if (!onlineProfiles.has(profileId) || isInvisible(profileId))
         return 'offline';
     const rooms = getAllRooms();
     for (const room of rooms) {
@@ -70,7 +56,7 @@ export function getPlayerStatus(profileId) {
 }
 // Full presence (with a join target) for showing "in Mafia / in Lounge X" + Join.
 export function getPlayerPresence(profileId) {
-    if (!onlineProfiles.has(profileId) || invisibleProfiles.has(profileId))
+    if (!onlineProfiles.has(profileId) || isInvisible(profileId))
         return null;
     for (const room of getAllRooms()) {
         // Private rooms must never be exposed to friends — no visibility, no join.
@@ -111,7 +97,7 @@ export function getActiveStatusMapRaw() {
 export function getActiveStatusMap() {
     const map = getActiveStatusMapRaw();
     for (const id of [...map.keys()])
-        if (invisibleProfiles.has(id))
+        if (isInvisible(id))
             map.delete(id);
     return map;
 }
@@ -209,7 +195,7 @@ export async function getInvitablePeople(playerId) {
 }
 /** Everyone online right now, invisible owners excluded. */
 export function getOnlineProfileIds() {
-    return [...onlineProfiles].filter(id => !invisibleProfiles.has(id));
+    return [...onlineProfiles].filter(id => !isInvisible(id));
 }
 /**
  * Who this player can invite to a match: ANYONE, not just their friends.

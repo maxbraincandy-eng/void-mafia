@@ -18,7 +18,7 @@
  */
 import { randomBytes } from 'crypto';
 import { SPYFALL_LOCATIONS, SPYFALL_LOCATION_NAMES } from './spyfallLocations.js';
-import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, viewerFlags, voiceRights, } from './tableKit.js';
+import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, } from './tableKit.js';
 /** A round needs this many players at the table: a spy and at least two who know where they are. */
 export const MIN_PLAYERS = 3;
 /** How long jurors have to respond to a mid-round accusation before it lapses. */
@@ -77,7 +77,7 @@ export function listMatches() {
 export function listWatchable() {
     return [...matches.values()].filter(m => m.status !== 'finished' && hasSomeoneIn(m.players)).map(m => ({
         id: m.id, code: m.code, hostName: hostName(m),
-        playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status, spectatorCount: m.spectators.length,
+        playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status, spectatorCount: watcherCount(m),
     }));
 }
 export function joinMatch(matchId, userId, socketId, nickname, who) {

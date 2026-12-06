@@ -9,6 +9,7 @@
  */
 import { randomBytes } from 'crypto';
 import { ALIAS_WORDS } from './aliasWords.js';
+import { visibleWatchers } from '../lib/stealth.js';
 /**
  * A room is only open while somebody is still in it.
  *
@@ -95,7 +96,7 @@ export function listMatches() {
 export function listWatchable() {
     return [...matches.values()].filter(m => m.status !== 'finished' && hasSomeoneIn(m.players)).map(m => ({
         id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
-        playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status, spectatorCount: m.spectators.length,
+        playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status, spectatorCount: visibleWatchers(m.spectators).length,
     }));
 }
 export function joinMatch(matchId, userId, socketId, nickname, who) {
@@ -463,7 +464,8 @@ export function getSafeState(m, viewerUserId) {
     return {
         id: m.id, code: m.code, status: m.status, hostId: m.hostId, maxPlayers: m.maxPlayers,
         players: m.players.map(p => ({ userId: p.userId, nickname: p.nickname, seat: p.seat, connected: p.connected, team: p.team, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame })),
-        spectators: m.spectators.filter(sp => sp.connected).map(sp => ({ userId: sp.userId, nickname: sp.nickname, avatar: sp.avatar, avatarUrl: sp.avatarUrl, frame: sp.frame })),
+        // The owner who watches in stealth is not listed, nor counted anywhere (lib/stealth.ts) — they still get this state.
+        spectators: visibleWatchers(m.spectators.filter(sp => sp.connected)).map(sp => ({ userId: sp.userId, nickname: sp.nickname, avatar: sp.avatar, avatarUrl: sp.avatarUrl, frame: sp.frame })),
         settings: m.settings, scores: m.scores, activeTeam: m.activeTeam,
         turn: m.turn ? { team: m.turn.team, describerId: m.turn.describerId, describerName, endsAt: m.turn.endsAt, correct: m.turn.correct, skipped: m.turn.skipped } : null,
         nextDescriberId,

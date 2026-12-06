@@ -20,7 +20,7 @@
  */
 import { randomBytes } from 'crypto';
 import { LIES_QUESTIONS, normalizeAnswer } from '../liesQuestions.js';
-import { person, hasSomeoneIn, addWatcher, dropWatcher, isWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, viewerFlags, voiceRights, } from './tableKit.js';
+import { person, hasSomeoneIn, addWatcher, dropWatcher, isWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, } from './tableKit.js';
 export const TRUTH_POINTS = 1000;
 export const FOOL_POINTS = 500;
 const matches = new Map();
@@ -76,7 +76,7 @@ export function listMatches() {
 /** Tables a viewer can sit down to watch: in the lobby or in play, with somebody still there. */
 export function listWatchable() {
     return [...matches.values()].filter(m => m.status !== 'finished' && hasSomeoneIn(m.players))
-        .map(m => ({ ...listItem(m), spectatorCount: m.spectators.length }));
+        .map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
 }
 export function joinMatch(matchId, userId, socketId, nickname, who) {
     const m = matches.get(matchId);

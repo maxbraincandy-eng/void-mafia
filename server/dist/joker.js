@@ -2,6 +2,7 @@ import { ok, err, } from './types/index.js';
 import { createMatch, getMatch, getMatchByCode, getMatchForSocket, getOpenMatches, dealRound, validateCardPlay, resolveTrick, applyRoundScores, finishMatch, forbiddenBid, bidTension, KHISHTI_PENALTIES, getJokerRoundPlan, computePulkaIds, } from './services/jokerService.js';
 import { getPlayer } from './services/playerService.js';
 import { award } from './services/legacyService.js';
+import { visibleSocketIds } from './lib/stealth.js';
 import { voiceJoin as jokerVoiceJoin, voiceLeave as jokerVoiceLeave, voiceGetMatchId as jokerVoiceGetMatchId, } from './services/jokerVoiceService.js';
 import { buildIceConfig } from './lib/iceConfig.js';
 const JOKER_ROOM = (id) => `jk:${id}`;
@@ -32,7 +33,7 @@ function toPublic(match) {
             avatar: p.avatar ?? '🃏',
             avatarUrl: p.avatarUrl ?? null,
         })),
-        spectatorCount: match.spectatorSocketIds.length,
+        spectatorCount: visibleSocketIds(match.spectatorSocketIds).length,
         botPlayerIds: match.botPlayerIds,
         roundPlan: match.roundPlan,
         pulkaIds: match.pulkaIds,
@@ -65,7 +66,7 @@ function toListItem(match) {
         mode: match.settings.mode,
         playerNames: match.players.map(p => p.name),
         playerCount: match.players.length,
-        spectatorCount: match.spectatorSocketIds.length,
+        spectatorCount: visibleSocketIds(match.spectatorSocketIds).length,
         createdAt: match.createdAt,
     };
 }

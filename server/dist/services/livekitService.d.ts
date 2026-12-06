@@ -19,6 +19,12 @@ export interface TokenOptions {
      * the microphone later.
      */
     subscribeOnly?: boolean;
+    /**
+     * Leave this listener out of the room's list of participants: nobody else sees them, nor counts them in "N in
+     * the room". For the owner who is watching in stealth (lib/stealth.ts). Only for a listener — LiveKit does not let
+     * a hidden participant publish — so it is ignored unless `subscribeOnly` is set too.
+     */
+    hidden?: boolean;
 }
 /**
  * Mint a LiveKit JWT for `identity` to join `room`.

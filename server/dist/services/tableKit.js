@@ -10,6 +10,7 @@
  *
  * Nothing here knows about sockets or about a game's rules.
  */
+import { visibleWatchers } from '../lib/stealth.js';
 export const person = (who = {}) => ({ avatar: who.avatar ?? '', avatarUrl: who.avatarUrl ?? null, frame: who.frame ?? null, staff: !!who.staff });
 /** A table has room for this many watchers; past it the screen is a crowd, not an audience. */
 export const MAX_SPECTATORS = 30;
@@ -107,7 +108,12 @@ export function nudgeTarget(m, byUserId, targetUserId, now = Date.now()) {
 /** How somebody looks, for a public list. */
 export const lookOf = (p) => ({ avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame });
 /** Who is watching — shown to everyone, so the players can see their audience. */
-export const publicWatchers = (m) => m.spectators.filter(s => s.connected).map(s => ({ userId: s.userId, nickname: s.nickname, ...lookOf(s) }));
+export const publicWatchers = (m) => visibleWatchers(m.spectators.filter(s => s.connected)).map(s => ({ userId: s.userId, nickname: s.nickname, ...lookOf(s) }));
+/**
+ * How many are watching, as the others may be told: the owner who watches in stealth is not counted (nor listed
+ * above), though they have the table's screen and sound like any watcher.
+ */
+export const watcherCount = (m) => visibleWatchers(m.spectators.filter(s => s.connected)).length;
 /** What this viewer is, at this table: watching, and may they remove people. */
 export function viewerFlags(m, viewerUserId) {
     const viewer = m.players.find(p => p.userId === viewerUserId) ?? m.spectators.find(s => s.userId === viewerUserId);

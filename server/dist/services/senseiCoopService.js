@@ -11,6 +11,7 @@
  * Yavela, who takes the medals; the host may swap them before the start. Rooms are held in memory,
  * like the other table games: a restart ends the rounds in progress.
  */
+import { visibleWatchers } from '../lib/stealth.js';
 export const MAX_PLAYERS = 2;
 /** People who may sit and watch one room. They are not players: no seat, no role, no say in the level. */
 export const MAX_SPECTATORS = 20;
@@ -174,7 +175,7 @@ export function listWatchable() {
         .filter(r => r.players.some(p => p.connected) && r.spectators.length < MAX_SPECTATORS)
         .map(r => ({
         id: r.id, code: r.code, hostName: r.players.find(p => p.userId === r.hostId)?.nickname ?? '', level: r.level, status: r.status,
-        playerCount: r.players.length, maxPlayers: MAX_PLAYERS, spectatorCount: r.spectators.length, names: r.players.map(p => p.nickname),
+        playerCount: r.players.length, maxPlayers: MAX_PLAYERS, spectatorCount: visibleWatchers(r.spectators).length, names: r.players.map(p => p.nickname),
     }));
 }
 /** The host chooses the level and who is who. Only before the start. */
@@ -346,7 +347,8 @@ export function publicView(r, now = Date.now()) {
     return {
         id: r.id, code: r.code, status: r.status, hostId: r.hostId, level: r.level, round: r.round, serverNow: now,
         players: r.players.map(p => ({ userId: p.userId, nickname: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, connected: p.connected, role: p.role })),
-        spectators: r.spectators.map(w => ({ userId: w.userId, nickname: w.nickname, avatar: w.avatar, avatarUrl: w.avatarUrl, frame: w.frame })),
+        // The owner who watches in stealth is not listed, nor counted anywhere (lib/stealth.ts) — they still get this state.
+        spectators: visibleWatchers(r.spectators).map(w => ({ userId: w.userId, nickname: w.nickname, avatar: w.avatar, avatarUrl: w.avatarUrl, frame: w.frame })),
     };
 }
 //# sourceMappingURL=senseiCoopService.js.map

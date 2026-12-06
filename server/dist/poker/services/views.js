@@ -17,6 +17,7 @@
  */
 import { cardToString } from '../engine/cards.js';
 import { actionsFor, potTotal } from '../engine/state.js';
+import { isInvisible } from '../../lib/stealth.js';
 function cards(list) { return list.map(cardToString); }
 function handSeat(hand, seat) {
     return hand?.seats.find(s => s.seat === seat);
@@ -116,7 +117,8 @@ export function buildTableView(table, viewerId, deadline = null) {
             isPrivate: table.config.isPrivate,
         },
         seats: table.seats.map(s => seatView(table, s, viewerId, deadline)),
-        observers: table.observers.size,
+        // The owner who watches in stealth is not counted among the observers.
+        observers: [...table.observers.keys()].filter(id => !isInvisible(id)).length,
         handNo: table.handNo,
         actionSeq: table.actionSeq,
         hand: hand ? handView(table, hand, deadline) : null,

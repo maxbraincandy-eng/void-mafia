@@ -1,6 +1,7 @@
 import { ok, err, } from './types/index.js';
 import { createMatch, getMatch, getMatchByCode, getMatchForSocket, getOpenMatches, joinMatch, doRoll, doMove, doResign, doRematch, doLeave, addChat, cleanupSocket, startMatch, PLAYER_ORDER, } from './services/ludoService.js';
 import { award } from './services/legacyService.js';
+import { visibleSocketIds } from './lib/stealth.js';
 import { voiceJoin as ludoVoiceJoin, voiceLeave as ludoVoiceLeave, voiceGetMatchId as ludoVoiceGetMatchId, } from './services/ludoVoiceService.js';
 import { buildIceConfig } from './lib/iceConfig.js';
 const LUDO_ROOM = (id) => `ld:${id}`;
@@ -30,7 +31,7 @@ function toPublic(match) {
         consecutiveSixes: match.consecutiveSixes,
         winnerColor: match.winnerColor,
         chat: match.chat.slice(-80),
-        spectatorCount: match.spectatorSocketIds.length,
+        spectatorCount: visibleSocketIds(match.spectatorSocketIds).length,
     };
 }
 function toListItem(match) {
@@ -44,7 +45,7 @@ function toListItem(match) {
         playerCount: playerNames.length,
         maxPlayers: match.maxPlayers,
         playerNames,
-        spectatorCount: match.spectatorSocketIds.length,
+        spectatorCount: visibleSocketIds(match.spectatorSocketIds).length,
         createdAt: match.createdAt,
     };
 }

@@ -93,6 +93,11 @@ export declare const publicWatchers: (m: Pick<Table, "spectators">) => Array<{
     avatarUrl: string | null;
     frame: string | null;
 }>;
+/**
+ * How many are watching, as the others may be told: the owner who watches in stealth is not counted (nor listed
+ * above), though they have the table's screen and sound like any watcher.
+ */
+export declare const watcherCount: (m: Pick<Table, "spectators">) => number;
 /** What this viewer is, at this table: watching, and may they remove people. */
 export declare function viewerFlags(m: Table, viewerUserId: string): {
     amSpectator: boolean;
