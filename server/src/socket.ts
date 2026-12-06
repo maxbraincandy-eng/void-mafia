@@ -36,6 +36,7 @@ import { registerAliasHandlers, handleAliasDisconnect } from './alias.js';
 import { bindStealthIo } from './lib/stealth.js';
 import { registerYavelaHandlers, handleYavelaDisconnect } from './yavela.js';
 import { registerTokoHandlers, handleTokoDisconnect } from './toko.js';
+import { registerIceHandlers, handleIceDisconnect } from './ice.js';
 import { registerSenseiCoopHandlers, handleSenseiCoopDisconnect } from './senseiCoop.js';
 import { registerDrawHandlers, handleDrawDisconnect } from './draw.js';
 import { registerCodenamesHandlers, handleCodenamesDisconnect } from './codenames.js';
@@ -1357,6 +1358,7 @@ const INVITABLE_GAMES: Record<string, { name: string; emoji: string }> = {
   sensei:    { name: 'სენსეის კუჭები',         emoji: '🥟' },
   yavela:    { name: 'ყაველას თავგადასავალი',  emoji: '🏆' },
   toko:      { name: 'თოკო და ქაშაყუნები',     emoji: '🎣' },
+  ice:       { name: 'ყინულის ბიძგი',          emoji: '🧊' },
 };
 
 /**
@@ -8728,6 +8730,9 @@ export function attachSocketHandlers(io: AppServer): void {
     // ── თოკო და ქაშაყუნები — ბადის დერბი ──────────────────────────────
     registerTokoHandlers(io, socket);
 
+    // ── ყინულის ბიძგი ────────────────────────────────────────────────
+    registerIceHandlers(io, socket);
+
     // ── სენსეის კუჭები, ორნი ─────────────────────────────────────────
     registerSenseiCoopHandlers(io, socket);
 
@@ -10025,6 +10030,7 @@ export function attachSocketHandlers(io: AppServer): void {
       handleAliasDisconnect(io, socket.id);
       handleYavelaDisconnect(io, socket.id);
       handleTokoDisconnect(io, socket.id);
+      handleIceDisconnect(io, socket.id);
       handleSenseiCoopDisconnect(io, socket.id);
       handleDrawDisconnect(io, socket.id);
       handleCodenamesDisconnect(io, socket.id);
