@@ -16,7 +16,7 @@ export const ACCENT = '#4cc4ff';
 /** The colour each rider is known by: its name's, in a list. */
 export const CHAR_COLOR: Record<CharId, string> = { sensei: '#7fc4ff', yavela: '#ffd24a', mazana: '#ff8a7a', toko: '#6fe3c7' };
 /** What each is sitting on, for the picker. */
-export const CHAR_MOUNT: Record<CharId, string> = { sensei: 'მერსედესზე · Se-001-ns', yavela: 'ლურჯ ვარსკვლავზე', mazana: 'ტაფაზე', toko: 'ქაშაყზე' };
+export const CHAR_MOUNT: Record<CharId, string> = { sensei: 'ხინკალზე', yavela: 'ლურჯ ვარსკვლავზე', mazana: 'ტაფაზე', toko: 'ქაშაყზე' };
 export const TEAM_COLOR = ['#4aa3ff', '#ff6a5a', '#ffd24a', '#5fd16b'];
 export const TEAM_NAME = ['ლურჯი გუნდი', 'წითელი გუნდი'];
 

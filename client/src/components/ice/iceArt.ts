@@ -4,7 +4,7 @@
  * Nothing is downloaded: every picture is a handful of curves with an ink outline round them, so it is sharp at every
  * size. The four riders are made once each into a small sprite (a canvas) and drawn from it, flipped for the way they face:
  *
- *  - სენსეი in the black Diesel cap, sitting on the roof of a Mercedes with the plate Se-001-ns;
+ *  - სენსეი in the black Diesel cap, sitting on a khinkali as big as a boulder (with a small one in his hand);
  *  - ყაველა with his medals, sitting on the big blue star of a Consigliere;
  *  - მაზანა the cook, in a tall white hat, sitting in a frying pan;
  *  - თოკო with his pimple and long nose, sitting on a herring.
@@ -77,61 +77,52 @@ function face(c: Ctx, o: { skin: string; blush?: boolean; angry?: boolean; mouth
 /** A hand: a round glove. */
 function hand(c: Ctx, x: number, y: number, r: number, skin: string): void { c.beginPath(); c.arc(x, y, r, 0, TAU); paint(c, skin, 2.2); }
 
-// ── სენსეი on his Mercedes ──
+// ── სენსეი on a khinkali ──
 
-function senseiOnMercedes(c: Ctx): void {
-  // the car: silver, low, with a cabin; he sits on its roof
-  const silver = c.createLinearGradient(0, -62, 0, -4);
-  silver.addColorStop(0, '#f1f5f9'); silver.addColorStop(0.5, '#cfd8e2'); silver.addColorStop(1, '#8e9aa9');
-  // shadow
-  c.fillStyle = 'rgba(10,30,60,.28)'; ell(c, 4, 4, 74, 9); c.fill();
-  // lower body
-  c.beginPath();
-  c.moveTo(-70, -12); c.lineTo(-70, -34); c.quadraticCurveTo(-68, -40, -58, -41); c.lineTo(-30, -43);
-  c.lineTo(-20, -62); c.quadraticCurveTo(-18, -66, -12, -66); c.lineTo(22, -66); c.quadraticCurveTo(28, -66, 32, -60); c.lineTo(46, -44);
-  c.lineTo(62, -40); c.quadraticCurveTo(72, -38, 72, -28); c.lineTo(72, -12); c.quadraticCurveTo(72, -6, 64, -6); c.lineTo(-62, -6); c.quadraticCurveTo(-70, -6, -70, -12);
-  c.closePath(); paint(c, silver, 3);
-  // windows
-  c.beginPath(); c.moveTo(-26, -46); c.lineTo(-17, -61); c.lineTo(20, -61); c.lineTo(40, -46); c.closePath(); paint(c, '#bfe6ff', 2.2);
-  c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); c.moveTo(6, -61); c.lineTo(6, -46); c.stroke();
-  c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 3; c.beginPath(); c.moveTo(-18, -49); c.lineTo(-12, -57); c.stroke();
-  // a line along the side, and the door handle
-  c.strokeStyle = 'rgba(70,84,100,.7)'; c.lineWidth = 1.8; c.beginPath(); c.moveTo(-64, -28); c.lineTo(66, -28); c.stroke();
-  rrect(c, -4, -36, 11, 4, 2); paint(c, '#9aa6b4', 1.4);
-  // lights: the front (right) is yellow, the back red
-  ell(c, 66, -34, 4.4, 6.4); paint(c, '#fff3a8', 1.8);
-  rrect(c, -73, -36, 6, 11, 2); paint(c, '#d63a3a', 1.6);
-  // the grille and the star on the nose
-  rrect(c, 62, -26, 10, 14, 3); paint(c, '#59626f', 1.8);
-  c.strokeStyle = '#d7dee7'; c.lineWidth = 1.2; for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(63.5, -23 + i * 4); c.lineTo(70.5, -23 + i * 4); c.stroke(); }
-  c.save(); c.translate(50, -48);
-  c.beginPath(); c.arc(0, 0, 8.2, 0, TAU); paint(c, '#eef2f6', 2);
-  c.strokeStyle = '#4f5966'; c.lineWidth = 1.7;
-  for (let i = 0; i < 3; i++) { const a = -Math.PI / 2 + i * (TAU / 3); c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(a) * 7.4, Math.sin(a) * 7.4); c.stroke(); }
+/** The bag of his game's khinkali (senseiDraw.drawKhinkali), made for a boulder: the pleats are kept inside it, and the ink is a boulder's. */
+function bigKhinkali(c: Ctx, x: number, y: number, w: number, h: number): void {
+  c.save(); c.translate(x, y);
+  const bag = (): void => {
+    c.beginPath();
+    c.moveTo(-w * 0.28, -h * 0.5);
+    c.bezierCurveTo(-w * 1.3, -h * 0.05, -w * 1.15, h * 0.98, 0, h * 0.92);
+    c.bezierCurveTo(w * 1.15, h * 0.98, w * 1.3, -h * 0.05, w * 0.28, -h * 0.5);
+    c.closePath();
+  };
+  bag();
+  const g = c.createLinearGradient(-w, 0, w, 0);
+  g.addColorStop(0, '#fffaf0'); g.addColorStop(1, '#e6d2ac');
+  paint(c, g, 3.8);
+  c.save(); bag(); c.clip();
+  c.strokeStyle = 'rgba(130,90,50,.55)'; c.lineWidth = 2.4; c.lineCap = 'round';
+  for (let i = -3; i <= 3; i++) { c.beginPath(); c.moveTo(i * w * 0.09, -h * 0.47); c.quadraticCurveTo(i * w * 0.6, h * 0.05, i * w * 0.68, h * 0.8); c.stroke(); }
   c.restore();
-  // the plate, on the bumper
-  rrect(c, 36, -16, 32, 11, 2.4); paint(c, '#ffffff', 1.8);
-  c.fillStyle = '#2a63c9'; c.fillRect(37.4, -14.7, 4.2, 8.4);
-  c.fillStyle = INK; c.font = 'bold 6.6px "Arial Black", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.fillText('Se-001-ns', 55.4, -10.3);
-  // wheels
-  for (const wx of [-42, 40]) {
-    c.beginPath(); c.arc(wx, -8, 14.5, 0, TAU); paint(c, '#1d1d22', 2.8);
-    c.beginPath(); c.arc(wx, -8, 8, 0, TAU); paint(c, '#dfe5ec', 1.8);
-    c.strokeStyle = '#8e9aa9'; c.lineWidth = 1.5; for (let i = 0; i < 5; i++) { const a = i * (TAU / 5); c.beginPath(); c.moveTo(wx, -8); c.lineTo(wx + Math.cos(a) * 7, -8 + Math.sin(a) * 7); c.stroke(); }
-  }
+  ell(c, 0, -h * 0.66, w * 0.32, w * 0.28); paint(c, '#fff7e6', 3.6);
+  c.strokeStyle = 'rgba(130,90,50,.7)'; c.lineWidth = 2; c.beginPath(); c.arc(0, -h * 0.66, w * 0.13, 0.4, 4.4); c.stroke();
+  c.restore();
+}
 
-  // Sensei: sitting on the roof, legs forward over the windshield
-  const cx = -4, ry = -66;
+function senseiOnKhinkali(c: Ctx): void {
+  c.fillStyle = 'rgba(10,30,60,.28)'; ell(c, 4, 4, 74, 9); c.fill();
+  // the khinkali, as big as a boulder: a plump bag, gathered at the top into pleats that end in the knob (the კუჭი)
+  bigKhinkali(c, 0, -60, 65, 65);
+  // a shine on its side, and the steam of something that has just come out of the pot
+  c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 4; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(-50, -62); c.quadraticCurveTo(-58, -42, -48, -24); c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 3;
+  for (const dx of [-12, 0, 12]) { c.beginPath(); c.moveTo(dx, -126); c.bezierCurveTo(dx + 6, -134, dx - 6, -142, dx + 2, -152); c.stroke(); }
+
+  // Sensei: sitting on the right shoulder of it, the knob at his back, his legs down the side
+  const cx = 34, ry = -82;
   const pants = '#4a5368', shirt = '#2f7aa8', skin = '#f2c79c';
-  limb2(c, cx + 6, ry - 2, cx + 38, ry - 6, cx + 46, ry + 22, 13, pants);                  // the leg, to the front and down the screen
-  limb2(c, cx - 2, ry - 2, cx + 30, ry + 2, cx + 38, ry + 28, 13, '#414a5e');
-  ell(c, cx + 50, ry + 25, 9, 5); paint(c, '#5a3a24', 2);                                    // shoes
-  ell(c, cx + 42, ry + 31, 9, 5); paint(c, '#5a3a24', 2);
+  limb2(c, cx + 4, ry - 2, cx + 36, ry - 2, cx + 40, ry + 22, 13, pants);                  // the leg, forward and down the side of it
+  limb2(c, cx - 4, ry - 1, cx + 28, ry + 3, cx + 32, ry + 27, 13, '#414a5e');
+  ell(c, cx + 46, ry + 26, 9, 5); paint(c, '#5a3a24', 2);                                    // shoes
+  ell(c, cx + 38, ry + 32, 9, 5); paint(c, '#5a3a24', 2);
   rrect(c, cx - 17, ry - 44, 34, 46, 12); paint(c, shirt, 3);                                // the body
   c.beginPath(); c.moveTo(cx - 9, ry - 44); c.lineTo(cx + 9, ry - 44); c.lineTo(cx, ry - 26); c.closePath(); paint(c, '#fdfdf6', 1.8);
   limb2(c, cx - 8, ry - 36, cx - 20, ry - 20, cx - 6, ry - 8, 9, shirt); hand(c, cx - 5, ry - 7, 5.5, skin);   // the arm that holds on
-  limb2(c, cx + 10, ry - 36, cx + 28, ry - 46, cx + 36, ry - 62, 9, shirt);                  // the arm with a khinkali
+  limb2(c, cx + 10, ry - 36, cx + 28, ry - 46, cx + 36, ry - 62, 9, shirt);                  // the arm with a small khinkali: he cannot help it
   hand(c, cx + 37, ry - 63, 5.5, skin);
   khinkali(c, cx + 40, ry - 78, 15);
   c.save(); c.translate(cx + 4, ry - 66);
@@ -312,9 +303,9 @@ function tokoOnHerring(c: Ctx): void {
 // ── The cache ───────────────────────────────────────────────────────────────────
 
 const sprites = new Map<string, Sprite>();
-const DRAW: Record<CharId, (c: Ctx) => void> = { sensei: senseiOnMercedes, yavela: yavelaOnStar, mazana: mazanaInPan, toko: tokoOnHerring };
+const DRAW: Record<CharId, (c: Ctx) => void> = { sensei: senseiOnKhinkali, yavela: yavelaOnStar, mazana: mazanaInPan, toko: tokoOnHerring };
 /** How high each rider stands above the ice, from the foot to the top of the head (hat, cap or hair), in sprite pixels. */
-const TOPS: Record<CharId, number> = { sensei: 138, yavela: 126, mazana: 156, toko: 130 };
+const TOPS: Record<CharId, number> = { sensei: 156, yavela: 126, mazana: 156, toko: 130 };
 
 /** The rider as a sprite, made on first use. `scale` is the pixel ratio of the screen: the sprite is made sharp for it. */
 export function riderSprite(char: CharId, scale = 2): Sprite {

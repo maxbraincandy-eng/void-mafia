@@ -11,7 +11,7 @@ import { useIceSound, C } from './iceUi';
 /**
  * ყინულის ბიძგი: the whole game, as one full-screen overlay.
  *
- * Four riders — სენსეი on his Mercedes, ყაველა on the blue star, მაზანა in her pan, თოკო on a herring — on one round
+ * Four riders — სენსეი on a khinkali, ყაველა on the blue star, მაზანა in her pan, თოკო on a herring — on one round
  * floe of ice, ramming each other into the sea. Rooms of two to four on their own phones with a voice (everybody for
  * themself, or two teams), computer players to fill a seat or to practise against, and watchers. Five rounds won, or a
  * team's five, take the match.
