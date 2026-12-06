@@ -133,7 +133,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 
 // ── A round alone ───────────────────────────────────────────────────────────────
 
-interface Outcome { done: TkSoloDone | null; casts: Cast[]; local: { score: number; fish: number; golden: number; bestCombo: number; junk: number }; run: TkSoloRun }
+interface Outcome { done: TkSoloDone | null; /** The server could not be reached with the round: what is shown is the phone's own count, and it is not kept. */ failed?: boolean; casts: Cast[]; local: { score: number; fish: number; golden: number; bestCombo: number; junk: number }; run: TkSoloRun }
 
 export function SoloScreen({ config, sound, onMenu, onBoard, onDuel }: { config: SoloConfig; sound: DerbySound; onMenu: () => void; onBoard: () => void; onDuel: () => void }) {
   const { soloStart, soloFinish, fetchMe } = useTokoStore.getState();
@@ -175,7 +175,7 @@ export function SoloScreen({ config, sound, onMenu, onBoard, onDuel }: { config:
     const done = res && res !== 'early' ? res : null;
     if (done?.stats) useTokoStore.setState({ me: { saved: true, stats: done.stats } });
     else void fetchMe();
-    setOut({ done, casts: r.casts, local, run });
+    setOut({ done, failed: !done, casts: r.casts, local, run });
   }, [run, soloFinish, fetchMe]);
 
   const title = config.mode === 'ghost' ? `⚔️ ${config.targetName ?? 'გამოწვევა'}` : config.mode === 'daily' ? 'დღევანდელი ტბა' : 'თავისუფალი ტბა';
@@ -220,7 +220,9 @@ function SoloDone({ out, config, before, onAgain, onMenu, onBoard, onDuel }: {
   const d = out.done;
   const score = d?.score ?? out.local.score;
   const ghost = d?.ghost ?? null;
-  const record = !!d?.newBest || (!!d && d.counted && d.saved && !before?.best && score > 0);
+  // A record: better than the best they had — or the first round they ever had kept.
+  const record = !!d && d.saved && d.counted && (d.newBest || d.previousBest === 0);
+  void before;
   const daily = d?.daily ?? null;
   const rank = daily?.rank ?? null;
   const beat = ghost?.beat;
@@ -244,7 +246,8 @@ function SoloDone({ out, config, before, onAgain, onMenu, onBoard, onDuel }: {
           <p className="font-mono" style={{ fontSize: 11, margin: '2px 0 0', color: C.mute }}>{daily.improved ? 'დღევანდელი საუკეთესო განახლდა ✓' : `დღევანდელი საუკეთესო: ${fmt(daily.best)}`}</p>
         </Card>
       )}
-      {!d && <p className="font-mono" style={{ fontSize: 11.5, margin: 0, color: C.mute }}>ვინახავ…</p>}
+      {!d && !out.failed && <p className="font-mono" style={{ fontSize: 11.5, margin: 0, color: C.mute }}>ვინახავ…</p>}
+      {!d && out.failed && <p className="font-mono" style={{ fontSize: 11.5, margin: 0, color: C.red, maxWidth: 280 }}>კავშირი გაწყდა — ეს რაუნდი ვერ ჩაიწერა.</p>}
       {d && !d.saved && <p className="font-mono" style={{ fontSize: 11.5, margin: 0, color: C.mute, maxWidth: 280 }}>სტუმარს შედეგი არ ინახება. ანგარიშით შედი — რეკორდიც და ლიდერბორდიც შენი იქნება.</p>}
       {d && d.saved && !d.counted && <p className="font-mono" style={{ fontSize: 11.5, margin: 0, color: C.mute }}>ძალიან ცოტა ბადე გადაყარე — რაუნდი არ ჩაითვალა.</p>}
       <div className="flex flex-col" style={{ gap: 8, width: 260, marginTop: 6 }}>
