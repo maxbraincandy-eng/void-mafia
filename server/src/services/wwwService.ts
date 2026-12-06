@@ -1,7 +1,7 @@
 import { randomBytes } from 'crypto';
 import {
   type Who, type Seat, type Table, person, addWatcher, dropWatcher, kickTarget, nudgeTarget,
-  lookOf, publicWatchers, viewerFlags, hasSomeoneIn,
+  lookOf, publicWatchers, watcherCount, viewerFlags, hasSomeoneIn,
 } from './tableKit.js';
 
 /*
@@ -564,7 +564,7 @@ export function listWatchable(): WWWWatchItem[] {
       playerCount: teamPlayerCount(m), hostNickname: hostName, hostName,
       questionsCount: m.settings.questionsCount,
       maxPlayers: m.settings.maxTeams * m.settings.maxPlayersPerTeam,
-      spectatorCount: m.spectators.filter(s => s.connected).length,
+      spectatorCount: watcherCount(m),
     };
   });
 }

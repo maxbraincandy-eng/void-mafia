@@ -22,7 +22,7 @@ import { randomBytes } from 'crypto';
 import { LIES_QUESTIONS, normalizeAnswer, type LiesQuestion } from '../liesQuestions.js';
 import {
   type Who, type Seat, person, hasSomeoneIn, addWatcher, dropWatcher, isWatcher, kickTarget, handOver, nextHost,
-  nudgeTarget, lookOf, publicWatchers, viewerFlags, voiceRights,
+  nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights,
 } from './tableKit.js';
 
 
@@ -195,7 +195,7 @@ export function listMatches(): LiesListItem[] {
 /** Tables a viewer can sit down to watch: in the lobby or in play, with somebody still there. */
 export function listWatchable(): LiesWatchItem[] {
   return [...matches.values()].filter(m => m.status !== 'finished' && hasSomeoneIn(m.players))
-    .map(m => ({ ...listItem(m), spectatorCount: m.spectators.length }));
+    .map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
 }
 
 export function joinMatch(matchId: string, userId: string, socketId: string, nickname: string, who?: Who): { match: LiesMatch; isNew: boolean } | null {

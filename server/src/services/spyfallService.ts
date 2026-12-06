@@ -20,7 +20,7 @@ import { randomBytes } from 'crypto';
 import { SPYFALL_LOCATIONS, SPYFALL_LOCATION_NAMES } from './spyfallLocations.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
-  nudgeTarget, lookOf, publicWatchers, viewerFlags, voiceRights,
+  nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights,
 } from './tableKit.js';
 
 export type SpyfallStatus = 'waiting' | 'play' | 'voting' | 'reveal' | 'finished';
@@ -193,7 +193,7 @@ export function listMatches(): SpyfallListItem[] {
 export function listWatchable(): SpyfallWatchItem[] {
   return [...matches.values()].filter(m => m.status !== 'finished' && hasSomeoneIn(m.players)).map(m => ({
     id: m.id, code: m.code, hostName: hostName(m),
-    playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status, spectatorCount: m.spectators.length,
+    playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status, spectatorCount: watcherCount(m),
   }));
 }
 

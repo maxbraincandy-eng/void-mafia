@@ -11,6 +11,8 @@
  * Nothing here knows about sockets or about a game's rules.
  */
 
+import { visibleWatchers } from '../lib/stealth.js';
+
 /** How somebody looks at the table, and whether they are staff. A guest has none of it. */
 export interface Who {
   avatar?: string;
@@ -132,7 +134,13 @@ export const lookOf = (p: Seat): { avatar: string; avatarUrl: string | null; fra
 
 /** Who is watching — shown to everyone, so the players can see their audience. */
 export const publicWatchers = (m: Pick<Table, 'spectators'>): Array<{ userId: string; nickname: string; avatar: string; avatarUrl: string | null; frame: string | null }> =>
-  m.spectators.filter(s => s.connected).map(s => ({ userId: s.userId, nickname: s.nickname, ...lookOf(s) }));
+  visibleWatchers(m.spectators.filter(s => s.connected)).map(s => ({ userId: s.userId, nickname: s.nickname, ...lookOf(s) }));
+
+/**
+ * How many are watching, as the others may be told: the owner who watches in stealth is not counted (nor listed
+ * above), though they have the table's screen and sound like any watcher.
+ */
+export const watcherCount = (m: Pick<Table, 'spectators'>): number => visibleWatchers(m.spectators.filter(s => s.connected)).length;
 
 /** What this viewer is, at this table: watching, and may they remove people. */
 export function viewerFlags(m: Table, viewerUserId: string): { amSpectator: boolean; canModerate: boolean } {

@@ -12,7 +12,7 @@ import { randomBytes } from 'crypto';
 import { DRAW_WORDS } from './drawWords.js';
 import {
   type Who, type Seat, type Table, person, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget,
-  lookOf, publicWatchers, viewerFlags, voiceRights, hasSomeoneIn, isWatcher, isPlayer,
+  lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, hasSomeoneIn, isWatcher, isPlayer,
 } from './tableKit.js';
 
 export type DrawStatus = 'waiting' | 'choosing' | 'drawing' | 'turnend' | 'finished';
@@ -134,7 +134,7 @@ export function listMatches(): DrawListItem[] {
 /** Tables a viewer can sit down to watch: in the lobby or in play, with somebody still there. */
 export function listWatchable(): DrawWatchItem[] {
   return [...matches.values()].filter(m => m.status !== 'finished' && hasSomeoneIn(m.players)).map(m => ({
-    id: m.id, code: m.code, hostName: hostName(m), playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status, spectatorCount: m.spectators.length,
+    id: m.id, code: m.code, hostName: hostName(m), playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status, spectatorCount: watcherCount(m),
   }));
 }
 

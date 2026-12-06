@@ -12,7 +12,7 @@ import { randomBytes } from 'crypto';
 import { CODENAMES_WORDS } from './codenamesWords.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
-  nudgeTarget, lookOf, publicWatchers, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
+  nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
 } from './tableKit.js';
 
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS };
@@ -106,7 +106,7 @@ export function listMatches(): CnListItem[] { return [...matches.values()].filte
 /** Tables a viewer can sit down to watch: in the lobby or in play, with somebody still there. */
 export function listWatchable(): CnWatchItem[] {
   return [...matches.values()].filter(m => m.status !== 'finished' && hasSomeoneIn(m.players))
-    .map(m => ({ ...listItem(m), spectatorCount: m.spectators.filter(s => s.connected).length }));
+    .map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
 }
 
 export function joinMatch(matchId: string, userId: string, socketId: string, nickname: string, who?: Who): { match: CnMatch; isNew: boolean } | null {
