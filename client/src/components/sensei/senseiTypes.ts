@@ -128,4 +128,6 @@ export type GameEvent =
   | { type: 'shot'; x: number; y: number }
   | { type: 'quake'; x: number; y: number }
   | { type: 'die'; cause: Cause }
+  /** He is at the door and it is shut: `boss` is the one he has to beat first (null: there is none, and it is simply not open yet). */
+  | { type: 'doorShut'; x: number; y: number; boss: BossId | null }
   | { type: 'levelDone' };

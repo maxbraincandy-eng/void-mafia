@@ -421,8 +421,16 @@ function drawExit(c: Ctx, g: Game, t: number): void {
     c.strokeStyle = '#2d2d36'; c.lineWidth = 3.2;
     for (const bx of [-9, 0, 9]) { c.beginPath(); c.moveTo(bx, -2); c.lineTo(bx, -58); c.stroke(); }
     c.beginPath(); c.moveTo(-16, -22); c.lineTo(16, -22); c.moveTo(-16, -44); c.lineTo(16, -44); c.stroke();
-    c.fillStyle = '#ffcf4a'; c.beginPath(); c.arc(0, -26, 5.5, 0, TAU); c.fill(); c.strokeStyle = INK; c.lineWidth = 1.6; c.stroke();
-    c.fillStyle = INK; c.fillRect(-1.2, -27, 2.4, 6);
+    // a padlock, big enough to read at a glance: until the one who keeps this door has been beaten, it stays shut
+    c.save(); c.translate(0, -27 + Math.sin(t * 2.4) * 1.2);
+    c.lineCap = 'round';
+    c.strokeStyle = INK; c.lineWidth = 5; c.beginPath(); c.arc(0, -6, 6.5, Math.PI, 0); c.lineTo(6.5, -2); c.moveTo(-6.5, -6); c.lineTo(-6.5, -2); c.stroke();
+    c.strokeStyle = '#dfe3ec'; c.lineWidth = 2.4; c.beginPath(); c.arc(0, -6, 6.5, Math.PI, 0); c.lineTo(6.5, -2); c.moveTo(-6.5, -6); c.lineTo(-6.5, -2); c.stroke();
+    const bodyGrad = c.createLinearGradient(-10, -4, 10, 14); bodyGrad.addColorStop(0, '#ffe27a'); bodyGrad.addColorStop(1, '#e0a100');
+    c.beginPath(); c.moveTo(-8, -3); c.arcTo(-11, -3, -11, 0, 3); c.lineTo(-11, 10); c.arcTo(-11, 13, -8, 13, 3); c.lineTo(8, 13); c.arcTo(11, 13, 11, 10, 3); c.lineTo(11, 0); c.arcTo(11, -3, 8, -3, 3); c.closePath();
+    c.fillStyle = bodyGrad; c.fill(); c.lineWidth = 2; c.strokeStyle = INK; c.stroke();
+    c.fillStyle = INK; c.beginPath(); c.arc(0, 4, 2.4, 0, TAU); c.fill(); c.fillRect(-1.1, 4, 2.2, 5);
+    c.restore();
   }
   c.restore();
 }

@@ -99,3 +99,15 @@ test('achievements and abilities are well formed', () => {
   assert.deepEqual(T.ABILITIES.map(a => a.id), ['double', 'glide', 'dash', 'spin']);
   assert.ok(T.ABILITIES.every((a, i, all) => i === 0 || a.at > all[i - 1]!.at), 'abilities are not in the order they unlock');
 });
+
+test('every boss says, as the fight begins, that the door stays shut until it has fallen — and the shut door says it again', () => {
+  for (const k of Object.keys(T.BOSSES) as Array<keyof typeof T.BOSSES>) {
+    const last = T.BOSS_DIALOGUE[k].intro[T.BOSS_DIALOGUE[k].intro.length - 1]!;
+    assert.equal(last.who, T.NARRATOR, `${k}: the last line of the introduction is not the narrator's`);
+    assert.ok(last.text.includes('კარი არ გაიღება') && last.text.includes('თავზე'), `${k}: it does not say what to do`);
+    assert.ok(T.DOOR_SHUT[k].includes('კარი დაკეტილია'), `${k}: the shut door says nothing about itself`);
+  }
+  assert.ok(T.DOOR_SHUT.any.length > 5);
+  assert.ok(T.UI.doorShut && T.UI.doorShutHint && T.UI.doorOpen && T.UI.bossHint);
+  assert.ok(T.HELP.some(l => l.includes('კარი დაკეტილია')), 'the help does not mention the shut door');
+});

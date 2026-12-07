@@ -8,9 +8,9 @@ import { test } from 'node:test';
 import { strict as assert } from 'assert';
 
 import { buildLevel } from './senseiLevels.js';
-import { createGame, stepGame, takeEvents, respawn, STEP, type Game } from './senseiEngine.js';
+import { createGame, stepGame, takeEvents, respawn, STEP, DOOR_SHUT_EVERY, PLAYER_W, type Game } from './senseiEngine.js';
 import { bossBox, LEGENDARY_ID, DYNAMIC_ID, SOUP_SLOTS } from './senseiBosses.js';
-import { TS, noInput, type BossId, type GameEvent } from './senseiTypes.js';
+import { TS, noInput, type BossId, type GameEvent, type Input } from './senseiTypes.js';
 
 const WORLD: Record<BossId, number> = { soup: 2, guardian: 3, dough: 4, chef: 5 };
 const HP: Record<BossId, number> = { soup: 5, guardian: 4, dough: 6, chef: 12 };
@@ -321,4 +321,117 @@ test('the last boss leaves the legendary kuchi, and eating it is worth twenty-fi
   stepGod(g, () => { g.player.x = it.x - g.player.w / 2; g.player.y = it.y - g.player.h / 2; });
   assert.equal(g.kuchebi - k0, 25);
   assert.ok(g.taken.has(LEGENDARY_ID));
+});
+
+// ── The door ─────────────────────────────────────────────────────────────────────
+
+test('a door that is shut says so when he comes to it — once, then it keeps quiet for a while — and an open one just ends the level', () => {
+  // A door that does nothing looks like a game that is broken: somebody stood at the soup monster's door and wrote that it would not open.
+  const g = begin('soup');
+  const ex = g.level.exit!;
+  const at = () => { g.player.x = ex.x * TS; g.player.y = (ex.y + 1) * TS - g.player.h; g.player.vx = 0; g.player.vy = 0; };
+  let said = 0, who: unknown = null;
+  const run = (secs: number) => {
+    for (let i = 0; i < secs / STEP; i++) { stepGod(g, at); for (const e of takeEvents(g)) if (e.type === 'doorShut') { said++; who = e.boss; } }
+  };
+  run(1);
+  assert.equal(said, 1, 'the shut door did not say anything');
+  assert.equal(who, 'soup', 'and it did not say who keeps it');
+  run(DOOR_SHUT_EVERY - 2);
+  assert.equal(said, 1, 'it says it again and again while he stands there');
+  run(4);
+  assert.equal(said, 2, 'it never says it again');
+  assert.equal(g.status, 'play');
+  // beat the one who keeps it: no more words, and the level ends
+  g.boss!.alive = false; g.exitOpen = true;
+  run(1);
+  assert.equal(g.status, 'done');
+  assert.equal(said, 2);
+});
+
+test('the door of every arena says who keeps it', () => {
+  for (const id of ['soup', 'guardian', 'dough', 'chef'] as const) {
+    const g = begin(id);
+    const ex = g.level.exit!;
+    g.player.x = ex.x * TS; g.player.y = (ex.y + 1) * TS - g.player.h;
+    let who: unknown = 'nobody';
+    for (let i = 0; i < 0.5 / STEP; i++) { stepGod(g, () => { g.player.x = ex.x * TS; g.player.y = (ex.y + 1) * TS - g.player.h; }); for (const e of takeEvents(g)) if (e.type === 'doorShut') who = e.boss; }
+    assert.equal(who, id, `${id}'s door`);
+  }
+});
+
+// ── On his own two feet ──────────────────────────────────────────────────────────
+
+/**
+ * What a person does, and nothing else: runs, jumps, and walks off an island's edge onto the head when it comes up. No
+ * teleporting. (The monster's shots are not feared — the cap is there for that — only the soup is.)
+ */
+function soupWalker(g: Game): () => Input {
+  const ISL = [[7, 12], [16, 21], [25, 30], [34, 37]].map(([a, z]) => ({ x0: a! * TS, x1: (z! + 1) * TS }));
+  const PLAT = [{ x0: 0, x1: 6 * TS }, ...ISL, { x0: 38 * TS, x1: 44 * TS }];     // the left shore, four islands, the right shore
+  let drop = 0, air = 0;
+  const platOf = () => { const p = g.player; if (!p.onGround) return -1; for (let i = 0; i < PLAT.length; i++) if (p.x + p.w > PLAT[i]!.x0 && p.x < PLAT[i]!.x1) return i; return -1; };
+  return () => {
+    const inp = noInput();
+    const p = g.player, b = g.boss!;
+    const cx = p.x + p.w / 2;
+    const cur = platOf();
+    if (p.onGround) { drop = 0; if (cur >= 0) air = 0; }
+    if (!b.alive) {
+      const door = g.level.exit!.x * TS + TS / 2;
+      inp.right = door > cx + 2; inp.left = door < cx - 2;
+      if (cur >= 0 && cur < 5 && cx + p.w / 2 >= PLAT[cur]!.x1 - 5) inp.jump = true;
+      if (!p.onGround && p.vy < 0) inp.jump = true;
+      return inp;
+    }
+    if (!p.onGround && drop !== 0) { if (drop > 0) inp.right = true; else inp.left = true; inp.jump = p.vy < 0; return inp; }
+    if (!p.onGround && air !== 0) { if (air > 0) inp.right = true; else inp.left = true; inp.jump = p.vy < 0; return inp; }
+    if (cur < 0) return inp;
+    const exploitable = b.state === 'risen' && b.vulnerable && b.invuln <= 0;
+    let target = -1, dir: 1 | -1 = 1;
+    if (exploitable) {
+      const leftP = b.last + 1, rightP = b.last + 2;
+      target = cur === leftP || cur === rightP ? cur : Math.abs(cur - leftP) <= Math.abs(cur - rightP) ? leftP : rightP;
+      dir = target === leftP ? 1 : -1;
+      if (cur === target) {
+        if (dir > 0) inp.right = true; else inp.left = true;
+        const edge = dir > 0 ? PLAT[cur]!.x1 : PLAT[cur]!.x0;
+        if ((dir > 0 && cx - 2 > edge - PLAYER_W / 2 - 1) || (dir < 0 && cx + 2 < edge + PLAYER_W / 2 + 1)) drop = dir;
+        return inp;
+      }
+    } else if (cur === 0) { target = 1; dir = 1; }
+    else if (cur === 5) { target = 4; dir = -1; }
+    else return inp;
+    const d = target > cur ? 1 : -1;
+    if (d > 0) inp.right = true; else inp.left = true;
+    const edge = d > 0 ? PLAT[cur]!.x1 : PLAT[cur]!.x0;
+    const front = d > 0 ? cx + p.w / 2 : cx - p.w / 2;
+    if (d > 0 ? front >= edge - 6 : front <= edge + 6) { inp.jump = true; air = d; }
+    return inp;
+  };
+}
+
+test('soup: a person who only runs and jumps can cross the lake, beat the monster and walk to the door', () => {
+  const g = createGame(buildLevel(2, 3), { baseTotal: 170 });
+  const walker = soupWalker(g);
+  let hits = 0;
+  for (let i = 0; i < 180 / STEP && g.status !== 'done'; i++) {
+    if (g.status === 'dead') assert.fail(`he fell into the soup after ${(i * STEP).toFixed(0)} s`);
+    g.player.invuln = Math.max(g.player.invuln, 0.3);
+    stepGame(g, walker());
+    for (const e of takeEvents(g)) if (e.type === 'bossHit') hits++;
+  }
+  assert.equal(g.status, 'done', `still at it: boss ${g.boss!.alive ? 'alive' : 'fallen'} (hp ${g.boss!.hp}), at ${Math.round(g.player.x)},${Math.round(g.player.y)}`);
+  assert.equal(hits, 5);
+  assert.equal(g.exitOpen, true);
+});
+
+test('the other three arenas: once the boss is down the door is a walk away', () => {
+  for (const id of ['guardian', 'dough', 'chef'] as const) {
+    const g = createGame(buildLevel(WORLD[id], 3), { baseTotal: 170 });
+    g.boss!.alive = false; g.boss!.harmless = true; g.exitOpen = true;
+    const inp = noInput(); inp.right = true;
+    for (let i = 0; i < 30 / STEP && g.status === 'play'; i++) { g.player.invuln = 99; stepGame(g, inp); }
+    assert.equal(g.status, 'done', `${id}: he could not walk to the door (stopped at ${Math.round(g.player.x)})`);
+  }
 });

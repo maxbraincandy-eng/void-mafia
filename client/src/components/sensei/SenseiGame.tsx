@@ -171,10 +171,10 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
   // The room is gone while it was put aside (it closed, or this phone was dropped from it): nothing to come back to.
   useEffect(() => { if (!room && minimized) useGameDock.getState().setMinimized(false); }, [room, minimized]);
 
-  const toast = useCallback((title: string, text = '', tone: Toast['tone'] = 'info') => {
+  const toast = useCallback((title: string, text = '', tone: Toast['tone'] = 'info', ms?: number) => {
     const id = L.toastId++;
     setToasts(list => [...list.slice(-2), { id, title, text, tone }]);
-    window.setTimeout(() => setToasts(list => list.filter(t => t.id !== id)), tone === 'info' ? 1800 : 3000);
+    window.setTimeout(() => setToasts(list => list.filter(t => t.id !== id)), ms ?? (tone === 'info' ? 1800 : 3000));
   }, [L]);
 
   const say = useCallback((text: string, ms = 2200) => { L.bubble = { text, until: L.t + ms / 1000 }; }, [L]);
@@ -457,7 +457,16 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
           if (!L.coop) patch({ dialogue: { lines: T.BOSS_DIALOGUE[boss].intro, i: 0, after: 'none' } });
           break;
         }
-        case 'bossDie': if (L.coop) award(0); else { L.outroAt = L.t + 1.8; L.outroBoss = e.boss; } break;
+        case 'bossDie':
+          toast(T.UI.doorOpen, T.UI.doorOpenHint, 'ability');
+          if (L.coop) award(0); else { L.outroAt = L.t + 1.8; L.outroBoss = e.boss; }
+          break;
+        case 'doorShut': {
+          // a door that does nothing looks like a game that is broken: it says why
+          say(T.DOOR_SHUT[e.boss ?? 'any'], 3600);
+          if (e.boss) toast(T.UI.doorShut, T.UI.doorShutHint, 'info', 3800);
+          break;
+        }
         case 'die': {
           edit(s => { s.deaths += 1; });
           if (L.coop) {
@@ -848,6 +857,7 @@ function HudView({ hud, width, soundOn, mic, onPause, onSound }: {
               : { width: Math.min(320, width * 0.4), padding: '5px 10px 7px', borderRadius: 14, background: 'rgba(36,16,11,0.86)', border: `1px solid ${C.line}` }}>
               <div style={{ fontSize: 11.5, fontWeight: 900, color: C.gold, textAlign: 'center', marginBottom: 3 }}>{hud.boss.name}</div>
               <Bar value={hud.boss.hp} max={hud.boss.max} color="linear-gradient(90deg,#f06a5a,#ffb04a)" h={10} />
+              <div style={{ fontSize: 10.5, fontWeight: 700, color: C.mute, textAlign: 'center', marginTop: 4, lineHeight: 1.25 }}>{T.UI.bossHint}</div>
             </div>
           )}
           {hud.waiting && (

@@ -20,6 +20,8 @@ import {
 import { makeBoss, updateBoss, interactBoss, bossReward, DYNAMIC_ID, type Boss } from './senseiBosses.js';
 
 export const STEP = 1 / 120;
+/** A shut door tells him so, and then keeps quiet for this long. */
+export const DOOR_SHUT_EVERY = 6;
 
 // ── The numbers that make him feel the way he does ─────────────────────────────
 export const RUN = 190;
@@ -167,6 +169,8 @@ export interface Game {
   deathT: number;
   boss: Boss | null;
   exitOpen: boolean;
+  /** Seconds before a shut door may say so again (it is said when he comes to it, not every step he stands there). */
+  doorT: number;
   noCapLost: boolean;
   hatlessCheckpoint: boolean;
   snapshot: Snapshot;
@@ -271,7 +275,7 @@ export function createGame(level: Level, opts: { baseTotal?: number; abilities?:
     enemies: [], items: [], bodies: [], shots: [], movers: [], springs: [], checkpoints: [], zones: [], signs: [], cap: null, crumble: new Map(),
     broken: new Set(), taken: new Set(), killed: new Set(), kuchebi: 0, gold: 0, secrets: 0,
     abilities: { ...abilitiesFor(baseTotal), ...(opts.abilities ?? {}) }, baseTotal, events: [], status: 'play', cause: null, deathT: 0, boss: null,
-    exitOpen: !level.boss, noCapLost: true, hatlessCheckpoint: false,
+    exitOpen: !level.boss, doorT: 0, noCapLost: true, hatlessCheckpoint: false,
     snapshot: { kuchebi: 0, gold: 0, secrets: 0, taken: [], killed: [], broken: [], x: 0, y: 0, noCapLost: true }, nextId: DYNAMIC_ID, deaths: 0,
     seed: hashOf(level.id), role: opts.role ?? 'sensei', coop: !!opts.coop, partner: null, brokenBy: new Map(), fled: new Set(),
     observer: opts.observer ? { name: '' } : null,
@@ -717,11 +721,17 @@ function interactions(g: Game, dt: number): void {
   }
   for (const z of g.zones) if (!z.found && overlap(p, z)) { z.found = true; g.secrets += 1; emit(g, { type: 'secret', x: z.x + z.w / 2, y: z.y + z.h / 2 }); }
 
-  // the exit
+  // the exit: open, it ends the level; shut (the boss is still standing), it says so — a door that does nothing looks like a bug
   const ex = g.level.exit;
-  if (ex && g.exitOpen && overlap(p, { x: ex.x * TS - 6, y: ex.y * TS - TS, w: TS + 12, h: TS * 2 })) {
-    g.status = 'done';
-    emit(g, { type: 'levelDone' });
+  g.doorT = Math.max(0, g.doorT - dt);
+  if (ex && overlap(p, { x: ex.x * TS - 6, y: ex.y * TS - TS, w: TS + 12, h: TS * 2 })) {
+    if (g.exitOpen) {
+      g.status = 'done';
+      emit(g, { type: 'levelDone' });
+    } else if (g.doorT <= 0) {
+      g.doorT = DOOR_SHUT_EVERY;
+      emit(g, { type: 'doorShut', x: ex.x * TS + TS / 2, y: ex.y * TS, boss: g.boss && g.boss.alive ? g.boss.id : null });
+    }
   }
 
   // the cap
@@ -861,7 +871,7 @@ export function respawn(g: Game): void {
   g.taken = new Set(s.taken); g.killed = new Set(s.killed); g.broken = new Set(s.broken);
   g.crumble = new Map();
   g.noCapLost = s.noCapLost;
-  g.status = 'play'; g.cause = null; g.deathT = 0; g.cap = null;
+  g.status = 'play'; g.cause = null; g.deathT = 0; g.cap = null; g.doorT = 0;
   g.player = newPlayer(s.x > 0 ? s.x : start.x, s.x > 0 ? s.y : start.y);
   g.player.invuln = 1;
   g.shots = [];

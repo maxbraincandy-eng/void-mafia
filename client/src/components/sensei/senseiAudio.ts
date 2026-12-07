@@ -128,6 +128,7 @@ export class SenseiAudio {
       case 'shot': this.noise(0.08, 0.1, 2200, 'bandpass', 700); break;
       case 'quake': this.noise(0.6, 0.28, 220, 'lowpass', 60); this.tone(48, 0.6, 'sine', 0.3, 30); break;
       case 'die': this.tone(440, 0.55, 'square', 0.1, 95); this.tone(330, 0.55, 'square', 0.08, 70, 0.28); this.noise(0.1, 0.1, 1000); break;
+      case 'doorShut': this.tone(110, 0.14, 'square', 0.14, 70); this.noise(0.08, 0.12, 400, 'lowpass'); this.tone(95, 0.16, 'square', 0.12, 60, 0.12); break;
       case 'levelDone': this.notes([523, 659, 784, 1047], 0.12, 0.22, 'square', 0.1); this.notes([784, 988, 1175, 1568], 0.12, 0.3, 'triangle', 0.13, 0.5); break;
       default: break;
     }
