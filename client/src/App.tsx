@@ -58,6 +58,7 @@ import { useSenseiCoopStore } from '@/store/senseiCoopStore';
 import { useYavelaStore } from '@/store/yavelaStore';
 import { useTokoStore } from '@/store/tokoStore';
 import { useIceStore } from '@/store/iceStore';
+import { useBxStore } from '@/store/bxStore';
 import { SpyfallGame } from '@/components/spyfall/SpyfallGame';
 import { PokerGame } from '@/components/poker/PokerGame';
 import { useSpyfallStore } from '@/store/spyfallStore';
@@ -79,6 +80,7 @@ const SenseiGame = lazy(() => import('@/components/sensei/SenseiGame').then(m =>
 const YavelaGame = lazy(() => import('@/components/yavela/YavelaGame').then(m => ({ default: m.YavelaGame })));
 const TokoGame = lazy(() => import('@/components/toko/TokoGame').then(m => ({ default: m.TokoGame })));
 const IceGame = lazy(() => import('@/components/ice/IceGame').then(m => ({ default: m.IceGame })));
+const BxGame = lazy(() => import('@/components/ballistix/BxGame').then(m => ({ default: m.BxGame })));
 // Backrooms (3D horror mode) is lazy-loaded so Three.js stays out of the main bundle.
 const Backrooms = lazy(() => import('@/components/backrooms/Backrooms'));
 const GanabSimulator = lazy(() => import('@/components/ganab/GanabSimulator').then(m => ({ default: m.GanabSimulator })));
@@ -421,19 +423,21 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
   const yavelaRoomId = useYavelaStore(s => s.room?.id ?? null);
   const tokoRoomId = useTokoStore(s => s.room?.id ?? null);
   const iceRoomId = useIceStore(s => s.room?.id ?? null);
+  const bxRoomId = useBxStore(s => s.room?.id ?? null);
   // A room the server hands back after a reload or a dropped connection is walked back into, as ალიასი
   // is: its overlay is drawn from the store, so that is all it takes. Only a room that has just appeared
   // counts — one that is being left is still in the store for a moment after its overlay is gone.
-  const prevRooms = useRef<{ sensei: string | null; yavela: string | null; toko: string | null; ice: string | null }>({ sensei: null, yavela: null, toko: null, ice: null });
+  const prevRooms = useRef<{ sensei: string | null; yavela: string | null; toko: string | null; ice: string | null; bx: string | null }>({ sensei: null, yavela: null, toko: null, ice: null, bx: null });
   useEffect(() => {
     const prev = prevRooms.current;
-    prevRooms.current = { sensei: senseiRoomId, yavela: yavelaRoomId, toko: tokoRoomId, ice: iceRoomId };
+    prevRooms.current = { sensei: senseiRoomId, yavela: yavelaRoomId, toko: tokoRoomId, ice: iceRoomId, bx: bxRoomId };
     if (useGameDock.getState().open) return;
     if (senseiRoomId && !prev.sensei) useGameDock.getState().show('sensei');
     else if (yavelaRoomId && !prev.yavela) useGameDock.getState().show('yavela');
     else if (tokoRoomId && !prev.toko) useGameDock.getState().show('toko');
     else if (iceRoomId && !prev.ice) useGameDock.getState().show('ice');
-  }, [senseiRoomId, yavelaRoomId, tokoRoomId, iceRoomId]);
+    else if (bxRoomId && !prev.bx) useGameDock.getState().show('bx');
+  }, [senseiRoomId, yavelaRoomId, tokoRoomId, iceRoomId, bxRoomId]);
   const inGame = !!(checkersMatch || ludoMatch || jokerMatch || (wwwMatch && !wwwMinimized) || unoMatch || blackoutMatch || (aliasMatch && !aliasMinimized) || (spyfallMatch && !spyfallMinimized) || (liesMatch && !liesMinimized) || xmMatch || (drawMatch && !drawMinimized) || (cnMatch && !cnMinimized) || pokerTable);
   // A table that is held while the app is used leaves a strip at the top: content starts below it rather than under it.
   const tablePill = !!((aliasMatch && aliasMinimized) || (liesMatch && liesMinimized) || (drawMatch && drawMinimized) || (cnMatch && cnMinimized) || (spyfallMatch && spyfallMinimized) || (wwwMatch && wwwMinimized));
@@ -610,6 +614,7 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
           {dockOpen === 'yavela' && <YavelaGame onClose={() => useGameDock.getState().close('yavela')} />}
           {dockOpen === 'toko' && <TokoGame onClose={() => useGameDock.getState().close('toko')} />}
           {dockOpen === 'ice' && <IceGame onClose={() => useGameDock.getState().close('ice')} />}
+          {dockOpen === 'bx' && <BxGame onClose={() => useGameDock.getState().close('bx')} />}
         </Suspense>
       )}
       <AnimatePresence>{spyfallMatch  && <SpyfallGame />}</AnimatePresence>

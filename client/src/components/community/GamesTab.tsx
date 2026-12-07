@@ -35,6 +35,7 @@ import { YavelaIcon } from '@/components/yavela/YavelaIcon';
 import { SenseiIcon } from '@/components/sensei/SenseiIcon';
 import { TokoIcon } from '@/components/toko/TokoIcon';
 import { IceIcon } from '@/components/ice/IceIcon';
+import { BxIcon } from '@/components/ballistix/BxIcon';
 import { CrossedFingersIcon } from '@/components/lies/CrossedFingersIcon';
 import { useT } from '@/store/langStore';
 import { useAuthStore } from '@/store/authStore';
@@ -100,7 +101,7 @@ const SECTIONS: SectionDef[] = [
     id: 'fun', title: 'გართობა', emoji: '🎉', accent: '#ff8c26',
     ids: [
       // The newest joke games go first: the top of the hub is the first thing anybody sees.
-      'skittles', 'yavela', 'sensei', 'toko', 'ice',
+      'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx',
       // Seasonal: only in the catalogue in October, so the slot is empty otherwise.
       'trickortreat',
       'checkers', 'ludo',
@@ -140,7 +141,7 @@ interface GameDef {
   kind: 'match' | 'launch';
   accent: string;
   emoji?: string;
-  logo?: 'iq' | 'logic' | 'ganab' | 'vspace' | 'philosophy' | 'uno' | 'codenames' | 'sage' | 'maxseal' | 'liar' | 'mafianight' | 'skittles' | 'yavela' | 'sensei' | 'toko' | 'ice';
+  logo?: 'iq' | 'logic' | 'ganab' | 'vspace' | 'philosophy' | 'uno' | 'codenames' | 'sage' | 'maxseal' | 'liar' | 'mafianight' | 'skittles' | 'yavela' | 'sensei' | 'toko' | 'ice' | 'bx';
   badge?: boolean;
   keywords: string;
   launch?: () => void;
@@ -512,6 +513,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   defs.push({ id: 'sensei', title: 'სენსეის კუჭები', sub: 'კუჭებზე ნადირობა · მარტო ან ორნი ხმით', kind: 'launch', accent: '#ffb02e', logo: 'sensei', emoji: '🥟', badge: true, keywords: 'სენსეი კუჭი კუჭები ხინკალი ხინკლის ქუდი დიზელი ბოსი პლატფორმერი თამაში სირბილი ახტომა ორნი ერთად ონლაინ ხმა ყაველა მედლები sensei khinkali kuchebi diesel cap platformer boss run jump coop together voice', launch: () => useGameDock.getState().show('sensei') });
   defs.push({ id: 'toko', title: 'თოკო და ქაშაყუნები', sub: 'ბადის დერბი · 75 წამი · შეჯიბრი, დუელი, ლიდერბორდი', kind: 'launch', accent: '#2ea8d8', logo: 'toko', emoji: '🎣', badge: true, keywords: 'თოკო ქაშაყი ქაშაყუნა ქაშაყუნები თევზი თევზაობა ბადე დერბი შეჯიბრი დუელი გამოწვევა ლიდერბორდი რეკორდი ხევისპარკი ტბა ოქროს ქაშაყუნა ლოქო toko net derby fishing fish herring pond duel leaderboard challenge', launch: () => useGameDock.getState().show('toko') });
   defs.push({ id: 'ice', title: 'ყინულის ბიძგი', sub: 'ოთხი მხედარი · ყინულზე ბიძგი · ოთახი 4-მდე, ხმით', kind: 'launch', accent: '#4cc4ff', logo: 'ice', emoji: '🧊', badge: true, keywords: 'ყინული ყინულის ბიძგი სენსეი ყაველა მაზანა თოკო ხინკალი ვარსკვლავი ტაფა ქაშაყი თასი ბომბი რაკეტა ყუთები დუო გუნდი ქრაში პოლარ ice push polar bash crash bear floe sumo battle', launch: () => useGameDock.getState().show('ice') });
+  defs.push({ id: 'bx', title: 'ბალისტიქსი', sub: 'ბურთები · გოლები · ოთახი 4-მდე, ბოტი, ტურნირი', kind: 'launch', accent: '#a58bff', logo: 'bx', emoji: '⚽', badge: true, keywords: 'ბალისტიქსი ბურთი ბურთები გოლი კარი ბამპერი სენსეი ყაველა მაზანა თოკო ხინკალი ტურნირი ბოტი დუო გუნდი ქრაში ballistix crash bash ball goal paddle air hockey pong tournament', launch: () => useGameDock.getState().show('bx') });
   defs.push({ id: 'watchparty', title: 'კინო სივრცე', sub: 'ერთად უყურეთ ვიდეოს · სინქრონში + ხმა', kind: 'launch', accent: '#ff5d5d', emoji: '🎬', badge: true, keywords: 'watch party კინო ფილმი youtube ვიდეო together სინქრონი co-watch cinema', launch: () => setWatchPartyOpen(true) });
 
   const byId = (id: string) => defs.find(d => d.id === id);
@@ -923,6 +925,7 @@ function GameArt({ d, size }: { d: GameDef; size: number }) {
     case 'sensei':     return <SenseiIcon size={size + 2} />;
     case 'toko':       return <TokoIcon size={size + 2} />;
     case 'ice':        return <IceIcon size={size + 2} />;
+    case 'bx':         return <BxIcon size={size + 2} />;
     case 'ganab':      return <img src="/ganab-star.png" alt="" style={{ width: size * 0.72, height: size * 0.72, objectFit: 'contain' }} />;
     default:           return <span style={{ fontSize: Math.round(size * 0.68), lineHeight: 1 }}>{d.emoji}</span>;
   }
@@ -933,7 +936,7 @@ function GameArt({ d, size }: { d: GameDef; size: number }) {
  * carried the badge, which is the same as none of them carrying it. Keep this
  * list short and prune it as things stop being new.
  */
-const NEW_GAMES = new Set(['skittles', 'yavela', 'sensei', 'toko', 'ice', 'noir', 'mergeevo', 'logic', 'poker', 'trickortreat']);
+const NEW_GAMES = new Set(['skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'noir', 'mergeevo', 'logic', 'poker', 'trickortreat']);
 
 function NumPicker({ label, values, value, onChange, accent }: { label: string; values: number[]; value: number; onChange: (n: number) => void; accent: string }) {
   return (
