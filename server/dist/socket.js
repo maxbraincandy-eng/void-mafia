@@ -19,6 +19,7 @@ import { registerSenseiCoopHandlers, handleSenseiCoopDisconnect } from './sensei
 import { bindStealthIo } from './lib/stealth.js';
 import { registerTokoHandlers, handleTokoDisconnect } from './toko.js';
 import { registerIceHandlers, handleIceDisconnect } from './ice.js';
+import { registerBxHandlers, handleBxDisconnect } from './bx.js';
 import { registerDrawHandlers, handleDrawDisconnect } from './draw.js';
 import { registerCodenamesHandlers, handleCodenamesDisconnect } from './codenames.js';
 import { registerSpyfallHandlers, handleSpyfallDisconnect } from './spyfall.js';
@@ -1203,6 +1204,7 @@ const INVITABLE_GAMES = {
     yavela: { name: 'ყაველას თავგადასავალი', emoji: '🏆' },
     toko: { name: 'თოკო და ქაშაყუნები', emoji: '🎣' },
     ice: { name: 'ყინულის ბიძგი', emoji: '🧊' },
+    bx: { name: 'ბალისტიქსი', emoji: '⚽' },
 };
 /**
  * Invites now reach strangers, which is the point — a table short of players
@@ -9818,6 +9820,7 @@ export function attachSocketHandlers(io) {
         registerSenseiCoopHandlers(io, socket);
         registerTokoHandlers(io, socket);
         registerIceHandlers(io, socket);
+        registerBxHandlers(io, socket);
         bindStealthIo(io); // so a socket id can be traced back to the owner it belongs to (lib/stealth.ts)
         // ── Draw & Guess ─────────────────────────────────────────────────
         registerDrawHandlers(io, socket);
@@ -11365,6 +11368,7 @@ export function attachSocketHandlers(io) {
             handleSenseiCoopDisconnect(io, socket.id);
             handleTokoDisconnect(io, socket.id);
             handleIceDisconnect(io, socket.id);
+            handleBxDisconnect(io, socket.id);
             handleDrawDisconnect(io, socket.id);
             handleCodenamesDisconnect(io, socket.id);
             handleSpyfallDisconnect(io, socket.id);
