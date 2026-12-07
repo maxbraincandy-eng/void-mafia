@@ -38,6 +38,13 @@ export interface BxState {
   myUserId: string;
 }
 
+export interface BxBoardRow {
+  rank: number; userId: string; username: string; avatar: string; avatarUrl: string | null;
+  matches: number; wins: number; goals: number; own: number; bestCombo: number; bestStreak: number; streak: number;
+}
+export interface BxRecent { at: number; mode: string; target: number; arena: string; score: string; winners: Array<{ userId: string; name: string; char: CharId }>; losers: Array<{ name: string; char: CharId }> }
+export interface BxBoard { rows: BxBoardRow[]; me: BxBoardRow | null; seasonKey: string; recent: BxRecent[] }
+
 export interface BxListItem { id: string; code: string; hostName: string; playerCount: number; maxPlayers: number; status: BxStatus; mode: BxMode }
 /** A room that can be watched: in its lobby, in a round, or over its result. */
 export interface BxWatchItem extends BxListItem { spectatorCount: number }

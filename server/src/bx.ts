@@ -14,10 +14,11 @@ import {
   ServerToClientEvents, ClientToServerEvents, InterServerEvents, SocketData, ok, err,
 } from './types/index.js';
 import {
-  createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch,
+  setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch,
   kickFromTable, transferHost, nudge, startMatch, advance, applyInput, pickChar, pickTeam, setMode, setTarget, setArena, addBot, removeBot, rematch, emote,
   resumeForUser, disconnectSocket, sweepIdle, activeMatches, snapshotOf, stateFor, tableOf, ENGINE, type BxMatch, type TickOut,
 } from './services/bxService.js';
+import { recordMatch, getBoard } from './services/bxStats.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
 
@@ -105,6 +106,8 @@ function leaveOtherTable(io: AppServer, socket: AppSocket, keepMatchId?: string)
   if (cur && cur.id !== keepMatchId) standUp(io, socket, cur.id);
 }
 
+setMatchRecorder(r => { void recordMatch(r).catch(e => console.warn('[bx] a match could not be kept:', (e as Error)?.message ?? e)); });
+
 export function registerBxHandlers(io: AppServer, socket: AppSocket): void {
   const uid = () => userId(socket);
   const engineOk = (d: { engine?: unknown }) => d.engine === undefined || d.engine === ENGINE;
@@ -140,6 +143,9 @@ export function registerBxHandlers(io: AppServer, socket: AppSocket): void {
   on('time', (_d, ack) => ack(ok({ now: Date.now() })));
 
   on('list', (_d, ack) => ack(ok(listMatches())));
+
+  /** The board: who has won most (all time, or this month), and the last matches that were won. */
+  on('board', async (d, ack) => ack(ok(await getBoard(d.scope === 'season' ? 'season' : 'all', socket.data.profileId ?? null))));
 
   on('create', async (d, ack) => {
     if (!engineOk(d)) return ack(err(STALE));

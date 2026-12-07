@@ -17,6 +17,7 @@
  */
 
 import { randomBytes } from 'crypto';
+import type { MatchRecord } from './bxStats.js';
 import {
   newWorld, step, drain, pack, roundOver, botInput, newMind, forfeit, noInput, CHARS, CHAR_NAMES, TARGETS, DEFAULT_TARGET, ARENAS, DT, ENGINE,
   type World, type CharId, type Snap, type BxEvent, type BotMind, type Input, type ArenaId,
@@ -110,7 +111,13 @@ export interface BxMatch extends Table<BxPlayer> {
   emoteAt: Map<string, number>;
   /** Since when nobody who is a person has been there; null when somebody is. */
   idleSince: number | null;
+  /** By seat, what each did in this match: goals scored (a goal worth two counts two), own goals, the best combo. */
+  tally: Array<{ goals: number; own: number; combo: number }>;
 }
+
+/** Where a finished match is kept (the board). Set by the socket layer; nothing by default, so that rooms can be tested without a database. */
+let recorder: ((r: MatchRecord) => void) | null = null;
+export function setMatchRecorder(fn: ((r: MatchRecord) => void) | null): void { recorder = fn; }
 
 const matches = new Map<string, BxMatch>();
 /** Which table each person is at — as a player or as a watcher. One at a time. */
@@ -176,7 +183,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
     id, code: code6(), status: 'lobby', hostId, mode: opts.mode === 'duo' ? 'duo' : 'solo', maxPlayers: MAX_PLAYERS, round: 0,
     target: pickTargetValue(opts.target), arena: pickArenaValue(opts.arena),
     wins: [0, 0, 0, 0], world: null, lastAt: now, acc: 0, lastWinner: null, scored: false, winnerTeam: null, results: null, createdAt: now,
-    players: [], spectators: [], kicked: new Set(), nudgedAt: new Map(), emoteAt: new Map(), idleSince: null,
+    players: [], spectators: [], kicked: new Set(), nudgedAt: new Map(), emoteAt: new Map(), idleSince: null, tally: [],
   };
   m.players.push(seatOf(hostId, socketId, nickname, who, m));
   matches.set(id, m);
@@ -490,6 +497,7 @@ export function startMatch(matchId: string, byUserId: string, now: number = Date
   reseat(m);
   m.round = 0;
   m.wins = [0, 0, 0, 0];
+  m.tally = m.players.map(() => ({ goals: 0, own: 0, combo: 0 }));
   m.lastWinner = null;
   m.winnerTeam = null;
   m.results = null;
@@ -535,6 +543,14 @@ function finishMatch(m: BxMatch, winnerTeam: number): void {
     if (w !== last) { rank = i + 1; last = w; }
     return { userId: p.userId, nickname: p.nickname, ...lookOf(p), seat: p.seat, char: p.char, team: p.team, bot: p.bot, wins: w, won: p.team === winnerTeam, rank, left: p.left };
   });
+  if (recorder && winnerTeam >= 0) {
+    try {
+      recorder({
+        at: Date.now(), mode: m.mode, target: m.target, arena: m.arena, scores: m.wins.slice(),
+        players: m.players.map(p => ({ userId: p.userId, nickname: p.nickname, char: p.char, team: p.team, won: p.team === winnerTeam, goals: m.tally[p.seat]?.goals ?? 0, own: m.tally[p.seat]?.own ?? 0, bestCombo: m.tally[p.seat]?.combo ?? 0 })),
+      });
+    } catch { /* the board is not worth a match */ }
+  }
 }
 
 /** The host opens the room again for another match, with whoever is still there (and the computer players it had). */
@@ -625,7 +641,13 @@ export function advance(m: BxMatch, now: number = Date.now()): TickOut | null {
     m.acc -= DT_MS; ran++;
     const w = m.world!;
     step(w, m.players.map(p => inputOf(w, p, now)));
-    events.push(...drain(w));
+    const ev = drain(w);
+    for (const e of ev) {
+      const t = m.tally[(e.k === 'goal' || e.k === 'own') ? e.i : -1];
+      if (t && e.k === 'goal') { t.goals += e.pts; t.combo = Math.max(t.combo, e.combo); }
+      else if (t && e.k === 'own') t.own++;
+    }
+    events.push(...ev);
     for (const p of m.players) { p.dash = 0; p.fire = 0; }
     // the points are the world's; a screen is told when they change
     if (w.scores[0] !== m.wins[0] || w.scores[1] !== m.wins[1] || w.scores[2] !== m.wins[2] || w.scores[3] !== m.wins[3]) { m.wins = w.scores.slice(0, 4); changed = true; }

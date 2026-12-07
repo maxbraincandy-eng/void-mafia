@@ -12,7 +12,7 @@ import { strict as assert } from 'node:assert';
 
 import {
   createMatch, joinMatch, spectateMatch, leaveMatch, leaveSpectator, kickFromTable, transferHost, nudge, startMatch, advance, applyInput, pickChar,
-  pickTeam, setMode, setTarget, setArena, addBot, removeBot, startBlock, rematch, stateFor, snapshotOf, emote, resumeForUser, disconnectSocket, sweepIdle, listMatches,
+  pickTeam, setMode, setMatchRecorder, setTarget, setArena, addBot, removeBot, startBlock, rematch, stateFor, snapshotOf, emote, resumeForUser, disconnectSocket, sweepIdle, listMatches,
   listWatchable, tableOf, getMatch, getMatchByCode, activeMatches, bxVoiceRights, bxVoiceRoom, _reset,
   MAX_PLAYERS, DT_MS, INPUT_STALE_MS, IDLE_CLOSE_MS, EMOTE_GAP_MS, ENGINE, type BxMatch,
 } from './bxService.js';
@@ -464,4 +464,34 @@ test('a whole match of a person and computer players ends at the target', () => 
   assert.ok(m.winnerTeam !== null && m.results!.some(r => r.won));
   assert.ok(m.results!.some(r => r.wins >= 5));
   assert.deepEqual(m.results!.map(r => r.rank), [...m.results!.map(r => r.rank)].sort((a, b) => a - b));
+});
+
+test('a finished match is handed to the board with what each person did; a guest-less bot match is not worth keeping', async () => {
+  const { countable } = await import('./bxStats.js');
+  const got: Array<import('./bxStats.js').MatchRecord> = [];
+  setMatchRecorder(r => got.push(r));
+  try {
+    const m = createMatch('u0', 's0', 'Host', { target: 5 }, {}, T0);
+    joinMatch(m.id, 'u1', 's1', 'P1', {});
+    startMatch(m.id, 'u0', T0);
+    let { now } = run(m, (COUNT_SECS + 0.2) * 1000, T0);
+    shoot(m, 0, 1); ({ now } = run(m, 250, now));
+    shoot(m, 1, 1); ({ now } = run(m, 250, now));       // an own goal for Bob
+    m.world!.scores[0] = 4; ({ now } = run(m, 100, now));
+    shoot(m, 0, 1);
+    ({ now } = run(m, (OVER_SECS + 1) * 1000, now));
+    assert.equal(m.status, 'results');
+    assert.equal(got.length, 1);
+    const r = got[0]!;
+    assert.equal(r.target, 5);
+    const a = r.players.find(p => p.userId === 'u0')!, b = r.players.find(p => p.userId === 'u1')!;
+    assert.equal(a.won, true); assert.equal(b.won, false);
+    assert.ok(a.goals >= 2, `goals ${a.goals}`);
+    assert.equal(b.own, 1);
+    assert.ok(countable(r), 'two people on different sides');
+    // against computer players only: nothing to keep
+    assert.equal(countable({ ...r, players: r.players.map((p, i) => (i ? { ...p, userId: 'bot:x:' + i } : p)) }), false);
+    assert.equal(countable({ ...r, scores: [0, 0, 0, 0] }), false, 'nothing was scored');
+    // a room with a person and a computer player records no humans-vs-humans match
+  } finally { setMatchRecorder(null); }
 });

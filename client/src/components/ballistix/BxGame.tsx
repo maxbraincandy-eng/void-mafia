@@ -6,6 +6,7 @@ import { useBxStore } from '@/store/bxStore';
 import { useGameDock } from '@/store/gameDockStore';
 import { HomeScreen, HowToScreen, type HomeChoice } from './BxScreens';
 import { OnlineHome, RoomScreen } from './BxRoom';
+import { BoardScreen } from './BxBoard';
 import { LocalPlay, LocalSetup, Tournament, type LocalKind, type Plan } from './BxLocal';
 import { useBxSound, PAGE_BG, C } from './bxUi';
 import type { CharId } from './bxCore';
@@ -19,7 +20,7 @@ import type { CharId } from './bxCore';
  * to fill a seat, watchers; and on the phone alone: against the computer, two on one phone, the tournament and practice.
  */
 
-type Screen = 'home' | 'rooms' | 'how' | { setup: LocalKind } | { play: Plan } | { tournament: CharId };
+type Screen = 'home' | 'rooms' | 'how' | 'board' | { setup: LocalKind } | { play: Plan } | { tournament: CharId };
 
 export function BxGame({ onClose }: { onClose: () => void }) {
   const profile = useAuthStore(s => s.profile);
@@ -50,6 +51,7 @@ export function BxGame({ onClose }: { onClose: () => void }) {
     sound.unlock();
     if (c === 'online') setScreen('rooms');
     else if (c === 'how') setScreen('how');
+    else if (c === 'board') setScreen('board');
     else setScreen({ setup: c });
   };
 
@@ -57,6 +59,7 @@ export function BxGame({ onClose }: { onClose: () => void }) {
   if (room) body = <RoomScreen hidden={hidden} sound={sound} onLeft={() => { setScreen('home'); }} />;
   else if (screen === 'rooms') body = <OnlineHome nickname={nickname} onBack={toHome} />;
   else if (screen === 'how') body = <HowToScreen onBack={toHome} />;
+  else if (screen === 'board') body = <BoardScreen onBack={toHome} />;
   else if (typeof screen === 'object' && 'setup' in screen) {
     body = <LocalSetup kind={screen.setup} nickname={nickname} sound={sound} onBack={toHome} onStart={plan => setScreen({ play: plan })} onTournament={me => setScreen({ tournament: me })} />;
   } else if (typeof screen === 'object' && 'play' in screen) {

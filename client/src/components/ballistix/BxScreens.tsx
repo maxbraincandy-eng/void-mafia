@@ -23,7 +23,7 @@ function Quartet({ size = 64 }: { size?: number }) {
   );
 }
 
-export type HomeChoice = 'online' | 'ai' | 'two' | 'tournament' | 'practice' | 'how';
+export type HomeChoice = 'online' | 'board' | 'ai' | 'two' | 'tournament' | 'practice' | 'how';
 
 export function HomeScreen({ sound, error, onChoose, onClose }: { sound: BxSound; error: string | null; onChoose: (c: HomeChoice) => void; onClose: () => void }) {
   const demo = useMemo(() => new DemoSource(11), []);
@@ -43,6 +43,7 @@ export function HomeScreen({ sound, error, onChoose, onClose }: { sound: BxSound
             <BigButton tone="ghost" onClick={() => onChoose('two')} sub="ერთ ეკრანზე" small>👥 ორი მოთამაშე</BigButton>
             <BigButton tone="ghost" onClick={() => onChoose('tournament')} sub="2 მატჩი, თასი" small>🏆 ტურნირი</BigButton>
           </div>
+          <BigButton tone="ghost" onClick={() => onChoose('board')} sub="ვინ იმარჯვებს ყველაზე ხშირად · ბოლო გამარჯვებულები">🥇 ლიდერბორდი</BigButton>
           <div className="grid" style={{ gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             <BigButton tone="ghost" onClick={() => onChoose('practice')} sub="დაუსრულებელი" small>🎯 ვარჯიში</BigButton>
             <BigButton tone="ghost" onClick={() => onChoose('how')} small>📖 როგორ ვთამაშობთ</BigButton>
