@@ -15,6 +15,7 @@
  * The table itself — watchers, removal, hand-over, wake-up, voice — is the shared kit's (tableKit.ts). Rooms are held
  * in memory, like the other table games: a restart ends the match in progress.
  */
+import type { MatchRecord } from './bxStats.js';
 import { TARGETS, DEFAULT_TARGET, ARENAS, ENGINE, type World, type CharId, type Snap, type BxEvent, type BotMind, type ArenaId } from './bxCore.js';
 import { type Who, type Seat, type Table, publicWatchers, MAX_SPECTATORS, NUDGE_COOLDOWN_MS } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE, TARGETS, DEFAULT_TARGET, ARENAS };
@@ -94,7 +95,14 @@ export interface BxMatch extends Table<BxPlayer> {
     emoteAt: Map<string, number>;
     /** Since when nobody who is a person has been there; null when somebody is. */
     idleSince: number | null;
+    /** By seat, what each did in this match: goals scored (a goal worth two counts two), own goals, the best combo. */
+    tally: Array<{
+        goals: number;
+        own: number;
+        combo: number;
+    }>;
 }
+export declare function setMatchRecorder(fn: ((r: MatchRecord) => void) | null): void;
 export declare function getMatch(id: string): BxMatch | null;
 export declare function getMatchByCode(code: string): BxMatch | null;
 export declare const isSpectator: (m: BxMatch, userId: string) => boolean;

@@ -1,5 +1,6 @@
 import { ok, err, } from './types/index.js';
-import { createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, startMatch, advance, applyInput, pickChar, pickTeam, setMode, setTarget, setArena, addBot, removeBot, rematch, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches, snapshotOf, stateFor, tableOf, ENGINE, } from './services/bxService.js';
+import { setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, startMatch, advance, applyInput, pickChar, pickTeam, setMode, setTarget, setArena, addBot, removeBot, rematch, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches, snapshotOf, stateFor, tableOf, ENGINE, } from './services/bxService.js';
+import { recordMatch, getBoard } from './services/bxStats.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
 const ROOM = (id) => `bx:${id}`;
@@ -98,6 +99,7 @@ function leaveOtherTable(io, socket, keepMatchId) {
     if (cur && cur.id !== keepMatchId)
         standUp(io, socket, cur.id);
 }
+setMatchRecorder(r => { void recordMatch(r).catch(e => console.warn('[bx] a match could not be kept:', e?.message ?? e)); });
 export function registerBxHandlers(io, socket) {
     const uid = () => userId(socket);
     const engineOk = (d) => d.engine === undefined || d.engine === ENGINE;
@@ -135,6 +137,8 @@ export function registerBxHandlers(io, socket) {
     /** The server's clock, to measure the way to it and back by. Asked every few seconds in a round. */
     on('time', (_d, ack) => ack(ok({ now: Date.now() })));
     on('list', (_d, ack) => ack(ok(listMatches())));
+    /** The board: who has won most (all time, or this month), and the last matches that were won. */
+    on('board', async (d, ack) => ack(ok(await getBoard(d.scope === 'season' ? 'season' : 'all', socket.data.profileId ?? null))));
     on('create', async (d, ack) => {
         if (!engineOk(d))
             return ack(err(STALE));
