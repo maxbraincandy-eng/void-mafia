@@ -4,6 +4,7 @@ import { useYavelaStore } from '@/store/yavelaStore';
 import { useTokoStore } from '@/store/tokoStore';
 import { useIceStore } from '@/store/iceStore';
 import { useBxStore } from '@/store/bxStore';
+import { useGalStore } from '@/store/galStore';
 
 /**
  * Which of the games that have rooms is open — and whether it has been put aside.
@@ -21,7 +22,7 @@ import { useBxStore } from '@/store/bxStore';
  * Only one is open at a time. Opening the other leaves the first one's room, as closing it would.
  */
 
-export type DockGame = 'sensei' | 'yavela' | 'toko' | 'ice' | 'bx';
+export type DockGame = 'sensei' | 'yavela' | 'toko' | 'ice' | 'bx' | 'gal';
 
 interface GameDock {
   open: DockGame | null;
@@ -50,5 +51,6 @@ export function useDockPill(): boolean {
   const tokoRoom = useTokoStore(s => !!s.room);
   const iceRoom = useIceStore(s => !!s.room);
   const bxRoom = useBxStore(s => !!s.room);
-  return !!open && minimized && (open === 'sensei' ? senseiRoom : open === 'yavela' ? yavelaRoom : open === 'toko' ? tokoRoom : open === 'ice' ? iceRoom : bxRoom);
+  const galRoom = useGalStore(s => !!s.room);
+  return !!open && minimized && (open === 'sensei' ? senseiRoom : open === 'yavela' ? yavelaRoom : open === 'toko' ? tokoRoom : open === 'ice' ? iceRoom : open === 'bx' ? bxRoom : galRoom);
 }
