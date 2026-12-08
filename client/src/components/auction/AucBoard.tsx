@@ -4,7 +4,7 @@ import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { BigButton, Card, Shell } from '@/components/toko/derbyUi';
 import { myId } from '@/store/aucStore';
 import { useAuthStore } from '@/store/authStore';
-import type { AucBoard, AucBoardRow } from '@/types/auc';
+import type { AucBoard, AucBoardRow, AucMarketRow } from '@/types/auc';
 import { C } from './aucUi';
 
 /**
@@ -12,7 +12,7 @@ import { C } from './aucUi';
  * Only matches between people count, and only for somebody with an account.
  */
 
-type Tab = 'all' | 'season' | 'recent';
+type Tab = 'all' | 'season' | 'recent' | 'market';
 const MEDAL = ['🥇', '🥈', '🥉'];
 
 function Row({ r, me }: { r: AucBoardRow; me: boolean }) {
@@ -42,6 +42,15 @@ export function BoardScreen({ onBack }: { onBack: () => void }) {
   const meId = myId();
   const saved = !!useAuthStore(s => s.profile?.id);
   const scope = tab === 'season' ? 'season' : 'all';
+  const [market, setMarket] = useState<AucMarketRow[] | null>(null);
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    if (tab !== 'market') return;
+    let live = true;
+    emitWithAck<object, { ok: boolean; data?: AucMarketRow[] }>('auc:market', {})
+      .then(r => { if (live && r?.ok && r.data) setMarket(r.data); }).catch(() => {});
+    return () => { live = false; };
+  }, [tab]);
   const board = data[scope] ?? data.all;
 
   useEffect(() => {
@@ -56,7 +65,7 @@ export function BoardScreen({ onBack }: { onBack: () => void }) {
 
   const tabBtn = (t: Tab, text: string) => (
     <button key={t} onClick={() => setTab(t)} aria-pressed={tab === t} data-testid={`auc-board-tab-${t}`} className="flex-1 font-display font-bold"
-      style={{ height: 38, borderRadius: 12, fontSize: 12.5, color: tab === t ? '#1a1204' : C.ink, background: tab === t ? 'linear-gradient(135deg,#ffd24a,#ff9f1c)' : 'transparent' }}>{text}</button>
+      style={{ height: 38, borderRadius: 12, fontSize: 11.5, color: tab === t ? '#1a1204' : C.ink, background: tab === t ? 'linear-gradient(135deg,#ffd24a,#ff9f1c)' : 'transparent' }}>{text}</button>
   );
 
   return (
@@ -64,11 +73,34 @@ export function BoardScreen({ onBack }: { onBack: () => void }) {
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 24px', gap: 8 }} data-testid="auc-board">
           <div className="flex" style={{ gap: 4, padding: 4, borderRadius: 14, background: 'rgba(255,255,255,0.08)', border: `1px solid ${C.line}` }}>
-            {tabBtn('all', '🏆 ყველა დრო')}{tabBtn('season', '📅 ეს თვე')}{tabBtn('recent', '🕒 ბოლოები')}
+            {tabBtn('all', '🏆 სულ')}{tabBtn('season', '📅 თვე')}{tabBtn('recent', '🕒 ბოლოები')}{tabBtn('market', '📊 ბაზარი')}
           </div>
           {!saved && <p className="font-mono text-center" style={{ fontSize: 11.5, color: C.gold, margin: 0 }}>სტუმრის შედეგი არ ინახება — შედი ანგარიშით და შენც მოხვდები სიაში.</p>}
           {err && <p className="font-mono text-center" style={{ fontSize: 12, color: C.red, margin: 0 }}>{err}</p>}
-          {tab !== 'recent' && board && (<>
+          {tab === 'market' && (
+            <div className="flex flex-col" style={{ gap: 6 }} data-testid="auc-market">
+              <p className="font-mono text-center" style={{ fontSize: 11.5, color: C.mute, margin: 0 }}>რამდენად ყიდულობენ თითო მოთამაშეს — საშუალოდ, ყველაზე ძვირად, რამდენჯერ. ძალა აქაც საიდუმლოა 🤫</p>
+              <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔎 ძებნა" style={{ fontSize: 14, color: '#fff', background: 'rgba(255,255,255,0.08)', border: `1.5px solid ${C.line}`, borderRadius: 12, padding: '8px 12px', outline: 'none' }} />
+              {!market && <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, padding: 20 }}>იტვირთება…</p>}
+              {market && market.length === 0 && <p className="font-mono text-center" style={{ fontSize: 12.5, color: C.mute, padding: '24px 0' }}>ჯერ არავინ გაყიდულა. პირველი აუქციონი შენზეა! 🔨</p>}
+              {market && market.filter(r => !q.trim() || r.name.toLowerCase().includes(q.trim().toLowerCase())).map((r, i) => (
+                <Card key={r.name} tone={i === 0 && !q ? 'gold' : undefined} style={{ padding: '8px 10px' }}>
+                  <div className="flex items-center" style={{ gap: 10 }} data-testid={`auc-market-row-${i}`}>
+                    <span className="font-display font-black" style={{ fontSize: 14, width: 26, textAlign: 'center', color: i < 3 && !q ? C.gold : C.mute }}>{i < 3 && !q ? MEDAL[i] : i + 1}</span>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-display font-bold truncate" style={{ fontSize: 14, margin: 0 }}>{r.name}</p>
+                      <p className="font-mono" style={{ fontSize: 10.5, margin: 0, color: C.mute }}>ნაყიდია {r.count}-ჯერ · რეკორდი {r.max}₾ · ბოლოს {r.last}₾</p>
+                    </div>
+                    <div className="flex flex-col items-center" style={{ minWidth: 48 }}>
+                      <span className="font-display font-black" style={{ fontSize: 18, lineHeight: 1, color: C.gold }}>{r.avg}₾</span>
+                      <span className="font-mono" style={{ fontSize: 9, color: C.mute }}>საშუალო</span>
+                    </div>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
+          {tab !== 'recent' && tab !== 'market' && board && (<>
             {board.rows.length === 0 && <p className="font-mono text-center" style={{ fontSize: 12.5, color: C.mute, padding: '24px 0' }}>ჯერ არავის უთამაშია. შეკრიბე მეგობრები და პირველები გახდით სიაში! 💰</p>}
             {board.rows.map(r => <Row key={r.userId} r={r} me={r.userId === meId} />)}
             {board.me && (<><p className="font-mono text-center" style={{ fontSize: 11, color: C.mute, margin: '2px 0' }}>· · ·</p><Row r={board.me} me /></>)}
@@ -86,7 +118,7 @@ export function BoardScreen({ onBack }: { onBack: () => void }) {
               </Card>
             ))}
           </>)}
-          {!board && !err && tab !== 'recent' && <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, padding: 20 }}>იტვირთება…</p>}
+          {!board && !err && tab !== 'recent' && tab !== 'market' && <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, padding: 20 }}>იტვირთება…</p>}
           <BigButton tone="ghost" onClick={onBack} small>უკან</BigButton>
         </div>
       </div>

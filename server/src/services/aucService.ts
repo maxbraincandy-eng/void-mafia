@@ -16,7 +16,7 @@ import {
   openPlaces, everyonePassed, teamResults, beatenBy, clampStrength, cleanSettings, lotCount, mysteryCount, veto as vetoLot,
   steal as stealLot, canSteal, stealCost, settingsLabel,
 } from './aucCore.js';
-import type { MatchRecord } from './aucStats.js';
+import type { MatchRecord, MarketStat } from './aucStats.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
   nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
@@ -58,6 +58,9 @@ export interface AucMatch extends Table<AucPlayer> {
   /** Fate's twist at the end: a lot's strength changed by one, up or down. */
   fate: Record<string, number>;
   news: AucNews | null;
+  /** 📊 What each player of the match has gone for before (by name), and what this match has sold. */
+  market: Map<string, MarketStat>;
+  sales: Array<{ name: string; price: number }>;
   /** Everybody who sat when it started, in seat order. */
   captains: string[];
   /** The lots of this match, by id: a name and its strength. The strength never leaves this file but for the sum. */
@@ -67,7 +70,7 @@ export interface AucMatch extends Table<AucPlayer> {
   /** When the phase (or the pause between lots) ends (ms). */
   deadline: number;
   /** The last lot to go, for the moment between lots. */
-  lastSale: { lot: string; captain: string | null; price: number; bids?: Array<{ captain: string; amount: number }>; vetoedBy?: string } | null;
+  lastSale: { lot: string; captain: string | null; price: number; bids?: Array<{ captain: string; amount: number }>; vetoedBy?: string; record?: boolean } | null;
   /** When the next lot comes up (between lots), or 0. */
   nextLotAt: number;
   handedOut: Array<{ lot: string; captain: string }>;
@@ -117,7 +120,7 @@ export function tableOf(userId: string): AucMatch | null { const id = playerMatc
 export function createMatch(hostId: string, socketId: string, nickname: string, who?: Who, now: number = Date.now()): AucMatch {
   const id = randomBytes(8).toString('hex');
   const m: AucMatch = {
-    id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, settings: { ...DEFAULT_SETTINGS }, mystery: new Set(), fate: {}, news: null,
+    id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, settings: { ...DEFAULT_SETTINGS }, mystery: new Set(), fate: {}, news: null, market: new Map(), sales: [],
     captains: [], lots: new Map(), auction: null,
     phase: 'intro', deadline: 0, lastSale: null, nextLotAt: 0, handedOut: [], final: null,
     createdAt: now, emoteAt: new Map(), idleSince: null,
@@ -280,7 +283,7 @@ export function setSettings(matchId: string, byUserId: string, input: unknown): 
  * The host starts. `pool` is the owner's list: the lots of the match come from it — all of them, or (scarce) only as
  * many as the teams need and a few more, drawn at random. Everybody sitting is a captain.
  */
-export function startMatch(matchId: string, byUserId: string, pool: PoolEntry[], now: number = Date.now()): Done {
+export function startMatch(matchId: string, byUserId: string, pool: PoolEntry[], now: number = Date.now(), market: Map<string, MarketStat> = new Map()): Done {
   const m = matches.get(matchId);
   if (!m || m.hostId !== byUserId) return no('ახლა ვერ დაიწყებ — მხოლოდ ჰოსტი იწყებს.');
   if (m.status !== 'lobby') return no('თამაში უკვე დაიწყო.');
@@ -295,7 +298,8 @@ export function startMatch(matchId: string, byUserId: string, pool: PoolEntry[],
   const drawn = shuffle([...pool]).slice(0, lotCount(s, hs.length, pool.length));
   m.lots = new Map(drawn.map((e, i) => [`l${i + 1}`, { name: e.name, strength: clampStrength(e.strength) }]));
   m.mystery = new Set(shuffle([...m.lots.keys()]).slice(0, mysteryCount(s, m.lots.size)));
-  m.fate = {}; m.news = null;
+  m.fate = {}; m.news = null; m.sales = [];
+  m.market = new Map([...m.lots.values()].filter(e => market.has(e.name)).map(e => [e.name, { ...market.get(e.name)! }]));
   m.auction = newAuction(m.captains, [...m.lots.keys()], shuffle, { coins: s.coins, size: s.teamSize, mode: s.mode, timing: TIMINGS[s.speed] });
   m.final = null; m.lastSale = null; m.nextLotAt = 0; m.handedOut = [];
   m.status = 'play';
@@ -323,7 +327,16 @@ export function advance(m: AucMatch, now: number = Date.now()): TickOut | null {
       if (st.lot) {
         if (now < st.lot.endsAt && !everyonePassed(st, present(m))) return null;
         const r = closeLot(st)!;
-        m.lastSale = { lot: r.lot, captain: r.leader, price: r.price, bids: r.bids };
+        let record = false;
+        if (r.sold && r.price > 0) {
+          const name = lotName(m, r.lot);
+          const before = m.market.get(name);
+          record = !!before && before.count > 0 && r.price > before.max;
+          m.sales.push({ name, price: r.price });
+          const c = (before?.count ?? 0) + 1;
+          m.market.set(name, { count: c, avg: Math.round((((before?.avg ?? 0) * (c - 1) + r.price) / c) * 10) / 10, max: Math.max(before?.max ?? 0, r.price) });
+        }
+        m.lastSale = { lot: r.lot, captain: r.leader, price: r.price, bids: r.bids, record };
         m.nextLotAt = now + SOLD_GAP_MS; m.deadline = m.nextLotAt;
         return { changed: true };
       }
@@ -398,6 +411,7 @@ function recordOf(m: AucMatch, now: number): MatchRecord {
     }),
     winners: fin.winners.map(c => nameOf(m, c)),
     mode: settingsLabel(m.settings),
+    sales: [...m.sales],
     teams: fin.teams.map(t => ({
       captain: nameOf(m, t.captain), place: t.place, spent: t.spent,
       members: st.teams[t.captain]!.buys.map(b => ({ name: lotName(m, b.lot), price: b.price })),
@@ -463,7 +477,7 @@ export function rematch(matchId: string, byUserId: string): Done {
   if (humans(m).length === 0) { closeMatch(m); return no('ოთახი დაიხურა.'); }
   if (!m.players.some(p => p.userId === m.hostId)) m.hostId = nextHost(humans(m))!;
   m.status = 'lobby'; m.auction = null; m.captains = []; m.lots = new Map(); m.final = null; m.lastSale = null; m.nextLotAt = 0; m.handedOut = [];
-  m.mystery = new Set(); m.fate = {}; m.news = null;
+  m.mystery = new Set(); m.fate = {}; m.news = null; m.sales = []; m.market = new Map();
   m.phase = 'intro';
   return { ok: true, match: m };
 }
@@ -486,11 +500,13 @@ export interface AucState {
   lot: {
     id: string; name: string; mystery: boolean; price: number; leader: string | null; leaderName: string | null; number: number;
     fresh: boolean; passed: string[]; total: number;
+    /** 📊 What this player has gone for before (never for a closed box). */
+    market: MarketStat | null;
     /** Sealed: who has put an envelope in (never how much). */
     sealedBy: string[];
   } | null;
   /** The lot that has just gone, between lots (sealed: every envelope, opened). */
-  lastSale: { name: string; captain: string | null; captainName: string | null; price: number; vetoedByName: string | null; bids: Array<{ captainName: string; amount: number }> | null } | null;
+  lastSale: { name: string; captain: string | null; captainName: string | null; price: number; vetoedByName: string | null; bids: Array<{ captainName: string; amount: number }> | null; record: boolean } | null;
   /** How many players are in this match's market, how many have been up, how many are still to come. */
   poolSize: number; shown: number; lotsLeft: number;
   handedOut: Array<{ name: string; captainName: string }>;
@@ -547,11 +563,13 @@ export function stateFor(m: AucMatch, viewerUserId: string, now: number = Date.n
       number: st!.shown, fresh: lot.price === 0, passed: [...lot.passed],
       total: st!.mode === 'sealed' ? st!.timing.sealed : lot.price === 0 ? st!.timing.first : st!.timing.after,
       sealedBy: st!.mode === 'sealed' ? Object.keys(lot.sealed) : [],
+      market: m.mystery.has(lot.id) ? null : m.market.get(lotName(m, lot.id)) ?? null,
     } : null,
     lastSale: sale ? {
       name: shownName(sale.lot, !!sale.captain), captain: sale.captain, captainName: sale.captain ? nameOf(m, sale.captain) : null, price: sale.price,
       vetoedByName: sale.vetoedBy ? nameOf(m, sale.vetoedBy) : null,
       bids: sale.bids ? sale.bids.map(b => ({ captainName: nameOf(m, b.captain), amount: b.amount })) : null,
+      record: !!sale.record,
     } : null,
     poolSize: m.lots.size, shown: st?.shown ?? 0, lotsLeft: st ? st.queue.length : 0,
     handedOut: m.handedOut.map(h => ({ name: lotName(m, h.lot), captainName: nameOf(m, h.captain) })),

@@ -13,6 +13,8 @@ import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
 import type { AucState, AucTeam, AucSettings } from '@/types/auc';
 import { ACCENT, C, Coins, Pulse, TimeBar, fmtSecs, useLeft, useTick } from './aucUi';
+import { sfx, isMuted, setMuted, onMuted } from './aucSound';
+import { useRef } from 'react';
 
 /**
  * მაფიის აუქციონი — the room: the lobby, the auction (a player from the list at a time, the bids, the passes, the teams
@@ -59,7 +61,7 @@ function Faces({ room, emotes, meId, onPick }: { room: AucState; emotes: EmoteEn
           </button>
         );
       })}
-      <style>{'@keyframes aucShout{0%{opacity:0;transform:translate(-50%,6px) scale(.5)}12%{opacity:1;transform:translate(-50%,-6px) scale(1.25)}100%{opacity:0;transform:translate(-50%,-44px) scale(1)}}@keyframes aucPop{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}@keyframes aucSpin{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}}@keyframes aucIn{0%{transform:translateY(14px);opacity:0}100%{transform:none;opacity:1}}'}</style>
+      <style>{'@keyframes aucShout{0%{opacity:0;transform:translate(-50%,6px) scale(.5)}12%{opacity:1;transform:translate(-50%,-6px) scale(1.25)}100%{opacity:0;transform:translate(-50%,-44px) scale(1)}}@keyframes aucPop{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}@keyframes aucSpin{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}}@keyframes aucIn{0%{transform:translateY(14px);opacity:0}100%{transform:none;opacity:1}}@keyframes aucGavel{0%{transform:rotate(-60deg) scale(1.4)}60%{transform:rotate(15deg)}100%{transform:none}}'}</style>
     </div>
   );
 }
@@ -262,6 +264,9 @@ function Auction({ room, stateAt, canPlay, meId }: { room: AucState; stateAt: nu
   const myTeam = room.teams.find(t => t.captain === meId);
   const stealOn = room.settings.steal && me.captain && !!myTeam && !myTeam.stole;
   const deciders = room.teams.filter(t => !t.left && t.places > 0).length;
+  const secs = lot ? Math.ceil(left / 1000) : 0;
+  useEffect(() => { if (lot && secs > 0 && secs <= 3) sfx.tick(); }, [secs, lot?.id]);
+  const going = lot && !sealedMode && lot.leader && secs > 0 && secs <= 3 ? ['', 'სამჯერ… 🔨', 'ორჯერ…', 'ერთხელ…'][secs] : null;
   return (
     <div className="flex flex-col" style={{ gap: 10, padding: '4px 12px 14px' }} data-testid="auc-auction">
       {stealOpen && <StealSheet room={room} onClose={() => setStealOpen(false)} />}
@@ -271,6 +276,11 @@ function Auction({ room, stateAt, canPlay, meId }: { room: AucState; stateAt: nu
             <p className="font-mono" style={{ fontSize: 11, margin: 0, color: C.mute }}>🔨 ლოტი #{lot.number} · {room.settings.market === 'scarce' ? `🎲 კიდევ ${room.lotsLeft} ლოტი` : `სიაში ${room.poolSize}`}{sealedMode ? ' · ✉️ კონვერტი' : ''}</p>
             <p className="font-display font-black" style={{ fontSize: lot.mystery ? 23 : 25, margin: '4px 0 6px', color: lot.mystery ? C.gold : '#fff', wordBreak: 'break-word' }} data-testid="auc-lot-name">{lot.name}</p>
             {lot.mystery && <p className="font-mono" style={{ fontSize: 11, margin: '-2px 0 6px', color: C.mute }}>ვინ იქნება? ლეგენდაც შეიძლება და სუსტიც 😏</p>}
+            {!lot.mystery && (
+              <p className="font-mono" style={{ fontSize: 11, margin: '-2px 0 6px', color: C.mute }} data-testid="auc-lot-market">
+                {lot.market && lot.market.count > 0 ? `📊 საშუალოდ ${lot.market.avg}₾ · რეკორდი ${lot.market.max}₾ · ნაყიდია ${lot.market.count}-ჯერ` : '📊 ჯერ არავის უყიდია — პირველი ფასი შენ დაადე'}
+              </p>
+            )}
             {sealedMode ? (
               <p className="font-display font-bold" style={{ fontSize: 15, margin: 0 }} data-testid="auc-sealed-count">✉️ კონვერტები: {lot.sealedBy.length} / {deciders}</p>
             ) : (
@@ -279,6 +289,7 @@ function Auction({ room, stateAt, canPlay, meId }: { room: AucState; stateAt: nu
                 <span className="font-mono" style={{ fontSize: 12, color: leading ? C.green : C.mute }}>{lot.leaderName ? (leading ? 'შენ იგებ!' : `${lot.leaderName} იგებს`) : 'ჯერ არავინ ბიდავს'}</span>
               </div>
             )}
+            {going && <p key={going} className="font-display font-black" style={{ fontSize: 22, margin: '6px 0 0', color: C.red, animation: 'aucPop .4s ease-out' }} data-testid="auc-going">{going}</p>}
             <div style={{ marginTop: 8 }}><TimeBar left={left} total={lot.total} /></div>
             <p className="font-mono" style={{ fontSize: 11, margin: '4px 0 0', color: left < 4000 ? C.red : C.mute }}>{fmtSecs(left)} წმ{passedNames.length ? ` · ✋ ${passedNames.join(', ')}` : ''}</p>
             {me.canVeto && canPlay && (
@@ -294,7 +305,8 @@ function Auction({ room, stateAt, canPlay, meId }: { room: AucState; stateAt: nu
               <p className="font-display font-black" style={{ fontSize: 19, margin: 0, color: C.red }}>🚫 ვეტო!</p>
               <p className="font-display font-bold" style={{ fontSize: 15, margin: '4px 0 0' }}>{sale.vetoedByName}-მა მოხსნა: {sale.name}</p>
             </>) : sale.captainName ? (<>
-              <p className="font-display font-black" style={{ fontSize: 20, margin: 0, color: C.gold }}>🔨 გაიყიდა!</p>
+              <p className="font-display font-black" style={{ fontSize: 20, margin: 0, color: C.gold }}><span style={{ display: 'inline-block', animation: 'aucGavel .5s ease-out' }}>🔨</span> გაიყიდა!</p>
+              {sale.record && <p className="font-display font-black" style={{ fontSize: 15, margin: '4px 0 0', color: C.red, animation: 'aucPop .5s ease-out' }} data-testid="auc-record">🔥 ახალი რეკორდი!</p>}
               <p className="font-display font-bold" style={{ fontSize: 16, margin: '4px 0 0' }}>{sale.name} → {sale.captain === meId ? 'შენ' : sale.captainName} · {sale.price}₾</p>
             </>) : (<>
               <p className="font-display font-black" style={{ fontSize: 19, margin: 0, color: C.mute }}>🙅 არავინ იყიდა</p>
@@ -390,8 +402,9 @@ function Results({ room, meId }: { room: AucState; meId: string }) {
     const t = setInterval(() => setShown(s => { if (s >= n) { clearInterval(t); return s; } return s + 1; }), 650);
     return () => clearInterval(t);
   }, [room.id, n, !!fin]);
+  const all = n > 0 && shown >= n;
+  useEffect(() => { if (all) sfx.fanfare(); }, [all]);
   if (!fin) return null;
-  const all = shown >= n;
   const winnerNames = fin.winners.map(w => fin.teams.find(t => t.captain === w)?.captainName).filter(Boolean) as string[];
   const iWon = fin.winners.includes(meId);
   const bought = fin.teams.flatMap(t => t.members.map(m => ({ ...m, captainName: t.captainName })));
@@ -399,6 +412,7 @@ function Results({ room, meId }: { room: AucState; meId: string }) {
   const thrifty = [...fin.teams].sort((a, b) => a.spent - b.spent)[0];
   return (
     <div className="flex flex-col" style={{ gap: 10 }} data-testid="auc-results">
+      {all && <Confetti />}
       <Card tone="gold" style={{ textAlign: 'center', padding: '14px 10px' }}>
         {all ? (
           <div data-testid="auc-winner" style={{ animation: 'aucPop .5s ease-out' }}>
@@ -438,6 +452,53 @@ function Results({ room, meId }: { room: AucState; meId: string }) {
   );
 }
 
+/** 🔨 The room's sounds, from what changes in the state: a bid, an envelope, a sale, a record, a veto, a theft, the drum roll. */
+function useAucSounds(room: AucState | null): void {
+  const prev = useRef<AucState | null>(null);
+  useEffect(() => {
+    const p = prev.current;
+    prev.current = room;
+    if (!room || !p || p.id !== room.id) return;
+    const lot = room.lot, plot = p.lot;
+    if (lot && plot && lot.id === plot.id) {
+      if (lot.price > plot.price) sfx.bid();
+      if (lot.sealedBy.length > plot.sealedBy.length) sfx.envelope();
+    }
+    const sale = room.lastSale;
+    if (sale && !p.lastSale) {
+      if (sale.vetoedByName) sfx.veto();
+      else if (sale.bids && sale.bids.length) { sfx.envelope(); window.setTimeout(() => (sale.captainName ? sfx.gavel() : sfx.unsold()), 260); }
+      else if (sale.captainName) sfx.gavel(); else sfx.unsold();
+      if (sale.record) window.setTimeout(() => sfx.record(), 380);
+    }
+    if (room.news && room.news.id !== p.news?.id && room.news.kind === 'steal') sfx.steal();
+    if (room.phase === 'reveal' && p.phase !== 'reveal') sfx.drum();
+  }, [room]);
+}
+
+function MuteButton() {
+  const [m, setM] = useState(isMuted());
+  useEffect(() => onMuted(setM), []);
+  return (
+    <button onClick={() => setMuted(!m)} aria-label={m ? 'ხმის ჩართვა' : 'ხმის გამორთვა'} data-testid="auc-mute"
+      style={{ width: 36, height: 36, borderRadius: 18, fontSize: 17, border: `1px solid ${C.line}`, background: 'rgba(255,255,255,0.06)', flexShrink: 0 }}>{m ? '🔇' : '🔊'}</button>
+  );
+}
+
+/** 🎉 Paper falling on the winner. */
+function Confetti() {
+  const bits = useMemo(() => Array.from({ length: 44 }, (_, i) => ({
+    left: Math.random() * 100, delay: Math.random() * 0.9, dur: 2.2 + Math.random() * 1.6, size: 6 + Math.random() * 6,
+    color: ['#ffd24a', '#ff8a5c', '#34e0cf', '#ff5d6c', '#a58bff', '#3ddc84'][i % 6], spin: Math.random() * 720 - 360,
+  })), []);
+  return (
+    <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden" style={{ zIndex: 740 }} data-testid="auc-confetti">
+      {bits.map((b, i) => <span key={i} style={{ position: 'absolute', top: -20, left: `${b.left}%`, width: b.size, height: b.size * 0.6, background: b.color, borderRadius: 2, animation: `aucFall ${b.dur}s ${b.delay}s ease-in forwards`, ['--spin' as any]: `${b.spin}deg` }} />)}
+      <style>{'@keyframes aucFall{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(110vh) rotate(var(--spin))}}'}</style>
+    </div>
+  );
+}
+
 export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boolean }) {
   const room = useAucStore(s => s.room);
   const stateAt = useAucStore(s => s.stateAt);
@@ -455,6 +516,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   const [profileId, setProfileId] = useState<string | null>(null);
   const [poolSize, setPoolSize] = useState<number | null>(null);
 
+  useAucSounds(room);
   const { enabled: voiceOn } = useLiveKitGate();
   const lk = useLivekitRoomVoice({ roomId: room ? `auc_${room.id}` : null, identity: profile?.id ?? null, active: voiceOn && !!room, listenOnly: amSpectator });
   const { wakeToast, watchToast } = useTableToasts({ nudgedBy, watchers: room?.spectators, myUserId: room?.myUserId, active: !!room });
@@ -503,7 +565,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
 
   if (room.status === 'lobby') {
     return withExit(
-      <Shell title="ოთახი" sub={amSpectator ? 'უყურებ და უსმენ' : 'მოიწვიე მეგობრები კოდით'} onClose={() => setExit(true)} back="door" right={<>{eye}</>}>
+      <Shell title="ოთახი" sub={amSpectator ? 'უყურებ და უსმენ' : 'მოიწვიე მეგობრები კოდით'} onClose={() => setExit(true)} back="door" right={<><MuteButton />{eye}</>}>
         {voiceBar}
         {amSpectator && <div style={{ padding: '0 12px 8px' }}><SpectatorBanner accent={ACCENT} /></div>}
         <div className="flex-1 min-h-0 overflow-y-auto">
@@ -515,7 +577,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
 
   if (room.status === 'results') {
     return withExit(
-      <Shell title="შედეგი" sub="მაფიის აუქციონი" onClose={() => setExit(true)} back="door" right={<>{eye}</>}>
+      <Shell title="შედეგი" sub="მაფიის აუქციონი" onClose={() => setExit(true)} back="door" right={<><MuteButton />{eye}</>}>
         {voiceBar}
         <div className="flex-1 min-h-0 overflow-y-auto">
           <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 16px', gap: 12 }}>
@@ -537,6 +599,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
         <div className="flex-1 min-w-0 text-center">
           <p className="font-display font-black" style={{ fontSize: 16, margin: 0, color: '#fff' }} data-testid="auc-title">💰 {title}</p>
         </div>
+        <MuteButton />
         {eye}
       </div>
       {voiceBar}

@@ -14,7 +14,7 @@ import {
   kickFromTable, transferHost, nudge, startMatch, advance, bid, passBid, vetoBid, stealPlayer, setSettings, rematch, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches,
   stateFor, tableOf, ENGINE, type AucMatch,
 } from './services/aucService.js';
-import { recordMatch, getBoard, importPool, loadPool, poolCount, removeFromPool } from './services/aucStats.js';
+import { recordMatch, getBoard, importPool, loadPool, poolCount, removeFromPool, marketFor, getMarket } from './services/aucStats.js';
 import { isOwner } from './services/testBots.js';
 import { createHash, timingSafeEqual } from 'crypto';
 import { emitToPlayers } from './lib/liveSocket.js';
@@ -132,6 +132,8 @@ export function registerAucHandlers(io: AppServer, socket: AppSocket): void {
     });
 
   on('time', (_d, ack) => ack(ok({ now: Date.now() })));
+  /** 📊 The market: what each player on the list has gone for (never a strength). */
+  on('market', async (_d, ack) => ack(ok(await getMarket())));
   on('list', (_d, ack) => ack(ok(listMatches())));
   on('board', async (d, ack) => ack(ok(await getBoard(d.scope === 'season' ? 'season' : 'all', socket.data.profileId ?? null))));
 
@@ -169,7 +171,8 @@ export function registerAucHandlers(io: AppServer, socket: AppSocket): void {
     if (!m) return ack(err('ოთახი ვერ ვიპოვე.'));
     if (m.hostId !== uid()) return ack(err('თამაშს მხოლოდ ჰოსტი იწყებს.'));
     const pool = await loadPool();
-    const r = startMatch(id, uid(), pool);
+    const market = await marketFor(pool.map(e => e.name)).catch(() => new Map());
+    const r = startMatch(id, uid(), pool, Date.now(), market);
     if (!r.ok) return ack(err(r.error));
     ensureLoop(io);
     broadcastState(io, id); broadcastList(io);

@@ -17,8 +17,8 @@ export interface AucState {
   settings: AucSettings;
   phase: AucPhase; left: number;
   teams: AucTeam[];
-  lot: { id: string; name: string; mystery: boolean; price: number; leader: string | null; leaderName: string | null; number: number; fresh: boolean; passed: string[]; total: number; sealedBy: string[] } | null;
-  lastSale: { name: string; captain: string | null; captainName: string | null; price: number; vetoedByName: string | null; bids: Array<{ captainName: string; amount: number }> | null } | null;
+  lot: { id: string; name: string; mystery: boolean; price: number; leader: string | null; leaderName: string | null; number: number; fresh: boolean; passed: string[]; total: number; sealedBy: string[]; market: AucMarketStat | null } | null;
+  lastSale: { name: string; captain: string | null; captainName: string | null; price: number; vetoedByName: string | null; bids: Array<{ captainName: string; amount: number }> | null; record: boolean } | null;
   poolSize: number; shown: number; lotsLeft: number;
   handedOut: Array<{ name: string; captainName: string }>;
   news: { id: number; kind: 'steal' | 'veto'; byName: string; victimName: string | null; name: string; cost: number | null } | null;
@@ -52,3 +52,7 @@ export interface AucBoard { rows: AucBoardRow[]; me: AucBoardRow | null; seasonK
 /** The owner's view of the list (the only place a strength is ever shown). */
 export interface AucPoolEntry { name: string; strength: number }
 export interface AucImportResult { added: number; updated: number; removed: number; duplicates: string[]; skipped: string[]; total: number }
+
+/** 📊 What the room has paid for a player over all matches. */
+export interface AucMarketStat { count: number; avg: number; max: number }
+export interface AucMarketRow extends AucMarketStat { name: string; last: number }

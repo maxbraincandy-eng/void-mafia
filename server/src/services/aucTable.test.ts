@@ -379,3 +379,28 @@ test('reveal "winner": only the first place shows its sum', () => {
   const fin = stateFor(m, 'h0', now).final!;
   for (const t of fin.teams) assert.equal(t.power !== null, t.place === 1);
 });
+
+test('📊 the market: a lot shows what it went for before (not a box); a sale above the best is a record; the match keeps its sales', () => {
+  const got: MatchRecord[] = [];
+  setMatchRecorder(r => got.push(r));
+  try {
+    const m = twoPlayers();
+    const market = new Map(POOL.map(e => [e.name, { count: 2, avg: 1.5, max: 2 }]));
+    startMatch(m.id, 'h0', POOL, T0, market);
+    let now = T0 + INTRO_MS; advance(m, now);
+    const v = stateFor(m, 'h1', now);
+    assert.deepEqual(v.lot!.market, { count: 2, avg: 1.5, max: 2 });
+    bid(m.id, 'h0', 3, now); passBid(m.id, 'h1'); advance(m, now);
+    const sale = stateFor(m, 'h1', now).lastSale!;
+    assert.equal(sale.record, true, '3 beats the old best of 2');
+    now += SOLD_GAP_MS; advance(m, now);
+    bid(m.id, 'h1', 1, now); passBid(m.id, 'h0'); advance(m, now);
+    assert.equal(stateFor(m, 'h1', now).lastSale!.record, false);
+    now = runAuction(m, now + SOLD_GAP_MS);
+    now += REVEAL_MS; advance(m, now);
+    const sales = got[0]!.sales!;
+    assert.equal(sales[0]!.price, 3);
+    assert.ok(sales.every(s => s.price > 0));
+    assert.equal(JSON.stringify(got[0]).includes('strength'), false);
+  } finally { setMatchRecorder(null); }
+});
