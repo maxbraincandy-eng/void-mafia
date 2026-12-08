@@ -21,6 +21,7 @@ import { tokoVoiceRights } from '../services/tokoService.js';
 import { iceVoiceRights } from '../services/iceService.js';
 import { bxVoiceRights } from '../services/bxService.js';
 import { galVoiceRights } from '../services/galService.js';
+import { telVoiceRights } from '../services/telService.js';
 import { isInvisible } from '../lib/stealth.js';
 
 /**
@@ -32,7 +33,7 @@ export function gameVoiceRights(room: string, identity: string): { canPublish: b
   return aliasVoiceRights(room, identity) ?? senseiVoiceRights(room, identity) ?? yavelaVoiceRights(room, identity)
     ?? liesVoiceRights(room, identity) ?? drawVoiceRights(room, identity) ?? codenamesVoiceRights(room, identity)
     ?? spyfallVoiceRights(room, identity) ?? wwwVoiceRights(room, identity) ?? tokoVoiceRights(room, identity) ?? iceVoiceRights(room, identity)
-    ?? bxVoiceRights(room, identity) ?? galVoiceRights(room, identity);
+    ?? bxVoiceRights(room, identity) ?? galVoiceRights(room, identity) ?? telVoiceRights(room, identity);
 }
 
 // LiveKit identities/room names must be safe, bounded strings.
