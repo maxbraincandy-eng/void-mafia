@@ -22,6 +22,7 @@ import { registerIceHandlers, handleIceDisconnect } from './ice.js';
 import { registerBxHandlers, handleBxDisconnect } from './bx.js';
 import { registerGalHandlers, handleGalDisconnect } from './gal.js';
 import { registerTelHandlers, handleTelDisconnect } from './tel.js';
+import { registerAucHandlers, handleAucDisconnect } from './auc.js';
 import { registerDrawHandlers, handleDrawDisconnect } from './draw.js';
 import { registerCodenamesHandlers, handleCodenamesDisconnect } from './codenames.js';
 import { registerSpyfallHandlers, handleSpyfallDisconnect } from './spyfall.js';
@@ -1209,6 +1210,7 @@ const INVITABLE_GAMES = {
     bx: { name: 'ბალისტიქსი', emoji: '⚽' },
     gal: { name: 'გალერეა', emoji: '🎨' },
     tel: { name: 'გატეხილი ტელეფონი', emoji: '📞' },
+    auc: { name: 'მაფიის აუქციონი', emoji: '💰' },
 };
 /**
  * Invites now reach strangers, which is the point — a table short of players
@@ -9827,6 +9829,7 @@ export function attachSocketHandlers(io) {
         registerBxHandlers(io, socket);
         registerGalHandlers(io, socket);
         registerTelHandlers(io, socket);
+        registerAucHandlers(io, socket);
         bindStealthIo(io); // so a socket id can be traced back to the owner it belongs to (lib/stealth.ts)
         // ── Draw & Guess ─────────────────────────────────────────────────
         registerDrawHandlers(io, socket);
@@ -11377,6 +11380,7 @@ export function attachSocketHandlers(io) {
             handleBxDisconnect(io, socket.id);
             handleGalDisconnect(io, socket.id);
             handleTelDisconnect(io, socket.id);
+            handleAucDisconnect(io, socket.id);
             handleDrawDisconnect(io, socket.id);
             handleCodenamesDisconnect(io, socket.id);
             handleSpyfallDisconnect(io, socket.id);
