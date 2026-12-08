@@ -37,6 +37,12 @@ export function ensureSchema() {
         )
       `;
             await sql `ALTER TABLE auc_games ADD COLUMN IF NOT EXISTS mode TEXT NOT NULL DEFAULT ''`;
+            await sql `
+        CREATE TABLE IF NOT EXISTS auc_prices (
+          name TEXT PRIMARY KEY, buys INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL DEFAULT 0,
+          max_price INTEGER NOT NULL DEFAULT 0, last_price INTEGER NOT NULL DEFAULT 0, updated_at BIGINT NOT NULL DEFAULT 0
+        )
+      `;
         })().catch(e => { ready = null; throw e; });
     }
     return ready;
@@ -121,6 +127,15 @@ export async function recordMatch(rec) {
         }
         await tx `INSERT INTO auc_games (at, winners, teams, dearest, mode) VALUES (${rec.at}, ${JSON.stringify(rec.winners)}, ${JSON.stringify(rec.teams)}, ${JSON.stringify(rec.dearest)}, ${rec.mode ?? ''})`;
         await tx `DELETE FROM auc_games WHERE id NOT IN (SELECT id FROM auc_games ORDER BY id DESC LIMIT 60)`;
+        for (const s of rec.sales ?? []) {
+            if (!(s.price > 0))
+                continue;
+            await tx `
+        INSERT INTO auc_prices (name, buys, total, max_price, last_price, updated_at) VALUES (${s.name}, 1, ${s.price}, ${s.price}, ${s.price}, ${rec.at})
+        ON CONFLICT (name) DO UPDATE SET buys = auc_prices.buys + 1, total = auc_prices.total + EXCLUDED.total,
+          max_price = GREATEST(auc_prices.max_price, EXCLUDED.max_price), last_price = EXCLUDED.last_price, updated_at = EXCLUDED.updated_at
+      `;
+        }
     });
 }
 export async function getBoard(scope, userId, now = Date.now(), limit = 30) {
@@ -150,5 +165,28 @@ export async function getBoard(scope, userId, now = Date.now(), limit = 30) {
         at: num(r.at), winners: parseJson(r.winners, []), mode: String(r.mode ?? ''), teams: parseJson(r.teams, []), dearest: parseJson(r.dearest, null),
     }));
     return { rows, me, seasonKey: key, recent };
+}
+const stat = (r) => {
+    const count = num(r.buys);
+    return { count, avg: count ? Math.round((num(r.total) / count) * 10) / 10 : 0, max: num(r.max_price) };
+};
+/** 📊 The market's history of some players, by name (for a match's lots). */
+export async function marketFor(names) {
+    const out = new Map();
+    if (names.length === 0)
+        return out;
+    await ensureSchema();
+    const rows = await sql `SELECT * FROM auc_prices WHERE name = ANY(${names})`;
+    for (const r of rows)
+        out.set(String(r.name), stat(r));
+    return out;
+}
+/** 📊 The market: everybody on the list who has ever been bought, dearest on average first. */
+export async function getMarket(limit = 200) {
+    await ensureSchema();
+    const rows = await sql `
+    SELECT p.* FROM auc_prices p JOIN auc_pool l ON l.name = p.name
+     WHERE p.buys > 0 ORDER BY (p.total::float / p.buys) DESC, p.max_price DESC, p.name LIMIT ${Math.min(500, Math.max(1, limit))}`;
+    return rows.map(r => ({ name: String(r.name), ...stat(r), last: num(r.last_price) }));
 }
 //# sourceMappingURL=aucStats.js.map

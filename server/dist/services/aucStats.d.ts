@@ -37,6 +37,21 @@ export interface MatchRecord {
         price: number;
         captain: string;
     } | null;
+    /** Every lot sold at auction in the match (not handed out, not the price of a theft): the market's history. */
+    sales?: Array<{
+        name: string;
+        price: number;
+    }>;
+}
+/** 📊 What the room has paid for a player, over all matches: how often, on average, at most. */
+export interface MarketStat {
+    count: number;
+    avg: number;
+    max: number;
+}
+export interface MarketRow extends MarketStat {
+    name: string;
+    last: number;
 }
 export interface Totals {
     matches: number;
@@ -91,4 +106,8 @@ export declare function removeFromPool(name: string): Promise<boolean>;
 /** Keep one finished match: each player's row for all time and for the month, and the match in the list of the last ones. */
 export declare function recordMatch(rec: MatchRecord): Promise<void>;
 export declare function getBoard(scope: Scope, userId: string | null, now?: number, limit?: number): Promise<Board>;
+/** 📊 The market's history of some players, by name (for a match's lots). */
+export declare function marketFor(names: string[]): Promise<Map<string, MarketStat>>;
+/** 📊 The market: everybody on the list who has ever been bought, dearest on average first. */
+export declare function getMarket(limit?: number): Promise<MarketRow[]>;
 //# sourceMappingURL=aucStats.d.ts.map

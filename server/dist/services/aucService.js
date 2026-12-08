@@ -63,7 +63,7 @@ export function tableOf(userId) { const id = playerMatch.get(userId); return id 
 export function createMatch(hostId, socketId, nickname, who, now = Date.now()) {
     const id = randomBytes(8).toString('hex');
     const m = {
-        id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, settings: { ...DEFAULT_SETTINGS }, mystery: new Set(), fate: {}, news: null,
+        id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, settings: { ...DEFAULT_SETTINGS }, mystery: new Set(), fate: {}, news: null, market: new Map(), sales: [],
         captains: [], lots: new Map(), auction: null,
         phase: 'intro', deadline: 0, lastSale: null, nextLotAt: 0, handedOut: [], final: null,
         createdAt: now, emoteAt: new Map(), idleSince: null,
@@ -254,7 +254,7 @@ export function setSettings(matchId, byUserId, input) {
  * The host starts. `pool` is the owner's list: the lots of the match come from it — all of them, or (scarce) only as
  * many as the teams need and a few more, drawn at random. Everybody sitting is a captain.
  */
-export function startMatch(matchId, byUserId, pool, now = Date.now()) {
+export function startMatch(matchId, byUserId, pool, now = Date.now(), market = new Map()) {
     const m = matches.get(matchId);
     if (!m || m.hostId !== byUserId)
         return no('ახლა ვერ დაიწყებ — მხოლოდ ჰოსტი იწყებს.');
@@ -276,6 +276,8 @@ export function startMatch(matchId, byUserId, pool, now = Date.now()) {
     m.mystery = new Set(shuffle([...m.lots.keys()]).slice(0, mysteryCount(s, m.lots.size)));
     m.fate = {};
     m.news = null;
+    m.sales = [];
+    m.market = new Map([...m.lots.values()].filter(e => market.has(e.name)).map(e => [e.name, { ...market.get(e.name) }]));
     m.auction = newAuction(m.captains, [...m.lots.keys()], shuffle, { coins: s.coins, size: s.teamSize, mode: s.mode, timing: TIMINGS[s.speed] });
     m.final = null;
     m.lastSale = null;
@@ -304,7 +306,16 @@ export function advance(m, now = Date.now()) {
                 if (now < st.lot.endsAt && !everyonePassed(st, present(m)))
                     return null;
                 const r = closeLot(st);
-                m.lastSale = { lot: r.lot, captain: r.leader, price: r.price, bids: r.bids };
+                let record = false;
+                if (r.sold && r.price > 0) {
+                    const name = lotName(m, r.lot);
+                    const before = m.market.get(name);
+                    record = !!before && before.count > 0 && r.price > before.max;
+                    m.sales.push({ name, price: r.price });
+                    const c = (before?.count ?? 0) + 1;
+                    m.market.set(name, { count: c, avg: Math.round((((before?.avg ?? 0) * (c - 1) + r.price) / c) * 10) / 10, max: Math.max(before?.max ?? 0, r.price) });
+                }
+                m.lastSale = { lot: r.lot, captain: r.leader, price: r.price, bids: r.bids, record };
                 m.nextLotAt = now + SOLD_GAP_MS;
                 m.deadline = m.nextLotAt;
                 return { changed: true };
@@ -394,6 +405,7 @@ function recordOf(m, now) {
         }),
         winners: fin.winners.map(c => nameOf(m, c)),
         mode: settingsLabel(m.settings),
+        sales: [...m.sales],
         teams: fin.teams.map(t => ({
             captain: nameOf(m, t.captain), place: t.place, spent: t.spent,
             members: st.teams[t.captain].buys.map(b => ({ name: lotName(m, b.lot), price: b.price })),
@@ -480,6 +492,8 @@ export function rematch(matchId, byUserId) {
     m.mystery = new Set();
     m.fate = {};
     m.news = null;
+    m.sales = [];
+    m.market = new Map();
     m.phase = 'intro';
     return { ok: true, match: m };
 }
@@ -520,11 +534,13 @@ export function stateFor(m, viewerUserId, now = Date.now()) {
             number: st.shown, fresh: lot.price === 0, passed: [...lot.passed],
             total: st.mode === 'sealed' ? st.timing.sealed : lot.price === 0 ? st.timing.first : st.timing.after,
             sealedBy: st.mode === 'sealed' ? Object.keys(lot.sealed) : [],
+            market: m.mystery.has(lot.id) ? null : m.market.get(lotName(m, lot.id)) ?? null,
         } : null,
         lastSale: sale ? {
             name: shownName(sale.lot, !!sale.captain), captain: sale.captain, captainName: sale.captain ? nameOf(m, sale.captain) : null, price: sale.price,
             vetoedByName: sale.vetoedBy ? nameOf(m, sale.vetoedBy) : null,
             bids: sale.bids ? sale.bids.map(b => ({ captainName: nameOf(m, b.captain), amount: b.amount })) : null,
+            record: !!sale.record,
         } : null,
         poolSize: m.lots.size, shown: st?.shown ?? 0, lotsLeft: st ? st.queue.length : 0,
         handedOut: m.handedOut.map(h => ({ name: lotName(m, h.lot), captainName: nameOf(m, h.captain) })),

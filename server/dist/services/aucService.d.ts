@@ -9,7 +9,7 @@
  * and cannot bid.
  */
 import { type AuctionState, type PoolEntry, type TeamResult, type AucSettings, ENGINE } from './aucCore.js';
-import type { MatchRecord } from './aucStats.js';
+import type { MatchRecord, MarketStat } from './aucStats.js';
 import { type Who, type Seat, type Table, publicWatchers, MAX_SPECTATORS, NUDGE_COOLDOWN_MS } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
 export declare const MAX_PLAYERS = 12;
@@ -50,6 +50,12 @@ export interface AucMatch extends Table<AucPlayer> {
     /** Fate's twist at the end: a lot's strength changed by one, up or down. */
     fate: Record<string, number>;
     news: AucNews | null;
+    /** 📊 What each player of the match has gone for before (by name), and what this match has sold. */
+    market: Map<string, MarketStat>;
+    sales: Array<{
+        name: string;
+        price: number;
+    }>;
     /** Everybody who sat when it started, in seat order. */
     captains: string[];
     /** The lots of this match, by id: a name and its strength. The strength never leaves this file but for the sum. */
@@ -68,6 +74,7 @@ export interface AucMatch extends Table<AucPlayer> {
             amount: number;
         }>;
         vetoedBy?: string;
+        record?: boolean;
     } | null;
     /** When the next lot comes up (between lots), or 0. */
     nextLotAt: number;
@@ -141,7 +148,7 @@ export declare function setSettings(matchId: string, byUserId: string, input: un
  * The host starts. `pool` is the owner's list: the lots of the match come from it — all of them, or (scarce) only as
  * many as the teams need and a few more, drawn at random. Everybody sitting is a captain.
  */
-export declare function startMatch(matchId: string, byUserId: string, pool: PoolEntry[], now?: number): Done;
+export declare function startMatch(matchId: string, byUserId: string, pool: PoolEntry[], now?: number, market?: Map<string, MarketStat>): Done;
 export interface TickOut {
     changed: boolean;
 }
@@ -195,6 +202,8 @@ export interface AucState {
         fresh: boolean;
         passed: string[];
         total: number;
+        /** 📊 What this player has gone for before (never for a closed box). */
+        market: MarketStat | null;
         /** Sealed: who has put an envelope in (never how much). */
         sealedBy: string[];
     } | null;
@@ -209,6 +218,7 @@ export interface AucState {
             captainName: string;
             amount: number;
         }> | null;
+        record: boolean;
     } | null;
     /** How many players are in this match's market, how many have been up, how many are still to come. */
     poolSize: number;
