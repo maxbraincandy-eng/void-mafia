@@ -11,7 +11,7 @@ import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
-import type { AucState, AucTeam } from '@/types/auc';
+import type { AucState, AucTeam, AucSettings } from '@/types/auc';
 import { ACCENT, C, Coins, Pulse, TimeBar, fmtSecs, useLeft, useTick } from './aucUi';
 
 /**
@@ -45,12 +45,14 @@ function Faces({ room, emotes, meId, onPick }: { room: AucState; emotes: EmoteEn
         const shout = emotes.filter(e => e.u === p.userId && now - e.at < 2800).slice(-1)[0];
         const leads = lot?.leader === p.userId;
         const passed = !!lot?.passed.includes(p.userId);
+        const sealed = !!lot?.sealedBy.includes(p.userId);
         return (
           <button key={p.userId} onClick={() => onPick(p)} className="relative flex flex-col items-center" data-testid={`auc-face-${p.nickname}`} style={{ width: 52, opacity: p.connected ? (passed ? 0.55 : 1) : 0.4 }}>
             <span className="relative" style={{ borderRadius: '50%', boxShadow: leads ? `0 0 0 3px ${C.gold}, 0 0 16px rgba(255,210,74,.7)` : undefined }}>
               <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
               {leads && <span aria-hidden className="absolute" style={{ right: -6, top: -8, fontSize: 14 }}>💰</span>}
               {passed && <span aria-hidden className="absolute" style={{ right: -6, top: -8, fontSize: 13 }}>✋</span>}
+              {sealed && <span aria-hidden className="absolute" style={{ right: -6, top: -8, fontSize: 13 }}>✉️</span>}
             </span>
             <span className="font-mono truncate" style={{ fontSize: 9.5, maxWidth: 52, color: p.userId === meId ? C.gold : C.mute }}>{p.nickname}</span>
             {shout && <span key={shout.id} className="absolute pointer-events-none" style={{ left: '50%', top: -8, fontSize: 22, transform: 'translateX(-50%)', animation: 'aucShout 2.6s ease-out forwards' }}>{shout.e}</span>}
@@ -75,7 +77,7 @@ function Teams({ teams, meId }: { teams: AucTeam[]; meId: string }) {
           </div>
           <div className="flex flex-wrap" style={{ gap: 4, marginTop: 6 }}>
             {t.members.map(m => (
-              <span key={m.id} className="font-mono" style={{ fontSize: 11, padding: '3px 8px', borderRadius: 10, background: 'rgba(255,210,74,.14)', border: '1px solid rgba(255,210,74,.35)', animation: 'aucPop .5s ease-out' }}>{m.name} · {m.price === 0 ? '🎁' : `${m.price}₾`}</span>
+              <span key={m.id} className="font-mono" style={{ fontSize: 11, padding: '3px 8px', borderRadius: 10, background: 'rgba(255,210,74,.14)', border: '1px solid rgba(255,210,74,.35)', animation: 'aucPop .5s ease-out' }}>{m.stolen ? '🦹 ' : ''}{m.name} · {m.price === 0 ? '🎁' : `${m.price}₾`}</span>
             ))}
             {Array.from({ length: t.places }, (_, i) => (
               <span key={`e${i}`} className="font-mono" style={{ fontSize: 11, padding: '3px 10px', borderRadius: 10, border: `1px dashed ${C.line}`, color: C.mute }}>?</span>
@@ -84,6 +86,59 @@ function Teams({ teams, meId }: { teams: AucTeam[]; meId: string }) {
         </Card>
       ))}
     </div>
+  );
+}
+
+type Opt<K extends keyof AucSettings> = { v: AucSettings[K]; label: string };
+const SETTING_ROWS: Array<{ key: keyof AucSettings; title: string; hint?: string; opts: Array<Opt<any>> }> = [
+  { key: 'mode', title: 'რეჟიმი', opts: [{ v: 'open', label: '🔨 ღია ბიდები' }, { v: 'sealed', label: '✉️ კონვერტი' }], hint: 'კონვერტი: ყველა ერთხელ და ფარულად დებს ფასს, მერე ერთად იხსნება.' },
+  { key: 'market', title: 'ბაზარი', opts: [{ v: 'all', label: '📋 მთელი სია' }, { v: 'scarce', label: '🎲 მწირი' }], hint: 'მწირი: გამოდის მხოლოდ იმდენი, რამდენიც გუნდებს სჭირდება + ზედმეტი. პასი რისკია!' },
+  { key: 'extra', title: 'ზედმეტი ლოტები (მწირში)', opts: [{ v: 0, label: '0' }, { v: 2, label: '+2' }, { v: 4, label: '+4' }, { v: 6, label: '+6' }] },
+  { key: 'mystery', title: 'საიდუმლო ყუთები 🎁', opts: [{ v: 'none', label: 'არა' }, { v: 'few', label: 'ცოტა' }, { v: 'many', label: 'ბევრი' }], hint: 'ზოგი ლოტი სახელის გარეშე გამოდის — ყიდვის მერე ჩანს, ვინ იყო.' },
+  { key: 'coins', title: 'ქოინები', opts: [{ v: 10, label: '10' }, { v: 20, label: '20' }, { v: 30, label: '30' }] },
+  { key: 'teamSize', title: 'გუნდის ზომა', opts: [{ v: 2, label: '2' }, { v: 3, label: '3' }, { v: 4, label: '4' }, { v: 5, label: '5' }] },
+  { key: 'speed', title: 'ლოტის დრო', opts: [{ v: 'fast', label: '⚡ სწრაფი' }, { v: 'normal', label: 'ჩვეულებრივი' }, { v: 'slow', label: '🗣 ნელი' }] },
+  { key: 'reveal', title: 'ბოლოს ჩანს', opts: [{ v: 'places', label: 'მხოლოდ ადგილები' }, { v: 'winner', label: 'გამარჯვებულის ჯამი' }, { v: 'all', label: 'ყველა ჯამი' }] },
+];
+const TWISTS: Array<{ key: 'steal' | 'veto' | 'leftover' | 'fate'; label: string; hint: string }> = [
+  { key: 'steal', label: '🦹 ქურდობა', hint: 'ერთხელ: სხვისი ნაყიდი მოთამაშე წაართვი (მისი ფასი + 3 ქოინი; მას თანხა უბრუნდება).' },
+  { key: 'veto', label: '🚫 ვეტო', hint: 'ერთხელ: ლოტი მოხსენი, რომ ვერავინ იყიდოს.' },
+  { key: 'leftover', label: '💰 ნაშთი ითვლება', hint: 'ყოველი 5 დაუხარჯავი ქოინი = +1 ძალა.' },
+  { key: 'fate', label: '🎰 ბოლო ბედი', hint: 'ფინალამდე ყოველ გუნდში ერთ შემთხვევით მოთამაშეს ძალა ±1 ეცვლება.' },
+];
+
+/** The host's choices before the start: the others see them, only the host can change them. */
+function SettingsPanel({ room, isHost }: { room: AucState; isHost: boolean }) {
+  const { setSettings } = useAucStore.getState();
+  const s = room.settings;
+  const chip = (on: boolean, label: string, onClick: () => void, testid: string) => (
+    <button key={testid} onClick={onClick} disabled={!isHost} data-testid={testid} aria-pressed={on}
+      className="font-display font-bold active:scale-95 transition-transform" style={{ padding: '6px 10px', borderRadius: 12, fontSize: 12.5, color: on ? '#2a1204' : C.ink, background: on ? 'linear-gradient(135deg,#ffd24a,#ff9f1c)' : 'rgba(255,255,255,0.06)', border: `1px solid ${on ? 'transparent' : C.line}`, opacity: !isHost && !on ? 0.55 : 1 }}>{label}</button>
+  );
+  return (
+    <Card style={{ padding: '10px 12px' }}>
+      <div data-testid="auc-settings">
+        <Label>{isHost ? '⚙️ პარამეტრები (შენ ირჩევ)' : '⚙️ ჰოსტის პარამეტრები'}</Label>
+        <div className="flex flex-col" style={{ gap: 10 }}>
+          {SETTING_ROWS.filter(r => r.key !== 'extra' || s.market === 'scarce').map(r => (
+            <div key={r.key}>
+              <p className="font-mono" style={{ fontSize: 11, color: C.mute, margin: '0 0 4px' }}>{r.title}</p>
+              <div className="flex flex-wrap" style={{ gap: 6 }}>
+                {r.opts.map(o => chip(s[r.key] === o.v, o.label, () => { void setSettings({ [r.key]: o.v } as Partial<AucSettings>); }, `auc-set-${r.key}-${o.v}`))}
+              </div>
+              {r.hint && (s[r.key] !== r.opts[0]!.v) && <p className="font-mono" style={{ fontSize: 10.5, color: C.gold, margin: '4px 0 0', lineHeight: 1.4 }}>{r.hint}</p>}
+            </div>
+          ))}
+          <div>
+            <p className="font-mono" style={{ fontSize: 11, color: C.mute, margin: '0 0 4px' }}>ტვისტები</p>
+            <div className="flex flex-wrap" style={{ gap: 6 }}>
+              {TWISTS.map(t => chip(s[t.key], t.label, () => { void setSettings({ [t.key]: !s[t.key] } as Partial<AucSettings>); }, `auc-set-${t.key}`))}
+            </div>
+            {TWISTS.filter(t => s[t.key]).map(t => <p key={t.key} className="font-mono" style={{ fontSize: 10.5, color: C.gold, margin: '4px 0 0', lineHeight: 1.4 }}>{t.label}: {t.hint}</p>)}
+          </div>
+        </div>
+      </div>
+    </Card>
   );
 }
 
@@ -98,10 +153,11 @@ function Lobby({ room, isHost, amSpectator, copied, setCopied, start, error, cle
       <Card style={{ padding: '10px 12px' }}>
         <Label>როგორ ვთამაშობთ</Label>
         <p className="font-mono" style={{ fontSize: 12, lineHeight: 1.55, margin: 0, color: C.ink }}>
-          ყველა კაპიტანია: თითოს {room.coins} ქოინი აქვს და {room.teamSize} მოთამაშე უნდა იყიდოს. სიიდან მოთამაშეებს შემთხვევით გამოიძახებენ — ვინც მეტს გადაიხდის, იმისია. ბოლოს ყიდული სამეულის ფარული ძალა იკრიბება და ვისიც მეტია, ის იგებს. ძალა არავის ჩანს 🤫
+          ყველა კაპიტანია: თითოს {room.coins} ქოინი აქვს და {room.teamSize} მოთამაშე უნდა იყიდოს. სიიდან მოთამაშეებს შემთხვევით გამოიძახებენ — ვინც მეტს გადაიხდის, იმისია. ბოლოს ნაყიდი გუნდის ფარული ძალა იკრიბება და ვისიც მეტია, ის იგებს. ძალა არავის ჩანს 🤫
         </p>
         {poolSize !== null && <p className="font-mono" style={{ fontSize: 11, margin: '6px 0 0', color: C.gold }} data-testid="auc-pool-size">📋 სიაში {poolSize} მოთამაშეა</p>}
       </Card>
+      <SettingsPanel room={room} isHost={isHost && !amSpectator} />
       <div className="flex flex-col" style={{ gap: 6 }}>
         {room.players.map(p => (
           <Card key={p.userId} tone={p.userId === room.myUserId ? 'me' : undefined} style={{ padding: '6px 10px', opacity: p.connected ? 1 : 0.5 }}>
@@ -127,7 +183,7 @@ function Intro({ room, stateAt }: { room: AucState; stateAt: number }) {
     <div className="flex flex-col items-center text-center" style={{ padding: '18px 16px', gap: 10 }} data-testid="auc-intro">
       <p className="font-display font-black" style={{ fontSize: 22, margin: 0, color: C.gold }}>ყველა კაპიტანია! 👑</p>
       <p className="font-mono" style={{ fontSize: 12.5, color: C.ink, margin: 0, maxWidth: 340, lineHeight: 1.5 }}>
-        თითოს {room.coins} 🪙 · ყიდულობთ {room.teamSize} მოთამაშეს · სიაში {room.poolSize}. თითო ადგილზე 1 ქოინი უნდა შეინახო. ძალა ფარულია — ენდე ალღოს 😉
+        თითოს {room.coins} 🪙 · ყიდულობთ {room.teamSize} მოთამაშეს · {room.settings.market === 'scarce' ? `🎲 მწირი ბაზარი: სულ ${room.poolSize} ლოტი` : `სიაში ${room.poolSize}`}{room.settings.mode === 'sealed' ? ' · ✉️ კონვერტები' : ''}. თითო ადგილზე 1 ქოინი უნდა შეინახო. ძალა ფარულია — ენდე ალღოს 😉
       </p>
       <div className="flex flex-wrap justify-center" style={{ gap: 6, maxWidth: 380 }}>
         {room.teams.map(t => <span key={t.captain} className="font-display font-bold" style={{ fontSize: 13, padding: '4px 10px', borderRadius: 12, background: 'rgba(255,210,74,.14)', border: '1px solid rgba(255,210,74,.4)' }}>👑 {t.captainName}</span>)}
@@ -144,42 +200,111 @@ function bidOptions(min: number, max: number): number[] {
   return [...new Set(out)];
 }
 
+/** 🦹 The theft sheet: who has whom, and what it would cost to take them. */
+function StealSheet({ room, onClose }: { room: AucState; onClose: () => void }) {
+  const { steal } = useAucStore.getState();
+  const [busy, setBusy] = useState(false);
+  const targets = room.me.stealTargets;
+  return (
+    <div className="fixed inset-0 z-[760] flex items-end justify-center" style={{ background: 'rgba(0,0,0,.55)' }} onClick={onClose}>
+      <div className="w-full" style={{ maxWidth: 460, maxHeight: '75vh', overflowY: 'auto', background: '#0f2a1e', borderRadius: '20px 20px 0 0', padding: '14px 14px calc(env(safe-area-inset-bottom, 0px) + 16px)', border: `1px solid ${C.line}` }} onClick={e => e.stopPropagation()} data-testid="auc-steal-sheet">
+        <p className="font-display font-black" style={{ fontSize: 18, margin: '0 0 4px', color: C.gold }}>🦹 ქურდობა</p>
+        <p className="font-mono" style={{ fontSize: 11.5, color: C.mute, margin: '0 0 10px', lineHeight: 1.45 }}>ერთხელ შეგიძლია. იხდი მოთამაშის ფასს + {room.stealFee} ქოინს. იმ კაპიტანს მისი თანხა უბრუნდება და ადგილი თავისუფლდება. მოპარულს მეორედ ვეღარავინ მოიპარავს.</p>
+        {targets.length === 0 && <p className="font-mono" style={{ fontSize: 12.5, color: C.mute }}>ჯერ მოსაპარი არავინაა.</p>}
+        <div className="flex flex-col" style={{ gap: 6 }}>
+          {targets.map(t => (
+            <button key={t.lot} disabled={!t.ok || busy} data-testid={`auc-steal-${t.name}`}
+              onClick={async () => { setBusy(true); const ok = await steal(t.victim, t.lot); setBusy(false); if (ok) onClose(); }}
+              className="flex items-center text-left active:scale-[.98] transition-transform disabled:opacity-40" style={{ gap: 8, padding: '10px 12px', borderRadius: 12, background: 'rgba(255,255,255,0.07)', border: `1px solid ${C.line}` }}>
+              <span className="font-display font-bold flex-1 truncate" style={{ fontSize: 14 }}>{t.name}<span className="font-mono" style={{ fontSize: 10.5, color: C.mute }}> · {t.victimName}-ს</span></span>
+              <span className="font-display font-black" style={{ fontSize: 15, color: C.gold }}>{t.cost}₾</span>
+            </button>
+          ))}
+        </div>
+        <button onClick={onClose} className="font-display font-bold w-full" style={{ marginTop: 12, height: 44, borderRadius: 12, color: C.ink, border: `1.5px solid ${C.line}` }}>დახურვა</button>
+      </div>
+    </div>
+  );
+}
+
+/** A banner for a theft or a veto, for a few seconds, on every screen. */
+function NewsBanner({ room }: { room: AucState }) {
+  const [shown, setShown] = useState<number | null>(null);
+  const news = room.news;
+  useEffect(() => {
+    if (!news) return;
+    setShown(news.id);
+    const t = setTimeout(() => setShown(null), 4500);
+    return () => clearTimeout(t);
+  }, [news?.id]);
+  if (!news || shown !== news.id) return null;
+  const text = news.kind === 'steal'
+    ? `🦹 ${news.byName}-მა ${news.victimName}-ს ${news.name} მოპარა (${news.cost}₾)!`
+    : `🚫 ${news.byName}-მა ვეტო დაადო: ${news.name}`;
+  return <div role="status" data-testid="auc-news" className="font-display font-bold text-center" style={{ margin: '0 12px 6px', padding: '8px 10px', borderRadius: 12, fontSize: 13.5, background: 'linear-gradient(135deg,#ff5d6c,#ff8a5c)', color: '#fff', animation: 'aucPop .45s ease-out' }}>{text}</div>;
+}
+
 function Auction({ room, stateAt, canPlay, meId }: { room: AucState; stateAt: number; canPlay: boolean; meId: string }) {
   const left = useLeft(room.left, stateAt);
-  const { bid, pass } = useAucStore.getState();
+  const { bid, pass, veto } = useAucStore.getState();
   const [busy, setBusy] = useState(false);
+  const [stealOpen, setStealOpen] = useState(false);
+  const sealedMode = room.settings.mode === 'sealed';
   const lot = room.lot;
   const me = room.me;
+  const [amount, setAmount] = useState(1);
+  useEffect(() => { setAmount(a => Math.min(Math.max(a, me.minBid), Math.max(me.minBid, me.maxBid))); }, [lot?.id, me.maxBid, me.minBid]);
   const options = useMemo(() => bidOptions(me.minBid, me.maxBid), [me.minBid, me.maxBid]);
   const sale = room.lastSale;
-  const leading = !!lot && lot.leader === meId;
+  const leading = !!lot && !sealedMode && lot.leader === meId;
   const act = async (f: () => Promise<boolean>) => { if (busy) return; setBusy(true); try { await f(); } finally { setBusy(false); } };
   const passedNames = lot ? room.players.filter(p => lot.passed.includes(p.userId)).map(p => p.nickname) : [];
+  const myTeam = room.teams.find(t => t.captain === meId);
+  const stealOn = room.settings.steal && me.captain && !!myTeam && !myTeam.stole;
+  const deciders = room.teams.filter(t => !t.left && t.places > 0).length;
   return (
     <div className="flex flex-col" style={{ gap: 10, padding: '4px 12px 14px' }} data-testid="auc-auction">
+      {stealOpen && <StealSheet room={room} onClose={() => setStealOpen(false)} />}
       {lot ? (
         <Card tone="gold" style={{ padding: '12px 12px', textAlign: 'center' }}>
           <div data-testid="auc-lot" key={lot.id} style={{ animation: 'aucPop .45s ease-out' }}>
-            <p className="font-mono" style={{ fontSize: 11, margin: 0, color: C.mute }}>🔨 ლოტი #{lot.number} · სიაში {room.poolSize}</p>
-            <p className="font-display font-black" style={{ fontSize: 25, margin: '4px 0 6px', color: '#fff', wordBreak: 'break-word' }} data-testid="auc-lot-name">{lot.name}</p>
-            <div className="flex items-center justify-center" style={{ gap: 12 }}>
-              <span className="font-display font-black" style={{ fontSize: 32, color: C.gold }} data-testid="auc-price">{lot.price}₾</span>
-              <span className="font-mono" style={{ fontSize: 12, color: leading ? C.green : C.mute }}>{lot.leaderName ? (leading ? 'შენ იგებ!' : `${lot.leaderName} იგებს`) : 'ჯერ არავინ ბიდავს'}</span>
-            </div>
-            <div style={{ marginTop: 8 }}><TimeBar left={left} total={lot.fresh ? 12000 : 7000} /></div>
+            <p className="font-mono" style={{ fontSize: 11, margin: 0, color: C.mute }}>🔨 ლოტი #{lot.number} · {room.settings.market === 'scarce' ? `🎲 კიდევ ${room.lotsLeft} ლოტი` : `სიაში ${room.poolSize}`}{sealedMode ? ' · ✉️ კონვერტი' : ''}</p>
+            <p className="font-display font-black" style={{ fontSize: lot.mystery ? 23 : 25, margin: '4px 0 6px', color: lot.mystery ? C.gold : '#fff', wordBreak: 'break-word' }} data-testid="auc-lot-name">{lot.name}</p>
+            {lot.mystery && <p className="font-mono" style={{ fontSize: 11, margin: '-2px 0 6px', color: C.mute }}>ვინ იქნება? ლეგენდაც შეიძლება და სუსტიც 😏</p>}
+            {sealedMode ? (
+              <p className="font-display font-bold" style={{ fontSize: 15, margin: 0 }} data-testid="auc-sealed-count">✉️ კონვერტები: {lot.sealedBy.length} / {deciders}</p>
+            ) : (
+              <div className="flex items-center justify-center" style={{ gap: 12 }}>
+                <span className="font-display font-black" style={{ fontSize: 32, color: C.gold }} data-testid="auc-price">{lot.price}₾</span>
+                <span className="font-mono" style={{ fontSize: 12, color: leading ? C.green : C.mute }}>{lot.leaderName ? (leading ? 'შენ იგებ!' : `${lot.leaderName} იგებს`) : 'ჯერ არავინ ბიდავს'}</span>
+              </div>
+            )}
+            <div style={{ marginTop: 8 }}><TimeBar left={left} total={lot.total} /></div>
             <p className="font-mono" style={{ fontSize: 11, margin: '4px 0 0', color: left < 4000 ? C.red : C.mute }}>{fmtSecs(left)} წმ{passedNames.length ? ` · ✋ ${passedNames.join(', ')}` : ''}</p>
+            {me.canVeto && canPlay && (
+              <button onClick={() => { if (window.confirm('ვეტო ერთხელ შეგიძლია. მოვხსნა ეს ლოტი?')) void act(veto); }} disabled={busy} data-testid="auc-veto"
+                className="font-display font-bold active:scale-95 transition-transform" style={{ marginTop: 8, padding: '6px 14px', borderRadius: 12, fontSize: 13, color: '#fff', background: 'rgba(255,93,108,.25)', border: '1px solid rgba(255,93,108,.6)' }}>🚫 ვეტო</button>
+            )}
           </div>
         </Card>
       ) : sale ? (
         <Card tone="gold" style={{ padding: '14px 12px', textAlign: 'center' }}>
           <div data-testid="auc-sold" style={{ animation: 'aucPop .45s ease-out' }}>
-            {sale.captainName ? (<>
+            {sale.vetoedByName ? (<>
+              <p className="font-display font-black" style={{ fontSize: 19, margin: 0, color: C.red }}>🚫 ვეტო!</p>
+              <p className="font-display font-bold" style={{ fontSize: 15, margin: '4px 0 0' }}>{sale.vetoedByName}-მა მოხსნა: {sale.name}</p>
+            </>) : sale.captainName ? (<>
               <p className="font-display font-black" style={{ fontSize: 20, margin: 0, color: C.gold }}>🔨 გაიყიდა!</p>
               <p className="font-display font-bold" style={{ fontSize: 16, margin: '4px 0 0' }}>{sale.name} → {sale.captain === meId ? 'შენ' : sale.captainName} · {sale.price}₾</p>
             </>) : (<>
               <p className="font-display font-black" style={{ fontSize: 19, margin: 0, color: C.mute }}>🙅 არავინ იყიდა</p>
               <p className="font-display font-bold" style={{ fontSize: 15, margin: '4px 0 0' }}>{sale.name}</p>
             </>)}
+            {sale.bids && sale.bids.length > 0 && (
+              <div className="flex flex-wrap justify-center" style={{ gap: 6, marginTop: 8 }} data-testid="auc-envelopes">
+                {sale.bids.map((b, i) => <span key={b.captainName} className="font-mono" style={{ fontSize: 11.5, padding: '3px 8px', borderRadius: 10, background: i === 0 ? 'rgba(255,210,74,.25)' : 'rgba(255,255,255,.08)' }}>✉️ {b.captainName}: {b.amount}₾</span>)}
+              </div>
+            )}
             <p className="font-mono" style={{ fontSize: 11, margin: '6px 0 0', color: C.mute }}>შემდეგი ლოტი…</p>
           </div>
         </Card>
@@ -192,8 +317,25 @@ function Auction({ room, stateAt, canPlay, meId }: { room: AucState; stateAt: nu
             <Coins n={me.coins} />
             <span className="font-mono" style={{ fontSize: 12, color: C.mute }}>· ადგილი {me.places}{me.places > 0 ? ` · მაქს. ${me.maxBid}₾` : ''}</span>
           </div>
-          {me.places === 0 ? <p className="font-mono" style={{ fontSize: 12.5, color: C.green, margin: '8px 0 0' }}>✅ შენი სამეული მზადაა — ახლა უყურე, როგორ იხარჯებიან სხვები 😄</p>
+          {me.places === 0 ? <p className="font-mono" style={{ fontSize: 12.5, color: C.green, margin: '8px 0 0' }}>✅ შენი გუნდი მზადაა — ახლა უყურე, როგორ იხარჯებიან სხვები 😄</p>
             : !lot ? null
+            : sealedMode ? (
+              me.sealed !== null ? <p className="font-mono" style={{ fontSize: 12.5, color: C.green, margin: '8px 0 0' }} data-testid="auc-sealed-mine">✉️ ჩადებულია: {me.sealed}₾ — ელოდები, სანამ გაიხსნება…</p>
+              : me.passed ? <p className="font-mono" style={{ fontSize: 12.5, color: C.mute, margin: '8px 0 0' }}>✋ დაპასე</p>
+              : (
+                <>
+                  <div className="flex items-center justify-center" style={{ gap: 10, marginTop: 10 }}>
+                    <button onClick={() => setAmount(a => Math.max(me.minBid, a - 1))} disabled={amount <= me.minBid} className="font-display font-black disabled:opacity-40" style={{ width: 46, height: 46, borderRadius: 23, fontSize: 22, border: `1.5px solid ${C.line}`, color: C.ink }} aria-label="ნაკლები">−</button>
+                    <span className="font-display font-black" style={{ fontSize: 30, minWidth: 70, textAlign: 'center', color: C.gold }} data-testid="auc-amount">{amount}₾</span>
+                    <button onClick={() => setAmount(a => Math.min(me.maxBid, a + 1))} disabled={amount >= me.maxBid} className="font-display font-black disabled:opacity-40" style={{ width: 46, height: 46, borderRadius: 23, fontSize: 22, border: `1.5px solid ${C.line}`, color: C.ink }} aria-label="მეტი">+</button>
+                  </div>
+                  <button onClick={() => { void act(() => bid(amount)); }} disabled={!me.canBid || !canPlay || busy} data-testid="auc-seal"
+                    className="font-display font-black w-full active:scale-95 transition-transform disabled:opacity-40" style={{ marginTop: 10, height: 50, borderRadius: 14, fontSize: 16, color: '#2a1204', background: 'linear-gradient(135deg,#ffd24a,#ff9f1c)' }}>✉️ ჩადება {amount}₾</button>
+                  <button onClick={() => { void act(pass); }} disabled={!me.canPass || !canPlay || busy} data-testid="auc-pass"
+                    className="font-display font-bold w-full active:scale-95 transition-transform disabled:opacity-40" style={{ marginTop: 8, height: 42, borderRadius: 12, fontSize: 14, color: C.ink, background: 'transparent', border: `1.5px solid ${C.line}` }}>✋ პასი</button>
+                </>
+              )
+            )
             : leading ? <p className="font-mono" style={{ fontSize: 12.5, color: C.green, margin: '8px 0 0' }}>💰 შენ ხარ ყველაზე მაღალი — დაელოდე…</p>
             : (
               <>
@@ -212,6 +354,10 @@ function Auction({ room, stateAt, canPlay, meId }: { room: AucState; stateAt: nu
                 </button>
               </>
             )}
+          {stealOn && me.places > 0 && canPlay && (
+            <button onClick={() => setStealOpen(true)} data-testid="auc-steal-open"
+              className="font-display font-bold w-full active:scale-95 transition-transform" style={{ marginTop: 8, height: 40, borderRadius: 12, fontSize: 13.5, color: '#fff', background: me.canSteal ? 'rgba(165,139,255,.3)' : 'transparent', border: '1px solid rgba(165,139,255,.6)', opacity: me.canSteal ? 1 : 0.5 }}>🦹 ქურდობა {me.canSteal ? '' : '(ჯერ შეუძლებელია)'}</button>
+          )}
         </Card>
       ) : (
         <p className="font-mono text-center" style={{ fontSize: 12.5, color: C.mute, margin: 0 }}>👀 ბიდავენ კაპიტნები. შენ უყურებ.</p>
@@ -258,7 +404,7 @@ function Results({ room, meId }: { room: AucState; meId: string }) {
           <div data-testid="auc-winner" style={{ animation: 'aucPop .5s ease-out' }}>
             <div style={{ fontSize: 44, animation: 'aucSpin 3s ease-in-out infinite' }}>🏆</div>
             <p className="font-display font-black" style={{ fontSize: 20, margin: 0, color: C.gold }}>{iWon ? 'შენ მოიგე! 🎉' : `${winnerNames.join(' & ')} ${winnerNames.length > 1 ? 'იგებენ' : 'იგებს'}!`}</p>
-            <p className="font-mono" style={{ fontSize: 11.5, color: C.mute, margin: '4px 0 0' }}>ყველაზე ძლიერი სამეული აიწყო 💪 ძალის ციფრები საიდუმლოა 🤫</p>
+            <p className="font-mono" style={{ fontSize: 11.5, color: C.mute, margin: '4px 0 0' }}>{room.settings.reveal === 'places' ? 'ყველაზე ძლიერი გუნდი აიწყო 💪 ძალის ციფრები საიდუმლოა 🤫' : 'ყველაზე ძლიერი გუნდი აიწყო 💪'}</p>
           </div>
         ) : (
           <div><div style={{ fontSize: 40, animation: 'aucSpin .5s ease-in-out infinite' }}>🥁</div><p className="font-display font-black" style={{ fontSize: 17, margin: 0, color: C.gold }}>ადგილები…</p></div>
@@ -273,13 +419,16 @@ function Results({ room, meId }: { room: AucState; meId: string }) {
               <span className="font-display font-bold truncate" style={{ fontSize: 15 }}>{t.captainName}{t.captain === meId ? ' · შენ' : ''}</span>
               <span className="flex-1" />
               <span className="font-mono" style={{ fontSize: 11, color: C.mute }}>დახარჯა {t.spent}₾</span>
+              {t.power !== null && <span className="font-display font-black" style={{ fontSize: 18, color: C.gold, marginLeft: 6 }} data-testid={`auc-power-${t.place}`}>{t.power}💪</span>}
             </div>
+            {t.bonus !== null && t.bonus > 0 && <p className="font-mono" style={{ fontSize: 10.5, color: C.gold, margin: '2px 0 0', paddingLeft: 38 }}>💰 ნაშთი {t.left}₾ → +{t.bonus} ძალა</p>}
             <div className="flex flex-wrap" style={{ gap: 4, marginTop: 6, paddingLeft: 38 }}>
-              {t.members.map(m => <span key={m.name} className="font-mono" style={{ fontSize: 11, padding: '3px 8px', borderRadius: 10, background: 'rgba(255,210,74,.14)', border: '1px solid rgba(255,210,74,.35)' }}>{m.name} · {m.price === 0 ? '🎁' : `${m.price}₾`}</span>)}
+              {t.members.map(m => <span key={m.name} className="font-mono" style={{ fontSize: 11, padding: '3px 8px', borderRadius: 10, background: 'rgba(255,210,74,.14)', border: `1px solid ${m.fate === 'up' ? C.green : m.fate === 'down' ? C.red : 'rgba(255,210,74,.35)'}` }}>{m.stolen ? '🦹 ' : ''}{m.name} · {m.price === 0 ? '🎁' : `${m.price}₾`}{m.fate ? (m.fate === 'up' ? ' 🎰⬆️' : ' 🎰⬇️') : ''}</span>)}
             </div>
           </div>
         </Card>
       ))}
+      {all && room.settings.fate && <p className="font-mono text-center" style={{ fontSize: 11, color: C.mute, margin: 0 }}>🎰 ბედმა თითო გუნდში ერთ მოთამაშეს ძალა შეუცვალა (⬆️ +1 / ⬇️ −1)</p>}
       {all && (<>
         <Label>ჯილდოები</Label>
         {dearest && dearest.price > 0 && <Card style={{ padding: '8px 10px' }}><p className="font-display font-bold" style={{ margin: 0, fontSize: 13.5 }}>💸 ყველაზე ძვირი ყიდვა: <span style={{ color: C.gold }}>{dearest.name}</span> — {dearest.price}₾ ({dearest.captainName})</p></Card>}
@@ -392,6 +541,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
       </div>
       {voiceBar}
       <Faces room={room} emotes={emotes} meId={meId} onPick={pickPlayer} />
+      <NewsBanner room={room} />
       {error && room.phase === 'auction' && <p className="font-mono text-center" style={{ fontSize: 12, color: C.red, margin: '0 12px 4px' }} role="alert" onClick={clearError}>{error}</p>}
       <div className="flex-1 min-h-0 overflow-y-auto">
         {room.phase === 'intro' && <Intro room={room} stateAt={stateAt} />}

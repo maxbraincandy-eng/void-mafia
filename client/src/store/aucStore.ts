@@ -3,10 +3,10 @@ import { emitWithAck, socket } from '@/lib/socket';
 import { registerMatchResume } from '@/lib/matchResume';
 import { useAuthStore } from '@/store/authStore';
 import { tableActions, bindTableEvents, fetchWatchItems, myTableId, type TableNotice, type Nudge, type TableStore } from '@/store/tableExtras';
-import type { AucState, AucListItem, AucWatchItem, AucBoard, AucPoolEntry, AucImportResult } from '@/types/auc';
+import type { AucState, AucListItem, AucWatchItem, AucBoard, AucPoolEntry, AucImportResult, AucSettings } from '@/types/auc';
 
 /** Must match services/aucService.ts: a phone and a server that disagree must not play together. */
-export const ENGINE = 2;
+export const ENGINE = 3;
 
 function unwrap<T>(res: any): T { if (!res?.ok) throw new Error(res?.error ?? 'Unknown error'); return res.data as T; }
 
@@ -44,6 +44,9 @@ interface AucStore {
   start: () => Promise<boolean>;
   bid: (amount: number) => Promise<boolean>;
   pass: () => Promise<boolean>;
+  veto: () => Promise<boolean>;
+  steal: (victim: string, lot: string) => Promise<boolean>;
+  setSettings: (patch: Partial<AucSettings>) => Promise<boolean>;
   rematch: () => Promise<void>;
   emote: (e: string) => void;
   clearClosed: () => void;
@@ -123,6 +126,24 @@ export const useAucStore = create<AucStore>((set, get) => ({
     const { room } = get();
     if (!room) return false;
     try { const r = await emitWithAck<any, any>('auc:bid', { matchId: room.id, amount }); if (!r?.ok) { set({ error: r?.error ?? 'error' }); return false; } return true; }
+    catch (e: any) { set({ error: e.message }); return false; }
+  },
+  veto: async () => {
+    const { room } = get();
+    if (!room) return false;
+    try { const r = await emitWithAck<any, any>('auc:veto', { matchId: room.id }); if (!r?.ok) { set({ error: r?.error ?? 'error' }); return false; } return true; }
+    catch (e: any) { set({ error: e.message }); return false; }
+  },
+  steal: async (victim, lot) => {
+    const { room } = get();
+    if (!room) return false;
+    try { const r = await emitWithAck<any, any>('auc:steal', { matchId: room.id, victim, lot }); if (!r?.ok) { set({ error: r?.error ?? 'error' }); return false; } return true; }
+    catch (e: any) { set({ error: e.message }); return false; }
+  },
+  setSettings: async patch => {
+    const { room } = get();
+    if (!room) return false;
+    try { const r = await emitWithAck<any, any>('auc:settings', { matchId: room.id, settings: patch }); if (!r?.ok) { set({ error: r?.error ?? 'error' }); return false; } return true; }
     catch (e: any) { set({ error: e.message }); return false; }
   },
   pass: async () => {

@@ -7,8 +7,12 @@ import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import {
   parsePoolList, poolName, newAuction, openNextLot, placeBid, pass, everyonePassed, closeLot, handOutUnsold, canBid, canStillBid,
-  maxBid, minBidOf, allFull, teamResults, beatenBy, COINS, TEAM_SIZE, LOT_FIRST_MS, LOT_AFTER_BID_MS, LOT_CAP_MS, type AuctionState,
+  maxBid, minBidOf, allFull, teamResults, beatenBy, DEFAULT_SETTINGS, TIMINGS, cleanSettings, lotCount, mysteryCount, veto, steal,
+  canSteal, STEAL_FEE, leftoverBonus, openEnvelopes, settingsLabel, type AuctionState,
 } from './aucCore.js';
+
+const COINS = DEFAULT_SETTINGS.coins, TEAM_SIZE = DEFAULT_SETTINGS.teamSize;
+const LOT_FIRST_MS = TIMINGS.normal.first, LOT_AFTER_BID_MS = TIMINGS.normal.after, LOT_CAP_MS = TIMINGS.normal.cap;
 
 const keep = <T>(a: T[]): T[] => a;
 
@@ -159,4 +163,90 @@ test('who wins: the biggest sum of strengths; on a tie, who spent less; still a 
   assert.equal(beatenBy(r.teams, 'B'), 2);
   assert.equal(beatenBy(r.teams, 'A'), 1);
   assert.equal(beatenBy(r.teams, 'D'), 0);
+});
+
+test('settings: whatever a phone sends is cleaned; the scarce market and the boxes count right', () => {
+  assert.deepEqual(cleanSettings({}), DEFAULT_SETTINGS);
+  const s = cleanSettings({ mode: 'sealed', market: 'scarce', extra: 4, mystery: 'many', coins: 30, teamSize: 5, speed: 'fast', reveal: 'all', steal: true, veto: 'yes', leftover: true, fate: true, junk: 1 });
+  assert.equal(s.mode, 'sealed'); assert.equal(s.extra, 4); assert.equal(s.coins, 30); assert.equal(s.teamSize, 5);
+  assert.equal(s.veto, false, 'only true is true'); assert.equal(s.steal, true);
+  assert.equal(cleanSettings({ coins: 999, teamSize: 7, mode: 'x' }).coins, 20);
+  // a change keeps what it does not mention
+  assert.equal(cleanSettings({ coins: 10 }, s).mode, 'sealed');
+  assert.equal(lotCount({ ...DEFAULT_SETTINGS }, 4, 83), 83);
+  assert.equal(lotCount({ ...DEFAULT_SETTINGS, market: 'scarce', extra: 2 }, 4, 83), 14);
+  assert.equal(lotCount({ ...DEFAULT_SETTINGS, market: 'scarce', extra: 6, teamSize: 5 }, 12, 40), 40);
+  assert.equal(mysteryCount({ ...DEFAULT_SETTINGS }, 14), 0);
+  assert.equal(mysteryCount({ ...DEFAULT_SETTINGS, mystery: 'few' }, 14), 3);
+  assert.equal(mysteryCount({ ...DEFAULT_SETTINGS, mystery: 'many' }, 14), 7);
+  assert.match(settingsLabel(s), /კონვერტი.*მწირი.*ყუთები/);
+});
+
+test('sealed: one envelope each, nobody sees the others; the highest wins and pays its own; an earlier one wins a tie', () => {
+  const st = newAuction(['A', 'B', 'C'], ['l1', 'l2'], keep, { coins: 20, size: 3, mode: 'sealed', timing: TIMINGS.normal });
+  openNextLot(st, 0);
+  assert.equal(st.lot!.endsAt, TIMINGS.normal.sealed);
+  assert.equal(minBidOf(st), 1);
+  assert.equal(placeBid(st, 'A', 5, 100).ok, true);
+  assert.equal(placeBid(st, 'A', 6, 200).ok, false, 'one envelope');
+  assert.equal(placeBid(st, 'B', 5, 300).ok, true, 'the same amount is allowed');
+  assert.equal(placeBid(st, 'C', 19, 300).ok, false, 'the reserve still holds');
+  assert.equal(everyonePassed(st, ['A', 'B', 'C']), false);
+  pass(st, 'C');
+  assert.equal(everyonePassed(st, ['A', 'B', 'C']), true, 'all decided: it opens at once');
+  assert.deepEqual(openEnvelopes(st.lot!).bids, [{ captain: 'A', amount: 5 }, { captain: 'B', amount: 5 }]);
+  const r = closeLot(st)!;
+  assert.equal(r.leader, 'A'); assert.equal(r.price, 5);
+  assert.equal(st.teams.A!.coinsLeft, 15);
+  openNextLot(st, 1000);
+  pass(st, 'A'); pass(st, 'B'); pass(st, 'C');
+  assert.equal(closeLot(st)!.sold, false);
+});
+
+test('veto: once a match, the lot goes off the table; it is handed out only if nothing else is left', () => {
+  const st = auction(['A', 'B'], ['l1', 'l2']);
+  openNextLot(st, 0);
+  placeBid(st, 'B', 3, 0);
+  assert.equal(veto(st, 'A').ok, true);
+  assert.equal(st.lot, null, 'the bid on it is void');
+  assert.equal(st.teams.B!.coinsLeft, 20);
+  openNextLot(st, 10);
+  assert.equal(veto(st, 'A').ok, false, 'once');
+  pass(st, 'A'); pass(st, 'B'); closeLot(st);
+  const out = handOutUnsold(st, keep);
+  assert.deepEqual(out.map(o => o.lot), ['l2', 'l1'], 'the set-aside first, the vetoed last');
+});
+
+test('theft: once, the price and the fee; the victim is paid back and has a place again; a stolen player is safe after', () => {
+  const st = auction(['A', 'B', 'C']);
+  st.teams.B!.members = ['x']; st.teams.B!.buys = [{ lot: 'x', price: 6 }]; st.teams.B!.coinsLeft = 14;
+  assert.equal(canSteal(st, 'A', 'A', 'x').ok, false);
+  const r = steal(st, 'A', 'B', 'x');
+  assert.deepEqual(r, { ok: true, cost: 6 + STEAL_FEE, refund: 6 });
+  assert.deepEqual(st.teams.A!.members, ['x']);
+  assert.equal(st.teams.A!.coinsLeft, 20 - 9);
+  assert.equal(st.teams.B!.coinsLeft, 20);
+  assert.equal(st.teams.B!.members.length, 0);
+  assert.equal(steal(st, 'A', 'B', 'x').ok, false, 'once');
+  assert.match((canSteal(st, 'C', 'A', 'x') as { error: string }).error, /დაცულია/);
+  // not while leading the lot in front, and not past the reserve
+  st.teams.C!.coinsLeft = 4; st.teams.B!.members = ['y']; st.teams.B!.buys = [{ lot: 'y', price: 2 }];
+  assert.match((canSteal(st, 'C', 'B', 'y') as { error: string }).error, /არ გყოფნის/);
+  st.teams.C!.coinsLeft = 20;
+  openNextLot(st, 0); placeBid(st, 'C', 1, 0);
+  assert.match((canSteal(st, 'C', 'B', 'y') as { error: string }).error, /ბიდავ/);
+});
+
+test('the change counts, and fate: a coin bonus per five left; one player a point up or down', () => {
+  assert.equal(leftoverBonus(4), 0); assert.equal(leftoverBonus(5), 1); assert.equal(leftoverBonus(17), 3);
+  const st = auction(['A', 'B']);
+  st.teams.A!.members = ['a1', 'a2', 'a3']; st.teams.A!.buys = [{ lot: 'a1', price: 1 }, { lot: 'a2', price: 1 }, { lot: 'a3', price: 1 }]; st.teams.A!.coinsLeft = 17;
+  st.teams.B!.members = ['b1', 'b2', 'b3']; st.teams.B!.buys = [{ lot: 'b1', price: 10 }, { lot: 'b2', price: 5 }, { lot: 'b3', price: 3 }]; st.teams.B!.coinsLeft = 2;
+  const S: Record<string, number> = { a1: 5, a2: 5, a3: 5, b1: 7, b2: 6, b3: 4 };
+  assert.deepEqual(teamResults(st, id => S[id]!).winners, ['B'], 'without the bonus, B (17 to 15)');
+  const r = teamResults(st, id => S[id]!, { leftover: true });
+  assert.deepEqual(r.winners, ['A'], 'with it, A (15 + 3 = 18)');
+  assert.equal(r.teams.find(t => t.captain === 'A')!.bonus, 3);
+  const f = teamResults(st, id => S[id]!, { leftover: true, fate: { a1: -1, b1: +1 } });
+  assert.deepEqual(f.teams.map(t => [t.captain, t.power]), [['B', 18], ['A', 17]]);
 });

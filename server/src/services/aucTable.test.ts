@@ -12,7 +12,9 @@ import {
   listWatchable, aucVoiceRights, aucVoiceRoom, setMatchRecorder, emote, disconnectSocket, resumeForUser, sweepIdle, getMatch, _reset, _setRng,
   INTRO_MS, SOLD_GAP_MS, HANDOUT_MS, REVEAL_MS, MAX_PLAYERS, EMOTE_GAP_MS, IDLE_CLOSE_MS, type AucMatch,
 } from './aucService.js';
-import { COINS, TEAM_SIZE, LOT_FIRST_MS, type PoolEntry } from './aucCore.js';
+import { DEFAULT_SETTINGS, TIMINGS, STEAL_FEE, type PoolEntry } from './aucCore.js';
+import { setSettings, vetoBid, stealPlayer } from './aucService.js';
+const COINS = DEFAULT_SETTINGS.coins, TEAM_SIZE = DEFAULT_SETTINGS.teamSize, LOT_FIRST_MS = TIMINGS.normal.first;
 import type { MatchRecord } from './aucStats.js';
 import { countable } from './aucStats.js';
 
@@ -178,7 +180,8 @@ test('the whole match: three each, the coins add up, the drum roll, the places b
     // never a strength, never a sum, for anybody — not in play, not in the results, not in the record
     for (const who of ['h0', 'h1', 'w']) {
       const json = JSON.stringify(stateFor(m, who, now));
-      assert.equal(/strength|power/i.test(json), false, `nothing of strength for ${who}`);
+      assert.equal(/strength/i.test(json), false, `nothing of strength for ${who}`);
+      assert.ok(stateFor(m, who, now).final!.teams.every(t => t.power === null && t.bonus === null), 'places only: no sums');
     }
     assert.equal(/strength|power/i.test(JSON.stringify(rec)), false);
     assert.equal(rematch(m.id, 'h1').ok, false);
@@ -271,4 +274,108 @@ test('leaving, dropping and coming back; a room nobody is in is swept; a kicked 
   spectateMatch(k.id, 'w', 'sw', 'W');
   assert.ok(kickFromTable(k.id, 'h0', 'w'));
   assert.equal(k.spectators.some(s => s.userId === 'w'), false);
+});
+
+test('the host\'s settings: only the host, only in the lobby; everybody sees them', () => {
+  const m = twoPlayers();
+  assert.equal(setSettings(m.id, 'h1', { coins: 10 }).ok, false);
+  assert.equal(setSettings(m.id, 'h0', { coins: 10, teamSize: 2, market: 'scarce', extra: 0 }).ok, true);
+  assert.equal(stateFor(m, 'h1', T0).settings.coins, 10);
+  startMatch(m.id, 'h0', POOL, T0);
+  assert.equal(setSettings(m.id, 'h0', { coins: 30 }).ok, false, 'not after the start');
+  assert.equal(m.lots.size, 4, 'scarce, no extra: two teams of two');
+  assert.equal(m.auction!.teams.h0!.coinsLeft, 10);
+  assert.equal(stateFor(m, 'h0', T0).lotsLeft, 4);
+});
+
+test('a scarce market with closed boxes: the box has no name until it is bought; then everybody sees who it was', () => {
+  const m = twoPlayers();
+  setSettings(m.id, 'h0', { market: 'scarce', extra: 2, mystery: 'many' });
+  startMatch(m.id, 'h0', POOL, T0);
+  assert.equal(m.lots.size, 8);
+  assert.equal(m.mystery.size, 4);
+  let now = T0 + INTRO_MS; advance(m, now);
+  // walk to a box
+  let guard = 0;
+  while (!m.mystery.has(m.auction!.lot!.id) && guard++ < 10) { passBid(m.id, 'h0'); passBid(m.id, 'h1'); advance(m, now); now += SOLD_GAP_MS; advance(m, now); }
+  const id = m.auction!.lot!.id;
+  const v = stateFor(m, 'h1', now);
+  assert.equal(v.lot!.mystery, true);
+  assert.equal(v.lot!.name, '🎁 საიდუმლო მოთამაშე');
+  assert.equal(JSON.stringify(v).includes(m.lots.get(id)!.name), false, 'its name is nowhere');
+  bid(m.id, 'h0', 1, now); passBid(m.id, 'h1'); advance(m, now);
+  const after = stateFor(m, 'h1', now);
+  assert.equal(after.lastSale!.name, m.lots.get(id)!.name, 'bought: the name is out');
+  assert.ok(after.teams.find(t => t.captain === 'h0')!.members.some(x => x.name === m.lots.get(id)!.name));
+});
+
+test('sealed bids in a room: envelopes are not seen, then opened together for everybody', () => {
+  const m = twoPlayers();
+  setSettings(m.id, 'h0', { mode: 'sealed' });
+  startMatch(m.id, 'h0', POOL, T0);
+  const now = T0 + INTRO_MS; advance(m, now);
+  assert.equal(bid(m.id, 'h0', 4, now).ok, true);
+  const seen = stateFor(m, 'h1', now);
+  assert.deepEqual(seen.lot!.sealedBy, ['h0']);
+  assert.equal(seen.lot!.price, 0, 'not how much');
+  assert.equal(seen.me.sealed, null);
+  assert.equal(/"amount"/.test(JSON.stringify(seen)), false);
+  assert.equal(stateFor(m, 'h0', now).me.sealed, 4);
+  bid(m.id, 'h1', 2, now);
+  advance(m, now + 10);
+  const open = stateFor(m, 'h1', now + 10).lastSale!;
+  assert.equal(open.captainName, 'Alpha'); assert.equal(open.price, 4);
+  assert.deepEqual(open.bids, [{ captainName: 'Alpha', amount: 4 }, { captainName: 'Beta', amount: 2 }]);
+});
+
+test('twists in a room: veto and theft only when the host turned them on; everybody is told; the sums as far as allowed', () => {
+  const got: MatchRecord[] = [];
+  setMatchRecorder(r => got.push(r));
+  try {
+    const m = twoPlayers();
+    startMatch(m.id, 'h0', POOL, T0);
+    let now = T0 + INTRO_MS; advance(m, now);
+    assert.match((vetoBid(m.id, 'h0', now) as { error: string }).error, /გამორთულია/);
+    _reset();
+    const n = twoPlayers();
+    setSettings(n.id, 'h0', { veto: true, steal: true, leftover: true, fate: true, reveal: 'all' });
+    startMatch(n.id, 'h0', POOL, T0);
+    now = T0 + INTRO_MS; advance(n, now);
+    const first = n.auction!.lot!.id;
+    bid(n.id, 'h1', 2, now);
+    assert.equal(vetoBid(n.id, 'h0', now).ok, true);
+    assert.equal(stateFor(n, 'h1', now).news!.kind, 'veto');
+    assert.equal(stateFor(n, 'h1', now).lastSale!.vetoedByName, 'Alpha');
+    assert.equal(n.auction!.teams.h1!.coinsLeft, 20);
+    now += SOLD_GAP_MS; advance(n, now);
+    assert.notEqual(n.auction!.lot!.id, first);
+    bid(n.id, 'h1', 3, now); passBid(n.id, 'h0'); advance(n, now);
+    const bought = n.auction!.teams.h1!.members[0]!;
+    const targets = stateFor(n, 'h0', now).me.stealTargets;
+    assert.equal(targets.length, 1);
+    assert.equal(targets[0]!.cost, 3 + STEAL_FEE);
+    assert.equal(stealPlayer(n.id, 'h0', 'h1', bought).ok, true);
+    assert.equal(stateFor(n, 'h1', now).news!.kind, 'steal');
+    assert.equal(stateFor(n, 'h1', now).news!.victimName, 'Beta');
+    assert.equal(stateFor(n, 'h0', now).me.canSteal, false, 'once');
+    now = runAuction(n, now);
+    now += REVEAL_MS + HANDOUT_MS; advance(n, now); advance(n, now + REVEAL_MS + HANDOUT_MS); now += 2 * (REVEAL_MS + HANDOUT_MS); advance(n, now);
+    assert.equal(n.status, 'results');
+    const fin = stateFor(n, 'h1', now).final!;
+    assert.ok(fin.teams.every(t => typeof t.power === 'number'), 'reveal: all — the sums are shown');
+    assert.ok(fin.teams.every(t => typeof t.bonus === 'number'));
+    assert.equal(fin.teams.flatMap(t => t.members).filter(x => x.fate).length, 2, 'fate touched one in each team');
+    assert.ok(fin.teams.flatMap(t => t.members).some(x => x.stolen));
+    assert.match(got[got.length - 1]!.mode!, /🦹🚫💰🎰/);
+  } finally { setMatchRecorder(null); }
+});
+
+test('reveal "winner": only the first place shows its sum', () => {
+  const m = twoPlayers();
+  setSettings(m.id, 'h0', { reveal: 'winner' });
+  startMatch(m.id, 'h0', POOL, T0);
+  let now = runAuction(m, T0 + INTRO_MS);
+  now += REVEAL_MS; advance(m, now);
+  const fin = stateFor(m, 'h0', now).final!;
+  for (const t of fin.teams) assert.equal(t.power !== null, t.place === 1);
 });

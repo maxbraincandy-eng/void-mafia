@@ -79,6 +79,7 @@ export function BoardScreen({ onBack }: { onBack: () => void }) {
               <Card key={i} style={{ padding: '8px 10px' }}>
                 <div data-testid={`auc-recent-${i}`}>
                   <p className="font-display font-black" style={{ fontSize: 14, margin: 0, color: C.gold }}>🏆 {m.winners.join(' & ')}</p>
+                  {m.mode && <p className="font-mono" style={{ fontSize: 10.5, margin: '2px 0 0', color: C.mute }}>{m.mode}</p>}
                   {m.teams.map(t => <p key={t.captain} className="font-mono" style={{ fontSize: 11, margin: '3px 0 0', color: t.place === 1 ? C.ink : C.mute }}>{MEDAL[t.place - 1] ?? `${t.place}.`} {t.captain} — {t.members.map(x => x.name).join(', ')} · {t.spent}₾</p>)}
                   {m.dearest && <p className="font-mono" style={{ fontSize: 11, margin: '4px 0 0' }}>💸 ყველაზე ძვირი: {m.dearest.name} — {m.dearest.price}₾ ({m.dearest.captain})</p>}
                 </div>

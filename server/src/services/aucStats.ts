@@ -18,6 +18,8 @@ export interface MatchRecord {
   at: number;
   players: Array<{ userId: string; nickname: string; won: boolean; beaten: number; spent: number; place: number }>;
   winners: string[];
+  /** The host's settings, in a few words. */
+  mode?: string;
   teams: Array<{ captain: string; place: number; spent: number; members: Array<{ name: string; price: number }> }>;
   dearest: { name: string; price: number; captain: string } | null;
 }
@@ -26,7 +28,7 @@ export interface Totals { matches: number; wins: number; beaten: number; spent: 
 export const noTotals = (): Totals => ({ matches: 0, wins: 0, beaten: 0, spent: 0 });
 export type Scope = 'all' | 'season';
 export interface BoardRow extends Totals { rank: number; userId: string; username: string; avatar: string; avatarUrl: string | null }
-export interface Recent { at: number; winners: string[]; teams: MatchRecord['teams']; dearest: MatchRecord['dearest'] }
+export interface Recent { at: number; winners: string[]; mode: string; teams: MatchRecord['teams']; dearest: MatchRecord['dearest'] }
 export interface Board { rows: BoardRow[]; me: BoardRow | null; seasonKey: string; recent: Recent[] }
 
 /** A match worth keeping: two captains at least. */
@@ -54,6 +56,7 @@ export function ensureSchema(): Promise<void> {
           id BIGSERIAL PRIMARY KEY, at BIGINT NOT NULL, winners TEXT NOT NULL, teams TEXT NOT NULL DEFAULT '[]', dearest TEXT NOT NULL DEFAULT 'null'
         )
       `;
+      await sql`ALTER TABLE auc_games ADD COLUMN IF NOT EXISTS mode TEXT NOT NULL DEFAULT ''`;
     })().catch(e => { ready = null; throw e; });
   }
   return ready;
@@ -134,7 +137,7 @@ export async function recordMatch(rec: MatchRecord): Promise<void> {
         `;
       }
     }
-    await tx`INSERT INTO auc_games (at, winners, teams, dearest) VALUES (${rec.at}, ${JSON.stringify(rec.winners)}, ${JSON.stringify(rec.teams)}, ${JSON.stringify(rec.dearest)})`;
+    await tx`INSERT INTO auc_games (at, winners, teams, dearest, mode) VALUES (${rec.at}, ${JSON.stringify(rec.winners)}, ${JSON.stringify(rec.teams)}, ${JSON.stringify(rec.dearest)}, ${rec.mode ?? ''})`;
     await tx`DELETE FROM auc_games WHERE id NOT IN (SELECT id FROM auc_games ORDER BY id DESC LIMIT 60)`;
   });
 }
@@ -159,7 +162,7 @@ export async function getBoard(scope: Scope, userId: string | null, now: number 
   let me: BoardRow | null = null;
   if (userId && !rows.some(r => r.userId === userId)) { const [m] = await query('me'); if (m) me = shape(m); }
   const recent = (await sql<Record<string, unknown>[]>`SELECT * FROM auc_games ORDER BY id DESC LIMIT 20`).map(r => ({
-    at: num(r.at), winners: parseJson<string[]>(r.winners, []), teams: parseJson<Recent['teams']>(r.teams, []), dearest: parseJson<Recent['dearest']>(r.dearest, null),
+    at: num(r.at), winners: parseJson<string[]>(r.winners, []), mode: String(r.mode ?? ''), teams: parseJson<Recent['teams']>(r.teams, []), dearest: parseJson<Recent['dearest']>(r.dearest, null),
   }));
   return { rows, me, seasonKey: key, recent };
 }

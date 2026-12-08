@@ -11,7 +11,7 @@ import {
 } from './types/index.js';
 import {
   setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch,
-  kickFromTable, transferHost, nudge, startMatch, advance, bid, passBid, rematch, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches,
+  kickFromTable, transferHost, nudge, startMatch, advance, bid, passBid, vetoBid, stealPlayer, setSettings, rematch, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches,
   stateFor, tableOf, ENGINE, type AucMatch,
 } from './services/aucService.js';
 import { recordMatch, getBoard, importPool, loadPool, poolCount, removeFromPool } from './services/aucStats.js';
@@ -180,6 +180,33 @@ export function registerAucHandlers(io: AppServer, socket: AppSocket): void {
   on('bid', (d, ack) => {
     const id = String(d.matchId ?? '');
     const r = bid(id, uid(), d.amount);
+    if (!r.ok) return ack(err(r.error));
+    broadcastState(io, id);
+    ack(ok(null));
+  });
+
+  /** The host's choices, in the lobby. */
+  on('settings', (d, ack) => {
+    const id = String(d.matchId ?? '');
+    const r = setSettings(id, uid(), d.settings);
+    if (!r.ok) return ack(err(r.error));
+    broadcastState(io, id);
+    ack(ok(null));
+  });
+
+  /** 🚫 A veto on the lot in front. */
+  on('veto', (d, ack) => {
+    const id = String(d.matchId ?? '');
+    const r = vetoBid(id, uid());
+    if (!r.ok) return ack(err(r.error));
+    broadcastState(io, id);
+    ack(ok(null));
+  });
+
+  /** 🦹 A theft: a bought player from another team. */
+  on('steal', (d, ack) => {
+    const id = String(d.matchId ?? '');
+    const r = stealPlayer(id, uid(), d.victim, d.lot);
     if (!r.ok) return ack(err(r.error));
     broadcastState(io, id);
     ack(ok(null));
