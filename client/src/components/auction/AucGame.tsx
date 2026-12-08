@@ -11,11 +11,12 @@ import { BoardScreen } from './AucBoard';
 import { C, AucIcon, PAGE_BG, Coins } from './aucUi';
 
 /**
- * მაფიის აუქციონი: the whole game, as one full-screen overlay. Two to twelve people, a quarter of the seats captains, each
- * with twenty coins, buying their teams one player at a time at auction; then five rounds of the reaction test decide it.
+ * მაფიის აუქციონი: the whole game, as one full-screen overlay. Two to twelve people, every one a captain with twenty coins,
+ * buying three players from the owner's list one at a time at auction; the hidden strengths of the three decide it.
  */
 
 type Screen = 'home' | 'rooms' | 'board' | 'how' | 'owner';
+type AucPoolEntry = { name: string; strength: number };
 
 function HowTo({ onBack }: { onBack: () => void }) {
   const line = (t: React.ReactNode) => <p className="font-mono" style={{ fontSize: 12.5, lineHeight: 1.55, color: C.ink, margin: '0 0 8px' }}>{t}</p>;
@@ -23,19 +24,20 @@ function HowTo({ onBack }: { onBack: () => void }) {
     <Shell title="როგორ ვთამაშობთ" sub="მაფიის აუქციონი" onClose={onBack} back>
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 24px', gap: 10 }}>
-          <Card><Label>ჯერ სიტყვიერად</Label>
-            {line('მეგობრები ხმით აჯიბრებენ, ვინ არის უკეთესი მოთამაშე — მაფიაში, ბრძოლაში, რაც გინდა. ყველას 20 ქოინი აქვს.')}
+          <Card><Label>ოთახი</Label>
+            {line('2-დან 12 მოთამაშემდე, და ყველა კაპიტანია. თითოს 20 ქოინი აქვს. ხმოვანი ჩატი ჩართულია — აჯიბრეთ, ვინ ვის ყიდულობს 😄 მაყურებლადაც შეიძლება შესვლა.')}
           </Card>
           <Card><Label>აუქციონი</Label>
-            {line('ოთხიდან ერთი კაპიტანია. დანარჩენ მოთამაშეებს (ლოტებს) შემთხვევით იძახიან, და კაპიტნები ბიდავენ. დაწყება — 1 ქოინით, ყოველი ბიდი მეტია ბოლოზე. დრო ემატება ყოველ ბიდზე, სანამ არავინ არ გაჩერდება.')}
-            {line('თითო კაპიტანს 3 წევრი უნდა ჰყავდეს. ქოინები გონივრულად უნდა დაიხარჯოს: ყოველ ადგილზე მინიმუმ 1 ქოინი უნდა დარჩეს, რომ ბოლოს ვერ დარჩე ცარიელი. ვისაც არ ყიდულობენ, უფასოდ ნაწილდება.')}
+            {line('სიიდან მოთამაშეებს შემთხვევით გამოიძახებენ, თითო ლოტად. ფასი 1 ქოინიდან იწყება და ყოველი ბიდი წინაზე მეტია. ბიდი დროს უმატებს. ვინც ბოლოს ყველაზე მეტს გადაიხდის, მოთამაშე იმის გუნდშია.')}
+            {line('„✋ პასი“ — ამ ლოტზე არ ბიდავ. როცა ყველა დაპასავს, ლოტი მაშინვე იხურება: ლიდერს რჩება, ან, თუ არავის უბიდავია, გვერდზე გადადის.')}
+            {line('თითო კაპიტანს 3 მოთამაშე უნდა ჰყავდეს. ყოველ ცარიელ ადგილზე 1 ქოინი უნდა დაიტოვო, ამიტომ ერთ ლოტზე ყველაფერს ვერ დახარჯავ. თუ ლოტები ამოიწურა და ვინმეს ადგილი დარჩა, გვერდზე გადადებულებს უფასოდ მიიღებს.')}
           </Card>
-          <Card><Label>ქულები</Label>
-            {line('5 რაუნდი „ახლა!“-ს ტესტი. ყველა გუნდი ამ დროს ქულებს აგროვებს: ყველაზე სწრაფი ოთხი იღებს 4, 3, 2, 1. ადრე დაჭერა ჯარიმაა. სიძლიერე დრო-კომპენსაციაა — ძლიერ მოთამაშეს ცოტა წამი ეკლება.')}
-            {line('ქულები დამალულია და ბოლოს ჩნდება. გამარჯვებულია გუნდი, რომელსაც ყველაზე მეტი აქვს (კაპიტანი + მისი სამი წევრი).')}
+          <Card><Label>ვინ იგებს</Label>
+            {line('ყველა მოთამაშეს სიაში ფარული ძალა აქვს (1–10). ბოლოს თითო გუნდის სამეულის ძალა იკრიბება და ვისიც მეტია, ის იგებს. ფრეზე — ვინც ნაკლები დახარჯა.')}
+            {line('ძალა არავის ჩანს — არც თამაშისას, არც ბოლოს. ჩანს მხოლოდ ადგილები. ასე რომ, ენდე ალღოს და იცოდე, ვინ რას ღირს 😉')}
           </Card>
-          <Card><Label>ოთახი</Label>
-            {line('2-დან 12 მოთამაშემდე. ბოტები ავსებენ ცარიელ ადგილებს, რომ გუნდები სრული იყოს (მინ. 8 ადგილი). მაყურებელიც შეიძლება, და ხმოვანი ჩატია ჩართული — ზუსტად ის, რაც მეგობრებს უყვართ.')}
+          <Card><Label>რეიტინგი</Label>
+            {line('ლიდერბორდზე ითვლება გამარჯვებები და რამდენ გუნდს აჯობე. „ბოლოებში“ ჩანს ბოლო მატჩების გუნდები და ყველაზე ძვირი ყიდვა.')}
           </Card>
         </div>
       </div>
@@ -43,26 +45,60 @@ function HowTo({ onBack }: { onBack: () => void }) {
   );
 }
 
-function OwnerImport({ onBack }: { onBack: () => void }) {
+/** The owner's own screen: the list, with its numbers (the only place they are ever shown), and the paste to change it. */
+function OwnerPool({ onBack }: { onBack: () => void }) {
   const [text, setText] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const run = async () => {
+  const [list, setList] = useState<AucPoolEntry[] | null>(null);
+  const [denied, setDenied] = useState<string | null>(null);
+  const [filter, setFilter] = useState('');
+  const load = useCallback(async () => {
+    const l = await useAucStore.getState().poolList();
+    if (l) { setList(l); setDenied(null); } else setDenied(useAucStore.getState().error ?? 'ვერ ჩაიტვირთა');
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  const run = async (mode: 'merge' | 'replace') => {
+    if (mode === 'replace' && !window.confirm('სია მთლიანად ჩანაცვლდება ამ ტექსტით — ვინც აქ არ წერია, სიიდან ამოვა. გავაგრძელო?')) return;
     setBusy(true); setMsg(null);
-    const r = await useAucStore.getState().importStrengths(text);
+    const r = await useAucStore.getState().importPool(text, mode);
     setBusy(false);
-    if (r) { setMsg(`შენახულია: ${r.saved} · განმეორებული: ${r.duplicates} · ვერ წაკითხულია: ${r.skipped} · სულ ბაზაში: ${r.total}`); setText(''); }
-    else setMsg(useAucStore.getState().error ?? 'ვერ შეინახა');
+    if (r) {
+      const extra = [r.duplicates.length ? `განმეორებული: ${r.duplicates.join(', ')}` : '', r.skipped.length ? `ვერ წავიკითხე: ${r.skipped.join(' | ')}` : ''].filter(Boolean).join(' · ');
+      setMsg(`➕ ${r.added} · ✏️ ${r.updated} · ➖ ${r.removed} · სულ ${r.total}${extra ? ` — ${extra}` : ''}`);
+      setText('');
+      void load();
+    } else setMsg(useAucStore.getState().error ?? 'ვერ შეინახა');
   };
+  const remove = async (name: string) => {
+    if (!window.confirm(`ამოვიღო „${name}“ სიიდან?`)) return;
+    const n = await useAucStore.getState().poolRemove(name);
+    if (n !== null) void load();
+  };
+  const shown = (list ?? []).filter(e => !filter.trim() || e.name.toLowerCase().includes(filter.trim().toLowerCase()));
   return (
-    <Shell title="სიძლიერის სია" sub="მხოლოდ ოუნერისთვის" onClose={onBack} back>
+    <Shell title="მოთამაშეების სია" sub="მხოლოდ ოუნერისთვის" onClose={onBack} back>
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 24px', gap: 10 }}>
-          <Card><p className="font-mono" style={{ fontSize: 12, lineHeight: 1.5, margin: 0 }}>ჩააკოპირე სია, სადაც თითო სტრიქონია „სახელი - ნომერი“ (1–10). ნუმერაცია წინ არ აწუხებს. ნომრები ბაზაში ინახება და ოთახში არავის არ ეჩვენება.</p></Card>
-          <textarea value={text} onChange={e => setText(e.target.value)} rows={12} data-testid="auc-owner-text" placeholder={'სახელი - 7\nსახელი - 4'}
-            style={{ fontSize: 14, color: '#fff', background: 'rgba(255,255,255,0.08)', border: `1.5px solid ${C.line}`, borderRadius: 14, padding: 12, resize: 'vertical', outline: 'none' }} />
-          <BigButton tone="sun" onClick={() => { void run(); }} disabled={busy || !text.trim()}>{busy ? 'ინახება…' : '💾 ბაზაში შენახვა'}</BigButton>
-          {msg && <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: 0 }} data-testid="auc-owner-msg">{msg}</p>}
+          {denied ? <Card><p className="font-mono" style={{ fontSize: 12.5, margin: 0, color: C.red }} data-testid="auc-owner-denied">{denied}</p></Card> : (<>
+            <Card><p className="font-mono" style={{ fontSize: 12, lineHeight: 1.5, margin: 0 }}>თითო სტრიქონზე „სახელი - ძალა“ (1–10). ნუმერაცია წინ და სიტყვა ციფრის მერე არ უშლის. სახელი ზუსტად ისე ინახება, როგორც წერია. ძალა მხოლოდ აქ ჩანს — თამაშში არავის.</p></Card>
+            <textarea value={text} onChange={e => setText(e.target.value)} rows={8} data-testid="auc-owner-text" placeholder={'სახელი - 7\nსახელი - 4'}
+              style={{ fontSize: 14, color: '#fff', background: 'rgba(255,255,255,0.08)', border: `1.5px solid ${C.line}`, borderRadius: 14, padding: 12, resize: 'vertical', outline: 'none' }} />
+            <BigButton tone="sun" onClick={() => { void run('merge'); }} disabled={busy || !text.trim()} small>➕ დამატება / შესწორება</BigButton>
+            <BigButton tone="ghost" onClick={() => { void run('replace'); }} disabled={busy || !text.trim()} small>♻️ მთლიანად ჩანაცვლება</BigButton>
+            {msg && <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: 0, wordBreak: 'break-word' }} data-testid="auc-owner-msg">{msg}</p>}
+            <Label>{`სიაში ${list?.length ?? '…'}`}</Label>
+            <input value={filter} onChange={e => setFilter(e.target.value)} placeholder="🔎 ძებნა" style={{ fontSize: 14, color: '#fff', background: 'rgba(255,255,255,0.08)', border: `1.5px solid ${C.line}`, borderRadius: 12, padding: '8px 12px', outline: 'none' }} />
+            <div className="flex flex-col" style={{ gap: 4 }} data-testid="auc-owner-list">
+              {shown.map(e => (
+                <div key={e.name} className="flex items-center" style={{ gap: 8, padding: '6px 10px', borderRadius: 10, background: 'rgba(255,255,255,0.06)' }}>
+                  <span className="font-display font-bold flex-1 truncate" style={{ fontSize: 13.5 }}>{e.name}</span>
+                  <span className="font-display font-black" style={{ fontSize: 15, color: C.gold, width: 26, textAlign: 'right' }}>{e.strength}</span>
+                  <button onClick={() => { void remove(e.name); }} aria-label={`ამოღება ${e.name}`} style={{ fontSize: 14, width: 28, height: 28, borderRadius: 8, color: C.red }}>✕</button>
+                </div>
+              ))}
+            </div>
+          </>)}
         </div>
       </div>
     </Shell>
@@ -77,6 +113,7 @@ export function AucGame({ onClose }: { onClose: () => void }) {
   useFullscreenOverlay(!hidden);
   const [screen, setScreen] = useState<Screen>('home');
   const nickname = profile?.username ?? 'Player';
+  const isOwnerish = profile?.moderatorLevel === 'owner';
 
   useEffect(() => { if (!room && minimized) useGameDock.getState().setMinimized(false); }, [room, minimized]);
   const alive = useRef(true);
@@ -91,7 +128,7 @@ export function AucGame({ onClose }: { onClose: () => void }) {
   else if (screen === 'rooms') body = <OnlineHome nickname={nickname} onBack={toHome} />;
   else if (screen === 'board') body = <BoardScreen onBack={toHome} />;
   else if (screen === 'how') body = <HowTo onBack={toHome} />;
-  else if (screen === 'owner') body = <OwnerImport onBack={toHome} />;
+  else if (screen === 'owner') body = <OwnerPool onBack={toHome} />;
   else body = (
     <Shell title="მაფიის აუქციონი" sub="იყიდე მოთამაშეები · ააშენე გუნდი · მოიგე" onClose={onClose}>
       <div className="flex-1 min-h-0 overflow-y-auto">
@@ -99,13 +136,13 @@ export function AucGame({ onClose }: { onClose: () => void }) {
           <div className="flex flex-col items-center text-center" style={{ padding: '10px 0 4px' }}>
             <AucIcon size={84} />
             <p className="font-display font-black" style={{ fontSize: 19, margin: '6px 0 2px', color: '#fff' }}>ვინ რას იყიდის? 💰</p>
-            <p className="font-mono" style={{ fontSize: 12, color: C.mute, margin: 0, maxWidth: 330 }}>20 ქოინი, სამი მოთამაშე და ბრძოლა ქულებისთვის. 2–12 მოთამაშე.</p>
+            <p className="font-mono" style={{ fontSize: 12, color: C.mute, margin: 0, maxWidth: 330 }}>20 ქოინი, სამი მოთამაშე სიიდან და ფარული ძალა. ვისი სამეულიც უფრო ძლიერია, ის იგებს. 2–12 კაპიტანი.</p>
             <div className="flex items-center" style={{ gap: 6, marginTop: 6 }}><Coins n={20} size={16} /></div>
           </div>
           <BigButton tone="sun" onClick={() => setScreen('rooms')} sub="ოთახი 2–12 მოთამაშემდე · ხმით · ყურებაც შეიძლება">💰 თამაში ონლაინ</BigButton>
           <BigButton tone="ghost" onClick={() => setScreen('board')} sub="გამარჯვებულები და ბოლო გუნდები">🥇 ლიდერბორდი</BigButton>
           <BigButton tone="ghost" onClick={() => setScreen('how')} small>📖 როგორ ვთამაშობთ</BigButton>
-          <BigButton tone="ghost" onClick={() => setScreen('owner')} small>⚙️ სიძლიერის სია (ოუნერი)</BigButton>
+          {isOwnerish && <BigButton tone="ghost" onClick={() => setScreen('owner')} small>⚙️ მოთამაშეების სია (ოუნერი)</BigButton>}
         </div>
       </div>
     </Shell>

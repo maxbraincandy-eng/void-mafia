@@ -23,12 +23,8 @@ export function Coins({ n, size = 14 }: { n: number; size?: number }) {
   return <span className="font-display font-black inline-flex items-center" style={{ gap: 4, color: ACCENT, fontSize: size }}><span aria-hidden style={{ width: size, height: size, borderRadius: '50%', background: 'radial-gradient(circle at 35% 30%, #fff3b0, #ffd24a 60%, #b8860b)', display: 'inline-block', border: '1px solid #2a1a14' }} />{n}</span>;
 }
 
-/** A player's name in a list: the bots are marked, the captain has a crown. */
-export function Who({ name, bot, captain }: { name: string; bot?: boolean; captain?: boolean }) {
-  return <span className="font-display font-bold truncate" style={{ fontSize: 14 }}>{captain ? '👑 ' : ''}{name}{bot ? ' 🤖' : ''}</span>;
-}
 
-/** A moment's pulse, for the wait before "now!". */
+/** A moment's pulse, for the drum roll. */
 export function Pulse({ children }: { children: React.ReactNode }) {
   const [on, setOn] = useState(false);
   useEffect(() => { const t = setInterval(() => setOn(x => !x), 450); return () => clearInterval(t); }, []);

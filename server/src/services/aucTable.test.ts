@@ -1,17 +1,18 @@
 /**
- * მაფიის აუქციონი — a whole match on the room's clock: the rooms, the auction with two captains bidding, five rounds of
- * the reaction test, the results and the record; and that nothing a screen is sent carries a strength.
+ * მაფიის აუქციონი — a whole match on the room's clock: the rooms, the auction with every person a captain and the lots
+ * from the list, the passes, the hand-out, the drum roll, the places and the record; and that nothing a screen is sent
+ * carries a strength or a sum.
  *
  *   npx tsx --test src/services/aucTable.test.ts
  */
 import { test, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import {
-  createMatch, joinMatch, spectateMatch, leaveMatch, kickFromTable, startMatch, advance, bid, tap, rematch, stateFor, startBlock, listMatches,
+  createMatch, joinMatch, spectateMatch, leaveMatch, kickFromTable, startMatch, advance, bid, passBid, rematch, stateFor, startBlock, listMatches,
   listWatchable, aucVoiceRights, aucVoiceRoom, setMatchRecorder, emote, disconnectSocket, resumeForUser, sweepIdle, getMatch, _reset, _setRng,
-  INTRO_MS, HANDOUT_MS, REVEAL_MS, MAX_PLAYERS, EMOTE_GAP_MS, IDLE_CLOSE_MS, type AucMatch,
+  INTRO_MS, SOLD_GAP_MS, HANDOUT_MS, REVEAL_MS, MAX_PLAYERS, EMOTE_GAP_MS, IDLE_CLOSE_MS, type AucMatch,
 } from './aucService.js';
-import { ROUNDS, COINS, TEAM_SIZE } from './aucCore.js';
+import { COINS, TEAM_SIZE, LOT_FIRST_MS, type PoolEntry } from './aucCore.js';
 import type { MatchRecord } from './aucStats.js';
 import { countable } from './aucStats.js';
 
@@ -22,187 +23,225 @@ beforeEach(() => {
 });
 
 const T0 = 1_800_000_000_000;
-const STR = new Map([['h0', 9], ['h1', 3]]);
+/** A list of ten: names and strengths (the strengths go only to the room). */
+const POOL: PoolEntry[] = Array.from({ length: 10 }, (_, i) => ({ name: `Lot ${i + 1}`, strength: i + 1 }));
 
 function twoPlayers(): AucMatch {
-  const m = createMatch('h0', 's0', 'Alpha', {}, {}, T0);
-  joinMatch(m.id, 'h1', 's1', 'Beta', {});
+  const m = createMatch('h0', 's0', 'Alpha', undefined, T0);
+  joinMatch(m.id, 'h1', 's1', 'Beta');
   return m;
 }
 
-/** The auction, the way two people play it: the captain who has room bids the least more on each lot that comes up. */
-function runAuction(m: AucMatch, now: number): number {
-  advance(m, now);
+/**
+ * The auction, the way two people might play it: the captain whose turn it is bids the least on each lot, the others
+ * pass, so a lot goes at once. Returns the clock at the end of the auction.
+ */
+function runAuction(m: AucMatch, now: number, who: (lotNo: number) => string | null = n => m.captains[n % m.captains.length]!): number {
+  now = Math.max(now, m.deadline); advance(m, now);
   let guard = 0;
-  while (m.phase === 'auction' && guard++ < 60) {
-    const lot = m.auction!.lot;
-    if (lot) {
-      for (const c of m.captains) {
-        const r = bid(m.id, c, lot.price + 1, now);
-        if (r.ok) break;
-      }
-      now = Math.max(now, m.auction!.lot!.endsAt);
+  while (m.phase === 'auction' && guard++ < 400) {
+    const st = m.auction!;
+    if (st.lot) {
+      const buyer = who(st.shown);
+      let bought = false;
+      if (buyer && bid(m.id, buyer, st.lot.price + 1, now).ok) bought = true;
+      for (const c of m.captains) if (c !== st.lot.leader) passBid(m.id, c);
+      if (!bought && buyer) { /* the buyer is full: the others passed */ }
       advance(m, now);
     } else {
-      advance(m, now);
+      now = Math.max(now, m.nextLotAt); advance(m, now);
     }
   }
   return now;
 }
 
 test('a room: the host first, up to twelve, and two people at least to start', () => {
-  const m = createMatch('h0', 's0', 'Alpha', {}, {}, T0);
+  const m = createMatch('h0', 's0', 'Alpha', undefined, T0);
   assert.match(startBlock(m)!, /2/);
-  for (let i = 1; i < MAX_PLAYERS; i++) joinMatch(m.id, `u${i}`, `s${i}`, `P${i}`, {});
-  assert.equal(joinMatch(m.id, 'late', 'sl', 'Late', {}), null);
+  for (let i = 1; i < MAX_PLAYERS; i++) joinMatch(m.id, `u${i}`, `s${i}`, `P${i}`);
+  assert.equal(joinMatch(m.id, 'late', 'sl', 'Late'), null);
   assert.equal(listMatches().length, 0);
   leaveMatch(m.id, 'u11');
   assert.equal(listMatches().length, 1);
   assert.equal(startBlock(m), null);
-  assert.ok(spectateMatch(m.id, 'w', 'sw', 'Watcher', {}));
+  assert.ok(spectateMatch(m.id, 'w', 'sw', 'Watcher'));
   assert.equal(listWatchable()[0]!.spectatorCount, 1);
 });
 
-test('starting: the host only; eight seats for two people, with computer players; captains from the people, a quarter of the seats', () => {
+test('starting: the host only, every person a captain, no computer players, and the list must hold three for each', () => {
   const m = twoPlayers();
-  assert.equal(startMatch(m.id, 'h1', STR, T0).ok, false, 'not the host');
-  const r = startMatch(m.id, 'h0', STR, T0);
+  assert.equal(startMatch(m.id, 'h1', POOL, T0).ok, false, 'not the host');
+  const empty = startMatch(m.id, 'h0', [], T0);
+  assert.equal(empty.ok, false);
+  assert.match((empty as { error: string }).error, /ცარიელია/);
+  const short = startMatch(m.id, 'h0', POOL.slice(0, 5), T0);
+  assert.match((short as { error: string }).error, /6/);
+  const r = startMatch(m.id, 'h0', POOL, T0);
   assert.equal(r.ok, true);
-  assert.equal(m.seatIds.length, 8);
-  assert.equal(m.bots.length, 6);
-  assert.equal(m.captains.length, 2);
-  assert.ok(m.captains.every(c => c === 'h0' || c === 'h1'), 'the captains are the people');
+  assert.deepEqual(m.captains, ['h0', 'h1']);
+  assert.equal(m.lots.size, 10);
+  assert.equal(m.auction!.queue.length, 10);
   assert.equal(m.phase, 'intro');
-  assert.equal(startMatch(m.id, 'h0', STR, T0).ok, false, 'already begun');
+  assert.equal(startMatch(m.id, 'h0', POOL, T0).ok, false, 'already begun');
+  // twelve people need thirty-six on the list
+  _reset();
+  const big = createMatch('a0', 'x0', 'A0', undefined, T0);
+  for (let i = 1; i < 12; i++) joinMatch(big.id, `a${i}`, `x${i}`, `A${i}`);
+  assert.match((startMatch(big.id, 'a0', POOL, T0) as { error: string }).error, /36/);
 });
 
-test('the intro, then the lots come up one at a time, and the captains bid on them', () => {
+test('the lots come up one at a time; a bid leads, a pass is a pass; when everybody else has passed it is sold at once', () => {
   const m = twoPlayers();
-  startMatch(m.id, 'h0', STR, T0);
+  startMatch(m.id, 'h0', POOL, T0);
   assert.equal(advance(m, T0 + INTRO_MS - 1), null);
-  advance(m, T0 + INTRO_MS + 1);
+  let now = T0 + INTRO_MS;
+  advance(m, now);
   assert.equal(m.phase, 'auction');
   const lot = m.auction!.lot!;
-  assert.ok(lot && !m.captains.includes(lot.seat), 'a lot is never a captain');
-  // a seat that is not a captain cannot bid; a captain may
-  assert.equal(bid(m.id, 'h1', 1, T0 + INTRO_MS + 1).ok, true);
-  const st0 = stateFor(m, 'h0', T0 + INTRO_MS + 1);
-  assert.ok(st0.lot && st0.lot.price === 1);
-  assert.equal(st0.me.captain, true);
-  assert.equal(bid(m.id, 'h0', 1, T0 + INTRO_MS + 1).ok, false, 'not below the leader + 1');
-  assert.equal(bid(m.id, 'h0', 2, T0 + INTRO_MS + 1).ok, true);
+  assert.equal(m.deadline, now + LOT_FIRST_MS);
+  assert.equal(bid(m.id, 'h1', 1, now).ok, true);
+  const view = stateFor(m, 'h0', now);
+  assert.equal(view.lot!.price, 1);
+  assert.equal(view.lot!.leaderName, 'Beta');
+  assert.equal(view.lot!.number, 1);
+  assert.equal(view.me.canBid, true);
+  assert.equal(view.me.minBid, 2);
+  assert.equal(view.me.maxBid, COINS - (TEAM_SIZE - 1));
+  assert.equal(bid(m.id, 'h0', 1, now).ok, false, 'not below the leader + 1');
+  assert.equal(passBid(m.id, 'h1').ok, false, 'the leader cannot pass');
+  assert.equal(stateFor(m, 'h0', now).me.canPass, true);
+  assert.equal(passBid(m.id, 'h0').ok, true);
+  now += 300;
+  advance(m, now);
+  assert.equal(m.auction!.lot, null, 'sold at once, not at the end of the time');
+  assert.deepEqual(m.auction!.teams.h1!.members, [lot.id]);
+  const between = stateFor(m, 'h0', now);
+  assert.equal(between.lastSale!.captainName, 'Beta');
+  assert.equal(between.lastSale!.price, 1);
+  assert.equal(between.lastSale!.name, m.lots.get(lot.id)!.name);
+  assert.equal(advance(m, now + SOLD_GAP_MS - 1), null, 'a moment to see who got it');
+  advance(m, now + SOLD_GAP_MS);
+  assert.ok(m.auction!.lot && m.auction!.lot.id !== lot.id, 'the next lot');
+  // nobody wants it: both pass, it is set aside
+  passBid(m.id, 'h0'); passBid(m.id, 'h1');
+  advance(m, now + SOLD_GAP_MS + 10);
+  assert.equal(m.auction!.unsold.length, 1);
+  assert.equal(stateFor(m, 'h0', now + SOLD_GAP_MS + 10).lastSale!.captain, null);
 });
 
-test('the whole auction: every captain ends with three, the coins add up, and nobody is on two teams', () => {
+test('a lot nobody touches ends with its time; an offline captain is waited for until then', () => {
   const m = twoPlayers();
-  startMatch(m.id, 'h0', STR, T0);
-  const now = runAuction(m, T0 + INTRO_MS + 1);
-  assert.equal(m.phase, 'handout');
-  const st = m.auction!;
-  for (const c of m.captains) {
-    assert.equal(st.teams[c]!.members.length, TEAM_SIZE, `${c} has three`);
-    const spent = st.teams[c]!.buys.reduce((s, b) => s + b.price, 0);
-    assert.equal(st.teams[c]!.coinsLeft, COINS - spent);
-    assert.ok(st.teams[c]!.coinsLeft >= 0);
-  }
-  const all = m.captains.flatMap(c => [c, ...st.teams[c]!.members]);
-  assert.equal(new Set(all).size, 8);
-  assert.equal(advance(m, now + HANDOUT_MS + 1)!.changed, true);
-  assert.equal(m.phase, 'wait');
-  assert.equal(m.round, 1);
+  startMatch(m.id, 'h0', POOL, T0);
+  const now = T0 + INTRO_MS;
+  advance(m, now);
+  disconnectSocket('s1', now);
+  passBid(m.id, 'h0');
+  assert.equal(advance(m, now + 1000), null, 'h1 is offline but still in: waited for');
+  advance(m, now + LOT_FIRST_MS);
+  assert.equal(m.auction!.lot, null);
+  assert.equal(m.auction!.unsold.length, 1);
 });
 
-test('a bid is refused for a seat that is not a captain, a captain who is full, and anything after the auction', () => {
-  const m = twoPlayers();
-  startMatch(m.id, 'h0', STR, T0);
-  assert.equal(bid(m.id, 'stranger', 1, T0).ok, false);
-  assert.equal(bid('nope', 'h0', 1, T0).ok, false);
-  runAuction(m, T0 + INTRO_MS + 1);
-  assert.equal(bid(m.id, 'h0', 1, T0 + 999_999).ok, false, 'the auction is over');
-});
-
-test('the reaction test: a tap before "now!" is a false start and scores nothing; the quickest four score; scores stay hidden', () => {
-  const m = twoPlayers();
-  startMatch(m.id, 'h0', STR, T0);
-  let now = runAuction(m, T0 + INTRO_MS + 1);
-  now = advance(m, now + HANDOUT_MS + 1) ? now + HANDOUT_MS + 1 : now;
-  assert.equal(m.phase, 'wait');
-  assert.equal(tap(m.id, 'h1', now).ok, true, 'a false start is kept');
-  assert.equal(m.taps.get('h1')!.falseStart, true);
-  advance(m, m.deadline);
-  assert.equal(m.phase, 'go');
-  const goAt = m.goAt;
-  tap(m.id, 'h0', goAt + 180);
-  assert.equal(m.taps.get('h0')!.ms, 180);
-  // hidden: nothing of points on any screen during play
-  assert.equal(stateFor(m, 'h0', goAt).final, null);
-  assert.equal(JSON.stringify(stateFor(m, 'h0', goAt)).includes('"points"'), false);
-  // h1 is the false start: it does not score; it was given a time that is not counted
-  advance(m, goAt + 1);
-  assert.equal(m.phase, 'reveal', 'the round ends when everybody has tapped (the bots did at once)');
-});
-
-test('the whole match: five rounds, the results, a winning team, and the record for the board', () => {
+test('the whole match: three each, the coins add up, the drum roll, the places by the hidden sums, and the record', () => {
   const got: MatchRecord[] = [];
   setMatchRecorder(r => got.push(r));
   try {
     const m = twoPlayers();
-    startMatch(m.id, 'h0', STR, T0);
-    let now = runAuction(m, T0 + INTRO_MS + 1);
-    now += HANDOUT_MS + 1; advance(m, now);
-    for (let r = 1; r <= ROUNDS; r++) {
-      // wait until "now!"
-      now = m.deadline + 1; advance(m, now);
-      assert.equal(m.phase, 'go', `round ${r} shows "now!"`);
-      tap(m.id, 'h0', m.goAt + 150 + r * 10);
-      tap(m.id, 'h1', m.goAt + 400);
-      now = m.goAt + 1; advance(m, now);
-      assert.equal(m.phase, 'reveal');
-      assert.equal(m.round, r);
-      now = m.deadline + 1; advance(m, now);
+    spectateMatch(m.id, 'w', 'sw', 'W');
+    startMatch(m.id, 'h0', POOL, T0);
+    let now = runAuction(m, T0 + INTRO_MS);
+    assert.equal(m.phase, 'reveal', 'every team full: no hand-out');
+    const st = m.auction!;
+    for (const c of m.captains) {
+      assert.equal(st.teams[c]!.members.length, TEAM_SIZE);
+      const spent = st.teams[c]!.buys.reduce((s, b) => s + b.price, 0);
+      assert.equal(st.teams[c]!.coinsLeft, COINS - spent);
     }
+    assert.equal(new Set(m.captains.flatMap(c => st.teams[c]!.members)).size, 6, 'nobody on two teams');
+    assert.equal(stateFor(m, 'h0', now).final, null, 'nothing before the drum roll is over');
+    now += REVEAL_MS; advance(m, now);
     assert.equal(m.status, 'results');
-    assert.equal(m.phase, 'results');
     const fin = stateFor(m, 'h0', now).final!;
-    assert.ok(fin, 'the results are on the screen');
     assert.equal(fin.teams.length, 2);
-    assert.ok(fin.winners.length >= 1, 'somebody won');
-    assert.equal(fin.teams.reduce((s, t) => s + t.points, 0) > 0, true);
+    const power = (c: string) => st.teams[c]!.members.reduce((s, id) => s + m.lots.get(id)!.strength, 0);
+    const best = [...m.captains].sort((a, b) => power(b) - power(a))[0]!;
+    if (power('h0') !== power('h1')) assert.deepEqual(fin.winners, [best]);
+    assert.equal(fin.teams[0]!.place, 1);
+    assert.equal(fin.teams[0]!.members.length, 3);
     assert.equal(got.length, 1);
     const rec = got[0]!;
-    assert.equal(rec.players.length, 2);
-    assert.ok(rec.players.some(p => p.won) && rec.players.some(p => !p.won) || rec.players.every(p => p.won));
     assert.equal(countable(rec), true);
-    // the best buy is a bought seat with a price, or nothing
-    if (rec.bestBuy) assert.ok(rec.bestBuy.price >= 1);
+    assert.equal(rec.players.length, 2);
+    assert.equal(rec.teams.length, 2);
+    assert.ok(rec.teams.every(t => t.members.length === 3));
+    assert.equal(rec.players.find(p => p.userId === best)!.won, power('h0') !== power('h1') ? true : rec.players.find(p => p.userId === best)!.won);
+    // never a strength, never a sum, for anybody — not in play, not in the results, not in the record
+    for (const who of ['h0', 'h1', 'w']) {
+      const json = JSON.stringify(stateFor(m, who, now));
+      assert.equal(/strength|power/i.test(json), false, `nothing of strength for ${who}`);
+    }
+    assert.equal(/strength|power/i.test(JSON.stringify(rec)), false);
     assert.equal(rematch(m.id, 'h1').ok, false);
     assert.equal(rematch(m.id, 'h0').ok, true);
     assert.equal(m.status, 'lobby');
-    assert.equal(m.hostId, 'h0');
+    assert.equal(m.lots.size, 0);
   } finally { setMatchRecorder(null); }
 });
 
-test('what a screen is sent: never a strength, for anybody; the same shape for everybody; a watcher has no bid and no tap', () => {
+test('nobody bids at all: the lots run out and the set-aside are handed out for nothing', () => {
   const m = twoPlayers();
-  spectateMatch(m.id, 'w', 'sw', 'W', {});
-  startMatch(m.id, 'h0', STR, T0);
-  const now = runAuction(m, T0 + INTRO_MS + 1);
-  for (const who of ['h0', 'h1', 'w']) {
-    const json = JSON.stringify(stateFor(m, who, now));
-    assert.equal(/strength/i.test(json), false, `no strength for ${who}`);
-    assert.equal(json.includes('"9"') && json.includes('"strength"'), false);
+  startMatch(m.id, 'h0', POOL, T0);
+  let now = runAuction(m, T0 + INTRO_MS, () => null);
+  assert.equal(m.phase, 'handout');
+  assert.equal(m.auction!.unsold.length, 0);
+  for (const c of m.captains) {
+    assert.equal(m.auction!.teams[c]!.members.length, 3);
+    assert.deepEqual(m.auction!.teams[c]!.buys.map(b => b.price), [0, 0, 0]);
   }
-  assert.deepEqual(Object.keys(stateFor(m, 'h0', now)).sort(), Object.keys(stateFor(m, 'w', now)).sort());
-  assert.equal(stateFor(m, 'w', now).amSpectator, true);
-  assert.equal(bid(m.id, 'w', 1, now).ok, false);
-  assert.equal(tap(m.id, 'w', now).ok, false);
-  assert.equal(stateFor(m, 'h0', now).me.captain, true);
-  assert.equal(stateFor(m, 'h1', now).me.captain, true);
+  assert.equal(stateFor(m, 'h0', now).handedOut.length, 6);
+  now += HANDOUT_MS; advance(m, now);
+  assert.equal(m.phase, 'reveal');
+  now += REVEAL_MS; advance(m, now);
+  assert.equal(m.status, 'results');
 });
 
-test('voice: a captain or anybody at the table speaks; a watcher only listens. Shouts are few.', () => {
+test('a captain who walks out: not waited for; their team is filled at the end and still placed', () => {
+  const m = createMatch('h0', 's0', 'Alpha', undefined, T0);
+  joinMatch(m.id, 'h1', 's1', 'Beta');
+  joinMatch(m.id, 'h2', 's2', 'Gamma');
+  startMatch(m.id, 'h0', POOL, T0);
+  leaveMatch(m.id, 'h2');
+  let now = runAuction(m, T0 + INTRO_MS, n => (n % 2 ? 'h0' : 'h1'));
+  assert.equal(m.phase, 'handout', 'the one who left is short, and is given players');
+  assert.equal(m.auction!.teams.h2!.members.length, 3);
+  assert.equal(stateFor(m, 'h0', now).teams.find(t => t.captain === 'h2')!.left, true);
+  now += HANDOUT_MS + REVEAL_MS; advance(m, now - REVEAL_MS); advance(m, now);
+  assert.equal(m.status, 'results');
+  assert.equal(stateFor(m, 'h0', now).final!.teams.length, 3);
+  assert.equal(bid(m.id, 'h2', 1, now).ok, false);
+});
+
+test('a watcher, a stranger, or anybody after the auction cannot bid', () => {
   const m = twoPlayers();
-  spectateMatch(m.id, 'w', 'sw', 'W', {});
+  spectateMatch(m.id, 'w', 'sw', 'W');
+  startMatch(m.id, 'h0', POOL, T0);
+  advance(m, T0 + INTRO_MS);
+  assert.equal(bid(m.id, 'w', 1, T0 + INTRO_MS).ok, false);
+  assert.equal(passBid(m.id, 'w').ok, false);
+  assert.equal(bid(m.id, 'stranger', 1, T0 + INTRO_MS).ok, false);
+  assert.equal(bid('nope', 'h0', 1, T0).ok, false);
+  const w = stateFor(m, 'w', T0 + INTRO_MS);
+  assert.equal(w.amSpectator, true);
+  assert.equal(w.me.captain, false);
+  assert.equal(w.me.canBid, false);
+  assert.deepEqual(Object.keys(stateFor(m, 'h0', T0)).sort(), Object.keys(w).sort());
+  runAuction(m, T0 + INTRO_MS);
+  assert.equal(bid(m.id, 'h0', 1, T0 + 999_999).ok, false);
+});
+
+test('voice: anybody at the table speaks; a watcher only listens. Shouts are few.', () => {
+  const m = twoPlayers();
+  spectateMatch(m.id, 'w', 'sw', 'W');
   assert.equal(aucVoiceRoom(m.id), `auc_${m.id}`);
   assert.deepEqual(aucVoiceRights(aucVoiceRoom(m.id), 'h0'), { canPublish: true });
   assert.deepEqual(aucVoiceRights(aucVoiceRoom(m.id), 'w'), { canPublish: false });
@@ -213,33 +252,23 @@ test('voice: a captain or anybody at the table speaks; a watcher only listens. S
   assert.equal(emote(m.id, 'w', '💰', T0 + 99_999), null);
 });
 
-test('leaving, dropping and coming back: in the lobby the seat goes; in a match the seat is played by the room; a room nobody is in is swept', () => {
+test('leaving, dropping and coming back; a room nobody is in is swept; a kicked player stays out', () => {
   const m = twoPlayers();
   leaveMatch(m.id, 'h1');
   assert.equal(m.players.length, 1);
-  assert.equal(m.hostId, 'h0');
-  joinMatch(m.id, 'h1', 's1', 'Beta', {});
-  startMatch(m.id, 'h0', STR, T0);
+  joinMatch(m.id, 'h1', 's1', 'Beta');
+  startMatch(m.id, 'h0', POOL, T0);
   assert.equal(disconnectSocket('s1', T0 + 1), m.id);
   assert.equal(resumeForUser('h1', 's1b')!.id, m.id);
   assert.equal(m.players.find(p => p.userId === 'h1')!.socketId, 's1b');
   assert.equal(resumeForUser('nobody', 'x'), null);
-  // a seat that has left goes on, played by the room, so the auction is not stuck on it
-  leaveMatch(m.id, 'h1');
-  const now = runAuction(m, T0 + INTRO_MS + 1);
-  assert.equal(m.phase, 'handout');
-  assert.ok(now > 0);
   for (const s of ['s0', 's1b']) disconnectSocket(s, T0);
   assert.deepEqual(sweepIdle(T0 + IDLE_CLOSE_MS + 5000), [m.id]);
   assert.equal(getMatch(m.id), null);
   const k = twoPlayers();
   assert.ok(kickFromTable(k.id, 'h0', 'h1'));
-  assert.equal(joinMatch(k.id, 'h1', 's1', 'Beta', {}), null);
-});
-
-test('a watcher can be removed by the host, and a shout is one of the few allowed', () => {
-  const m = twoPlayers();
-  spectateMatch(m.id, 'w', 'sw', 'W', {});
-  assert.ok(kickFromTable(m.id, 'h0', 'w'));
-  assert.equal(m.spectators.some(s => s.userId === 'w'), false);
+  assert.equal(joinMatch(k.id, 'h1', 's1', 'Beta'), null);
+  spectateMatch(k.id, 'w', 'sw', 'W');
+  assert.ok(kickFromTable(k.id, 'h0', 'w'));
+  assert.equal(k.spectators.some(s => s.userId === 'w'), false);
 });

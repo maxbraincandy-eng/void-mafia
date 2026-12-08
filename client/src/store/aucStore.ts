@@ -3,10 +3,10 @@ import { emitWithAck, socket } from '@/lib/socket';
 import { registerMatchResume } from '@/lib/matchResume';
 import { useAuthStore } from '@/store/authStore';
 import { tableActions, bindTableEvents, fetchWatchItems, myTableId, type TableNotice, type Nudge, type TableStore } from '@/store/tableExtras';
-import type { AucState, AucListItem, AucWatchItem, AucBoard } from '@/types/auc';
+import type { AucState, AucListItem, AucWatchItem, AucBoard, AucPoolEntry, AucImportResult } from '@/types/auc';
 
 /** Must match services/aucService.ts: a phone and a server that disagree must not play together. */
-export const ENGINE = 1;
+export const ENGINE = 2;
 
 function unwrap<T>(res: any): T { if (!res?.ok) throw new Error(res?.error ?? 'Unknown error'); return res.data as T; }
 
@@ -43,7 +43,7 @@ interface AucStore {
   leaveRoom: () => Promise<void>;
   start: () => Promise<boolean>;
   bid: (amount: number) => Promise<boolean>;
-  tap: () => Promise<boolean>;
+  pass: () => Promise<boolean>;
   rematch: () => Promise<void>;
   emote: (e: string) => void;
   clearClosed: () => void;
@@ -52,7 +52,10 @@ interface AucStore {
   nudge: TableStore['nudge'];
   kick: TableStore['kick'];
   transferHost: TableStore['transferHost'];
-  importStrengths: (text: string) => Promise<{ saved: number; duplicates: number; skipped: number; total: number } | null>;
+  importPool: (text: string, mode: 'merge' | 'replace') => Promise<AucImportResult | null>;
+  poolList: () => Promise<AucPoolEntry[] | null>;
+  poolRemove: (name: string) => Promise<number | null>;
+  poolInfo: () => Promise<number | null>;
   board: () => Promise<AucBoard | null>;
 }
 
@@ -122,10 +125,11 @@ export const useAucStore = create<AucStore>((set, get) => ({
     try { const r = await emitWithAck<any, any>('auc:bid', { matchId: room.id, amount }); if (!r?.ok) { set({ error: r?.error ?? 'error' }); return false; } return true; }
     catch (e: any) { set({ error: e.message }); return false; }
   },
-  tap: async () => {
+  pass: async () => {
     const { room } = get();
     if (!room) return false;
-    try { const r = await emitWithAck<any, any>('auc:tap', { matchId: room.id }); return !!r?.ok; } catch { return false; }
+    try { const r = await emitWithAck<any, any>('auc:pass', { matchId: room.id }); if (!r?.ok) { set({ error: r?.error ?? 'error' }); return false; } return true; }
+    catch (e: any) { set({ error: e.message }); return false; }
   },
   rematch: async () => {
     const { room } = get();
@@ -137,11 +141,20 @@ export const useAucStore = create<AucStore>((set, get) => ({
     if (!room) return;
     try { (socket as any).emit('auc:emote', { matchId: room.id, e }); } catch { /* ignore */ }
   },
-  importStrengths: async text => {
-    try {
-      const r = unwrap<{ saved: number; duplicates: number; skipped: number; total: number }>(await emitWithAck<any, any>('auc:strength_import', { text }));
-      return r;
-    } catch (e: any) { set({ error: e.message }); return null; }
+  importPool: async (text, mode) => {
+    try { return unwrap<AucImportResult>(await emitWithAck<any, any>('auc:pool_import', { text, mode })); }
+    catch (e: any) { set({ error: e.message }); return null; }
+  },
+  poolList: async () => {
+    try { return unwrap<AucPoolEntry[]>(await emitWithAck<any, any>('auc:pool_list', {})); }
+    catch (e: any) { set({ error: e.message }); return null; }
+  },
+  poolRemove: async name => {
+    try { return unwrap<{ total: number }>(await emitWithAck<any, any>('auc:pool_remove', { name })).total; }
+    catch (e: any) { set({ error: e.message }); return null; }
+  },
+  poolInfo: async () => {
+    try { return unwrap<{ total: number }>(await emitWithAck<any, any>('auc:pool_info', {})).total; } catch { return null; }
   },
   board: async () => {
     try { return unwrap<AucBoard>(await emitWithAck<any, any>('auc:board', { scope: 'all' })); } catch { return null; }

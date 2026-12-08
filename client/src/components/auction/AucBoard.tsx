@@ -8,7 +8,7 @@ import type { AucBoard, AucBoardRow } from '@/types/auc';
 import { C } from './aucUi';
 
 /**
- * მაფიის აუქციონი — the leaderboard: who wins most (all time and this month), and the last matches won with their best buy.
+ * მაფიის აუქციონი — the leaderboard: who wins most (all time and this month), and the last matches with their places.
  * Only matches between people count, and only for somebody with an account.
  */
 
@@ -24,7 +24,7 @@ function Row({ r, me }: { r: AucBoardRow; me: boolean }) {
         <PlayerAvatar name={r.username} avatar={r.avatar} avatarUrl={r.avatarUrl} frame={null} size={34} />
         <div className="flex-1 min-w-0">
           <p className="font-display font-bold truncate" style={{ fontSize: 14, margin: 0 }}>{r.username}{me ? ' · შენ' : ''}</p>
-          <p className="font-mono" style={{ fontSize: 10.5, margin: 0, color: C.mute }}>{r.matches} მატჩი · {rate}% · ქულა {r.points} · დახარჯა {r.spent}₾</p>
+          <p className="font-mono" style={{ fontSize: 10.5, margin: 0, color: C.mute }}>{r.matches} მატჩი · {rate}% · აჯობა {r.beaten} გუნდს · დახარჯა {r.spent}₾</p>
         </div>
         <div className="flex flex-col items-center" style={{ minWidth: 40 }}>
           <span className="font-display font-black" style={{ fontSize: 22, lineHeight: 1, color: C.gold }}>{r.wins}</span>
@@ -60,7 +60,7 @@ export function BoardScreen({ onBack }: { onBack: () => void }) {
   );
 
   return (
-    <Shell title="ლიდერბორდი" sub={tab === 'season' ? `თვე ${board?.seasonKey ?? ''}` : tab === 'recent' ? 'ბოლო გამარჯვებული გუნდები' : 'ყველა დროის'} onClose={onBack} back>
+    <Shell title="ლიდერბორდი" sub={tab === 'season' ? `თვე ${board?.seasonKey ?? ''}` : tab === 'recent' ? 'ბოლო მატჩები' : 'ყველა დროის'} onClose={onBack} back>
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 24px', gap: 8 }} data-testid="auc-board">
           <div className="flex" style={{ gap: 4, padding: 4, borderRadius: 14, background: 'rgba(255,255,255,0.08)', border: `1px solid ${C.line}` }}>
@@ -78,9 +78,9 @@ export function BoardScreen({ onBack }: { onBack: () => void }) {
             {(data.all ?? data.season)!.recent.map((m, i) => (
               <Card key={i} style={{ padding: '8px 10px' }}>
                 <div data-testid={`auc-recent-${i}`}>
-                  <p className="font-display font-black" style={{ fontSize: 14, margin: 0, color: C.gold }}>🏆 {m.winners.join(' & ')} · {m.points} ქულა</p>
-                  {m.teams.map(t => <p key={t.captain} className="font-mono" style={{ fontSize: 11, margin: '3px 0 0', color: C.mute }}>{t.captain} · {[t.captain, ...t.members].join(', ')} — <b style={{ color: C.gold }}>{t.points}</b> ქულა</p>)}
-                  {m.bestBuy && <p className="font-mono" style={{ fontSize: 11, margin: '4px 0 0' }}>🧠 საუკეთესო ყიდვა: {m.bestBuy.name} ({m.bestBuy.points} ქულა, {m.bestBuy.price}₾)</p>}
+                  <p className="font-display font-black" style={{ fontSize: 14, margin: 0, color: C.gold }}>🏆 {m.winners.join(' & ')}</p>
+                  {m.teams.map(t => <p key={t.captain} className="font-mono" style={{ fontSize: 11, margin: '3px 0 0', color: t.place === 1 ? C.ink : C.mute }}>{MEDAL[t.place - 1] ?? `${t.place}.`} {t.captain} — {t.members.map(x => x.name).join(', ')} · {t.spent}₾</p>)}
+                  {m.dearest && <p className="font-mono" style={{ fontSize: 11, margin: '4px 0 0' }}>💸 ყველაზე ძვირი: {m.dearest.name} — {m.dearest.price}₾ ({m.dearest.captain})</p>}
                 </div>
               </Card>
             ))}

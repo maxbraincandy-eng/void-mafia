@@ -1,169 +1,162 @@
 /**
- * მაფიის აუქციონი — the rules: teams, the bids and what they may be, the lots, the points.
+ * მაფიის აუქციონი — the rules: the pasted list, the reserve, the bids, the passes, the lots, the hand-out and who wins.
  *
  *   npx tsx --test src/services/aucCore.test.ts
  */
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import {
-  seatCount, captainCount, clampStrength, nameKey, parseStrengthList, newAuction, openNextLot, placeBid, closeLot, handOutUnsold, canBid,
-  maxBid, scoreRound, botTime, teamResults, teamSeats, COINS, TEAM_SIZE, LOT_FIRST_MS, LOT_AFTER_BID_MS, LOT_CAP_MS, POINTS, type Seat,
+  parsePoolList, poolName, newAuction, openNextLot, placeBid, pass, everyonePassed, closeLot, handOutUnsold, canBid, canStillBid,
+  maxBid, minBidOf, allFull, teamResults, beatenBy, COINS, TEAM_SIZE, LOT_FIRST_MS, LOT_AFTER_BID_MS, LOT_CAP_MS, type AuctionState,
 } from './aucCore.js';
 
-const id = (i: number) => `s${i}`;
-const seats = (n: number): Seat[] => Array.from({ length: n }, (_, i) => ({ id: id(i), nickname: `P${i}`, human: i < 2, strength: 5 }));
-const noShuffle = <T>(a: T[]): T[] => a;
+const keep = <T>(a: T[]): T[] => a;
 
-test('the room: at least eight seats, always a multiple of four; a quarter of them are captains', () => {
-  assert.equal(seatCount(2), 8);
-  assert.equal(seatCount(5), 8);
-  assert.equal(seatCount(8), 8);
-  assert.equal(seatCount(9), 12);
-  assert.equal(seatCount(12), 12);
-  for (const h of [2, 3, 7, 9, 12]) assert.equal(seatCount(h) % 4, 0);
-  assert.equal(captainCount(8), 2);
-  assert.equal(captainCount(12), 3);
-  // every captain fills their team from the others: seats - captains = captains * team size
-  for (const S of [8, 12]) assert.equal(S - captainCount(S), captainCount(S) * TEAM_SIZE);
+test('a pasted list: numbering, a word after the number, dashes in a name, emoji, capitals — and what is not read', () => {
+  const r = parsePoolList([
+    '1. Alpha One - 6',
+    '  Bravo 🐉 - 7  ',
+    'Lord Charlie - 10 legendary',
+    'ZETA-13- - 6',
+    '- Y o Y o - - 9',
+    'Givi 777 - 5',
+    'KING - 7',
+    'king - 8',
+    'Alpha One - 3',
+    'Echo - 14',
+    'no number here',
+    '',
+    '『 Frame 』 - 10',
+  ].join('\n'));
+  assert.deepEqual(r.entries, [
+    { name: 'Alpha One', strength: 6 },
+    { name: 'Bravo 🐉', strength: 7 },
+    { name: 'Lord Charlie', strength: 10 },
+    { name: 'ZETA-13-', strength: 6 },
+    { name: '- Y o Y o -', strength: 9 },
+    { name: 'Givi 777', strength: 5 },
+    { name: 'KING', strength: 7 },
+    { name: 'king', strength: 8 },
+    { name: '『 Frame 』', strength: 10 },
+  ]);
+  assert.deepEqual(r.duplicates, ['Alpha One']);
+  assert.deepEqual(r.skipped, ['Echo - 14', 'no number here']);
+  assert.equal(poolName('  a   b  '), 'a b');
 });
 
-test('strength is a whole number 1 to 10, and anything else is the middle', () => {
-  assert.equal(clampStrength(7), 7);
-  assert.equal(clampStrength(14), 10);
-  assert.equal(clampStrength(-3), 1);
-  assert.equal(clampStrength('x'), 5);
-  assert.equal(clampStrength(6.6), 7);
+function auction(captains = ['A', 'B'], lots = ['l1', 'l2', 'l3', 'l4', 'l5', 'l6', 'l7', 'l8']): AuctionState {
+  return newAuction(captains, lots, keep);
+}
+
+test('the reserve: a coin is kept back for every place still to fill', () => {
+  const st = auction();
+  const t = st.teams.A!;
+  assert.equal(t.coinsLeft, COINS);
+  assert.equal(maxBid(t), COINS - (TEAM_SIZE - 1));
+  t.members.push('x'); t.coinsLeft = 5;
+  assert.equal(maxBid(t), 4);
+  t.members.push('y'); t.coinsLeft = 5;
+  assert.equal(maxBid(t), 5);
 });
 
-test('a name is matched by its letters and digits: a dash, an emoji or a capital does not matter', () => {
-  assert.equal(nameKey('Y a V e L a'), nameKey('- Y a V e L a -'));
-  assert.equal(nameKey('Nyx ❤️‍🔥'), nameKey('nyx'));
-  assert.equal(nameKey('🎩mazana🎩'), 'mazana');
-  assert.equal(nameKey('  ☆ ✧ '), '');
-});
-
-test('a pasted list: "name - 7" per line; numbering in front is ignored; repeats keep the first; unreadable lines are counted', () => {
-  const text = [
-    '1. Alpha - 7', '2. Beta_1 - 3', 'Gamma -', 'Delta - 14', 'Alpha - 2', '', '   ', 'junk line', '- Y a V e L a - - 9', '3 Ω - 1',
-  ].join('\n');
-  const r = parseStrengthList(text);
-  assert.deepEqual(r.entries.map(e => [e.key, e.strength]), [['alpha', 7], ['beta1', 3], ['yavela', 9], ['ω', 1]]);
-  assert.equal(r.duplicates, 1);
-  assert.equal(r.skipped, 3, 'a line without a number, a number out of 1–10, and a junk line');
-  const twice = parseStrengthList('a - 4\nA - 9');
-  assert.equal(twice.entries[0]!.strength, 4, 'the first one stands');
-});
-
-test('the auction: the captains, the lots in a random order, twenty coins each', () => {
-  const st = newAuction(seats(8), ['s0', 's1'], noShuffle);
-  assert.deepEqual(st.order, ['s0', 's1']);
-  assert.deepEqual(st.queue, ['s2', 's3', 's4', 's5', 's6', 's7']);
-  assert.equal(st.teams.s0!.coinsLeft, COINS);
-  assert.equal(st.lot, null);
-});
-
-test('a bid: at least one coin, each higher than the last, never more than the captain can still afford with their places to fill', () => {
-  const st = newAuction(seats(8), ['s0', 's1'], noShuffle);
+test('bids: from one, each above the last, within the reserve; each bid gives the lot more time, up to the cap', () => {
+  const st = auction();
   openNextLot(st, 0);
-  assert.equal(st.lot!.seat, 's2');
-  assert.equal(canBid(st, 's2', 1).ok, false, 'not for oneself');
-  assert.equal(canBid(st, 's0', 0).ok, false, 'at least one');
-  assert.equal(placeBid(st, 's0', 1, 0).ok, true);
-  assert.equal(placeBid(st, 's1', 1, 0).ok, false, 'not below the leader + 1');
-  assert.equal(placeBid(st, 's1', 2, 0).ok, true);
-  assert.equal(placeBid(st, 's1', 3, 0).ok, false, 'a captain who leads may not bid against themselves (s0 is behind now, s1 leads)');
-  // the reserve: with 3 places open, a captain can bid at most 20 - 2 = 18
-  assert.equal(maxBid(st.teams.s0!), COINS - (TEAM_SIZE - 1));
-  assert.equal(placeBid(st, 's0', COINS - 1, 0).ok, false, 'above the reserve');
-  assert.equal(placeBid(st, 's0', COINS - 2, 0).ok, true);
-});
-
-test('bids give the lot more time (up to a cap), and a lot with nobody\'s bid is set aside', () => {
-  const st = newAuction(seats(8), ['s0', 's1'], noShuffle);
-  openNextLot(st, 0);
+  assert.equal(st.lot!.id, 'l1');
+  assert.equal(st.shown, 1);
   assert.equal(st.lot!.endsAt, LOT_FIRST_MS);
-  placeBid(st, 's0', 1, 10_000);
-  assert.equal(st.lot!.endsAt, 10_000 + LOT_AFTER_BID_MS);
-  placeBid(st, 's1', 2, 60_000);
-  assert.ok(st.lot!.endsAt <= LOT_CAP_MS, 'the cap holds');
-  assert.equal(closeLot(st, 1000), null, 'not yet');
-  const c = closeLot(st, st.lot!.endsAt)!;
-  assert.equal(c.sold, true);
-  assert.equal(st.teams.s1!.members[0], 's2');
-  assert.equal(st.teams.s1!.coinsLeft, COINS - 2);
-  openNextLot(st, 0);
-  const u = closeLot(st, LOT_FIRST_MS)!;
-  assert.equal(u.sold, false);
-  assert.deepEqual(st.unsold, ['s3']);
+  assert.equal(minBidOf(st), 1);
+  assert.equal(canBid(st, 'A', 0).ok, false);
+  assert.equal(placeBid(st, 'A', 1, 1000).ok, true);
+  assert.equal(st.lot!.endsAt, LOT_FIRST_MS, 'still the first time: more than a bid would give');
+  assert.equal(placeBid(st, 'A', 2, 1000).ok, false, 'not over oneself');
+  assert.equal(placeBid(st, 'B', 1, 1000).ok, false, 'not the same');
+  assert.equal(placeBid(st, 'B', 19, 1000).ok, false, 'not past the reserve');
+  assert.equal(placeBid(st, 'B', 18, 11_000).ok, true);
+  assert.equal(st.lot!.endsAt, 11_000 + LOT_AFTER_BID_MS);
+  st.lot!.price = 2; st.lot!.leader = 'B';
+  placeBid(st, 'A', 3, 39_000);
+  assert.equal(st.lot!.endsAt, LOT_CAP_MS);
+  const sold = closeLot(st)!;
+  assert.deepEqual(sold, { sold: true, lot: 'l1', leader: 'A', price: 3 });
+  assert.deepEqual(st.teams.A!.members, ['l1']);
+  assert.equal(st.teams.A!.coinsLeft, 17);
 });
 
-test('the whole auction: every seat that is not a captain is bought, or set aside and handed out; teams end full', () => {
-  const st = newAuction(seats(8), ['s0', 's1'], noShuffle);
+test('passes: a lot ends early when everybody who still has a say has passed; the leader is not asked', () => {
+  const st = auction(['A', 'B', 'C']);
+  openNextLot(st, 0);
+  assert.equal(everyonePassed(st, ['A', 'B', 'C']), false);
+  pass(st, 'A'); pass(st, 'B');
+  assert.equal(everyonePassed(st, ['A', 'B', 'C']), false);
+  assert.equal(everyonePassed(st, ['A', 'B']), true, 'a captain who has gone is not waited for');
+  pass(st, 'C');
+  assert.equal(everyonePassed(st, ['A', 'B', 'C']), true);
+  assert.deepEqual(closeLot(st), { sold: false, lot: 'l1', leader: null, price: 0 });
+  assert.deepEqual(st.unsold, ['l1']);
+
+  openNextLot(st, 100);
+  placeBid(st, 'B', 1, 100);
+  assert.equal(pass(st, 'B').ok, false, 'the leader cannot pass');
+  pass(st, 'A');
+  assert.equal(everyonePassed(st, ['A', 'B', 'C']), false);
+  pass(st, 'C');
+  assert.equal(everyonePassed(st, ['A', 'B', 'C']), true);
+  // a bid after a pass takes the pass back
+  placeBid(st, 'C', 2, 200);
+  assert.equal(st.lot!.passed.includes('C'), false);
+  // a captain with a full team, or who cannot pay the minimum, has no say
+  st.teams.A!.members = ['p', 'q', 'r'];
+  assert.equal(canStillBid(st, 'A'), false);
+  st.teams.B!.coinsLeft = 3; st.teams.B!.members = [];
+  assert.equal(maxBid(st.teams.B!), 1);
+  assert.equal(canStillBid(st, 'B'), false);
+  assert.equal(everyonePassed(st, ['A', 'B', 'C']), true);
+});
+
+test('the lots stop coming once every team is full; the rest are not needed', () => {
+  const st = auction(['A', 'B'], ['l1', 'l2', 'l3', 'l4', 'l5', 'l6', 'l7', 'l8', 'l9']);
   let now = 0;
-  let guard = 0;
-  while (!st.done && guard++ < 50) {
+  for (let i = 0; i < 6; i++) {
     openNextLot(st, now);
-    if (!st.lot) break;
-    // s0 bids on the first lot only; everyone else's lots go unsold
-    if (st.lot.seat === 's2' || st.lot.seat === 's4') placeBid(st, st.teams.s0!.members.length < 3 ? 's0' : 's1', 1, now);
-    now = st.lot.endsAt;
-    closeLot(st, now);
+    placeBid(st, i % 2 ? 'B' : 'A', 1, now);
+    now = st.lot!.endsAt;
+    closeLot(st);
   }
+  assert.equal(allFull(st), true);
+  openNextLot(st, now);
+  assert.equal(st.lot, null);
   assert.equal(st.done, true);
-  handOutUnsold(st, noShuffle);
-  for (const c of ['s0', 's1']) assert.equal(st.teams[c]!.members.length, TEAM_SIZE, `${c} is full`);
-  const all = [...teamSeats(st, 's0'), ...teamSeats(st, 's1')];
-  assert.equal(new Set(all).size, 8, 'every seat is on exactly one team');
-  assert.ok(st.teams.s0!.buys.some(b => b.price === 1));
+  assert.deepEqual(st.queue, ['l7', 'l8', 'l9']);
 });
 
-test('a captain with no places left may not bid; coins never go below the places still to fill', () => {
-  const st = newAuction(seats(8), ['s0', 's1'], noShuffle);
-  st.teams.s0!.members = ['s2', 's3', 's4'];
-  st.teams.s0!.coinsLeft = 5;
-  openNextLot(st, 0);
-  assert.equal(canBid(st, 's0', 1).ok, false, 'full');
-  assert.equal(maxBid({ ...st.teams.s1!, members: ['a'], coinsLeft: 2 }), 2 - 1, 'two places to fill with two coins: one may go');
+test('the hand-out: the set-aside go free to whoever is short, the shortest first', () => {
+  const st = auction(['A', 'B'], ['l1', 'l2', 'l3', 'l4', 'l5', 'l6']);
+  st.teams.A!.members = ['x', 'y']; st.teams.A!.buys = [{ lot: 'x', price: 4 }, { lot: 'y', price: 1 }];
+  st.unsold = ['u1', 'u2'];
+  st.queue = ['q1', 'q2', 'q3'];
+  const out = handOutUnsold(st, keep);
+  assert.equal(out.length, 4);
+  assert.equal(st.teams.A!.members.length, 3);
+  assert.equal(st.teams.B!.members.length, 3);
+  assert.deepEqual(st.teams.B!.buys.map(b => b.price), [0, 0, 0]);
+  assert.deepEqual(out[0], { lot: 'u1', captain: 'B' });
+  assert.equal(st.done, true);
 });
 
-test('the points: the four quickest score 4, 3, 2, 1; a false start is a penalty; no tap scores nothing', () => {
-  const r = scoreRound([
-    { seat: 'a', strength: 5, ms: 300, falseStart: false },
-    { seat: 'b', strength: 5, ms: 250, falseStart: false },
-    { seat: 'c', strength: 5, ms: 500, falseStart: false },
-    { seat: 'd', strength: 5, ms: 600, falseStart: false },
-    { seat: 'e', strength: 5, ms: 700, falseStart: false },
-    { seat: 'f', strength: 5, ms: null, falseStart: false },
-    { seat: 'g', strength: 5, ms: 100, falseStart: true },
-  ]);
-  assert.equal(r.points.b, POINTS[0]);
-  assert.equal(r.points.a, POINTS[1]);
-  assert.equal(r.points.c, POINTS[2]);
-  assert.equal(r.points.d, POINTS[3]);
-  assert.equal(r.points.e, 0);
-  assert.equal(r.points.f, 0);
-  assert.equal(r.points.g, 0, 'a false start scores nothing, however quick the tap');
-});
-
-test('strength is a handicap: a stronger seat is given less time, so the same tap is worth more to a strong player', () => {
-  const r = scoreRound([
-    { seat: 'slow-strong', strength: 10, ms: 400, falseStart: false },
-    { seat: 'quick-weak', strength: 1, ms: 330, falseStart: false },
-  ]);
-  assert.equal(r.points['slow-strong'], POINTS[0], '400 - 0 beats 330 + 9 * 15');
-  assert.equal(r.points['quick-weak'], POINTS[1]);
-  assert.equal(botTime(10, 0) < botTime(1, 0), true, 'a stronger bot is quicker');
-});
-
-test('the result: a team is its captain and what it bought; the team with the most points wins, a tie shares it; nothing for nothing', () => {
-  const st = newAuction(seats(8), ['s0', 's1'], noShuffle);
-  st.teams.s0!.members = ['s2', 's3', 's4'];
-  st.teams.s1!.members = ['s5', 's6', 's7'];
-  const points = { s0: 4, s2: 3, s3: 2, s4: 0, s1: 1, s5: 1, s6: 0, s7: 0 };
-  const r = teamResults(st, points);
-  assert.deepEqual(r.winners, ['s0']);
-  assert.equal(r.teams.find(t => t.captain === 's0')!.points, 9);
-  const tie = teamResults(st, { s0: 3, s1: 3 });
-  assert.deepEqual(tie.winners.sort(), ['s0', 's1']);
-  assert.deepEqual(teamResults(st, {}).winners, [], 'nobody scored');
+test('who wins: the biggest sum of strengths; on a tie, who spent less; still a tie, shared', () => {
+  const st = auction(['A', 'B', 'C', 'D']);
+  const S: Record<string, number> = { a1: 9, a2: 5, a3: 4, b1: 6, b2: 6, b3: 6, c1: 10, c2: 4, c3: 4, d1: 1, d2: 2, d3: 3 };
+  const give = (c: string, ids: string[], prices: number[]) => { st.teams[c]!.members = ids; st.teams[c]!.buys = ids.map((lot, i) => ({ lot, price: prices[i]! })); };
+  give('A', ['a1', 'a2', 'a3'], [10, 3, 2]); // 18, spent 15
+  give('B', ['b1', 'b2', 'b3'], [3, 3, 3]);  // 18, spent 9
+  give('C', ['c1', 'c2', 'c3'], [5, 2, 2]);  // 18, spent 9
+  give('D', ['d1', 'd2', 'd3'], [1, 1, 1]);  // 6
+  const r = teamResults(st, id => S[id]!);
+  assert.deepEqual(r.winners.sort(), ['B', 'C']);
+  assert.deepEqual(r.teams.map(t => [t.captain, t.place]), [['B', 1], ['C', 1], ['A', 3], ['D', 4]]);
+  assert.equal(r.teams.find(t => t.captain === 'A')!.power, 18);
+  assert.equal(beatenBy(r.teams, 'B'), 2);
+  assert.equal(beatenBy(r.teams, 'A'), 1);
+  assert.equal(beatenBy(r.teams, 'D'), 0);
 });
