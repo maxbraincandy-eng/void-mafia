@@ -21,6 +21,8 @@ export interface MatchRecord {
         place: number;
     }>;
     winners: string[];
+    /** The host's settings, in a few words. */
+    mode?: string;
     teams: Array<{
         captain: string;
         place: number;
@@ -54,6 +56,7 @@ export interface BoardRow extends Totals {
 export interface Recent {
     at: number;
     winners: string[];
+    mode: string;
     teams: MatchRecord['teams'];
     dearest: MatchRecord['dearest'];
 }

@@ -8,7 +8,7 @@
  * owner's list; nobody sees a strength, nor a team's sum — only who came first, second and so on. Watchers see the same
  * and cannot bid.
  */
-import { type AuctionState, type PoolEntry, type TeamResult, COINS, TEAM_SIZE, ENGINE, LOT_FIRST_MS, LOT_AFTER_BID_MS } from './aucCore.js';
+import { type AuctionState, type PoolEntry, type TeamResult, type AucSettings, ENGINE } from './aucCore.js';
 import type { MatchRecord } from './aucStats.js';
 import { type Who, type Seat, type Table, publicWatchers, MAX_SPECTATORS, NUDGE_COOLDOWN_MS } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
@@ -28,12 +28,28 @@ export type AucPhase = 'intro' | 'auction' | 'handout' | 'reveal' | 'results';
 export interface AucPlayer extends Seat {
     left: boolean;
 }
+/** Something that happened that everybody should see at once (a theft, a veto). */
+export interface AucNews {
+    id: number;
+    kind: 'steal' | 'veto';
+    by: string;
+    victim?: string;
+    lot: string;
+    cost?: number;
+}
 export interface AucMatch extends Table<AucPlayer> {
     id: string;
     code: string;
     status: AucStatus;
     hostId: string;
     maxPlayers: number;
+    /** The host's choices, made in the lobby. */
+    settings: AucSettings;
+    /** The lots that come up as closed boxes (their names shown once bought). */
+    mystery: Set<string>;
+    /** Fate's twist at the end: a lot's strength changed by one, up or down. */
+    fate: Record<string, number>;
+    news: AucNews | null;
     /** Everybody who sat when it started, in seat order. */
     captains: string[];
     /** The lots of this match, by id: a name and its strength. The strength never leaves this file but for the sum. */
@@ -47,6 +63,11 @@ export interface AucMatch extends Table<AucPlayer> {
         lot: string;
         captain: string | null;
         price: number;
+        bids?: Array<{
+            captain: string;
+            amount: number;
+        }>;
+        vetoedBy?: string;
     } | null;
     /** When the next lot comes up (between lots), or 0. */
     nextLotAt: number;
@@ -114,7 +135,12 @@ export type Done<T = AucMatch> = {
     match: T;
 } | Refusal;
 export declare function startBlock(m: AucMatch): string | null;
-/** The host starts. `pool` is the owner's list: every lot of the match comes from it. Everybody sitting is a captain. */
+/** The host's choices, in the lobby only. */
+export declare function setSettings(matchId: string, byUserId: string, input: unknown): Done;
+/**
+ * The host starts. `pool` is the owner's list: the lots of the match come from it — all of them, or (scarce) only as
+ * many as the teams need and a few more, drawn at random. Everybody sitting is a captain.
+ */
 export declare function startMatch(matchId: string, byUserId: string, pool: PoolEntry[], now?: number): Done;
 export interface TickOut {
     changed: boolean;
@@ -123,6 +149,10 @@ export interface TickOut {
 export declare function advance(m: AucMatch, now?: number): TickOut | null;
 /** A captain's bid on the lot in front. */
 export declare function bid(matchId: string, userId: string, amount: unknown, now?: number): Done;
+/** 🚫 A captain's veto (once a match, if the host turned it on): the lot in front is taken off the table. */
+export declare function vetoBid(matchId: string, userId: string, now?: number): Done;
+/** 🦹 A captain's theft (once a match, if the host turned it on): a bought player from another team. */
+export declare function stealPlayer(matchId: string, userId: string, victim: unknown, lot: unknown): Done;
 /** A captain will not bid on the lot in front. When everybody who could has passed, it ends at once. */
 export declare function passBid(matchId: string, userId: string): Done;
 export declare function rematch(matchId: string, byUserId: string): Done;
@@ -132,11 +162,15 @@ export interface AucTeamView {
     captainName: string;
     coins: number;
     places: number;
+    size: number;
     left: boolean;
+    stole: boolean;
+    vetoed: boolean;
     members: Array<{
         id: string;
         name: string;
         price: number;
+        stolen?: boolean;
     }>;
 }
 export interface AucState {
@@ -145,6 +179,7 @@ export interface AucState {
     status: AucStatus;
     hostId: string;
     maxPlayers: number;
+    settings: AucSettings;
     phase: AucPhase;
     /** Milliseconds left in the phase (or the lot, or the pause), as of the moment this was made. */
     left: number;
@@ -152,28 +187,46 @@ export interface AucState {
     lot: {
         id: string;
         name: string;
+        mystery: boolean;
         price: number;
         leader: string | null;
         leaderName: string | null;
         number: number;
         fresh: boolean;
         passed: string[];
+        total: number;
+        /** Sealed: who has put an envelope in (never how much). */
+        sealedBy: string[];
     } | null;
-    /** The lot that has just gone, between lots. */
+    /** The lot that has just gone, between lots (sealed: every envelope, opened). */
     lastSale: {
         name: string;
         captain: string | null;
         captainName: string | null;
         price: number;
+        vetoedByName: string | null;
+        bids: Array<{
+            captainName: string;
+            amount: number;
+        }> | null;
     } | null;
-    /** How many players are on the list for this match, and how many have been up. */
+    /** How many players are in this match's market, how many have been up, how many are still to come. */
     poolSize: number;
     shown: number;
+    lotsLeft: number;
     handedOut: Array<{
         name: string;
         captainName: string;
     }>;
-    /** This viewer: whether they can bid, from what, up to what; whether they have passed. */
+    news: {
+        id: number;
+        kind: 'steal' | 'veto';
+        byName: string;
+        victimName: string | null;
+        name: string;
+        cost: number | null;
+    } | null;
+    /** This viewer: whether they can bid, from what, up to what; whether they have passed; the twists in their hand. */
     me: {
         captain: boolean;
         canBid: boolean;
@@ -183,17 +236,33 @@ export interface AucState {
         minBid: number;
         coins: number;
         places: number;
+        sealed: number | null;
+        canVeto: boolean;
+        canSteal: boolean;
+        stealTargets: Array<{
+            victim: string;
+            victimName: string;
+            lot: string;
+            name: string;
+            cost: number;
+            ok: boolean;
+        }>;
     };
-    /** After the end: the places (and only the places). */
+    /** After the end: the places, and the sums only as far as the host allowed. */
     final: null | {
         teams: Array<{
             captain: string;
             captainName: string;
             place: number;
             spent: number;
+            left: number;
+            bonus: number | null;
+            power: number | null;
             members: Array<{
                 name: string;
                 price: number;
+                stolen?: boolean;
+                fate?: 'up' | 'down';
             }>;
         }>;
         winners: string[];
@@ -213,6 +282,7 @@ export interface AucState {
     engine: number;
     coins: number;
     teamSize: number;
+    stealFee: number;
     amSpectator: boolean;
     canModerate: boolean;
     myUserId: string;
@@ -227,5 +297,4 @@ export declare const aucVoiceRights: (room: string, identity: string) => {
     canPublish: boolean;
 } | null;
 export declare function _reset(): void;
-export { LOT_FIRST_MS, LOT_AFTER_BID_MS, COINS, TEAM_SIZE };
 //# sourceMappingURL=aucService.d.ts.map

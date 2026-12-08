@@ -36,6 +36,7 @@ export function ensureSchema() {
           id BIGSERIAL PRIMARY KEY, at BIGINT NOT NULL, winners TEXT NOT NULL, teams TEXT NOT NULL DEFAULT '[]', dearest TEXT NOT NULL DEFAULT 'null'
         )
       `;
+            await sql `ALTER TABLE auc_games ADD COLUMN IF NOT EXISTS mode TEXT NOT NULL DEFAULT ''`;
         })().catch(e => { ready = null; throw e; });
     }
     return ready;
@@ -118,7 +119,7 @@ export async function recordMatch(rec) {
         `;
             }
         }
-        await tx `INSERT INTO auc_games (at, winners, teams, dearest) VALUES (${rec.at}, ${JSON.stringify(rec.winners)}, ${JSON.stringify(rec.teams)}, ${JSON.stringify(rec.dearest)})`;
+        await tx `INSERT INTO auc_games (at, winners, teams, dearest, mode) VALUES (${rec.at}, ${JSON.stringify(rec.winners)}, ${JSON.stringify(rec.teams)}, ${JSON.stringify(rec.dearest)}, ${rec.mode ?? ''})`;
         await tx `DELETE FROM auc_games WHERE id NOT IN (SELECT id FROM auc_games ORDER BY id DESC LIMIT 60)`;
     });
 }
@@ -146,7 +147,7 @@ export async function getBoard(scope, userId, now = Date.now(), limit = 30) {
             me = shape(m);
     }
     const recent = (await sql `SELECT * FROM auc_games ORDER BY id DESC LIMIT 20`).map(r => ({
-        at: num(r.at), winners: parseJson(r.winners, []), teams: parseJson(r.teams, []), dearest: parseJson(r.dearest, null),
+        at: num(r.at), winners: parseJson(r.winners, []), mode: String(r.mode ?? ''), teams: parseJson(r.teams, []), dearest: parseJson(r.dearest, null),
     }));
     return { rows, me, seasonKey: key, recent };
 }

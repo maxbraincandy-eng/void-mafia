@@ -9,7 +9,7 @@
  * and cannot bid.
  */
 import { randomBytes } from 'crypto';
-import { COINS, TEAM_SIZE, ENGINE, LOT_FIRST_MS, LOT_AFTER_BID_MS, newAuction, openNextLot, placeBid, pass as passLot, closeLot, handOutUnsold, canBid, canStillBid, maxBid, minBidOf, openPlaces, everyonePassed, teamResults, beatenBy, clampStrength, } from './aucCore.js';
+import { ENGINE, DEFAULT_SETTINGS, TIMINGS, STEAL_FEE, newAuction, openNextLot, placeBid, pass as passLot, closeLot, handOutUnsold, canBid, canStillBid, maxBid, minBidOf, openPlaces, everyonePassed, teamResults, beatenBy, clampStrength, cleanSettings, lotCount, mysteryCount, veto as vetoLot, steal as stealLot, canSteal, stealCost, settingsLabel, } from './aucCore.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
 export const MAX_PLAYERS = 12;
@@ -63,7 +63,8 @@ export function tableOf(userId) { const id = playerMatch.get(userId); return id 
 export function createMatch(hostId, socketId, nickname, who, now = Date.now()) {
     const id = randomBytes(8).toString('hex');
     const m = {
-        id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, captains: [], lots: new Map(), auction: null,
+        id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, settings: { ...DEFAULT_SETTINGS }, mystery: new Set(), fate: {}, news: null,
+        captains: [], lots: new Map(), auction: null,
         phase: 'intro', deadline: 0, lastSale: null, nextLotAt: 0, handedOut: [], final: null,
         createdAt: now, emoteAt: new Map(), idleSince: null,
         players: [], spectators: [], kicked: new Set(), nudgedAt: new Map(),
@@ -239,7 +240,20 @@ export function startBlock(m) {
         return 'ყველა მოთამაშე ხაზზე არ არის.';
     return null;
 }
-/** The host starts. `pool` is the owner's list: every lot of the match comes from it. Everybody sitting is a captain. */
+/** The host's choices, in the lobby only. */
+export function setSettings(matchId, byUserId, input) {
+    const m = matches.get(matchId);
+    if (!m || m.hostId !== byUserId)
+        return no('პარამეტრებს მხოლოდ ჰოსტი ცვლის.');
+    if (m.status !== 'lobby')
+        return no('თამაში უკვე დაიწყო.');
+    m.settings = cleanSettings(input, m.settings);
+    return { ok: true, match: m };
+}
+/**
+ * The host starts. `pool` is the owner's list: the lots of the match come from it — all of them, or (scarce) only as
+ * many as the teams need and a few more, drawn at random. Everybody sitting is a captain.
+ */
 export function startMatch(matchId, byUserId, pool, now = Date.now()) {
     const m = matches.get(matchId);
     if (!m || m.hostId !== byUserId)
@@ -250,14 +264,19 @@ export function startMatch(matchId, byUserId, pool, now = Date.now()) {
     if (why)
         return no(why);
     const hs = humans(m);
-    const need = hs.length * TEAM_SIZE;
+    const s = m.settings;
+    const need = hs.length * s.teamSize;
     if (pool.length < need)
         return no(pool.length === 0 ? 'მოთამაშეების სია ცარიელია — ოუნერმა უნდა ატვირთოს.' : `სიაში მინიმუმ ${need} მოთამაშე უნდა იყოს (ახლა ${pool.length}).`);
     for (const p of m.players)
         p.left = false;
     m.captains = hs.map(p => p.userId);
-    m.lots = new Map(pool.map((e, i) => [`l${i + 1}`, { name: e.name, strength: clampStrength(e.strength) }]));
-    m.auction = newAuction(m.captains, [...m.lots.keys()], shuffle);
+    const drawn = shuffle([...pool]).slice(0, lotCount(s, hs.length, pool.length));
+    m.lots = new Map(drawn.map((e, i) => [`l${i + 1}`, { name: e.name, strength: clampStrength(e.strength) }]));
+    m.mystery = new Set(shuffle([...m.lots.keys()]).slice(0, mysteryCount(s, m.lots.size)));
+    m.fate = {};
+    m.news = null;
+    m.auction = newAuction(m.captains, [...m.lots.keys()], shuffle, { coins: s.coins, size: s.teamSize, mode: s.mode, timing: TIMINGS[s.speed] });
     m.final = null;
     m.lastSale = null;
     m.nextLotAt = 0;
@@ -285,7 +304,7 @@ export function advance(m, now = Date.now()) {
                 if (now < st.lot.endsAt && !everyonePassed(st, present(m)))
                     return null;
                 const r = closeLot(st);
-                m.lastSale = { lot: r.lot, captain: r.leader, price: r.price };
+                m.lastSale = { lot: r.lot, captain: r.leader, price: r.price, bids: r.bids };
                 m.nextLotAt = now + SOLD_GAP_MS;
                 m.deadline = m.nextLotAt;
                 return { changed: true };
@@ -297,6 +316,7 @@ export function advance(m, now = Date.now()) {
         case 'handout':
             if (now < m.deadline)
                 return null;
+            rollFate(m);
             m.phase = 'reveal';
             m.deadline = now + REVEAL_MS;
             return { changed: true };
@@ -327,14 +347,28 @@ function nextLot(m, now) {
         m.deadline = now + HANDOUT_MS;
         return { changed: true };
     }
+    rollFate(m);
     m.phase = 'reveal';
     m.deadline = now + REVEAL_MS;
     return { changed: true };
 }
+/** 🎰 Fate, before the drum roll: in each team, one player at random a point stronger or weaker. */
+function rollFate(m) {
+    m.fate = {};
+    if (!m.settings.fate || !m.auction)
+        return;
+    for (const c of m.captains) {
+        const mem = m.auction.teams[c].members;
+        if (mem.length === 0)
+            continue;
+        const id = mem[Math.floor(rng() * mem.length)];
+        m.fate[id] = rng() < 0.5 ? -1 : 1;
+    }
+}
 function finish(m, now) {
     m.status = 'results';
     m.phase = 'results';
-    m.final = teamResults(m.auction, id => m.lots.get(id)?.strength ?? 5);
+    m.final = teamResults(m.auction, id => m.lots.get(id)?.strength ?? 5, { leftover: m.settings.leftover, fate: m.fate });
     if (recorder) {
         try {
             recorder(recordOf(m, now));
@@ -359,6 +393,7 @@ function recordOf(m, now) {
             return { userId: c, nickname: nameOf(m, c), won: fin.winners.includes(c), beaten: beatenBy(fin.teams, c), spent: t.spent, place: t.place };
         }),
         winners: fin.winners.map(c => nameOf(m, c)),
+        mode: settingsLabel(m.settings),
         teams: fin.teams.map(t => ({
             captain: nameOf(m, t.captain), place: t.place, spent: t.spent,
             members: st.teams[t.captain].buys.map(b => ({ name: lotName(m, b.lot), price: b.price })),
@@ -379,6 +414,35 @@ export function bid(matchId, userId, amount, now = Date.now()) {
     if (!r.ok)
         return no(r.error);
     m.deadline = m.auction.lot?.endsAt ?? m.deadline;
+    return { ok: true, match: m };
+}
+/** 🚫 A captain's veto (once a match, if the host turned it on): the lot in front is taken off the table. */
+export function vetoBid(matchId, userId, now = Date.now()) {
+    const m = matches.get(matchId);
+    if (!liveCaptain(m, userId))
+        return no('ახლა ვეტოს ვერ დადებ.');
+    if (!m.settings.veto)
+        return no('ვეტო ამ თამაშში გამორთულია.');
+    const r = vetoLot(m.auction, userId);
+    if (!r.ok)
+        return no(r.error);
+    m.news = { id: (m.news?.id ?? 0) + 1, kind: 'veto', by: userId, lot: r.lot };
+    m.lastSale = { lot: r.lot, captain: null, price: 0, vetoedBy: userId };
+    m.nextLotAt = now + SOLD_GAP_MS;
+    m.deadline = m.nextLotAt;
+    return { ok: true, match: m };
+}
+/** 🦹 A captain's theft (once a match, if the host turned it on): a bought player from another team. */
+export function stealPlayer(matchId, userId, victim, lot) {
+    const m = matches.get(matchId);
+    if (!m || m.status !== 'play' || m.phase !== 'auction' || !m.auction || !m.captains.includes(userId) || !m.players.some(p => p.userId === userId && !p.left))
+        return no('ახლა ვერ მოიპარავ.');
+    if (!m.settings.steal)
+        return no('ქურდობა ამ თამაშში გამორთულია.');
+    const r = stealLot(m.auction, userId, String(victim ?? ''), String(lot ?? ''));
+    if (!r.ok)
+        return no(r.error);
+    m.news = { id: (m.news?.id ?? 0) + 1, kind: 'steal', by: userId, victim: String(victim), lot: String(lot), cost: r.cost };
     return { ok: true, match: m };
 }
 /** A captain will not bid on the lot in front. When everybody who could has passed, it ends at once. */
@@ -413,31 +477,61 @@ export function rematch(matchId, byUserId) {
     m.lastSale = null;
     m.nextLotAt = 0;
     m.handedOut = [];
+    m.mystery = new Set();
+    m.fate = {};
+    m.news = null;
     m.phase = 'intro';
     return { ok: true, match: m };
 }
 export const activeMatches = () => [...matches.values()].filter(m => m.status === 'play');
+// ── What is sent to the screens (never a strength; a sum only as far as the host allowed, and only at the end) ──
+const MYSTERY_NAME = '🎁 საიდუმლო მოთამაშე';
 export function stateFor(m, viewerUserId, now = Date.now()) {
     const st = m.auction;
     const lot = st?.lot ?? null;
     const mine = st?.teams[viewerUserId] ?? null;
     const amCaptain = !!mine && m.players.some(p => p.userId === viewerUserId && !p.left);
     const live = amCaptain && m.phase === 'auction' && !!lot;
+    const s = m.settings;
+    const shownName = (id, revealed) => (m.mystery.has(id) && !revealed ? MYSTERY_NAME : lotName(m, id));
+    const sale = m.lastSale;
+    const sealedMine = lot && st?.mode === 'sealed' ? lot.sealed[viewerUserId]?.amount ?? null : null;
+    const stealTargets = amCaptain && st && s.steal && !mine.stole && m.phase === 'auction'
+        ? m.captains.filter(c => c !== viewerUserId).flatMap(c => st.teams[c].buys.filter(b => !st.protected.includes(b.lot)).map(b => ({
+            victim: c, victimName: nameOf(m, c), lot: b.lot, name: lotName(m, b.lot), cost: stealCost(st, c, b.lot), ok: canSteal(st, viewerUserId, c, b.lot).ok,
+        })))
+        : [];
+    const fin = m.status === 'results' ? m.final : null;
+    const showPower = (place) => s.reveal === 'all' || (s.reveal === 'winner' && place === 1);
     return {
-        id: m.id, code: m.code, status: m.status, hostId: m.hostId, maxPlayers: m.maxPlayers, phase: m.phase,
+        id: m.id, code: m.code, status: m.status, hostId: m.hostId, maxPlayers: m.maxPlayers, settings: { ...s }, phase: m.phase,
         left: m.status === 'play' ? Math.max(0, m.deadline - now) : 0,
-        teams: st ? m.captains.map(c => ({
-            captain: c, captainName: nameOf(m, c), coins: st.teams[c].coinsLeft, places: openPlaces(st.teams[c]),
-            left: !m.players.some(p => p.userId === c && !p.left),
-            members: st.teams[c].buys.map(b => ({ id: b.lot, name: lotName(m, b.lot), price: b.price })),
-        })) : [],
+        teams: st ? m.captains.map(c => {
+            const t = st.teams[c];
+            return {
+                captain: c, captainName: nameOf(m, c), coins: t.coinsLeft, places: openPlaces(t), size: t.size, stole: t.stole, vetoed: t.vetoed,
+                left: !m.players.some(p => p.userId === c && !p.left),
+                members: t.buys.map(b => ({ id: b.lot, name: lotName(m, b.lot), price: b.price, ...(b.stolen ? { stolen: true } : {}) })),
+            };
+        }) : [],
         lot: lot ? {
-            id: lot.id, name: lotName(m, lot.id), price: lot.price, leader: lot.leader, leaderName: lot.leader ? nameOf(m, lot.leader) : null,
+            id: lot.id, name: shownName(lot.id, false), mystery: m.mystery.has(lot.id), price: st.mode === 'sealed' ? 0 : lot.price,
+            leader: st.mode === 'sealed' ? null : lot.leader, leaderName: st.mode === 'sealed' || !lot.leader ? null : nameOf(m, lot.leader),
             number: st.shown, fresh: lot.price === 0, passed: [...lot.passed],
+            total: st.mode === 'sealed' ? st.timing.sealed : lot.price === 0 ? st.timing.first : st.timing.after,
+            sealedBy: st.mode === 'sealed' ? Object.keys(lot.sealed) : [],
         } : null,
-        lastSale: m.lastSale ? { name: lotName(m, m.lastSale.lot), captain: m.lastSale.captain, captainName: m.lastSale.captain ? nameOf(m, m.lastSale.captain) : null, price: m.lastSale.price } : null,
-        poolSize: m.lots.size, shown: st?.shown ?? 0,
+        lastSale: sale ? {
+            name: shownName(sale.lot, !!sale.captain), captain: sale.captain, captainName: sale.captain ? nameOf(m, sale.captain) : null, price: sale.price,
+            vetoedByName: sale.vetoedBy ? nameOf(m, sale.vetoedBy) : null,
+            bids: sale.bids ? sale.bids.map(b => ({ captainName: nameOf(m, b.captain), amount: b.amount })) : null,
+        } : null,
+        poolSize: m.lots.size, shown: st?.shown ?? 0, lotsLeft: st ? st.queue.length : 0,
         handedOut: m.handedOut.map(h => ({ name: lotName(m, h.lot), captainName: nameOf(m, h.captain) })),
+        news: m.news ? {
+            id: m.news.id, kind: m.news.kind, byName: nameOf(m, m.news.by), victimName: m.news.victim ? nameOf(m, m.news.victim) : null,
+            name: m.news.kind === 'veto' ? shownName(m.news.lot, false) : lotName(m, m.news.lot), cost: m.news.cost ?? null,
+        } : null,
         me: {
             captain: amCaptain,
             canBid: live && canBid(st, viewerUserId, minBidOf(st)).ok,
@@ -445,20 +539,28 @@ export function stateFor(m, viewerUserId, now = Date.now()) {
             passed: !!lot && lot.passed.includes(viewerUserId),
             maxBid: mine ? maxBid(mine) : 0, minBid: st ? minBidOf(st) : 1,
             coins: mine?.coinsLeft ?? 0, places: mine ? openPlaces(mine) : 0,
+            sealed: sealedMine,
+            canVeto: live && s.veto && !mine.vetoed,
+            canSteal: stealTargets.some(t => t.ok),
+            stealTargets,
         },
-        final: m.status === 'results' && m.final ? {
-            teams: m.final.teams.map(t => ({
-                captain: t.captain, captainName: nameOf(m, t.captain), place: t.place, spent: t.spent,
-                members: st.teams[t.captain].buys.map(b => ({ name: lotName(m, b.lot), price: b.price })),
+        final: fin ? {
+            teams: fin.teams.map(t => ({
+                captain: t.captain, captainName: nameOf(m, t.captain), place: t.place, spent: t.spent, left: t.left,
+                bonus: s.leftover ? t.bonus : null, power: showPower(t.place) ? t.power : null,
+                members: st.teams[t.captain].buys.map(b => ({
+                    name: lotName(m, b.lot), price: b.price, ...(b.stolen ? { stolen: true } : {}),
+                    ...(m.fate[b.lot] ? { fate: m.fate[b.lot] > 0 ? 'up' : 'down' } : {}),
+                })),
             })),
-            winners: [...m.final.winners],
+            winners: [...fin.winners],
         } : null,
         players: m.players.filter(p => !(p.left && m.status !== 'play')).map(p => ({
             userId: p.userId, nickname: p.nickname, connected: p.connected, left: p.left, ...lookOf(p),
         })),
         spectators: publicWatchers(m),
         startBlock: m.status === 'lobby' ? startBlock(m) : null,
-        serverNow: now, engine: ENGINE, coins: COINS, teamSize: TEAM_SIZE, ...viewerFlags(m, viewerUserId), myUserId: viewerUserId,
+        serverNow: now, engine: ENGINE, coins: s.coins, teamSize: s.teamSize, stealFee: STEAL_FEE, ...viewerFlags(m, viewerUserId), myUserId: viewerUserId,
     };
 }
 export function emote(matchId, userId, e, now = Date.now()) {
@@ -475,5 +577,4 @@ export function emote(matchId, userId, e, now = Date.now()) {
 export const aucVoiceRoom = (matchId) => `auc_${matchId}`;
 export const aucVoiceRights = voiceRights('auc', id => matches.get(id) ?? null);
 export function _reset() { matches.clear(); playerMatch.clear(); }
-export { LOT_FIRST_MS, LOT_AFTER_BID_MS, COINS, TEAM_SIZE };
 //# sourceMappingURL=aucService.js.map
