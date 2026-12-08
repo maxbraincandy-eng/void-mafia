@@ -642,7 +642,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       } catch (e: any) {
         const msg = e?.message ?? 'An error occurred.';
         // Suppress slow-connection errors — game start success is visible from room:update
-        if (!msg.includes('Connection slow') && !msg.includes('timed out')) {
+        if (!msg.includes('Connection slow') && !msg.includes('კავშირი ნელია') && !msg.includes('timed out')) {
           set({ error: msg });
           get().addToast(msg, 'error');
         }

@@ -108,9 +108,9 @@ export function CommunityPage() {
         <div className="mb-5 flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <h1
-              className="font-display font-bold tracking-wide truncate"
+              className="font-display font-bold tracking-wide leading-tight"
               style={{
-                fontSize: 'clamp(18px, 5vw, 24px)',
+                fontSize: 'clamp(17px, 4.6vw, 22px)',
                 background: 'var(--vm-community-gradient)',
                 WebkitBackgroundClip: 'text',
                 WebkitTextFillColor: 'transparent',

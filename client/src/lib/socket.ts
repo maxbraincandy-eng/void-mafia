@@ -26,6 +26,7 @@ export function disconnectSocket(): void {
 export function emitWithAck<TData, TRes>(
   event: string,
   data?: TData,
+  timeoutMs = 10_000,
 ): Promise<TRes> {
   return new Promise((resolve, reject) => {
     if (!socket.connected) {
@@ -35,8 +36,8 @@ export function emitWithAck<TData, TRes>(
 
     const timeout = setTimeout(() => {
       console.warn(`[ack-timeout] ${event} connected=${socket.connected}`);
-      reject(new Error('Connection slow — please try again.'));
-    }, 10_000);
+      reject(new Error('კავშირი ნელია — სცადე თავიდან.'));
+    }, timeoutMs);
 
     const cb = (res: TRes) => {
       clearTimeout(timeout);

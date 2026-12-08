@@ -69,13 +69,21 @@ export function FeedTabV2({ onOpenProfile, onOpenMyProfile }: { onOpenProfile: (
     if (!hasCache) setLoading(true);
     setLoadError(null);
     try {
-      await fetchFeedV2(true);
+      try {
+        await fetchFeedV2(true);
+      } catch (e: any) {
+        // A slow answer (the server is busy for a moment) is not a broken feed: ask once more, quietly, before saying so.
+        if (!/კავშირი ნელია|Connection slow/.test(e?.message ?? '') || token !== loadTokenRef.current) throw e;
+        await new Promise(r => setTimeout(r, 900));
+        if (token !== loadTokenRef.current) return;
+        await fetchFeedV2(true);
+      }
     } catch (e: any) {
       // With posts already on screen, stale data beats a broken page. With
       // NOTHING on screen the error has to be said, or the empty state claims
       // there is nothing to show when the truth is that the load failed.
       if (token === loadTokenRef.current && cachedLenRef.current === 0) {
-        setLoadError(e.message ?? 'Failed to load.');
+        setLoadError(e?.message ?? 'ფიდი ვერ ჩაიტვირთა.');
       }
     } finally {
       if (token === loadTokenRef.current) setLoading(false);
@@ -318,9 +326,10 @@ export function FeedTabV2({ onOpenProfile, onOpenMyProfile }: { onOpenProfile: (
           {Array.from({ length: 3 }, (_, i) => <SkeletonPost key={i} />)}
         </div>
       ) : loadError ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.025] py-12">
-          <span className="text-2xl">📡</span>
-          <p className="max-w-xs text-center text-xs text-white/50">{loadError}</p>
+        <div role="alert" className="flex flex-col items-center gap-2 rounded-2xl border border-white/[0.07] bg-white/[0.025] px-5 py-10">
+          <span className="text-3xl" aria-hidden>📡</span>
+          <p className="font-display text-sm font-semibold text-white/85">ფიდი ახლა ვერ ჩაიტვირთა</p>
+          <p className="max-w-xs text-center text-xs leading-relaxed text-white/45">{loadError}</p>
           <button
             type="button"
             onClick={doLoad}

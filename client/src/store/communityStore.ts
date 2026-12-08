@@ -425,7 +425,8 @@ export const useCommunityStore = create<CommunityStore>((set, get) => {
       const before = refresh || nonPinned.length === 0
         ? undefined
         : Math.min(...nonPinned.map(p => p.createdAt));
-      const posts = unwrap(await emitWithAck<any, Res<CommunityPostV2[]>>('community:feed_v2', { before, category: feedCategory, hashtag: activeHashtag }));
+      // A feed is twenty posts; if the server has not answered in seven seconds it is busy, and the screen asks once more.
+      const posts = unwrap(await emitWithAck<any, Res<CommunityPostV2[]>>('community:feed_v2', { before, category: feedCategory, hashtag: activeHashtag }, 7000));
       set(s => {
         if (s.feedCategory !== askedCategory || s.activeHashtag !== askedHashtag) return {};
         if (refresh) return { feedV2Posts: posts, feedV2HasMore: posts.length >= 20 };

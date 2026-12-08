@@ -858,7 +858,7 @@ export function StoriesStrip({ onOpenProfile }: { onOpenProfile: (id: string) =>
           {profile && <Avatar avatar={profile.avatar} avatarUrl={profile.avatarUrl ?? null} size={50} />}
           <span style={{ position: 'absolute', bottom: -2, right: -2, width: 20, height: 20, borderRadius: '50%', background: '#9b00ff', color: '#fff', fontSize: 14, lineHeight: '18px', textAlign: 'center', border: '2px solid #06040f' }}>{picking ? '…' : '+'}</span>
         </div>
-        <span className="font-mono text-[10px] text-white/45 truncate" style={{ maxWidth: 58 }}>{t.stories.yourStory}</span>
+        <span className="font-mono text-[10px] leading-tight text-white/45 text-center" style={{ maxWidth: 72 }}>{t.stories.yourStory}</span>
       </button>
 
       {groups.map((g, i) => {
