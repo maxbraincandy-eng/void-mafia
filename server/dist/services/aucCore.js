@@ -1,133 +1,129 @@
 /**
- * აუქციონი — the rules, and nothing else: who is a captain, who is for sale, how the bids go, how the points come.
+ * მაფიის აუქციონი — the rules, and nothing else: the list, the lots, the bids, the teams and who wins.
  *
- * Eight seats at least, always a multiple of four: the people who are in the room, and computer players for the rest.
- * A quarter of the seats are captains (chosen from the people, at random); each captain has twenty coins and buys three
- * of the others, one lot at a time, the lots coming up in random order. A captain can never bid so much that they could
- * not still fill their open places at a coin each. Whoever is not bought in the end is handed out for nothing.
+ * Everybody in the room is a captain with twenty coins. The lots are the players on the owner's list (a name and a
+ * strength from 1 to 10), put up one at a time in a random order. Each captain buys three; a captain can never bid so
+ * much that they could not still fill their open places at a coin each. A lot nobody wants is set aside, and whoever is
+ * still short of three at the end is given set-aside players for nothing.
  *
- * Then the points: a few rounds of a reaction test, every seat in it. A seat's time is its real time, with a handicap for
- * strength (a stronger player is given less), and the four quickest score 4, 3, 2 and 1. A team is its captain and the
- * three it bought, and its score is the sum of their points. The points are kept hidden until the match is over.
+ * Then the strengths of each captain's three are added up, and the biggest sum wins (on a tie, the captain who spent
+ * less; still a tie, they share it). Nobody ever sees a strength, nor a sum: only the places.
  *
  * THE RULES ARE PURE: no clock, no socket, no database. The room (aucService.ts) gives them the time.
  */
-export const ENGINE = 1;
+export const ENGINE = 2;
 export const COINS = 20;
 export const MIN_BID = 1;
 export const TEAM_SIZE = 3;
-export const MIN_SEATS = 8;
-export const ROUNDS = 5;
-/** Points for the four quickest in a round. */
-export const POINTS = [4, 3, 2, 1];
-export const DEFAULT_STRENGTH = 5;
-export const BOT_STRENGTH = 5;
-/** A stronger player is given this much less time (ms) per point of strength above the middle. */
-export const HANDICAP_MS = 15;
-export const FALSE_START_PENALTY_MS = 1500;
-export const NO_TAP_MS = 4000;
-// ── Seats ───────────────────────────────────────────────────────────────────────
-/** Seats needed for `humans` people: at least eight, and a multiple of four. */
-export function seatCount(humans) {
-    return Math.max(MIN_SEATS, Math.ceil(humans / 4) * 4);
-}
-/** Captains: a quarter of the seats. */
-export function captainCount(seats) { return seats / 4; }
+// ── The list ────────────────────────────────────────────────────────────────────
 /** Strength is a whole number from 1 to 10. */
 export function clampStrength(v) {
     const n = typeof v === 'number' ? Math.round(v) : Number.parseInt(String(v ?? ''), 10);
     if (!Number.isFinite(n))
-        return DEFAULT_STRENGTH;
+        return 5;
     return Math.max(1, Math.min(10, n));
 }
-/** The key a name is matched by: its letters and digits, lowercased — so an emoji, a dash or a capital does not matter. */
-export function nameKey(name) {
-    return name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+/** A name as it is kept: exactly as written (capitals, emoji and all), spaces tidied. "DON" and "don" are two players. */
+export function poolName(name) {
+    return name.normalize('NFC').replace(/\s+/g, ' ').trim().slice(0, 60);
 }
 /**
- * A pasted list: one player to a line, "name - 7". Numbering in front is ignored, and so is anything that is not a name
- * with a strength. A name repeated keeps its first strength. Returns what can be kept, and what could not be read.
+ * A pasted list: one player to a line, "name - 7". Numbering in front ("12. ") is ignored, and so is a word after the
+ * number ("- 10 ლეგენდარული"). The last dash with a number after it is the one that counts, so a name may have dashes
+ * of its own ("DEIMOS-13- - 6"). A name written twice keeps its first strength. A line with no number from 1 to 10 is
+ * not read.
  */
-export function parseStrengthList(text) {
+export function parsePoolList(text) {
     const entries = [];
     const seen = new Set();
-    let duplicates = 0, skipped = 0;
+    const duplicates = [];
+    const skipped = [];
     for (const raw of text.split(/\r?\n/)) {
         const line = raw.trim();
         if (!line)
             continue;
-        const m = line.match(/^(.*?)[-–—]\s*(\d{1,2})\s*$/);
+        const m = line.match(/^(.+)[-–—]\s*(\d{1,3})(?:\s+\D.*)?$/u);
         if (!m) {
-            skipped++;
+            skipped.push(line);
             continue;
         }
-        const name = m[1].replace(/^\s*\d+[.)]?\s+/, '').replace(/^[\s\-–—]+|[\s\-–—]+$/g, '').trim();
-        const key = nameKey(name);
+        const name = poolName(m[1].replace(/^\s*\d{1,3}[.)]\s*/, ''));
         const strength = Number(m[2]);
-        if (!key || strength < 1 || strength > 10) {
-            skipped++;
+        if (!name || !Number.isInteger(strength) || strength < 1 || strength > 10) {
+            skipped.push(line);
             continue;
         }
-        if (seen.has(key)) {
-            duplicates++;
+        if (seen.has(name)) {
+            duplicates.push(name);
             continue;
         }
-        seen.add(key);
-        entries.push({ key, name, strength: clampStrength(strength) });
+        seen.add(name);
+        entries.push({ name, strength });
     }
     return { entries, duplicates, skipped };
 }
 // ── The auction ─────────────────────────────────────────────────────────────────
-/** Hard cap on a lot: bids extend it, but not for ever. */
-export const LOT_FIRST_MS = 15000;
-export const LOT_AFTER_BID_MS = 8000;
-export const LOT_CAP_MS = 35000;
+export const LOT_FIRST_MS = 12000;
+export const LOT_AFTER_BID_MS = 7000;
+/** Bids extend a lot, but not for ever. */
+export const LOT_CAP_MS = 40000;
+export function openPlaces(team) { return TEAM_SIZE - team.members.length; }
 /** The most a captain may bid right now: what they have, minus a coin for each place they would still have to fill after. */
-export function maxBid(team, afterWinning = true) {
-    const open = TEAM_SIZE - team.members.length - (afterWinning ? 1 : 0);
+export function maxBid(team) {
+    const open = openPlaces(team) - 1;
     return Math.max(0, team.coinsLeft - Math.max(0, open));
 }
-export function openPlaces(team) { return TEAM_SIZE - team.members.length; }
-/** Starts an auction: the captains, the lots (the others, in a random order), and everybody's coins. */
-export function newAuction(seats, captains, shuffle) {
+export const minBidOf = (st) => Math.max(MIN_BID, (st.lot?.price ?? 0) + 1);
+/** Starts an auction: the captains with their coins, and every lot in a random order. */
+export function newAuction(captains, lots, shuffle) {
     const teams = {};
     for (const c of captains)
         teams[c] = { captain: c, members: [], coinsLeft: COINS, buys: [] };
-    const lots = seats.map(s => s.id).filter(id => !captains.includes(id));
-    return { teams, order: [...captains], queue: shuffle(lots), unsold: [], lot: null, done: false };
+    return { teams, order: [...captains], queue: shuffle([...lots]), unsold: [], lot: null, shown: 0, done: false };
 }
-/** Whether a captain may bid on the lot in front (not their own, places left, enough to bid at least the minimum). */
+export const allFull = (st) => st.order.every(c => openPlaces(st.teams[c]) <= 0);
+/** Whether a captain may make this bid on the lot in front. */
 export function canBid(st, captain, bid) {
     const t = st.teams[captain];
     if (!t || st.done || !st.lot)
         return { ok: false, error: 'ახლა ვერ ბიდავ.' };
-    if (st.lot.seat === captain)
-        return { ok: false, error: 'საკუთარ თავს ვერ ყიდულობ.' };
     if (openPlaces(t) <= 0)
-        return { ok: false, error: 'შენ გუნდს უკვე სავსე აქვს.' };
+        return { ok: false, error: 'შენი გუნდი უკვე სავსეა.' };
     if (st.lot.leader === captain)
         return { ok: false, error: 'შენ უკვე ხარ ყველაზე მაღალი.' };
     if (!Number.isInteger(bid) || bid < MIN_BID)
         return { ok: false, error: 'ბიდი მთელი რიცხვი უნდა იყოს.' };
-    const min = Math.max(MIN_BID, st.lot.price + 1);
+    const min = minBidOf(st);
     if (bid < min)
         return { ok: false, error: `ბიდი ${min}-ზე ნაკლები არ უნდა იყოს.` };
     if (bid > maxBid(t))
-        return { ok: false, error: `ამდენი ვერ გაიწევ — ${maxBid(t)} ქოინს ვერ გადააცილებ.` };
+        return { ok: false, error: `ამდენს ვერ გაიღებ — მაქსიმუმ ${maxBid(t)} ქოინი.` };
     return { ok: true };
 }
-/** Puts the next lot on the table, if there is one. */
+/** Whether this captain still has a say on the lot in front: places left, not leading, and able to bid the minimum. */
+export function canStillBid(st, captain) {
+    const t = st.teams[captain];
+    if (!t || !st.lot || st.done)
+        return false;
+    return openPlaces(t) > 0 && st.lot.leader !== captain && maxBid(t) >= minBidOf(st);
+}
+/** Puts the next lot on the table — unless every team is full, or there are no more. */
 export function openNextLot(st, now) {
     if (st.lot || st.done)
         return;
+    if (allFull(st)) {
+        st.done = true;
+        return;
+    }
     const next = st.queue.shift();
     if (next === undefined) {
         st.done = true;
         return;
     }
-    st.lot = { seat: next, price: 0, leader: null, endsAt: now + LOT_FIRST_MS, startedAt: now };
+    st.shown += 1;
+    st.lot = { id: next, price: 0, leader: null, endsAt: now + LOT_FIRST_MS, startedAt: now, passed: [] };
 }
-/** A bid on the lot in front: it becomes the leader, and the lot is given a little more time (up to the cap). */
+/** A bid on the lot in front: it leads, and the lot is given a little more time (up to the cap). */
 export function placeBid(st, captain, bid, now) {
     const c = canBid(st, captain, bid);
     if (!c.ok)
@@ -135,85 +131,86 @@ export function placeBid(st, captain, bid, now) {
     const lot = st.lot;
     lot.price = bid;
     lot.leader = captain;
+    lot.passed = lot.passed.filter(x => x !== captain);
     lot.endsAt = Math.min(lot.startedAt + LOT_CAP_MS, Math.max(lot.endsAt, now + LOT_AFTER_BID_MS));
     return { ok: true };
 }
-/** A lot whose time has run out: sold to the leader, or set aside. */
-export function closeLot(st, now) {
+/** A captain will not bid on this one. */
+export function pass(st, captain) {
+    if (!st.lot || st.done || !st.teams[captain])
+        return { ok: false, error: 'ახლა ვერ იპასებ.' };
+    if (st.lot.leader === captain)
+        return { ok: false, error: 'შენ ხარ ყველაზე მაღალი — პასი არ შეიძლება.' };
+    if (!st.lot.passed.includes(captain))
+        st.lot.passed.push(captain);
+    return { ok: true };
+}
+/**
+ * Whether the lot in front can end before its time: every captain in `present` who still has a say on it has passed.
+ * (A captain who is not present — gone, or offline — is not waited for; one who is offline is, see the room.)
+ */
+export function everyonePassed(st, present) {
+    if (!st.lot)
+        return false;
+    const deciders = present.filter(c => canStillBid(st, c));
+    return deciders.every(c => st.lot.passed.includes(c));
+}
+/** Ends the lot in front: sold to the leader, or set aside. */
+export function closeLot(st) {
     const lot = st.lot;
-    if (!lot || now < lot.endsAt)
+    if (!lot)
         return null;
     st.lot = null;
     if (lot.leader) {
         const t = st.teams[lot.leader];
-        t.members.push(lot.seat);
+        t.members.push(lot.id);
         t.coinsLeft -= lot.price;
-        t.buys.push({ seat: lot.seat, price: lot.price });
-        return { sold: true, seat: lot.seat, leader: lot.leader, price: lot.price };
+        t.buys.push({ lot: lot.id, price: lot.price });
+        return { sold: true, lot: lot.id, leader: lot.leader, price: lot.price };
     }
-    st.unsold.push(lot.seat);
-    return { sold: false, seat: lot.seat, leader: null, price: 0 };
+    st.unsold.push(lot.id);
+    return { sold: false, lot: lot.id, leader: null, price: 0 };
 }
 /**
- * When every lot has been through the room: the set-aside ones go, for nothing, to whichever captains still have places
- * (in turn, so that nobody gets them all). Returns the placements.
+ * When the lots have run out with places still open: set-aside players go, for nothing and at random, to whoever is
+ * short (the shortest first, so nobody gets them all). Returns the placements.
  */
 export function handOutUnsold(st, shuffle) {
     const out = [];
-    for (const seat of shuffle([...st.unsold])) {
+    const spare = shuffle([...st.unsold, ...st.queue]);
+    st.queue = [];
+    for (const lot of spare) {
         const open = st.order.filter(c => openPlaces(st.teams[c]) > 0);
         if (open.length === 0)
             break;
-        const cap = open.sort((a, b) => st.teams[a].members.length - st.teams[b].members.length)[0];
-        st.teams[cap].members.push(seat);
-        st.teams[cap].buys.push({ seat, price: 0 });
-        out.push({ seat, captain: cap });
+        const cap = [...open].sort((a, b) => st.teams[a].members.length - st.teams[b].members.length)[0];
+        st.teams[cap].members.push(lot);
+        st.teams[cap].buys.push({ lot, price: 0 });
+        out.push({ lot, captain: cap });
     }
     st.unsold = [];
+    st.done = true;
     return out;
 }
-/** Each team: the captain and what they bought. Every seat is on exactly one team once the auction is over. */
-export function teamSeats(st, captain) {
-    const t = st.teams[captain];
-    return [t.captain, ...t.members];
-}
-// ── The points ──────────────────────────────────────────────────────────────────
 /**
- * A round, as the times came in: each seat's time (ms from "now!"), or null for no tap. A false start counts as the worst
- * time it can be. Strength is a handicap: the stronger the seat, the more is taken off its time. Returns the four quickest
- * (by adjusted time) with their points, and everybody's adjusted time for the record.
+ * Every team's power (the sum of its players' strengths) and its place: the biggest power first; on a tie, the one who
+ * spent less; still a tie, the same place. The winners are everybody in first place.
  */
-export function scoreRound(times) {
-    const adjusted = times.map(t => {
-        // a false start is a penalty; no tap at all is the slowest there is
-        const raw = t.falseStart ? FALSE_START_PENALTY_MS : t.ms ?? NO_TAP_MS;
-        return { seat: t.seat, scored: t.ms !== null && !t.falseStart, adj: raw + (10 - clampStrength(t.strength)) * HANDICAP_MS };
-    });
-    adjusted.sort((a, b) => a.adj - b.adj || a.seat.localeCompare(b.seat));
-    const points = {};
-    for (const t of times)
-        points[t.seat] = 0;
-    let place = 0;
-    for (const a of adjusted) {
-        if (!a.scored || place >= POINTS.length)
-            continue;
-        points[a.seat] = POINTS[place];
-        place++;
-    }
-    return { points, order: adjusted.map(a => a.seat) };
-}
-/** A bot's reaction: a little better for a stronger bot, with some luck. Deterministic for a given draw. */
-export function botTime(strength, roll) {
-    return Math.round(260 + roll * 420 - (clampStrength(strength) - 5) * 18);
-}
-/** Every team's total, and who won (the highest total; a tie shares it). */
-export function teamResults(st, points) {
+export function teamResults(st, strengthOf) {
     const teams = st.order.map(c => {
-        const seats = teamSeats(st, c);
         const t = st.teams[c];
-        return { captain: c, members: [...t.members], points: seats.reduce((s, id) => s + (points[id] ?? 0), 0), spent: t.buys.reduce((s, b) => s + b.price, 0) };
+        return { captain: c, members: [...t.members], power: t.members.reduce((s, id) => s + clampStrength(strengthOf(id)), 0), spent: t.buys.reduce((s, b) => s + b.price, 0), place: 0 };
     });
-    const best = Math.max(0, ...teams.map(t => t.points));
-    return { teams, winners: teams.filter(t => t.points === best && best > 0).map(t => t.captain) };
+    const sorted = [...teams].sort((a, b) => b.power - a.power || a.spent - b.spent);
+    sorted.forEach((t, i) => {
+        const prev = sorted[i - 1];
+        t.place = prev && prev.power === t.power && prev.spent === t.spent ? prev.place : i + 1;
+    });
+    return { teams: sorted, winners: sorted.filter(t => t.place === 1).map(t => t.captain) };
+}
+/** How many teams finished below this one (the rating's points). */
+export function beatenBy(teams, captain) {
+    const me = teams.find(t => t.captain === captain);
+    return me ? teams.filter(t => t.place > me.place).length : 0;
 }
 //# sourceMappingURL=aucCore.js.map

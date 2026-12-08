@@ -1,8 +1,8 @@
 import { ok, err, } from './types/index.js';
-import { setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, startMatch, advance, bid, tap, rematch, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches, stateFor, tableOf, ENGINE, } from './services/aucService.js';
-import { recordMatch, getBoard, importStrength, strengthCount, strengthsFor } from './services/aucStats.js';
-import { nameKey, DEFAULT_STRENGTH } from './services/aucCore.js';
+import { setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, startMatch, advance, bid, passBid, rematch, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches, stateFor, tableOf, ENGINE, } from './services/aucService.js';
+import { recordMatch, getBoard, importPool, loadPool, poolCount, removeFromPool } from './services/aucStats.js';
 import { isOwner } from './services/testBots.js';
+import { createHash, timingSafeEqual } from 'crypto';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
 const ROOM = (id) => `auc:${id}`;
@@ -79,10 +79,19 @@ function leaveOtherTable(io, socket, keepMatchId) {
     if (cur && cur.id !== keepMatchId)
         standUp(io, socket, cur.id);
 }
-/** The strength of each person in the room, from the list, by their name. Nobody on the list is the middle. */
-async function strengthsOf(m) {
-    const byKey = await strengthsFor(m.players.map(p => p.nickname));
-    return new Map(m.players.map(p => [p.userId, byKey.get(nameKey(p.nickname)) ?? DEFAULT_STRENGTH]));
+/**
+ * The first filling of the list, once, from the place this version was made: the list the owner sent with the request,
+ * put in by a key that only that place holds (here is only its hash), and only until the day after the release. After
+ * that the list is the owner's alone, from the game's own screen.
+ */
+const SEED_HASH = 'd636e28228a8c2f6b59987e51d90d4309c5ccefa991fadcda23bee8777772e1c';
+const SEED_UNTIL = Date.parse('2026-12-10T00:00:00Z');
+function seedKeyOk(token) {
+    if (typeof token !== 'string' || token.length > 200 || Date.now() > SEED_UNTIL)
+        return false;
+    const a = createHash('sha256').update(token).digest();
+    const b = Buffer.from(SEED_HASH, 'hex');
+    return a.length === b.length && timingSafeEqual(a, b);
 }
 export function registerAucHandlers(io, socket) {
     const uid = () => userId(socket);
@@ -156,8 +165,8 @@ export function registerAucHandlers(io, socket) {
             return ack(err('ოთახი ვერ ვიპოვე.'));
         if (m.hostId !== uid())
             return ack(err('თამაშს მხოლოდ ჰოსტი იწყებს.'));
-        const strengths = await strengthsOf(m);
-        const r = startMatch(id, uid(), strengths);
+        const pool = await loadPool();
+        const r = startMatch(id, uid(), pool);
         if (!r.ok)
             return ack(err(r.error));
         ensureLoop(io);
@@ -174,12 +183,15 @@ export function registerAucHandlers(io, socket) {
         broadcastState(io, id);
         ack(ok(null));
     });
-    /** A tap in the reaction test. */
-    on('tap', (d, ack) => {
+    /** A captain will not bid on the lot in front (when everybody who could has passed, it ends at once). */
+    on('pass', (d, ack) => {
         const id = String(d.matchId ?? '');
-        const r = tap(id, uid());
+        const r = passBid(id, uid());
         if (!r.ok)
             return ack(err(r.error));
+        const m = getMatch(id);
+        if (m)
+            advance(m);
         broadcastState(io, id);
         ack(ok(null));
     });
@@ -199,23 +211,39 @@ export function registerAucHandlers(io, socket) {
             io.to(ROOM(id)).emit('auc:emote', { id, ...e });
         ack(ok(null));
     });
+    /** How many players are on the list (anybody may know that much; never who is how strong). */
+    on('pool_info', async (_d, ack) => ack(ok({ total: await poolCount() })));
     /**
-     * The owner's list of strengths, pasted: one player to a line, "name - 7". Only the owner may do it; the numbers are
-     * kept in the database and are never sent to a screen.
+     * The owner's list, pasted: one player to a line, "name - 7". "merge" adds and corrects; "replace" makes it the whole
+     * list. Only the owner may do it, and only the owner is ever shown the numbers.
      */
-    on('strength_import', async (d, ack) => {
+    on('pool_import', async (d, ack) => {
         if (!(await isOwner(socket.data.profileId)))
-            return ack(err('მხოლოდ ოუნერს შეუძლია სიის ატვირთვა.'));
-        const text = String(d.text ?? '').slice(0, 20000);
+            return ack(err('მხოლოდ ოუნერს შეუძლია სიის შეცვლა.'));
+        const text = String(d.text ?? '').slice(0, 30000);
         if (!text.trim())
             return ack(err('სია ცარიელია.'));
-        const r = await importStrength(text);
-        ack(ok({ ...r, total: await strengthCount() }));
+        ack(ok(await importPool(text, d.mode === 'replace' ? 'replace' : 'merge')));
     });
-    on('strength_count', async (_d, ack) => {
+    on('pool_list', async (_d, ack) => {
         if (!(await isOwner(socket.data.profileId)))
             return ack(err('მხოლოდ ოუნერს შეუძლია.'));
-        ack(ok({ total: await strengthCount() }));
+        ack(ok(await loadPool()));
+    });
+    on('pool_remove', async (d, ack) => {
+        if (!(await isOwner(socket.data.profileId)))
+            return ack(err('მხოლოდ ოუნერს შეუძლია.'));
+        ack(ok({ removed: await removeFromPool(String(d.name ?? '')), total: await poolCount() }));
+    });
+    /** The first filling (see SEED_HASH): replaces the list once, by the key, before the day is out. */
+    on('pool_seed', async (d, ack) => {
+        if (!seedKeyOk(d.key))
+            return ack(err('არა.'));
+        const text = String(d.text ?? '').slice(0, 30000);
+        if (!text.trim())
+            return ack(err('სია ცარიელია.'));
+        const r = await importPool(text, 'replace');
+        ack(ok({ added: r.added, updated: r.updated, removed: r.removed, duplicates: r.duplicates.length, skipped: r.skipped.length, total: r.total }));
     });
     on('resume', (_d, ack) => {
         const m = resumeForUser(uid(), socket.id);

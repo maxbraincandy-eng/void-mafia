@@ -1,37 +1,45 @@
 /**
- * აუქციონი — the strength list, the board and the winners' list. Three small tables, made here the first time they are
- * needed (the game is self-contained):
+ * მაფიის აუქციონი — the list of players, the board and the last matches. Small tables, made here the first time they
+ * are needed (the game is self-contained):
  *
- *   auc_strength  one line per player: the key of their name and their strength (1–10). Only the owner may put it in
- *                 (a pasted list), and nobody ever sees the numbers in a room — only the rules use them.
- *   auc_stats     one row per player for all time and for the month: matches, team wins, points, coins spent.
- *   auc_recent    the last matches won: the winning team, its score, its best buy.
+ *   auc_pool     the owner's list: one line per player, the name exactly as written and its strength (1–10). Every lot
+ *                of a match comes from here. Only the owner may change it, and only the owner may read the numbers.
+ *   auc_rating   one row per player for all time and for the month: matches, wins, teams beaten, coins spent.
+ *   auc_games    the last matches: the winners, and every team with its place and what it paid.
+ *
+ * (auc_strength, auc_stats and auc_recent were the first version's, and are no longer read.)
  */
+import { type PoolEntry } from './aucCore.js';
 export interface MatchRecord {
     at: number;
     players: Array<{
         userId: string;
         nickname: string;
         won: boolean;
-        points: number;
+        beaten: number;
         spent: number;
+        place: number;
     }>;
     winners: string[];
     teams: Array<{
         captain: string;
-        members: string[];
-        points: number;
+        place: number;
+        spent: number;
+        members: Array<{
+            name: string;
+            price: number;
+        }>;
     }>;
-    bestBuy: {
+    dearest: {
         name: string;
         price: number;
-        points: number;
+        captain: string;
     } | null;
 }
 export interface Totals {
     matches: number;
     wins: number;
-    points: number;
+    beaten: number;
     spent: number;
 }
 export declare const noTotals: () => Totals;
@@ -46,17 +54,8 @@ export interface BoardRow extends Totals {
 export interface Recent {
     at: number;
     winners: string[];
-    points: number;
-    bestBuy: {
-        name: string;
-        price: number;
-        points: number;
-    } | null;
-    teams: Array<{
-        captain: string;
-        members: string[];
-        points: number;
-    }>;
+    teams: MatchRecord['teams'];
+    dearest: MatchRecord['dearest'];
 }
 export interface Board {
     rows: BoardRow[];
@@ -64,23 +63,29 @@ export interface Board {
     seasonKey: string;
     recent: Recent[];
 }
-/** A match worth keeping: two people at least, and the points went somewhere. */
+/** A match worth keeping: two captains at least. */
 export declare const countable: (r: MatchRecord) => boolean;
 export declare const seasonOf: (now?: number) => string;
 export declare function ensureSchema(): Promise<void>;
+export type ImportMode = 'merge' | 'replace';
+export interface ImportResult {
+    added: number;
+    updated: number;
+    removed: number;
+    duplicates: string[];
+    skipped: string[];
+    total: number;
+}
 /**
- * The owner's pasted list goes in. A name already there is kept as it was (the first line wins), so pasting the same list
- * twice changes nothing. Returns how many were kept, and how many lines were not readable or were repeated.
+ * The owner's pasted list goes in. "merge": new names are added and the strength of a name already there is changed.
+ * "replace": the list becomes the whole list (anybody not on it is taken off). Lines that cannot be read change nothing.
  */
-export declare function importStrength(text: string, now?: number): Promise<{
-    saved: number;
-    duplicates: number;
-    skipped: number;
-}>;
-/** The strengths of some people, by their name. Anybody not on the list is the middle of the scale. */
-export declare function strengthsFor(names: string[]): Promise<Map<string, number>>;
-export declare function strengthCount(): Promise<number>;
-/** Keep one finished match: each player's row for all time and for the month, and the winners' list. */
+export declare function importPool(text: string, mode: ImportMode, now?: number): Promise<ImportResult>;
+/** The whole list, for a match (and for the owner's eyes). */
+export declare function loadPool(): Promise<PoolEntry[]>;
+export declare function poolCount(): Promise<number>;
+export declare function removeFromPool(name: string): Promise<boolean>;
+/** Keep one finished match: each player's row for all time and for the month, and the match in the list of the last ones. */
 export declare function recordMatch(rec: MatchRecord): Promise<void>;
 export declare function getBoard(scope: Scope, userId: string | null, now?: number, limit?: number): Promise<Board>;
 //# sourceMappingURL=aucStats.d.ts.map

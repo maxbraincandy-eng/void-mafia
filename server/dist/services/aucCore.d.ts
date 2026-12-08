@@ -1,56 +1,46 @@
 /**
- * აუქციონი — the rules, and nothing else: who is a captain, who is for sale, how the bids go, how the points come.
+ * მაფიის აუქციონი — the rules, and nothing else: the list, the lots, the bids, the teams and who wins.
  *
- * Eight seats at least, always a multiple of four: the people who are in the room, and computer players for the rest.
- * A quarter of the seats are captains (chosen from the people, at random); each captain has twenty coins and buys three
- * of the others, one lot at a time, the lots coming up in random order. A captain can never bid so much that they could
- * not still fill their open places at a coin each. Whoever is not bought in the end is handed out for nothing.
+ * Everybody in the room is a captain with twenty coins. The lots are the players on the owner's list (a name and a
+ * strength from 1 to 10), put up one at a time in a random order. Each captain buys three; a captain can never bid so
+ * much that they could not still fill their open places at a coin each. A lot nobody wants is set aside, and whoever is
+ * still short of three at the end is given set-aside players for nothing.
  *
- * Then the points: a few rounds of a reaction test, every seat in it. A seat's time is its real time, with a handicap for
- * strength (a stronger player is given less), and the four quickest score 4, 3, 2 and 1. A team is its captain and the
- * three it bought, and its score is the sum of their points. The points are kept hidden until the match is over.
+ * Then the strengths of each captain's three are added up, and the biggest sum wins (on a tie, the captain who spent
+ * less; still a tie, they share it). Nobody ever sees a strength, nor a sum: only the places.
  *
  * THE RULES ARE PURE: no clock, no socket, no database. The room (aucService.ts) gives them the time.
  */
-export declare const ENGINE = 1;
+export declare const ENGINE = 2;
 export declare const COINS = 20;
 export declare const MIN_BID = 1;
 export declare const TEAM_SIZE = 3;
-export declare const MIN_SEATS = 8;
-export declare const ROUNDS = 5;
-/** Points for the four quickest in a round. */
-export declare const POINTS: readonly [4, 3, 2, 1];
-export declare const DEFAULT_STRENGTH = 5;
-export declare const BOT_STRENGTH = 5;
-/** A stronger player is given this much less time (ms) per point of strength above the middle. */
-export declare const HANDICAP_MS = 15;
-export declare const FALSE_START_PENALTY_MS = 1500;
-export declare const NO_TAP_MS = 4000;
-export interface Seat {
-    id: string;
-    nickname: string;
-    human: boolean;
-    /** 1…10 (from the strength list); bots have the same middle. Hidden from everybody but the rules. */
+/** A player on the list: kept by the room, never sent to a screen with its strength. */
+export interface PoolEntry {
+    name: string;
     strength: number;
 }
 export interface Team {
     captain: string;
+    /** The lots bought (lot ids), in order. */
     members: string[];
     coinsLeft: number;
-    /** Every purchase, in order: who, for how much. */
+    /** Every purchase, in order: which lot, for how much (0 = handed out). */
     buys: Array<{
-        seat: string;
+        lot: string;
         price: number;
     }>;
 }
 export interface Lot {
-    seat: string;
-    /** Highest bid so far, the captain who made it (null before any). */
+    id: string;
+    /** Highest bid so far, and the captain who made it (null before any). */
     price: number;
     leader: string | null;
-    /** When the lot ends (ms since the epoch on the room's clock); pushed back by each bid, up to a hard cap. */
+    /** When the lot ends (ms on the room's clock); pushed back by each bid, up to a hard cap. */
     endsAt: number;
     startedAt: number;
+    /** Captains who said they will not bid on it. */
+    passed: string[];
 }
 export interface AuctionState {
     teams: Record<string, Team>;
@@ -58,96 +48,96 @@ export interface AuctionState {
     queue: string[];
     unsold: string[];
     lot: Lot | null;
+    /** How many lots have been up so far (the one in front included). */
+    shown: number;
     done: boolean;
 }
-/** Seats needed for `humans` people: at least eight, and a multiple of four. */
-export declare function seatCount(humans: number): number;
-/** Captains: a quarter of the seats. */
-export declare function captainCount(seats: number): number;
 /** Strength is a whole number from 1 to 10. */
 export declare function clampStrength(v: unknown): number;
-/** The key a name is matched by: its letters and digits, lowercased — so an emoji, a dash or a capital does not matter. */
-export declare function nameKey(name: string): string;
+/** A name as it is kept: exactly as written (capitals, emoji and all), spaces tidied. "DON" and "don" are two players. */
+export declare function poolName(name: string): string;
 /**
- * A pasted list: one player to a line, "name - 7". Numbering in front is ignored, and so is anything that is not a name
- * with a strength. A name repeated keeps its first strength. Returns what can be kept, and what could not be read.
+ * A pasted list: one player to a line, "name - 7". Numbering in front ("12. ") is ignored, and so is a word after the
+ * number ("- 10 ლეგენდარული"). The last dash with a number after it is the one that counts, so a name may have dashes
+ * of its own ("DEIMOS-13- - 6"). A name written twice keeps its first strength. A line with no number from 1 to 10 is
+ * not read.
  */
-export declare function parseStrengthList(text: string): {
-    entries: Array<{
-        key: string;
-        name: string;
-        strength: number;
-    }>;
-    duplicates: number;
-    skipped: number;
+export declare function parsePoolList(text: string): {
+    entries: PoolEntry[];
+    duplicates: string[];
+    skipped: string[];
 };
-/** Hard cap on a lot: bids extend it, but not for ever. */
-export declare const LOT_FIRST_MS = 15000;
-export declare const LOT_AFTER_BID_MS = 8000;
-export declare const LOT_CAP_MS = 35000;
-/** The most a captain may bid right now: what they have, minus a coin for each place they would still have to fill after. */
-export declare function maxBid(team: Team, afterWinning?: boolean): number;
+export declare const LOT_FIRST_MS = 12000;
+export declare const LOT_AFTER_BID_MS = 7000;
+/** Bids extend a lot, but not for ever. */
+export declare const LOT_CAP_MS = 40000;
 export declare function openPlaces(team: Team): number;
-/** Starts an auction: the captains, the lots (the others, in a random order), and everybody's coins. */
-export declare function newAuction(seats: Seat[], captains: string[], shuffle: <T>(a: T[]) => T[]): AuctionState;
-/** Whether a captain may bid on the lot in front (not their own, places left, enough to bid at least the minimum). */
+/** The most a captain may bid right now: what they have, minus a coin for each place they would still have to fill after. */
+export declare function maxBid(team: Team): number;
+export declare const minBidOf: (st: AuctionState) => number;
+/** Starts an auction: the captains with their coins, and every lot in a random order. */
+export declare function newAuction(captains: string[], lots: string[], shuffle: <T>(a: T[]) => T[]): AuctionState;
+export declare const allFull: (st: AuctionState) => boolean;
+/** Whether a captain may make this bid on the lot in front. */
 export declare function canBid(st: AuctionState, captain: string, bid: number): {
     ok: true;
 } | {
     ok: false;
     error: string;
 };
-/** Puts the next lot on the table, if there is one. */
+/** Whether this captain still has a say on the lot in front: places left, not leading, and able to bid the minimum. */
+export declare function canStillBid(st: AuctionState, captain: string): boolean;
+/** Puts the next lot on the table — unless every team is full, or there are no more. */
 export declare function openNextLot(st: AuctionState, now: number): void;
-/** A bid on the lot in front: it becomes the leader, and the lot is given a little more time (up to the cap). */
+/** A bid on the lot in front: it leads, and the lot is given a little more time (up to the cap). */
 export declare function placeBid(st: AuctionState, captain: string, bid: number, now: number): {
     ok: true;
 } | {
     ok: false;
     error: string;
 };
-/** A lot whose time has run out: sold to the leader, or set aside. */
-export declare function closeLot(st: AuctionState, now: number): {
+/** A captain will not bid on this one. */
+export declare function pass(st: AuctionState, captain: string): {
+    ok: true;
+} | {
+    ok: false;
+    error: string;
+};
+/**
+ * Whether the lot in front can end before its time: every captain in `present` who still has a say on it has passed.
+ * (A captain who is not present — gone, or offline — is not waited for; one who is offline is, see the room.)
+ */
+export declare function everyonePassed(st: AuctionState, present: string[]): boolean;
+/** Ends the lot in front: sold to the leader, or set aside. */
+export declare function closeLot(st: AuctionState): {
     sold: boolean;
-    seat: string;
+    lot: string;
     leader: string | null;
     price: number;
 } | null;
 /**
- * When every lot has been through the room: the set-aside ones go, for nothing, to whichever captains still have places
- * (in turn, so that nobody gets them all). Returns the placements.
+ * When the lots have run out with places still open: set-aside players go, for nothing and at random, to whoever is
+ * short (the shortest first, so nobody gets them all). Returns the placements.
  */
 export declare function handOutUnsold(st: AuctionState, shuffle: <T>(a: T[]) => T[]): Array<{
-    seat: string;
+    lot: string;
     captain: string;
 }>;
-/** Each team: the captain and what they bought. Every seat is on exactly one team once the auction is over. */
-export declare function teamSeats(st: AuctionState, captain: string): string[];
-/**
- * A round, as the times came in: each seat's time (ms from "now!"), or null for no tap. A false start counts as the worst
- * time it can be. Strength is a handicap: the stronger the seat, the more is taken off its time. Returns the four quickest
- * (by adjusted time) with their points, and everybody's adjusted time for the record.
- */
-export declare function scoreRound(times: Array<{
-    seat: string;
-    strength: number;
-    ms: number | null;
-    falseStart: boolean;
-}>): {
-    points: Record<string, number>;
-    order: string[];
-};
-/** A bot's reaction: a little better for a stronger bot, with some luck. Deterministic for a given draw. */
-export declare function botTime(strength: number, roll: number): number;
 export interface TeamResult {
     captain: string;
     members: string[];
-    points: number;
+    power: number;
     spent: number;
+    place: number;
 }
-/** Every team's total, and who won (the highest total; a tie shares it). */
-export declare function teamResults(st: AuctionState, points: Record<string, number>): {
+/**
+ * Every team's power (the sum of its players' strengths) and its place: the biggest power first; on a tie, the one who
+ * spent less; still a tie, the same place. The winners are everybody in first place.
+ */
+export declare function teamResults(st: AuctionState, strengthOf: (lot: string) => number): {
     teams: TeamResult[];
     winners: string[];
 };
+/** How many teams finished below this one (the rating's points). */
+export declare function beatenBy(teams: TeamResult[], captain: string): number;
 //# sourceMappingURL=aucCore.d.ts.map

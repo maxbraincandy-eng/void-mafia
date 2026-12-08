@@ -1,25 +1,25 @@
 /**
- * მაფიის აუქციონი — the rooms, the captains, the auction, the rounds and the results.
+ * მაფიის აუქციონი — the rooms, the auction and the results.
  *
- * The rules are in aucCore.ts; the strengths are in aucStats.ts (and are only ever looked at here). This file is the table:
- * who is in it, what phase it is in, and the clock that moves it on. A room is a state with deadlines; nothing is played
- * in real time except the reaction test, where a phone's tap is compared with the moment "now!" was shown.
+ * The rules are in aucCore.ts; the list (names and strengths) is in aucStats.ts, and is handed to a room when it starts.
+ * This file is the table: who is in it, what phase it is in, and the clock that moves it on.
  *
- * Two to twelve people sit; computer players fill the seats up to eight (or to the next four). A quarter of the seats are
- * captains, chosen at random from the people. Watchers see the same and cannot bid or tap. Nobody sees a strength number,
- * and nobody sees the points until the end.
+ * Two to twelve people sit, and every one of them is a captain. No computer players. The lots are players from the
+ * owner's list; nobody sees a strength, nor a team's sum — only who came first, second and so on. Watchers see the same
+ * and cannot bid.
  */
 import { randomBytes } from 'crypto';
-import { COINS, ROUNDS, TEAM_SIZE, ENGINE, DEFAULT_STRENGTH, BOT_STRENGTH, NO_TAP_MS, seatCount, captainCount, clampStrength, newAuction, openNextLot, placeBid, closeLot, handOutUnsold, canBid, maxBid, openPlaces, teamSeats, scoreRound, botTime, teamResults, LOT_FIRST_MS, } from './aucCore.js';
+import { COINS, TEAM_SIZE, ENGINE, LOT_FIRST_MS, LOT_AFTER_BID_MS, newAuction, openNextLot, placeBid, pass as passLot, closeLot, handOutUnsold, canBid, canStillBid, maxBid, minBidOf, openPlaces, everyonePassed, teamResults, beatenBy, clampStrength, } from './aucCore.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
 export const MAX_PLAYERS = 12;
 export const MIN_PLAYERS = 2;
-export const INTRO_MS = 6000;
-export const HANDOUT_MS = 2500;
-export const REVEAL_MS = 2500;
-export const WAIT_MIN_MS = 1500;
-export const WAIT_SPREAD_MS = 2000;
+export const INTRO_MS = 5000;
+/** The pause after a lot is sold (or set aside), so that everybody sees who got it. */
+export const SOLD_GAP_MS = 2200;
+export const HANDOUT_MS = 3000;
+/** The drum roll before the places. */
+export const REVEAL_MS = 4000;
 export const IDLE_CLOSE_MS = 60000;
 const GC_MS = 3 * 60 * 60 * 1000;
 export const EMOTES = ['😂', '🔥', '👏', '😱', '💰', '👑', '🤯', '🤝'];
@@ -44,10 +44,10 @@ const code6 = () => {
     }
 };
 const humans = (m) => m.players.filter(p => !p.left);
-const nameOf = (m, id) => m.players.find(p => p.userId === id)?.nickname ?? m.bots.find(b => b.id === id)?.nickname ?? '?';
-const strengthOf = (m, id) => m.players.find(p => p.userId === id)?.strength ?? m.bots.find(b => b.id === id)?.strength ?? DEFAULT_STRENGTH;
+const nameOf = (m, id) => m.players.find(p => p.userId === id)?.nickname ?? '?';
+const lotName = (m, id) => m.lots.get(id)?.name ?? '?';
 function seatOf(userId, socketId, nickname, who) {
-    return { userId, socketId, nickname: nickname.trim().slice(0, 24) || 'Player', connected: true, ...person(who), strength: DEFAULT_STRENGTH, left: false };
+    return { userId, socketId, nickname: nickname.trim().slice(0, 24) || 'Player', connected: true, ...person(who), left: false };
 }
 // ── Rooms ───────────────────────────────────────────────────────────────────────
 export const getMatch = (id) => matches.get(id) ?? null;
@@ -63,9 +63,9 @@ export function tableOf(userId) { const id = playerMatch.get(userId); return id 
 export function createMatch(hostId, socketId, nickname, who, now = Date.now()) {
     const id = randomBytes(8).toString('hex');
     const m = {
-        id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, bots: [], seatIds: [], captains: [], auction: null,
-        phase: 'intro', deadline: 0, round: 0, goAt: 0, taps: new Map(), botRolls: new Map(), points: {}, lastRound: null, winners: [],
-        createdAt: now, emoteAt: new Map(), idleSince: null, finalTeams: null,
+        id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, captains: [], lots: new Map(), auction: null,
+        phase: 'intro', deadline: 0, lastSale: null, nextLotAt: 0, handedOut: [], final: null,
+        createdAt: now, emoteAt: new Map(), idleSince: null,
         players: [], spectators: [], kicked: new Set(), nudgedAt: new Map(),
     };
     m.players.push(seatOf(hostId, socketId, nickname, who));
@@ -129,8 +129,8 @@ export function leaveSpectator(matchId, userId) {
     return m;
 }
 /**
- * A player walks out, or is taken out. In the lobby the seat goes. In a match the seat stays, played by the room (a
- * computer player's time, and no bids for a captain who has gone); the points they have stay with the team.
+ * A player walks out, or is taken out. In the lobby the seat goes. In a match their team stays as it is (no more bids;
+ * what is short is handed out at the end), and it is still placed.
  */
 function removePlayer(m, userId) {
     if (playerMatch.get(userId) === m.id)
@@ -239,11 +239,8 @@ export function startBlock(m) {
         return 'ყველა მოთამაშე ხაზზე არ არის.';
     return null;
 }
-/**
- * The host starts. `strengths` is what the list says of each person (by user id); anybody not on it is in the middle.
- * Computer players fill the room to eight (or to the next four); a quarter of the seats are captains, drawn from the people.
- */
-export function startMatch(matchId, byUserId, strengths, now = Date.now()) {
+/** The host starts. `pool` is the owner's list: every lot of the match comes from it. Everybody sitting is a captain. */
+export function startMatch(matchId, byUserId, pool, now = Date.now()) {
     const m = matches.get(matchId);
     if (!m || m.hostId !== byUserId)
         return no('ახლა ვერ დაიწყებ — მხოლოდ ჰოსტი იწყებს.');
@@ -253,27 +250,25 @@ export function startMatch(matchId, byUserId, strengths, now = Date.now()) {
     if (why)
         return no(why);
     const hs = humans(m);
-    const seats = seatCount(hs.length);
-    m.bots = Array.from({ length: seats - hs.length }, (_, i) => ({ id: `bot:${m.id}:${i + 1}`, nickname: `ბოტი ${i + 1} 🤖`, strength: BOT_STRENGTH }));
-    for (const p of m.players) {
-        p.strength = clampStrength(strengths.get(p.userId) ?? DEFAULT_STRENGTH);
+    const need = hs.length * TEAM_SIZE;
+    if (pool.length < need)
+        return no(pool.length === 0 ? 'მოთამაშეების სია ცარიელია — ოუნერმა უნდა ატვირთოს.' : `სიაში მინიმუმ ${need} მოთამაშე უნდა იყოს (ახლა ${pool.length}).`);
+    for (const p of m.players)
         p.left = false;
-    }
-    m.seatIds = shuffle([...hs.map(p => p.userId), ...m.bots.map(b => b.id)]);
-    const C = captainCount(seats);
-    m.captains = shuffle(hs.map(p => p.userId)).slice(0, C);
-    m.captains = m.seatIds.filter(id => m.captains.includes(id));
-    m.points = Object.fromEntries(m.seatIds.map(id => [id, 0]));
-    m.lastRound = null;
-    m.winners = [];
-    m.finalTeams = null;
-    m.round = 0;
-    m.auction = newAuction(m.seatIds.map(id => ({ id, nickname: '', human: !id.startsWith('bot:'), strength: strengthOf(m, id) })), m.captains, shuffle);
+    m.captains = hs.map(p => p.userId);
+    m.lots = new Map(pool.map((e, i) => [`l${i + 1}`, { name: e.name, strength: clampStrength(e.strength) }]));
+    m.auction = newAuction(m.captains, [...m.lots.keys()], shuffle);
+    m.final = null;
+    m.lastSale = null;
+    m.nextLotAt = 0;
+    m.handedOut = [];
     m.status = 'play';
     m.phase = 'intro';
     m.deadline = now + INTRO_MS;
     return { ok: true, match: m };
 }
+/** Captains still in the room (gone ones are not waited for; offline ones are, until the lot's time is up). */
+const present = (m) => m.captains.filter(c => m.players.some(p => p.userId === c && !p.left));
 /** Moves the room on by the clock. Null when nothing happened. */
 export function advance(m, now = Date.now()) {
     if (m.status !== 'play' || !m.auction)
@@ -284,77 +279,54 @@ export function advance(m, now = Date.now()) {
             if (now < m.deadline)
                 return null;
             m.phase = 'auction';
-            openNextLot(st, now);
-            m.deadline = st.lot?.endsAt ?? now;
-            return { changed: true };
+            return nextLot(m, now);
         case 'auction': {
-            if (st.lot && now >= st.lot.endsAt) {
-                closeLot(st, now);
-                openNextLot(st, now);
-                m.deadline = st.lot?.endsAt ?? now;
+            if (st.lot) {
+                if (now < st.lot.endsAt && !everyonePassed(st, present(m)))
+                    return null;
+                const r = closeLot(st);
+                m.lastSale = { lot: r.lot, captain: r.leader, price: r.price };
+                m.nextLotAt = now + SOLD_GAP_MS;
+                m.deadline = m.nextLotAt;
                 return { changed: true };
             }
-            if (!st.lot && st.done) {
-                handOutUnsold(st, shuffle);
-                m.phase = 'handout';
-                m.deadline = now + HANDOUT_MS;
-                return { changed: true };
-            }
-            return null;
+            if (now < m.nextLotAt)
+                return null;
+            return nextLot(m, now);
         }
         case 'handout':
             if (now < m.deadline)
                 return null;
-            return startRound(m, now);
-        case 'wait':
-            if (now < m.deadline)
-                return null;
-            m.phase = 'go';
-            m.goAt = now;
-            m.deadline = now + NO_TAP_MS;
-            for (const id of m.seatIds)
-                if (id.startsWith('bot:')) {
-                    const b = m.bots.find(x => x.id === id);
-                    const roll = m.botRolls.get(id) ?? rng();
-                    m.taps.set(id, { ms: botTime(b.strength, roll), falseStart: false });
-                }
-            // a seat that has gone (or is offline) is played by the room, like a computer player
-            for (const p of m.players)
-                if (p.left || !p.connected)
-                    if (!m.taps.has(p.userId))
-                        m.taps.set(p.userId, { ms: botTime(p.strength, rng()), falseStart: false });
+            m.phase = 'reveal';
+            m.deadline = now + REVEAL_MS;
             return { changed: true };
-        case 'go':
-            if (m.taps.size < m.seatIds.length && now < m.deadline)
-                return null;
-            return endRound(m, now);
         case 'reveal':
             if (now < m.deadline)
                 return null;
-            if (m.round >= ROUNDS)
-                return finish(m, now);
-            return startRound(m, now);
+            return finish(m, now);
         default:
             return null;
     }
 }
-function startRound(m, now) {
-    m.round += 1;
-    m.taps = new Map();
-    m.botRolls = new Map(m.bots.map(b => [b.id, rng()]));
-    m.phase = 'wait';
-    m.deadline = now + WAIT_MIN_MS + Math.floor(rng() * WAIT_SPREAD_MS);
-    return { changed: true };
-}
-function endRound(m, now) {
-    const times = m.seatIds.map(id => {
-        const t = m.taps.get(id);
-        return { seat: id, strength: strengthOf(m, id), ms: t?.ms ?? null, falseStart: t?.falseStart ?? false };
-    });
-    const { points } = scoreRound(times);
-    for (const id of m.seatIds)
-        m.points[id] = (m.points[id] ?? 0) + (points[id] ?? 0);
-    m.lastRound = points;
+/** The next lot — or, when every team is full or there is nobody left to buy, the end of the auction. */
+function nextLot(m, now) {
+    const st = m.auction;
+    m.lastSale = null;
+    m.nextLotAt = 0;
+    // nobody still here has a place to fill: whatever is short (a team whose captain has gone) is handed out
+    if (!present(m).some(c => openPlaces(st.teams[c]) > 0))
+        st.done = true;
+    openNextLot(st, now);
+    if (st.lot) {
+        m.deadline = st.lot.endsAt;
+        return { changed: true };
+    }
+    if (m.captains.some(c => openPlaces(st.teams[c]) > 0)) {
+        m.handedOut = handOutUnsold(st, shuffle);
+        m.phase = 'handout';
+        m.deadline = now + HANDOUT_MS;
+        return { changed: true };
+    }
     m.phase = 'reveal';
     m.deadline = now + REVEAL_MS;
     return { changed: true };
@@ -362,9 +334,7 @@ function endRound(m, now) {
 function finish(m, now) {
     m.status = 'results';
     m.phase = 'results';
-    const st = m.auction;
-    m.finalTeams = teamResults(st, m.points);
-    m.winners = m.finalTeams.winners;
+    m.final = teamResults(m.auction, id => m.lots.get(id)?.strength ?? 5);
     if (recorder) {
         try {
             recorder(recordOf(m, now));
@@ -375,66 +345,50 @@ function finish(m, now) {
 }
 function recordOf(m, now) {
     const st = m.auction;
-    const teams = m.finalTeams.teams;
-    const winnerTeams = new Set(m.winners);
-    const teamOf = new Map();
-    for (const c of m.captains)
-        for (const id of teamSeats(st, c))
-            teamOf.set(id, c);
-    let bestBuy = null;
+    const fin = m.final;
+    let dearest = null;
     for (const c of m.captains)
         for (const b of st.teams[c].buys) {
-            if (b.price < 1)
-                continue;
-            const pts = m.points[b.seat] ?? 0;
-            if (!bestBuy || pts > bestBuy.points || (pts === bestBuy.points && b.price < bestBuy.price))
-                bestBuy = { name: nameOf(m, b.seat), price: b.price, points: pts };
+            if (b.price > 0 && (!dearest || b.price > dearest.price))
+                dearest = { name: lotName(m, b.lot), price: b.price, captain: nameOf(m, c) };
         }
     return {
         at: now,
-        players: m.players.map(p => {
-            const cap = st.teams[p.userId];
-            return { userId: p.userId, nickname: p.nickname, won: winnerTeams.has(teamOf.get(p.userId) ?? ''), points: m.points[p.userId] ?? 0, spent: cap ? cap.buys.reduce((s, b) => s + b.price, 0) : 0 };
+        players: m.captains.map(c => {
+            const t = fin.teams.find(x => x.captain === c);
+            return { userId: c, nickname: nameOf(m, c), won: fin.winners.includes(c), beaten: beatenBy(fin.teams, c), spent: t.spent, place: t.place };
         }),
-        winners: m.winners.map(c => nameOf(m, c)),
-        teams: teams.map(t => ({ captain: nameOf(m, t.captain), members: t.members.map(id => nameOf(m, id)), points: t.points })),
-        bestBuy,
+        winners: fin.winners.map(c => nameOf(m, c)),
+        teams: fin.teams.map(t => ({
+            captain: nameOf(m, t.captain), place: t.place, spent: t.spent,
+            members: st.teams[t.captain].buys.map(b => ({ name: lotName(m, b.lot), price: b.price })),
+        })),
+        dearest,
     };
 }
-// ── The bids and the taps ───────────────────────────────────────────────────────
+// ── The bids ────────────────────────────────────────────────────────────────────
+function liveCaptain(m, userId) {
+    return !!m && m.status === 'play' && m.phase === 'auction' && !!m.auction?.lot && m.captains.includes(userId) && m.players.some(p => p.userId === userId && !p.left);
+}
 /** A captain's bid on the lot in front. */
 export function bid(matchId, userId, amount, now = Date.now()) {
     const m = matches.get(matchId);
-    const p = m?.players.find(x => x.userId === userId && !x.left);
-    if (!m || !p || m.status !== 'play' || m.phase !== 'auction' || !m.auction)
+    if (!liveCaptain(m, userId))
         return no('ახლა ვერ ბიდავ.');
-    if (!m.captains.includes(userId))
-        return no('ბიდავს მხოლოდ კაპიტანი.');
     const r = placeBid(m.auction, userId, Number(amount), now);
     if (!r.ok)
         return no(r.error);
-    // a bid gives the lot some more time (and the state carries the new end)
     m.deadline = m.auction.lot?.endsAt ?? m.deadline;
     return { ok: true, match: m };
 }
-/** A phone's tap in the reaction test: before "now!" it is a false start; after, it is the time it took. */
-export function tap(matchId, userId, now = Date.now()) {
+/** A captain will not bid on the lot in front. When everybody who could has passed, it ends at once. */
+export function passBid(matchId, userId) {
     const m = matches.get(matchId);
-    const p = m?.players.find(x => x.userId === userId && !x.left);
-    if (!m || !p || m.status !== 'play')
-        return no('ახლა ვერ დააჭერ.');
-    if (m.phase !== 'wait' && m.phase !== 'go')
-        return no('ეს ახლა არ არის ტესტი.');
-    if (m.taps.has(userId))
-        return { ok: true, match: m };
-    if (m.phase === 'wait' || now < m.goAt) {
-        m.taps.set(userId, { ms: null, falseStart: true });
-    }
-    else {
-        m.taps.set(userId, { ms: Math.max(0, Math.round(now - m.goAt)), falseStart: false });
-    }
-    if (m.phase === 'go' && m.taps.size >= m.seatIds.length)
-        m.deadline = Math.min(m.deadline, now);
+    if (!liveCaptain(m, userId))
+        return no('ახლა ვერ იპასებ.');
+    const r = passLot(m.auction, userId);
+    if (!r.ok)
+        return no(r.error);
     return { ok: true, match: m };
 }
 export function rematch(matchId, byUserId) {
@@ -454,61 +408,57 @@ export function rematch(matchId, byUserId) {
     m.status = 'lobby';
     m.auction = null;
     m.captains = [];
-    m.seatIds = [];
-    m.bots = [];
-    m.points = {};
-    m.lastRound = null;
-    m.winners = [];
-    m.finalTeams = null;
+    m.lots = new Map();
+    m.final = null;
+    m.lastSale = null;
+    m.nextLotAt = 0;
+    m.handedOut = [];
     m.phase = 'intro';
-    m.round = 0;
-    m.taps = new Map();
     return { ok: true, match: m };
 }
 export const activeMatches = () => [...matches.values()].filter(m => m.status === 'play');
 export function stateFor(m, viewerUserId, now = Date.now()) {
     const st = m.auction;
-    const teamOfSeat = new Map();
-    if (st)
-        for (const c of m.captains)
-            for (const id of teamSeats(st, c))
-                teamOfSeat.set(id, c);
-    const captainSet = new Set(m.captains);
     const lot = st?.lot ?? null;
-    const myTeam = st?.teams[viewerUserId] ?? null;
-    const tapMine = m.taps.get(viewerUserId);
-    const endedFinal = m.status === 'results' && m.finalTeams;
+    const mine = st?.teams[viewerUserId] ?? null;
+    const amCaptain = !!mine && m.players.some(p => p.userId === viewerUserId && !p.left);
+    const live = amCaptain && m.phase === 'auction' && !!lot;
     return {
         id: m.id, code: m.code, status: m.status, hostId: m.hostId, maxPlayers: m.maxPlayers, phase: m.phase,
         left: m.status === 'play' ? Math.max(0, m.deadline - now) : 0,
-        round: m.round, rounds: ROUNDS,
-        seats: m.status === 'lobby' ? [] : m.seatIds.map(id => ({
-            id, name: nameOf(m, id), bot: id.startsWith('bot:'), captain: captainSet.has(id), team: teamOfSeat.get(id) ?? null,
-            done: m.taps.has(id),
-        })),
         teams: st ? m.captains.map(c => ({
             captain: c, captainName: nameOf(m, c), coins: st.teams[c].coinsLeft, places: openPlaces(st.teams[c]),
-            members: st.teams[c].buys.map(b => ({ id: b.seat, name: nameOf(m, b.seat), price: b.price })),
+            left: !m.players.some(p => p.userId === c && !p.left),
+            members: st.teams[c].buys.map(b => ({ id: b.lot, name: lotName(m, b.lot), price: b.price })),
         })) : [],
-        lot: lot ? { seat: lot.seat, name: nameOf(m, lot.seat), price: lot.price, leader: lot.leader, leaderName: lot.leader ? nameOf(m, lot.leader) : null, endsAt: lot.endsAt } : null,
+        lot: lot ? {
+            id: lot.id, name: lotName(m, lot.id), price: lot.price, leader: lot.leader, leaderName: lot.leader ? nameOf(m, lot.leader) : null,
+            number: st.shown, fresh: lot.price === 0, passed: [...lot.passed],
+        } : null,
+        lastSale: m.lastSale ? { name: lotName(m, m.lastSale.lot), captain: m.lastSale.captain, captainName: m.lastSale.captain ? nameOf(m, m.lastSale.captain) : null, price: m.lastSale.price } : null,
+        poolSize: m.lots.size, shown: st?.shown ?? 0,
+        handedOut: m.handedOut.map(h => ({ name: lotName(m, h.lot), captainName: nameOf(m, h.captain) })),
         me: {
-            captain: captainSet.has(viewerUserId),
-            canBid: !!st && !!lot && captainSet.has(viewerUserId) && canBid(st, viewerUserId, Math.max(1, (lot?.price ?? 0) + 1)).ok,
-            maxBid: myTeam ? maxBid(myTeam) : 0, minBid: Math.max(1, (lot?.price ?? 0) + 1),
-            team: teamOfSeat.get(viewerUserId) ?? null,
-            tapped: !!tapMine, falseStart: !!tapMine?.falseStart, myMs: tapMine && !tapMine.falseStart ? tapMine.ms : null,
+            captain: amCaptain,
+            canBid: live && canBid(st, viewerUserId, minBidOf(st)).ok,
+            canPass: live && canStillBid(st, viewerUserId) && !lot.passed.includes(viewerUserId),
+            passed: !!lot && lot.passed.includes(viewerUserId),
+            maxBid: mine ? maxBid(mine) : 0, minBid: st ? minBidOf(st) : 1,
+            coins: mine?.coinsLeft ?? 0, places: mine ? openPlaces(mine) : 0,
         },
-        goAt: m.goAt,
-        final: endedFinal ? {
-            teams: m.finalTeams.teams.map(t => ({ captain: t.captain, captainName: nameOf(m, t.captain), members: t.members.map(id => nameOf(m, id)), points: t.points, spent: t.spent })),
-            winners: m.winners, points: { ...m.points },
+        final: m.status === 'results' && m.final ? {
+            teams: m.final.teams.map(t => ({
+                captain: t.captain, captainName: nameOf(m, t.captain), place: t.place, spent: t.spent,
+                members: st.teams[t.captain].buys.map(b => ({ name: lotName(m, b.lot), price: b.price })),
+            })),
+            winners: [...m.final.winners],
         } : null,
         players: m.players.filter(p => !(p.left && m.status !== 'play')).map(p => ({
-            userId: p.userId, nickname: p.nickname, connected: p.connected, left: p.left, captain: captainSet.has(p.userId), ...lookOf(p),
+            userId: p.userId, nickname: p.nickname, connected: p.connected, left: p.left, ...lookOf(p),
         })),
         spectators: publicWatchers(m),
         startBlock: m.status === 'lobby' ? startBlock(m) : null,
-        serverNow: now, engine: ENGINE, ...viewerFlags(m, viewerUserId), myUserId: viewerUserId,
+        serverNow: now, engine: ENGINE, coins: COINS, teamSize: TEAM_SIZE, ...viewerFlags(m, viewerUserId), myUserId: viewerUserId,
     };
 }
 export function emote(matchId, userId, e, now = Date.now()) {
@@ -525,5 +475,5 @@ export function emote(matchId, userId, e, now = Date.now()) {
 export const aucVoiceRoom = (matchId) => `auc_${matchId}`;
 export const aucVoiceRights = voiceRights('auc', id => matches.get(id) ?? null);
 export function _reset() { matches.clear(); playerMatch.clear(); }
-export { LOT_FIRST_MS, COINS, TEAM_SIZE };
+export { LOT_FIRST_MS, LOT_AFTER_BID_MS, COINS, TEAM_SIZE };
 //# sourceMappingURL=aucService.js.map
