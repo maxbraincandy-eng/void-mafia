@@ -107,6 +107,28 @@ export declare function getCommunityModLogs(limit?: number): Promise<Array<{
     note: string;
     createdAt: number;
 }>>;
+/**
+ * Everything a list of posts needs besides the posts themselves, fetched in one query per kind — not one query per post.
+ * A feed of twenty posts used to make well over a hundred round trips (saves, likes, badges, reactions, poll and votes,
+ * each once per post), which queued behind the pool and ran past the client's ten-second wait: "Connection slow".
+ */
+interface PostExtras {
+    saved: Set<string>;
+    liked: Set<string>;
+    badges: Map<string, CommunityBadge[]>;
+    reactions: Map<string, Record<string, number>>;
+    myReaction: Map<string, string>;
+    polls: Map<string, {
+        question: string;
+        options: string;
+        ends_at: number | null;
+    }>;
+    votes: Map<string, Map<string, number>>;
+    myVote: Map<string, string>;
+}
+/** Many posts at once: the extras in one go, then each post built from them. */
+export declare function buildPostsV2(rows: any[], viewerId: string): Promise<CommunityPostV2[]>;
+export declare function buildPostV2(row: any, viewerId: string, ex?: PostExtras): Promise<CommunityPostV2>;
 export declare function createPostV2(authorId: string, data: {
     postType: PostType;
     content: string;

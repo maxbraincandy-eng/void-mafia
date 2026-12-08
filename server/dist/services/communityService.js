@@ -724,20 +724,77 @@ export async function getCommunityModLogs(limit = 100) {
     const rows = await sql `SELECT id, action, mod_id, target_id, post_id, note, created_at FROM community_mod_logs ORDER BY created_at DESC LIMIT ${limit}`;
     return rows.map(r => ({ id: r.id, action: r.action, modId: r.mod_id, targetId: r.target_id ?? null, postId: r.post_id ?? null, note: r.note, createdAt: Number(r.created_at) }));
 }
-// Helper: build a CommunityPostV2 from a DB row
-async function buildPostV2(row, viewerId) {
-    const savedRow = viewerId ? await sql `SELECT player_id FROM community_post_saves WHERE post_id = ${row.id} AND player_id = ${viewerId} LIMIT 1` : [];
-    const likedRow = viewerId ? await sql `SELECT player_id FROM community_post_likes WHERE post_id = ${row.id} AND player_id = ${viewerId} LIMIT 1` : [];
+async function loadPostExtras(rows, viewerId) {
+    const ids = [...new Set(rows.map(r => String(r.id)))];
+    const authors = [...new Set(rows.filter(r => !r.is_anonymous).map(r => String(r.author_id)))];
+    const ex = { saved: new Set(), liked: new Set(), badges: new Map(), reactions: new Map(), myReaction: new Map(), polls: new Map(), votes: new Map(), myVote: new Map() };
+    if (ids.length === 0)
+        return ex;
+    const pollIds = [...new Set(rows.filter(r => r.post_type === 'poll').map(r => String(r.id)))];
+    const [saves, likes, badges, reactions, mine, polls, votes, myVotes] = await Promise.all([
+        viewerId ? sql `SELECT post_id FROM community_post_saves WHERE post_id = ANY(${ids}) AND player_id = ${viewerId}` : Promise.resolve([]),
+        viewerId ? sql `SELECT post_id FROM community_post_likes WHERE post_id = ANY(${ids}) AND player_id = ${viewerId}` : Promise.resolve([]),
+        authors.length ? sql `SELECT player_id, badge FROM community_badges WHERE player_id = ANY(${authors})` : Promise.resolve([]),
+        sql `SELECT post_id, emoji, COUNT(*) AS count FROM community_post_reactions WHERE post_id = ANY(${ids}) GROUP BY post_id, emoji`,
+        viewerId ? sql `SELECT post_id, emoji FROM community_post_reactions WHERE post_id = ANY(${ids}) AND player_id = ${viewerId}` : Promise.resolve([]),
+        pollIds.length ? sql `SELECT post_id, question, options, ends_at FROM community_polls WHERE post_id = ANY(${pollIds})` : Promise.resolve([]),
+        pollIds.length ? sql `SELECT post_id, option_id, COUNT(*) AS count FROM community_poll_votes WHERE post_id = ANY(${pollIds}) GROUP BY post_id, option_id` : Promise.resolve([]),
+        viewerId && pollIds.length ? sql `SELECT post_id, option_id FROM community_poll_votes WHERE post_id = ANY(${pollIds}) AND player_id = ${viewerId}` : Promise.resolve([]),
+    ]);
+    for (const r of saves)
+        ex.saved.add(String(r.post_id));
+    for (const r of likes)
+        ex.liked.add(String(r.post_id));
+    for (const r of badges) {
+        const a = ex.badges.get(r.player_id) ?? [];
+        a.push(r.badge);
+        ex.badges.set(r.player_id, a);
+    }
+    for (const r of reactions) {
+        const m = ex.reactions.get(r.post_id) ?? {};
+        m[r.emoji] = Number(r.count);
+        ex.reactions.set(r.post_id, m);
+    }
+    for (const r of mine)
+        ex.myReaction.set(r.post_id, r.emoji);
+    for (const r of polls)
+        ex.polls.set(r.post_id, r);
+    for (const r of votes) {
+        const m = ex.votes.get(r.post_id) ?? new Map();
+        m.set(r.option_id, Number(r.count));
+        ex.votes.set(r.post_id, m);
+    }
+    for (const r of myVotes)
+        ex.myVote.set(r.post_id, r.option_id);
+    return ex;
+}
+/** Many posts at once: the extras in one go, then each post built from them. */
+export async function buildPostsV2(rows, viewerId) {
+    if (rows.length === 0)
+        return [];
+    const ex = await loadPostExtras(rows, viewerId);
+    return Promise.all(rows.map(r => buildPostV2(r, viewerId, ex)));
+}
+export async function buildPostV2(row, viewerId, ex) {
+    const savedRow = ex ? (ex.saved.has(row.id) ? [1] : []) : viewerId ? await sql `SELECT player_id FROM community_post_saves WHERE post_id = ${row.id} AND player_id = ${viewerId} LIMIT 1` : [];
+    const likedRow = ex ? (ex.liked.has(row.id) ? [1] : []) : viewerId ? await sql `SELECT player_id FROM community_post_likes WHERE post_id = ${row.id} AND player_id = ${viewerId} LIMIT 1` : [];
     const isAnon = Boolean(row.is_anonymous);
-    const authorBadges = isAnon ? [] : await getPlayerBadges(row.author_id);
+    const authorBadges = isAnon ? [] : ex ? (ex.badges.get(row.author_id) ?? []) : await getPlayerBadges(row.author_id);
     // Reactions
-    const reactionRows = await sql `SELECT emoji, COUNT(*) as count FROM community_post_reactions WHERE post_id = ${row.id} GROUP BY emoji`;
-    const reactions = {};
-    reactionRows.forEach(r => { reactions[r.emoji] = Number(r.count); });
+    let reactions;
     let myReaction = null;
-    if (viewerId) {
-        const myR = await sql `SELECT emoji FROM community_post_reactions WHERE post_id = ${row.id} AND player_id = ${viewerId} LIMIT 1`;
-        myReaction = myR[0]?.emoji ?? null;
+    if (ex) {
+        reactions = { ...(ex.reactions.get(row.id) ?? {}) };
+        myReaction = ex.myReaction.get(row.id) ?? null;
+    }
+    else {
+        const reactionRows = await sql `SELECT emoji, COUNT(*) as count FROM community_post_reactions WHERE post_id = ${row.id} GROUP BY emoji`;
+        reactions = {};
+        reactionRows.forEach(r => { reactions[r.emoji] = Number(r.count); });
+        if (viewerId) {
+            const myR = await sql `SELECT emoji FROM community_post_reactions WHERE post_id = ${row.id} AND player_id = ${viewerId} LIMIT 1`;
+            myReaction = myR[0]?.emoji ?? null;
+        }
     }
     let hashtags = [];
     try {
@@ -748,9 +805,8 @@ async function buildPostV2(row, viewerId) {
     }
     let poll = null;
     if (row.post_type === 'poll') {
-        const pollRows = await sql `SELECT question, options, ends_at FROM community_polls WHERE post_id = ${row.id} LIMIT 1`;
-        if (pollRows.length) {
-            const pr = pollRows[0];
+        const pr = ex ? ex.polls.get(row.id) : (await sql `SELECT question, options, ends_at FROM community_polls WHERE post_id = ${row.id} LIMIT 1`)[0];
+        if (pr) {
             let options = [];
             try {
                 options = JSON.parse(pr.options ?? '[]');
@@ -758,18 +814,25 @@ async function buildPostV2(row, viewerId) {
             catch {
                 options = [];
             }
-            const voteRows = await sql `SELECT option_id, COUNT(*) AS count FROM community_poll_votes WHERE post_id = ${row.id} GROUP BY option_id`;
-            const totalVotes = voteRows.reduce((s, r) => s + Number(r.count), 0);
+            let voteCounts;
+            let myVote = null;
+            if (ex) {
+                voteCounts = ex.votes.get(row.id) ?? new Map();
+                myVote = ex.myVote.get(row.id) ?? null;
+            }
+            else {
+                const voteRows = await sql `SELECT option_id, COUNT(*) AS count FROM community_poll_votes WHERE post_id = ${row.id} GROUP BY option_id`;
+                voteCounts = new Map(voteRows.map(v => [v.option_id, Number(v.count)]));
+                if (viewerId) {
+                    const mv = await sql `SELECT option_id FROM community_poll_votes WHERE post_id = ${row.id} AND player_id = ${viewerId} LIMIT 1`;
+                    myVote = mv[0]?.option_id ?? null;
+                }
+            }
+            const totalVotes = [...voteCounts.values()].reduce((s, n) => s + n, 0);
             const results = options.map(opt => {
-                const vr = voteRows.find(v => v.option_id === opt.id);
-                const count = Number(vr?.count ?? 0);
+                const count = voteCounts.get(opt.id) ?? 0;
                 return { option: opt, count, percent: totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0 };
             });
-            let myVote = null;
-            if (viewerId) {
-                const mv = await sql `SELECT option_id FROM community_poll_votes WHERE post_id = ${row.id} AND player_id = ${viewerId} LIMIT 1`;
-                myVote = mv[0]?.option_id ?? null;
-            }
             poll = { question: pr.question, options, endsAt: pr.ends_at ?? null, results, myVote };
         }
     }
@@ -1080,7 +1143,7 @@ export async function listFeedV2(viewerId, options) {
       ORDER BY p.is_pinned DESC, (p.boosted_until > ${nowMs}) DESC, p.created_at DESC LIMIT ${limit}
     `;
     }
-    return Promise.all(rows.map(r => buildPostV2(r, viewerId)));
+    return buildPostsV2(rows, viewerId);
 }
 // ── Ephemeral 24h Stories ─────────────────────────────────────────────
 const STORY_TTL_MS = 24 * 60 * 60 * 1000;
@@ -1269,7 +1332,7 @@ export async function getUserPosts(authorId, viewerId, options = {}) {
       AND p.is_anonymous = false
     ORDER BY p.created_at DESC LIMIT ${limit}
   `;
-    return Promise.all(rows.map(r => buildPostV2(r, viewerId)));
+    return buildPostsV2(rows, viewerId);
 }
 // Vote on poll
 export async function votePoll(postId, playerId, optionId) {
@@ -1316,7 +1379,7 @@ export async function getSavedPosts(playerId, before) {
     WHERE s.player_id = ${playerId} AND p.hidden = false AND s.saved_at < ${beforeVal}
     ORDER BY s.saved_at DESC LIMIT 20
   `;
-    return Promise.all(rows.map(r => buildPostV2(r, playerId)));
+    return buildPostsV2(rows, playerId);
 }
 // Pin/unpin post (mod/admin)
 export async function pinPost(postId, pin, modId) {
@@ -1414,7 +1477,7 @@ export async function searchCommunity(query, viewerId) {
         sql `SELECT c.*, (SELECT COUNT(*) FROM clan_members WHERE clan_id = c.id) AS member_count FROM clans c WHERE c.name ILIKE ${q} OR c.tag ILIKE ${q} LIMIT 10`,
     ]);
     const [posts, people] = await Promise.all([
-        Promise.all(postRows.map(r => buildPostV2(r, viewerId))),
+        buildPostsV2(postRows, viewerId),
         Promise.all(peopleRows.map(r => getCommunityProfileV2(r.id, viewerId))),
     ]);
     return {
