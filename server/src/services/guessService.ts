@@ -1,16 +1,14 @@
 /**
- * გამოიცანი მოთამაშე — the rooms, the turns, the clues and the guesses.
+ * გამოიცანი მოთამაშე — the rooms and the turns, played as Alias is.
  *
  * The rules are in guessCore.ts; the names come from the auction's list (aucStats.loadPool), handed to a room when it
- * starts. Two teams; on a team's turn its describer sees a name and gives clues (or talks), the others guess. Only the
- * describer sees the name (and watchers, who cannot play); the other team sees the clues and the guesses, and may
- * steal a name given up on.
+ * starts. Two teams; on a team's turn its describer presses "start", sees a name and explains it in the room's voice;
+ * the team shouts; the describer marks it ✓ or →. Only the describer sees the name (and watchers, who cannot play).
+ * When the time runs out, the last name is for everybody, and the describer says who got it.
  */
 
 import { randomBytes } from 'crypto';
-import {
-  type GuessSettings, ENGINE, DEFAULT_SETTINGS, MAX_CLUES, WRONG_AFTER_LAST, cleanSettings, checkClue, isRight, pointsFor, namesFor, balanceTeams,
-} from './guessCore.js';
+import { type GuessSettings, ENGINE, DEFAULT_SETTINGS, cleanSettings, applyMark, namesFor, balanceTeams } from './guessCore.js';
 import type { MatchRecord } from './guessStats.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
@@ -21,8 +19,10 @@ export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
 
 export const MAX_PLAYERS = 12;
 export const MIN_PLAYERS = 4;
-export const READY_MS = 5_000;
-export const STEAL_MS = 12_000;
+/** The describer starts the turn; if they do not, it starts by itself after this long. */
+export const READY_MS = 20_000;
+/** The last name, for everybody: this long for the describer to say who got it. */
+export const LAST_MS = 12_000;
 export const MAX_TURNS = 30;
 export const IDLE_CLOSE_MS = 60_000;
 const GC_MS = 3 * 60 * 60 * 1000;
@@ -30,13 +30,12 @@ export const EMOTES = ['😂', '🔥', '👏', '🤯', '🤦', '🕵️', '🎯'
 export const EMOTE_GAP_MS = 1200;
 
 export type GuessStatus = 'lobby' | 'play' | 'results';
-export type GuessPhase = 'ready' | 'turn' | 'steal' | 'results';
+export type GuessPhase = 'ready' | 'turn' | 'last' | 'results';
 export type TeamId = 'red' | 'blue';
 const other = (t: TeamId): TeamId => (t === 'red' ? 'blue' : 'red');
 
 export interface GuessPlayer extends Seat { left: boolean }
-export interface FeedItem { by: string; text: string; right: boolean; steal?: boolean }
-export interface LogItem { name: string; team: TeamId; describer: string; result: 'guessed' | 'stolen' | 'skipped' | 'foul' | 'timeout'; points: number; clues: string[]; ms: number; by?: string }
+export interface LogItem { name: string; team: TeamId; describer: string; result: 'guessed' | 'skipped' | 'last-us' | 'last-them' | 'last-none'; points: number; ms: number; turn: number }
 
 export interface GuessMatch extends Table<GuessPlayer> {
   id: string;
@@ -57,16 +56,12 @@ export interface GuessMatch extends Table<GuessPlayer> {
   describer: string | null;
   phase: GuessPhase;
   deadline: number;
-  /** While the other team tries to steal, the turn's clock stands still here. */
-  turnLeftMs: number;
-  current: { name: string; clues: string[]; wrongAfterLast: number; shownAt: number; fouled: boolean } | null;
-  feed: FeedItem[];
-  stealers: Set<string>;
+  current: { name: string; shownAt: number } | null;
   score: Record<TeamId, number>;
   per: Record<string, { described: number; guessed: number; steals: number }>;
   log: LogItem[];
   /** The last thing that happened, for a sound and a word on every screen. */
-  event: { id: number; kind: 'right' | 'skip' | 'stolen' | 'steal-miss' | 'foul' | 'timeout' | 'turn'; text: string } | null;
+  event: { id: number; kind: 'right' | 'skip' | 'timeout' | 'turn' | 'last'; text: string } | null;
   final: { winner: TeamId | null } | null;
   createdAt: number;
   emoteAt: Map<string, number>;
@@ -114,7 +109,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
   const m: GuessMatch = {
     id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, settings: { ...DEFAULT_SETTINGS },
     chosen: {}, team: {}, order: { red: [], blue: [] }, turnIdx: { red: 0, blue: 0 }, deck: [], deckPos: 0, turnTeam: 'red', turnNo: 0, describer: null,
-    phase: 'ready', deadline: 0, turnLeftMs: 0, current: null, feed: [], stealers: new Set(), score: { red: 0, blue: 0 }, per: {}, log: [], event: null, final: null,
+    phase: 'ready', deadline: 0, current: null, score: { red: 0, blue: 0 }, per: {}, log: [], event: null, final: null,
     createdAt: now, emoteAt: new Map(), idleSince: null,
     players: [], spectators: [], kicked: new Set(), nudgedAt: new Map(),
   };
@@ -308,7 +303,7 @@ export function startMatch(matchId: string, byUserId: string, pool: Array<{ name
   m.turnTeam = rng() < 0.5 ? 'red' : 'blue'; m.turnNo = 0; m.describer = null;
   m.score = { red: 0, blue: 0 };
   m.per = Object.fromEntries(hs.map(p => [p.userId, { described: 0, guessed: 0, steals: 0 }]));
-  m.log = []; m.feed = []; m.current = null; m.event = null; m.final = null; m.stealers = new Set();
+  m.log = []; m.current = null; m.event = null; m.final = null;
   m.status = 'play';
   beginReady(m, now, true);
   return { ok: true, match: m };
@@ -320,7 +315,7 @@ export interface TickOut { changed: boolean }
 let eventSeq = 0;
 const say = (m: GuessMatch, kind: NonNullable<GuessMatch['event']>['kind'], text: string): void => { m.event = { id: ++eventSeq, kind, text }; };
 
-/** The pause before a turn: whose turn, who describes. */
+/** The pause before a turn: whose turn, who describes. The describer presses "start" (or it starts by itself). */
 function beginReady(m: GuessMatch, now: number, first = false): void {
   if (!first) m.turnTeam = other(m.turnTeam);
   m.turnNo += 1;
@@ -328,27 +323,31 @@ function beginReady(m: GuessMatch, now: number, first = false): void {
   const list = team.length ? team : m.order[m.turnTeam];
   m.describer = list[m.turnIdx[m.turnTeam] % list.length] ?? null;
   m.turnIdx[m.turnTeam] += 1;
-  m.current = null; m.feed = []; m.stealers = new Set();
+  m.current = null;
   m.phase = 'ready'; m.deadline = now + READY_MS;
 }
 
 function drawName(m: GuessMatch, now: number): void {
   if (m.deckPos >= m.deck.length) { m.deck = shuffle(m.deck); m.deckPos = 0; }
-  const name = m.deck[m.deckPos++]!;
-  m.current = { name, clues: [], wrongAfterLast: 0, shownAt: now, fouled: false };
-  m.feed = [];
+  m.current = { name: m.deck[m.deckPos++]!, shownAt: now };
 }
 
-function logName(m: GuessMatch, result: LogItem['result'], points: number, now: number, by?: string): void {
+function logName(m: GuessMatch, result: LogItem['result'], points: number, now: number): void {
   const c = m.current!;
-  m.log.push({ name: c.name, team: m.turnTeam, describer: m.describer ?? '', result, points, clues: [...c.clues], ms: now - c.shownAt, by });
+  m.log.push({ name: c.name, team: m.turnTeam, describer: m.describer ?? '', result, points, ms: now - c.shownAt, turn: m.turnNo });
 }
 
-/** Points to a team; true when that ends the game. */
-function score(m: GuessMatch, t: TeamId, pts: number, now: number): boolean {
-  m.score[t] = Math.max(-99, m.score[t] + pts);
-  if (m.score[t] >= m.settings.target) { finish(m, now, t); return true; }
+/** True when that ends the game. */
+function checkWin(m: GuessMatch, now: number): boolean {
+  for (const t of ['red', 'blue'] as const) if (m.score[t] >= m.settings.target) { finish(m, now, t); return true; }
   return false;
+}
+
+function beginTurn(m: GuessMatch, now: number): TickOut {
+  m.phase = 'turn'; m.deadline = now + m.settings.turn * 1000;
+  drawName(m, now);
+  say(m, 'turn', `${m.turnTeam === 'red' ? '🔴' : '🔵'} ${nameOf(m, m.describer ?? '')} ხსნის!`);
+  return { changed: true };
 }
 
 export function advance(m: GuessMatch, now: number = Date.now()): TickOut | null {
@@ -356,62 +355,35 @@ export function advance(m: GuessMatch, now: number = Date.now()): TickOut | null
   switch (m.phase) {
     case 'ready':
       if (now < m.deadline) return null;
-      m.phase = 'turn'; m.deadline = now + m.settings.turn * 1000;
-      drawName(m, now);
-      say(m, 'turn', `${m.turnTeam === 'red' ? '🔴' : '🔵'} ${nameOf(m, m.describer ?? '')} ხსნის!`);
-      return { changed: true };
+      return beginTurn(m, now);
     case 'turn':
       if (now < m.deadline) return null;
-      if (m.current) logName(m, 'timeout', 0, now);
+      if (m.settings.lastName && m.current) {
+        m.phase = 'last'; m.deadline = now + LAST_MS;
+        say(m, 'last', '⏰ დრო! ბოლო სახელი — ყველასთვის!');
+        return { changed: true };
+      }
       say(m, 'timeout', '⏰ დრო ამოიწურა!');
       return endTurn(m, now);
-    case 'steal':
+    case 'last':
       if (now < m.deadline) return null;
-      return endSteal(m, now, null);
+      logName(m, 'last-none', 0, now);
+      return endTurn(m, now);
     default:
       return null;
   }
 }
 
 function endTurn(m: GuessMatch, now: number): TickOut {
+  m.current = null;
   if (m.turnNo >= MAX_TURNS) { finish(m, now, m.score.red === m.score.blue ? null : m.score.red > m.score.blue ? 'red' : 'blue'); return { changed: true }; }
   beginReady(m, now);
   return { changed: true };
 }
 
-/** A name given up on: to the other team for a moment, if the host allowed it; else the next name. */
-function giveUp(m: GuessMatch, now: number, result: 'skipped' | 'foul'): TickOut {
-  const canSteal = m.settings.steal && result === 'skipped' && (m.settings.mode === 'voice' || (m.current?.clues.length ?? 0) > 0)
-    && m.order[other(m.turnTeam)].some(id => present(m, id));
-  if (canSteal) {
-    m.turnLeftMs = Math.max(0, m.deadline - now);
-    m.phase = 'steal'; m.deadline = now + STEAL_MS; m.stealers = new Set();
-    return { changed: true };
-  }
-  logName(m, result, 0, now);
-  drawName(m, now);
-  return { changed: true };
-}
-
-/** The steal is over (a right guess, everybody tried, or time): back to the turn, with the next name. */
-function endSteal(m: GuessMatch, now: number, thief: string | null): TickOut {
-  const c = m.current!;
-  if (thief) {
-    logName(m, 'stolen', 1, now, thief);
-    m.per[thief] && (m.per[thief]!.steals += 1);
-    say(m, 'stolen', `🕵️ ${nameOf(m, thief)}-მა მოიპარა: ${c.name}!`);
-    if (score(m, other(m.turnTeam), 1, now)) return { changed: true };
-  } else {
-    logName(m, 'skipped', m.settings.skipPenalty ? -1 : 0, now);
-    say(m, 'steal-miss', `🤷 ვერავინ მიხვდა — ეს იყო ${c.name}`);
-  }
-  m.phase = 'turn'; m.deadline = now + Math.max(3000, m.turnLeftMs);
-  drawName(m, now);
-  return { changed: true };
-}
-
 function finish(m: GuessMatch, now: number, winner: TeamId | null): void {
   m.status = 'results'; m.phase = 'results';
+  m.current = null;
   m.final = { winner };
   if (recorder) { try { recorder(recordOf(m, now)); } catch { /* the board is not worth a match */ } }
 }
@@ -425,90 +397,50 @@ function recordOf(m: GuessMatch, now: number): MatchRecord {
       described: m.per[id]?.described ?? 0, guessed: m.per[id]?.guessed ?? 0, steals: m.per[id]?.steals ?? 0,
     })),
     score: { ...m.score }, winner: w,
-    names: m.log.map(l => ({ name: l.name, guessed: l.result === 'guessed' || l.result === 'stolen', ms: l.ms })),
+    names: m.log.map(l => ({ name: l.name, guessed: l.result === 'guessed' || l.result === 'last-us' || l.result === 'last-them', ms: l.ms })),
   };
 }
 
 // ── The turn ────────────────────────────────────────────────────────────────────
 
-/** Right — unless it is exactly another name on the list that only looks the same ("ნინა 🫸👑🫷" is not "ნინა❤️‍🔥"). */
-const rightFor = (m: GuessMatch, g: string, name: string): boolean =>
-  isRight(g, name) && !m.deck.some(n => n !== name && n.normalize('NFC') === g.normalize('NFC'));
-
-const inTurn = (m: GuessMatch | undefined): m is GuessMatch => !!m && m.status === 'play' && m.phase === 'turn' && !!m.current;
-
-/** The describer's clue (not when talking). */
-export function giveClue(matchId: string, userId: string, text: unknown): Done {
+/** The describer is ready: the turn starts now. */
+export function startTurn(matchId: string, userId: string, now: number = Date.now()): Done {
   const m = matches.get(matchId);
-  if (!inTurn(m) || m.describer !== userId) return no('ახლა მინიშნებას ვერ მისცემ.');
-  if (m.current!.clues.length >= MAX_CLUES) return no(`მაქსიმუმ ${MAX_CLUES} მინიშნება.`);
-  const r = checkClue(text, m.current!.name, m.settings.mode);
-  if (!r.ok) return no(r.error);
-  m.current!.clues.push(r.clue);
+  if (!m || m.status !== 'play' || m.phase !== 'ready' || m.describer !== userId) return no('ახლა ვერ დაიწყებ.');
+  beginTurn(m, now);
   return { ok: true, match: m };
 }
 
-/** A guess: from the team whose turn it is (not the describer), or, while stealing, from the other team, once each. */
-export function guess(matchId: string, userId: string, text: unknown, now: number = Date.now()): Done & { right?: boolean } {
+/** The describer marks the name: ✓ guessed (+1), or → skipped (−1 if the host said so). */
+export function mark(matchId: string, userId: string, got: unknown, now: number = Date.now()): Done {
   const m = matches.get(matchId);
-  if (!m || m.status !== 'play' || !m.current || !present(m, userId)) return no('ახლა ვერ გამოიცნობ.');
-  const g = String(text ?? '').trim().slice(0, 60);
-  if (!g) return no('ცარიელია.');
-  const c = m.current;
-  if (m.phase === 'steal') {
-    if (m.team[userId] !== other(m.turnTeam)) return no('ახლა მოწინააღმდეგე გუნდი იპარავს.');
-    if (m.stealers.has(userId)) return no('ერთი ცდა გქონდა.');
-    m.stealers.add(userId);
-    const right = rightFor(m, g, c.name);
-    m.feed.push({ by: userId, text: g, right, steal: true });
-    if (right) { endSteal(m, now, userId); return { ok: true, match: m, right }; }
-    const thieves = m.order[other(m.turnTeam)].filter(id => present(m, id));
-    if (thieves.every(id => m.stealers.has(id))) endSteal(m, now, null);
-    return { ok: true, match: m, right };
-  }
-  if (m.phase !== 'turn') return no('ახლა ვერ გამოიცნობ.');
-  if (m.team[userId] !== m.turnTeam || userId === m.describer) return no('ახლა სხვა გუნდი ხსნის.');
-  if (m.settings.mode !== 'voice' && c.clues.length === 0) return no('ჯერ მინიშნებას დაელოდე.');
-  const right = rightFor(m, g, c.name);
-  m.feed.push({ by: userId, text: g, right });
-  if (m.feed.length > 14) m.feed = m.feed.slice(-14);
-  if (right) {
-    const pts = pointsFor(m.settings.mode, c.clues.length);
-    logName(m, 'guessed', pts, now, userId);
-    if (m.describer && m.per[m.describer]) m.per[m.describer]!.described += 1;
-    if (m.per[userId]) m.per[userId]!.guessed += 1;
-    say(m, 'right', `🎯 ${nameOf(m, userId)}: ${c.name} (+${pts})`);
-    if (score(m, m.turnTeam, pts, now)) return { ok: true, match: m, right };
-    drawName(m, now);
-    return { ok: true, match: m, right };
-  }
-  if (m.settings.mode !== 'voice' && c.clues.length >= MAX_CLUES) {
-    c.wrongAfterLast += 1;
-    if (c.wrongAfterLast >= WRONG_AFTER_LAST) { say(m, 'skip', '😵 ვერ მიხვდნენ…'); giveUp(m, now, 'skipped'); }
-  }
-  return { ok: true, match: m, right };
-}
-
-/** The describer gives up on the name (a point lost, if the host said so). */
-export function skip(matchId: string, userId: string, now: number = Date.now()): Done {
-  const m = matches.get(matchId);
-  if (!inTurn(m) || m.describer !== userId) return no('ახლა ვერ გამოტოვებ.');
-  if (m.settings.skipPenalty) m.score[m.turnTeam] -= 1;
-  say(m, 'skip', `⏭ ${nameOf(m, userId)}-მა გამოტოვა`);
-  giveUp(m, now, 'skipped');
+  if (!m || m.status !== 'play' || m.phase !== 'turn' || !m.current || m.describer !== userId) return no('ახლა ვერ მონიშნავ.');
+  if (now >= m.deadline) return no('დრო ამოიწურა.');
+  const g = got === true;
+  const before = m.score[m.turnTeam];
+  m.score[m.turnTeam] = applyMark(before, g, m.settings.skipPenalty);
+  logName(m, g ? 'guessed' : 'skipped', m.score[m.turnTeam] - before, now);
+  if (g && m.per[userId]) m.per[userId]!.described += 1;
+  say(m, g ? 'right' : 'skip', g ? `✓ ${m.current.name}` : `→ ${m.current.name}`);
+  if (checkWin(m, now)) return { ok: true, match: m };
+  drawName(m, now);
   return { ok: true, match: m };
 }
 
-/** 🚨 Talking: the other team heard the name said. The name is lost, with a point. */
-export function foul(matchId: string, userId: string, now: number = Date.now()): Done {
+/** The last name, for everybody: the describer says who got it — us, them, or nobody. */
+export function lastName(matchId: string, userId: string, who: unknown, now: number = Date.now()): Done {
   const m = matches.get(matchId);
-  if (!inTurn(m) || m.settings.mode !== 'voice') return no('ახლა ვერ დაიძახებ.');
-  if (m.team[userId] !== other(m.turnTeam)) return no('ფოლს მოწინააღმდეგე იძახებს.');
-  if (m.current!.fouled) return no('უკვე დაიძახეს.');
-  m.current!.fouled = true;
-  m.score[m.turnTeam] -= 1;
-  say(m, 'foul', `🚨 ${nameOf(m, userId)}: სახელი თქვა! (−1) — ეს იყო ${m.current!.name}`);
-  giveUp(m, now, 'foul');
+  if (!m || m.status !== 'play' || m.phase !== 'last' || !m.current || m.describer !== userId) return no('ახლა ვერ მონიშნავ.');
+  const w = who === 'us' ? m.turnTeam : who === 'them' ? other(m.turnTeam) : null;
+  if (w) {
+    m.score[w] += 1;
+    if (w === m.turnTeam && m.per[userId]) m.per[userId]!.described += 1;
+    if (w !== m.turnTeam) for (const id of m.order[w]) if (m.per[id]) m.per[id]!.steals += 1;
+  }
+  logName(m, w === m.turnTeam ? 'last-us' : w ? 'last-them' : 'last-none', w ? 1 : 0, now);
+  say(m, 'right', w ? `🏁 ${m.current.name} — ${w === 'red' ? '🔴 წითლებს' : '🔵 ლურჯებს'} +1` : `🏁 ${m.current.name} — ვერავინ`);
+  if (checkWin(m, now)) return { ok: true, match: m };
+  endTurn(m, now);
   return { ok: true, match: m };
 }
 
@@ -520,7 +452,7 @@ export function rematch(matchId: string, byUserId: string): Done {
   if (humans(m).length === 0) { closeMatch(m); return no('ოთახი დაიხურა.'); }
   if (!m.players.some(p => p.userId === m.hostId)) m.hostId = nextHost(humans(m))!;
   m.chosen = Object.fromEntries(Object.entries(m.team).filter(([id]) => present(m, id)));
-  m.status = 'lobby'; m.phase = 'ready'; m.current = null; m.feed = []; m.log = []; m.event = null; m.final = null; m.score = { red: 0, blue: 0 }; m.team = {};
+  m.status = 'lobby'; m.phase = 'ready'; m.current = null; m.log = []; m.event = null; m.final = null; m.score = { red: 0, blue: 0 }; m.team = {};
   return { ok: true, match: m };
 }
 
@@ -539,17 +471,16 @@ export interface GuessState {
   chosen: Record<string, TeamId | null>;
   /** Only for the describer and for watchers. */
   name: string | null;
-  clues: string[]; maxClues: number;
-  feed: Array<{ byName: string; text: string; right: boolean; steal: boolean }>;
   event: GuessMatch['event'];
-  /** Every name of the match for the search box (the names on the list are no secret; which one is, is). */
-  names: string[];
-  me: { team: TeamId | null; describing: boolean; canGuess: boolean; canClue: boolean; canFoul: boolean; stole: boolean };
-  done: Array<{ name: string; team: TeamId; result: LogItem['result']; points: number }>;
+  /** This turn so far (names already marked are no secret), and the turn before (for the pause between turns). */
+  thisTurn: { got: number; skipped: number; names: Array<{ name: string; result: LogItem['result'] }> };
+  lastTurn: null | { team: TeamId; describerName: string; names: Array<{ name: string; result: LogItem['result'] }> };
+  me: { team: TeamId | null; describing: boolean };
   final: null | {
     winner: TeamId | null;
-    awards: { describer: { name: string; n: number } | null; guesser: { name: string; n: number } | null; thief: { name: string; n: number } | null };
-    log: Array<{ name: string; team: TeamId; result: LogItem['result']; points: number; clues: string[]; describerName: string; byName: string | null; secs: number }>;
+    awards: { describer: { name: string; n: number } | null };
+    perTeam: Record<TeamId, { got: number; skipped: number }>;
+    log: Array<{ name: string; team: TeamId; result: LogItem['result']; points: number; describerName: string; secs: number }>;
   };
   players: Array<{ userId: string; nickname: string; connected: boolean; left: boolean; avatar: string; avatarUrl: string | null; frame: string | null }>;
   spectators: ReturnType<typeof publicWatchers>;
@@ -562,43 +493,39 @@ export function stateFor(m: GuessMatch, viewerUserId: string, now: number = Date
   const flags = viewerFlags(m, viewerUserId);
   const myTeam = m.status === 'lobby' ? (m.chosen[viewerUserId] ?? null) : (m.team[viewerUserId] ?? null);
   const describing = m.status === 'play' && m.describer === viewerUserId;
-  const watcher = flags.amSpectator;
-  const showName = !!m.current && (describing || watcher || m.status !== 'play');
+  const showName = !!m.current && (describing || flags.amSpectator);
   const teamList = (t: TeamId) => (m.status === 'lobby'
     ? humans(m).filter(p => m.chosen[p.userId] === t).map(p => p.userId)
     : m.order[t]).map(id => ({ id, name: nameOf(m, id), connected: !!m.players.find(p => p.userId === id)?.connected, left: !present(m, id) }));
-  const best = (k: 'described' | 'guessed' | 'steals') => {
-    const e = Object.entries(m.per).sort((a, b) => b[1][k] - a[1][k])[0];
-    return e && e[1][k] > 0 ? { name: nameOf(m, e[0]), n: e[1][k] } : null;
-  };
+  const turnLog = m.log.filter(l => l.turn === m.turnNo);
+  const prevNo = m.phase === 'ready' ? m.turnNo - 1 : -1;
+  const prev = m.log.filter(l => l.turn === prevNo);
+  const best = Object.entries(m.per).sort((a, b) => b[1].described - a[1].described)[0];
   const inPlay = m.status === 'play';
   return {
     id: m.id, code: m.code, status: m.status, hostId: m.hostId, maxPlayers: m.maxPlayers, settings: { ...m.settings },
     phase: m.phase, left: inPlay ? Math.max(0, m.deadline - now) : 0,
-    turnTotal: m.phase === 'steal' ? STEAL_MS : m.phase === 'ready' ? READY_MS : m.settings.turn * 1000,
+    turnTotal: m.phase === 'last' ? LAST_MS : m.phase === 'ready' ? READY_MS : m.settings.turn * 1000,
     turnTeam: m.turnTeam, turnNo: m.turnNo, describer: m.describer, describerName: m.describer ? nameOf(m, m.describer) : null,
     score: { ...m.score },
     teams: { red: teamList('red'), blue: teamList('blue') },
     chosen: Object.fromEntries(humans(m).map(p => [p.userId, m.chosen[p.userId] ?? null])),
     name: showName ? m.current!.name : null,
-    clues: m.current ? [...m.current.clues] : [], maxClues: MAX_CLUES,
-    feed: m.feed.map(f => ({ byName: nameOf(m, f.by), text: f.text, right: f.right, steal: !!f.steal })),
     event: m.event,
-    names: m.status === 'lobby' ? [] : [...m.deck].sort((a, b) => a.localeCompare(b)),
-    me: {
-      team: myTeam, describing,
-      canGuess: inPlay && !!m.current && present(m, viewerUserId) && (
-        (m.phase === 'turn' && myTeam === m.turnTeam && !describing && (m.settings.mode === 'voice' || m.current.clues.length > 0))
-        || (m.phase === 'steal' && myTeam === other(m.turnTeam) && !m.stealers.has(viewerUserId))),
-      canClue: inPlay && m.phase === 'turn' && describing && m.settings.mode !== 'voice' && !!m.current && m.current.clues.length < MAX_CLUES,
-      canFoul: inPlay && m.phase === 'turn' && m.settings.mode === 'voice' && myTeam === other(m.turnTeam) && !!m.current && !m.current.fouled,
-      stole: m.stealers.has(viewerUserId),
+    thisTurn: {
+      got: turnLog.filter(l => l.result === 'guessed').length, skipped: turnLog.filter(l => l.result === 'skipped').length,
+      names: turnLog.map(l => ({ name: l.name, result: l.result })),
     },
-    done: m.log.filter(l => l.team === m.turnTeam || true).slice(-6).map(l => ({ name: l.name, team: l.team, result: l.result, points: l.points })),
+    lastTurn: prev.length ? { team: prev[0]!.team, describerName: nameOf(m, prev[0]!.describer), names: prev.map(l => ({ name: l.name, result: l.result })) } : null,
+    me: { team: myTeam, describing },
     final: m.status === 'results' && m.final ? {
       winner: m.final.winner,
-      awards: { describer: best('described'), guesser: best('guessed'), thief: best('steals') },
-      log: m.log.map(l => ({ name: l.name, team: l.team, result: l.result, points: l.points, clues: l.clues, describerName: nameOf(m, l.describer), byName: l.by ? nameOf(m, l.by) : null, secs: Math.round(l.ms / 100) / 10 })),
+      awards: { describer: best && best[1].described > 0 ? { name: nameOf(m, best[0]), n: best[1].described } : null },
+      perTeam: {
+        red: { got: m.log.filter(l => l.team === 'red' && l.result === 'guessed').length, skipped: m.log.filter(l => l.team === 'red' && l.result === 'skipped').length },
+        blue: { got: m.log.filter(l => l.team === 'blue' && l.result === 'guessed').length, skipped: m.log.filter(l => l.team === 'blue' && l.result === 'skipped').length },
+      },
+      log: m.log.map(l => ({ name: l.name, team: l.team, result: l.result, points: l.points, describerName: nameOf(m, l.describer), secs: Math.round(l.ms / 100) / 10 })),
     } : null,
     players: m.players.filter(p => !(p.left && m.status !== 'play')).map(p => ({ userId: p.userId, nickname: p.nickname, connected: p.connected, left: p.left, ...lookOf(p) })),
     spectators: publicWatchers(m),

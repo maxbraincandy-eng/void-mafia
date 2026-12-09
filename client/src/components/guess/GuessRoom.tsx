@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '@/store/authStore';
 import { useGuessStore, myId, isWatching, type EmoteEntry } from '@/store/guessStore';
 import { useGameDock } from '@/store/gameDockStore';
@@ -13,21 +13,19 @@ import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
 import { sfx } from '@/components/auction/aucSound';
 import type { GuessState, GuessSettings, TeamId, NameResult } from '@/types/guess';
-import { ACCENT, C, TEAM, TimeBar, fmtSecs, letters, useLeft, useTick } from './guessUi';
+import { ACCENT, C, TEAM, TimeBar, fmtSecs, useLeft, useTick } from './guessUi';
 
 /**
- * გამოიცანი მოთამაშე — the room: the lobby (teams, the host's settings), the turns (the describer sees the name and gives
- * clues or talks; the team guesses from the list; the other team watches the clues, may call a foul, and may steal a
- * name given up on), and the results. Watchers see the name and everything else, and cannot play.
+ * გამოიცანი მოთამაშე — the room, played as Alias is: the lobby (teams, the host's settings), the turns (the describer
+ * presses start, sees the name, explains it out loud and marks it ✓ or →; the team shouts), the last name for everybody,
+ * and the results. Watchers see the name and everything else, and cannot play.
  */
 
 const TONE = toneOf(ACCENT);
 const EMOTES = ['😂', '🔥', '👏', '🤯', '🤦', '🕵️', '🎯', '🤡'] as const;
 const KF = '@keyframes gsShout{0%{opacity:0;transform:translate(-50%,6px) scale(.5)}12%{opacity:1;transform:translate(-50%,-6px) scale(1.25)}100%{opacity:0;transform:translate(-50%,-44px) scale(1)}}@keyframes gsPop{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}';
-const RESULT: Record<NameResult, string> = { guessed: '🎯', stolen: '🕵️', skipped: '⏭', foul: '🚨', timeout: '⏰' };
-const MODE_HINT: Record<GuessSettings['mode'], string> = {
-  words2: 'მაქსიმუმ 2 სიტყვა · სახელი არ შეიძლება', words1: 'მხოლოდ 1 სიტყვა · სახელი არ შეიძლება', emoji: 'მხოლოდ ემოჯი 😀🐢👑', voice: '🎙 ხმით აუხსენი — სახელი არ თქვა!',
-};
+const RESULT: Record<NameResult, string> = { guessed: '✓', skipped: '→', 'last-us': '🏁', 'last-them': '🏁', 'last-none': '🏁' };
+const resultColor = (r: NameResult) => (r === 'guessed' || r === 'last-us' ? '#3ddc84' : r === 'last-them' ? C.gold : C.mute);
 
 function EmoteDock({ onShout }: { onShout: (e: string) => void }) {
   return (
@@ -80,12 +78,11 @@ function Score({ room }: { room: GuessState }) {
 }
 
 const ROWS: Array<{ key: keyof GuessSettings; title: string; opts: Array<{ v: unknown; label: string }> }> = [
-  { key: 'mode', title: 'რეჟიმი', opts: [{ v: 'words2', label: '✍️ 2 სიტყვა' }, { v: 'voice', label: '🎙 ხმით' }, { v: 'words1', label: '🤐 1 სიტყვა' }, { v: 'emoji', label: '😀 ემოჯი' }] },
   { key: 'target', title: 'ქულა მოგებამდე', opts: [{ v: 15, label: '15' }, { v: 20, label: '20' }, { v: 30, label: '30' }] },
   { key: 'turn', title: 'სვლის დრო', opts: [{ v: 45, label: '45 წმ' }, { v: 60, label: '60 წმ' }, { v: 90, label: '90 წმ' }] },
   { key: 'source', title: 'ვისი სახელები', opts: [{ v: 'all', label: '📋 მთელი სია' }, { v: 'famous', label: '⭐ ცნობილები' }, { v: 'room', label: '🏠 სია + ოთახი' }] },
-  { key: 'steal', title: '🕵️ მოპარვა', opts: [{ v: true, label: 'ჩართული' }, { v: false, label: 'გამორთული' }] },
-  { key: 'skipPenalty', title: 'გამოტოვება', opts: [{ v: false, label: 'უფასო' }, { v: true, label: '−1 ქულა' }] },
+  { key: 'lastName', title: '🏁 ბოლო სახელი ყველასთვის', opts: [{ v: true, label: 'ჩართული' }, { v: false, label: 'გამორთული' }] },
+  { key: 'skipPenalty', title: 'გამოტოვება', opts: [{ v: true, label: '−1 ქულა' }, { v: false, label: 'უფასო' }] },
 ];
 
 function Settings({ room, isHost }: { room: GuessState; isHost: boolean }) {
@@ -115,13 +112,13 @@ function Settings({ room, isHost }: { room: GuessState; isHost: boolean }) {
   );
 }
 
-function Rules({ mode }: { mode: GuessSettings['mode'] }) {
+function Rules() {
   return (
     <Card style={{ padding: '10px 12px' }}>
-      <Label>როგორ ვთამაშობთ</Label>
+      <Label>როგორ ვთამაშობთ (როგორც ალიასში)</Label>
       <p className="font-mono" style={{ fontSize: 12, lineHeight: 1.55, margin: 0, color: C.ink }}>
-        ორი გუნდი. მთხრობელი ხედავს ქომუნითის მოთამაშის სახელს და {mode === 'voice' ? 'ხმით უხსნის თავისიანებს (სახელის თქმა — 🚨 −1)' : 'მინიშნებას წერს'}. გუნდი წერს, ვინ ჰგონია — სიიდან ჩამოიშლება.<br />
-        {mode === 'voice' ? 'თითო გამოცნობილი = 1 ქულა.' : '1-ლი მინიშნებით 3 ქულა, მე-2-ით 2, მე-3-ით 1.'} თუ გამოტოვებენ, მეორე გუნდს შეუძლია 🕵️ მოპაროს.
+        ორი გუნდი. მთხრობელი ხედავს ქომუნითის მოთამაშის სახელს და <b>ხმით</b> უხსნის თავისიანებს — სახელის თქმა არ შეიძლება. გუნდი ყვირის, ვინ ჰგონია.<br />
+        მთხრობელი აჭერს: <b style={{ color: '#3ddc84' }}>✓ სწორი</b> (+1) ან <b>→ გამოტოვება</b> (−1). დრო რომ ამოიწურება, ბოლო სახელი ყველასთვისაა — ვინც პირველი იტყვის.
       </p>
     </Card>
   );
@@ -139,7 +136,7 @@ function Lobby({ room, isHost, amSpectator, start, error, clearError }: { room: 
         className="font-mono font-bold mx-auto block" data-testid="guess-room-code" style={{ fontSize: 34, letterSpacing: 10, color: ACCENT }}>{room.code}</button>
       <p className="font-mono text-center" style={{ fontSize: 11, color: C.mute, margin: '-6px 0 0' }}>{copied ? 'დაკოპირდა ✓' : 'დააჭირე — დაკოპირდება'}</p>
       {!amSpectator && free > 0 && <div className="flex justify-center"><GameInviteButton game="guess" code={room.code} /></div>}
-      <Rules mode={room.settings.mode} />
+      <Rules />
       <div className="flex" style={{ gap: 8 }}>
         {(['red', 'blue'] as const).map(t => (
           <Card key={t} style={{ flex: 1, padding: '8px 8px', border: `1.5px solid ${TEAM[t].color}` }}>
@@ -165,111 +162,66 @@ function Lobby({ room, isHost, amSpectator, start, error, clearError }: { room: 
   );
 }
 
-/** The guess box: type a few letters, the list offers the names; a tap (or Enter) sends it. */
-function GuessBox({ room, label }: { room: GuessState; label: string }) {
-  const { act } = useGuessStore.getState();
-  const [q, setQ] = useState('');
-  const [busy, setBusy] = useState(false);
-  const matches = useMemo(() => {
-    const k = letters(q), low = q.trim().toLowerCase();
-    if (!low) return [];
-    return room.names.filter(n => (k && letters(n).includes(k)) || n.toLowerCase().includes(low)).slice(0, 6);
-  }, [q, room.names]);
-  const send = async (text: string) => { if (!text.trim() || busy) return; setBusy(true); await act('guess', { text }); setBusy(false); setQ(''); };
-  return (
-    <div data-testid="guess-box">
-      <p className="font-mono" style={{ fontSize: 11.5, color: C.mute, margin: '0 0 4px' }}>{label}</p>
-      <input value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void send(matches.length === 1 ? matches[0]! : q); }}
-        placeholder="🔎 დაწერე სახელის ნაწილი…" data-testid="guess-input" autoComplete="off"
-        style={{ width: '100%', fontSize: 16, color: '#fff', background: 'rgba(255,255,255,0.08)', border: `1.5px solid ${ACCENT}`, borderRadius: 12, padding: '10px 12px', outline: 'none' }} />
-      {matches.length > 0 && (
-        <div className="flex flex-col" style={{ gap: 4, marginTop: 6 }}>
-          {matches.map(n => (
-            <button key={n} onClick={() => { void send(n); }} disabled={busy} data-testid="guess-option" className="text-left font-display font-bold active:scale-[.98] transition-transform"
-              style={{ padding: '9px 12px', borderRadius: 10, fontSize: 14.5, background: 'rgba(165,139,255,0.16)', border: '1px solid rgba(165,139,255,0.45)' }}>{n}</button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** A turn, as each sees it: the describer (the name, the clue box, skip), the team (the clues, the guess box), the others (the clues, a foul, the steal). */
+/** A turn, as each sees it: the describer (the name, ✓ and →, and the last name's verdict), everybody else (who explains, how it goes). */
 function Turn({ room, stateAt, canPlay }: { room: GuessState; stateAt: number; canPlay: boolean }) {
   const left = useLeft(room.left, stateAt);
   const { act } = useGuessStore.getState();
-  const [clue, setClue] = useState('');
+  const [busy, setBusy] = useState(false);
   const me = room.me;
   const t = room.turnTeam;
   const secs = Math.ceil(left / 1000);
-  useEffect(() => { if (secs > 0 && secs <= 5) sfx.tick(); }, [secs]);
-  useEffect(() => { setClue(''); }, [room.name]);
-  const steal = room.phase === 'steal';
-  const voice = room.settings.mode === 'voice';
-  const nextPts = voice ? 1 : Math.max(1, 3 - Math.max(0, room.clues.length - 1));
-  const sendClue = async () => { if (await act('clue', { text: clue })) setClue(''); };
+  const last = room.phase === 'last';
+  useEffect(() => { if (secs > 0 && secs <= 5 && !last) sfx.tick(); }, [secs, last]);
+  const go = async (event: 'mark' | 'last', data: Record<string, unknown>) => { if (busy) return; setBusy(true); try { await act(event, data); } finally { setBusy(false); } };
+  const mineIsUp = me.team === t;
   return (
     <div className="flex flex-col" style={{ gap: 10, padding: '4px 12px 14px' }} data-testid="guess-turn">
-      <Card style={{ padding: '8px 12px', border: `1.5px solid ${steal ? TEAM[t === 'red' ? 'blue' : 'red'].color : TEAM[t].color}` }}>
-        <p className="font-display font-bold text-center" style={{ fontSize: 13.5, margin: 0, color: steal ? C.gold : TEAM[t].color }}>
-          {steal ? `🕵️ ${TEAM[t === 'red' ? 'blue' : 'red'].name} იპარავენ! თითო ცდა` : `${TEAM[t].dot} ${room.describerName} ხსნის`}
+      <Card style={{ padding: '8px 12px', border: `1.5px solid ${last ? C.gold : TEAM[t].color}` }}>
+        <p className="font-display font-bold text-center" style={{ fontSize: 13.5, margin: 0, color: last ? C.gold : TEAM[t].color }}>
+          {last ? '🏁 ბოლო სახელი — ყველასთვის! ვინც პირველი იტყვის' : `${TEAM[t].dot} ${room.describerName} ხსნის`}
         </p>
-        <div style={{ marginTop: 6 }}><TimeBar left={left} total={room.turnTotal} hot={steal} /></div>
-        <p className="font-mono text-center" style={{ fontSize: 11, margin: '3px 0 0', color: left < 6000 ? C.red : C.mute }}>{fmtSecs(left)} წმ</p>
+        <div style={{ marginTop: 6 }}><TimeBar left={left} total={room.turnTotal} hot={last} /></div>
+        <p className="font-mono text-center" style={{ fontSize: 11, margin: '3px 0 0', color: left < 6000 ? C.red : C.mute }}>{fmtSecs(left)} წმ · ✓ {room.thisTurn.got} · → {room.thisTurn.skipped}</p>
       </Card>
 
-      {room.name && (
-        <Card tone="gold" style={{ textAlign: 'center', padding: '12px 12px' }}>
-          <p className="font-mono" style={{ fontSize: 11, margin: 0, color: C.mute }}>{me.describing ? 'აუხსენი:' : 'სახელი (მხოლოდ შენ და მთხრობელი ხედავთ)'}</p>
-          <p className="font-display font-black" style={{ fontSize: 26, margin: '4px 0 0', color: '#fff', wordBreak: 'break-word', animation: 'gsPop .4s ease-out' }} key={room.name} data-testid="guess-name">{room.name}</p>
+      {room.name ? (
+        <Card tone="gold" style={{ textAlign: 'center', padding: '16px 12px' }}>
+          <p className="font-mono" style={{ fontSize: 11, margin: 0, color: C.mute }}>{me.describing ? '🎙 აუხსენი ხმით — სახელი არ თქვა!' : 'სახელი (მხოლოდ შენ და მთხრობელი ხედავთ)'}</p>
+          <p className="font-display font-black" style={{ fontSize: 28, margin: '6px 0 0', color: '#fff', wordBreak: 'break-word', animation: 'gsPop .35s ease-out' }} key={room.name} data-testid="guess-name">{room.name}</p>
+        </Card>
+      ) : (
+        <Card style={{ textAlign: 'center', padding: '18px 12px' }}>
+          <p className="font-display font-black" style={{ fontSize: 20, margin: 0 }} data-testid="guess-listen">{last ? '🏁 ყვირეთ!' : mineIsUp ? '🎙 უსმინე და იყვირე — ვინ არის?' : '👂 მეტოქეები ხსნიან… ჩუმად 🤫'}</p>
+          {last && <p className="font-mono" style={{ fontSize: 12, color: C.mute, margin: '6px 0 0' }}>მთხრობელი მონიშნავს, ვინ გამოიცნო</p>}
         </Card>
       )}
 
-      {!voice && (
-        <Card style={{ padding: '10px 12px' }}>
-          <p className="font-mono" style={{ fontSize: 11, color: C.mute, margin: 0 }}>მინიშნებები {room.clues.length}/{room.maxClues}{!steal && room.clues.length < room.maxClues ? ` · ახლა ${nextPts} ქულა` : ''}</p>
-          <div className="flex flex-col" style={{ gap: 4, marginTop: 6 }} data-testid="guess-clues">
-            {room.clues.length === 0 && <p className="font-mono" style={{ fontSize: 12.5, color: C.mute, margin: 0 }}>{me.describing ? 'დაწერე პირველი მინიშნება ↓' : '🤔 მთხრობელი ფიქრობს…'}</p>}
-            {room.clues.map((c, i) => <p key={i} className="font-display font-black" style={{ fontSize: 20, margin: 0, color: ACCENT, animation: 'gsPop .4s ease-out' }}>{i + 1}. {c}</p>)}
-          </div>
-        </Card>
-      )}
-      {voice && !me.describing && room.phase === 'turn' && <Card style={{ padding: '10px 12px', textAlign: 'center' }}><p className="font-display font-bold" style={{ margin: 0, fontSize: 14 }}>🎙 უსმინე მთხრობელს!</p></Card>}
-
-      {me.describing && room.phase === 'turn' && canPlay && (
-        <Card style={{ padding: '10px 12px' }}>
-          <p className="font-mono" style={{ fontSize: 11, color: C.gold, margin: '0 0 6px' }}>{MODE_HINT[room.settings.mode]}</p>
-          {!voice && (
-            <div className="flex" style={{ gap: 6 }}>
-              <input value={clue} onChange={e => setClue(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void sendClue(); }} disabled={!me.canClue} maxLength={40}
-                placeholder={me.canClue ? 'მინიშნება…' : 'მინიშნებები ამოიწურა'} data-testid="guess-clue-input" autoComplete="off"
-                className="flex-1 min-w-0" style={{ fontSize: 16, color: '#fff', background: 'rgba(255,255,255,0.08)', border: `1.5px solid ${C.line}`, borderRadius: 12, padding: '10px 12px', outline: 'none' }} />
-              <button onClick={() => { void sendClue(); }} disabled={!me.canClue || !clue.trim()} data-testid="guess-clue-send" className="font-display font-bold disabled:opacity-40"
-                style={{ padding: '0 14px', borderRadius: 12, fontSize: 14, color: '#fff', background: ACCENT }}>➤</button>
-            </div>
-          )}
-          <button onClick={() => { void act('skip'); }} data-testid="guess-skip" className="font-display font-bold w-full active:scale-95 transition-transform"
-            style={{ marginTop: 8, height: 40, borderRadius: 12, fontSize: 13.5, color: C.ink, border: `1.5px solid ${C.line}` }}>⏭ გამოტოვება{room.settings.skipPenalty ? ' (−1)' : ''}</button>
-        </Card>
-      )}
-
-      {me.canGuess && canPlay && <Card style={{ padding: '10px 12px' }}><GuessBox room={room} label={steal ? '🕵️ ერთი ცდა გაქვს — ვინ არის?' : 'ვინ არის? 🤔'} /></Card>}
-      {steal && me.stole && <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: 0 }}>შენი ცდა გამოიყენე — ელოდები სხვებს…</p>}
-      {me.canFoul && canPlay && (
-        <button onClick={() => { if (window.confirm('ნამდვილად თქვა სახელი? ფოლი −1 ქულაა მათთვის.')) void act('foul'); }} data-testid="guess-foul"
-          className="font-display font-black active:scale-95 transition-transform" style={{ height: 44, borderRadius: 12, fontSize: 15, color: '#fff', background: 'rgba(255,93,108,.3)', border: '1.5px solid #ff5d6c' }}>🚨 სახელი თქვა!</button>
-      )}
-
-      {room.feed.length > 0 && (
-        <div className="flex flex-col" style={{ gap: 3 }} data-testid="guess-feed">
-          {[...room.feed].reverse().map((f, i) => (
-            <p key={i} className="font-mono" style={{ fontSize: 12, margin: 0, color: f.right ? '#3ddc84' : C.mute }}>{f.steal ? '🕵️ ' : ''}{f.byName}: {f.text} {f.right ? '✅' : '❌'}</p>
-          ))}
+      {me.describing && canPlay && room.phase === 'turn' && (
+        <div className="flex" style={{ gap: 10 }}>
+          <button onClick={() => { void go('mark', { got: false }); }} disabled={busy} data-testid="guess-skip"
+            className="flex-1 font-display font-black active:scale-95 transition-transform disabled:opacity-50" style={{ height: 76, borderRadius: 18, fontSize: 18, color: C.ink, background: 'rgba(255,255,255,0.08)', border: `2px solid ${C.line}` }}>
+            → გამოტოვება{room.settings.skipPenalty ? <span style={{ display: 'block', fontSize: 11, color: C.mute }}>−1</span> : null}
+          </button>
+          <button onClick={() => { void go('mark', { got: true }); }} disabled={busy} data-testid="guess-got"
+            className="flex-1 font-display font-black active:scale-95 transition-transform disabled:opacity-50" style={{ height: 76, borderRadius: 18, fontSize: 20, color: '#04210f', background: 'linear-gradient(135deg,#3ddc84,#22c55e)', boxShadow: '0 0 20px rgba(61,220,132,.35)' }}>
+            ✓ სწორი<span style={{ display: 'block', fontSize: 11 }}>+1</span>
+          </button>
         </div>
       )}
-      {room.done.length > 0 && (
-        <div className="flex flex-wrap" style={{ gap: 4 }}>
-          {room.done.map((d, i) => <span key={i} className="font-mono" style={{ fontSize: 10.5, padding: '2px 7px', borderRadius: 8, background: `${TEAM[d.team].color}22`, color: C.ink }}>{RESULT[d.result]} {d.name}{d.points ? ` ${d.points > 0 ? '+' : ''}${d.points}` : ''}</span>)}
+      {me.describing && canPlay && last && (
+        <div className="flex flex-col" style={{ gap: 8 }} data-testid="guess-last">
+          <p className="font-mono text-center" style={{ fontSize: 12, color: C.gold, margin: 0 }}>ვინ გამოიცნო ბოლო სახელი?</p>
+          <div className="flex" style={{ gap: 8 }}>
+            <button onClick={() => { void go('last', { who: 'us' }); }} disabled={busy} data-testid="guess-last-us" className="flex-1 font-display font-black active:scale-95" style={{ height: 54, borderRadius: 14, fontSize: 14, color: '#fff', background: TEAM[t].color }}>{TEAM[t].dot} ჩვენებმა</button>
+            <button onClick={() => { void go('last', { who: 'them' }); }} disabled={busy} data-testid="guess-last-them" className="flex-1 font-display font-black active:scale-95" style={{ height: 54, borderRadius: 14, fontSize: 14, color: '#fff', background: TEAM[t === 'red' ? 'blue' : 'red'].color }}>{TEAM[t === 'red' ? 'blue' : 'red'].dot} მეტოქეებმა</button>
+          </div>
+          <button onClick={() => { void go('last', { who: 'none' }); }} disabled={busy} data-testid="guess-last-none" className="font-display font-bold" style={{ height: 40, borderRadius: 12, fontSize: 13, color: C.ink, border: `1.5px solid ${C.line}` }}>ვერავინ</button>
+        </div>
+      )}
+
+      {room.thisTurn.names.length > 0 && (
+        <div className="flex flex-wrap" style={{ gap: 4 }} data-testid="guess-this-turn">
+          {[...room.thisTurn.names].reverse().map((d, i) => <span key={i} className="font-mono" style={{ fontSize: 11.5, padding: '3px 8px', borderRadius: 8, background: 'rgba(255,255,255,0.06)', color: resultColor(d.result) }}>{RESULT[d.result]} {d.name}</span>)}
         </div>
       )}
     </div>
@@ -293,14 +245,13 @@ function Results({ room, meId }: { room: GuessState; meId: string }) {
       </Card>
       <Label>ჯილდოები</Label>
       {fin.awards.describer && <Card style={{ padding: '8px 10px' }}><p className="font-display font-bold" style={{ margin: 0, fontSize: 13.5 }}>🎤 საუკეთესო მთხრობელი: <span style={{ color: ACCENT }}>{fin.awards.describer.name}</span> — {fin.awards.describer.n} სახელი</p></Card>}
-      {fin.awards.guesser && <Card style={{ padding: '8px 10px' }}><p className="font-display font-bold" style={{ margin: 0, fontSize: 13.5 }}>🎯 საუკეთესო გამომცნობი: <span style={{ color: ACCENT }}>{fin.awards.guesser.name}</span> — {fin.awards.guesser.n}</p></Card>}
-      {fin.awards.thief && <Card style={{ padding: '8px 10px' }}><p className="font-display font-bold" style={{ margin: 0, fontSize: 13.5 }}>🕵️ მთავარი ქურდი: <span style={{ color: C.gold }}>{fin.awards.thief.name}</span> — {fin.awards.thief.n}</p></Card>}
+      {(['red', 'blue'] as const).map(tm => <p key={tm} className="font-mono" style={{ fontSize: 12, margin: 0, color: TEAM[tm].color }}>{TEAM[tm].dot} {TEAM[tm].name}: ✓ {fin.perTeam[tm].got} · → {fin.perTeam[tm].skipped}</p>)}
       <Label>ყველა სახელი</Label>
       <div className="flex flex-col" style={{ gap: 4 }} data-testid="guess-log">
         {fin.log.map((l, i) => (
           <div key={i} style={{ padding: '6px 10px', borderRadius: 10, background: `${TEAM[l.team].color}18`, borderLeft: `3px solid ${TEAM[l.team].color}` }}>
-            <p className="font-display font-bold" style={{ fontSize: 13.5, margin: 0 }}>{RESULT[l.result]} {l.name} {l.points ? <span style={{ color: C.gold }}>{l.points > 0 ? '+' : ''}{l.points}</span> : null}</p>
-            <p className="font-mono" style={{ fontSize: 10.5, margin: 0, color: C.mute }}>🎤 {l.describerName}{l.clues.length ? ` · „${l.clues.join('“ → „')}“` : ''}{l.byName ? ` · ${l.byName}` : ''}{l.result === 'guessed' || l.result === 'stolen' ? ` · ${l.secs} წმ` : ''}</p>
+            <p className="font-display font-bold" style={{ fontSize: 13.5, margin: 0, color: resultColor(l.result) }}>{RESULT[l.result]} <span style={{ color: '#fff' }}>{l.name}</span> {l.points ? <span style={{ color: C.gold }}>{l.points > 0 ? '+' : ''}{l.points}</span> : null}</p>
+            <p className="font-mono" style={{ fontSize: 10.5, margin: 0, color: C.mute }}>🎤 {l.describerName}{l.result === 'guessed' ? ` · ${l.secs} წმ` : ''}{l.result === 'last-them' ? ' · მეტოქეებმა გამოიცნეს' : l.result === 'last-none' ? ' · ვერავინ' : ''}</p>
           </div>
         ))}
       </div>
@@ -320,7 +271,7 @@ function useGuessEvents(room: GuessState | null): string | null {
     last.current = e.id;
     if (first && room?.status !== 'play') return;
     setText(e.text);
-    ({ right: sfx.bid, skip: sfx.unsold, stolen: sfx.steal, 'steal-miss': sfx.unsold, foul: sfx.veto, timeout: sfx.gavel, turn: sfx.envelope } as const)[e.kind]();
+    ({ right: sfx.bid, skip: sfx.unsold, timeout: sfx.gavel, turn: sfx.envelope, last: sfx.record } as const)[e.kind]();
     const t = setTimeout(() => setText(null), 2600);
     return () => clearTimeout(t);
   }, [room?.event?.id]);
@@ -432,11 +383,22 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
           <div className="flex flex-col items-center text-center" style={{ padding: '24px 16px', gap: 8 }} data-testid="guess-ready">
             <p className="font-display font-black" style={{ fontSize: 22, margin: 0, color: TEAM[room.turnTeam].color }}>{TEAM[room.turnTeam].dot} {TEAM[room.turnTeam].name}ს სვლა</p>
             <p className="font-display font-bold" style={{ fontSize: 16, margin: 0 }}>🎤 ხსნის: {room.describer === meId ? 'შენ!' : room.describerName}</p>
-            <p className="font-mono" style={{ fontSize: 12, color: C.mute, margin: 0 }}>{MODE_HINT[room.settings.mode]}</p>
-            <span className="font-display font-black" style={{ fontSize: 56, color: ACCENT }}>{fmtSecs(readyLeft)}</span>
+            {room.describer === meId && canPlay
+              ? <button onClick={() => { void useGuessStore.getState().act('go'); }} data-testid="guess-go" className="font-display font-black active:scale-95 transition-transform"
+                  style={{ marginTop: 6, width: 220, height: 64, borderRadius: 18, fontSize: 20, color: '#fff', background: `linear-gradient(135deg,${ACCENT},#6d28d9)`, boxShadow: '0 0 24px rgba(165,139,255,.45)' }}>▶ დავიწყე!</button>
+              : <p className="font-mono" style={{ fontSize: 12, color: C.mute, margin: 0 }}>ელოდება, როდის დააჭერს „დავიწყე“-ს…</p>}
+            <p className="font-mono" style={{ fontSize: 11, color: C.mute, margin: '4px 0 0' }}>თავისით დაიწყება {fmtSecs(readyLeft)} წამში</p>
+            {room.lastTurn && (
+              <Card style={{ width: '100%', maxWidth: 420, padding: '8px 10px', marginTop: 8, textAlign: 'left' }}>
+                <p className="font-mono" style={{ fontSize: 11, color: C.mute, margin: '0 0 4px' }}>წინა სვლა — {TEAM[room.lastTurn.team].dot} {room.lastTurn.describerName}</p>
+                <div className="flex flex-wrap" style={{ gap: 4 }} data-testid="guess-last-turn">
+                  {room.lastTurn.names.map((d, i) => <span key={i} className="font-mono" style={{ fontSize: 11.5, padding: '3px 8px', borderRadius: 8, background: 'rgba(255,255,255,0.06)', color: resultColor(d.result) }}>{RESULT[d.result]} {d.name}</span>)}
+                </div>
+              </Card>
+            )}
           </div>
         )}
-        {(room.phase === 'turn' || room.phase === 'steal') && <Turn room={room} stateAt={stateAt} canPlay={canPlay} />}
+        {(room.phase === 'turn' || room.phase === 'last') && <Turn room={room} stateAt={stateAt} canPlay={canPlay} />}
         {!amSpectator && <div style={{ padding: '0 12px 16px' }}><EmoteDock onShout={e => emote(e)} /></div>}
       </div>
     </div>,

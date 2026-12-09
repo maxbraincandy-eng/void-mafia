@@ -6,7 +6,7 @@ import { tableActions, bindTableEvents, fetchWatchItems, myTableId, type TableNo
 import type { GuessState, GuessListItem, GuessWatchItem, GuessBoard, GuessSettings, TeamId } from '@/types/guess';
 
 /** Must match services/guessService.ts: a phone and a server that disagree must not play together. */
-export const ENGINE = 1;
+export const ENGINE = 2;
 
 function unwrap<T>(res: any): T { if (!res?.ok) throw new Error(res?.error ?? 'Unknown error'); return res.data as T; }
 
@@ -41,7 +41,7 @@ interface GuessStore {
   spectateMatch: (code: string, nickname: string) => Promise<boolean>;
   leaveRoom: () => Promise<void>;
   start: () => Promise<boolean>;
-  act: (event: 'team' | 'shuffle' | 'clue' | 'guess' | 'skip' | 'foul', data?: Record<string, unknown>) => Promise<boolean>;
+  act: (event: 'team' | 'shuffle' | 'go' | 'mark' | 'last', data?: Record<string, unknown>) => Promise<boolean>;
   pickTeam: (t: TeamId | null) => Promise<boolean>;
   setSettings: (patch: Partial<GuessSettings>) => Promise<boolean>;
   rematch: () => Promise<void>;
