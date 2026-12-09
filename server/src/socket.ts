@@ -42,6 +42,7 @@ import { registerGalHandlers, handleGalDisconnect } from './gal.js';
 import { registerTelHandlers, handleTelDisconnect } from './tel.js';
 import { registerAucHandlers, handleAucDisconnect } from './auc.js';
 import { registerTrustHandlers, handleTrustDisconnect } from './trust.js';
+import { registerGuessHandlers, handleGuessDisconnect } from './guess.js';
 import { registerSenseiCoopHandlers, handleSenseiCoopDisconnect } from './senseiCoop.js';
 import { registerDrawHandlers, handleDrawDisconnect } from './draw.js';
 import { registerCodenamesHandlers, handleCodenamesDisconnect } from './codenames.js';
@@ -1369,6 +1370,7 @@ const INVITABLE_GAMES: Record<string, { name: string; emoji: string }> = {
   tel:       { name: 'გატეხილი ტელეფონი',      emoji: '📞' },
   auc:       { name: 'მაფიის აუქციონი',         emoji: '💰' },
   trust:     { name: 'ნდობა თუ ღალატი',          emoji: '🤝' },
+  guess:     { name: 'გამოიცანი მოთამაშე',       emoji: '🕵️' },
 };
 
 /**
@@ -8747,6 +8749,7 @@ export function attachSocketHandlers(io: AppServer): void {
     registerTelHandlers(io, socket);
     registerAucHandlers(io, socket);
     registerTrustHandlers(io, socket);
+    registerGuessHandlers(io, socket);
 
     // ── სენსეის კუჭები, ორნი ─────────────────────────────────────────
     registerSenseiCoopHandlers(io, socket);
@@ -10051,6 +10054,7 @@ export function attachSocketHandlers(io: AppServer): void {
       handleTelDisconnect(io, socket.id);
       handleAucDisconnect(io, socket.id);
       handleTrustDisconnect(io, socket.id);
+      handleGuessDisconnect(io, socket.id);
       handleSenseiCoopDisconnect(io, socket.id);
       handleDrawDisconnect(io, socket.id);
       handleCodenamesDisconnect(io, socket.id);

@@ -63,6 +63,7 @@ import { useGalStore } from '@/store/galStore';
 import { useTelStore } from '@/store/telStore';
 import { useAucStore } from '@/store/aucStore';
 import { useTrustStore } from '@/store/trustStore';
+import { useGuessStore } from '@/store/guessStore';
 import { SpyfallGame } from '@/components/spyfall/SpyfallGame';
 import { PokerGame } from '@/components/poker/PokerGame';
 import { useSpyfallStore } from '@/store/spyfallStore';
@@ -86,6 +87,7 @@ const TokoGame = lazy(() => import('@/components/toko/TokoGame').then(m => ({ de
 const IceGame = lazy(() => import('@/components/ice/IceGame').then(m => ({ default: m.IceGame })));
 const AucGame = lazy(() => import('@/components/auction/AucGame').then(m => ({ default: m.AucGame })));
 const TrustGame = lazy(() => import('@/components/trust/TrustGame').then(m => ({ default: m.TrustGame })));
+const GuessGame = lazy(() => import('@/components/guess/GuessGame').then(m => ({ default: m.GuessGame })));
 const TelGame = lazy(() => import('@/components/telephone/TelGame').then(m => ({ default: m.TelGame })));
 const GalGame = lazy(() => import('@/components/gallery/GalGame').then(m => ({ default: m.GalGame })));
 const BxGame = lazy(() => import('@/components/ballistix/BxGame').then(m => ({ default: m.BxGame })));
@@ -436,13 +438,14 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
   const telRoomId = useTelStore(s => s.room?.id ?? null);
   const aucRoomId = useAucStore(s => s.room?.id ?? null);
   const trustRoomId = useTrustStore(s => s.room?.id ?? null);
+  const guessRoomId = useGuessStore(s => s.room?.id ?? null);
   // A room the server hands back after a reload or a dropped connection is walked back into, as ალიასი
   // is: its overlay is drawn from the store, so that is all it takes. Only a room that has just appeared
   // counts — one that is being left is still in the store for a moment after its overlay is gone.
-  const prevRooms = useRef<{ sensei: string | null; yavela: string | null; toko: string | null; ice: string | null; bx: string | null; gal: string | null; tel: string | null; auc: string | null; trust: string | null }>({ sensei: null, yavela: null, toko: null, ice: null, bx: null, gal: null, tel: null, auc: null, trust: null });
+  const prevRooms = useRef<{ sensei: string | null; yavela: string | null; toko: string | null; ice: string | null; bx: string | null; gal: string | null; tel: string | null; auc: string | null; trust: string | null; guess: string | null }>({ sensei: null, yavela: null, toko: null, ice: null, bx: null, gal: null, tel: null, auc: null, trust: null, guess: null });
   useEffect(() => {
     const prev = prevRooms.current;
-    prevRooms.current = { sensei: senseiRoomId, yavela: yavelaRoomId, toko: tokoRoomId, ice: iceRoomId, bx: bxRoomId, gal: galRoomId, tel: telRoomId, auc: aucRoomId, trust: trustRoomId };
+    prevRooms.current = { sensei: senseiRoomId, yavela: yavelaRoomId, toko: tokoRoomId, ice: iceRoomId, bx: bxRoomId, gal: galRoomId, tel: telRoomId, auc: aucRoomId, trust: trustRoomId, guess: guessRoomId };
     if (useGameDock.getState().open) return;
     if (senseiRoomId && !prev.sensei) useGameDock.getState().show('sensei');
     else if (yavelaRoomId && !prev.yavela) useGameDock.getState().show('yavela');
@@ -453,7 +456,8 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
     else if (telRoomId && !prev.tel) useGameDock.getState().show('tel');
     else if (aucRoomId && !prev.auc) useGameDock.getState().show('auc');
     else if (trustRoomId && !prev.trust) useGameDock.getState().show('trust');
-  }, [senseiRoomId, yavelaRoomId, tokoRoomId, iceRoomId, bxRoomId, galRoomId, telRoomId, aucRoomId, trustRoomId]);
+    else if (guessRoomId && !prev.guess) useGameDock.getState().show('guess');
+  }, [senseiRoomId, yavelaRoomId, tokoRoomId, iceRoomId, bxRoomId, galRoomId, telRoomId, aucRoomId, trustRoomId, guessRoomId]);
   const inGame = !!(checkersMatch || ludoMatch || jokerMatch || (wwwMatch && !wwwMinimized) || unoMatch || blackoutMatch || (aliasMatch && !aliasMinimized) || (spyfallMatch && !spyfallMinimized) || (liesMatch && !liesMinimized) || xmMatch || (drawMatch && !drawMinimized) || (cnMatch && !cnMinimized) || pokerTable);
   // A table that is held while the app is used leaves a strip at the top: content starts below it rather than under it.
   const tablePill = !!((aliasMatch && aliasMinimized) || (liesMatch && liesMinimized) || (drawMatch && drawMinimized) || (cnMatch && cnMinimized) || (spyfallMatch && spyfallMinimized) || (wwwMatch && wwwMinimized));
@@ -635,6 +639,7 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
           {dockOpen === 'tel' && <TelGame onClose={() => useGameDock.getState().close('tel')} />}
           {dockOpen === 'auc' && <AucGame onClose={() => useGameDock.getState().close('auc')} />}
           {dockOpen === 'trust' && <TrustGame onClose={() => useGameDock.getState().close('trust')} />}
+          {dockOpen === 'guess' && <GuessGame onClose={() => useGameDock.getState().close('guess')} />}
         </Suspense>
       )}
       <AnimatePresence>{spyfallMatch  && <SpyfallGame />}</AnimatePresence>
