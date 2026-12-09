@@ -23,6 +23,8 @@ export declare function gameVoiceRights(room: string, identity: string): {
  * phone to phone is the default until a server of our own takes its place.
  */
 export declare function voiceMode(): 'livekit' | 'p2p';
+/** STUN, and a relay server if one is configured (see GET /livekit/ice). */
+export declare function voiceIceServers(): Promise<Array<Record<string, unknown>>>;
 /**
  * A room only some of a match's players may enter.
  *
