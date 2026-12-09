@@ -14,13 +14,26 @@
  * to every other.
  */
 import { socket } from '@/lib/socket';
+import { relayStart, relaySetStream, relaySetMic, relayPlay, relaySpeaking, relayForget, relayStop, relayResume, relayStats } from '@/services/p2pRelay';
 
-const ICE: RTCIceServer[] = [
+let ICE: RTCIceServer[] = [
   { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
   { urls: 'stun:stun.cloudflare.com:3478' },
   // A free public relay, for phones that cannot reach each other directly (some mobile networks); best effort.
   { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' },
 ];
+
+/** The relay servers our server knows of (none, or one set in its settings); the built-in list stays as the fallback. */
+async function loadIce(): Promise<void> {
+  try {
+    const r = await fetch(`${import.meta.env.VITE_SERVER_URL ?? ''}/livekit/ice`, { cache: 'no-store' });
+    const j = await r.json();
+    if (Array.isArray(j?.iceServers) && j.iceServers.length) ICE = [...j.iceServers, ...ICE.filter(s => String(Array.isArray(s.urls) ? s.urls[0] : s.urls).startsWith('turn'))];
+  } catch { /* the built-in list */ }
+}
+
+/** A switch for trying the fallback: with it set, no direct line can come up, and everything goes through the server. */
+const forceRelay = (): boolean => { try { return localStorage.getItem('voice.forceRelay') === '1'; } catch { return false; } };
 
 export interface P2PHooks {
   /** Something about the connection changed (status, how many are there, an error). */
@@ -81,10 +94,23 @@ function startMeter(): void {
     const who = new Set<string>();
     if (micOn && loud(localAnalyser)) who.add(myIdentity);
     peers.forEach(p => { if (p.publish && loud(p.analyser)) who.add(p.identity); });
+    for (const sid of relaySpeaking()) { const id = identityOf(sid); if (id) who.add(id); }
     const key = [...who].sort().join('|');
     if (key !== lastSpeaking) { lastSpeaking = key; hooks?.onSpeaking(who); }
   }, 200);
 }
+
+/** The phones whose direct line is not up (yet, or at all): their sound goes through the server. */
+function relayTargets(): string[] {
+  const out: string[] = [];
+  for (const sid of new Set([...known.keys(), ...peers.keys()])) {
+    const p = peers.get(sid);
+    if ((p?.publish ?? known.get(sid)?.publish) === undefined) continue;
+    if (!p || p.pc.connectionState !== 'connected') out.push(sid);
+  }
+  return out;
+}
+const identityOf = (sid: string): string | null => peers.get(sid)?.identity ?? known.get(sid)?.identity ?? null;
 
 const report = () => hooks?.onState({ participants: new Set([...peers.keys(), ...known.keys()]).size + 1 });
 
@@ -101,7 +127,7 @@ function closePeer(sid: string): void {
 
 function makePeer(sid: string, identity: string, publish: boolean): Peer {
   closePeer(sid);
-  const pc = new RTCPeerConnection({ iceServers: ICE });
+  const pc = new RTCPeerConnection({ iceServers: ICE, ...(forceRelay() ? { iceTransportPolicy: 'relay' as RTCIceTransportPolicy } : {}) });
   const peer: Peer = { sid, identity, publish, pc, audio: null, analyser: null, pending: [], restarts: 0 };
   peers.set(sid, peer);
   pc.onicecandidate = e => { if (e.candidate) send(sid, { t: 'ice', c: e.candidate.toJSON() }); };
@@ -119,6 +145,7 @@ function makePeer(sid: string, identity: string, publish: boolean): Peer {
     peer.analyser = analyserFor(stream);
   };
   pc.onconnectionstatechange = () => {
+    if (pc.connectionState === 'connected') relayForget(sid);
     if (pc.connectionState === 'failed' && peers.get(sid) === peer && peer.restarts < 2) {
       // the lower id tries again with a fresh offer; the other waits for it
       peer.restarts += 1;
@@ -183,6 +210,12 @@ function bind(): void {
   bound = true;
   socket.on('p2p:signal' as any, (m: { from: string; data: unknown }) => { void onSignal(m as any).catch(() => {}); });
   socket.on('p2p:peer' as any, onPeer);
+  socket.on('p2p:audio' as any, (m: { from: string; d: ArrayBuffer | Uint8Array }) => {
+    if (!roomName) return;
+    const p = peers.get(m.from);
+    if (p && p.pc.connectionState === 'connected') return; // the direct line carries it
+    relayPlay(m.from, m.d);
+  });
   // the socket came back with a new id: the voice room has forgotten us — go in again
   socket.on('connect', () => { if (roomName && hooks) { const r = roomName, id = myIdentity, h = hooks, pub = !!localStream || wantPublish; void p2pLeave(true).then(() => p2pJoin(id, r, pub, h)); } });
 }
@@ -195,6 +228,7 @@ async function getMic(): Promise<MediaStream | null> {
   try {
     localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     localAnalyser = analyserFor(localStream);
+    relaySetStream(localStream);
     const t = myTrack();
     if (t) { t.enabled = micOn; peers.forEach(p => { const s = p.pc.getSenders()[0]; if (s) void s.replaceTrack(t).catch(() => {}); }); }
     return localStream;
@@ -215,7 +249,10 @@ export async function p2pJoin(identity: string, room: string, publish: boolean, 
   if (!res?.ok) { roomName = null; h.onState({ status: 'disconnected', error: res?.error === 'timeout' ? 'ხმოვანთან კავშირი ვერ დამყარდა' : (res?.error ?? '') }); throw new Error(res?.error ?? 'join failed'); }
   mySid = res.sid;
   wantPublish = !!res.publish;
+  await loadIce();
+  void relayStart({ send: (to, packet) => socket.volatile.emit('p2p:audio' as any, { to, d: packet }), targets: relayTargets });
   if (wantPublish) await getMic();
+  if (localStream) { relaySetStream(localStream); relaySetMic(micOn); }
   if (my !== seq) return { publish: false };
   for (const p of res.peers as Array<{ sid: string; identity: string; publish: boolean }>) void offerTo(p.sid, p.identity, p.publish).catch(() => {});
   startMeter();
@@ -228,6 +265,7 @@ export async function p2pSetMic(on: boolean): Promise<boolean> {
   if (on && !wantPublish) return false;
   if (on && !localStream) { if (!(await getMic())) throw new Error('NotAllowed'); }
   micOn = on;
+  relaySetMic(on);
   const t = myTrack();
   if (t) t.enabled = on;
   return on;
@@ -236,6 +274,7 @@ export async function p2pSetMic(on: boolean): Promise<boolean> {
 /** A tap that lets the phone play the others (mobile browsers hold sound back until one). */
 export async function p2pStartAudio(): Promise<boolean> {
   void audioCtx();
+  relayResume();
   let ok = true;
   for (const p of peers.values()) if (p.audio) await p.audio.play().catch(() => { ok = false; });
   return ok;
@@ -248,6 +287,7 @@ export async function p2pLeave(keepMic = false): Promise<void> {
   [...peers.keys()].forEach(closePeer);
   known.clear();
   if (meter) { clearInterval(meter); meter = null; }
+  relayStop();
   hooks?.onSpeaking(new Set());
   if (!keepMic && localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; localAnalyser = null; micOn = false; }
 }
@@ -256,6 +296,6 @@ export const p2pActive = (): boolean => roomName !== null;
 
 /** For a look from the browser's console (and the tests): who is connected, and how. */
 (globalThis as any).__voiceP2P = () => ({
-  room: roomName, me: myIdentity, mic: micOn, hasMic: !!localStream,
+  room: roomName, me: myIdentity, mic: micOn, hasMic: !!localStream, relay: { ...relayStats },
   peers: [...peers.values()].map(p => ({ identity: p.identity, publish: p.publish, state: p.pc.connectionState, audio: !!p.audio?.srcObject })),
 });

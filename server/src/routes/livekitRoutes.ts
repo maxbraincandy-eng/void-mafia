@@ -48,6 +48,29 @@ export function voiceMode(): 'livekit' | 'p2p' {
   return process.env.VOICE_MODE === 'livekit' && isLiveKitEnabled() ? 'livekit' : 'p2p';
 }
 
+let iceCache: { at: number; servers: Array<Record<string, unknown>> } | null = null;
+/** STUN, and a relay server if one is configured (see GET /livekit/ice). */
+export async function voiceIceServers(): Promise<Array<Record<string, unknown>>> {
+  if (iceCache && Date.now() - iceCache.at < 30 * 60_000) return iceCache.servers;
+  const servers: Array<Record<string, unknown>> = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+  const urls = (process.env.VOICE_TURN_URLS ?? '').split(',').map(s => s.trim()).filter(Boolean);
+  if (urls.length && process.env.VOICE_TURN_USER && process.env.VOICE_TURN_PASS) {
+    servers.push({ urls, username: process.env.VOICE_TURN_USER, credential: process.env.VOICE_TURN_PASS });
+  }
+  const id = process.env.CF_TURN_KEY_ID, token = process.env.CF_TURN_API_TOKEN;
+  if (id && token) {
+    try {
+      const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(id)}/credentials/generate`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ ttl: 86400 }),
+      });
+      const j = await r.json() as { iceServers?: Record<string, unknown> | Array<Record<string, unknown>> };
+      if (r.ok && j.iceServers) servers.push(...(Array.isArray(j.iceServers) ? j.iceServers : [j.iceServers]));
+    } catch (e: any) { console.warn('[voice] Cloudflare TURN credentials failed:', e?.message); }
+  }
+  iceCache = { at: Date.now(), servers };
+  return servers;
+}
+
 // LiveKit identities/room names must be safe, bounded strings.
 const SAFE = /^[A-Za-z0-9_.:\-]{1,128}$/;
 
@@ -68,6 +91,16 @@ export function createLiveKitRouter(): Router {
   router.get('/status', (_req, res) => {
     // Voice is always on: through LiveKit when it is chosen (VOICE_MODE=livekit) and configured, or else phone to phone.
     res.json({ ok: true, enabled: true, mode: voiceMode() });
+  });
+
+  // ── GET /livekit/ice ──────────────────────────────────────────────────
+  // The relay servers phone-to-phone voice may use when two phones cannot reach each other directly. None are needed
+  // (the sound then goes through this server, see client services/p2pRelay.ts); one can be added without a release:
+  //   VOICE_TURN_URLS="turns:turn.example.com:443?transport=tcp,turn:turn.example.com:3478"  VOICE_TURN_USER  VOICE_TURN_PASS
+  //   or Cloudflare's: CF_TURN_KEY_ID + CF_TURN_API_TOKEN (credentials made here, for a day at a time).
+  router.get('/ice', async (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ ok: true, iceServers: await voiceIceServers() });
   });
 
   // ── GET /livekit/token ────────────────────────────────────────────────

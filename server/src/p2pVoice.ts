@@ -83,6 +83,29 @@ export function registerP2PVoice(io: AnyServer, socket: AnySocket, opts: P2POpti
     io.to(to).emit('p2p:signal', { from: socket.id, data: data?.data });
   });
 
+  /**
+   * Sound through the server, for the phones that cannot reach each other directly: one small packet (about 320 bytes,
+   * 40 ms of speech) to the phones named, if they are in the same room. Dropped, not queued, when the line is busy — an
+   * old piece of speech is worth nothing. Only a speaker may send; at most a packet every 20 ms on average.
+   */
+  let credit = 40, last = Date.now();
+  socket.on('p2p:audio', (data: { to?: unknown; d?: unknown }) => {
+    const room = roomOf.get(socket.id);
+    const me = room ? rooms.get(room)?.get(socket.id) : undefined;
+    if (!room || !me?.publish) return;
+    const now = Date.now();
+    credit = Math.min(40, credit + (now - last) / 20); last = now;
+    if (credit < 1) return;
+    const d = data?.d;
+    const size = Buffer.isBuffer(d) ? d.length : d instanceof ArrayBuffer ? d.byteLength : d instanceof Uint8Array ? d.byteLength : -1;
+    if (size < 3 || size > 700 || !Array.isArray(data?.to)) return;
+    credit -= 1;
+    const members = rooms.get(room)!;
+    for (const to of (data!.to as unknown[]).slice(0, MAX_IN_ROOM)) {
+      if (typeof to === 'string' && to !== socket.id && members.has(to)) io.to(to).volatile.emit('p2p:audio', { from: socket.id, d });
+    }
+  });
+
   socket.on('p2p:leave', () => leave(io, socket.id));
   socket.on('disconnect', () => leave(io, socket.id));
 }
