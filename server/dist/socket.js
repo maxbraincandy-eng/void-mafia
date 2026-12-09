@@ -25,6 +25,7 @@ import { registerTelHandlers, handleTelDisconnect } from './tel.js';
 import { registerAucHandlers, handleAucDisconnect } from './auc.js';
 import { registerTrustHandlers, handleTrustDisconnect } from './trust.js';
 import { registerGuessHandlers, handleGuessDisconnect } from './guess.js';
+import { registerP2PVoice } from './p2pVoice.js';
 import { registerDrawHandlers, handleDrawDisconnect } from './draw.js';
 import { registerCodenamesHandlers, handleCodenamesDisconnect } from './codenames.js';
 import { registerSpyfallHandlers, handleSpyfallDisconnect } from './spyfall.js';
@@ -9836,6 +9837,7 @@ export function attachSocketHandlers(io) {
         registerAucHandlers(io, socket);
         registerTrustHandlers(io, socket);
         registerGuessHandlers(io, socket);
+        registerP2PVoice(io, socket);
         bindStealthIo(io); // so a socket id can be traced back to the owner it belongs to (lib/stealth.ts)
         // ── Draw & Guess ─────────────────────────────────────────────────
         registerDrawHandlers(io, socket);

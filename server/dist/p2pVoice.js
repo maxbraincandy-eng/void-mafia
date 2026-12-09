@@ -1,0 +1,74 @@
+import { gameVoiceRights, isPrivateRoom } from './routes/livekitRoutes.js';
+import { getRoom } from './services/roomService.js';
+import { factionVoiceRoom } from './services/voiceService.js';
+/** room → socket id → who is there. A socket is in one voice room at a time. */
+const rooms = new Map();
+const roomOf = new Map();
+const SAFE = /^[A-Za-z0-9_.:\-]{1,128}$/;
+const MAX_IN_ROOM = 30;
+function leave(io, sid) {
+    const room = roomOf.get(sid);
+    if (!room)
+        return;
+    roomOf.delete(sid);
+    const members = rooms.get(room);
+    if (!members)
+        return;
+    members.delete(sid);
+    if (members.size === 0)
+        rooms.delete(room);
+    for (const other of members.keys())
+        io.to(other).emit('p2p:peer', { room, sid, joined: false });
+}
+/** The classic game's night rooms: the mafia's (or the yakuza's), for a living member, at night — as the LiveKit token route decides. */
+function factionRoomOf(socket) {
+    const roomId = socket.data?.roomId, playerId = socket.data?.playerId;
+    const room = roomId ? getRoom(roomId) : undefined;
+    return room && playerId ? factionVoiceRoom(room, playerId) : null;
+}
+export function registerP2PVoice(io, socket, opts = { privateRoomFor: factionRoomOf }) {
+    socket.on('p2p:join', (data, cb) => {
+        const reply = typeof cb === 'function' ? cb : () => { };
+        const room = String(data?.room ?? '');
+        const identity = String(data?.identity ?? '');
+        if (!SAFE.test(room) || !SAFE.test(identity))
+            return reply({ ok: false, error: 'bad room' });
+        let publish = data?.publish !== false;
+        if (isPrivateRoom(room)) {
+            if (opts.privateRoomFor?.(socket) !== room)
+                return reply({ ok: false, error: 'This room is not open.' });
+        }
+        else {
+            const game = gameVoiceRights(room, identity);
+            if (game?.canListen === false)
+                return reply({ ok: false, error: 'This room is not open.' });
+            if (game)
+                publish = game.canPublish;
+        }
+        leave(io, socket.id);
+        const members = rooms.get(room) ?? new Map();
+        if (members.size >= MAX_IN_ROOM)
+            return reply({ ok: false, error: 'ხმოვანი ოთახი სავსეა.' });
+        const peers = [...members.entries()].map(([sid, m]) => ({ sid, identity: m.identity, publish: m.publish }));
+        members.set(socket.id, { identity, publish });
+        rooms.set(room, members);
+        roomOf.set(socket.id, room);
+        for (const other of members.keys())
+            if (other !== socket.id)
+                io.to(other).emit('p2p:peer', { room, sid: socket.id, identity, publish, joined: true });
+        reply({ ok: true, sid: socket.id, publish, peers });
+    });
+    /** A handshake message (offer, answer, a network candidate) to another phone in the same room. */
+    socket.on('p2p:signal', (data) => {
+        const to = String(data?.to ?? '');
+        const room = roomOf.get(socket.id);
+        if (!room || roomOf.get(to) !== room)
+            return;
+        io.to(to).emit('p2p:signal', { from: socket.id, data: data?.data });
+    });
+    socket.on('p2p:leave', () => leave(io, socket.id));
+    socket.on('disconnect', () => leave(io, socket.id));
+}
+/** For tests. */
+export function _p2pRooms() { return rooms; }
+//# sourceMappingURL=p2pVoice.js.map

@@ -1,0 +1,28 @@
+/**
+ * Voice without a voice server: the phones send their audio to each other directly (WebRTC, peer to peer), and this
+ * file only introduces them — who is in which voice room, and the handshake messages between two of them. No audio
+ * ever passes through here, so it costs nothing.
+ *
+ * It stands in for LiveKit while the LiveKit project has no minutes left (see routes/livekitRoutes.ts, `voiceMode`).
+ * The rules of who may speak are the same as LiveKit's tokens: a game decides for its own room (gameVoiceRights), a
+ * room private to part of a table (a colon in its name) is opened only to whom the caller says it is for.
+ *
+ * Peer to peer is fine for a table of a few people and becomes heavy past ten or so speakers (every phone sends its
+ * voice to every other); that is the price of free.
+ */
+import type { Server, Socket } from 'socket.io';
+type AnySocket = Socket<any, any, any, any>;
+type AnyServer = Server<any, any, any, any>;
+interface Member {
+    identity: string;
+    publish: boolean;
+}
+export interface P2POptions {
+    /** The private room (`<id>::mafia`, …) this socket may enter right now, if any. */
+    privateRoomFor?: (socket: AnySocket) => string | null;
+}
+export declare function registerP2PVoice(io: AnyServer, socket: AnySocket, opts?: P2POptions): void;
+/** For tests. */
+export declare function _p2pRooms(): Map<string, Map<string, Member>>;
+export {};
+//# sourceMappingURL=p2pVoice.d.ts.map

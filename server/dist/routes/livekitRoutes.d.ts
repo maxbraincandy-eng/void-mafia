@@ -18,6 +18,12 @@ export declare function gameVoiceRights(room: string, identity: string): {
     canListen?: boolean;
 } | null;
 /**
+ * How the voice travels. LiveKit only when it is asked for (VOICE_MODE=livekit) and configured; otherwise the phones
+ * talk to each other directly (p2pVoice.ts), which costs nothing. The LiveKit Cloud project ran out of minutes, so
+ * phone to phone is the default until a server of our own takes its place.
+ */
+export declare function voiceMode(): 'livekit' | 'p2p';
+/**
  * A room only some of a match's players may enter.
  *
  * Marked by a colon in the name rather than by a list kept somewhere else: the

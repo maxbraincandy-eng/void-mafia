@@ -37,6 +37,14 @@ export function gameVoiceRights(room, identity) {
         ?? spyfallVoiceRights(room, identity) ?? wwwVoiceRights(room, identity) ?? tokoVoiceRights(room, identity) ?? iceVoiceRights(room, identity)
         ?? bxVoiceRights(room, identity) ?? galVoiceRights(room, identity) ?? telVoiceRights(room, identity) ?? aucVoiceRights(room, identity) ?? trustVoiceRights(room, identity) ?? guessVoiceRights(room, identity);
 }
+/**
+ * How the voice travels. LiveKit only when it is asked for (VOICE_MODE=livekit) and configured; otherwise the phones
+ * talk to each other directly (p2pVoice.ts), which costs nothing. The LiveKit Cloud project ran out of minutes, so
+ * phone to phone is the default until a server of our own takes its place.
+ */
+export function voiceMode() {
+    return process.env.VOICE_MODE === 'livekit' && isLiveKitEnabled() ? 'livekit' : 'p2p';
+}
 // LiveKit identities/room names must be safe, bounded strings.
 const SAFE = /^[A-Za-z0-9_.:\-]{1,128}$/;
 /**
@@ -52,7 +60,8 @@ export function createLiveKitRouter() {
     const router = Router();
     // ── GET /livekit/status ───────────────────────────────────────────────
     router.get('/status', (_req, res) => {
-        res.json({ ok: true, enabled: isLiveKitEnabled() });
+        // Voice is always on: through LiveKit when it is chosen (VOICE_MODE=livekit) and configured, or else phone to phone.
+        res.json({ ok: true, enabled: true, mode: voiceMode() });
     });
     // ── GET /livekit/token ────────────────────────────────────────────────
     router.get('/token', async (req, res) => {
