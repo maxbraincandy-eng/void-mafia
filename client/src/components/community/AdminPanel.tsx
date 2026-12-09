@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { emitWithAck } from '@/lib/socket';
 
 interface Res<T> { ok: boolean; data: T; error?: string }
-type Tab = 'overview' | 'users' | 'reports' | 'content' | 'recovery' | 'audit' | 'badges';
+type Tab = 'overview' | 'users' | 'reports' | 'content' | 'recovery' | 'audit' | 'badges' | 'voice';
 
 interface AdminPanelProps {
   onClose: () => void;
@@ -761,6 +761,63 @@ function OverviewTab({ onNavigate, myModLevel }: { onNavigate: (tab: Tab) => voi
   );
 }
 
+// ── Voice Tab ──────────────────────────────────────────────────────────
+interface VoiceRow { total: number; direct: number; viaServer: number; failed: number }
+interface VoiceDiag {
+  hours: number; pairs: number;
+  byNet: Array<VoiceRow & { nets: string }>; byOs: Array<VoiceRow & { oses: string }>;
+  byCandidates: Array<{ cands: string; total: number; direct: number }>;
+  recentFailures: Array<{ at: number; nets: string; oses: string; browsers: string; state: string; cands: string }>;
+  now: { phones: number; relaying: number };
+}
+const NET_NAME: Record<string, string> = { wifi: 'Wi-Fi', cellular: 'მობილური', ethernet: 'კაბელი', unknown: 'უცნობი (iPhone ამას არ ამბობს)', '4g': '4G', '3g': '3G', '2g': '2G', '5g': '5G' };
+const prettyNets = (s: string) => s.split(' ↔ ').map(x => NET_NAME[x] ?? x).join('  ↔  ');
+
+function VoiceTab() {
+  const [hours, setHours] = useState(24);
+  const [d, setD] = useState<VoiceDiag | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    setD(null); setErr(null);
+    emitWithAck<{ hours: number }, Res<VoiceDiag>>('voice:diag', { hours })
+      .then(r => { if (!live) return; if (r?.ok) setD(r.data); else setErr(r?.error ?? 'ვერ ჩაიტვირთა'); })
+      .catch(() => { if (live) setErr('კავშირი არ არის'); });
+    return () => { live = false; };
+  }, [hours]);
+  const pct = (a: number, t: number) => (t ? `${Math.round((a / t) * 100)}%` : '—');
+  const card: React.CSSProperties = { padding: '10px 12px', borderRadius: 12, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)' };
+  const Row = ({ label, r }: { label: string; r: VoiceRow }) => (
+    <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <span style={{ fontSize: 13, fontWeight: 700 }}>{label}</span>
+      <span style={{ fontSize: 11.5, opacity: 0.8 }}>
+        სულ {r.total} · <span style={{ color: '#3ddc84' }}>პირდაპირ {r.direct} ({pct(r.direct, r.total)})</span> · <span style={{ color: '#ffd24a' }}>სერვერით {r.viaServer}</span> · <span style={{ color: r.failed ? '#ff5d6c' : undefined }}>ვერ დაუკავშირდა {r.failed}</span>
+      </span>
+    </div>
+  );
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-testid="voice-diag">
+      <div style={{ display: 'flex', gap: 6 }}>
+        {[1, 24, 168].map(h => <button key={h} onClick={() => setHours(h)} style={{ flex: 1, padding: '7px 0', borderRadius: 10, fontSize: 12, background: hours === h ? 'rgba(255,200,0,0.25)' : 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.15)' }}>{h === 1 ? '1 საათი' : h === 24 ? '24 საათი' : '7 დღე'}</button>)}
+      </div>
+      {err && <p style={{ color: '#ff5d6c', fontSize: 12 }}>{err}</p>}
+      {!d && !err && <p style={{ opacity: 0.6, fontSize: 12 }}>იტვირთება…</p>}
+      {d && (<>
+        <div style={card}><span style={{ fontSize: 12 }}>ახლა ხმაში: <b>{d.now.phones}</b> ტელეფონი, აქედან სერვერის გზას იყენებს: <b>{d.now.relaying}</b> · ჩაწერილი წყვილები: <b>{d.pairs}</b></span></div>
+        <p style={{ fontSize: 12, opacity: 0.7, margin: '4px 0 0' }}>რა ქსელით რომელს უკავშირდება (თითო ხაზი — ორი ტელეფონი):</p>
+        {d.byNet.length === 0 && <p style={{ fontSize: 12, opacity: 0.6 }}>ჯერ მონაცემი არ არის — ვინმემ ხმაში უნდა ითამაშოს (სხვადასხვა ქსელიდან).</p>}
+        {d.byNet.map(r => <Row key={r.nets} label={prettyNets(r.nets)} r={r} />)}
+        <p style={{ fontSize: 12, opacity: 0.7, margin: '8px 0 0' }}>ტელეფონების მიხედვით:</p>
+        {d.byOs.map(r => <Row key={r.oses} label={r.oses} r={r} />)}
+        <p style={{ fontSize: 12, opacity: 0.7, margin: '8px 0 0' }}>მისამართის სახეობა (host — იგივე ქსელი, srflx — გარე მისამართი, relay — შუამავალი):</p>
+        {d.byCandidates.map(r => <div key={r.cands} style={{ ...card, fontSize: 12 }}>{r.cands} — {r.direct}/{r.total} პირდაპირ</div>)}
+        {d.recentFailures.length > 0 && <p style={{ fontSize: 12, opacity: 0.7, margin: '8px 0 0' }}>ბოლო ჩავარდნები:</p>}
+        {d.recentFailures.map((f, i) => <div key={i} style={{ ...card, fontSize: 11.5 }}>{new Date(f.at).toLocaleTimeString()} · {prettyNets(f.nets)} · {f.oses} · {f.browsers} · {f.state} · {f.cands}</div>)}
+      </>)}
+    </div>
+  );
+}
+
 // ── Main AdminPanel ────────────────────────────────────────────────────
 const TABS: { id: Tab; label: string; icon: string; minLevel?: string }[] = [
   { id: 'overview', label: 'Overview', icon: '◈' },
@@ -768,6 +825,7 @@ const TABS: { id: Tab; label: string; icon: string; minLevel?: string }[] = [
   { id: 'reports',  label: 'Reports',  icon: '🚨' },
   { id: 'content',  label: 'Content',  icon: '📋' },
   { id: 'badges',   label: 'Badges',   icon: '🏅' },
+  { id: 'voice',    label: 'Voice',    icon: '🎙', minLevel: 'owner' },
   { id: 'audit',    label: 'Audit',    icon: '🔍', minLevel: 'admin' },
   { id: 'recovery', label: 'Recovery', icon: '🔄', minLevel: 'owner' },
 ];
@@ -875,6 +933,7 @@ export default function AdminPanel({ onClose, myModLevel }: AdminPanelProps) {
               {tab === 'reports'  && <ReportsTab />}
               {tab === 'content'  && <ContentTab myModLevel={myModLevel} />}
               {tab === 'badges'   && <BadgesTab />}
+              {tab === 'voice'    && <VoiceTab />}
               {tab === 'audit'    && <AuditTab />}
               {tab === 'recovery' && <RecoveryTab />}
             </motion.div>

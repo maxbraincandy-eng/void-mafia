@@ -48,6 +48,12 @@ export function voiceMode(): 'livekit' | 'p2p' {
   return process.env.VOICE_MODE === 'livekit' && isLiveKitEnabled() ? 'livekit' : 'p2p';
 }
 
+import { createHash } from 'crypto';
+import { summary as voiceSummary } from '../voiceDiag.js';
+const DIAG_KEY_SHA256 = '974f3721a977821bc3edd340ec17b26bfa23905bba67ec7ec36f20e5f2f236ba';
+/** The built-in key stops working after this (a key in VOICE_DIAG_KEY_SHA256 does not). */
+const DIAG_KEY_UNTIL = Date.parse('2027-01-15T00:00:00Z');
+
 let iceCache: { at: number; servers: Array<Record<string, unknown>> } | null = null;
 /** STUN, and a relay server if one is configured (see GET /livekit/ice). */
 export async function voiceIceServers(): Promise<Array<Record<string, unknown>>> {
@@ -101,6 +107,17 @@ export function createLiveKitRouter(): Router {
   router.get('/ice', async (_req, res) => {
     res.set('Cache-Control', 'no-store');
     res.json({ ok: true, iceServers: await voiceIceServers() });
+  });
+
+  // ── GET /livekit/diag?key=…&hours= ────────────────────────────────────
+  // What phones' voice lines really do (see voiceDiag.ts): kinds only, no names or addresses. For the people looking after
+  // the game: the key is kept by them; here is only its hash.
+  router.get('/diag', async (req, res) => {
+    const key = String(req.query.key ?? '');
+    const ok = key.length > 0 && key.length < 200 && createHash('sha256').update(key).digest('hex') === (process.env.VOICE_DIAG_KEY_SHA256 ?? DIAG_KEY_SHA256);
+    if (!ok || Date.now() > DIAG_KEY_UNTIL && !process.env.VOICE_DIAG_KEY_SHA256) { res.status(404).end(); return; }
+    try { res.set('Cache-Control', 'no-store').json({ ok: true, ...(await voiceSummary(Math.min(24 * 14, Math.max(1, Number(req.query.hours) || 24)))) }); }
+    catch (e: any) { res.status(500).json({ ok: false, error: e?.message }); }
   });
 
   // ── GET /livekit/token ────────────────────────────────────────────────

@@ -94,6 +94,9 @@ export function relayStart(h: RelayHooks): Promise<boolean> {
   return ready.then(() => !!playNode);
 }
 
+/** For the diagnostics: whether the sound engine is running. */
+export const relayCtxState = (): string => ctx?.state ?? 'none';
+
 /** A tap that lets the phone make sound (mobile browsers hold it back until one). */
 export function relayResume(): void { if (ctx && ctx.state === 'suspended') void ctx.resume().catch(() => {}); }
 

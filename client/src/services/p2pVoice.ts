@@ -14,7 +14,7 @@
  * to every other.
  */
 import { socket } from '@/lib/socket';
-import { relayStart, relaySetStream, relaySetMic, relayPlay, relaySpeaking, relayForget, relayStop, relayResume, relayStats } from '@/services/p2pRelay';
+import { relayCtxState, relayStart, relaySetStream, relaySetMic, relayPlay, relaySpeaking, relayForget, relayStop, relayResume, relayStats } from '@/services/p2pRelay';
 
 let ICE: RTCIceServer[] = [
   { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
@@ -107,7 +107,9 @@ function startMeter(): void {
  */
 const directOk = (sid: string): boolean => {
   const p = peers.get(sid);
-  return !!p && p.pc.connectionState === 'connected' && Date.now() - p.rtp.at < 2500;
+  if (!p || p.pc.connectionState !== 'connected') return false;
+  if (!p.publish) return true; // a phone that only listens sends nothing: the line is as good as it can be
+  return Date.now() - p.rtp.at < 2500;
 };
 
 /**
@@ -122,6 +124,46 @@ function relayTargets(): string[] {
     out.push(sid);
   }
   return out;
+}
+
+/** What kind of network, phone and browser this is — kinds only, nothing that names anybody (see server/src/voiceDiag.ts). */
+function whoAmI(): { net: string; os: string; browser: string } {
+  const ua = navigator.userAgent;
+  const c: any = (navigator as any).connection;
+  const os = /iPhone|iPad|iPod/.test(ua) ? 'ios' : /Android/.test(ua) ? 'android' : /Windows/.test(ua) ? 'windows' : /Mac OS X/.test(ua) ? 'mac' : /Linux/.test(ua) ? 'linux' : 'other';
+  const browser = /EdgA?\//.test(ua) ? 'edge' : /OPR\//.test(ua) ? 'opera' : /SamsungBrowser/.test(ua) ? 'samsung' : /Firefox|FxiOS/.test(ua) ? 'firefox' : /CriOS|Chrome/.test(ua) ? 'chrome' : /Safari/.test(ua) ? 'safari' : 'other';
+  const net = c?.type && c.type !== 'unknown' ? String(c.type) : c?.effectiveType ? `${c.effectiveType}` : 'unknown';
+  return { net, os, browser };
+}
+
+/** The kinds of address the two ends of a line settled on ("host", "srflx", "relay"…), from the browser's own statistics. */
+async function candidateKinds(pc: RTCPeerConnection): Promise<{ lc: string | null; rc: string | null }> {
+  try {
+    const stats = await pc.getStats();
+    const byId = new Map<string, any>();
+    stats.forEach((r: any) => byId.set(r.id, r));
+    let pair: any = null;
+    stats.forEach((r: any) => { if (r.type === 'transport' && r.selectedCandidatePairId) pair = byId.get(r.selectedCandidatePairId); });
+    if (!pair) stats.forEach((r: any) => { if (r.type === 'candidate-pair' && (r.selected || (r.nominated && r.state === 'succeeded'))) pair = r; });
+    return { lc: pair ? byId.get(pair.localCandidateId)?.candidateType ?? null : null, rc: pair ? byId.get(pair.remoteCandidateId)?.candidateType ?? null : null };
+  } catch { return { lc: null, rc: null }; }
+}
+
+let reporter: ReturnType<typeof setInterval> | null = null;
+/** A short report to the server every fifteen seconds, and soon after joining: how each line stands. */
+async function sendReport(): Promise<void> {
+  if (!roomName) return;
+  const me = whoAmI();
+  const pairs = await Promise.all([...peers.values()].map(async p => {
+    const k = p.pc.connectionState === 'new' ? { lc: null, rc: null } : await candidateKinds(p.pc);
+    return { sid: p.sid, state: p.pc.connectionState, direct: directOk(p.sid), relayIn: !directOk(p.sid) && relayStats.received > 0, lc: k.lc, rc: k.rc, theyHear: p.theyHear?.ok ?? null };
+  }));
+  socket.emit('voice:report' as any, { room: roomName, ...me, ctx: relayCtxState(), mic: micOn, relay: { ...relayStats }, pairs });
+}
+function startReporter(): void {
+  if (reporter) return;
+  setTimeout(() => { void sendReport(); }, 4000);
+  reporter = setInterval(() => { void sendReport(); }, 15000);
 }
 
 /** Once a second: count the sound that arrived on each direct line, and tell each phone whether its sound reaches us. */
@@ -297,6 +339,7 @@ export async function p2pJoin(identity: string, room: string, publish: boolean, 
   for (const p of res.peers as Array<{ sid: string; identity: string; publish: boolean }>) void offerTo(p.sid, p.identity, p.publish).catch(() => {});
   startMeter();
   startChecker();
+  startReporter();
   h.onState({ status: 'connected', participants: peers.size + 1 });
   return { publish: wantPublish };
 }
@@ -329,6 +372,7 @@ export async function p2pLeave(keepMic = false): Promise<void> {
   known.clear();
   if (meter) { clearInterval(meter); meter = null; }
   if (checker) { clearInterval(checker); checker = null; }
+  if (reporter) { clearInterval(reporter); reporter = null; }
   relayStop();
   hooks?.onSpeaking(new Set());
   if (!keepMic && localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; localAnalyser = null; micOn = false; }
