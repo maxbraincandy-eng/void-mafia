@@ -1,0 +1,261 @@
+/**
+ * p2pVoice — voice from phone to phone, with no voice server in the middle (WebRTC mesh).
+ *
+ * Our own server only introduces the phones (server/src/p2pVoice.ts): who is in which voice room, and the handshake
+ * messages between two of them. The audio itself goes directly from each phone to each other one, so it costs nothing.
+ * It stands in for LiveKit when the server says so (`/livekit/status` → mode: 'p2p'), behind the very same functions
+ * (services/livekitVoice.ts), so every game's voice bar works as it did.
+ *
+ * Who connects to whom: the one who arrives offers to everybody already there. Every connection carries one audio
+ * line both ways from the start, so turning a microphone on later (or swapping it) needs no new handshake — only the
+ * track on the line changes; muting sends silence. Speaking rings come from measuring each stream's loudness.
+ *
+ * What it does not do: video. A table of more than ten or so speakers gets heavy, because every phone sends its voice
+ * to every other.
+ */
+import { socket } from '@/lib/socket';
+
+const ICE: RTCIceServer[] = [
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+  { urls: 'stun:stun.cloudflare.com:3478' },
+  // A free public relay, for phones that cannot reach each other directly (some mobile networks); best effort.
+  { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' },
+];
+
+export interface P2PHooks {
+  /** Something about the connection changed (status, how many are there, an error). */
+  onState: (p: { status?: 'connecting' | 'connected' | 'disconnected'; participants?: number; error?: string | null; audioBlocked?: boolean }) => void;
+  /** Who is talking right now (identities), measured a few times a second. */
+  onSpeaking: (who: Set<string>) => void;
+}
+
+interface Peer { sid: string; identity: string; publish: boolean; pc: RTCPeerConnection; audio: HTMLAudioElement | null; analyser: AnalyserNode | null; pending: RTCIceCandidateInit[]; restarts: number }
+
+let roomName: string | null = null;
+let myIdentity = '';
+let mySid = '';
+let hooks: P2PHooks | null = null;
+let localStream: MediaStream | null = null;
+let micOn = false;
+let localAnalyser: AnalyserNode | null = null;
+let ctx: AudioContext | null = null;
+let meter: ReturnType<typeof setInterval> | null = null;
+let lastSpeaking = '';
+let seq = 0;
+const peers = new Map<string, Peer>();
+/** Who announced themselves before their offer came (the newcomer offers; we learn their name first). */
+const known = new Map<string, { identity: string; publish: boolean }>();
+
+const audioCtx = (): AudioContext | null => {
+  try {
+    if (!ctx) { const C = (window as any).AudioContext ?? (window as any).webkitAudioContext; if (C) ctx = new C(); }
+    if (ctx && ctx.state === 'suspended') void ctx.resume();
+    return ctx;
+  } catch { return null; }
+};
+
+function analyserFor(stream: MediaStream): AnalyserNode | null {
+  const c = audioCtx();
+  if (!c) return null;
+  try {
+    const src = c.createMediaStreamSource(stream);
+    const a = c.createAnalyser();
+    a.fftSize = 512;
+    src.connect(a);
+    return a;
+  } catch { return null; }
+}
+
+const buf = new Uint8Array(512);
+function loud(a: AnalyserNode | null): boolean {
+  if (!a) return false;
+  a.getByteTimeDomainData(buf);
+  let sum = 0;
+  for (let i = 0; i < a.fftSize; i++) { const v = (buf[i]! - 128) / 128; sum += v * v; }
+  return Math.sqrt(sum / a.fftSize) > 0.04;
+}
+
+function startMeter(): void {
+  if (meter) return;
+  meter = setInterval(() => {
+    const who = new Set<string>();
+    if (micOn && loud(localAnalyser)) who.add(myIdentity);
+    peers.forEach(p => { if (p.publish && loud(p.analyser)) who.add(p.identity); });
+    const key = [...who].sort().join('|');
+    if (key !== lastSpeaking) { lastSpeaking = key; hooks?.onSpeaking(who); }
+  }, 200);
+}
+
+const report = () => hooks?.onState({ participants: new Set([...peers.keys(), ...known.keys()]).size + 1 });
+
+function send(to: string, data: unknown): void { socket.emit('p2p:signal' as any, { to, data }); }
+
+function closePeer(sid: string): void {
+  const p = peers.get(sid);
+  if (!p) return;
+  peers.delete(sid);
+  try { p.pc.close(); } catch { /* gone */ }
+  if (p.audio) { p.audio.srcObject = null; p.audio.remove(); }
+  report();
+}
+
+function makePeer(sid: string, identity: string, publish: boolean): Peer {
+  closePeer(sid);
+  const pc = new RTCPeerConnection({ iceServers: ICE });
+  const peer: Peer = { sid, identity, publish, pc, audio: null, analyser: null, pending: [], restarts: 0 };
+  peers.set(sid, peer);
+  pc.onicecandidate = e => { if (e.candidate) send(sid, { t: 'ice', c: e.candidate.toJSON() }); };
+  pc.ontrack = e => {
+    const stream = e.streams[0] ?? new MediaStream([e.track]);
+    if (!peer.audio) {
+      const el = document.createElement('audio');
+      el.autoplay = true; (el as any).playsInline = true; el.style.display = 'none';
+      document.body.appendChild(el);
+      peer.audio = el;
+    }
+    peer.audio.srcObject = stream;
+    peer.audio.muted = !peer.publish; // a listener's line carries nothing worth hearing
+    peer.audio.play().then(() => hooks?.onState({ audioBlocked: false })).catch(() => hooks?.onState({ audioBlocked: true }));
+    peer.analyser = analyserFor(stream);
+  };
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === 'failed' && peers.get(sid) === peer && peer.restarts < 2) {
+      // the lower id tries again with a fresh offer; the other waits for it
+      peer.restarts += 1;
+      if (mySid < sid) void offerTo(sid, identity, publish, peer.restarts);
+    }
+  };
+  report();
+  return peer;
+}
+
+const myTrack = (): MediaStreamTrack | null => localStream?.getAudioTracks()[0] ?? null;
+
+async function offerTo(sid: string, identity: string, publish: boolean, restarts = 0): Promise<void> {
+  const peer = makePeer(sid, identity, publish);
+  peer.restarts = restarts;
+  const tr = peer.pc.addTransceiver('audio', { direction: 'sendrecv' });
+  const t = myTrack();
+  if (t) await tr.sender.replaceTrack(t);
+  const offer = await peer.pc.createOffer();
+  await peer.pc.setLocalDescription(offer);
+  send(sid, { t: 'offer', sdp: peer.pc.localDescription });
+}
+
+async function onSignal(msg: { from: string; data: any }): Promise<void> {
+  if (!roomName) return;
+  const { from, data } = msg;
+  if (!data) return;
+  if (data.t === 'offer') {
+    const k = known.get(from) ?? peers.get(from);
+    const peer = makePeer(from, k?.identity ?? from, k?.publish ?? true);
+    await peer.pc.setRemoteDescription(data.sdp);
+    const tr = peer.pc.getTransceivers()[0];
+    if (tr) { tr.direction = 'sendrecv'; const t = myTrack(); if (t) await tr.sender.replaceTrack(t); }
+    const answer = await peer.pc.createAnswer();
+    await peer.pc.setLocalDescription(answer);
+    send(from, { t: 'answer', sdp: peer.pc.localDescription });
+    for (const c of peer.pending.splice(0)) await peer.pc.addIceCandidate(c).catch(() => {});
+  } else if (data.t === 'answer') {
+    const peer = peers.get(from);
+    if (!peer) return;
+    await peer.pc.setRemoteDescription(data.sdp).catch(() => {});
+    for (const c of peer.pending.splice(0)) await peer.pc.addIceCandidate(c).catch(() => {});
+  } else if (data.t === 'ice') {
+    const peer = peers.get(from);
+    if (!peer) return;
+    if (!peer.pc.remoteDescription) peer.pending.push(data.c);
+    else await peer.pc.addIceCandidate(data.c).catch(() => {});
+  }
+}
+
+function onPeer(msg: { room: string; sid: string; identity?: string; publish?: boolean; joined: boolean }): void {
+  if (msg.room !== roomName) return;
+  if (!msg.joined) { known.delete(msg.sid); closePeer(msg.sid); return; }
+  // the newcomer will offer; remember who they are so the answer knows
+  known.set(msg.sid, { identity: msg.identity ?? msg.sid, publish: msg.publish !== false });
+  report();
+}
+
+let bound = false;
+function bind(): void {
+  if (bound) return;
+  bound = true;
+  socket.on('p2p:signal' as any, (m: { from: string; data: unknown }) => { void onSignal(m as any).catch(() => {}); });
+  socket.on('p2p:peer' as any, onPeer);
+  // the socket came back with a new id: the voice room has forgotten us — go in again
+  socket.on('connect', () => { if (roomName && hooks) { const r = roomName, id = myIdentity, h = hooks, pub = !!localStream || wantPublish; void p2pLeave(true).then(() => p2pJoin(id, r, pub, h)); } });
+}
+
+let wantPublish = false;
+
+/** The microphone, once (a tap may be needed on iOS); null when it cannot be had. */
+async function getMic(): Promise<MediaStream | null> {
+  if (localStream) return localStream;
+  try {
+    localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    localAnalyser = analyserFor(localStream);
+    const t = myTrack();
+    if (t) { t.enabled = micOn; peers.forEach(p => { const s = p.pc.getSenders()[0]; if (s) void s.replaceTrack(t).catch(() => {}); }); }
+    return localStream;
+  } catch { return null; }
+}
+
+/** Into a voice room. `publish` false: only to listen. */
+export async function p2pJoin(identity: string, room: string, publish: boolean, h: P2PHooks): Promise<{ publish: boolean }> {
+  bind();
+  const my = ++seq;
+  roomName = room; myIdentity = identity; hooks = h; wantPublish = publish;
+  h.onState({ status: 'connecting', error: null });
+  const res: any = await new Promise(resolve => {
+    const t = setTimeout(() => resolve({ ok: false, error: 'timeout' }), 8000);
+    socket.emit('p2p:join' as any, { room, identity, publish }, (r: unknown) => { clearTimeout(t); resolve(r); });
+  });
+  if (my !== seq) return { publish: false };
+  if (!res?.ok) { roomName = null; h.onState({ status: 'disconnected', error: res?.error === 'timeout' ? 'ხმოვანთან კავშირი ვერ დამყარდა' : (res?.error ?? '') }); throw new Error(res?.error ?? 'join failed'); }
+  mySid = res.sid;
+  wantPublish = !!res.publish;
+  if (wantPublish) await getMic();
+  if (my !== seq) return { publish: false };
+  for (const p of res.peers as Array<{ sid: string; identity: string; publish: boolean }>) void offerTo(p.sid, p.identity, p.publish).catch(() => {});
+  startMeter();
+  h.onState({ status: 'connected', participants: peers.size + 1 });
+  return { publish: wantPublish };
+}
+
+/** The microphone on or off (off sends silence). Returns whether it is on. */
+export async function p2pSetMic(on: boolean): Promise<boolean> {
+  if (on && !wantPublish) return false;
+  if (on && !localStream) { if (!(await getMic())) throw new Error('NotAllowed'); }
+  micOn = on;
+  const t = myTrack();
+  if (t) t.enabled = on;
+  return on;
+}
+
+/** A tap that lets the phone play the others (mobile browsers hold sound back until one). */
+export async function p2pStartAudio(): Promise<boolean> {
+  void audioCtx();
+  let ok = true;
+  for (const p of peers.values()) if (p.audio) await p.audio.play().catch(() => { ok = false; });
+  return ok;
+}
+
+export async function p2pLeave(keepMic = false): Promise<void> {
+  seq++;
+  if (roomName) socket.emit('p2p:leave' as any);
+  roomName = null;
+  [...peers.keys()].forEach(closePeer);
+  known.clear();
+  if (meter) { clearInterval(meter); meter = null; }
+  hooks?.onSpeaking(new Set());
+  if (!keepMic && localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; localAnalyser = null; micOn = false; }
+}
+
+export const p2pActive = (): boolean => roomName !== null;
+
+/** For a look from the browser's console (and the tests): who is connected, and how. */
+(globalThis as any).__voiceP2P = () => ({
+  room: roomName, me: myIdentity, mic: micOn, hasMic: !!localStream,
+  peers: [...peers.values()].map(p => ({ identity: p.identity, publish: p.publish, state: p.pc.connectionState, audio: !!p.audio?.srcObject })),
+});

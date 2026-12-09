@@ -23,6 +23,7 @@ import { applyVoiceMask, resetVoiceMask, type VoiceMaskPreset } from '@/lib/voic
 import { prepareCapture, prepareAmbient, setCaptureLive } from '@/lib/voiceCapture';
 import { setNativeVoiceActive } from '@/lib/nativeVoice';
 import type { Disguise } from '@/lib/voiceDisguise';
+import { p2pJoin, p2pLeave, p2pSetMic, p2pStartAudio, p2pActive } from '@/services/p2pVoice';
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? '';
 
@@ -282,6 +283,7 @@ export function getLiveKitVoiceMask(): VoiceMaskPreset | null { return desired()
 
 /** Unlock remote audio playback. MUST be called from a user gesture (tap). */
 export async function startLiveKitAudio(): Promise<void> {
+  if (p2pActive()) { const ok = await p2pStartAudio(); patch({ audioBlocked: !ok }); return; }
   if (!room) return;
   try { await room.startAudio(); patch({ audioBlocked: !room.canPlaybackAudio }); }
   catch { /* still blocked — user can retry */ }
@@ -290,6 +292,8 @@ export async function startLiveKitAudio(): Promise<void> {
 // Cache the server's LiveKit-enabled flag so the UI can mount the voice path
 // from runtime config alone (just the 3 LIVEKIT_* env vars — no client rebuild).
 let _enabledCache: boolean | null = null;
+/** How voice travels, as the server says: through LiveKit, or phone to phone (services/p2pVoice.ts). */
+let _mode: 'livekit' | 'p2p' = 'livekit';
 /** Synchronous cached enabled flag (null until the first probe resolves). */
 export function getLiveKitEnabledCached(): boolean | null { return _enabledCache; }
 export async function fetchLiveKitEnabled(): Promise<boolean> {
@@ -298,6 +302,7 @@ export async function fetchLiveKitEnabled(): Promise<boolean> {
     const res = await fetch(`${SERVER_URL}/livekit/status`);
     const json = await res.json();
     _enabledCache = !!json?.enabled;
+    _mode = json?.mode === 'p2p' ? 'p2p' : 'livekit';
   } catch { _enabledCache = false; }
   return _enabledCache;
 }
@@ -337,7 +342,10 @@ export async function joinLiveKitVoice(identity: string, roomId: string, opts: J
   if (currentRoomId === roomId && room && room.state !== ConnectionState.Disconnected) {
     return; // already in this room
   }
+  if (currentRoomId === roomId && p2pActive()) return;
   await leaveLiveKitVoice({ switching: true });
+  await fetchLiveKitEnabled();
+  if (_mode === 'p2p') return joinP2P(identity, roomId, opts);
 
   const seq = ++joinSeq;
   const alive = opts.alive !== false;
@@ -396,6 +404,41 @@ export async function joinLiveKitVoice(identity: string, roomId: string, opts: J
   }
 }
 
+/** The same join, phone to phone: no token, no LiveKit room — our server only introduces the phones. */
+async function joinP2P(identity: string, roomId: string, opts: JoinVoiceOpts): Promise<void> {
+  const seq = ++joinSeq;
+  const alive = opts.alive !== false;
+  currentRoomId = roomId;
+  patch({ status: 'connecting', room: roomId, dead: !alive, micEnabled: false, error: null });
+  try {
+    const r = await p2pJoin(identity, roomId, alive, {
+      onState: p => patch({ ...p, ...(p.error === undefined ? {} : { error: p.error }) } as Partial<LiveKitVoiceState>),
+      onSpeaking: who => { speakingIdentities = who; bumpRev(); },
+    });
+    if (seq !== joinSeq) return;
+    setNativeVoiceActive(true);
+    if (r.publish && alive && !state.forceMuted) {
+      try { prepareCapture(); await p2pSetMic(true); setCaptureLive(true); micLive = true; patch({ micEnabled: true }); }
+      catch { patch({ micEnabled: false, error: null }); armP2PMicGestureRetry(); }
+    }
+  } catch (e: any) {
+    if (seq === joinSeq) { patch({ status: 'disconnected', error: friendlyLiveKitError(e) }); currentRoomId = null; }
+  }
+}
+
+function armP2PMicGestureRetry(): void {
+  const retry = () => {
+    document.removeEventListener('touchend', retry);
+    document.removeEventListener('click', retry);
+    if (!p2pActive() || state.dead || state.forceMuted || state.micEnabled) return;
+    prepareCapture();
+    p2pSetMic(true).then(on => patch({ micEnabled: on, error: null })).catch(() => {});
+    void p2pStartAudio().then(ok => patch({ audioBlocked: !ok }));
+  };
+  document.addEventListener('touchend', retry, { once: true, passive: true });
+  document.addEventListener('click', retry, { once: true });
+}
+
 /** Map raw browser/LiveKit errors to something a player can act on. */
 function friendlyLiveKitError(e: any): string {
   const raw = String(e?.message ?? '');
@@ -439,6 +482,16 @@ function armLiveKitMicGestureRetry(r: Room): void {
 
 /** Toggle / set the local mic. Ignored while dead or phase-force-muted. */
 export async function setLiveKitMic(enabled: boolean): Promise<void> {
+  if (p2pActive()) {
+    if ((state.dead || state.forceMuted) && enabled) return;
+    try {
+      if (enabled) prepareCapture();
+      const on = await p2pSetMic(enabled);
+      if (on !== micLive) { setCaptureLive(on); micLive = on; }
+      patch({ micEnabled: on, error: null });
+    } catch (e: any) { patch({ micEnabled: false, error: enabled ? friendlyLiveKitError(e) : null }); }
+    return;
+  }
   if (!room) return;
   if ((state.dead || state.forceMuted) && enabled) return; // locked — cannot un-mute
   try {
@@ -477,6 +530,14 @@ let _micPermRetry = false;
  */
 export async function setLiveKitForceMuted(muted: boolean, reason?: string | null): Promise<void> {
   patch({ forceMuted: muted, forceMuteReason: muted ? (reason ?? null) : null });
+  if (p2pActive()) {
+    if (muted) { await p2pSetMic(false).catch(() => {}); patch({ micEnabled: false }); }
+    else if (!state.dead) {
+      try { prepareCapture(); const on = await p2pSetMic(true); patch({ micEnabled: on, error: null }); }
+      catch { patch({ micEnabled: false }); armP2PMicGestureRetry(); }
+    }
+    return;
+  }
   if (!room) return;
   if (muted) {
     try { await room.localParticipant.setMicrophoneEnabled(false); } catch { /* already off */ }
@@ -510,6 +571,7 @@ export async function setLiveKitCamera(
   enabled: boolean,
   opts?: { facingMode?: 'user' | 'environment' },
 ): Promise<void> {
+  if (p2pActive()) { if (enabled) patch({ error: 'კამერა დროებით გამორთულია — ხმა ახლა პირდაპირ ტელეფონებს შორის მიდის' }); return; }
   if (!room) return;
   try {
     await room.localParticipant.setCameraEnabled(
@@ -587,6 +649,7 @@ export async function toggleLiveKitCamera(): Promise<void> {
  */
 export async function setLiveKitDead(dead: boolean): Promise<void> {
   patch({ dead });
+  if (dead && p2pActive()) { await p2pSetMic(false).catch(() => {}); patch({ micEnabled: false }); return; }
   if (dead && room) {
     await room.localParticipant.setMicrophoneEnabled(false);
     patch({ micEnabled: false });
@@ -607,6 +670,7 @@ export async function leaveLiveKitVoice(opts: { switching?: boolean } = {}): Pro
   currentRoomId = null;
   const r = room;
   room = null;
+  if (p2pActive()) await p2pLeave().catch(() => {});
   clearMedia();
   // The processor belonged to a track that is about to go away; forget it so
   // the next join attaches a fresh one instead of retuning a dead graph.
