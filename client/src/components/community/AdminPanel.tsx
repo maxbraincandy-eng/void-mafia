@@ -770,7 +770,7 @@ interface VoiceDiag {
   recentFailures: Array<{ at: number; nets: string; oses: string; browsers: string; state: string; cands: string }>;
   now: { phones: number; relaying: number };
 }
-const NET_NAME: Record<string, string> = { wifi: 'Wi-Fi', cellular: 'მობილური', ethernet: 'კაბელი', unknown: 'უცნობი (iPhone ამას არ ამბობს)', '4g': '4G', '3g': '3G', '2g': '2G', '5g': '5G' };
+const NET_NAME: Record<string, string> = { wifi: 'Wi-Fi', cellular: 'მობილური', ethernet: 'კაბელი', unknown: 'უცნობი (iPhone და კომპიუტერი ამას არ ამბობს)', bluetooth: 'ბლუთუზი', wimax: 'WiMAX', other: 'სხვა' };
 const prettyNets = (s: string) => s.split(' ↔ ').map(x => NET_NAME[x] ?? x).join('  ↔  ');
 
 function VoiceTab() {

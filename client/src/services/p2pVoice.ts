@@ -132,7 +132,8 @@ function whoAmI(): { net: string; os: string; browser: string } {
   const c: any = (navigator as any).connection;
   const os = /iPhone|iPad|iPod/.test(ua) ? 'ios' : /Android/.test(ua) ? 'android' : /Windows/.test(ua) ? 'windows' : /Mac OS X/.test(ua) ? 'mac' : /Linux/.test(ua) ? 'linux' : 'other';
   const browser = /EdgA?\//.test(ua) ? 'edge' : /OPR\//.test(ua) ? 'opera' : /SamsungBrowser/.test(ua) ? 'samsung' : /Firefox|FxiOS/.test(ua) ? 'firefox' : /CriOS|Chrome/.test(ua) ? 'chrome' : /Safari/.test(ua) ? 'safari' : 'other';
-  const net = c?.type && c.type !== 'unknown' ? String(c.type) : c?.effectiveType ? `${c.effectiveType}` : 'unknown';
+  // only `type` (wifi, cellular, ethernet) says what the network IS; `effectiveType` ("4g") is only its speed, and a laptop on Wi-Fi reports it too
+  const net = c?.type && c.type !== 'unknown' && c.type !== 'none' ? String(c.type) : 'unknown';
   return { net, os, browser };
 }
 
