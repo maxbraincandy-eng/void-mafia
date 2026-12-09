@@ -71,6 +71,17 @@ export interface DiagSummary {
     now: {
         phones: number;
         relaying: number;
+        list: Array<{
+            ageSec: number;
+            room: string;
+            net: string;
+            os: string;
+            browser: string;
+            ctx: string;
+            mic: boolean;
+            relay: VoiceReport['relay'];
+            pairs: Array<Omit<PairReport, 'sid'>>;
+        }>;
     };
 }
 export declare function summary(hours?: number): Promise<DiagSummary>;
