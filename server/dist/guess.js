@@ -1,5 +1,5 @@
 import { ok, err, } from './types/index.js';
-import { setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, startMatch, advance, setSettings, chooseTeam, shuffleTeams, giveClue, guess, skip, foul, rematch, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches, stateFor, tableOf, ENGINE, } from './services/guessService.js';
+import { setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, startMatch, advance, setSettings, chooseTeam, shuffleTeams, startTurn, mark, lastName, rematch, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches, stateFor, tableOf, ENGINE, } from './services/guessService.js';
 import { recordMatch, getBoard } from './services/guessStats.js';
 import { loadPool } from './services/aucStats.js';
 import { emitToPlayers } from './lib/liveSocket.js';
@@ -151,10 +151,12 @@ export function registerGuessHandlers(io, socket) {
         act((mid) => startMatch(mid, uid(), pool), true)(d, ack);
         void id;
     });
-    on('clue', act((id, d) => giveClue(id, uid(), d.text)));
-    on('guess', act((id, d) => guess(id, uid(), d.text)));
-    on('skip', act((id) => skip(id, uid())));
-    on('foul', act((id) => foul(id, uid())));
+    /** The describer is ready. */
+    on('go', act((id) => startTurn(id, uid())));
+    /** The describer marks the name: ✓ (got: true) or → (got: false). */
+    on('mark', act((id, d) => mark(id, uid(), d.got)));
+    /** The last name, for everybody: who got it ('us' | 'them' | 'none'). */
+    on('last', act((id, d) => lastName(id, uid(), d.who)));
     on('rematch', (d, ack) => { act((id) => rematch(id, uid()))(d, ack); broadcastList(io); });
     on('emote', (d, ack) => {
         const id = String(d.matchId ?? '');

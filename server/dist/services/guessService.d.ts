@@ -1,10 +1,10 @@
 /**
- * გამოიცანი მოთამაშე — the rooms, the turns, the clues and the guesses.
+ * გამოიცანი მოთამაშე — the rooms and the turns, played as Alias is.
  *
  * The rules are in guessCore.ts; the names come from the auction's list (aucStats.loadPool), handed to a room when it
- * starts. Two teams; on a team's turn its describer sees a name and gives clues (or talks), the others guess. Only the
- * describer sees the name (and watchers, who cannot play); the other team sees the clues and the guesses, and may
- * steal a name given up on.
+ * starts. Two teams; on a team's turn its describer presses "start", sees a name and explains it in the room's voice;
+ * the team shouts; the describer marks it ✓ or →. Only the describer sees the name (and watchers, who cannot play).
+ * When the time runs out, the last name is for everybody, and the describer says who got it.
  */
 import { type GuessSettings, ENGINE } from './guessCore.js';
 import type { MatchRecord } from './guessStats.js';
@@ -12,33 +12,28 @@ import { type Who, type Seat, type Table, publicWatchers, MAX_SPECTATORS, NUDGE_
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
 export declare const MAX_PLAYERS = 12;
 export declare const MIN_PLAYERS = 4;
-export declare const READY_MS = 5000;
-export declare const STEAL_MS = 12000;
+/** The describer starts the turn; if they do not, it starts by itself after this long. */
+export declare const READY_MS = 20000;
+/** The last name, for everybody: this long for the describer to say who got it. */
+export declare const LAST_MS = 12000;
 export declare const MAX_TURNS = 30;
 export declare const IDLE_CLOSE_MS = 60000;
 export declare const EMOTES: readonly ["😂", "🔥", "👏", "🤯", "🤦", "🕵️", "🎯", "🤡"];
 export declare const EMOTE_GAP_MS = 1200;
 export type GuessStatus = 'lobby' | 'play' | 'results';
-export type GuessPhase = 'ready' | 'turn' | 'steal' | 'results';
+export type GuessPhase = 'ready' | 'turn' | 'last' | 'results';
 export type TeamId = 'red' | 'blue';
 export interface GuessPlayer extends Seat {
     left: boolean;
-}
-export interface FeedItem {
-    by: string;
-    text: string;
-    right: boolean;
-    steal?: boolean;
 }
 export interface LogItem {
     name: string;
     team: TeamId;
     describer: string;
-    result: 'guessed' | 'stolen' | 'skipped' | 'foul' | 'timeout';
+    result: 'guessed' | 'skipped' | 'last-us' | 'last-them' | 'last-none';
     points: number;
-    clues: string[];
     ms: number;
-    by?: string;
+    turn: number;
 }
 export interface GuessMatch extends Table<GuessPlayer> {
     id: string;
@@ -59,17 +54,10 @@ export interface GuessMatch extends Table<GuessPlayer> {
     describer: string | null;
     phase: GuessPhase;
     deadline: number;
-    /** While the other team tries to steal, the turn's clock stands still here. */
-    turnLeftMs: number;
     current: {
         name: string;
-        clues: string[];
-        wrongAfterLast: number;
         shownAt: number;
-        fouled: boolean;
     } | null;
-    feed: FeedItem[];
-    stealers: Set<string>;
     score: Record<TeamId, number>;
     per: Record<string, {
         described: number;
@@ -80,7 +68,7 @@ export interface GuessMatch extends Table<GuessPlayer> {
     /** The last thing that happened, for a sound and a word on every screen. */
     event: {
         id: number;
-        kind: 'right' | 'skip' | 'stolen' | 'steal-miss' | 'foul' | 'timeout' | 'turn';
+        kind: 'right' | 'skip' | 'timeout' | 'turn' | 'last';
         text: string;
     } | null;
     final: {
@@ -154,16 +142,12 @@ export interface TickOut {
     changed: boolean;
 }
 export declare function advance(m: GuessMatch, now?: number): TickOut | null;
-/** The describer's clue (not when talking). */
-export declare function giveClue(matchId: string, userId: string, text: unknown): Done;
-/** A guess: from the team whose turn it is (not the describer), or, while stealing, from the other team, once each. */
-export declare function guess(matchId: string, userId: string, text: unknown, now?: number): Done & {
-    right?: boolean;
-};
-/** The describer gives up on the name (a point lost, if the host said so). */
-export declare function skip(matchId: string, userId: string, now?: number): Done;
-/** 🚨 Talking: the other team heard the name said. The name is lost, with a point. */
-export declare function foul(matchId: string, userId: string, now?: number): Done;
+/** The describer is ready: the turn starts now. */
+export declare function startTurn(matchId: string, userId: string, now?: number): Done;
+/** The describer marks the name: ✓ guessed (+1), or → skipped (−1 if the host said so). */
+export declare function mark(matchId: string, userId: string, got: unknown, now?: number): Done;
+/** The last name, for everybody: the describer says who got it — us, them, or nobody. */
+export declare function lastName(matchId: string, userId: string, who: unknown, now?: number): Done;
 export declare function rematch(matchId: string, byUserId: string): Done;
 export declare const activeMatches: () => GuessMatch[];
 export interface GuessState {
@@ -191,31 +175,28 @@ export interface GuessState {
     chosen: Record<string, TeamId | null>;
     /** Only for the describer and for watchers. */
     name: string | null;
-    clues: string[];
-    maxClues: number;
-    feed: Array<{
-        byName: string;
-        text: string;
-        right: boolean;
-        steal: boolean;
-    }>;
     event: GuessMatch['event'];
-    /** Every name of the match for the search box (the names on the list are no secret; which one is, is). */
-    names: string[];
+    /** This turn so far (names already marked are no secret), and the turn before (for the pause between turns). */
+    thisTurn: {
+        got: number;
+        skipped: number;
+        names: Array<{
+            name: string;
+            result: LogItem['result'];
+        }>;
+    };
+    lastTurn: null | {
+        team: TeamId;
+        describerName: string;
+        names: Array<{
+            name: string;
+            result: LogItem['result'];
+        }>;
+    };
     me: {
         team: TeamId | null;
         describing: boolean;
-        canGuess: boolean;
-        canClue: boolean;
-        canFoul: boolean;
-        stole: boolean;
     };
-    done: Array<{
-        name: string;
-        team: TeamId;
-        result: LogItem['result'];
-        points: number;
-    }>;
     final: null | {
         winner: TeamId | null;
         awards: {
@@ -223,23 +204,17 @@ export interface GuessState {
                 name: string;
                 n: number;
             } | null;
-            guesser: {
-                name: string;
-                n: number;
-            } | null;
-            thief: {
-                name: string;
-                n: number;
-            } | null;
         };
+        perTeam: Record<TeamId, {
+            got: number;
+            skipped: number;
+        }>;
         log: Array<{
             name: string;
             team: TeamId;
             result: LogItem['result'];
             points: number;
-            clues: string[];
             describerName: string;
-            byName: string | null;
             secs: number;
         }>;
     };
