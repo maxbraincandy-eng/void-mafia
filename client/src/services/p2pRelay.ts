@@ -14,11 +14,25 @@
  */
 import { SAMPLE_RATE, CHUNK, encodeChunk, decodeChunk, newState } from '@/lib/adpcm';
 
-const CAPTURE = `class C extends AudioWorkletProcessor { process(i){ const c=i[0]&&i[0][0]; if(c) this.port.postMessage(c.slice(0)); return true; } } registerProcessor('relay-cap', C);`;
+// The phone's own sample rate is used (some phones ignore a requested 16 kHz and run at 48 kHz): the capture worklet
+// resamples what it hears down to 16 kHz, and what is played is resampled up to the phone's rate before it is queued.
+const CAPTURE = `class C extends AudioWorkletProcessor {
+  constructor(){ super(); this.step=sampleRate/16000; this.t=0; this.prev=0; }
+  process(i){ const c=i[0]&&i[0][0]; if(!c) return true; const n=c.length, out=[]; let t=this.t;
+    while(t<n-1){ let a,b,f; if(t<0){ a=this.prev; b=c[0]; f=t+1; } else { const k=Math.floor(t); a=c[k]; b=c[k+1]; f=t-k; } out.push(a+(b-a)*f); t+=this.step; }
+    this.t=t-n; this.prev=c[n-1]; if(out.length) this.port.postMessage(Float32Array.from(out)); return true; } }
+registerProcessor('relay-cap', C);`;
 const PLAYER = `class P extends AudioWorkletProcessor {
-  constructor(){ super(); this.s=new Map(); this.port.onmessage=e=>{ const m=e.data; if(m.drop){ if(m.id==='*') this.s.clear(); else this.s.delete(m.id); return; } let s=this.s.get(m.id); if(!s){ s={q:[],off:0,avail:0,on:false}; this.s.set(m.id,s); } s.q.push(m.pcm); s.avail+=m.pcm.length; while(s.avail>6400){ const d=s.q.shift(); s.avail-=d.length-s.off; s.off=0; } }; }
-  process(_i,o){ const out=o[0][0]; out.fill(0); for(const s of this.s.values()){ if(!s.on){ if(s.avail<1280) continue; s.on=true; } let n=0; while(n<out.length&&s.q.length){ const b=s.q[0]; const take=Math.min(out.length-n,b.length-s.off); for(let k=0;k<take;k++) out[n+k]+=b[s.off+k]; n+=take; s.off+=take; s.avail-=take; if(s.off>=b.length){ s.q.shift(); s.off=0; } } if(!s.q.length) s.on=false; } return true; }
-} registerProcessor('relay-play', P);`;
+  constructor(){ super(); this.s=new Map(); this.start=0.08*sampleRate; this.cap=0.4*sampleRate;
+    this.port.onmessage=e=>{ const m=e.data; if(m.drop){ if(m.id==='*') this.s.clear(); else this.s.delete(m.id); return; }
+      let s=this.s.get(m.id); if(!s){ s={q:[],off:0,avail:0,on:false}; this.s.set(m.id,s); }
+      s.q.push(m.pcm); s.avail+=m.pcm.length; while(s.avail>this.cap){ const d=s.q.shift(); s.avail-=d.length-s.off; s.off=0; } }; }
+  process(_i,o){ const out=o[0][0]; out.fill(0);
+    for(const s of this.s.values()){ if(!s.on){ if(s.avail<this.start) continue; s.on=true; } let n=0;
+      while(n<out.length&&s.q.length){ const b=s.q[0]; const take=Math.min(out.length-n,b.length-s.off); for(let k=0;k<take;k++) out[n+k]+=b[s.off+k]; n+=take; s.off+=take; s.avail-=take; if(s.off>=b.length){ s.q.shift(); s.off=0; } }
+      if(!s.q.length) s.on=false; }
+    for(let k=0;k<out.length;k++){ const v=out[k]; out[k]=v>1?1:v<-1?-1:v; } return true; } }
+registerProcessor('relay-play', P);`;
 
 /** Louder than this (RMS) is somebody speaking. */
 const VOICE = 0.012;
@@ -38,6 +52,7 @@ let capNode: AudioWorkletNode | null = null;
 let playNode: AudioWorkletNode | null = null;
 let src: MediaStreamAudioSourceNode | null = null;
 let hooks: RelayHooks | null = null;
+let tapBound = false;
 let micOn = false;
 const enc = newState();
 let acc = new Float32Array(CHUNK);
@@ -53,7 +68,7 @@ function context(): AudioContext | null {
   try {
     const C = (window as any).AudioContext ?? (window as any).webkitAudioContext;
     if (!C || !('audioWorklet' in C.prototype)) return null;
-    ctx = new C({ sampleRate: SAMPLE_RATE, latencyHint: 'interactive' }) as AudioContext;
+    ctx = new C({ latencyHint: 'interactive' }) as AudioContext;
     return ctx;
   } catch { return null; }
 }
@@ -64,6 +79,7 @@ export function relayStart(h: RelayHooks): Promise<boolean> {
   const c = context();
   if (!c) return Promise.resolve(false);
   if (c.state === 'suspended') void c.resume().catch(() => {});
+  if (!tapBound) { tapBound = true; document.addEventListener('pointerdown', relayResume, { passive: true }); document.addEventListener('touchend', relayResume, { passive: true }); }
   if (!ready) {
     ready = (async () => {
       await c.audioWorklet.addModule(workletUrl(CAPTURE));
@@ -127,7 +143,19 @@ export function relayPlay(from: string, bytes: ArrayBuffer | Uint8Array): void {
   let sum = 0;
   for (let k = 0; k < pcm.length; k++) sum += pcm[k]! * pcm[k]!;
   if (Math.sqrt(sum / pcm.length) > VOICE) heard.set(from, Date.now());
-  playNode.port.postMessage({ id: from, pcm }, [pcm.buffer]);
+  const rate = ctx?.sampleRate ?? SAMPLE_RATE;
+  const out = rate === SAMPLE_RATE ? pcm : upsample(pcm, rate);
+  playNode.port.postMessage({ id: from, pcm: out }, [out.buffer]);
+}
+
+/** 16 kHz → the phone's own rate, by straight lines between the samples. */
+function upsample(x: Float32Array, rate: number): Float32Array {
+  const n = Math.round((x.length * rate) / SAMPLE_RATE), out = new Float32Array(n), r = SAMPLE_RATE / rate;
+  for (let i = 0; i < n; i++) {
+    const t = i * r, k = Math.min(x.length - 1, Math.floor(t)), f = t - k, b = x[Math.min(x.length - 1, k + 1)]!;
+    out[i] = x[k]! + (b - x[k]!) * f;
+  }
+  return out;
 }
 
 /** Phones (by connection id) heard through the server in the last moment — for the speaking rings. */

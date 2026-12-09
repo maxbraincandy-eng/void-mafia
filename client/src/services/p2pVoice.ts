@@ -42,7 +42,7 @@ export interface P2PHooks {
   onSpeaking: (who: Set<string>) => void;
 }
 
-interface Peer { sid: string; identity: string; publish: boolean; pc: RTCPeerConnection; audio: HTMLAudioElement | null; analyser: AnalyserNode | null; pending: RTCIceCandidateInit[]; restarts: number }
+interface Peer { sid: string; identity: string; publish: boolean; pc: RTCPeerConnection; rtp: { n: number; at: number }; theyHear: { ok: boolean; at: number } | null; sentHear: { ok: boolean; at: number } | null; audio: HTMLAudioElement | null; analyser: AnalyserNode | null; pending: RTCIceCandidateInit[]; restarts: number }
 
 let roomName: string | null = null;
 let myIdentity = '';
@@ -100,15 +100,53 @@ function startMeter(): void {
   }, 200);
 }
 
-/** The phones whose direct line is not up (yet, or at all): their sound goes through the server. */
+/**
+ * Whether sound is really arriving from this phone on the direct line: the line is up AND its audio packets came in
+ * during the last couple of seconds. "Connected" alone is not enough — on mobile networks a line can be called up while
+ * nothing passes — and then the server's route has to carry it.
+ */
+const directOk = (sid: string): boolean => {
+  const p = peers.get(sid);
+  return !!p && p.pc.connectionState === 'connected' && Date.now() - p.rtp.at < 2500;
+};
+
+/**
+ * The phones that need our sound through the server: those that have not told us (lately) that it reaches them on the
+ * direct line. Each phone reports for itself, so a line that works one way and not the other is handled too.
+ */
 function relayTargets(): string[] {
-  const out: string[] = [];
+  const now = Date.now(), out: string[] = [];
   for (const sid of new Set([...known.keys(), ...peers.keys()])) {
     const p = peers.get(sid);
-    if ((p?.publish ?? known.get(sid)?.publish) === undefined) continue;
-    if (!p || p.pc.connectionState !== 'connected') out.push(sid);
+    if (p?.theyHear?.ok && now - p.theyHear.at < 7000) continue;
+    out.push(sid);
   }
   return out;
+}
+
+/** Once a second: count the sound that arrived on each direct line, and tell each phone whether its sound reaches us. */
+let checker: ReturnType<typeof setInterval> | null = null;
+function startChecker(): void {
+  if (checker) return;
+  checker = setInterval(() => {
+    peers.forEach(p => {
+      if (p.pc.connectionState !== 'connected') return;
+      void p.pc.getStats().then(stats => {
+        let n = -1;
+        stats.forEach((r: any) => { if (r.type === 'inbound-rtp' && (r.kind === 'audio' || r.mediaType === 'audio')) n = Math.max(n, r.packetsReceived ?? 0); });
+        if (n > p.rtp.n) { if (p.rtp.n >= 0 || n > 0) p.rtp.at = Date.now(); p.rtp.n = n; }
+        const ok = directOk(p.sid), now = Date.now();
+        if (ok) relayForget(p.sid);
+        if (!p.sentHear || p.sentHear.ok !== ok || now - p.sentHear.at > 3000) { p.sentHear = { ok, at: now }; send(p.sid, { t: 'hear', ok }); }
+      }).catch(() => {});
+    });
+    // a line that is not up yet: tell the phone so, now and then, so its sound comes through the server meanwhile
+    peers.forEach(p => {
+      if (p.pc.connectionState === 'connected') return;
+      const now = Date.now();
+      if (!p.sentHear || p.sentHear.ok || now - p.sentHear.at > 3000) { p.sentHear = { ok: false, at: now }; send(p.sid, { t: 'hear', ok: false }); }
+    });
+  }, 1000);
 }
 const identityOf = (sid: string): string | null => peers.get(sid)?.identity ?? known.get(sid)?.identity ?? null;
 
@@ -128,7 +166,7 @@ function closePeer(sid: string): void {
 function makePeer(sid: string, identity: string, publish: boolean): Peer {
   closePeer(sid);
   const pc = new RTCPeerConnection({ iceServers: ICE, ...(forceRelay() ? { iceTransportPolicy: 'relay' as RTCIceTransportPolicy } : {}) });
-  const peer: Peer = { sid, identity, publish, pc, audio: null, analyser: null, pending: [], restarts: 0 };
+  const peer: Peer = { sid, identity, publish, pc, audio: null, analyser: null, pending: [], restarts: 0, rtp: { n: -1, at: 0 }, theyHear: null, sentHear: null };
   peers.set(sid, peer);
   pc.onicecandidate = e => { if (e.candidate) send(sid, { t: 'ice', c: e.candidate.toJSON() }); };
   pc.ontrack = e => {
@@ -188,6 +226,9 @@ async function onSignal(msg: { from: string; data: any }): Promise<void> {
     if (!peer) return;
     await peer.pc.setRemoteDescription(data.sdp).catch(() => {});
     for (const c of peer.pending.splice(0)) await peer.pc.addIceCandidate(c).catch(() => {});
+  } else if (data.t === 'hear') {
+    const peer = peers.get(from);
+    if (peer) peer.theyHear = { ok: data.ok === true, at: Date.now() };
   } else if (data.t === 'ice') {
     const peer = peers.get(from);
     if (!peer) return;
@@ -212,8 +253,7 @@ function bind(): void {
   socket.on('p2p:peer' as any, onPeer);
   socket.on('p2p:audio' as any, (m: { from: string; d: ArrayBuffer | Uint8Array }) => {
     if (!roomName) return;
-    const p = peers.get(m.from);
-    if (p && p.pc.connectionState === 'connected') return; // the direct line carries it
+    if (directOk(m.from)) return; // the direct line carries it
     relayPlay(m.from, m.d);
   });
   // the socket came back with a new id: the voice room has forgotten us — go in again
@@ -256,6 +296,7 @@ export async function p2pJoin(identity: string, room: string, publish: boolean, 
   if (my !== seq) return { publish: false };
   for (const p of res.peers as Array<{ sid: string; identity: string; publish: boolean }>) void offerTo(p.sid, p.identity, p.publish).catch(() => {});
   startMeter();
+  startChecker();
   h.onState({ status: 'connected', participants: peers.size + 1 });
   return { publish: wantPublish };
 }
@@ -287,6 +328,7 @@ export async function p2pLeave(keepMic = false): Promise<void> {
   [...peers.keys()].forEach(closePeer);
   known.clear();
   if (meter) { clearInterval(meter); meter = null; }
+  if (checker) { clearInterval(checker); checker = null; }
   relayStop();
   hooks?.onSpeaking(new Set());
   if (!keepMic && localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; localAnalyser = null; micOn = false; }
@@ -297,5 +339,7 @@ export const p2pActive = (): boolean => roomName !== null;
 /** For a look from the browser's console (and the tests): who is connected, and how. */
 (globalThis as any).__voiceP2P = () => ({
   room: roomName, me: myIdentity, mic: micOn, hasMic: !!localStream, relay: { ...relayStats },
-  peers: [...peers.values()].map(p => ({ identity: p.identity, publish: p.publish, state: p.pc.connectionState, audio: !!p.audio?.srcObject })),
+  peers: [...peers.values()].map(p => ({ identity: p.identity, publish: p.publish, state: p.pc.connectionState, audio: !!p.audio?.srcObject, direct: directOk(p.sid), theyHear: p.theyHear?.ok ?? null, rtp: p.rtp.n })),
+  /** For tests: stop sending on the direct line to one phone, as a line that is "up" but carries nothing. */
+  breakDirect: (identity: string) => { peers.forEach(p => { if (p.identity === identity) void p.pc.getSenders()[0]?.replaceTrack(null); }); },
 });
