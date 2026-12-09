@@ -380,6 +380,29 @@ export async function p2pLeave(keepMic = false): Promise<void> {
 
 export const p2pActive = (): boolean => roomName !== null;
 
+/** Loudness of the microphone right now, 0…1 (so a person can SEE that the microphone hears them). */
+function micLevel(): number {
+  const a = localAnalyser;
+  if (!a || !micOn) return 0;
+  a.getByteTimeDomainData(buf);
+  let sum = 0;
+  for (let i = 0; i < a.fftSize; i++) { const v = (buf[i]! - 128) / 128; sum += v * v; }
+  return Math.min(1, Math.sqrt(sum / a.fftSize) * 6);
+}
+
+export interface VoiceSnapshot {
+  mic: boolean; hasMic: boolean; level: number; ctx: string; relay: { sent: number; received: number; lost: number };
+  peers: Array<{ n: number; listener: boolean; state: string; direct: boolean; theyHear: boolean | null; packets: number }>;
+}
+/** What the voice is doing, for the small 🔧 panel in the voice bar. */
+export function p2pSnapshot(): VoiceSnapshot | null {
+  if (!roomName) return null;
+  return {
+    mic: micOn, hasMic: !!localStream, level: micLevel(), ctx: relayCtxState(), relay: { ...relayStats },
+    peers: [...peers.values()].map((p, i) => ({ n: i + 1, listener: !p.publish, state: p.pc.connectionState, direct: directOk(p.sid), theyHear: p.theyHear?.ok ?? null, packets: Math.max(0, p.rtp.n) })),
+  };
+}
+
 /** For a look from the browser's console (and the tests): who is connected, and how. */
 (globalThis as any).__voiceP2P = () => ({
   room: roomName, me: myIdentity, mic: micOn, hasMic: !!localStream, relay: { ...relayStats },

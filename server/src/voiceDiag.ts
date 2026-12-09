@@ -98,7 +98,7 @@ export interface DiagSummary {
   byOs: Array<{ oses: string; total: number; direct: number; viaServer: number; failed: number }>;
   byCandidates: Array<{ cands: string; total: number; direct: number }>;
   recentFailures: Array<{ at: number; nets: string; oses: string; browsers: string; state: string; cands: string }>;
-  now: { phones: number; relaying: number };
+  now: { phones: number; relaying: number; list: Array<{ ageSec: number; room: string; net: string; os: string; browser: string; ctx: string; mic: boolean; relay: VoiceReport['relay']; pairs: Array<Omit<PairReport, 'sid'>> }> };
 }
 
 export async function summary(hours = 24): Promise<DiagSummary> {
@@ -132,7 +132,13 @@ export async function summary(hours = 24): Promise<DiagSummary> {
       at: Number(r.at), nets: sortPair(r.a_net, r.b_net), oses: sortPair(r.a_os, r.b_os), browsers: sortPair(r.a_browser, r.b_browser), state: String(r.state),
       cands: sortPair(r.a_cand || '—', r.b_cand || '—'),
     })),
-    now: { phones: latest.size, relaying: [...latest.values()].filter(v => v.rep.pairs.some(p => !p.direct)).length },
+    now: {
+      phones: latest.size, relaying: [...latest.values()].filter(v => v.rep.pairs.some(p => !p.direct)).length,
+      list: [...latest.values()].map(v => ({
+        ageSec: Math.round((Date.now() - v.at) / 1000), room: v.rep.room, net: v.rep.net, os: v.rep.os, browser: v.rep.browser, ctx: v.rep.ctx, mic: v.rep.mic, relay: v.rep.relay,
+        pairs: v.rep.pairs.map(({ sid: _s, ...p }) => p),
+      })),
+    },
   };
 }
 

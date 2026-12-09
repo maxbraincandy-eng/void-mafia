@@ -7,7 +7,41 @@
  * run alongside the legacy WebRTC mesh when LiveKit is off.
  */
 import { useLivekitVoice, type LivekitVoice } from '@/hooks/useLivekitVoice';
+import { useEffect, useState } from 'react';
 import { useT } from '@/store/langStore';
+import { p2pSnapshot, type VoiceSnapshot } from '@/services/p2pVoice';
+
+/** A small 🔧 that shows what the voice is doing: the microphone's level, and each line — so "it says on but nobody hears" can be seen. */
+function VoiceDebug() {
+  const [open, setOpen] = useState(false);
+  const [snap, setSnap] = useState<VoiceSnapshot | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const t = setInterval(() => setSnap(p2pSnapshot()), 600);
+    setSnap(p2pSnapshot());
+    return () => clearInterval(t);
+  }, [open]);
+  if (!p2pSnapshot() && !open) return null;
+  return (
+    <>
+      <button onClick={() => setOpen(o => !o)} aria-label="ხმის დიაგნოსტიკა" data-testid="voice-debug-toggle" style={{ fontSize: 13, padding: '6px 8px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.15)', background: open ? 'rgba(255,255,255,0.15)' : 'rgba(255,255,255,0.05)' }}>🔧</button>
+      {open && (
+        <div data-testid="voice-debug" style={{ flexBasis: '100%', fontFamily: 'monospace', fontSize: 11.5, lineHeight: 1.6, color: 'rgba(255,255,255,0.8)', padding: '6px 4px 0' }}>
+          {!snap ? 'ხმა გამორთულია' : (<>
+            <div>🎙 მიკროფონი: {snap.hasMic ? (snap.mic ? 'ჩართულია' : 'გამორთულია') : '❌ ვერ აიღო (ნებართვა?)'} · ხმის სისტემა: {snap.ctx}</div>
+            <div style={{ height: 8, borderRadius: 4, background: 'rgba(255,255,255,0.12)', margin: '3px 0 5px', overflow: 'hidden' }}><div style={{ height: '100%', width: `${Math.round(snap.level * 100)}%`, background: snap.level > 0.05 ? '#22d36b' : '#555', transition: 'width .2s' }} /></div>
+            <div style={{ opacity: 0.6 }}>დაილაპარაკე — ზოლი უნდა გაიზარდოს. თუ არ იზრდება, მიკროფონი არ გისმენს.</div>
+            {snap.peers.length === 0 && <div>სხვა ტელეფონი ჯერ არ ჩანს</div>}
+            {snap.peers.map(p => (
+              <div key={p.n}>#{p.n}{p.listener ? ' (უსმენს)' : ''}: {p.direct ? '✅ პირდაპირ' : p.state === 'connected' ? '⚠️ ხაზია, მაგრამ ხმა არ მოდის' : `❌ ${p.state}`} · მას {p.theyHear === null ? '?' : p.theyHear ? 'ჩემი ესმის' : 'ჩემი არ ესმის (სერვერით ვუგზავნი)'}</div>
+            ))}
+            <div>სერვერით: გაგზავნილი {snap.relay.sent} · მიღებული {snap.relay.received}</div>
+          </>)}
+        </div>
+      )}
+    </>
+  );
+}
 
 
 /** Game wrapper — binds the Mafia game voice. */
@@ -30,7 +64,7 @@ export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only
     : 'rgba(255,255,255,0.3)';
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 12, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(155,0,255,0.25)' }}>
+    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10, padding: '10px 12px', borderRadius: 12, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(155,0,255,0.25)' }}>
       <span style={{ width: 8, height: 8, borderRadius: '50%', background: dot, flexShrink: 0 }} />
       <span style={{ fontFamily: 'monospace', fontSize: 12, color: 'rgba(255,255,255,0.7)' }}>
         🎧 {STATUS_LABEL[voice.status] ?? voice.status}
@@ -83,6 +117,7 @@ export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only
       {voice.error && (
         <span style={{ fontFamily: 'monospace', fontSize: 11, color: '#ff6b6b' }}>{voice.error}</span>
       )}
+      <VoiceDebug />
     </div>
   );
 }
