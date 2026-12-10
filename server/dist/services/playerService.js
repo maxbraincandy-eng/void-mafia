@@ -246,10 +246,13 @@ export async function getOrCreatePlayer(uid, username) {
         }
     }
     else {
-        const modLevel = await resolveModLevel(uid, name);
+        // The name in the database is the truth. The one a client sends comes from its saved sign-in, which still carries the
+        // name from the day it signed in: writing it back here undid every rename (by a moderator or by the player) the next
+        // time the page was reloaded or the server restarted.
+        const modLevel = await resolveModLevel(uid, row.username ?? name);
         await sql `
       UPDATE players SET
-        username = ${name}, last_seen_at = ${now},
+        last_seen_at = ${now},
         is_moderator = ${modLevel ? 1 : 0}, moderator_level = ${modLevel},
         moderator_badge_visible = ${modLevel ? 1 : 0},
         moderator_permissions = ${JSON.stringify(getModPermissions(modLevel))}
