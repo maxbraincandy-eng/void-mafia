@@ -32,6 +32,7 @@ import { computeTrending, settleWeeklyLeaderboard } from './services/communitySe
 import { createHermesRouter } from './routes/hermes.js';
 import { createLiveKitRouter } from './routes/livekitRoutes.js';
 import { createAvatarRouter } from './routes/avatarRoutes.js';
+import { createMediaRouter } from './routes/mediaRoutes.js';
 import { createGifRouter } from './routes/gifRoutes.js';
 import { createOEmbedRouter } from './routes/oembedRoutes.js';
 
@@ -143,6 +144,8 @@ app.use('/livekit', createLiveKitRouter());
 app.use('/api/gif', createGifRouter());
 // A profile photo as an image, so a table's state can carry its address instead of the photo itself.
 app.use('/api/avatar', createAvatarRouter());
+// A post's picture or recording, and a story's picture, as the thing itself (not inside the feed's answer).
+app.use('/api/media', createMediaRouter());
 app.use('/api/oembed', createOEmbedRouter());
 
 // ── Lightweight health endpoint (no DB dependency) ────────────────────

@@ -1,3 +1,4 @@
+import { lightPostMedia, lightStoryImage } from '../lib/mediaUrl.js';
 import { sql } from '../db.js';
 import { generateId } from '../utils/helpers.js';
 import {
@@ -888,8 +889,9 @@ export async function buildPostV2(row: any, viewerId: string, ex?: PostExtras): 
     authorAvatarUrl: isAnon ? null : (row.author_avatar_url ?? null),
     authorLevel: isAnon ? 1 : Number(row.author_level ?? 1),
     content: row.content ?? '',
-    imageUrl: row.image_url ?? null,
-    imageUrls: parseImageUrls(row.image_urls, row.image_url),
+    // Pictures and recordings go as short addresses the page fetches itself (lib/mediaUrl.ts), not inside the answer.
+    imageUrl: lightPostMedia(row.id, 'i0', row.image_url, mediaServable(row)),
+    imageUrls: parseImageUrls(row.image_urls, row.image_url).map((u, i) => lightPostMedia(row.id, `i${Math.min(i, 5)}`, u, mediaServable(row) && i < 6) ?? u),
     likesCount: Number(row.likes_count ?? 0),
     commentsCount: Number(row.comments_count ?? 0),
     likedByMe: likedRow.length > 0,
@@ -911,7 +913,7 @@ export async function buildPostV2(row: any, viewerId: string, ex?: PostExtras): 
     authorBadges,
     authorBio: isAnon ? '' : (row.author_bio ?? ''),
     authorCoverUrl: isAnon ? null : (row.author_cover_url ?? null),
-    audioUrl: row.audio_url ?? null,
+    audioUrl: lightPostMedia(row.id, 'a', row.audio_url, mediaServable(row)),
     audioFx: row.audio_fx ?? null,
     reactions,
     myReaction,
@@ -927,6 +929,11 @@ export async function buildPostV2(row: any, viewerId: string, ex?: PostExtras): 
  * still reports a one-element array rather than an empty one — every caller can
  * then read `imageUrls` and never branch on the post's age.
  */
+/** Only a public post that is shown to everyone has its media served by address; anything else keeps it inline, as before. */
+function mediaServable(row: any): boolean {
+  return (row.visibility ?? 'public') === 'public' && !row.hidden && !row.deleted_at;
+}
+
 function parseImageUrls(raw: unknown, single: string | null): string[] {
   if (typeof raw === 'string' && raw) {
     try {
@@ -1251,7 +1258,7 @@ export async function listActiveStories(viewerId?: string): Promise<StoryGroup[]
     try { tags = typeof r.tags === 'string' ? JSON.parse(r.tags) : (r.tags ?? []); } catch { /* */ }
     const musicVideoId = r.music_video_id || undefined;
     const musicTitle = r.music_title || undefined;
-    g.stories.push({ id: r.id, imageUrl: r.image_url, caption: r.caption ?? '', createdAt: Number(r.created_at), viewCount, tags, musicVideoId, musicTitle });
+    g.stories.push({ id: r.id, imageUrl: lightStoryImage(r.id, r.image_url) ?? r.image_url, caption: r.caption ?? '', createdAt: Number(r.created_at), viewCount, tags, musicVideoId, musicTitle });
   }
   // Order authors by their most-recent story (Instagram-style): whoever posted
   // the newest story appears far-left; older storytellers follow to the right.
