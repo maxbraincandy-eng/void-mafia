@@ -173,6 +173,7 @@ import {
 import { createAccessToken, isLiveKitEnabled } from './services/livekitService.js';
 import { sql } from './db.js';
 import { issueSocketToken, verifySocketToken } from './services/socketAuth.js';
+import { deleteCommentAsStaff } from './services/commentStaff.js';
 import bcrypt from 'bcryptjs';
 import { sendPushToUser } from './pushService.js';
 import {
@@ -2156,7 +2157,9 @@ export function attachSocketHandlers(io: AppServer): void {
       }
 
       const authEvents = new Set(['player:auth', 'player:guest_create', 'player:register', 'player:login_email']);
-      const limit = authEvents.has(event) ? 3 : 40;
+      // Opening the page sends a burst of ~45 requests in the first second (stories, feed, friends, notifications, live…);
+      // 40 a second cut it off and the screen filled with "Too many requests". 90 still stops a flood.
+      const limit = authEvents.has(event) ? 3 : 90;
       if (!rateOk(socket.id, limit)) {
         socket.emit('error', { message: 'Too many requests. Slow down.' });
         const ack = typeof args[args.length - 1] === 'function' ? args[args.length - 1] as Function : null;
@@ -7457,7 +7460,17 @@ export function attachSocketHandlers(io: AppServer): void {
       try {
         const profileId = socket.data.profileId;
         if (!profileId) throw new Error('Not authenticated.');
-        await deleteComment(commentId, profileId);
+        // An admin or the owner may remove anybody's comment (it is written in the moderation log); everybody else only their own.
+        const [own] = await sql`SELECT author_id FROM community_post_comments WHERE id = ${commentId}` as any[];
+        if (own && own.author_id !== profileId) {
+          const me = await getPlayer(profileId);
+          if (!['admin', 'owner'].includes(me?.moderatorLevel ?? '')) throw new Error('Not authorized.');
+          await deleteCommentAsStaff(commentId);
+          await logCommunityModAction(profileId, 'delete_comment', own.author_id, null, commentId).catch(() => {});
+          io.emit('community:comment_deleted', { commentId });
+        } else {
+          await deleteComment(commentId, profileId);
+        }
         cb(ok(null));
       } catch (e: any) { cb(err(e.message)); }
     });

@@ -6,7 +6,7 @@
  * by the name, a coloured label for the kind of post, the strip of the latest news at the top of the feed, and
  * the switch that sends a notification when a new one is posted.
  */
-import { useCallback, useEffect, useState, type ReactNode, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import { emitWithAck } from '@/lib/socket';
 import { useCommunityStore } from '@/store/communityStore';
 import { timeAgo } from '@/components/community/shared';
@@ -97,16 +97,11 @@ const DISMISS_KEY = 'news.dismissed';
 function readDismissed(): number { try { return Number(localStorage.getItem(DISMISS_KEY) ?? 0) || 0; } catch { return 0; } }
 function writeDismissed(n: number) { try { localStorage.setItem(DISMISS_KEY, String(n)); } catch { /* the strip comes back next time */ } }
 
-/** The switch that asks for a notification at each new official post. */
-export function NewsBell({ compact }: { compact?: boolean }) {
-  const [on, setOn] = useState<boolean | null>(null);
+/** The switch that asks for a notification at each new official post. Its state comes with the strip (one request, not two). */
+export function NewsBell({ initial, compact }: { initial: boolean; compact?: boolean }) {
+  const [on, setOn] = useState<boolean>(initial);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    emitWithAck<undefined, any>('news:me').then(r => { if (alive && r?.ok) setOn(Boolean(r.data?.subscribed)); }).catch(() => {});
-    return () => { alive = false; };
-  }, []);
-  if (on === null) return null;
+  useEffect(() => { setOn(initial); }, [initial]);
   const flip = async () => {
     if (busy) return;
     setBusy(true);
@@ -129,26 +124,46 @@ export function NewsBell({ compact }: { compact?: boolean }) {
   );
 }
 
+/** One request at a time, and the answer is kept for a few seconds: a page that mounts the strip twice (or hears auth twice) asks once. */
+let stripCache: { at: number; p: Promise<{ items: StripItem[]; subscribed: boolean } | null> } | null = null;
+function fetchStrip(force = false) {
+  if (!force && stripCache && Date.now() - stripCache.at < 8000) return stripCache.p;
+  const p = emitWithAck<undefined, any>('news:strip')
+    .then(r => (r?.ok ? { items: (r.data.items ?? []) as StripItem[], subscribed: Boolean(r.data.subscribed) } : null))
+    .catch(() => null);
+  stripCache = { at: Date.now(), p };
+  return p;
+}
+
 export function NewsStrip({ onOpenAll }: { onOpenAll?: () => void }) {
   const [items, setItems] = useState<StripItem[] | null>(null);
+  const [subscribed, setSubscribed] = useState(false);
   const [dismissed, setDismissed] = useState(readDismissed);
   const [open, setOpen] = useState<string | null>(null);
 
-  const load = useCallback(() => {
-    emitWithAck<undefined, any>('news:strip').then(r => { if (r?.ok) setItems(r.data.items ?? []); }).catch(() => {});
+  const load = useCallback((force = false) => {
+    void fetchStrip(force).then(r => { if (r) { setItems(r.items); setSubscribed(r.subscribed); } });
   }, []);
   useEffect(() => {
-    load();
+    // not in the first second: the page already sends a burst of requests when it opens, and the strip can wait
+    const first = setTimeout(() => load(), 1200);
     const again = () => { if (document.visibilityState === 'visible') load(); };
-    window.addEventListener('vm:auth-ready', load);
+    const onAuth = () => load();
+    window.addEventListener('vm:auth-ready', onAuth);
     document.addEventListener('visibilitychange', again);
     const t = setInterval(again, 5 * 60_000);
-    return () => { window.removeEventListener('vm:auth-ready', load); document.removeEventListener('visibilitychange', again); clearInterval(t); };
+    return () => { clearTimeout(first); window.removeEventListener('vm:auth-ready', onAuth); document.removeEventListener('visibilitychange', again); clearInterval(t); };
   }, [load]);
 
   // A new official post arrives in the feed (everybody is sent every new post): the strip learns of it at once.
   const newestOfficialInFeed = useCommunityStore(st => st.feedV2Posts.find(p => p.official)?.id ?? '');
-  useEffect(() => { if (newestOfficialInFeed) load(); }, [newestOfficialInFeed, load]);
+  // only when it is a post the strip has not got yet
+  const askedFor = useRef('');
+  useEffect(() => {
+    if (!newestOfficialInFeed || !items || askedFor.current === newestOfficialInFeed) return;
+    askedFor.current = newestOfficialInFeed;
+    if (!items.some(i => i.id === newestOfficialInFeed)) load(true);
+  }, [newestOfficialInFeed, items, load]);
 
   if (!items || items.length === 0) return null;
   const newest = Math.max(...items.map(i => i.createdAt));
@@ -162,7 +177,7 @@ export function NewsStrip({ onOpenAll }: { onOpenAll?: () => void }) {
       <div className="flex items-center justify-between gap-2 px-3 py-1.5" style={{ borderBottom: `1px solid rgba(${GOLD},0.2)` }}>
         <span className="font-mono text-[11px] font-bold uppercase tracking-widest" style={{ color: `rgb(${GOLD})` }}>📣 Void News</span>
         <div className="flex items-center gap-2">
-          <NewsBell compact />
+          <NewsBell initial={subscribed} compact />
           <button onClick={() => { writeDismissed(newest); setDismissed(newest); }} aria-label="დახურვა" data-testid="news-close"
             className="font-mono text-[13px] text-white/40 hover:text-white/80 px-1">✕</button>
         </div>

@@ -30,7 +30,11 @@ export function registerNewsHandlers(_io: AppServer, socket: AppSocket): void {
   // The strip at the top of the feed: the newest official posts. Anybody, signed in or not, may read them.
   on('news:strip', async (a, b) => {
     const [, ack] = unpack<object>(a, b);
-    try { ack(ok({ items: await latestOfficial(3, 14) })); }
+    try {
+      const id = me();
+      // the strip carries the bell's state too, so the page asks once, not twice
+      ack(ok({ items: await latestOfficial(3, 14), subscribed: id ? await subscribed(id) : false }));
+    }
     catch (e: any) { ack(err(e?.message ?? 'Failed.')); }
   });
 

@@ -147,6 +147,8 @@ function CommentsSection({ postId, onOpenProfile, myProfileId }: { postId: strin
   const myLimits = useMyLimits();
   const t = useT();
   const { fetchComments, addComment, deleteComment } = useCommunityStore();
+  // Admins and the owner can remove anybody's comment.
+  const isStaff = useAuthStore(s => ['admin', 'owner'].includes(s.profile?.moderatorLevel ?? ''));
   const [comments, setComments] = useState<CommunityComment[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState('');
@@ -219,9 +221,10 @@ function CommentsSection({ postId, onOpenProfile, myProfileId }: { postId: strin
             <PlayerName profileId={c.authorId} name={c.authorName} className="font-mono text-[12px] text-white/50" />
           </button>
           <span className="font-mono text-[12px] text-white/20">· {timeAgo(c.createdAt)}</span>
-          {c.authorId === myProfileId && (
+          {(c.authorId === myProfileId || isStaff) && (
             <button
-              onClick={() => handleDelete(c.id)}
+              data-testid="comment-delete"
+              onClick={() => { if (c.authorId !== myProfileId && !window.confirm('ამ კომენტარის წაშლა? (პასუხებიც წაიშლება)')) return; void handleDelete(c.id); }}
               className="ml-auto font-mono text-[12px] text-red-400/50 hover:text-red-400 transition-colors"
             >
               ✕
