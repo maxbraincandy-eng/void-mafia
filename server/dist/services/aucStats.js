@@ -11,7 +11,7 @@
  */
 import { sql } from '../db.js';
 import { lightAvatar } from '../lib/avatarUrl.js';
-import { parsePoolList, clampStrength } from './aucCore.js';
+import { parsePoolList, clampStrength, poolName } from './aucCore.js';
 export const noTotals = () => ({ matches: 0, wins: 0, beaten: 0, spent: 0 });
 /** A match worth keeping: two captains at least. */
 export const countable = (r) => r.players.length >= 2 && r.teams.length >= 2;
@@ -90,6 +90,24 @@ export async function poolCount() {
     await ensureSchema();
     const [r] = await sql `SELECT COUNT(*)::int AS n FROM auc_pool`;
     return Number(r?.n ?? 0);
+}
+/** Changes one player's strength (1–10) and nothing else; false when there is no such player on the list. */
+export async function setStrength(name, strength, now = Date.now()) {
+    await ensureSchema();
+    const r = await sql `UPDATE auc_pool SET strength = ${clampStrength(strength)}, updated_at = ${now} WHERE name = ${name}`;
+    return (r.count ?? 0) > 0;
+}
+/** Adds one player (or corrects his strength if he is already there), at the end of the list. */
+export async function addToPool(name, strength, now = Date.now()) {
+    await ensureSchema();
+    const clean = poolName(name);
+    if (!clean)
+        return 'bad';
+    if (await setStrength(clean, strength, now))
+        return 'updated';
+    const [r] = await sql `SELECT COALESCE(MAX(pos), -1)::int + 1 AS n FROM auc_pool`;
+    await sql `INSERT INTO auc_pool (name, strength, pos, updated_at) VALUES (${clean}, ${clampStrength(strength)}, ${Number(r?.n ?? 0)}, ${now})`;
+    return 'added';
 }
 export async function removeFromPool(name) {
     await ensureSchema();

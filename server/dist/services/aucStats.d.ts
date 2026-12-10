@@ -102,6 +102,10 @@ export declare function importPool(text: string, mode: ImportMode, now?: number)
 /** The whole list, for a match (and for the owner's eyes). */
 export declare function loadPool(): Promise<PoolEntry[]>;
 export declare function poolCount(): Promise<number>;
+/** Changes one player's strength (1–10) and nothing else; false when there is no such player on the list. */
+export declare function setStrength(name: string, strength: unknown, now?: number): Promise<boolean>;
+/** Adds one player (or corrects his strength if he is already there), at the end of the list. */
+export declare function addToPool(name: string, strength: unknown, now?: number): Promise<'added' | 'updated' | 'bad'>;
 export declare function removeFromPool(name: string): Promise<boolean>;
 /** Keep one finished match: each player's row for all time and for the month, and the match in the list of the last ones. */
 export declare function recordMatch(rec: MatchRecord): Promise<void>;
