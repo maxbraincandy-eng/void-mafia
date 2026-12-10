@@ -873,13 +873,13 @@ function TestAccountsTab() {
 
         <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 8 }}>
           <span style={{ fontSize: 12.5, fontWeight: 700 }}>პოსტი (ბოლო 12)</span>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 220, overflowY: 'auto' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 240, overflowY: 'auto', paddingRight: 2 }}>
             {st.posts.length === 0 && <span style={{ fontSize: 12, opacity: 0.6 }}>პოსტები ჯერ არ არის</span>}
             {st.posts.map(p => (
               <button key={p.id} onClick={() => setPostId(p.id)} data-testid="crowd-post"
-                style={{ textAlign: 'left', padding: '7px 9px', borderRadius: 10, fontSize: 12, background: postId === p.id ? 'rgba(255,200,0,0.2)' : 'rgba(255,255,255,0.05)', border: `1px solid ${postId === p.id ? 'rgba(255,200,0,0.6)' : 'rgba(255,255,255,0.1)'}` }}>
-                <div style={{ fontWeight: 700 }}>{p.author}</div>
-                <div style={{ opacity: 0.85 }}>{p.text}</div>
+                style={{ textAlign: 'left', flexShrink: 0, width: '100%', overflow: 'hidden', padding: '7px 9px', borderRadius: 10, fontSize: 12, background: postId === p.id ? 'rgba(255,200,0,0.2)' : 'rgba(255,255,255,0.05)', border: `1px solid ${postId === p.id ? 'rgba(255,200,0,0.6)' : 'rgba(255,255,255,0.1)'}` }}>
+                <div style={{ fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.author}</div>
+                <div style={{ opacity: 0.85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.text}</div>
                 <div style={{ opacity: 0.55, fontSize: 11 }}>რეაქცია {p.reactions} · კომენტარი {p.comments}</div>
               </button>
             ))}
