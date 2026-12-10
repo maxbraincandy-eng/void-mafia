@@ -346,7 +346,7 @@ export async function renamePlayer(modId: string, modName: string, targetId: str
   if (!target) throw new Error('Player not found.');
   const trimmed = newName.trim().slice(0, 24);
   if (!trimmed) throw new Error('Name cannot be empty.');
-  const existing = await sql`SELECT id FROM players WHERE username = ${trimmed} AND id != ${targetId}` as any[];
+  const existing = await sql`SELECT id FROM players WHERE LOWER(username) = ${trimmed.toLowerCase()} AND id != ${targetId}` as any[];
   if (existing.length > 0) throw new Error('Username already taken.');
   await sql`UPDATE players SET username = ${trimmed} WHERE id = ${targetId}`;
   await addLog({ actionType: 'rename', moderatorId: modId, moderatorName: modName, targetPlayerId: targetId, targetName: target.username, roomId: null, reason: `Renamed to "${trimmed}": ${reason}`, duration: null });
