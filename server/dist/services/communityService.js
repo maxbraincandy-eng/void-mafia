@@ -3,6 +3,7 @@ import { sql } from '../db.js';
 import { generateId } from '../utils/helpers.js';
 import { getClanMembershipByPlayer } from './clanService.js';
 import { limitsFor } from './vipService.js';
+import { withOfficial, applyNewsKind, announceOfficialPost, ensureNewsSchema } from './officialNews.js';
 // ── Player lookup helper (lightweight — avoids a full playerService import cycle) ──
 async function getPlayerBasic(id) {
     const [row] = await sql `
@@ -837,7 +838,7 @@ export async function buildPostV2(row, viewerId, ex) {
             poll = { question: pr.question, options, endsAt: pr.ends_at ?? null, results, myVote };
         }
     }
-    return {
+    return withOfficial({
         id: row.id,
         authorId: isAnon ? '' : row.author_id,
         authorName: isAnon ? generateAnonymousName(row.author_id) : (row.author_name ?? ''),
@@ -874,7 +875,7 @@ export async function buildPostV2(row, viewerId, ex) {
         reactions,
         myReaction,
         editedAt: row.edited_at ? Number(row.edited_at) : null,
-    };
+    }, row);
 }
 /**
  * The images on a post.
@@ -996,12 +997,17 @@ export async function createPostV2(authorId, data) {
             await sql `INSERT INTO community_post_hashtags (post_id, hashtag) VALUES (${id}, ${tag}) ON CONFLICT DO NOTHING`;
         }
     }
+    await ensureNewsSchema();
+    await applyNewsKind(id, authorId, data.newsKind).catch(() => { });
     const rows = await sql `
     SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio, pl.community_cover_url AS author_cover_url
     FROM community_posts p JOIN players pl ON pl.id = p.author_id
     WHERE p.id = ${id} LIMIT 1
   `;
-    return buildPostV2(rows[0], authorId);
+    const built = await buildPostV2(rows[0], authorId);
+    if (visibility === 'public')
+        announceOfficialPost(built).catch(() => { });
+    return built;
 }
 /** Edit a post's text (author only). Re-extracts hashtags and stamps edited_at. */
 export async function editPost(postId, requesterId, newContent) {
@@ -1092,11 +1098,12 @@ export async function listFeedV2(viewerId, options) {
     `;
     }
     else if (category === 'void_news') {
+        await ensureNewsSchema();
         rows = await sql `
       SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio, pl.community_cover_url AS author_cover_url
       FROM community_posts p
       JOIN players pl ON pl.id = p.author_id
-      WHERE p.hidden = false AND p.deleted_at IS NULL AND p.created_at < ${before} AND pl.moderator_level = 'owner'
+      WHERE p.hidden = false AND p.deleted_at IS NULL AND p.created_at < ${before} AND (pl.moderator_level = 'owner' OR p.news_kind IS NOT NULL OR p.author_id IN (SELECT player_id FROM official_accounts))
       ORDER BY p.is_pinned DESC, (p.boosted_until > ${nowMs}) DESC, p.created_at DESC LIMIT ${limit}
     `;
     }
