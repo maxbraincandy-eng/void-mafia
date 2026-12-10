@@ -23,6 +23,13 @@ export declare function gameVoiceRights(room: string, identity: string): {
  * phone to phone is the default until a server of our own takes its place.
  */
 export declare function voiceMode(): 'livekit' | 'p2p';
+/** What the last attempt to get relay credentials did — kinds only, never the key (read through GET /livekit/diag). */
+export declare const turnState: {
+    configured: boolean;
+    ok: boolean | null;
+    httpStatus: number | null;
+    note: string;
+};
 /** STUN, and a relay server if one is configured (see GET /livekit/ice). */
 export declare function voiceIceServers(): Promise<Array<Record<string, unknown>>>;
 /**

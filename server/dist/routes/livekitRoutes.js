@@ -51,9 +51,12 @@ const DIAG_KEY_SHA256 = '974f3721a977821bc3edd340ec17b26bfa23905bba67ec7ec36f20e
 /** The built-in key stops working after this (a key in VOICE_DIAG_KEY_SHA256 does not). */
 const DIAG_KEY_UNTIL = Date.parse('2027-01-15T00:00:00Z');
 let iceCache = null;
+/** What the last attempt to get relay credentials did — kinds only, never the key (read through GET /livekit/diag). */
+export const turnState = { configured: false, ok: null, httpStatus: null, note: '' };
 /** STUN, and a relay server if one is configured (see GET /livekit/ice). */
 export async function voiceIceServers() {
-    if (iceCache && Date.now() - iceCache.at < 30 * 60000)
+    // a good answer is kept half an hour, a failed one only a minute (so fixing the settings takes effect at once)
+    if (iceCache && Date.now() - iceCache.at < (turnState.configured && turnState.ok === false ? 60000 : 30 * 60000))
         return iceCache.servers;
     const servers = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
     const urls = (process.env.VOICE_TURN_URLS ?? '').split(',').map(s => s.trim()).filter(Boolean);
@@ -61,16 +64,28 @@ export async function voiceIceServers() {
         servers.push({ urls, username: process.env.VOICE_TURN_USER, credential: process.env.VOICE_TURN_PASS });
     }
     const id = process.env.CF_TURN_KEY_ID, token = process.env.CF_TURN_API_TOKEN;
+    turnState.configured = Boolean(id && token) || urls.length > 0;
     if (id && token) {
         try {
             const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(id)}/credentials/generate`, {
                 method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ ttl: 86400 }),
             });
             const j = await r.json();
-            if (r.ok && j.iceServers)
+            turnState.httpStatus = r.status;
+            if (r.ok && j.iceServers) {
                 servers.push(...(Array.isArray(j.iceServers) ? j.iceServers : [j.iceServers]));
+                turnState.ok = true;
+                turnState.note = 'credentials made';
+            }
+            else {
+                turnState.ok = false;
+                turnState.note = r.ok ? 'answer had no iceServers' : `Cloudflare refused (HTTP ${r.status})`;
+                console.warn('[voice] Cloudflare TURN:', turnState.note);
+            }
         }
         catch (e) {
+            turnState.ok = false;
+            turnState.note = 'request failed: ' + String(e?.message ?? e).slice(0, 80);
             console.warn('[voice] Cloudflare TURN credentials failed:', e?.message);
         }
     }
@@ -115,7 +130,8 @@ export function createLiveKitRouter() {
             return;
         }
         try {
-            res.set('Cache-Control', 'no-store').json({ ok: true, ...(await voiceSummary(Math.min(24 * 14, Math.max(1, Number(req.query.hours) || 24)))) });
+            await voiceIceServers();
+            res.set('Cache-Control', 'no-store').json({ ok: true, turn: { ...turnState, keyIdSet: Boolean(process.env.CF_TURN_KEY_ID), tokenSet: Boolean(process.env.CF_TURN_API_TOKEN) }, ...(await voiceSummary(Math.min(24 * 14, Math.max(1, Number(req.query.hours) || 24)))) });
         }
         catch (e) {
             res.status(500).json({ ok: false, error: e?.message });
