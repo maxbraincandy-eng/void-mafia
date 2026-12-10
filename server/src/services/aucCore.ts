@@ -98,11 +98,11 @@ export function mysteryCount(s: AucSettings, lots: number): number {
 /** A player on the list: kept by the room, never sent to a screen with its strength. */
 export interface PoolEntry { name: string; strength: number }
 
-/** Strength is a whole number from 1 to 10. */
+/** Strength is a number from 1 to 10 with at most one decimal (7 or 7.4; a comma works as the point). */
 export function clampStrength(v: unknown): number {
-  const n = typeof v === 'number' ? Math.round(v) : Number.parseInt(String(v ?? ''), 10);
+  const n = typeof v === 'number' ? v : Number.parseFloat(String(v ?? '').replace(',', '.'));
   if (!Number.isFinite(n)) return 5;
-  return Math.max(1, Math.min(10, n));
+  return Math.max(1, Math.min(10, Math.round(n * 10) / 10));
 }
 
 /** A name as it is kept: exactly as written (capitals, emoji and all), spaces tidied. "DON" and "don" are two players. */
@@ -113,8 +113,8 @@ export function poolName(name: string): string {
 /**
  * A pasted list: one player to a line, "name - 7". Numbering in front ("12. ") is ignored, and so is a word after the
  * number ("- 10 ლეგენდარული"). The last dash with a number after it is the one that counts, so a name may have dashes
- * of its own ("DEIMOS-13- - 6"). A name written twice keeps its first strength. A line with no number from 1 to 10 is
- * not read.
+ * of its own ("DEIMOS-13- - 6"). A name written twice keeps its first strength. A line with no number from 1 to 10 (one decimal is
+ * fine: "7.4" or "7,4") is not read.
  */
 export function parsePoolList(text: string): { entries: PoolEntry[]; duplicates: string[]; skipped: string[] } {
   const entries: PoolEntry[] = [];
@@ -124,11 +124,11 @@ export function parsePoolList(text: string): { entries: PoolEntry[]; duplicates:
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
-    const m = line.match(/^(.+)[-–—]\s*(\d{1,3})(?:\s+\D.*)?$/u);
+    const m = line.match(/^(.+)[-–—]\s*(\d{1,3}(?:[.,]\d{1,2})?)(?:\s+\D.*)?$/u);
     if (!m) { skipped.push(line); continue; }
     const name = poolName(m[1]!.replace(/^\s*\d{1,3}[.)]\s*/, ''));
-    const strength = Number(m[2]);
-    if (!name || !Number.isInteger(strength) || strength < 1 || strength > 10) { skipped.push(line); continue; }
+    const strength = Math.round(Number(m[2]!.replace(',', '.')) * 10) / 10;
+    if (!name || !Number.isFinite(strength) || strength < 1 || strength > 10) { skipped.push(line); continue; }
     if (seen.has(name)) { duplicates.push(name); continue; }
     seen.add(name);
     entries.push({ name, strength });
@@ -399,7 +399,8 @@ export function teamResults(
 ): { teams: TeamResult[]; winners: string[] } {
   const teams = st.order.map(c => {
     const t = st.teams[c]!;
-    const base = t.members.reduce((s, id) => s + clampStrength(strengthOf(id)) + (opts.fate?.[id] ?? 0), 0);
+    // tenths are added and rounded each time, so 7.4 + 6.2 is 13.6 and not 13.600000000000001 (two teams must tie exactly)
+    const base = t.members.reduce((s, id) => Math.round((s + clampStrength(strengthOf(id)) + (opts.fate?.[id] ?? 0)) * 10) / 10, 0);
     const bonus = opts.leftover ? leftoverBonus(t.coinsLeft) : 0;
     return { captain: c, members: [...t.members], power: base + bonus, bonus, spent: t.buys.reduce((s, b) => s + b.price, 0), left: t.coinsLeft, place: 0 };
   });

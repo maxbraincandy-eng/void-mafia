@@ -46,7 +46,10 @@ let ready: Promise<void> | null = null;
 export function ensureSchema(): Promise<void> {
   if (!ready) {
     ready = (async () => {
-      await sql`CREATE TABLE IF NOT EXISTS auc_pool (name TEXT PRIMARY KEY, strength INTEGER NOT NULL, pos INTEGER NOT NULL DEFAULT 0, updated_at BIGINT NOT NULL DEFAULT 0)`;
+      await sql`CREATE TABLE IF NOT EXISTS auc_pool (name TEXT PRIMARY KEY, strength NUMERIC(4,1) NOT NULL, pos INTEGER NOT NULL DEFAULT 0, updated_at BIGINT NOT NULL DEFAULT 0)`;
+      // the first version kept whole numbers: the same column now keeps tenths (7.4)
+      const [col] = await sql<Array<{ data_type: string }>>`SELECT data_type FROM information_schema.columns WHERE table_name = 'auc_pool' AND column_name = 'strength'`;
+      if (col && col.data_type === 'integer') await sql`ALTER TABLE auc_pool ALTER COLUMN strength TYPE NUMERIC(4,1)`;
       await sql`
         CREATE TABLE IF NOT EXISTS auc_rating (
           player_id TEXT NOT NULL, season TEXT NOT NULL,

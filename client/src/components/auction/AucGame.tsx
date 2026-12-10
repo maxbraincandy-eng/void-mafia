@@ -63,7 +63,7 @@ function PoolRow({ entry, onSaved, onRemove }: { entry: AucPoolEntry; onSaved: (
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   useEffect(() => { setVal(String(entry.strength)); }, [entry.strength]);
   const save = async (raw: string) => {
-    const n = Math.max(1, Math.min(10, Math.round(Number(raw))));
+    const n = Math.max(1, Math.min(10, Math.round(Number(raw.replace(',', '.')) * 10) / 10));
     if (!Number.isFinite(n) || n === entry.strength) { setVal(String(entry.strength)); return; }
     setVal(String(n)); setState('saving');
     const r = await useAucStore.getState().poolSet(entry.name, n);
@@ -71,17 +71,17 @@ function PoolRow({ entry, onSaved, onRemove }: { entry: AucPoolEntry; onSaved: (
     onSaved(r); setState('saved');
     window.setTimeout(() => setState(s => (s === 'saved' ? 'idle' : s)), 1200);
   };
-  const step = (d: number) => { void save(String((Number(val) || entry.strength) + d)); };
+  const step = (d: number) => { void save(String(Math.round(((Number(val.replace(',', '.')) || entry.strength) + d) * 10) / 10)); };
   const btn: React.CSSProperties = { width: 28, height: 28, borderRadius: 8, fontSize: 16, fontWeight: 900, background: 'rgba(255,255,255,0.1)', color: '#fff' };
   return (
     <div className="flex items-center" style={{ gap: 6, padding: '6px 10px', borderRadius: 10, background: 'rgba(255,255,255,0.06)' }} data-testid="auc-pool-row">
       <span className="font-display font-bold flex-1 truncate" style={{ fontSize: 13.5 }}>{entry.name}</span>
       <span style={{ fontSize: 12, width: 16, textAlign: 'center', color: state === 'error' ? C.red : C.gold }}>{state === 'saving' ? '…' : state === 'saved' ? '✓' : state === 'error' ? '!' : ''}</span>
       <button onClick={() => step(-1)} aria-label="ნაკლები" style={btn}>−</button>
-      <input value={val} inputMode="numeric" data-testid="auc-pool-strength" aria-label={`ძალა ${entry.name}`}
-        onChange={e => setVal(e.target.value.replace(/[^0-9]/g, '').slice(0, 2))}
+      <input value={val} inputMode="decimal" data-testid="auc-pool-strength" aria-label={`ძალა ${entry.name}`}
+        onChange={e => setVal(e.target.value.replace(/[^0-9.,]/g, '').slice(0, 4))}
         onBlur={() => { void save(val); }} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-        style={{ width: 38, height: 30, textAlign: 'center', fontWeight: 900, fontSize: 15, color: C.gold, background: 'rgba(0,0,0,0.3)', border: `1.5px solid ${C.line}`, borderRadius: 8, outline: 'none' }} />
+        style={{ width: 50, height: 30, textAlign: 'center', fontWeight: 900, fontSize: 15, color: C.gold, background: 'rgba(0,0,0,0.3)', border: `1.5px solid ${C.line}`, borderRadius: 8, outline: 'none' }} />
       <button onClick={() => step(1)} aria-label="მეტი" style={btn}>+</button>
       <button onClick={onRemove} aria-label={`ამოღება ${entry.name}`} style={{ fontSize: 14, width: 28, height: 28, borderRadius: 8, color: C.red }}>✕</button>
     </div>
@@ -95,7 +95,7 @@ function AddOne({ onAdded }: { onAdded: () => void }) {
   const [msg, setMsg] = useState<string | null>(null);
   const add = async () => {
     if (!name.trim()) return;
-    const r = await useAucStore.getState().poolAdd(name, Math.max(1, Math.min(10, Math.round(Number(strength) || 5))));
+    const r = await useAucStore.getState().poolAdd(name, Math.max(1, Math.min(10, Math.round((Number(strength.replace(',', '.')) || 5) * 10) / 10)));
     if (r) { setMsg(r.result === 'added' ? `➕ დაემატა · სულ ${r.total}` : '✏️ უკვე იყო — ძალა შეიცვალა'); setName(''); onAdded(); }
     else setMsg(useAucStore.getState().error ?? 'ვერ დაემატა');
   };
@@ -105,8 +105,8 @@ function AddOne({ onAdded }: { onAdded: () => void }) {
       <div className="flex items-center" style={{ gap: 6 }}>
         <input value={name} onChange={e => setName(e.target.value)} placeholder="სახელი" data-testid="auc-add-name" onKeyDown={e => { if (e.key === 'Enter') void add(); }}
           style={{ flex: 1, minWidth: 0, fontSize: 14, color: '#fff', background: 'rgba(255,255,255,0.08)', border: `1.5px solid ${C.line}`, borderRadius: 10, padding: '7px 10px', outline: 'none' }} />
-        <input value={strength} inputMode="numeric" onChange={e => setStrength(e.target.value.replace(/[^0-9]/g, '').slice(0, 2))} data-testid="auc-add-strength"
-          style={{ width: 42, textAlign: 'center', fontWeight: 900, fontSize: 15, color: C.gold, background: 'rgba(0,0,0,0.3)', border: `1.5px solid ${C.line}`, borderRadius: 8, padding: '7px 0', outline: 'none' }} />
+        <input value={strength} inputMode="decimal" onChange={e => setStrength(e.target.value.replace(/[^0-9.,]/g, '').slice(0, 4))} data-testid="auc-add-strength"
+          style={{ width: 54, textAlign: 'center', fontWeight: 900, fontSize: 15, color: C.gold, background: 'rgba(0,0,0,0.3)', border: `1.5px solid ${C.line}`, borderRadius: 8, padding: '7px 0', outline: 'none' }} />
         <button onClick={() => { void add(); }} disabled={!name.trim()} data-testid="auc-add-go" style={{ padding: '7px 12px', borderRadius: 10, fontWeight: 900, background: 'rgba(255,200,0,0.25)', color: '#fff', opacity: name.trim() ? 1 : 0.5 }}>➕</button>
       </div>
       {msg && <p className="font-mono" style={{ fontSize: 11.5, margin: 0, color: C.mute }}>{msg}</p>}
@@ -150,7 +150,7 @@ function OwnerPool({ onBack }: { onBack: () => void }) {
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 24px', gap: 10 }}>
           {denied ? <Card><p className="font-mono" style={{ fontSize: 12.5, margin: 0, color: C.red }} data-testid="auc-owner-denied">{denied}</p></Card> : (<>
-            <Card><p className="font-mono" style={{ fontSize: 12, lineHeight: 1.5, margin: 0 }}>ძალის შესაცვლელად სიაში პირდაპირ ჩაწერე ახალი რიცხვი სახელის გვერდით (ან − / +) — ინახება მაშინვე. ბევრის ერთად შესაცვლელად ან დასამატებლად ჩასვი ტექსტი: თითო სტრიქონზე „სახელი - ძალა“ (1–10). ნუმერაცია წინ და სიტყვა ციფრის მერე არ უშლის. სახელი ზუსტად ისე ინახება, როგორც წერია. ძალა მხოლოდ აქ ჩანს — თამაშში არავის.</p></Card>
+            <Card><p className="font-mono" style={{ fontSize: 12, lineHeight: 1.5, margin: 0 }}>ძალის შესაცვლელად სიაში პირდაპირ ჩაწერე ახალი რიცხვი სახელის გვერდით (ან − / +) — ინახება მაშინვე. ბევრის ერთად შესაცვლელად ან დასამატებლად ჩასვი ტექსტი: თითო სტრიქონზე „სახელი - ძალა“ (1–10, მაგ. 7 ან 7,4). ნუმერაცია წინ და სიტყვა ციფრის მერე არ უშლის. სახელი ზუსტად ისე ინახება, როგორც წერია. ძალა მხოლოდ აქ ჩანს — თამაშში არავის.</p></Card>
             <textarea value={text} onChange={e => setText(e.target.value)} rows={8} data-testid="auc-owner-text" placeholder={'სახელი - 7\nსახელი - 4'}
               style={{ fontSize: 14, color: '#fff', background: 'rgba(255,255,255,0.08)', border: `1.5px solid ${C.line}`, borderRadius: 14, padding: 12, resize: 'vertical', outline: 'none' }} />
             <BigButton tone="sun" onClick={() => { void run('merge'); }} disabled={busy || !text.trim()} small>➕ დამატება / შესწორება</BigButton>

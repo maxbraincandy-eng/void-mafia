@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import {
-  parsePoolList, poolName, newAuction, openNextLot, placeBid, pass, everyonePassed, closeLot, handOutUnsold, canBid, canStillBid,
+  parsePoolList, poolName, clampStrength, newAuction, openNextLot, placeBid, pass, everyonePassed, closeLot, handOutUnsold, canBid, canStillBid,
   maxBid, minBidOf, allFull, teamResults, beatenBy, DEFAULT_SETTINGS, TIMINGS, cleanSettings, lotCount, mysteryCount, veto, steal,
   canSteal, STEAL_FEE, leftoverBonus, openEnvelopes, settingsLabel, type AuctionState,
 } from './aucCore.js';
@@ -249,4 +249,14 @@ test('the change counts, and fate: a coin bonus per five left; one player a poin
   assert.equal(r.teams.find(t => t.captain === 'A')!.bonus, 3);
   const f = teamResults(st, id => S[id]!, { leftover: true, fate: { a1: -1, b1: +1 } });
   assert.deepEqual(f.teams.map(t => [t.captain, t.power]), [['B', 18], ['A', 17]]);
+});
+
+test('strengths may have a decimal (7,4 and 7.4), tenths add up exactly, and the range still holds', () => {
+  const r = parsePoolList('Aaa - 7,4\nBbb - 6.25\nCcc - 10.5\nDdd - 0.9\nEee - 7');
+  assert.deepEqual(r.entries.map(e => [e.name, e.strength]), [['Aaa', 7.4], ['Bbb', 6.3], ['Eee', 7]]);
+  assert.deepEqual(r.skipped, ['Ccc - 10.5', 'Ddd - 0.9']);
+  assert.equal(clampStrength('7,4'), 7.4);
+  assert.equal(clampStrength(11), 10);
+  assert.equal(clampStrength(0.2), 1);
+  assert.equal(clampStrength('abc'), 5);
 });
