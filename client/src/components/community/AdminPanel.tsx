@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { emitWithAck } from '@/lib/socket';
 
 interface Res<T> { ok: boolean; data: T; error?: string }
-type Tab = 'overview' | 'users' | 'reports' | 'content' | 'recovery' | 'audit' | 'badges' | 'voice';
+type Tab = 'overview' | 'users' | 'reports' | 'content' | 'recovery' | 'audit' | 'badges' | 'voice' | 'testaccts';
 
 interface AdminPanelProps {
   onClose: () => void;
@@ -818,6 +818,88 @@ function VoiceTab() {
   );
 }
 
+// ── Test accounts Tab (owner only) ─────────────────────────────────────
+interface CrowdPost { id: string; text: string; author: string; reactions: number; comments: number; createdAt: number }
+interface CrowdStatus { count: number; max: number; reactions: string[]; posts: CrowdPost[] }
+
+function TestAccountsTab() {
+  const [st, setSt] = useState<CrowdStatus | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [total, setTotal] = useState(20);
+  const [postId, setPostId] = useState<string>('');
+  const [count, setCount] = useState(10);
+  const [emoji, setEmoji] = useState('❤️');
+  const [text, setText] = useState('🧪 ტესტ-კომენტარი');
+
+  const run = async (ev: string, payload: object, done?: (d: any) => string) => {
+    if (busy) return;
+    setBusy(true); setErr(null); setNote(null);
+    try {
+      const r = await emitWithAck<object, Res<any>>(ev, payload);
+      if (r?.ok) { setSt(r.data); if (done) setNote(done(r.data)); if (!postId && r.data?.posts?.[0]) setPostId(r.data.posts[0].id); }
+      else setErr(r?.error ?? 'ვერ შესრულდა');
+    } catch { setErr('კავშირი არ არის'); }
+    finally { setBusy(false); }
+  };
+  useEffect(() => { void run('crowd:status', {}); /* eslint-disable-next-line */ }, []);
+
+  const card: React.CSSProperties = { padding: '10px 12px', borderRadius: 12, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)' };
+  const btn = (primary = false, danger = false): React.CSSProperties => ({ padding: '8px 12px', borderRadius: 10, fontSize: 12.5, fontWeight: 700, opacity: busy ? 0.5 : 1, background: danger ? 'rgba(255,93,108,0.2)' : primary ? 'rgba(255,200,0,0.25)' : 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.18)' });
+  const input: React.CSSProperties = { padding: '7px 9px', borderRadius: 9, fontSize: 13, background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(255,255,255,0.15)', color: 'inherit', width: '100%' };
+  const have = st?.count ?? 0;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-testid="test-accounts">
+      <div style={card}>
+        <p style={{ fontSize: 12.5, margin: 0, lineHeight: 1.5 }}>
+          🧪 <b>ტესტ-ანგარიშები</b> მონიშნულია სახელშივე („🧪 ტესტი 01…") და სტატისტიკაში, რეიტინგებსა და ლიდერბორდებში არ მონაწილეობს.
+          შესვლა მათზე შეუძლებელია, შეტყობინებებს არავის უგზავნის. ამ ჩანართს მხოლოდ ოუნერი ხედავს.
+        </p>
+      </div>
+      {err && <p style={{ color: '#ff5d6c', fontSize: 12, margin: 0 }}>{err}</p>}
+      {note && <p style={{ color: '#3ddc84', fontSize: 12, margin: 0 }} data-testid="crowd-note">{note}</p>}
+      {!st && !err && <p style={{ opacity: 0.6, fontSize: 12 }}>იტვირთება…</p>}
+      {st && (<>
+        <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <span style={{ fontSize: 13 }}>ახლა არსებობს: <b data-testid="crowd-count">{have}</b> / {st.max}</span>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <input type="number" min={1} max={st.max} value={total} onChange={e => setTotal(Math.max(1, Math.min(st.max, Number(e.target.value) || 1)))} style={{ ...input, width: 80 }} />
+            <button disabled={busy} onClick={() => run('crowd:create', { total }, d => `ახლა ${d.count} ტესტ-ანგარიშია`)} style={btn(true)} data-testid="crowd-create">შექმნა / შევსება</button>
+            <button disabled={busy || !have} onClick={() => { if (window.confirm('ყველა ტესტ-ანგარიში მათი რეაქციებითა და კომენტარებით წაიშლება. გაგრძელება?')) void run('crowd:remove_all', {}, () => 'ყველა ტესტ-ანგარიში წაიშალა'); }} style={btn(false, true)} data-testid="crowd-remove">წაშლა</button>
+          </div>
+        </div>
+
+        <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <span style={{ fontSize: 12.5, fontWeight: 700 }}>პოსტი (ბოლო 12)</span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 220, overflowY: 'auto' }}>
+            {st.posts.length === 0 && <span style={{ fontSize: 12, opacity: 0.6 }}>პოსტები ჯერ არ არის</span>}
+            {st.posts.map(p => (
+              <button key={p.id} onClick={() => setPostId(p.id)} data-testid="crowd-post"
+                style={{ textAlign: 'left', padding: '7px 9px', borderRadius: 10, fontSize: 12, background: postId === p.id ? 'rgba(255,200,0,0.2)' : 'rgba(255,255,255,0.05)', border: `1px solid ${postId === p.id ? 'rgba(255,200,0,0.6)' : 'rgba(255,255,255,0.1)'}` }}>
+                <div style={{ fontWeight: 700 }}>{p.author}</div>
+                <div style={{ opacity: 0.85 }}>{p.text}</div>
+                <div style={{ opacity: 0.55, fontSize: 11 }}>რეაქცია {p.reactions} · კომენტარი {p.comments}</div>
+              </button>
+            ))}
+          </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span style={{ fontSize: 12 }}>რამდენი:</span>
+            <input type="number" min={1} max={st.max} value={count} onChange={e => setCount(Math.max(1, Math.min(st.max, Number(e.target.value) || 1)))} style={{ ...input, width: 80 }} data-testid="crowd-n" />
+          </div>
+          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+            {st.reactions.map(e => <button key={e} onClick={() => setEmoji(e)} style={{ ...btn(emoji === e), fontSize: 17, padding: '5px 10px' }}>{e}</button>)}
+          </div>
+          <button disabled={busy || !postId || !have} onClick={() => run('crowd:react', { postId, count, emoji }, d => `${d.done} ტესტ-ანგარიშმა დააყენა ${emoji}`)} style={btn(true)} data-testid="crowd-react">დარეაქცია</button>
+          <input value={text} onChange={e => setText(e.target.value)} maxLength={300} placeholder="კომენტარის ტექსტი" style={input} />
+          <button disabled={busy || !postId || !have || !text.trim()} onClick={() => run('crowd:comment', { postId, count, text }, d => `${d.done} ტესტ-ანგარიშმა დააკომენტარა`)} style={btn(true)} data-testid="crowd-comment">დაკომენტარება</button>
+        </div>
+      </>)}
+    </div>
+  );
+}
+
 // ── Main AdminPanel ────────────────────────────────────────────────────
 const TABS: { id: Tab; label: string; icon: string; minLevel?: string }[] = [
   { id: 'overview', label: 'Overview', icon: '◈' },
@@ -826,6 +908,7 @@ const TABS: { id: Tab; label: string; icon: string; minLevel?: string }[] = [
   { id: 'content',  label: 'Content',  icon: '📋' },
   { id: 'badges',   label: 'Badges',   icon: '🏅' },
   { id: 'voice',    label: 'Voice',    icon: '🎙', minLevel: 'owner' },
+  { id: 'testaccts', label: 'Tests',   icon: '🧪', minLevel: 'owner' },
   { id: 'audit',    label: 'Audit',    icon: '🔍', minLevel: 'admin' },
   { id: 'recovery', label: 'Recovery', icon: '🔄', minLevel: 'owner' },
 ];
@@ -934,6 +1017,7 @@ export default function AdminPanel({ onClose, myModLevel }: AdminPanelProps) {
               {tab === 'content'  && <ContentTab myModLevel={myModLevel} />}
               {tab === 'badges'   && <BadgesTab />}
               {tab === 'voice'    && <VoiceTab />}
+              {tab === 'testaccts' && <TestAccountsTab />}
               {tab === 'audit'    && <AuditTab />}
               {tab === 'recovery' && <RecoveryTab />}
             </motion.div>
