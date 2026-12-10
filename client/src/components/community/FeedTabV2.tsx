@@ -14,6 +14,7 @@ import { useLiveStore } from '@/store/liveStore';
 import { FriendsPresenceStrip } from '@/components/community/FriendsPresenceStrip';
 import { StoriesStrip } from '@/components/community/Stories';
 import { SkeletonPost } from '@/components/ui/Skeleton';
+import { NewsStrip } from '@/components/community/OfficialPost';
 
 export function FeedTabV2({ onOpenProfile, onOpenMyProfile }: { onOpenProfile: (playerId: string) => void; onOpenMyProfile?: () => void }) {
   const t = useT();
@@ -292,6 +293,9 @@ export function FeedTabV2({ onOpenProfile, onOpenMyProfile }: { onOpenProfile: (
         <FriendsPresenceStrip onOpenProfile={onOpenProfile} />
       </section>
 
+      {/* The latest official news, pinned above the feed until it is closed (comes back with the next one) */}
+      {feedCategory === 'all' && <NewsStrip onOpenAll={() => pickCategory('void_news')} />}
+
       {/* Compact feed switcher. Profile is a destination, not a feed category. */}
       <nav
         aria-label="Feed filters"
@@ -300,6 +304,7 @@ export function FeedTabV2({ onOpenProfile, onOpenMyProfile }: { onOpenProfile: (
         {([
           { id: 'all' as FeedCategory, label: t.community.feedCategories.all },
           { id: 'following' as FeedCategory, label: t.community.feedCategories.following },
+          { id: 'void_news' as FeedCategory, label: '📣 სიახლეები' },
         ]).map(item => {
           const active = feedCategory === item.id;
           return (

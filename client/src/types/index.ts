@@ -1083,6 +1083,9 @@ export interface CommunityPostV2 extends CommunityPost {
   /** Every image on the post, in order. `imageUrl` is imageUrls[0]. Older
    *  posts report a one-element array, so callers never branch on age. */
   imageUrls?: string[];
+  /** The official account's post: drawn with a frame and a bar. `newsKind` is its label (news, tech, event, important, update). */
+  official?: boolean;
+  newsKind?: 'news' | 'tech' | 'event' | 'important' | 'update' | null;
   postType: PostType;
   gifUrl: string | null;
   videoUrl: string | null;

@@ -20,6 +20,7 @@ import { useVerifiedTier } from '@/store/verifiedStore';
 import { useMyLimits } from '@/store/vipStore';
 import { GifPicker } from './GifPicker';
 import { useSocialStore } from '@/store/socialStore';
+import { OfficialBar, OfficialRing, OfficialMark, OFFICIAL_CARD } from './OfficialPost';
 
 // ── Confirm dialog (კი/არა) ────────────────────────────────────────────
 export function ConfirmDialog({ question, onYes, onNo }: { question: string; onYes: () => void; onNo: () => void }) {
@@ -417,6 +418,8 @@ export function PostCardV2({
   const profile = useAuthStore(s => s.profile);
   const { toggleReaction, deletePost, toggleSave, setActiveHashtag, editPost } = useCommunityStore();
   const isMrMax = post.authorBadges?.includes('owner');
+  // The official account's posts (and any post carrying a kind) get the frame, the bar and the ring.
+  const isOfficial = Boolean(post.official);
   const authorTier = useVerifiedTier(post.authorId);
   const myLimits = useMyLimits();
   const isMod = profile?.isModerator ?? false;
@@ -515,8 +518,10 @@ export function PostCardV2({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       className="rounded-2xl border px-4 py-4 space-y-3.5 shadow-[0_8px_28px_rgba(0,0,0,0.16)]"
-      style={{ borderColor: cardBorder, background: cardBg }}
+      style={isOfficial ? { borderColor: cardBorder, background: cardBg, ...OFFICIAL_CARD } : { borderColor: cardBorder, background: cardBg }}
+      data-official={isOfficial ? '1' : undefined}
     >
+      {isOfficial && <OfficialBar kind={post.newsKind} />}
       {post.isPinned && (
         <div className="flex items-center gap-1.5">
           <span className="font-mono text-[12px] uppercase tracking-widest text-white/40">📌 {t.community.feed.pinned}</span>
@@ -536,7 +541,9 @@ export function PostCardV2({
       {/* Author row */}
       <div className="flex items-start justify-between gap-2">
         <button onClick={() => onOpenProfile(post.authorId)} className="flex items-center gap-2 min-w-0 active:scale-95 transition-transform">
-          <Avatar avatar={post.authorAvatar} avatarUrl={post.authorAvatarUrl} size={36} userId={post.authorId || undefined} />
+          <OfficialRing active={isOfficial} size={36}>
+            <Avatar avatar={post.authorAvatar} avatarUrl={post.authorAvatarUrl} size={36} userId={post.authorId || undefined} />
+          </OfficialRing>
           <div className="text-left min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
               {isMrMax ? (
@@ -547,6 +554,7 @@ export function PostCardV2({
                 // verified non-Mr-Max author would get two.
                 <PlayerName profileId={post.authorId} name={post.authorName} verified={false} className="font-mono text-xs text-white/80 truncate" />
               )}
+              {isOfficial && !isMrMax && <OfficialMark />}
               {authorTier && <VerifiedBadge size={13} tone={authorTier === 'owner' ? 'owner' : 'staff'} />}
               {post.authorBadges?.length > 0 && <BadgeRow badges={post.authorBadges} />}
             </div>

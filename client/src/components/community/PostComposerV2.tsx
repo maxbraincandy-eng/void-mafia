@@ -166,6 +166,8 @@ function ImagePicker({
 /** Matches the server's ceiling in communityService.createPostV2. */
 const MAX_IMAGES = 6;
 
+import { NewsKindPicker, type NewsKind } from './OfficialPost';
+
 export function PostComposerV2({ onClose }: { onClose: () => void }) {
   const t = useT();
   const profile = useAuthStore(s => s.profile);
@@ -187,6 +189,8 @@ export function PostComposerV2({ onClose }: { onClose: () => void }) {
   const [pollOptions, setPollOptions] = useState(['', '']);
   const [visibility, setVisibility] = useState<'public' | 'friends_only'>('public');
   const [isAnonymous, setIsAnonymous] = useState(false);
+  // Only offered to the official account and the owner (the server checks again).
+  const [newsKind, setNewsKind] = useState<NewsKind | null>(null);
   const [posting, setPosting] = useState(false);
   const [compressing, setCompressing] = useState(false);
   const [imgError, setImgError] = useState('');
@@ -256,6 +260,7 @@ export function PostComposerV2({ onClose }: { onClose: () => void }) {
         audioFx,
         visibility,
         isAnonymous,
+        newsKind,
       };
       if (postType === 'poll') {
         data.poll = {
@@ -296,6 +301,8 @@ export function PostComposerV2({ onClose }: { onClose: () => void }) {
           <h3 className="font-display font-bold text-white text-lg">{t.community.feed.post}</h3>
           <button onClick={onClose} className="font-mono text-sm text-white/40 hover:text-white/80 transition-colors px-1">✕</button>
         </div>
+
+        <NewsKindPicker value={newsKind} onChange={setNewsKind} />
 
         {/* Type picker */}
         <div className="flex flex-wrap gap-1.5 mb-4">

@@ -10,6 +10,7 @@ import {
 } from '../types/index.js';
 import { getClanMembershipByPlayer } from './clanService.js';
 import { limitsFor } from './vipService.js';
+import { withOfficial, applyNewsKind, announceOfficialPost, ensureNewsSchema } from './officialNews.js';
 
 // ── Player lookup helper (lightweight — avoids a full playerService import cycle) ──
 async function getPlayerBasic(id: string): Promise<{ username: string; avatar: string; avatarUrl: string | null; publicId: number | null; level: number; joinedAt: number } | null> {
@@ -881,7 +882,7 @@ export async function buildPostV2(row: any, viewerId: string, ex?: PostExtras): 
     }
   }
 
-  return {
+  return withOfficial({
     id: row.id,
     authorId: isAnon ? '' : row.author_id,
     authorName: isAnon ? generateAnonymousName(row.author_id) : (row.author_name ?? ''),
@@ -918,7 +919,7 @@ export async function buildPostV2(row: any, viewerId: string, ex?: PostExtras): 
     reactions,
     myReaction,
     editedAt: row.edited_at ? Number(row.edited_at) : null,
-  };
+  }, row);
 }
 
 
@@ -1056,13 +1057,17 @@ export async function createPostV2(authorId: string, data: {
     }
   }
 
+  await ensureNewsSchema();
+  await applyNewsKind(id, authorId, (data as any).newsKind).catch(() => {});
   const rows = await sql<any[]>`
     SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio, pl.community_cover_url AS author_cover_url
     FROM community_posts p JOIN players pl ON pl.id = p.author_id
     WHERE p.id = ${id} LIMIT 1
   `;
 
-  return buildPostV2(rows[0], authorId);
+  const built = await buildPostV2(rows[0], authorId);
+  if (visibility === 'public') announceOfficialPost(built as any).catch(() => {});
+  return built;
 }
 
 /** Edit a post's text (author only). Re-extracts hashtags and stamps edited_at. */
@@ -1151,11 +1156,12 @@ export async function listFeedV2(viewerId: string, options: { category: FeedCate
       ORDER BY p.is_pinned DESC, (p.boosted_until > ${nowMs}) DESC, p.created_at DESC LIMIT ${limit}
     `;
   } else if (category === 'void_news') {
+    await ensureNewsSchema();
     rows = await sql<any[]>`
       SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio, pl.community_cover_url AS author_cover_url
       FROM community_posts p
       JOIN players pl ON pl.id = p.author_id
-      WHERE p.hidden = false AND p.deleted_at IS NULL AND p.created_at < ${before} AND pl.moderator_level = 'owner'
+      WHERE p.hidden = false AND p.deleted_at IS NULL AND p.created_at < ${before} AND (pl.moderator_level = 'owner' OR p.news_kind IS NOT NULL OR p.author_id IN (SELECT player_id FROM official_accounts))
       ORDER BY p.is_pinned DESC, (p.boosted_until > ${nowMs}) DESC, p.created_at DESC LIMIT ${limit}
     `;
   } else if (category === 'mr_max') {
