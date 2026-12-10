@@ -2,7 +2,7 @@
 import { Server, Socket } from 'socket.io';
 import { ServerToClientEvents, ClientToServerEvents, InterServerEvents, SocketData, ok, err } from './types/index.js';
 import { isOwner } from './services/testBots.js';
-import { testIds, ensureTestAccounts, removeTestAccounts, crowdReact, crowdComment, recentPosts, MAX_TEST_ACCOUNTS, REACTIONS } from './services/testCrowd.js';
+import { testIds, ensureTestAccounts, removeTestAccounts, crowdReact, crowdComment, recentPosts, findPeople, crowdFollow, crowdUnfollow, MAX_TEST_ACCOUNTS, REACTIONS } from './services/testCrowd.js';
 
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 type AppServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
@@ -12,6 +12,7 @@ function unpack<T extends object>(a: unknown, b: unknown): [T, Ack] {
   if (typeof a === 'function') return [{} as T, a as Ack];
   return [(a ?? {}) as T, typeof b === 'function' ? (b as Ack) : () => {}];
 }
+async function findPeopleById(id: string) { const { sql } = await import('./db.js'); const [p] = await sql<{ username: string }[]>`SELECT username FROM players WHERE id = ${id}`; return p ? findPeople(p.username) : []; }
 const num = (v: unknown, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.floor(Number(v) || 0)));
 
 export function registerCrowdHandlers(io: AppServer, socket: AppSocket): void {
@@ -38,5 +39,14 @@ export function registerCrowdHandlers(io: AppServer, socket: AppSocket): void {
   on('crowd:comment', guard(async d => {
     const r = await crowdComment(String(d.postId ?? ''), num(d.count, 1, MAX_TEST_ACCOUNTS), String(d.text ?? ''));
     return { ...r, ...(await status()) };
+  }));
+  on('crowd:find', guard(async d => ({ people: await findPeople(String(d.query ?? '')) })));
+  on('crowd:follow', guard(async d => {
+    const r = await crowdFollow(String(d.playerId ?? ''), num(d.count, 1, MAX_TEST_ACCOUNTS));
+    return { ...r, people: await findPeopleById(String(d.playerId)) };
+  }));
+  on('crowd:unfollow', guard(async d => {
+    const r = await crowdUnfollow(String(d.playerId ?? ''));
+    return { ...r, people: await findPeopleById(String(d.playerId)) };
   }));
 }

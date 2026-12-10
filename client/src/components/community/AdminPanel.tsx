@@ -820,6 +820,7 @@ function VoiceTab() {
 
 // ── Test accounts Tab (owner only) ─────────────────────────────────────
 interface CrowdPost { id: string; text: string; author: string; reactions: number; comments: number; createdAt: number }
+interface CrowdPerson { id: string; username: string; avatarUrl: string | null; avatar: string; testFollowers: number }
 interface CrowdStatus { count: number; max: number; reactions: string[]; posts: CrowdPost[] }
 
 function TestAccountsTab() {
@@ -832,6 +833,32 @@ function TestAccountsTab() {
   const [count, setCount] = useState(10);
   const [emoji, setEmoji] = useState('❤️');
   const [text, setText] = useState('🧪 ტესტ-კომენტარი');
+  const [q, setQ] = useState('');
+  const [people, setPeople] = useState<CrowdPerson[]>([]);
+  const [who, setWho] = useState<CrowdPerson | null>(null);
+  const [fcount, setFcount] = useState(10);
+
+  const search = async (value: string) => {
+    setQ(value);
+    if (value.trim().length < 2) { setPeople([]); return; }
+    try {
+      const r = await emitWithAck<object, Res<{ people: CrowdPerson[] }>>('crowd:find', { query: value });
+      if (r?.ok) setPeople(r.data.people);
+    } catch { /* the list stays as it was */ }
+  };
+  const followOp = async (ev: 'crowd:follow' | 'crowd:unfollow', done: (d: any) => string) => {
+    if (busy || !who) return;
+    setBusy(true); setErr(null); setNote(null);
+    try {
+      const r = await emitWithAck<object, Res<any>>(ev, { playerId: who.id, count: fcount });
+      if (r?.ok) {
+        setNote(done(r.data));
+        const fresh = (r.data.people as CrowdPerson[]).find(p => p.id === who.id);
+        if (fresh) { setWho(fresh); setPeople(ps => ps.map(p => p.id === fresh.id ? fresh : p)); }
+      } else setErr(r?.error ?? 'ვერ შესრულდა');
+    } catch { setErr('კავშირი არ არის'); }
+    finally { setBusy(false); }
+  };
 
   const run = async (ev: string, payload: object, done?: (d: any) => string) => {
     if (busy) return;
@@ -894,6 +921,34 @@ function TestAccountsTab() {
           <button disabled={busy || !postId || !have} onClick={() => run('crowd:react', { postId, count, emoji }, d => `${d.done} ტესტ-ანგარიშმა დააყენა ${emoji}`)} style={btn(true)} data-testid="crowd-react">დარეაქცია</button>
           <input value={text} onChange={e => setText(e.target.value)} maxLength={300} placeholder="კომენტარის ტექსტი" style={input} />
           <button disabled={busy || !postId || !have || !text.trim()} onClick={() => run('crowd:comment', { postId, count, text }, d => `${d.done} ტესტ-ანგარიშმა დააკომენტარა`)} style={btn(true)} data-testid="crowd-comment">დაკომენტარება</button>
+        </div>
+
+        <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 8 }} data-testid="crowd-follow-card">
+          <span style={{ fontSize: 12.5, fontWeight: 700 }}>👤 დაფოლოვება</span>
+          <input value={q} onChange={e => void search(e.target.value)} placeholder="მოძებნე მოთამაშე სახელით (მინ. 2 ასო)" style={input} data-testid="crowd-find" />
+          {people.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {people.map(p => (
+                <button key={p.id} onClick={() => setWho(p)} data-testid="crowd-person"
+                  style={{ textAlign: 'left', flexShrink: 0, width: '100%', overflow: 'hidden', padding: '7px 9px', borderRadius: 10, fontSize: 12, background: who?.id === p.id ? 'rgba(255,200,0,0.2)' : 'rgba(255,255,255,0.05)', border: `1px solid ${who?.id === p.id ? 'rgba(255,200,0,0.6)' : 'rgba(255,255,255,0.1)'}` }}>
+                  <span style={{ fontWeight: 700 }}>{p.username}</span>
+                  <span style={{ opacity: 0.55, fontSize: 11 }}> · ტესტ-ანგარიში მიჰყვება: {p.testFollowers}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {who && (<>
+            <span style={{ fontSize: 12 }}>არჩეულია: <b>{who.username}</b> · ტესტ-ანგარიში მიჰყვება: <b data-testid="crowd-tf">{who.testFollowers}</b></span>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <span style={{ fontSize: 12 }}>რამდენი:</span>
+              <input type="number" min={1} max={st.max} value={fcount} onChange={e => setFcount(Math.max(1, Math.min(st.max, Number(e.target.value) || 1)))} style={{ ...input, width: 80 }} data-testid="crowd-fn" />
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button disabled={busy || !have} onClick={() => void followOp('crowd:follow', d => `${d.done} ტესტ-ანგარიშმა დაიწყო ${who.username}-ის გამოწერა`)} style={{ ...btn(true), flex: 1 }} data-testid="crowd-follow">დააფოლოვე</button>
+              <button disabled={busy || !who.testFollowers} onClick={() => void followOp('crowd:unfollow', d => `${d.removed} ტესტ-ანგარიშმა შეწყვიტა გამოწერა`)} style={btn(false, true)} data-testid="crowd-unfollow">გაუქმება</button>
+            </div>
+            <p style={{ fontSize: 11, opacity: 0.6, margin: 0 }}>ფოლოვერების რიცხვში ისინი ჩაითვლებიან და სიაში „🧪 ტესტი" სახელით ჩანან. არავის ეგზავნება შეტყობინება.</p>
+          </>)}
         </div>
       </>)}
     </div>

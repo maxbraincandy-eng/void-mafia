@@ -11,7 +11,7 @@
  */
 import { sql } from '../db.js';
 import { getOrCreatePlayer } from './playerService.js';
-import { togglePostReaction, addComment } from './communityService.js';
+import { togglePostReaction, addComment, follow } from './communityService.js';
 
 export const MAX_TEST_ACCOUNTS = 50;
 const PREFIX = 'bot_test_';
@@ -41,6 +41,7 @@ export async function removeTestAccounts(): Promise<number> {
   const ids = await testIds();
   if (!ids.length) return 0;
   const posts = await sql<{ post_id: string }[]>`SELECT DISTINCT post_id FROM community_post_comments WHERE author_id = ANY(${ids})`;
+  await sql`DELETE FROM follows WHERE follower_id = ANY(${ids})`;
   await sql`DELETE FROM community_comment_reactions WHERE player_id = ANY(${ids})`;
   await sql`DELETE FROM community_post_reactions WHERE player_id = ANY(${ids})`;
   await sql`DELETE FROM community_post_likes WHERE player_id = ANY(${ids})`.catch(() => {});
@@ -106,4 +107,35 @@ export async function recentPosts(limit = 12): Promise<CrowdPost[]> {
     id: r.id, text: String(r.content ?? '').slice(0, 80) || '(მედია)', author: r.username,
     reactions: Number(r.reactions), comments: Number(r.comments_count ?? 0), createdAt: Number(r.created_at),
   }));
+}
+
+export interface CrowdPerson { id: string; username: string; avatarUrl: string | null; avatar: string; testFollowers: number }
+
+/** A player by (part of) the name, for the owner to pick — the test accounts themselves are left out. */
+export async function findPeople(query: string): Promise<CrowdPerson[]> {
+  const q = query.trim().slice(0, 40);
+  if (q.length < 2) return [];
+  const rows = await sql<any[]>`
+    SELECT id, username, avatar, avatar_url,
+           (SELECT COUNT(*) FROM follows f WHERE f.following_id = players.id AND f.follower_id LIKE 'bot\\_test\\_%') AS tf
+    FROM players WHERE id NOT LIKE 'bot\\_%' AND LOWER(username) LIKE ${'%' + q.toLowerCase().replace(/[\\%_]/g, m => '\\' + m) + '%'}
+    ORDER BY last_seen_at DESC LIMIT 8`;
+  return rows.map(r => ({ id: r.id, username: r.username, avatar: r.avatar, avatarUrl: r.avatar_url ?? null, testFollowers: Number(r.tf) }));
+}
+
+/** `count` test accounts that do not follow `targetId` yet follow them. Nobody is notified. */
+export async function crowdFollow(targetId: string, count: number): Promise<{ done: number; testFollowers: number }> {
+  if (targetId.startsWith('bot_')) throw new Error('Pick a real player.');
+  const ids = await testIds();
+  const already = new Set((await sql<{ follower_id: string }[]>`SELECT follower_id FROM follows WHERE following_id = ${targetId} AND follower_id = ANY(${ids})`).map(r => r.follower_id));
+  let done = 0;
+  for (const id of pick(ids.filter(i => !already.has(i)), count)) { await follow(id, targetId); done++; }
+  return { done, testFollowers: already.size + done };
+}
+
+/** Every test account stops following `targetId`. */
+export async function crowdUnfollow(targetId: string): Promise<{ removed: number }> {
+  const ids = await testIds();
+  const r = await sql`DELETE FROM follows WHERE following_id = ${targetId} AND follower_id = ANY(${ids})`;
+  return { removed: r.count };
 }
