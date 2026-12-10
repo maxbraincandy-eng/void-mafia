@@ -24,4 +24,22 @@ export interface CrowdPost {
     createdAt: number;
 }
 export declare function recentPosts(limit?: number): Promise<CrowdPost[]>;
+export interface CrowdPerson {
+    id: string;
+    username: string;
+    avatarUrl: string | null;
+    avatar: string;
+    testFollowers: number;
+}
+/** A player by (part of) the name, for the owner to pick — the test accounts themselves are left out. */
+export declare function findPeople(query: string): Promise<CrowdPerson[]>;
+/** `count` test accounts that do not follow `targetId` yet follow them. Nobody is notified. */
+export declare function crowdFollow(targetId: string, count: number): Promise<{
+    done: number;
+    testFollowers: number;
+}>;
+/** Every test account stops following `targetId`. */
+export declare function crowdUnfollow(targetId: string): Promise<{
+    removed: number;
+}>;
 //# sourceMappingURL=testCrowd.d.ts.map

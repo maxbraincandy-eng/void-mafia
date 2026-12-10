@@ -1,11 +1,12 @@
 import { ok, err } from './types/index.js';
 import { isOwner } from './services/testBots.js';
-import { testIds, ensureTestAccounts, removeTestAccounts, crowdReact, crowdComment, recentPosts, MAX_TEST_ACCOUNTS, REACTIONS } from './services/testCrowd.js';
+import { testIds, ensureTestAccounts, removeTestAccounts, crowdReact, crowdComment, recentPosts, findPeople, crowdFollow, crowdUnfollow, MAX_TEST_ACCOUNTS, REACTIONS } from './services/testCrowd.js';
 function unpack(a, b) {
     if (typeof a === 'function')
         return [{}, a];
     return [(a ?? {}), typeof b === 'function' ? b : () => { }];
 }
+async function findPeopleById(id) { const { sql } = await import('./db.js'); const [p] = await sql `SELECT username FROM players WHERE id = ${id}`; return p ? findPeople(p.username) : []; }
 const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.floor(Number(v) || 0)));
 export function registerCrowdHandlers(io, socket) {
     const on = socket.on.bind(socket);
@@ -35,6 +36,15 @@ export function registerCrowdHandlers(io, socket) {
     on('crowd:comment', guard(async (d) => {
         const r = await crowdComment(String(d.postId ?? ''), num(d.count, 1, MAX_TEST_ACCOUNTS), String(d.text ?? ''));
         return { ...r, ...(await status()) };
+    }));
+    on('crowd:find', guard(async (d) => ({ people: await findPeople(String(d.query ?? '')) })));
+    on('crowd:follow', guard(async (d) => {
+        const r = await crowdFollow(String(d.playerId ?? ''), num(d.count, 1, MAX_TEST_ACCOUNTS));
+        return { ...r, people: await findPeopleById(String(d.playerId)) };
+    }));
+    on('crowd:unfollow', guard(async (d) => {
+        const r = await crowdUnfollow(String(d.playerId ?? ''));
+        return { ...r, people: await findPeopleById(String(d.playerId)) };
     }));
 }
 //# sourceMappingURL=crowd.js.map
