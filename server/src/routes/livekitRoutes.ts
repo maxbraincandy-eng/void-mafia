@@ -66,7 +66,9 @@ export async function voiceIceServers(): Promise<Array<Record<string, unknown>>>
   if (urls.length && process.env.VOICE_TURN_USER && process.env.VOICE_TURN_PASS) {
     servers.push({ urls, username: process.env.VOICE_TURN_USER, credential: process.env.VOICE_TURN_PASS });
   }
-  const id = process.env.CF_TURN_KEY_ID, token = process.env.CF_TURN_API_TOKEN;
+  // pasted values often carry a space, a newline or quotes around them — none of which belongs to the key
+  const clean = (v: string | undefined) => (v ?? '').trim().replace(/^["']+|["']+$/g, '').trim();
+  const id = clean(process.env.CF_TURN_KEY_ID), token = clean(process.env.CF_TURN_API_TOKEN);
   turnState.configured = Boolean(id && token) || urls.length > 0;
   if (id && token) {
     try {
