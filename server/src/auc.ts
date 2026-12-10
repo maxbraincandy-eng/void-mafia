@@ -14,8 +14,9 @@ import {
   kickFromTable, transferHost, nudge, startMatch, advance, bid, passBid, vetoBid, stealPlayer, setSettings, rematch, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches,
   stateFor, tableOf, ENGINE, type AucMatch,
 } from './services/aucService.js';
-import { recordMatch, getBoard, importPool, loadPool, poolCount, removeFromPool, marketFor, getMarket } from './services/aucStats.js';
+import { recordMatch, getBoard, importPool, loadPool, poolCount, removeFromPool, setStrength, addToPool, marketFor, getMarket } from './services/aucStats.js';
 import { isOwner } from './services/testBots.js';
+import { clampStrength } from './services/aucCore.js';
 import { createHash, timingSafeEqual } from 'crypto';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
@@ -261,6 +262,18 @@ export function registerAucHandlers(io: AppServer, socket: AppSocket): void {
   on('pool_remove', async (d, ack) => {
     if (!(await isOwner(socket.data.profileId))) return ack(err('მხოლოდ ოუნერს შეუძლია.'));
     ack(ok({ removed: await removeFromPool(String(d.name ?? '')), total: await poolCount() }));
+  });
+  // One player's strength, changed on its own (the owner types a new number beside the name), and one player added.
+  on('pool_set', async (d, ack) => {
+    if (!(await isOwner(socket.data.profileId))) return ack(err('მხოლოდ ოუნერს შეუძლია.'));
+    const ok2 = await setStrength(String(d.name ?? ''), d.strength);
+    ack(ok2 ? ok({ name: String(d.name), strength: clampStrength(d.strength) }) : err('ასეთი მოთამაშე სიაში არ არის.'));
+  });
+  on('pool_add', async (d, ack) => {
+    if (!(await isOwner(socket.data.profileId))) return ack(err('მხოლოდ ოუნერს შეუძლია.'));
+    const r = await addToPool(String(d.name ?? '').slice(0, 80), d.strength);
+    if (r === 'bad') return ack(err('სახელი ცარიელია.'));
+    ack(ok({ result: r, total: await poolCount() }));
   });
   /** The first filling (see SEED_HASH): replaces the list once, by the key, before the day is out. */
   on('pool_seed', async (d, ack) => {

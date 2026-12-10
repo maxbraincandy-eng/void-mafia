@@ -58,6 +58,8 @@ interface AucStore {
   importPool: (text: string, mode: 'merge' | 'replace') => Promise<AucImportResult | null>;
   poolList: () => Promise<AucPoolEntry[] | null>;
   poolRemove: (name: string) => Promise<number | null>;
+  poolSet: (name: string, strength: number) => Promise<number | null>;
+  poolAdd: (name: string, strength: number) => Promise<{ result: 'added' | 'updated'; total: number } | null>;
   poolInfo: () => Promise<number | null>;
   board: () => Promise<AucBoard | null>;
 }
@@ -172,6 +174,14 @@ export const useAucStore = create<AucStore>((set, get) => ({
   },
   poolRemove: async name => {
     try { return unwrap<{ total: number }>(await emitWithAck<any, any>('auc:pool_remove', { name })).total; }
+    catch (e: any) { set({ error: e.message }); return null; }
+  },
+  poolSet: async (name, strength) => {
+    try { return unwrap<{ strength: number }>(await emitWithAck<any, any>('auc:pool_set', { name, strength })).strength; }
+    catch (e: any) { set({ error: e.message }); return null; }
+  },
+  poolAdd: async (name, strength) => {
+    try { return unwrap<{ result: 'added' | 'updated'; total: number }>(await emitWithAck<any, any>('auc:pool_add', { name, strength })); }
     catch (e: any) { set({ error: e.message }); return null; }
   },
   poolInfo: async () => {
