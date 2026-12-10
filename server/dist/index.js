@@ -28,6 +28,7 @@ import { createHermesRouter } from './routes/hermes.js';
 import { createLiveKitRouter } from './routes/livekitRoutes.js';
 import { createGifRouter } from './routes/gifRoutes.js';
 import { createAvatarRouter } from './routes/avatarRoutes.js';
+import { createMediaRouter } from './routes/mediaRoutes.js';
 import { createOEmbedRouter } from './routes/oembedRoutes.js';
 // ── Stripe setup ──────────────────────────────────────────────────────
 const STRIPE_SECRET = process.env.STRIPE_SECRET_KEY ?? '';
@@ -53,7 +54,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 3000);
 const CLIENT_URL = process.env.CLIENT_URL ?? 'http://localhost:5173';
 const IS_PROD = process.env.NODE_ENV === 'production';
-const CLIENT_BUILD = '2026-12-10-v744';
+const CLIENT_BUILD = '2026-12-10-v745';
 console.log('[Startup] Void Mafia server starting');
 console.log(`[Startup] Client build: ${CLIENT_BUILD}`);
 console.log(`[Startup] NODE_ENV=${process.env.NODE_ENV ?? 'development'}`);
@@ -125,6 +126,8 @@ app.use('/livekit', createLiveKitRouter());
 app.use('/api/gif', createGifRouter());
 // A profile photo as an image, so a table's state can carry its address instead of the photo itself.
 app.use('/api/avatar', createAvatarRouter());
+// A post's picture or recording, and a story's picture, as the thing itself (not inside the feed's answer).
+app.use('/api/media', createMediaRouter());
 app.use('/api/oembed', createOEmbedRouter());
 // ── Lightweight health endpoint (no DB dependency) ────────────────────
 // Railway healthcheck hits this — must always respond 200 instantly.
