@@ -94,6 +94,7 @@ import { canDo, banPlayer, unbanPlayer, mutePlayer, unmutePlayer, warnPlayer, cr
 import { canJoin as voiceCanJoin, canTransmitVoice, join as voiceJoin, leave as voiceLeave, getMembers as voiceGetMembers, getSharedChannel as voiceGetSharedChannel, removeFromChannel as voiceRemoveFromChannel, factionVoiceRoom, } from './services/voiceService.js';
 import { createAccessToken, isLiveKitEnabled } from './services/livekitService.js';
 import { sql } from './db.js';
+import { deleteCommentAsStaff } from './services/commentStaff.js';
 import bcrypt from 'bcryptjs';
 import { sendPushToUser } from './pushService.js';
 import { getOrCreateConversation, listConversations, sendMessage, sendVoiceDm, sendImageDm, getMessages, markRead, getTotalUnread, toggleDmReaction, markViewOnceViewed, deleteConversationForUser, sendCallLog, } from './services/dmService.js';
@@ -2004,7 +2005,9 @@ export function attachSocketHandlers(io) {
                 catch { /* non-serialisable — let Zod reject it */ }
             }
             const authEvents = new Set(['player:auth', 'player:register', 'player:login_email']);
-            const limit = authEvents.has(event) ? 3 : 40;
+            // Opening the page sends a burst of ~45 requests in the first second (stories, feed, friends, notifications, live…);
+            // 40 a second cut it off and the screen filled with "Too many requests". 90 still stops a flood.
+            const limit = authEvents.has(event) ? 3 : 90;
             if (!rateOk(socket.id, limit)) {
                 socket.emit('error', { message: 'Too many requests. Slow down.' });
                 const ack = typeof args[args.length - 1] === 'function' ? args[args.length - 1] : null;
@@ -8141,7 +8144,19 @@ export function attachSocketHandlers(io) {
                 const profileId = socket.data.profileId;
                 if (!profileId)
                     throw new Error('Not authenticated.');
-                await deleteComment(commentId, profileId);
+                // An admin or the owner may remove anybody's comment (it is written in the moderation log); everybody else only their own.
+                const [own] = await sql `SELECT author_id FROM community_post_comments WHERE id = ${commentId}`;
+                if (own && own.author_id !== profileId) {
+                    const me = await getPlayer(profileId);
+                    if (!['admin', 'owner'].includes(me?.moderatorLevel ?? ''))
+                        throw new Error('Not authorized.');
+                    await deleteCommentAsStaff(commentId);
+                    await logCommunityModAction(profileId, 'delete_comment', own.author_id, null, commentId).catch(() => { });
+                    io.emit('community:comment_deleted', { commentId });
+                }
+                else {
+                    await deleteComment(commentId, profileId);
+                }
                 cb(ok(null));
             }
             catch (e) {

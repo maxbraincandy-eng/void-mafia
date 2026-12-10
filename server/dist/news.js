@@ -28,7 +28,9 @@ export function registerNewsHandlers(_io, socket) {
     on('news:strip', async (a, b) => {
         const [, ack] = unpack(a, b);
         try {
-            ack(ok({ items: await latestOfficial(3, 14) }));
+            const id = me();
+            // the strip carries the bell's state too, so the page asks once, not twice
+            ack(ok({ items: await latestOfficial(3, 14), subscribed: id ? await subscribed(id) : false }));
         }
         catch (e) {
             ack(err(e?.message ?? 'Failed.'));
