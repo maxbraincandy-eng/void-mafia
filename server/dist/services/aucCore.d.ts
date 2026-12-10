@@ -62,15 +62,15 @@ export interface PoolEntry {
     name: string;
     strength: number;
 }
-/** Strength is a whole number from 1 to 10. */
+/** Strength is a number from 1 to 10 with at most one decimal (7 or 7.4; a comma works as the point). */
 export declare function clampStrength(v: unknown): number;
 /** A name as it is kept: exactly as written (capitals, emoji and all), spaces tidied. "DON" and "don" are two players. */
 export declare function poolName(name: string): string;
 /**
  * A pasted list: one player to a line, "name - 7". Numbering in front ("12. ") is ignored, and so is a word after the
  * number ("- 10 ლეგენდარული"). The last dash with a number after it is the one that counts, so a name may have dashes
- * of its own ("DEIMOS-13- - 6"). A name written twice keeps its first strength. A line with no number from 1 to 10 is
- * not read.
+ * of its own ("DEIMOS-13- - 6"). A name written twice keeps its first strength. A line with no number from 1 to 10 (one decimal is
+ * fine: "7.4" or "7,4") is not read.
  */
 export declare function parsePoolList(text: string): {
     entries: PoolEntry[];
