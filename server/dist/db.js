@@ -37,6 +37,11 @@ function buildDatabaseUrl() {
     return undefined;
 }
 const DATABASE_URL = buildDatabaseUrl();
+const DATABASE_SSL = process.env.NODE_ENV === 'production'
+    ? (process.env.DATABASE_SSL_CA
+        ? { ca: process.env.DATABASE_SSL_CA, rejectUnauthorized: true }
+        : true)
+    : undefined;
 console.log('[Database] provider = postgresql');
 console.log(`[Database] DATABASE_URL exists = ${!!DATABASE_URL}`);
 const bigintParser = {
@@ -50,7 +55,7 @@ const bigintParser = {
 // fail immediately and index.ts will restart the process after 8 s.
 // The key thing is the healthcheck at /health stays reachable.
 export const sql = postgres(DATABASE_URL ?? 'postgresql://no-db-url-set:5432/void', {
-    ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined,
+    ssl: DATABASE_SSL,
     max: 20,
     idle_timeout: 20,
     connect_timeout: 10,
@@ -437,6 +442,7 @@ export async function initializeDatabase() {
     await sql `ALTER TABLE players ADD COLUMN IF NOT EXISTS account_frozen INTEGER NOT NULL DEFAULT 0`;
     // ── Economy system ─────────────────────────────────────────────────────
     await sql `ALTER TABLE players ADD COLUMN IF NOT EXISTS coins INTEGER NOT NULL DEFAULT 0`;
+    await sql `ALTER TABLE players ADD COLUMN IF NOT EXISTS auth_version INTEGER NOT NULL DEFAULT 0`;
     // Virtual Space combat: lifetime knockouts dealt (KO leaderboard).
     await sql `ALTER TABLE players ADD COLUMN IF NOT EXISTS space_knockouts INTEGER NOT NULL DEFAULT 0`;
     await sql `
@@ -543,6 +549,7 @@ export async function initializeDatabase() {
     await sql `ALTER TABLE coin_transactions ADD COLUMN IF NOT EXISTS public_id INTEGER`;
     await sql `ALTER TABLE coin_transactions ADD COLUMN IF NOT EXISTS related_user_id TEXT`;
     await sql `ALTER TABLE coin_transactions ADD COLUMN IF NOT EXISTS related_gift_id TEXT`;
+    await sql `ALTER TABLE coin_transactions ADD COLUMN IF NOT EXISTS refunded_at BIGINT`;
     // player_gifts — add denormalized fields for richer records
     await sql `ALTER TABLE player_gifts ADD COLUMN IF NOT EXISTS sender_public_id INTEGER`;
     await sql `ALTER TABLE player_gifts ADD COLUMN IF NOT EXISTS sender_name TEXT`;
@@ -1000,6 +1007,23 @@ export async function initializeDatabase() {
     await sql `ALTER TABLE community_stories ADD COLUMN IF NOT EXISTS tags TEXT NOT NULL DEFAULT '[]'`;
     await sql `ALTER TABLE community_stories ADD COLUMN IF NOT EXISTS music_video_id TEXT NOT NULL DEFAULT ''`;
     await sql `ALTER TABLE community_stories ADD COLUMN IF NOT EXISTS music_title TEXT NOT NULL DEFAULT ''`;
+    // Permanent record of story uploads for the weekly leaderboard. Stories
+    // themselves are deleted 24h after posting, so the leaderboard can't count
+    // them from community_stories. Only an explicit delete (author or mod)
+    // removes a row here; expiry does not.
+    await sql `
+    CREATE TABLE IF NOT EXISTS community_story_log (
+      story_id    TEXT PRIMARY KEY,
+      author_id   TEXT NOT NULL,
+      created_at  BIGINT NOT NULL
+    )
+  `;
+    await sql `CREATE INDEX IF NOT EXISTS idx_community_story_log_created ON community_story_log(created_at)`;
+    await sql `
+    INSERT INTO community_story_log (story_id, author_id, created_at)
+    SELECT id, author_id, created_at FROM community_stories
+    ON CONFLICT (story_id) DO NOTHING
+  `;
     // Story views (who saw a story) — author can see the viewer list.
     await sql `
     CREATE TABLE IF NOT EXISTS community_story_views (

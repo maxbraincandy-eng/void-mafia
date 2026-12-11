@@ -278,6 +278,30 @@ export function CommunityLeaderboard() {
             ტოპ 3 იღებს მონეტებს ყოველ ორშაბათს ავტომატურად
           </span>
         </div>
+
+        <div style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 6,
+          marginTop: 6,
+          fontFamily: 'monospace',
+          fontSize: 10,
+          color: 'rgba(255,255,255,0.45)',
+        }}>
+          {[
+            '❤️ რეაქცია პოსტზე +2',
+            '💬 კომენტარი შენს პოსტზე +3',
+            '📸 სთორი +5',
+            '✍️ შენი კომენტარი +2',
+          ].map((t) => (
+            <span key={t} style={{
+              padding: '3px 8px',
+              borderRadius: 8,
+              background: 'rgba(155,0,255,0.06)',
+              border: '1px solid rgba(155,0,255,0.15)',
+            }}>{t}</span>
+          ))}
+        </div>
       </div>
 
       <div style={{ padding: '12px 12px 24px', display: 'flex', flexDirection: 'column', gap: 6 }}>

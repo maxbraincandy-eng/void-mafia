@@ -261,6 +261,10 @@ export declare function getPostReactions(postId: string, playerId?: string): Pro
 export declare const WEEK_MS: number;
 /** Start (ms, UTC) of the Monday-00:00 week that `t` falls in. */
 export declare function weekStartMs(t: number): number;
+export declare const LEADERBOARD_STORY_POINTS = 5;
+export declare const LEADERBOARD_STORY_DAILY_CAP = 5;
+export declare const LEADERBOARD_COMMENT_POINTS = 2;
+export declare const LEADERBOARD_COMMENT_DAILY_CAP = 25;
 /** Weekly leaderboard scored over a FIXED week window (resets every Monday). */
 export declare function getWeeklyLeaderboard(startMs?: number, endMs?: number): Promise<Array<{
     playerId: string;

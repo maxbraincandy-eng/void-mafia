@@ -1236,6 +1236,11 @@ export async function createStory(authorId: string, imageUrl: string, caption: s
     INSERT INTO community_stories (id, author_id, image_url, caption, created_at, expires_at, tags, music_video_id, music_title)
     VALUES (${id}, ${authorId}, ${imageUrl}, ${cap}, ${now}, ${now + STORY_TTL_MS}, ${JSON.stringify(safeTags)}, ${mvid}, ${mtitle})
   `;
+  await sql`
+    INSERT INTO community_story_log (story_id, author_id, created_at)
+    VALUES (${id}, ${authorId}, ${now})
+    ON CONFLICT (story_id) DO NOTHING
+  `.catch(() => { /* leaderboard bookkeeping must never block a story */ });
   return { id, imageUrl, caption: cap, createdAt: now, tags: safeTags, musicVideoId: mvid || undefined, musicTitle: mtitle || undefined };
 }
 
@@ -1309,6 +1314,7 @@ export async function deleteStory(id: string, requesterId: string, isMod: boolea
   await sql`DELETE FROM community_stories WHERE id = ${id}`;
   await sql`DELETE FROM community_story_views WHERE story_id = ${id}`;
   await sql`DELETE FROM community_story_reactions WHERE story_id = ${id}`;
+  await sql`DELETE FROM community_story_log WHERE story_id = ${id}`;
 }
 
 // ── Story reactions ─────────────────────────────────────────────────────
@@ -1693,17 +1699,67 @@ export function weekStartMs(t: number): number {
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - daysSinceMonday, 0, 0, 0, 0);
 }
 
+// Weekly leaderboard points.
+//   post:     2 per reaction + 3 per comment it received
+//   story:    STORY_POINTS per uploaded story (at most STORY_DAILY_CAP a day)
+//   comment:  COMMENT_POINTS per comment written on someone else's post
+//             (at most COMMENT_DAILY_CAP a day)
+// Daily caps are per UTC day and stop the board being won by spam.
+export const LEADERBOARD_STORY_POINTS = 5;
+export const LEADERBOARD_STORY_DAILY_CAP = 5;
+export const LEADERBOARD_COMMENT_POINTS = 2;
+export const LEADERBOARD_COMMENT_DAILY_CAP = 25;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** Weekly leaderboard scored over a FIXED week window (resets every Monday). */
 export async function getWeeklyLeaderboard(startMs?: number, endMs?: number): Promise<Array<{ playerId: string; username: string; avatarUrl: string | null; score: number; rank: number }>> {
   const start = startMs ?? weekStartMs(Date.now());
   const end = endMs ?? start + WEEK_MS;
   const rows = await sql`
-    SELECT p.id as player_id, p.username, p.avatar_url,
-           COALESCE(SUM(cp.likes_count * 2 + cp.comments_count * 3), 0) as score
-    FROM players p
-    JOIN community_posts cp ON cp.author_id = p.id
-    WHERE cp.created_at >= ${start} AND cp.created_at < ${end} AND cp.deleted_at IS NULL
-    GROUP BY p.id, p.username, p.avatar_url
+    WITH post_pts AS (
+      SELECT cp.author_id AS player_id,
+             SUM(cp.likes_count * 2 + cp.comments_count * 3) AS pts
+      FROM community_posts cp
+      WHERE cp.created_at >= ${start} AND cp.created_at < ${end} AND cp.deleted_at IS NULL
+      GROUP BY cp.author_id
+    ),
+    story_pts AS (
+      SELECT author_id AS player_id,
+             SUM(LEAST(cnt, ${LEADERBOARD_STORY_DAILY_CAP})) * ${LEADERBOARD_STORY_POINTS} AS pts
+      FROM (
+        SELECT sl.author_id, sl.created_at / ${DAY_MS} AS day, COUNT(*) AS cnt
+        FROM community_story_log sl
+        WHERE sl.created_at >= ${start} AND sl.created_at < ${end}
+        GROUP BY sl.author_id, day
+      ) d
+      GROUP BY author_id
+    ),
+    comment_pts AS (
+      SELECT author_id AS player_id,
+             SUM(LEAST(cnt, ${LEADERBOARD_COMMENT_DAILY_CAP})) * ${LEADERBOARD_COMMENT_POINTS} AS pts
+      FROM (
+        SELECT c.author_id, c.created_at / ${DAY_MS} AS day, COUNT(*) AS cnt
+        FROM community_post_comments c
+        JOIN community_posts cp ON cp.id = c.post_id
+        WHERE c.created_at >= ${start} AND c.created_at < ${end}
+          AND c.deleted_at IS NULL AND cp.deleted_at IS NULL
+          AND cp.author_id <> c.author_id
+        GROUP BY c.author_id, day
+      ) d
+      GROUP BY author_id
+    ),
+    totals AS (
+      SELECT player_id, SUM(pts) AS score
+      FROM (
+        SELECT player_id, pts FROM post_pts
+        UNION ALL SELECT player_id, pts FROM story_pts
+        UNION ALL SELECT player_id, pts FROM comment_pts
+      ) u
+      GROUP BY player_id
+    )
+    SELECT p.id as player_id, p.username, p.avatar_url, COALESCE(t.score, 0) as score
+    FROM totals t
+    JOIN players p ON p.id = t.player_id
     ORDER BY score DESC
     LIMIT 20
   ` as any[];

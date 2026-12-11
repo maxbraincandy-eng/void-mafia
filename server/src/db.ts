@@ -1074,6 +1074,24 @@ export async function initializeDatabase(): Promise<void> {
   await sql`ALTER TABLE community_stories ADD COLUMN IF NOT EXISTS music_video_id TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE community_stories ADD COLUMN IF NOT EXISTS music_title TEXT NOT NULL DEFAULT ''`;
 
+  // Permanent record of story uploads for the weekly leaderboard. Stories
+  // themselves are deleted 24h after posting, so the leaderboard can't count
+  // them from community_stories. Only an explicit delete (author or mod)
+  // removes a row here; expiry does not.
+  await sql`
+    CREATE TABLE IF NOT EXISTS community_story_log (
+      story_id    TEXT PRIMARY KEY,
+      author_id   TEXT NOT NULL,
+      created_at  BIGINT NOT NULL
+    )
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_community_story_log_created ON community_story_log(created_at)`;
+  await sql`
+    INSERT INTO community_story_log (story_id, author_id, created_at)
+    SELECT id, author_id, created_at FROM community_stories
+    ON CONFLICT (story_id) DO NOTHING
+  `;
+
   // Story views (who saw a story) — author can see the viewer list.
   await sql`
     CREATE TABLE IF NOT EXISTS community_story_views (

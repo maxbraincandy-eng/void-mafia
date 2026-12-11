@@ -22,7 +22,7 @@
  * client gets nothing a clean one wouldn't.
  */
 import { sql } from '../db.js';
-import { getCoins, deductCoins } from './coinService.js';
+import { generateId } from '../utils/helpers.js';
 export const ENTRANCE_STYLES = ['neon', 'smoke', 'gold', 'glitch'];
 export const ROOM_SKINS = ['default', 'crimson', 'emerald', 'noir', 'sunset', 'ice'];
 export const VOICE_MASK_PRESETS = ['deep', 'high', 'ghost'];
@@ -149,43 +149,59 @@ export async function buyPerk(profileId, perkId) {
     const def = PERK_ITEMS[perkId];
     if (!def)
         throw new Error('უცნობი ნივთი');
-    const perks = await getPerks(profileId);
-    // One table, so a new own-once perk can never be forgotten here and end up
-    // re-buyable (charging twice for the same thing).
     const ownedFlag = {
         invisible: 'ownsInvisible', anon: 'ownsAnon', entrance: 'ownsEntrance',
         roomskin: 'ownsRoomSkin', voicemask: 'ownsVoiceMask', notebook: 'ownsNotebook',
     };
-    if (def.kind === 'toggle' || def.kind === 'unlock') {
-        const flag = ownedFlag[def.id];
-        if (!flag)
-            throw new Error('უცნობი ნივთი');
-        if (perks[flag])
-            throw new Error('უკვე გაქვს');
-    }
-    const balance = await getCoins(profileId);
-    if (balance < def.price)
-        throw new Error(`არ გყოფნის მონეტა. საჭიროა ${def.price}, გაქვს ${balance}.`);
-    // deductCoins does not itself guard the balance, so the check above is what
-    // prevents a negative balance; charge before granting so a thrown grant can't
-    // leave the item ungranted-but-paid.
-    const { newBalance } = await deductCoins(profileId, profileId, def.price, `Perk: ${def.name}`);
-    if (def.kind === 'toggle' || def.kind === 'unlock') {
-        perks[ownedFlag[def.id]] = true;
-    }
-    else if (def.kind === 'duration') {
-        // Extend from the later of now / current expiry, so topping up an active
-        // one never shortens it.
-        const field = def.id === 'coinmagnet' ? 'coinMagnetUntil' : 'vipUntil';
-        const base = Math.max(now(), perks[field] ?? 0);
-        perks[field] = base + (def.hours ?? 0) * 3600000;
-    }
-    else if (def.kind === 'consumable') {
-        const field = def.id === 'stickers' ? 'stickers' : def.id === 'postboost' ? 'postBoosts' : 'xpBoostGames';
-        perks[field] += def.units ?? 0;
-    }
-    await savePerks(profileId, perks);
-    return { perks, coins: newBalance };
+    return sql.begin(async (tx) => {
+        const [row] = await tx `
+      SELECT coins, public_id, cosmetics FROM players WHERE id = ${profileId} FOR UPDATE
+    `;
+        if (!row)
+            throw new Error('Player not found.');
+        let cosmetics;
+        try {
+            cosmetics = JSON.parse(row.cosmetics ?? '{}') || {};
+        }
+        catch {
+            cosmetics = {};
+        }
+        const perks = normalise(cosmetics);
+        if (def.kind === 'toggle' || def.kind === 'unlock') {
+            const flag = ownedFlag[def.id];
+            if (!flag)
+                throw new Error('უცნობი ნივთი');
+            if (perks[flag])
+                throw new Error('უკვე გაქვს');
+        }
+        const balanceBefore = Number(row.coins ?? 0);
+        if (balanceBefore < def.price)
+            throw new Error(`არ გყოფნის მონეტა. საჭიროა ${def.price}, გაქვს ${balanceBefore}.`);
+        const newBalance = balanceBefore - def.price;
+        if (def.kind === 'toggle' || def.kind === 'unlock') {
+            perks[ownedFlag[def.id]] = true;
+        }
+        else if (def.kind === 'duration') {
+            const field = def.id === 'coinmagnet' ? 'coinMagnetUntil' : 'vipUntil';
+            const base = Math.max(now(), perks[field] ?? 0);
+            perks[field] = base + (def.hours ?? 0) * 3600000;
+        }
+        else if (def.kind === 'consumable') {
+            const field = def.id === 'stickers' ? 'stickers' : def.id === 'postboost' ? 'postBoosts' : 'xpBoostGames';
+            perks[field] += def.units ?? 0;
+        }
+        cosmetics.perks = perks;
+        await tx `UPDATE players SET coins = ${newBalance}, cosmetics = ${JSON.stringify(cosmetics)} WHERE id = ${profileId}`;
+        await tx `
+      INSERT INTO coin_transactions
+        (id, player_id, public_id, type, amount, balance_before, balance_after,
+         related_user_id, related_gift_id, description, granted_by, created_at)
+      VALUES
+        (${generateId()}, ${profileId}, ${row.public_id ?? null}, 'deduct', ${-def.price},
+         ${balanceBefore}, ${newBalance}, NULL, NULL, ${`Perk: ${def.name}`}, NULL, ${Date.now()})
+    `;
+        return { perks, coins: newBalance };
+    });
 }
 const TOGGLE_FIELDS = {
     invisible: { owns: 'ownsInvisible', mode: 'invisibleMode' },

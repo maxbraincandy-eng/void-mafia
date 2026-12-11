@@ -1,8 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { sql } from '../db.js';
-
 const TOKEN_TTL_SECONDS = 90 * 24 * 60 * 60;
-
 function signingSecret() {
     const configured = process.env.AUTH_SESSION_SECRET;
     if (configured)
@@ -13,9 +11,7 @@ function signingSecret() {
 }
 /** Issue a signed bearer credential only after the server has authenticated the player. */
 export async function issueSocketToken(uid) {
-    const [row] = await sql `
-        SELECT auth_version FROM players WHERE id = ${uid} LIMIT 1
-    `;
+    const [row] = await sql `SELECT auth_version FROM players WHERE id = ${uid} LIMIT 1`;
     if (!row)
         throw new Error('Player record not found.');
     const payload = Buffer.from(JSON.stringify({
@@ -46,9 +42,7 @@ export async function verifySocketToken(token, expectedUid) {
             return null;
         if (expectedUid && claims.sub !== expectedUid)
             return null;
-        const [row] = await sql `
-            SELECT auth_version FROM players WHERE id = ${claims.sub} LIMIT 1
-        `;
+        const [row] = await sql `SELECT auth_version FROM players WHERE id = ${claims.sub} LIMIT 1`;
         if (!row || Number(row.auth_version ?? 0) !== claims.ver)
             return null;
         return claims.sub;

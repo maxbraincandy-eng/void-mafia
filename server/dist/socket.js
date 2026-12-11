@@ -14,9 +14,8 @@ import { registerDeathrunHandlers } from './deathrun.js';
 import { registerLogicHandlers } from './logic.js';
 import { registerMergeHandlers } from './merge.js';
 import { registerAliasHandlers, handleAliasDisconnect } from './alias.js';
-import { registerYavelaHandlers, handleYavelaDisconnect } from './yavela.js';
-import { registerSenseiCoopHandlers, handleSenseiCoopDisconnect } from './senseiCoop.js';
 import { bindStealthIo } from './lib/stealth.js';
+import { registerYavelaHandlers, handleYavelaDisconnect } from './yavela.js';
 import { registerTokoHandlers, handleTokoDisconnect } from './toko.js';
 import { registerIceHandlers, handleIceDisconnect } from './ice.js';
 import { registerBxHandlers, handleBxDisconnect } from './bx.js';
@@ -29,6 +28,7 @@ import { registerP2PVoice } from './p2pVoice.js';
 import { registerVoiceDiag } from './voiceDiag.js';
 import { registerNewsHandlers } from './news.js';
 import { registerCrowdHandlers } from './crowd.js';
+import { registerSenseiCoopHandlers, handleSenseiCoopDisconnect } from './senseiCoop.js';
 import { registerDrawHandlers, handleDrawDisconnect } from './draw.js';
 import { registerCodenamesHandlers, handleCodenamesDisconnect } from './codenames.js';
 import { registerSpyfallHandlers, handleSpyfallDisconnect } from './spyfall.js';
@@ -94,6 +94,7 @@ import { canDo, banPlayer, unbanPlayer, mutePlayer, unmutePlayer, warnPlayer, cr
 import { canJoin as voiceCanJoin, canTransmitVoice, join as voiceJoin, leave as voiceLeave, getMembers as voiceGetMembers, getSharedChannel as voiceGetSharedChannel, removeFromChannel as voiceRemoveFromChannel, factionVoiceRoom, } from './services/voiceService.js';
 import { createAccessToken, isLiveKitEnabled } from './services/livekitService.js';
 import { sql } from './db.js';
+import { issueSocketToken, verifySocketToken } from './services/socketAuth.js';
 import { deleteCommentAsStaff } from './services/commentStaff.js';
 import bcrypt from 'bcryptjs';
 import { sendPushToUser } from './pushService.js';
@@ -177,6 +178,30 @@ function rateOk(socketId, limit = 15) {
         return false;
     r.count++;
     return true;
+}
+// Credential failures are counted by normalized account key, not socket id,
+// so reconnecting cannot reset the password-guessing budget.
+const loginFailureWindows = new Map();
+const LOGIN_FAILURE_WINDOW_MS = 60000;
+const LOGIN_FAILURE_LIMIT = 10;
+function loginAttemptAllowed(email) {
+    const now = Date.now();
+    const key = email.trim().toLowerCase();
+    const hits = (loginFailureWindows.get(key) ?? []).filter(at => now - at < LOGIN_FAILURE_WINDOW_MS);
+    loginFailureWindows.set(key, hits);
+    if (loginFailureWindows.size > 10000) {
+        for (const [k, times] of loginFailureWindows) {
+            if (times.length === 0 || now - times[times.length - 1] >= LOGIN_FAILURE_WINDOW_MS)
+                loginFailureWindows.delete(k);
+        }
+    }
+    return hits.length < LOGIN_FAILURE_LIMIT;
+}
+function recordLoginFailure(email) {
+    const key = email.trim().toLowerCase();
+    const hits = loginFailureWindows.get(key) ?? [];
+    hits.push(Date.now());
+    loginFailureWindows.set(key, hits);
 }
 /**
  * Password-recovery attempts, per socket, over a minute.
@@ -1179,8 +1204,10 @@ const ChatSchema = z.object({
 const AuthSchema = z.object({
     uid: z.string().min(1).max(64),
     username: z.string().min(1).max(24),
+    token: z.string().min(1).max(2048),
     referralCode: z.string().max(8).optional(),
 });
+const GuestCreateSchema = z.object({ username: z.string().min(1).max(24), referralCode: z.string().max(8).optional() });
 const ReportSchema = z.object({
     targetProfileId: z.string().min(1),
     roomId: z.string().nullable(),
@@ -2025,7 +2052,7 @@ export function attachSocketHandlers(io) {
                 }
                 catch { /* non-serialisable — let Zod reject it */ }
             }
-            const authEvents = new Set(['player:auth', 'player:register', 'player:login_email']);
+            const authEvents = new Set(['player:auth', 'player:guest_create', 'player:register', 'player:login_email']);
             // Opening the page sends a burst of ~45 requests in the first second (stories, feed, friends, notifications, live…);
             // 40 a second cut it off and the screen filled with "Too many requests". 90 still stops a flood.
             const limit = authEvents.has(event) ? 3 : 90;
@@ -2046,7 +2073,15 @@ export function attachSocketHandlers(io) {
             }
             try {
                 const parsed = AuthSchema.parse(data);
-                const profile = await getOrCreatePlayer(parsed.uid, parsed.username);
+                if (await verifySocketToken(parsed.token, parsed.uid) !== parsed.uid) {
+                    cb(err('Session expired. Please sign in again.'));
+                    return;
+                }
+                const profile = await getPlayer(parsed.uid);
+                if (!profile) {
+                    cb(err('Account not found. Please sign in again.'));
+                    return;
+                }
                 // Check ban
                 const ban = await getActiveBan(parsed.uid);
                 if (ban) {
@@ -2077,6 +2112,60 @@ export function attachSocketHandlers(io) {
                 cb(err(e.message ?? 'Auth failed.'));
             }
         });
+        socket.on('player:logout', async (cb) => {
+            const profileId = socket.data.profileId;
+            if (!profileId) {
+                cb(err('Not authenticated.'));
+                return;
+            }
+            try {
+                await sql `UPDATE players SET auth_version = auth_version + 1 WHERE id = ${profileId}`;
+                cb(ok(null));
+                // Let the existing disconnect path clean up presence and room membership.
+                setTimeout(() => socket.disconnect(true), 0);
+            }
+            catch {
+                cb(err('Could not revoke the session.'));
+            }
+        });
+        // Guest identity is issued by the server. Never let a client choose an existing uid.
+        socket.on('player:guest_create', async (data, cb) => {
+            if (!_dbReady) {
+                cb(err('Server is starting up — please wait a few seconds and try again.'));
+                return;
+            }
+            try {
+                const { username, referralCode } = GuestCreateSchema.parse(data);
+                const uid = `guest_${randomUUID()}`;
+                const profile = await getOrCreatePlayer(uid, username);
+                const ban = await getActiveBan(uid);
+                if (ban)
+                    throw new Error('Account unavailable.');
+                const sessionToken = await issueSocketToken(uid);
+                socket.data.profileId = uid;
+                enforceSessionUniqueness(io, uid, socket.id);
+                markOnline(uid);
+                deliverPendingCall(socket, uid);
+                broadcastOnlineCount(io);
+                if (maintenanceMode)
+                    socket.emit('maintenance:status', { enabled: true });
+                await grantStarterCosmetics(uid);
+                if (referralCode)
+                    applyReferral(uid, referralCode).catch(() => { });
+                const freshProfile = await getPlayer(uid);
+                if (!freshProfile)
+                    throw new Error('Could not load player profile.');
+                socket.emit('player:profile', toPublicProfile(freshProfile));
+                cb(ok({ uid, profile: toPublicProfile(freshProfile), sessionToken }));
+                checkProfileCompletionBonus(uid).then(r => {
+                    if (r.awarded)
+                        socket.emit('coin:bonus', { type: 'profile_complete', coins: 300, newBalance: r.newBalance });
+                }).catch(() => { });
+            }
+            catch (e) {
+                cb(err(e.message ?? 'Guest registration failed.'));
+            }
+        });
         // ── Email Register ───────────────────────────────────────────────
         socket.on('player:register', async (data, cb) => {
             try {
@@ -2085,6 +2174,8 @@ export function attachSocketHandlers(io) {
                     password: z.string().min(6).max(128),
                     username: z.string().min(2).max(24),
                 }).parse(data);
+                if (Buffer.byteLength(password, 'utf8') > 72)
+                    throw new Error('Password must be at most 72 bytes.');
                 const profile = await registerWithEmail(email, password, username);
                 socket.data.profileId = profile.id;
                 enforceSessionUniqueness(io, profile.id, socket.id);
@@ -2092,7 +2183,7 @@ export function attachSocketHandlers(io) {
                 deliverPendingCall(socket, profile.id);
                 broadcastOnlineCount(io);
                 socket.emit('player:profile', toPublicProfile(profile));
-                cb(ok({ uid: profile.id, profile: toPublicProfile(profile) }));
+                cb(ok({ uid: profile.id, profile: toPublicProfile(profile), sessionToken: await issueSocketToken(profile.id) }));
             }
             catch (e) {
                 cb(err(e.message ?? 'Registration failed.'));
@@ -2105,7 +2196,23 @@ export function attachSocketHandlers(io) {
                     email: z.string().email(),
                     password: z.string().min(1),
                 }).parse(data);
-                const profile = await authenticateWithEmail(email, password);
+                if (!loginAttemptAllowed(email)) {
+                    cb(err('Too many sign-in attempts. Please wait a minute and try again.'));
+                    return;
+                }
+                let profile;
+                try {
+                    profile = await authenticateWithEmail(email, password);
+                    loginFailureWindows.delete(email.trim().toLowerCase());
+                }
+                catch (e) {
+                    if (e.message === 'Invalid email or password.') {
+                        recordLoginFailure(email);
+                        cb(err(e.message));
+                        return;
+                    }
+                    throw e;
+                }
                 const ban = await getActiveBan(profile.id);
                 if (ban) {
                     cb(err(`You are banned until ${new Date(ban.expiresAt).toLocaleString()}. Reason: ${ban.reason}`));
@@ -2117,7 +2224,7 @@ export function attachSocketHandlers(io) {
                 deliverPendingCall(socket, profile.id);
                 broadcastOnlineCount(io);
                 socket.emit('player:profile', toPublicProfile(profile));
-                cb(ok({ uid: profile.id, profile: toPublicProfile(profile) }));
+                cb(ok({ uid: profile.id, profile: toPublicProfile(profile), sessionToken: await issueSocketToken(profile.id) }));
                 // Check profile completion bonus on login
                 checkProfileCompletionBonus(profile.id).then(r => {
                     if (r.awarded)
@@ -2136,6 +2243,13 @@ export function attachSocketHandlers(io) {
                     currentPassword: z.string().min(1),
                     newPassword: z.string().min(6),
                 }).parse(data);
+                if (Buffer.byteLength(newPassword, 'utf8') > 72)
+                    throw new Error('Password must be at most 72 bytes.');
+                const authenticatedProfileId = socket.data.profileId;
+                if (!authenticatedProfileId || authenticatedProfileId !== uid) {
+                    cb({ ok: false, error: 'Not authenticated for this account.' });
+                    return;
+                }
                 const rows = await sql `SELECT password_hash, email FROM players WHERE id = ${uid} LIMIT 1`;
                 if (!rows[0]) {
                     cb({ ok: false, error: 'Player not found.' });
@@ -2151,8 +2265,8 @@ export function attachSocketHandlers(io) {
                     return;
                 }
                 const newHash = await bcrypt.hash(newPassword, 10);
-                await sql `UPDATE players SET password_hash = ${newHash} WHERE id = ${uid}`;
-                cb({ ok: true });
+                await sql `UPDATE players SET password_hash = ${newHash}, auth_version = auth_version + 1 WHERE id = ${uid}`;
+                cb({ ok: true, sessionToken: await issueSocketToken(uid) });
             }
             catch (e) {
                 cb({ ok: false, error: e.message ?? 'Failed to change password.' });
@@ -6337,15 +6451,7 @@ export function attachSocketHandlers(io) {
                 const profileId = socket.data.profileId;
                 if (!profileId)
                     throw new Error('Not authenticated.');
-                // Check not already owned
-                const cosmetics = await getCosmetics(profileId);
-                if (cosmetics.unlockedItems.includes(itemId))
-                    throw new Error('Item already owned.');
-                // Deduct coins
-                const { newBalance } = await purchaseCosmeticItem(profileId, itemId);
-                // Unlock the item
-                cosmetics.unlockedItems.push(itemId);
-                await sql `UPDATE players SET cosmetics = ${JSON.stringify(cosmetics)} WHERE id = ${profileId}`;
+                const { newBalance, cosmetics } = await purchaseCosmeticItem(profileId, itemId);
                 socket.emit('coins:updated', { coins: newBalance });
                 cb(ok({ cosmetics, newBalance }));
             }
@@ -7753,9 +7859,13 @@ export function attachSocketHandlers(io) {
         });
         socket.on('push:unsubscribe', async (data, cb) => {
             try {
+                const profileId = socket.data.profileId;
+                if (!profileId)
+                    throw new Error('Not authenticated.');
                 const { endpoint } = data;
-                if (endpoint)
-                    await sql `DELETE FROM push_subscriptions WHERE endpoint = ${endpoint}`;
+                if (endpoint) {
+                    await sql `DELETE FROM push_subscriptions WHERE endpoint = ${endpoint} AND user_id = ${profileId}`;
+                }
                 cb(ok(null));
             }
             catch (e) {
@@ -9358,6 +9468,18 @@ export function attachSocketHandlers(io) {
                     return;
                 }
                 const { action, playerId, reason, duration } = data;
+                const requesterRank = { moderator: 1, senior_moderator: 2, admin: 3, owner: 4 }[requester.moderatorLevel] ?? 0;
+                const target = playerId ? await getPlayer(playerId) : null;
+                if (!target) {
+                    cb(err('User not found.'));
+                    return;
+                }
+                const targetRank = { moderator: 1, senior_moderator: 2, admin: 3, owner: 4 }[target.moderatorLevel] ?? 0;
+                if (target.id === requester.id || targetRank >= requesterRank) {
+                    cb(err('You cannot moderate yourself or an equal/higher-ranked moderator.'));
+                    return;
+                }
+                const actionReason = String(reason ?? '').trim().slice(0, 300);
                 if (action === 'warn') {
                     await issueWarning(playerId, requester.id, reason ?? '');
                     await logCommunityModAction(requester.id, 'warn', playerId, null, reason ?? '');
@@ -9379,8 +9501,21 @@ export function attachSocketHandlers(io) {
                     await logCommunityModAction(requester.id, 'unsuspend', playerId, null, '');
                 }
                 else if (action === 'ban') {
-                    await communityBanPlayer(playerId, requester.id, reason ?? '', 0);
-                    await logCommunityModAction(requester.id, 'ban', playerId, null, reason ?? '');
+                    const banDuration = Number(duration ?? 0);
+                    if (!actionReason) {
+                        cb(err('A reason is required for a community ban.'));
+                        return;
+                    }
+                    if (!Number.isFinite(banDuration) || !Number.isInteger(banDuration) || banDuration < 0 || banDuration > 2592000) {
+                        cb(err('Ban duration must be between 1 second and 30 days, or zero for permanent.'));
+                        return;
+                    }
+                    if (banDuration === 0 && requesterRank < 3) {
+                        cb(err('Permanent community bans require admin or owner rank.'));
+                        return;
+                    }
+                    await communityBanPlayer(playerId, requester.id, actionReason, banDuration);
+                    await logCommunityModAction(requester.id, 'ban', playerId, null, `${actionReason} (duration: ${banDuration === 0 ? 'permanent' : `${banDuration}s`})`);
                 }
                 else if (action === 'unban') {
                     await communityUnbanPlayer(playerId);
@@ -9866,9 +10001,12 @@ export function attachSocketHandlers(io) {
         registerMergeHandlers(io, socket);
         // ── Alias word game ──────────────────────────────────────────────
         registerAliasHandlers(io, socket);
+        bindStealthIo(io); // so a socket id can be traced back to the owner it belongs to (lib/stealth.ts)
+        // ── ყაველას თავგადასავალი ───────────────────────────────────────
         registerYavelaHandlers(io, socket);
-        registerSenseiCoopHandlers(io, socket);
+        // ── თოკო და ქაშაყუნები — ბადის დერბი ──────────────────────────────
         registerTokoHandlers(io, socket);
+        // ── ყინულის ბიძგი ────────────────────────────────────────────────
         registerIceHandlers(io, socket);
         registerBxHandlers(io, socket);
         registerGalHandlers(io, socket);
@@ -9880,7 +10018,8 @@ export function attachSocketHandlers(io) {
         registerVoiceDiag(io, socket);
         registerNewsHandlers(io, socket);
         registerCrowdHandlers(io, socket);
-        bindStealthIo(io); // so a socket id can be traced back to the owner it belongs to (lib/stealth.ts)
+        // ── სენსეის კუჭები, ორნი ─────────────────────────────────────────
+        registerSenseiCoopHandlers(io, socket);
         // ── Draw & Guess ─────────────────────────────────────────────────
         registerDrawHandlers(io, socket);
         // ── Codenames ────────────────────────────────────────────────────
@@ -11424,7 +11563,6 @@ export function attachSocketHandlers(io) {
             handleBlackoutDisconnect(io, socket.id);
             handleAliasDisconnect(io, socket.id);
             handleYavelaDisconnect(io, socket.id);
-            handleSenseiCoopDisconnect(io, socket.id);
             handleTokoDisconnect(io, socket.id);
             handleIceDisconnect(io, socket.id);
             handleBxDisconnect(io, socket.id);
@@ -11433,6 +11571,7 @@ export function attachSocketHandlers(io) {
             handleAucDisconnect(io, socket.id);
             handleTrustDisconnect(io, socket.id);
             handleGuessDisconnect(io, socket.id);
+            handleSenseiCoopDisconnect(io, socket.id);
             handleDrawDisconnect(io, socket.id);
             handleCodenamesDisconnect(io, socket.id);
             handleSpyfallDisconnect(io, socket.id);

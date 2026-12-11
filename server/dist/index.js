@@ -22,13 +22,14 @@ import { assertSocialOnly } from './poker/compliance.js';
 import { pokerEnabled } from './poker/poker.js';
 import { configurePassport, createAuthRouter } from './auth.js';
 import { initPushService, getVapidPublicKey } from './pushService.js';
-import { creditPurchasedCoins, creditStorePurchase, grantCoins } from './services/coinService.js';
+import { creditStorePurchase, grantCoins } from './services/coinService.js';
+import { bearerTokenFromHeader, verifySocketToken } from './services/socketAuth.js';
 import { computeTrending, settleWeeklyLeaderboard } from './services/communityService.js';
 import { createHermesRouter } from './routes/hermes.js';
 import { createLiveKitRouter } from './routes/livekitRoutes.js';
-import { createGifRouter } from './routes/gifRoutes.js';
 import { createAvatarRouter } from './routes/avatarRoutes.js';
 import { createMediaRouter } from './routes/mediaRoutes.js';
+import { createGifRouter } from './routes/gifRoutes.js';
 import { createOEmbedRouter } from './routes/oembedRoutes.js';
 // ── Stripe setup ──────────────────────────────────────────────────────
 const STRIPE_SECRET = process.env.STRIPE_SECRET_KEY ?? '';
@@ -54,7 +55,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 3000);
 const CLIENT_URL = process.env.CLIENT_URL ?? 'http://localhost:5173';
 const IS_PROD = process.env.NODE_ENV === 'production';
-const CLIENT_BUILD = '2026-12-11-v760';
+const CLIENT_BUILD = '2026-12-05-v712';
 console.log('[Startup] Void Mafia server starting');
 console.log(`[Startup] Client build: ${CLIENT_BUILD}`);
 console.log(`[Startup] NODE_ENV=${process.env.NODE_ENV ?? 'development'}`);
@@ -106,8 +107,13 @@ app.use((req, res, next) => {
     next();
 });
 app.use(cookieParser());
+const AUTH_SESSION_SECRET = process.env.AUTH_SESSION_SECRET || (IS_PROD ? '' : 'void-mafia-dev-secret');
+if (!AUTH_SESSION_SECRET)
+    throw new Error('AUTH_SESSION_SECRET must be configured in production.');
+if (IS_PROD && AUTH_SESSION_SECRET.length < 32)
+    throw new Error('AUTH_SESSION_SECRET must be at least 32 characters in production.');
 app.use(session({
-    secret: process.env.AUTH_SESSION_SECRET ?? 'void-mafia-dev-secret',
+    secret: AUTH_SESSION_SECRET,
     resave: false,
     saveUninitialized: false,
     cookie: {
@@ -119,8 +125,10 @@ app.use(session({
 }));
 app.use(passport.initialize());
 configurePassport();
-app.use('/api/auth', createAuthRouter());
+// Preserve the signed webhook bytes before the general JSON parser consumes them.
+app.use('/api/shop/webhook', express.raw({ type: 'application/json' }));
 app.use(express.json());
+app.use('/api/auth', createAuthRouter());
 app.use('/api/hermes', createHermesRouter());
 app.use('/livekit', createLiveKitRouter());
 app.use('/api/gif', createGifRouter());
@@ -242,13 +250,13 @@ app.get('/api/push/vapid-key', (_req, res) => {
     res.json({ publicKey: getVapidPublicKey() });
 });
 app.post('/api/push/subscribe', async (req, res) => {
-    const userId = req.session?.profileId ?? req.session?.userId;
+    const userId = (await verifySocketToken(bearerTokenFromHeader(req.headers.authorization))) ?? req.session.uid;
     if (!userId) {
         res.status(401).json({ ok: false, error: 'Not authenticated' });
         return;
     }
     const { endpoint, keys } = req.body ?? {};
-    if (!endpoint || !keys?.p256dh || !keys?.auth) {
+    if (typeof endpoint !== 'string' || !keys?.p256dh || !keys?.auth) {
         res.status(400).json({ ok: false, error: 'Invalid subscription' });
         return;
     }
@@ -256,21 +264,26 @@ app.post('/api/push/subscribe', async (req, res) => {
         await sql `
       INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth)
       VALUES (${userId}, ${endpoint}, ${keys.p256dh}, ${keys.auth})
-      ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id
+      ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth
     `;
         res.json({ ok: true });
     }
-    catch (e) {
-        res.status(500).json({ ok: false, error: e.message });
+    catch {
+        res.status(500).json({ ok: false, error: 'Could not save subscription.' });
     }
 });
 app.delete('/api/push/subscribe', async (req, res) => {
+    const userId = (await verifySocketToken(bearerTokenFromHeader(req.headers.authorization))) ?? req.session.uid;
     const { endpoint } = req.body ?? {};
-    if (!endpoint) {
+    if (!userId) {
+        res.status(401).json({ ok: false, error: 'Not authenticated.' });
+        return;
+    }
+    if (typeof endpoint !== 'string' || !endpoint) {
         res.status(400).json({ ok: false });
         return;
     }
-    await sql `DELETE FROM push_subscriptions WHERE endpoint = ${endpoint}`;
+    await sql `DELETE FROM push_subscriptions WHERE endpoint = ${endpoint} AND user_id = ${userId}`;
     res.json({ ok: true });
 });
 // ── Stripe: coin packages list ────────────────────────────────────────
@@ -283,14 +296,20 @@ app.post('/api/shop/checkout', express.json(), async (req, res) => {
         res.status(503).json({ ok: false, error: 'Payments not configured.' });
         return;
     }
-    const { packageId, profileId } = req.body ?? {};
+    const profileId = await verifySocketToken(bearerTokenFromHeader(req.headers.authorization));
+    if (!profileId) {
+        res.status(401).json({ ok: false, error: 'Not authenticated.' });
+        return;
+    }
+    const requestedProfileId = req.body?.profileId;
+    if (requestedProfileId && requestedProfileId !== profileId) {
+        res.status(403).json({ ok: false, error: 'Profile does not match the signed-in account.' });
+        return;
+    }
+    const { packageId } = req.body ?? {};
     const pkg = COIN_PACKAGES.find(p => p.id === packageId);
     if (!pkg) {
         res.status(400).json({ ok: false, error: 'Invalid package.' });
-        return;
-    }
-    if (!profileId || typeof profileId !== 'string') {
-        res.status(400).json({ ok: false, error: 'Not authenticated.' });
         return;
     }
     try {
@@ -343,14 +362,25 @@ app.post('/api/shop/webhook', express.raw({ type: 'application/json' }), async (
     }
     if (event.type === 'checkout.session.completed') {
         const session = event.data.object;
-        const { profileId, coins } = session.metadata ?? {};
-        if (profileId && coins) {
+        const { profileId, coins, packageId } = session.metadata ?? {};
+        const pkg = COIN_PACKAGES.find(p => p.id === packageId);
+        if (session.mode === 'payment' && session.payment_status === 'paid' && profileId && pkg && Number(coins) === pkg.coins) {
             try {
-                await creditPurchasedCoins(profileId, parseInt(coins, 10), `Coin purchase (${session.id})`);
-                console.log(`[shop] granted ${coins} coins to ${profileId}`);
+                const result = await creditStorePurchase({
+                    profileId,
+                    platform: 'stripe',
+                    transactionId: session.id,
+                    productId: pkg.id,
+                    coins: pkg.coins,
+                    raw: event,
+                });
+                if (result.credited)
+                    console.log(`[shop] granted ${pkg.coins} coins to ${profileId}`);
             }
             catch (e) {
                 console.error('[shop] grant coins failed:', e.message);
+                res.status(500).json({ received: false });
+                return;
             }
         }
     }

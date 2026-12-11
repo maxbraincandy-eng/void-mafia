@@ -6,6 +6,7 @@ import AppleStrategy from 'passport-apple';
 import { v4 as uuidv4 } from 'uuid';
 import { sql } from './db.js';
 import { getOrCreatePlayer } from './services/playerService.js';
+import { bearerTokenFromHeader, issueSocketToken, verifySocketToken } from './services/socketAuth.js';
 // ── DB helpers ────────────────────────────────────────────────────────
 async function findUserIdByProvider(provider, providerUserId) {
     const rows = await sql `
@@ -149,11 +150,25 @@ export function createAuthRouter() {
             res.json({ ok: false });
         }
     });
+    // Mint a socket credential only from an OAuth session verified by this server.
+    router.get('/socket-ticket', async (req, res) => {
+        if (!req.session.uid) {
+            res.status(401).json({ ok: false, error: 'Not authenticated.' });
+            return;
+        }
+        res.json({ ok: true, sessionToken: await issueSocketToken(req.session.uid) });
+    });
     // GET /api/auth/logout
-    router.post('/logout', (req, res) => {
-        req.session.destroy(() => {
-            res.json({ ok: true });
-        });
+    router.post('/logout', async (req, res) => {
+        try {
+            const uid = (await verifySocketToken(bearerTokenFromHeader(req.headers.authorization))) ?? req.session.uid;
+            if (uid)
+                await sql `UPDATE players SET auth_version = auth_version + 1 WHERE id = ${uid}`;
+            req.session.destroy(() => res.json({ ok: true }));
+        }
+        catch {
+            res.status(500).json({ ok: false, error: 'Could not end the session.' });
+        }
     });
     // ── Google ──────────────────────────────────────────────────────
     // Resolve callbackURL at request time so Railway env var changes
@@ -274,44 +289,61 @@ export function createAuthRouter() {
             res.redirect(`${process.env.CLIENT_URL ?? ''}/?oauth_error=1`);
         }
     });
-    // POST /api/auth/init-link — sets session.linkUid before redirecting to OAuth
-    router.post('/init-link', (req, res) => {
-        const uid = req.body?.uid;
+    // Start OAuth linking only for the identity proven by a signed socket credential.
+    router.post('/init-link', async (req, res) => {
+        const uid = await verifySocketToken(bearerTokenFromHeader(req.headers.authorization));
         if (!uid) {
-            res.status(400).json({ ok: false, error: 'Missing uid' });
+            res.status(401).json({ ok: false, error: 'Not authenticated.' });
             return;
         }
         req.session.linkUid = uid;
         req.session.uid = uid;
-        res.json({ ok: true });
+        req.session.save(err => {
+            if (err) {
+                res.status(500).json({ ok: false, error: 'Could not start account linking.' });
+                return;
+            }
+            res.json({ ok: true });
+        });
     });
     // ── Linked accounts (for profile page) ───────────────────────────
     router.get('/linked', async (req, res) => {
-        const uid = req.session.uid ?? req.query.uid;
+        const uid = (await verifySocketToken(bearerTokenFromHeader(req.headers.authorization))) ?? req.session.uid;
         if (!uid) {
-            res.json({ ok: true, providers: [] });
+            res.status(401).json({ ok: false, error: 'Not authenticated.' });
             return;
         }
         try {
             const providers = await getLinkedProviders(uid);
             res.json({ ok: true, providers });
         }
-        catch (e) {
+        catch {
             res.status(500).json({ ok: false, error: 'DB error' });
         }
     });
     // DELETE /api/auth/unlink/:provider
     router.delete('/unlink/:provider', async (req, res) => {
-        const uid = req.session.uid ?? req.query.uid;
+        const uid = (await verifySocketToken(bearerTokenFromHeader(req.headers.authorization))) ?? req.session.uid;
         if (!uid) {
-            res.status(401).json({ ok: false, error: 'Not authenticated' });
+            res.status(401).json({ ok: false, error: 'Not authenticated.' });
+            return;
+        }
+        const provider = String(req.params.provider ?? '');
+        if (!['google', 'facebook', 'apple'].includes(provider)) {
+            res.status(400).json({ ok: false, error: 'Invalid provider.' });
             return;
         }
         try {
-            await sql `DELETE FROM auth_accounts WHERE user_id = ${uid} AND provider = ${req.params.provider}`;
+            const [player] = await sql `SELECT password_hash FROM players WHERE id = ${uid} LIMIT 1`;
+            const providers = await getLinkedProviders(uid);
+            if (providers.length <= 1 && !player?.password_hash) {
+                res.status(400).json({ ok: false, error: 'Add another sign-in method before disconnecting this one.' });
+                return;
+            }
+            await sql `DELETE FROM auth_accounts WHERE user_id = ${uid} AND provider = ${provider}`;
             res.json({ ok: true });
         }
-        catch (e) {
+        catch {
             res.status(500).json({ ok: false, error: 'DB error' });
         }
     });

@@ -1336,9 +1336,18 @@ export interface ClientToServerEvents {
     'player:auth': (data: {
         uid: string;
         username: string;
+        token: string;
         referralCode?: string;
     }, cb: Cb<PlayerProfilePublic>) => void;
-    'profile:referral_count': (cb: Cb<number>) => void;
+    'player:logout': (cb: Cb<null>) => void;
+    'player:guest_create': (data: {
+        username: string;
+        referralCode?: string;
+    }, cb: Cb<{
+        uid: string;
+        profile: PlayerProfilePublic;
+        sessionToken: string;
+    }>) => void;
     'player:register': (data: {
         email: string;
         password: string;
@@ -1346,6 +1355,7 @@ export interface ClientToServerEvents {
     }, cb: Cb<{
         uid: string;
         profile: PlayerProfilePublic;
+        sessionToken: string;
     }>) => void;
     'player:login_email': (data: {
         email: string;
@@ -1353,7 +1363,9 @@ export interface ClientToServerEvents {
     }, cb: Cb<{
         uid: string;
         profile: PlayerProfilePublic;
+        sessionToken: string;
     }>) => void;
+    'profile:referral_count': (cb: Cb<number>) => void;
     'player:stats': (data: {
         profileId: string;
     }, cb: Cb<PlayerProfilePublic>) => void;

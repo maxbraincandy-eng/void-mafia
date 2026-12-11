@@ -49,7 +49,7 @@ export async function adminGetUserProfile(playerId) {
     // Active ban
     const [ban] = await sql `
     SELECT * FROM community_bans
-    WHERE player_id = ${playerId} AND active = 1 AND expires_at > ${Date.now()}
+    WHERE player_id = ${playerId} AND active = 1 AND (expires_at = 0 OR expires_at > ${Date.now()})
     ORDER BY issued_at DESC LIMIT 1
   `;
     // Badges

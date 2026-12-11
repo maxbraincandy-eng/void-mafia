@@ -120,6 +120,7 @@ export declare function deductCoins(ownerId: string, targetId: string, amount: n
 }>;
 export declare function purchaseCosmeticItem(playerId: string, itemId: string): Promise<{
     newBalance: number;
+    cosmetics: any;
 }>;
 export declare function refundGift(txId: string, ownerId: string): Promise<void>;
 export declare function getTransactions(playerId: string, limit?: number): Promise<CoinTransaction[]>;
