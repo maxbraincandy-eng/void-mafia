@@ -1402,6 +1402,7 @@ export interface ClientToServerEvents {
     'game:action': (data: {
         targetId: string;
     }, cb: Cb<null>) => void;
+    'game:night_skip': (data: Record<string, never>, cb: Cb<null>) => void;
     'game:vote': (data: {
         targetId: string | null;
     }, cb: Cb<null>) => void;

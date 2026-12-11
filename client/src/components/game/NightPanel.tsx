@@ -13,11 +13,12 @@ const WAKE_ROLES = new Set<RoleKey>([
 ]);
 
 export function NightPanel() {
-  const { room, myPlayer, myRole, submitNightAction, isLoading } = useGameStore(s => ({
+  const { room, myPlayer, myRole, submitNightAction, skipNight, isLoading } = useGameStore(s => ({
     room: s.room,
     myPlayer: s.myPlayer(),
     myRole: s.myRole,
     submitNightAction: s.submitNightAction,
+    skipNight: s.skipNight,
     isLoading: s.isLoading,
   }));
   const t = useT();
@@ -104,6 +105,19 @@ export function NightPanel() {
   const nightActions  = t.game.nightActions  as Record<string, string>;
   const roleDesc = nightRoleDesc[role ?? ''] ?? t.game.night.actionDefault;
 
+
+  const skipButton = (
+    <button
+      type="button"
+      data-testid="night-skip"
+      disabled={isLoading}
+      onClick={() => { setLastAction({ verb: 'Skip', name: '⏭' }); void skipNight(); }}
+      className="w-full py-2.5 rounded-xl border border-white/15 bg-white/5 text-white/70 text-sm font-mono hover:bg-white/10 active:scale-[.98] transition"
+    >
+      ⏭ {((t.game.night as Record<string, string>).skip) ?? 'Skip'}
+    </button>
+  );
+
   // ── Veteran: single "Go on Alert" button, self-targets ───────────
   if (role === 'veteran') {
     return (
@@ -120,6 +134,7 @@ export function NightPanel() {
         >
           🎖️ {nightActions['alert'] ?? 'Go on Alert'}
         </Button>
+        {skipButton}
       </div>
     );
   }
@@ -262,6 +277,8 @@ export function NightPanel() {
           </Button>
         </motion.div>
       )}
+
+      {skipButton}
     </div>
   );
 }

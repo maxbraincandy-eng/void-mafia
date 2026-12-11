@@ -10,10 +10,15 @@
  * line both ways from the start, so turning a microphone on later (or swapping it) needs no new handshake — only the
  * track on the line changes; muting sends silence. Speaking rings come from measuring each stream's loudness.
  *
- * What it does not do: video. A table of more than ten or so speakers gets heavy, because every phone sends its voice
- * to every other.
+ * Camera: every connection also carries one video line both ways (a second transceiver, empty until a camera is on), kept
+ * small — 320 × 240, 15 frames a second, 140 kbit/s — because in a mesh every phone sends its picture to every other. A
+ * short "cam" message tells the others that the picture is worth showing.
+ *
+ * Voice mask: the pitch shifters of lib/voiceMask run on the microphone here, and the changed sound is what is sent (on the
+ * direct lines and through the server's route alike).
  */
 import { socket } from '@/lib/socket';
+import { VoiceMaskProcessor, type VoiceMaskPreset } from '@/lib/voiceMask';
 import { relayCtxState, relayStart, relaySetStream, relaySetMic, relayPlay, relaySpeaking, relayForget, relayStop, relayResume, relayStats } from '@/services/p2pRelay';
 
 let ICE: RTCIceServer[] = [
@@ -40,15 +45,23 @@ export interface P2PHooks {
   onState: (p: { status?: 'connecting' | 'connected' | 'disconnected'; participants?: number; error?: string | null; audioBlocked?: boolean }) => void;
   /** Who is talking right now (identities), measured a few times a second. */
   onSpeaking: (who: Set<string>) => void;
+  /** Somebody's camera came on (their picture) or went off (null). */
+  onVideo?: (identity: string, stream: MediaStream | null) => void;
 }
 
-interface Peer { sid: string; identity: string; publish: boolean; pc: RTCPeerConnection; rtp: { n: number; at: number }; theyHear: { ok: boolean; at: number } | null; sentHear: { ok: boolean; at: number } | null; audio: HTMLAudioElement | null; analyser: AnalyserNode | null; pending: RTCIceCandidateInit[]; restarts: number }
+interface Peer { sid: string; identity: string; publish: boolean; pc: RTCPeerConnection; rtp: { n: number; at: number }; theyHear: { ok: boolean; at: number } | null; sentHear: { ok: boolean; at: number } | null; audio: HTMLAudioElement | null; analyser: AnalyserNode | null; pending: RTCIceCandidateInit[]; restarts: number; video: MediaStream | null; camOn: boolean }
 
 let roomName: string | null = null;
 let myIdentity = '';
 let mySid = '';
 let hooks: P2PHooks | null = null;
 let localStream: MediaStream | null = null;
+/** 🎭 The microphone after the voice mask (when one is on): this, not the raw microphone, is what is sent. */
+let maskProc: VoiceMaskProcessor | null = null;
+let maskedTrack: MediaStreamTrack | null = null;
+let wantMask: VoiceMaskPreset | null = null;
+/** 📷 The camera, when it is on. */
+let camStream: MediaStream | null = null;
 let micOn = false;
 let localAnalyser: AnalyserNode | null = null;
 let ctx: AudioContext | null = null;
@@ -203,17 +216,24 @@ function closePeer(sid: string): void {
   peers.delete(sid);
   try { p.pc.close(); } catch { /* gone */ }
   if (p.audio) { p.audio.srcObject = null; p.audio.remove(); }
+  if (p.camOn || p.video) hooks?.onVideo?.(p.identity, null);
   report();
 }
 
 function makePeer(sid: string, identity: string, publish: boolean): Peer {
   closePeer(sid);
   const pc = new RTCPeerConnection({ iceServers: ICE, ...(forceRelay() ? { iceTransportPolicy: 'relay' as RTCIceTransportPolicy } : {}) });
-  const peer: Peer = { sid, identity, publish, pc, audio: null, analyser: null, pending: [], restarts: 0, rtp: { n: -1, at: 0 }, theyHear: null, sentHear: null };
+  const peer: Peer = { sid, identity, publish, pc, audio: null, analyser: null, pending: [], restarts: 0, rtp: { n: -1, at: 0 }, theyHear: null, sentHear: null, video: null, camOn: false };
   peers.set(sid, peer);
   pc.onicecandidate = e => { if (e.candidate) send(sid, { t: 'ice', c: e.candidate.toJSON() }); };
   pc.ontrack = e => {
     const stream = e.streams[0] ?? new MediaStream([e.track]);
+    if (e.track.kind === 'video') {
+      // a picture: shown only while that phone says its camera is on
+      peer.video = stream;
+      if (peer.camOn) hooks?.onVideo?.(peer.identity, stream);
+      return;
+    }
     if (!peer.audio) {
       const el = document.createElement('audio');
       el.autoplay = true; (el as any).playsInline = true; el.style.display = 'none';
@@ -226,7 +246,11 @@ function makePeer(sid: string, identity: string, publish: boolean): Peer {
     peer.analyser = analyserFor(stream);
   };
   pc.onconnectionstatechange = () => {
-    if (pc.connectionState === 'connected') relayForget(sid);
+    if (pc.connectionState === 'connected') {
+      relayForget(sid);
+      // a camera that was on before this line came up: tell the phone, and keep the picture small
+      if (camStream) { send(sid, { t: 'cam', on: true }); void limitVideo(peer); }
+    }
     if (pc.connectionState === 'failed' && peers.get(sid) === peer && peer.restarts < 2) {
       // the lower id tries again with a fresh offer; the other waits for it
       peer.restarts += 1;
@@ -237,7 +261,23 @@ function makePeer(sid: string, identity: string, publish: boolean): Peer {
   return peer;
 }
 
-const myTrack = (): MediaStreamTrack | null => localStream?.getAudioTracks()[0] ?? null;
+const myTrack = (): MediaStreamTrack | null => maskedTrack ?? localStream?.getAudioTracks()[0] ?? null;
+const camTrack = (): MediaStreamTrack | null => camStream?.getVideoTracks()[0] ?? null;
+/** What the sound engine of the server's route should read: the microphone as it is sent (masked or not). */
+const sendStream = (): MediaStream | null => { const t = myTrack(); return t ? new MediaStream([t]) : localStream; };
+
+/** A small picture: 140 kbit/s, 15 frames a second (every phone in the room gets its own copy). */
+async function limitVideo(peer: Peer): Promise<void> {
+  try {
+    const sender = peer.pc.getSenders()[1];
+    if (!sender || !sender.track) return;
+    const prm = sender.getParameters();
+    if (!prm.encodings || prm.encodings.length === 0) prm.encodings = [{}];
+    prm.encodings[0]!.maxBitrate = 140_000;
+    prm.encodings[0]!.maxFramerate = 15;
+    await sender.setParameters(prm);
+  } catch { /* the browser's own limit applies */ }
+}
 
 async function offerTo(sid: string, identity: string, publish: boolean, restarts = 0): Promise<void> {
   const peer = makePeer(sid, identity, publish);
@@ -245,6 +285,9 @@ async function offerTo(sid: string, identity: string, publish: boolean, restarts
   const tr = peer.pc.addTransceiver('audio', { direction: 'sendrecv' });
   const t = myTrack();
   if (t) await tr.sender.replaceTrack(t);
+  const vt = peer.pc.addTransceiver('video', { direction: 'sendrecv' });
+  const ct = camTrack();
+  if (ct) { await vt.sender.replaceTrack(ct); void limitVideo(peer); }
   const offer = await peer.pc.createOffer();
   await peer.pc.setLocalDescription(offer);
   send(sid, { t: 'offer', sdp: peer.pc.localDescription });
@@ -260,6 +303,9 @@ async function onSignal(msg: { from: string; data: any }): Promise<void> {
     await peer.pc.setRemoteDescription(data.sdp);
     const tr = peer.pc.getTransceivers()[0];
     if (tr) { tr.direction = 'sendrecv'; const t = myTrack(); if (t) await tr.sender.replaceTrack(t); }
+    // a phone from before the camera offers only sound: there is no second line then
+    const vt = peer.pc.getTransceivers()[1];
+    if (vt) { vt.direction = 'sendrecv'; const ct = camTrack(); if (ct) { await vt.sender.replaceTrack(ct); void limitVideo(peer); } }
     const answer = await peer.pc.createAnswer();
     await peer.pc.setLocalDescription(answer);
     send(from, { t: 'answer', sdp: peer.pc.localDescription });
@@ -269,6 +315,11 @@ async function onSignal(msg: { from: string; data: any }): Promise<void> {
     if (!peer) return;
     await peer.pc.setRemoteDescription(data.sdp).catch(() => {});
     for (const c of peer.pending.splice(0)) await peer.pc.addIceCandidate(c).catch(() => {});
+  } else if (data.t === 'cam') {
+    const peer = peers.get(from);
+    if (!peer) return;
+    peer.camOn = data.on === true;
+    hooks?.onVideo?.(peer.identity, peer.camOn ? peer.video : null);
   } else if (data.t === 'hear') {
     const peer = peers.get(from);
     if (peer) peer.theyHear = { ok: data.ok === true, at: Date.now() };
@@ -314,6 +365,7 @@ async function getMic(): Promise<MediaStream | null> {
     relaySetStream(localStream);
     const t = myTrack();
     if (t) { t.enabled = micOn; peers.forEach(p => { const s = p.pc.getSenders()[0]; if (s) void s.replaceTrack(t).catch(() => {}); }); }
+    if (wantMask) await p2pApplyMask(wantMask);   // a mask asked for before the microphone existed
     return localStream;
   } catch { return null; }
 }
@@ -335,7 +387,7 @@ export async function p2pJoin(identity: string, room: string, publish: boolean, 
   await loadIce();
   void relayStart({ send: (to, packet) => socket.volatile.emit('p2p:audio' as any, { to, d: packet }), targets: relayTargets });
   if (wantPublish) await getMic();
-  if (localStream) { relaySetStream(localStream); relaySetMic(micOn); }
+  if (localStream) { relaySetStream(sendStream()); relaySetMic(micOn); }
   if (my !== seq) return { publish: false };
   for (const p of res.peers as Array<{ sid: string; identity: string; publish: boolean }>) void offerTo(p.sid, p.identity, p.publish).catch(() => {});
   startMeter();
@@ -353,7 +405,58 @@ export async function p2pSetMic(on: boolean): Promise<boolean> {
   relaySetMic(on);
   const t = myTrack();
   if (t) t.enabled = on;
+  const raw = localStream?.getAudioTracks()[0];
+  if (raw) raw.enabled = on;
   return on;
+}
+
+/** 🎭 Puts the voice mask on the microphone (or takes it off). Before the microphone exists it only remembers. */
+export async function p2pApplyMask(preset: VoiceMaskPreset | null): Promise<void> {
+  wantMask = preset;
+  const raw = localStream?.getAudioTracks()[0];
+  if (!raw) return;
+  try {
+    if (!preset) await dropMask();
+    else if (maskProc && maskProc.apply(preset)) { /* retuned, no gap */ }
+    else {
+      await dropMask();
+      const c = audioCtx();
+      if (!c) return;
+      const proc = new VoiceMaskProcessor(preset);
+      await proc.init({ track: raw, audioContext: c });
+      maskProc = proc; maskedTrack = proc.processedTrack ?? null;
+    }
+  } catch { await dropMask(); }   // an unsupported browser costs the mask, never the voice
+  const t = myTrack();
+  if (!t) return;
+  t.enabled = micOn;
+  peers.forEach(p => { const s = p.pc.getSenders()[0]; if (s) void s.replaceTrack(t).catch(() => {}); });
+  relaySetStream(sendStream());
+}
+
+async function dropMask(): Promise<void> {
+  const p = maskProc;
+  maskProc = null; maskedTrack = null;
+  if (p) await p.destroy().catch(() => {});
+}
+
+/** 📷 The camera on or off. Returns the picture to show in one's own tile (null when it is off). */
+export async function p2pSetCamera(on: boolean, facing?: 'user' | 'environment'): Promise<MediaStream | null> {
+  if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+  if (!on) {
+    peers.forEach(p => { void p.pc.getSenders()[1]?.replaceTrack(null).catch(() => {}); send(p.sid, { t: 'cam', on: false }); });
+    return null;
+  }
+  camStream = await navigator.mediaDevices.getUserMedia({
+    video: { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15, max: 20 }, facingMode: facing ?? 'user' },
+  });
+  const t = camTrack();
+  peers.forEach(p => {
+    const sender = p.pc.getSenders()[1];
+    if (sender && t) void sender.replaceTrack(t).then(() => limitVideo(p)).catch(() => {});
+    send(p.sid, { t: 'cam', on: true });
+  });
+  return camStream;
 }
 
 /** A tap that lets the phone play the others (mobile browsers hold sound back until one). */
@@ -376,7 +479,8 @@ export async function p2pLeave(keepMic = false): Promise<void> {
   if (reporter) { clearInterval(reporter); reporter = null; }
   relayStop();
   hooks?.onSpeaking(new Set());
-  if (!keepMic && localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; localAnalyser = null; micOn = false; }
+  if (!keepMic && localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; localAnalyser = null; micOn = false; void dropMask(); }
+  if (!keepMic && camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
 }
 
 export const p2pActive = (): boolean => roomName !== null;
@@ -407,7 +511,11 @@ export function p2pSnapshot(): VoiceSnapshot | null {
 /** For a look from the browser's console (and the tests): who is connected, and how. */
 (globalThis as any).__voiceP2P = () => ({
   room: roomName, me: myIdentity, mic: micOn, hasMic: !!localStream, relay: { ...relayStats },
-  peers: [...peers.values()].map(p => ({ identity: p.identity, publish: p.publish, state: p.pc.connectionState, audio: !!p.audio?.srcObject, direct: directOk(p.sid), theyHear: p.theyHear?.ok ?? null, rtp: p.rtp.n })),
+  peers: [...peers.values()].map(p => ({ identity: p.identity, publish: p.publish, state: p.pc.connectionState, audio: !!p.audio?.srcObject, direct: directOk(p.sid), theyHear: p.theyHear?.ok ?? null, rtp: p.rtp.n, cam: p.camOn, picture: p.video?.getVideoTracks()[0] ? { state: p.video.getVideoTracks()[0]!.readyState, muted: p.video.getVideoTracks()[0]!.muted } : null })),
+  camera: !!camStream, masked: !!maskedTrack, wantMask,
+  /** For tests: the camera and the mask, as the voice bar's buttons would turn them on. */
+  setCamera: (on: boolean) => p2pSetCamera(on),
+  applyMask: (preset: VoiceMaskPreset | null) => p2pApplyMask(preset),
   /** For tests: stop sending on the direct line to one phone, as a line that is "up" but carries nothing. */
   breakDirect: (identity: string) => { peers.forEach(p => { if (p.identity === identity) void p.pc.getSenders()[0]?.replaceTrack(null); }); },
 });

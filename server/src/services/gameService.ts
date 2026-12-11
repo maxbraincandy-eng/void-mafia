@@ -900,6 +900,32 @@ export function resolveNight(room: Room): void {
   }
 }
 
+// ── Night skip ────────────────────────────────────────────────────────
+// Every player with a night role may pass the night. A skip is not an action
+// (nothing is resolved from it); it only lets the night end without waiting.
+const nightSkips = new WeakMap<Room, Set<string>>();
+export function skippedTonight(room: Room): Set<string> {
+  // A skip belongs to the night it was made in: nightActions is replaced with
+  // a new Map each night, so tie the set to that Map.
+  const st = nightSkips.get(room) as (Set<string> & { _for?: unknown }) | undefined;
+  if (!st || st._for !== room.nightActions) {
+    const fresh: Set<string> & { _for?: unknown } = new Set();
+    fresh._for = room.nightActions;
+    nightSkips.set(room, fresh);
+    return fresh;
+  }
+  return st;
+}
+
+export function skipNight(room: Room, actor: Player): void {
+  if (room.phase !== 'night') throw new Error('Not night phase.');
+  if (!actor.isAlive) throw new Error('You have been eliminated.');
+  if (!actor.role || !getRole(actor.role).wakeAtNight) throw new Error('Your role has no night ability.');
+  if (room.nightActions.has(actor.id)) throw new Error('You have already acted tonight.');
+  skippedTonight(room).add(actor.id);
+  actor.hasActedThisPhase = true;
+}
+
 // ── Night Action ──────────────────────────────────────────────────────
 export function submitNightAction(room: Room, actor: Player, targetId: string): void {
   if (room.phase !== 'night') throw new Error('Not night phase.');
@@ -908,6 +934,7 @@ export function submitNightAction(room: Room, actor: Player, targetId: string): 
 
   const target = room.players.get(targetId);
   if (!target) throw new Error('Target not found.');
+  skippedTonight(room).delete(actor.id); // changed their mind after skipping
 
   const isSelfTarget = actor.id === targetId;
 
@@ -1294,5 +1321,6 @@ export function allNightActionsSubmitted(room: Room): boolean {
     if (p.role === 'werewolf' && !isFullMoon(room.day)) return false;
     return getRole(p.role).wakeAtNight;
   });
-  return actorsNeeded.every(p => room.nightActions.has(p.id));
+  const skipped = skippedTonight(room);
+  return actorsNeeded.every(p => room.nightActions.has(p.id) || skipped.has(p.id));
 }

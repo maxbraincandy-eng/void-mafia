@@ -1120,6 +1120,7 @@ export interface ClientToServerEvents {
   'room:settings':      (data: { settings: Partial<GameSettings> }, cb: Cb<null>) => void;
   'game:start':         (cb: Cb<null>) => void;
   'game:action':        (data: { targetId: string }, cb: Cb<null>) => void;
+  'game:night_skip':    (data: Record<string, never>, cb: Cb<null>) => void;
   'game:vote':          (data: { targetId: string | null }, cb: Cb<null>) => void;
   'game:skip':          (cb: Cb<null>) => void;
   'game:speech_pass':   (cb: Cb<null>) => void;

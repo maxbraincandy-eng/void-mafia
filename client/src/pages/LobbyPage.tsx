@@ -14,6 +14,7 @@ import { VoiceParticipants } from '@/components/game/VoiceParticipants';
 import { RolePickerPanel } from '@/components/lobby/RolePickerPanel';
 import { extractYouTubeId } from '@/lib/videoLink';
 import { RoleInfoModal } from '@/components/ui/RoleInfoModal';
+import { RolesStrip } from '@/components/game/RolesStrip';
 import { RoomMoreMenu } from '@/components/ui/RoomMoreMenu';
 import { PlayerActionMenu } from '@/components/ui/PlayerActionMenu';
 import { SendGiftModal } from '@/components/ui/SendGiftModal';
@@ -1141,6 +1142,8 @@ export function LobbyPage() {
               )}
             </AnimatePresence>,
             document.body)}
+
+            <RolesStrip counts={room.activeRoleCounts} />
 
             {/* ── Voice ───────────────────────────────────────── */}
             {livekitEnabled ? (

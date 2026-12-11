@@ -4,6 +4,8 @@ export declare function startGame(room: Room): void;
 export declare function setPhase(room: Room, phase: Phase): void;
 export declare function advancePhase(room: Room): Phase;
 export declare function resolveNight(room: Room): void;
+export declare function skippedTonight(room: Room): Set<string>;
+export declare function skipNight(room: Room, actor: Player): void;
 export declare function submitNightAction(room: Room, actor: Player, targetId: string): void;
 export declare function getInvestigationResult(room: Room, actor: Player): {
     targetId: string;

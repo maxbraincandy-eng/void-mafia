@@ -15,7 +15,7 @@ import {
 } from './services/roomService.js';
 import {
   startGame, setPhase, advancePhase, submitNightAction, submitVote, submitNomination,
-  checkWin, isWinner, buildGameOverResult, allNightActionsSubmitted, getInvestigationResult,
+  checkWin, isWinner, buildGameOverResult, allNightActionsSubmitted, skipNight, getInvestigationResult,
   getTrackResult, resolveVotes,
   submitDonCheck, submitSheriffCheck, submitMafiaKillVote, submitDoubleEliminationVote,
   allMafiaKillVotesSubmitted, allDoubleElimVotesSubmitted,
@@ -3158,6 +3158,37 @@ export function attachSocketHandlers(io: AppServer): void {
 
         cb(ok(null));
       } catch (e: any) { cb(err(e.message)); }
+    });
+
+    // ── Night skip: any player with a night role may pass the night ──────
+    socket.on('game:night_skip', async (_p: unknown, cb: any) => {
+      try {
+        const room = getRoomFromSocket(socket);
+        const actor = getPlayerOrError(socket, room);
+        if (actor.isSpectator) throw new Error('Spectators cannot perform night actions.');
+        if (actor.isQueuedNextRound) throw new Error('Not an active player.');
+        skipNight(room, actor);
+        if (actor.role === 'mafia' || actor.role === 'don') {
+          addMessage(room, createSystemMessage(`[${actor.role === 'don' ? 'Don' : 'Mafia'}] ${actor.name} → ⏭`, 'mafia'));
+        }
+        broadcastRoom(io, room);
+        if (allNightActionsSubmitted(room)) {
+          timerService.stop(room.id);
+          room.timer = 0;
+          advancePhase(room); const nextPhase = room.phase as Phase;
+          announceNightResult(io, room);
+          notifySpies(io, room);
+          notifyTrackers(io, room);
+          notifyCultConversions(io, room);
+          notifyRoleblocked(io, room);
+          announceActiveEvent(io, room);
+          if (nextPhase === 'game_over') await emitGameOver(io, room);
+          broadcastRoom(io, room);
+          enforceVoicePhaseRules(io, room);
+          if (room.phase !== 'game_over') startPhaseTimer(io, room);
+        }
+        cb?.(ok(null));
+      } catch (e: any) { cb?.(err(e.message)); }
     });
 
     // ── Vote ────────────────────────────────────────────────────────

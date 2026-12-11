@@ -23,7 +23,7 @@ import { applyVoiceMask, resetVoiceMask, type VoiceMaskPreset } from '@/lib/voic
 import { prepareCapture, prepareAmbient, setCaptureLive } from '@/lib/voiceCapture';
 import { setNativeVoiceActive } from '@/lib/nativeVoice';
 import type { Disguise } from '@/lib/voiceDisguise';
-import { p2pJoin, p2pLeave, p2pSetMic, p2pStartAudio, p2pActive } from '@/services/p2pVoice';
+import { p2pJoin, p2pLeave, p2pSetMic, p2pStartAudio, p2pActive, p2pApplyMask, p2pSetCamera } from '@/services/p2pVoice';
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? '';
 
@@ -266,6 +266,7 @@ function announceDisguise(): void { disguiseListeners.forEach(l => l(disguiseMas
 export async function setLiveKitVoiceMask(preset: VoiceMaskPreset | null): Promise<void> {
   perkMask = preset;
   await applyVoiceMask(room, desired());
+  if (p2pActive()) await p2pApplyMask(desired());
 }
 
 /** Set (or clear) the verified voice disguise. Overrides the perk while on. */
@@ -274,6 +275,7 @@ export async function setLiveKitDisguise(preset: Disguise | null): Promise<void>
   disguiseRoom = preset ? currentRoomId : null;
   persistDisguise();
   await applyVoiceMask(room, desired());
+  if (p2pActive()) await p2pApplyMask(desired());
 }
 
 export function getLiveKitDisguise(): Disguise | null { return disguiseMask; }
@@ -414,11 +416,12 @@ async function joinP2P(identity: string, roomId: string, opts: JoinVoiceOpts): P
     const r = await p2pJoin(identity, roomId, alive, {
       onState: p => patch({ ...p, ...(p.error === undefined ? {} : { error: p.error }) } as Partial<LiveKitVoiceState>),
       onSpeaking: who => { speakingIdentities = who; bumpRev(); },
+      onVideo: (id, stream) => { if (stream) remoteVideo.set(id, stream); else remoteVideo.delete(id); bumpRev(); },
     });
     if (seq !== joinSeq) return;
     setNativeVoiceActive(true);
     if (r.publish && alive && !state.forceMuted) {
-      try { prepareCapture(); await p2pSetMic(true); setCaptureLive(true); micLive = true; patch({ micEnabled: true }); }
+      try { prepareCapture(); await p2pSetMic(true); setCaptureLive(true); micLive = true; patch({ micEnabled: true }); void p2pApplyMask(desired()); }
       catch { patch({ micEnabled: false, error: null }); armP2PMicGestureRetry(); }
     }
   } catch (e: any) {
@@ -571,7 +574,16 @@ export async function setLiveKitCamera(
   enabled: boolean,
   opts?: { facingMode?: 'user' | 'environment' },
 ): Promise<void> {
-  if (p2pActive()) { if (enabled) patch({ error: 'კამერა დროებით გამორთულია — ხმა ახლა პირდაპირ ტელეფონებს შორის მიდის' }); return; }
+  if (p2pActive()) {
+    try {
+      localVideoStream = await p2pSetCamera(enabled, opts?.facingMode);
+      patch({ cameraOn: enabled, error: null, rev: ++_rev });
+    } catch (e: any) {
+      localVideoStream = null;
+      patch({ cameraOn: false, error: friendlyLiveKitError(e), rev: ++_rev });
+    }
+    return;
+  }
   if (!room) return;
   try {
     await room.localParticipant.setCameraEnabled(

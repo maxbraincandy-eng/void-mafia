@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { randomUUID } from 'crypto';
 import { ok, err, } from './types/index.js';
 import { createRoom, getRoom, getRoomByCode, deleteRoom, addPlayer, addSpectatorPlayer, removePlayer, reseatForDonModerator, getPlayerBySocket, toPublicRoom, getHostPlayer, toRoomListItem, getAllRooms, getPlayerByProfile, transferHost, rematchRoom, setPlayerAvatarUrl, enqueueForNextRound, dequeueFromNextRound, promoteQueuedPlayers, becomeSpectator, becomePlayer, } from './services/roomService.js';
-import { startGame, setPhase, advancePhase, submitNightAction, submitVote, submitNomination, checkWin, isWinner, buildGameOverResult, allNightActionsSubmitted, getInvestigationResult, getTrackResult, resolveVotes, submitDonCheck, submitSheriffCheck, submitMafiaKillVote, submitDoubleEliminationVote, allMafiaKillVotesSubmitted, allDoubleElimVotesSubmitted, } from './services/gameService.js';
+import { startGame, setPhase, advancePhase, submitNightAction, submitVote, submitNomination, checkWin, isWinner, buildGameOverResult, allNightActionsSubmitted, skipNight, getInvestigationResult, getTrackResult, resolveVotes, submitDonCheck, submitSheriffCheck, submitMafiaKillVote, submitDoubleEliminationVote, allMafiaKillVotesSubmitted, allDoubleElimVotesSubmitted, } from './services/gameService.js';
 import { createPlayerMessage, createSystemMessage, addMessage, validateChat, } from './services/chatService.js';
 import { registerCheckersHandlers, handleCheckersDisconnect } from './checkers.js';
 import { registerJokerHandlers, handleJokerDisconnect } from './joker.js';
@@ -3103,6 +3103,44 @@ export function attachSocketHandlers(io) {
             }
             catch (e) {
                 cb(err(e.message));
+            }
+        });
+        // ── Night skip: any player with a night role may pass the night ──────
+        socket.on('game:night_skip', async (_p, cb) => {
+            try {
+                const room = getRoomFromSocket(socket);
+                const actor = getPlayerOrError(socket, room);
+                if (actor.isSpectator)
+                    throw new Error('Spectators cannot perform night actions.');
+                if (actor.isQueuedNextRound)
+                    throw new Error('Not an active player.');
+                skipNight(room, actor);
+                if (actor.role === 'mafia' || actor.role === 'don') {
+                    addMessage(room, createSystemMessage(`[${actor.role === 'don' ? 'Don' : 'Mafia'}] ${actor.name} → ⏭`, 'mafia'));
+                }
+                broadcastRoom(io, room);
+                if (allNightActionsSubmitted(room)) {
+                    timerService.stop(room.id);
+                    room.timer = 0;
+                    advancePhase(room);
+                    const nextPhase = room.phase;
+                    announceNightResult(io, room);
+                    notifySpies(io, room);
+                    notifyTrackers(io, room);
+                    notifyCultConversions(io, room);
+                    notifyRoleblocked(io, room);
+                    announceActiveEvent(io, room);
+                    if (nextPhase === 'game_over')
+                        await emitGameOver(io, room);
+                    broadcastRoom(io, room);
+                    enforceVoicePhaseRules(io, room);
+                    if (room.phase !== 'game_over')
+                        startPhaseTimer(io, room);
+                }
+                cb?.(ok(null));
+            }
+            catch (e) {
+                cb?.(err(e.message));
             }
         });
         // ── Vote ────────────────────────────────────────────────────────

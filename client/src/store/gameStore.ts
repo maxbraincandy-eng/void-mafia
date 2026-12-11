@@ -68,6 +68,7 @@ interface GameStore {
   updateSettings: (settings: Partial<GameSettings>) => Promise<void>;
   startGame: () => Promise<void>;
   submitNightAction: (targetId: string) => Promise<void>;
+  skipNight: () => Promise<void>;
   submitVote: (targetId: string | null) => Promise<void>;
   nominate: (nomineeId: string | null) => Promise<void>;
   sendChat: (text: string, channel: ChatChannel) => Promise<void>;
@@ -653,6 +654,10 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     submitNightAction: withLoading(async (targetId: string) => {
       await emit('game:action', { targetId });
+    }),
+
+    skipNight: withLoading(async () => {
+      await emit('game:night_skip', {});
     }),
 
     submitVote: withLoading(async (targetId: string | null) => {

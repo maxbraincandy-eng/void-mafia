@@ -58,6 +58,7 @@ import { TieDefensePanel } from '@/components/game/TieDefensePanel';
 import { DoubleEliminationPanel } from '@/components/game/DoubleEliminationPanel';
 import { PlayerActionMenu } from '@/components/ui/PlayerActionMenu';
 import { SendGiftModal } from '@/components/ui/SendGiftModal';
+import { RolesStrip } from '@/components/game/RolesStrip';
 
 type RightTab = 'events' | 'chat' | 'spectator';
 
@@ -720,6 +721,7 @@ export function GamePage() {
         exit={{ opacity: 0, y: -16 }}
         transition={{ duration: 0.35 }}
       >
+        {phase !== 'role_reveal' && phase !== 'game_over' && <RolesStrip counts={room?.activeRoleCounts} />}
         {phase === 'role_reveal' && (
           amSpectator ? (
             <div className="py-8 space-y-4">
