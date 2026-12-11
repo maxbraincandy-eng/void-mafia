@@ -1,6 +1,7 @@
 import { DEFAULT_DYNAMIC_EVENTS, } from '../types/index.js';
 import { generateId, generateRoomCode, nameToAvatar } from '../utils/helpers.js';
 import { isVipSync } from './vipService.js';
+import { resetSanta } from './newYear.js';
 export function generateVoiceSessionId() {
     return generateId();
 }
@@ -743,6 +744,7 @@ export function rematchRoom(room) {
     room.activeEvent = null;
     room.eventsLog = [];
     room.lastDoctorTarget = null;
+    resetSanta(room);
     room.gameTimeline = [];
     room.voiceSessionId = generateVoiceSessionId();
     // Promote queued spectators to active lobby

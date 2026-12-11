@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 560" width="400" height="560">
+  <defs>
+    <radialGradient id="bgsanta" cx="50%" cy="38%" r="70%">
+      <stop offset="0%" stop-color="#ff3b3b" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#020b14" stop-opacity="1"/>
+    </radialGradient>
+    <linearGradient id="hatsanta" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff5a5a"/>
+      <stop offset="100%" stop-color="#b3121a"/>
+    </linearGradient>
+    <linearGradient id="bdsanta" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff3b3b" stop-opacity="0.95"/>
+      <stop offset="50%" stop-color="#2ecc71" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#ff3b3b" stop-opacity="0.8"/>
+    </linearGradient>
+    <filter id="gssanta" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5"/></filter>
+  </defs>
+  <rect width="400" height="560" fill="#020b14"/>
+  <rect width="400" height="560" fill="url(#bgsanta)"/>
+  <circle cx="173" cy="162" r="3" fill="#fff" opacity="0.35"/><circle cx="45" cy="104" r="2.4" fill="#fff" opacity="0.35"/><circle cx="267" cy="227" r="1.2" fill="#fff" opacity="0.35"/><circle cx="230" cy="436" r="1.2" fill="#fff" opacity="0.5"/><circle cx="54" cy="442" r="1.2" fill="#fff" opacity="0.35"/><circle cx="122" cy="71" r="3" fill="#fff" opacity="0.35"/><circle cx="121" cy="55" r="1.8" fill="#fff" opacity="0.7"/><circle cx="222" cy="155" r="1.2" fill="#fff" opacity="0.7"/><circle cx="294" cy="193" r="1.2" fill="#fff" opacity="0.5"/><circle cx="198" cy="107" r="1.2" fill="#fff" opacity="0.35"/><circle cx="324" cy="218" r="3" fill="#fff" opacity="0.85"/><circle cx="168" cy="484" r="3" fill="#fff" opacity="0.7"/><circle cx="161" cy="262" r="1.8" fill="#fff" opacity="0.5"/><circle cx="49" cy="315" r="3" fill="#fff" opacity="0.7"/><circle cx="381" cy="467" r="2.4" fill="#fff" opacity="0.35"/><circle cx="68" cy="532" r="3" fill="#fff" opacity="0.5"/><circle cx="183" cy="163" r="3" fill="#fff" opacity="0.85"/><circle cx="28" cy="87" r="2.4" fill="#fff" opacity="0.7"/><circle cx="363" cy="366" r="3" fill="#fff" opacity="0.85"/><circle cx="43" cy="103" r="2.4" fill="#fff" opacity="0.85"/><circle cx="364" cy="74" r="1.2" fill="#fff" opacity="0.7"/><circle cx="339" cy="464" r="2.4" fill="#fff" opacity="0.85"/><circle cx="350" cy="363" r="1.2" fill="#fff" opacity="0.85"/><circle cx="189" cy="180" r="1.2" fill="#fff" opacity="0.85"/><circle cx="38" cy="231" r="2.4" fill="#fff" opacity="0.5"/><circle cx="386" cy="261" r="3" fill="#fff" opacity="0.85"/><circle cx="262" cy="90" r="1.8" fill="#fff" opacity="0.85"/><circle cx="213" cy="292" r="1.8" fill="#fff" opacity="0.85"/><circle cx="289" cy="293" r="3" fill="#fff" opacity="0.7"/><circle cx="357" cy="397" r="1.8" fill="#fff" opacity="0.5"/><circle cx="50" cy="188" r="1.8" fill="#fff" opacity="0.5"/><circle cx="345" cy="246" r="1.2" fill="#fff" opacity="0.85"/><circle cx="309" cy="194" r="2.4" fill="#fff" opacity="0.7"/><circle cx="10" cy="157" r="3" fill="#fff" opacity="0.7"/><circle cx="320" cy="334" r="1.8" fill="#fff" opacity="0.35"/><circle cx="241" cy="409" r="3" fill="#fff" opacity="0.85"/><circle cx="209" cy="114" r="3" fill="#fff" opacity="0.85"/><circle cx="39" cy="203" r="1.2" fill="#fff" opacity="0.5"/><circle cx="233" cy="174" r="1.2" fill="#fff" opacity="0.7"/><circle cx="315" cy="61" r="1.2" fill="#fff" opacity="0.35"/><circle cx="298" cy="162" r="1.2" fill="#fff" opacity="0.7"/><circle cx="322" cy="34" r="1.2" fill="#fff" opacity="0.5"/><circle cx="322" cy="393" r="1.8" fill="#fff" opacity="0.7"/><circle cx="185" cy="380" r="3" fill="#fff" opacity="0.35"/><circle cx="67" cy="507" r="3" fill="#fff" opacity="0.85"/><circle cx="255" cy="327" r="1.2" fill="#fff" opacity="0.5"/>
+  <rect x="8" y="8" width="384" height="544" rx="22" fill="none" stroke="url(#bdsanta)" stroke-width="3"/>
+  <!-- glow behind the face -->
+  <circle cx="200" cy="255" r="150" fill="#ff3b3b" opacity="0.22" filter="url(#gssanta)"/>
+  <!-- hat -->
+  <path d="M92 214 C100 120 168 70 262 92 C300 102 330 128 322 150 C316 166 300 168 292 160 C268 140 216 150 200 214 Z" fill="url(#hatsanta)"/>
+  <path d="M92 214 C100 120 168 70 262 92" fill="none" stroke="#ff9a9a" stroke-width="2" opacity="0.5"/>
+  <circle cx="318" cy="154" r="24" fill="#fff"/>
+  <circle cx="311" cy="148" r="8" fill="#e8f0ff" opacity="0.8"/>
+  <!-- fur trim -->
+  <rect x="78" y="200" width="244" height="44" rx="22" fill="#fff"/>
+  <circle cx="110" cy="222" r="9" fill="#e8f0ff"/><circle cx="160" cy="226" r="8" fill="#e8f0ff"/><circle cx="218" cy="223" r="9" fill="#e8f0ff"/><circle cx="272" cy="226" r="8" fill="#e8f0ff"/>
+  <!-- face -->
+  <path d="M112 244 Q200 232 288 244 L284 318 Q200 340 116 318 Z" fill="#f2c9a5"/>
+  <circle cx="150" cy="292" r="12" fill="#ff8a8a" opacity="0.45"/><circle cx="250" cy="292" r="12" fill="#ff8a8a" opacity="0.45"/>
+  <path d="M142 278 Q158 268 174 278" fill="none" stroke="#3a2a22" stroke-width="5" stroke-linecap="round"/>
+  <path d="M226 278 Q242 268 258 278" fill="none" stroke="#3a2a22" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="200" cy="300" r="12" fill="#e9a98a"/>
+  <!-- beard + moustache -->
+  <path d="M104 304 C96 380 150 452 200 458 C250 452 304 380 296 304 C270 346 232 352 200 330 C168 352 130 346 104 304 Z" fill="#fff"/>
+  <path d="M152 318 C170 306 188 314 200 324 C212 314 230 306 248 318 C238 344 214 342 200 332 C186 342 162 344 152 318 Z" fill="#f4f8ff" stroke="#d6e2f5" stroke-width="2"/>
+  <path d="M184 352 Q200 366 216 352" fill="none" stroke="#c0392b" stroke-width="5" stroke-linecap="round"/>
+  <!-- gift -->
+  <g transform="translate(150 470)">
+    <rect x="0" y="22" width="100" height="62" rx="6" fill="#2ecc71"/>
+    <rect x="0" y="22" width="100" height="14" rx="4" fill="#27ae60"/>
+    <rect x="44" y="22" width="12" height="62" fill="#ffd24a"/>
+    <path d="M50 22 C28 -6 6 4 14 18 C20 26 40 24 50 22 Z" fill="#ffd24a"/>
+    <path d="M50 22 C72 -6 94 4 86 18 C80 26 60 24 50 22 Z" fill="#ffc21a"/>
+  </g>
+  <text x="200" y="40" text-anchor="middle" font-family="Georgia,serif" font-size="22" fill="#ffd24a" opacity="0.9">SANTA CLAUS</text>
+</svg>

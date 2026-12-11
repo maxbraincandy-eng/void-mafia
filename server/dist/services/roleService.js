@@ -1,5 +1,6 @@
 import { shuffle } from '../utils/helpers.js';
 import { isMafiaHalloween } from './halloween.js';
+import { isMafiaNewYear } from './newYear.js';
 export function validateRoleDistribution(playerCount, settings) {
     const r = settings.roles;
     const mafiaCount = (r.mafia ?? 0) + (r.don ?? 0);
@@ -27,8 +28,17 @@ function withHalloween(deck, count, now, rng = Math.random) {
     }
     return deck;
 }
+/** 🎅 New Year: Santa Claus takes a citizen's seat from six players up (a gift-giver needs a town to give to). */
+function withNewYear(deck, count, now) {
+    if (!isMafiaNewYear(now) || count < 6)
+        return deck;
+    const i = deck.indexOf('citizen');
+    if (i >= 0)
+        deck[i] = 'santa';
+    return deck;
+}
 export function buildAutoRoleDeck(count, now = Date.now(), rng = Math.random) {
-    return withHalloween(buildAutoRoleDeckPlain(count), count, now, rng);
+    return withNewYear(withHalloween(buildAutoRoleDeckPlain(count), count, now, rng), count, now);
 }
 function buildAutoRoleDeckPlain(count) {
     const presets = {
@@ -250,6 +260,16 @@ export const ROLES = {
         color: 'red',
         glowColor: '#ff2d55',
     },
+    santa: {
+        key: 'santa',
+        name: 'Santa Claus',
+        team: 'town',
+        description: 'A New Year gift-giver on the town\'s side. Whoever gets your gift is safe for a night — and speaks louder the next day.',
+        ability: 'Each night, leave a gift for one player: they cannot be killed that night (a werewolf\'s maul aside) and their vote counts twice the next day. Everyone learns who got a gift. Not the same player two nights in a row; yourself once.',
+        wakeAtNight: true,
+        color: 'red',
+        glowColor: '#ff3b3b',
+    },
     werewolf: {
         key: 'werewolf',
         name: 'Werewolf',
@@ -302,6 +322,9 @@ export function buildRoleDeck(settings, playerCount, now = Date.now()) {
     push('mayor', r.mayor ?? 0);
     push('yakuza', r.yakuza ?? 0);
     push('shogun', r.shogun ?? 0);
+    // Seasonal: Santa Claus asked for in February is simply not dealt.
+    if (isMafiaNewYear(now))
+        push('santa', Math.min(1, r.santa ?? 0));
     // Seasonal: a vampire asked for in November is simply not dealt.
     if (isMafiaHalloween(now)) {
         push('vampire', Math.min(1, r.vampire ?? 0));
