@@ -188,8 +188,8 @@ export function setPhase(room: Room, phase: Phase): void {
     case 'final_words': {
       const fwEvent = tryTriggerEvent(room, 'final_words');
       if (fwEvent) setRoomEvent(room, fwEvent);
-      // Don mode spec: the dead player gets a 1-minute final speech.
-      const duration = room.settings.donMode ? 60 : (room.activeEvent?.key === 'extended_final_words' ? 45 : 30);
+      // Everyone sent away (night kill, tribunal, foul) gets a full minute; the speaker may end it early.
+      const duration = room.activeEvent?.key === 'extended_final_words' ? 90 : 60;
       room.timer = duration;
       room.maxTimer = duration;
       break;

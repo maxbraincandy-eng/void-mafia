@@ -11,6 +11,52 @@ const ORDER = ['mafia', 'don', 'yakuza', 'shogun', 'sheriff', 'doctor', 'bodygua
   'tracker', 'veteran', 'mayor', 'maniac', 'vampire', 'werewolf', 'santa', 'arsonist', 'jester', 'cult_leader', 'citizen'];
 
 /** Which roles are in this room — always visible, tap to fold. */
+function useEntries(counts?: Record<string, number>) {
+  return Object.entries(counts ?? {}).filter(([, c]) => c > 0)
+    .sort(([a], [b]) => (ORDER.indexOf(a) + 100) % 100 - (ORDER.indexOf(b) + 100) % 100);
+}
+
+/** Header button: one tap shows which roles are in this game. */
+export function RolesPill({ counts }: { counts?: Record<string, number> }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const entries = useEntries(counts);
+  if (entries.length === 0) return null;
+  const names = t.game.roles as Record<string, string>;
+  return (
+    <>
+      <button
+        type="button"
+        data-testid="roles-pill"
+        onClick={() => setOpen(o => !o)}
+        className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-neon-purple/30 bg-neon-purple/10 text-xs font-mono text-neon-purple/90 active:scale-95 transition"
+      >
+        🎭 <span className="hidden sm:inline">როლები</span><span className="font-bold">{entries.reduce((a, [, c]) => a + c, 0)}</span>
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-[150]" onClick={() => setOpen(false)} />
+          <div
+            data-testid="roles-popover"
+            className="fixed z-[151] left-3 right-3 sm:left-auto sm:right-6 sm:w-80 rounded-2xl border border-white/12 p-3 shadow-2xl"
+            style={{ top: 64, background: 'rgba(8,6,20,0.97)', backdropFilter: 'blur(10px)' }}
+          >
+            <p className="text-[12px] font-mono tracking-widest uppercase text-white/45 mb-2">🎭 როლები ამ თამაშში</p>
+            <div className="flex flex-wrap gap-1.5">
+              {entries.map(([role, n]) => (
+                <span key={role} className="text-[13px] font-mono px-2.5 py-1 rounded-lg border border-white/10 bg-white/[0.05] text-white/80">
+                  {ICONS[role] ?? '•'} {names[role] ?? role.replace(/_/g, ' ')}{n > 1 ? ` ×${n}` : ''}
+                </span>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+/** Which roles are in this room — always visible, tap to fold. */
 export function RolesStrip({ counts, title }: { counts?: Record<string, number>; title?: string }) {
   const t = useT();
   const [open, setOpen] = useState(true);

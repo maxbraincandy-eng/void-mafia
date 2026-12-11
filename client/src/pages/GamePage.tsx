@@ -58,7 +58,7 @@ import { TieDefensePanel } from '@/components/game/TieDefensePanel';
 import { DoubleEliminationPanel } from '@/components/game/DoubleEliminationPanel';
 import { PlayerActionMenu } from '@/components/ui/PlayerActionMenu';
 import { SendGiftModal } from '@/components/ui/SendGiftModal';
-import { RolesStrip } from '@/components/game/RolesStrip';
+import { RolesPill } from '@/components/game/RolesStrip';
 
 type RightTab = 'events' | 'chat' | 'spectator';
 
@@ -721,7 +721,6 @@ export function GamePage() {
         exit={{ opacity: 0, y: -16 }}
         transition={{ duration: 0.35 }}
       >
-        {phase !== 'role_reveal' && phase !== 'game_over' && <RolesStrip counts={room?.activeRoleCounts} />}
         {phase === 'role_reveal' && (
           amSpectator ? (
             <div className="py-8 space-y-4">
@@ -1615,6 +1614,8 @@ export function GamePage() {
               <span className="text-[12px] font-mono text-white/30">{t.game.alive}</span>
             </div>
 
+            <RolesPill counts={room.activeRoleCounts} />
+
             <div className="ml-auto flex items-center gap-1.5 md:gap-3 flex-shrink-0">
               {/* Room code */}
               <div className="hidden sm:block text-right">
@@ -2095,6 +2096,9 @@ export function GamePage() {
                         <div className="space-y-3 w-full max-w-xs">
                           <p className="text-center text-xs font-mono text-neon-red/70">{t.game.finalWordsMic}</p>
                           {VoicePanel}
+                          <Button fullWidth size="sm" variant="ghost" loading={isLoading} onClick={() => speechPass()}>
+                            ⏭ {t.game.finalWordsSkip}
+                          </Button>
                         </div>
                       )}
                       {amHost && (

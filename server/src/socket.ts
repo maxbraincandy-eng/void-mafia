@@ -3505,16 +3505,22 @@ export function attachSocketHandlers(io: AppServer): void {
       try {
         const room = getRoomFromSocket(socket);
         const player = getPlayerOrError(socket, room);
-        if (room.phase !== 'speech') throw new Error('Can only pass during speech phase.');
-        if (!player.isAlive || player.isSpectator) throw new Error('Only alive players can pass.');
-        const currentSpeakerId = room.speechOrder?.[room.currentSpeakerIdx ?? 0];
-        if (player.id !== currentSpeakerId) throw new Error('Only the current speaker can pass.');
+        if (room.phase !== 'speech' && room.phase !== 'final_words') throw new Error('Can only pass during speech phase.');
+        if (room.phase === 'final_words') {
+          // The player sent away may end their own last minute early.
+          if (player.id !== room.deathSpeakerId) throw new Error('Only the player giving final words can end them.');
+        } else {
+          if (!player.isAlive || player.isSpectator) throw new Error('Only alive players can pass.');
+          const currentSpeakerId = room.speechOrder?.[room.currentSpeakerIdx ?? 0];
+          if (player.id !== currentSpeakerId) throw new Error('Only the current speaker can pass.');
+        }
 
         timerService.stop(room.id);
         room.timer = 0;
 
+        const wasSpeech = room.phase === 'speech';
         advancePhase(room); const nextPhase = room.phase as Phase;
-        if (nextPhase !== 'speech') announceSpeechEnd(io, room, nextPhase);
+        if (wasSpeech && nextPhase !== 'speech') announceSpeechEnd(io, room, nextPhase);
         announceActiveEvent(io, room);
         if (nextPhase === 'game_over') await emitGameOver(io, room);
         broadcastRoom(io, room);
