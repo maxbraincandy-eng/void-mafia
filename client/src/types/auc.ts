@@ -8,33 +8,39 @@ export interface AucSettings {
   mode: AucMode; market: 'all' | 'scarce'; extra: 0 | 2 | 4 | 6; mystery: 'none' | 'few' | 'many';
   coins: 10 | 20 | 30; teamSize: 2 | 3 | 4 | 5; speed: 'fast' | 'normal' | 'slow'; reveal: 'places' | 'winner' | 'all';
   steal: boolean; veto: boolean; leftover: boolean; fate: boolean;
+  potato: boolean; hot: 'off' | 'some' | 'many'; ally: boolean; gift: boolean; timeout: boolean;
 }
 
-export interface AucTeam { captain: string; captainName: string; coins: number; places: number; size: number; left: boolean; stole: boolean; vetoed: boolean; members: Array<{ id: string; name: string; price: number; stolen?: boolean }> }
+export interface AucTeam { captain: string; captainName: string; coins: number; places: number; size: number; left: boolean; stole: boolean; vetoed: boolean; allied: boolean; gifted: boolean; paused: boolean; members: Array<{ id: string; name: string; price: number; stolen?: boolean; shared?: boolean; gift?: boolean }> }
 
 export interface AucState {
   id: string; code: string; status: AucStatus; hostId: string; maxPlayers: number;
   settings: AucSettings;
   phase: AucPhase; left: number;
   teams: AucTeam[];
-  lot: { id: string; name: string; mystery: boolean; price: number; leader: string | null; leaderName: string | null; number: number; fresh: boolean; passed: string[]; total: number; sealedBy: string[]; market: AucMarketStat | null } | null;
-  lastSale: { name: string; captain: string | null; captainName: string | null; price: number; vetoedByName: string | null; bids: Array<{ captainName: string; amount: number }> | null; record: boolean } | null;
+  lot: { id: string; name: string; mystery: boolean; price: number; leader: string | null; leaderName: string | null; number: number; fresh: boolean; passed: string[]; total: number; sealedBy: string[]; market: AucMarketStat | null; hot: boolean; potato: boolean; ally: { a: string; aName: string; b: string; bName: string } | null } | null;
+  lastSale: { name: string; captain: string | null; captainName: string | null; price: number; vetoedByName: string | null; bids: Array<{ captainName: string; amount: number }> | null; record: boolean; allyName: string | null; giftByName: string | null } | null;
   poolSize: number; shown: number; lotsLeft: number;
   handedOut: Array<{ name: string; captainName: string }>;
-  news: { id: number; kind: 'steal' | 'veto'; byName: string; victimName: string | null; name: string; cost: number | null } | null;
+  news: { id: number; kind: 'steal' | 'veto' | 'gift' | 'timeout' | 'ally' | 'allyno'; byName: string; victimName: string | null; name: string; cost: number | null } | null;
+  allyOffer: { from: string; fromName: string; to: string; toName: string; left: number } | null;
   me: {
     captain: boolean; canBid: boolean; canPass: boolean; passed: boolean; maxBid: number; minBid: number; coins: number; places: number;
     sealed: number | null; canVeto: boolean; canSteal: boolean;
     stealTargets: Array<{ victim: string; victimName: string; lot: string; name: string; cost: number; ok: boolean }>;
+    partner: { id: string; name: string } | null;
+    canAlly: boolean; allyTargets: Array<{ id: string; name: string }>;
+    canGift: boolean; giftTargets: Array<{ id: string; name: string }>;
+    canTimeout: boolean;
   };
   final: null | {
-    teams: Array<{ captain: string; captainName: string; place: number; spent: number; left: number; bonus: number | null; power: number | null; members: Array<{ name: string; price: number; stolen?: boolean; fate?: 'up' | 'down' }> }>;
+    teams: Array<{ captain: string; captainName: string; place: number; spent: number; left: number; bonus: number | null; power: number | null; members: Array<{ name: string; price: number; stolen?: boolean; shared?: boolean; fate?: 'up' | 'down'; potato?: 'gold' | 'burnt' }> }>;
     winners: string[];
   };
   players: Array<{ userId: string; nickname: string; connected: boolean; left: boolean; avatar: string; avatarUrl: string | null; frame: string | null }>;
   spectators: Array<{ userId: string; nickname: string; avatar: string; avatarUrl: string | null; frame: string | null }>;
   startBlock: string | null;
-  serverNow: number; engine: number; coins: number; teamSize: number; stealFee: number;
+  serverNow: number; engine: number; coins: number; teamSize: number; stealFee: number; giftFee: number; timeoutSecs: number;
   amSpectator: boolean; canModerate: boolean; myUserId: string;
 }
 
@@ -56,3 +62,6 @@ export interface AucImportResult { added: number; updated: number; removed: numb
 /** 📊 What the room has paid for a player over all matches. */
 export interface AucMarketStat { count: number; avg: number; max: number }
 export interface AucMarketRow extends AucMarketStat { name: string; last: number }
+
+/** 💬 One line said in the room. */
+export interface AucChatLine { n: number; u: string; name: string; text: string; watcher: boolean; at: number }

@@ -14,12 +14,18 @@
  * THE RULES ARE PURE: no clock, no socket, no database. The room (aucService.ts) gives them the time and the dice.
  */
 
-export const ENGINE = 3;
+export const ENGINE = 4;
 export const MIN_BID = 1;
 /** What a theft costs on top of what the player was bought for. */
 export const STEAL_FEE = 3;
 /** With "the change counts": every this many coins left is a point of strength. */
 export const LEFTOVER_PER_POINT = 5;
+/** 🎁 What a gift costs the one who gives. */
+export const GIFT_FEE = 3;
+/** ⏱ Time-out: this much more on the lot's clock, once a match for each captain. */
+export const TIMEOUT_MS = 10_000;
+/** 🔥 On a hot lot, a bid must beat the last one by this much (and the clock after a bid is half as long). */
+export const HOT_RAISE = 2;
 
 // ── The host's settings ─────────────────────────────────────────────────────────
 
@@ -28,6 +34,7 @@ export type AucMarket = 'all' | 'scarce';
 export type AucMystery = 'none' | 'few' | 'many';
 export type AucSpeed = 'fast' | 'normal' | 'slow';
 export type AucReveal = 'places' | 'winner' | 'all';
+export type AucHot = 'off' | 'some' | 'many';
 
 export interface AucSettings {
   /** Open bids (each one seen, the lot's time extended) or sealed (one secret bid each, opened together). */
@@ -47,11 +54,21 @@ export interface AucSettings {
   veto: boolean;
   leftover: boolean;
   fate: boolean;
+  /** 🥔 One extra lot, late in the match, whose strength is a secret: very strong or very weak. */
+  potato: boolean;
+  /** 🔥 Some lots come up hot: bids go up by 2 and the clock runs twice as fast. */
+  hot: AucHot;
+  /** 🤝 Two captains may buy one lot together (open bids only). */
+  ally: boolean;
+  /** 🎁 A captain may give the fresh lot to somebody else, for a fee. */
+  gift: boolean;
+  /** ⏱ Each captain may add ten seconds to a lot's clock, once. */
+  timeout: boolean;
 }
 
 export const DEFAULT_SETTINGS: AucSettings = {
   mode: 'open', market: 'all', extra: 2, mystery: 'none', coins: 20, teamSize: 3, speed: 'normal', reveal: 'places',
-  steal: false, veto: false, leftover: false, fate: false,
+  steal: false, veto: false, leftover: false, fate: false, potato: false, hot: 'off', ally: false, gift: false, timeout: false,
 };
 
 const pick = <T>(v: unknown, allowed: readonly T[], d: T): T => (allowed as readonly unknown[]).includes(v) ? v as T : d;
@@ -71,6 +88,7 @@ export function cleanSettings(input: unknown, base: AucSettings = DEFAULT_SETTIN
     speed: pick(has('speed') ? i.speed : base.speed, ['fast', 'normal', 'slow'] as const, base.speed),
     reveal: pick(has('reveal') ? i.reveal : base.reveal, ['places', 'winner', 'all'] as const, base.reveal),
     steal: b('steal'), veto: b('veto'), leftover: b('leftover'), fate: b('fate'),
+    potato: b('potato'), hot: pick(has('hot') ? i.hot : base.hot, ['off', 'some', 'many'] as const, base.hot), ally: b('ally'), gift: b('gift'), timeout: b('timeout'),
   };
 }
 
@@ -145,10 +163,14 @@ export interface Team {
   members: string[];
   coinsLeft: number;
   /** Every purchase, in order: which lot, for how much (0 = handed out). A theft is a purchase at its cost. */
-  buys: Array<{ lot: string; price: number; stolen?: boolean }>;
+  buys: Array<{ lot: string; price: number; stolen?: boolean; shared?: boolean; gift?: boolean }>;
   /** The twists, once each per match. */
   stole: boolean;
   vetoed: boolean;
+  /** 🤝 🎁 ⏱ — each once per match. */
+  allied: boolean;
+  gifted: boolean;
+  paused: boolean;
 }
 
 export interface Lot {
@@ -163,6 +185,10 @@ export interface Lot {
   passed: string[];
   /** Sealed: each captain's secret bid, and when it came (an earlier envelope wins a tie). */
   sealed: Record<string, { amount: number; at: number }>;
+  /** 🔥 A hot lot. */
+  hot: boolean;
+  /** 🤝 Two captains buying it together (they bid as one: the price is split, and the player goes to both teams). */
+  ally: { a: string; b: string } | null;
 }
 
 export interface AuctionState {
@@ -173,8 +199,10 @@ export interface AuctionState {
   queue: string[];        // lots still to come, in random order
   unsold: string[];       // lots nobody bid on
   vetoed: string[];       // lots taken off the table by a veto (handed out only if nothing else is left)
-  /** Players stolen once may not be stolen again. */
+  /** Players stolen once may not be stolen again (nor may a player two captains bought together). */
   protected: string[];
+  /** 🔥 Lots that come up hot. */
+  hot: string[];
   lot: Lot | null;
   /** How many lots have been up so far (the one in front included). */
   shown: number;
@@ -189,18 +217,43 @@ export function maxBid(team: Team): number {
   return Math.max(0, team.coinsLeft - Math.max(0, open));
 }
 
-export const minBidOf = (st: AuctionState): number => st.mode === 'sealed' ? MIN_BID : Math.max(MIN_BID, (st.lot?.price ?? 0) + 1);
+export const minBidOf = (st: AuctionState): number => {
+  if (st.mode === 'sealed') return MIN_BID;
+  const price = st.lot?.price ?? 0;
+  return Math.max(MIN_BID, price + (st.lot?.hot && price > 0 ? HOT_RAISE : 1));
+};
+
+/** Whom a captain is bidding with on the lot in front (null when alone). */
+export function partnerOf(st: AuctionState, captain: string): string | null {
+  const a = st.lot?.ally;
+  if (!a) return null;
+  return a.a === captain ? a.b : a.b === captain ? a.a : null;
+}
+
+/** What one of two partners pays: the one who bid pays the odd coin. */
+export const splitPrice = (price: number): { big: number; small: number } => ({ big: Math.ceil(price / 2), small: Math.floor(price / 2) });
+
+/** The most this captain may bid now: alone, what their team allows; with a partner, the price the two can split. */
+export function maxBidFor(st: AuctionState, captain: string): number {
+  const t = st.teams[captain];
+  if (!t) return 0;
+  const mine = maxBid(t);
+  const p = partnerOf(st, captain);
+  if (!p) return mine;
+  const theirs = maxBid(st.teams[p]!);
+  return Math.max(0, Math.min(2 * mine, 2 * theirs + 1));
+}
 
 /** Starts an auction: the captains with their coins, and the lots in a random order. */
 export function newAuction(
   captains: string[], lots: string[], shuffle: <T>(a: T[]) => T[],
-  opts: { coins: number; size: number; mode?: AucMode; timing?: Timing } = { coins: DEFAULT_SETTINGS.coins, size: DEFAULT_SETTINGS.teamSize },
+  opts: { coins: number; size: number; mode?: AucMode; timing?: Timing; hot?: string[] } = { coins: DEFAULT_SETTINGS.coins, size: DEFAULT_SETTINGS.teamSize },
 ): AuctionState {
   const teams: Record<string, Team> = {};
-  for (const c of captains) teams[c] = { captain: c, size: opts.size, members: [], coinsLeft: opts.coins, buys: [], stole: false, vetoed: false };
+  for (const c of captains) teams[c] = { captain: c, size: opts.size, members: [], coinsLeft: opts.coins, buys: [], stole: false, vetoed: false, allied: false, gifted: false, paused: false };
   return {
     mode: opts.mode ?? 'open', timing: opts.timing ?? TIMINGS.normal,
-    teams, order: [...captains], queue: shuffle([...lots]), unsold: [], vetoed: [], protected: [], lot: null, shown: 0, done: false,
+    teams, order: [...captains], queue: shuffle([...lots]), unsold: [], vetoed: [], protected: [], hot: [...(opts.hot ?? [])], lot: null, shown: 0, done: false,
   };
 }
 
@@ -217,10 +270,14 @@ export function canBid(st: AuctionState, captain: string, bid: number): Ok {
     if (st.lot.sealed[captain]) return { ok: false, error: 'კონვერტი უკვე ჩადე.' };
     if (st.lot.passed.includes(captain)) return { ok: false, error: 'ამ ლოტზე დაპასე.' };
   } else if (st.lot.leader === captain) return { ok: false, error: 'შენ უკვე ხარ ყველაზე მაღალი.' };
+  else if (st.lot.leader && st.lot.leader === partnerOf(st, captain)) return { ok: false, error: 'შენი პარტნიორი უკვე ყველაზე მაღალია.' };
+  const partner = partnerOf(st, captain);
+  if (partner && openPlaces(st.teams[partner]!) <= 0) return { ok: false, error: 'პარტნიორის გუნდი უკვე სავსეა.' };
   if (!Number.isInteger(bid) || bid < MIN_BID) return { ok: false, error: 'ბიდი მთელი რიცხვი უნდა იყოს.' };
   const min = minBidOf(st);
   if (bid < min) return { ok: false, error: `ბიდი ${min}-ზე ნაკლები არ უნდა იყოს.` };
-  if (bid > maxBid(t)) return { ok: false, error: `ამდენს ვერ გაიღებ — მაქსიმუმ ${maxBid(t)} ქოინი.` };
+  const most = maxBidFor(st, captain);
+  if (bid > most) return { ok: false, error: `ამდენს ვერ გაიღებ — მაქსიმუმ ${most} ქოინი.` };
   return { ok: true };
 }
 
@@ -228,9 +285,11 @@ export function canBid(st: AuctionState, captain: string, bid: number): Ok {
 export function canStillBid(st: AuctionState, captain: string): boolean {
   const t = st.teams[captain];
   if (!t || !st.lot || st.done) return false;
-  if (openPlaces(t) <= 0 || maxBid(t) < minBidOf(st)) return false;
+  if (openPlaces(t) <= 0 || maxBidFor(st, captain) < minBidOf(st)) return false;
   if (st.mode === 'sealed') return !st.lot.sealed[captain];
-  return st.lot.leader !== captain;
+  const partner = partnerOf(st, captain);
+  if (partner && openPlaces(st.teams[partner]!) <= 0) return false;
+  return st.lot.leader !== captain && !(partner && st.lot.leader === partner);
 }
 
 /** Puts the next lot on the table — unless every team is full, or there are no more. */
@@ -241,7 +300,7 @@ export function openNextLot(st: AuctionState, now: number): void {
   if (next === undefined) { st.done = true; return; }
   st.shown += 1;
   const len = st.mode === 'sealed' ? st.timing.sealed : st.timing.first;
-  st.lot = { id: next, price: 0, leader: null, endsAt: now + len, startedAt: now, passed: [], sealed: {} };
+  st.lot = { id: next, price: 0, leader: null, endsAt: now + len, startedAt: now, passed: [], sealed: {}, hot: st.hot.includes(next), ally: null };
 }
 
 /** A bid on the lot in front. Open: it leads, and the lot gets a little more time. Sealed: the envelope goes in. */
@@ -256,14 +315,15 @@ export function placeBid(st: AuctionState, captain: string, bid: number, now: nu
   lot.price = bid;
   lot.leader = captain;
   lot.passed = lot.passed.filter(x => x !== captain);
-  lot.endsAt = Math.min(lot.startedAt + st.timing.cap, Math.max(lot.endsAt, now + st.timing.after));
+  const after = lot.hot ? Math.round(st.timing.after / 2) : st.timing.after;
+  lot.endsAt = Math.min(lot.startedAt + st.timing.cap, Math.max(lot.endsAt, now + after));
   return { ok: true };
 }
 
 /** A captain will not bid on this one. */
 export function pass(st: AuctionState, captain: string): Ok {
   if (!st.lot || st.done || !st.teams[captain]) return { ok: false, error: 'ახლა ვერ იპასებ.' };
-  if (st.mode === 'open' && st.lot.leader === captain) return { ok: false, error: 'შენ ხარ ყველაზე მაღალი — პასი არ შეიძლება.' };
+  if (st.mode === 'open' && (st.lot.leader === captain || (st.lot.leader && st.lot.leader === partnerOf(st, captain)))) return { ok: false, error: 'შენ ხარ ყველაზე მაღალი — პასი არ შეიძლება.' };
   if (st.mode === 'sealed' && st.lot.sealed[captain]) return { ok: false, error: 'კონვერტი უკვე ჩადე.' };
   if (!st.lot.passed.includes(captain)) st.lot.passed.push(captain);
   return { ok: true };
@@ -285,7 +345,7 @@ export function openEnvelopes(lot: Lot): { leader: string | null; price: number;
 }
 
 /** Ends the lot in front: sold to the leader (sealed: the envelopes opened), or set aside. */
-export function closeLot(st: AuctionState): { sold: boolean; lot: string; leader: string | null; price: number; bids?: Array<{ captain: string; amount: number }> } | null {
+export function closeLot(st: AuctionState): { sold: boolean; lot: string; leader: string | null; price: number; ally?: string; bids?: Array<{ captain: string; amount: number }> } | null {
   const lot = st.lot;
   if (!lot) return null;
   st.lot = null;
@@ -296,6 +356,16 @@ export function closeLot(st: AuctionState): { sold: boolean; lot: string; leader
   }
   if (lot.leader) {
     const t = st.teams[lot.leader]!;
+    const partnerId = lot.ally ? (lot.ally.a === lot.leader ? lot.ally.b : lot.ally.b === lot.leader ? lot.ally.a : null) : null;
+    const pt = partnerId ? st.teams[partnerId] : undefined;
+    // 🤝 bought together: the price is split, and the player is in both teams (if the partner has no place left by now, the leader pays it all)
+    if (pt && partnerId && openPlaces(pt) > 0 && st.mode === 'open') {
+      const { big, small } = splitPrice(lot.price);
+      t.members.push(lot.id); t.coinsLeft -= big; t.buys.push({ lot: lot.id, price: big, shared: true });
+      pt.members.push(lot.id); pt.coinsLeft -= small; pt.buys.push({ lot: lot.id, price: small, shared: true });
+      st.protected.push(lot.id);
+      return { sold: true, lot: lot.id, leader: lot.leader, price: lot.price, ally: partnerId };
+    }
     t.members.push(lot.id);
     t.coinsLeft -= lot.price;
     t.buys.push({ lot: lot.id, price: lot.price });
@@ -317,6 +387,64 @@ export function veto(st: AuctionState, captain: string): { ok: true; lot: string
   st.vetoed.push(id);
   st.lot = null;
   return { ok: true, lot: id };
+}
+
+/** 🤝 Whether `from` may offer `to` to buy the lot in front together. */
+export function canAlly(st: AuctionState, from: string, to: string): Ok {
+  const a = st.teams[from], b = st.teams[to];
+  if (!a || !b || from === to || !st.lot || st.done) return { ok: false, error: 'ახლა ალიანსი არ შეიძლება.' };
+  if (st.mode !== 'open') return { ok: false, error: 'ალიანსი მხოლოდ ღია ბიდებშია.' };
+  if (st.lot.ally) return { ok: false, error: 'ამ ლოტზე ალიანსი უკვე არის.' };
+  if (a.allied) return { ok: false, error: 'ალიანსი უკვე გამოიყენე.' };
+  if (b.allied) return { ok: false, error: 'მას ალიანსი უკვე გამოუყენებია.' };
+  if (openPlaces(a) <= 0 || openPlaces(b) <= 0) return { ok: false, error: 'ერთ-ერთის გუნდი სავსეა.' };
+  if (st.lot.leader === from || st.lot.leader === to) return { ok: false, error: 'ლიდერთან ალიანსი უკვე გვიანია.' };
+  return { ok: true };
+}
+
+/** 🤝 The partner said yes: from now on the two bid as one on this lot. */
+export function formAlly(st: AuctionState, from: string, to: string): Ok {
+  const c = canAlly(st, from, to);
+  if (!c.ok) return c;
+  st.lot!.ally = { a: from, b: to };
+  st.teams[from]!.allied = true; st.teams[to]!.allied = true;
+  return { ok: true };
+}
+
+/** 🎁 Whether `from` may give the lot in front, before anybody has bid, to `to`. */
+export function canGift(st: AuctionState, from: string, to: string): Ok {
+  const a = st.teams[from], b = st.teams[to];
+  if (!a || !b || from === to || !st.lot || st.done) return { ok: false, error: 'ახლა ვერ აჩუქებ.' };
+  if (a.gifted) return { ok: false, error: 'საჩუქარი უკვე გამოიყენე.' };
+  if (st.lot.price > 0 || st.lot.leader || Object.keys(st.lot.sealed).length > 0 || st.lot.ally) return { ok: false, error: 'აჩუქება შეიძლება მხოლოდ სანამ ვინმე ბიდავს.' };
+  if (openPlaces(b) <= 0) return { ok: false, error: 'მის გუნდში ადგილი აღარ არის.' };
+  if (maxBid(a) < GIFT_FEE) return { ok: false, error: `აჩუქებას ${GIFT_FEE} ქოინი უნდა.` };
+  return { ok: true };
+}
+
+/** 🎁 The lot in front goes to `to` for nothing; `from` pays the fee. It cannot be refused. */
+export function gift(st: AuctionState, from: string, to: string): { ok: true; lot: string } | { ok: false; error: string } {
+  const c = canGift(st, from, to);
+  if (!c.ok) return c;
+  const id = st.lot!.id;
+  st.teams[from]!.coinsLeft -= GIFT_FEE;
+  st.teams[from]!.gifted = true;
+  st.teams[to]!.members.push(id);
+  st.teams[to]!.buys.push({ lot: id, price: 0, gift: true });
+  st.lot = null;
+  return { ok: true, lot: id };
+}
+
+/** ⏱ A captain adds ten seconds to the lot's clock (once a match). */
+export function extendLot(st: AuctionState, captain: string): Ok {
+  const t = st.teams[captain];
+  if (!t || !st.lot || st.done) return { ok: false, error: 'ახლა ტაიმაუტი არ შეიძლება.' };
+  if (t.paused) return { ok: false, error: 'ტაიმაუტი უკვე გამოიყენე.' };
+  if (openPlaces(t) <= 0) return { ok: false, error: 'შენი გუნდი სავსეა.' };
+  t.paused = true;
+  st.lot.endsAt += TIMEOUT_MS;
+  st.lot.startedAt += TIMEOUT_MS;
+  return { ok: true };
 }
 
 /** What it costs `thief` to take `lot` from `victim`: what was paid for it, and the fee. */

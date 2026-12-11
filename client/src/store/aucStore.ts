@@ -3,10 +3,10 @@ import { emitWithAck, socket } from '@/lib/socket';
 import { registerMatchResume } from '@/lib/matchResume';
 import { useAuthStore } from '@/store/authStore';
 import { tableActions, bindTableEvents, fetchWatchItems, myTableId, type TableNotice, type Nudge, type TableStore } from '@/store/tableExtras';
-import type { AucState, AucListItem, AucWatchItem, AucBoard, AucPoolEntry, AucImportResult, AucSettings } from '@/types/auc';
+import type { AucState, AucListItem, AucWatchItem, AucBoard, AucPoolEntry, AucImportResult, AucSettings, AucChatLine } from '@/types/auc';
 
 /** Must match services/aucService.ts: a phone and a server that disagree must not play together. */
-export const ENGINE = 3;
+export const ENGINE = 4;
 
 function unwrap<T>(res: any): T { if (!res?.ok) throw new Error(res?.error ?? 'Unknown error'); return res.data as T; }
 
@@ -26,6 +26,8 @@ interface AucStore {
   /** The clock difference to the server (ms), so that a phase's end is the same moment on every phone. */
   skew: number;
   emotes: EmoteEntry[];
+  /** 💬 What has been said in this room since this phone came in. */
+  chat: AucChatLine[];
   list: AucListItem[];
   watchList: AucWatchItem[];
   busy: boolean;
@@ -49,6 +51,13 @@ interface AucStore {
   setSettings: (patch: Partial<AucSettings>) => Promise<boolean>;
   rematch: () => Promise<void>;
   emote: (e: string) => void;
+  abort: () => Promise<boolean>;
+  ally: (to: string) => Promise<boolean>;
+  allyAnswer: (yes: boolean) => Promise<boolean>;
+  gift: (to: string) => Promise<boolean>;
+  timeout: () => Promise<boolean>;
+  say: (text: string) => Promise<string | null>;
+  mute: (target: string, on: boolean) => Promise<boolean>;
   clearClosed: () => void;
   clearError: () => void;
   clearNotice: TableStore['clearNotice'];
@@ -70,8 +79,19 @@ function seat(d: AucState, prev: AucState | null): Partial<AucStore> {
   return { room: d, stateAt: Date.now(), busy: false, closed: false };
 }
 
+/** One request about the room I am in: true when it was done, otherwise the reason goes on the screen. */
+async function callRoom(event: string, data: Record<string, unknown>): Promise<boolean> {
+  const room = useAucStore.getState().room;
+  if (!room) return false;
+  try {
+    const r = await emitWithAck<any, any>(`auc:${event}`, { matchId: room.id, ...data });
+    if (!r?.ok) { useAucStore.setState({ error: r?.error ?? 'error' }); return false; }
+    return true;
+  } catch (e: any) { useAucStore.setState({ error: e.message }); return false; }
+}
+
 export const useAucStore = create<AucStore>((set, get) => ({
-  room: null, stateAt: 0, skew: 0, emotes: [], list: [], watchList: [], busy: false, error: null, closed: false, notice: null, nudgedBy: null,
+  room: null, stateAt: 0, skew: 0, emotes: [], chat: [], list: [], watchList: [], busy: false, error: null, closed: false, notice: null, nudgedBy: null,
 
   ...tableActions('auc', () => get().room?.id ?? null),
   clearNotice: () => set({ notice: null }),
@@ -115,7 +135,7 @@ export const useAucStore = create<AucStore>((set, get) => ({
     const { room } = get();
     if (!room) return;
     left.add(room.id);
-    set({ room: null, emotes: [] });
+    set({ room: null, emotes: [], chat: [] });
     try { await emitWithAck<any, any>('auc:leave', { matchId: room.id }); } catch { /* the server drops us when the socket goes anyway */ }
   },
   start: async () => {
@@ -164,6 +184,19 @@ export const useAucStore = create<AucStore>((set, get) => ({
     if (!room) return;
     try { (socket as any).emit('auc:emote', { matchId: room.id, e }); } catch { /* ignore */ }
   },
+  abort: async () => callRoom('abort', {}),
+  ally: async to => callRoom('ally', { to }),
+  allyAnswer: async yes => callRoom('ally_answer', { yes }),
+  gift: async to => callRoom('gift', { to }),
+  timeout: async () => callRoom('timeout', {}),
+  mute: async (target, on) => callRoom('mute', { target, on }),
+  /** Says a line to the room; the answer is null when it went, or the reason it did not. */
+  say: async text => {
+    const { room } = get();
+    if (!room) return 'არა';
+    try { const r = await emitWithAck<any, any>('auc:say', { matchId: room.id, text }); return r?.ok ? null : (r?.error ?? 'ვერ გაიგზავნა'); }
+    catch (e: any) { return e.message; }
+  },
   importPool: async (text, mode) => {
     try { return unwrap<AucImportResult>(await emitWithAck<any, any>('auc:pool_import', { text, mode })); }
     catch (e: any) { set({ error: e.message }); return null; }
@@ -203,17 +236,20 @@ export const useAucStore = create<AucStore>((set, get) => ({
     return { emotes: [...s.emotes.filter(x => at - x.at < 3000), { id: seq++, u: d.u, e: d.e, at }].slice(-10) };
   });
 });
+(socket as any).on('auc:say', (d: { id: string; n: number; u: string; name: string; text: string; watcher: boolean }) => {
+  useAucStore.setState(s => (s.room?.id !== d.id ? {} : { chat: [...s.chat, { n: d.n, u: d.u, name: d.name, text: d.text, watcher: d.watcher, at: Date.now() }].slice(-40) }));
+});
 (socket as any).on('auc:list_update', (l: AucListItem[]) => useAucStore.setState({ list: l }));
 (socket as any).on('auc:gone', (d: { id: string }) => {
   left.add(d?.id);
-  useAucStore.setState(s => (s.room?.id !== d?.id ? {} : { room: null, emotes: [], closed: true }));
+  useAucStore.setState(s => (s.room?.id !== d?.id ? {} : { room: null, emotes: [], chat: [], closed: true }));
 });
 bindTableEvents('auc', {
   onNudged: from => useAucStore.setState({ nudgedBy: { from, at: Date.now() } }),
   onKicked: by => {
     const r = useAucStore.getState().room;
     if (r) left.add(r.id);
-    useAucStore.setState({ room: null, emotes: [], notice: by === 'staff' ? 'kicked-staff' : 'kicked-host' });
+    useAucStore.setState({ room: null, emotes: [], chat: [], notice: by === 'staff' ? 'kicked-staff' : 'kicked-host' });
   },
 });
 
@@ -231,5 +267,5 @@ registerMatchResume<AucState>('auc:resume', d => {
     return;
   }
   if (stale.status === 'lobby') void useAucStore.getState().joinRoom(stale.code, name);
-  else useAucStore.setState({ room: null, emotes: [] });
+  else useAucStore.setState({ room: null, emotes: [], chat: [] });
 });
