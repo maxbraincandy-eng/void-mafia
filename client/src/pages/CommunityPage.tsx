@@ -21,6 +21,8 @@ import { ProfileModalV2 } from '@/components/community/ProfileModalV2';
 import { CommunitySearchPanel } from '@/components/community/CommunitySearchPanel';
 import { PostDetailModal } from '@/components/community/PostDetailModal';
 import { useSocialStore } from '@/store/socialStore';
+import { isMafiaNewYear } from '@/lib/newYear';
+import { NewYearLayer } from '@/components/game/NewYearLayer';
 
 type CommunityTab = 'feed' | 'voice' | 'people' | 'games' | 'debates' | 'activity' | 'events' | 'leaderboard';
 
@@ -100,6 +102,8 @@ export function CommunityPage() {
 
   return (
     <div className="min-h-screen pb-20 relative overflow-hidden" style={{ background: 'var(--bg-main)' }}>
+      {/* New Year: lights, snow, a tree and a gift behind the page, in season only. */}
+      {isMafiaNewYear() && <NewYearLayer phase="day" />}
       <div className="absolute top-0 right-0 w-80 h-80 rounded-full blur-[120px] pointer-events-none" style={{ background: 'var(--vm-orb-1)' }} />
       <div className="absolute bottom-0 left-0 w-64 h-64 rounded-full blur-[100px] pointer-events-none" style={{ background: 'var(--vm-orb-2)' }} />
 
@@ -119,6 +123,7 @@ export function CommunityPage() {
             >
               {t.community.header}
             </h1>
+            {isMafiaNewYear() && <span aria-hidden className="leading-none" data-testid="ny-title" style={{ fontSize: 18, marginLeft: 6, filter: 'drop-shadow(0 0 6px rgba(52,224,207,0.7))' }}>🎄🎅</span>}
             <p className="font-mono text-[12px] text-white/35 mt-0.5 truncate">{t.community.tagline}</p>
           </div>
           <div className="flex items-center gap-1.5 flex-shrink-0">

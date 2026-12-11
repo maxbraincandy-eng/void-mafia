@@ -5,6 +5,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Phase } from '@/types/index';
 import { NIGHTISH } from './PhaseAtmosphere';
@@ -26,12 +27,14 @@ export function NewYearLayer({ phase }: { phase: Phase }) {
     prevNight.current = night;
   }, [night, still]);
 
-  return (
+  // Drawn straight into <body>: a page that is animated in (a transform or will-change above it) would otherwise make "fixed"
+  // mean "fixed to that page", and the lights would scroll away with it.
+  if (typeof document === 'undefined') return null;
+  return createPortal(
     <>
       {/* ── Ambient: behind the table ─────────────────────────────────── */}
       <div className="fixed inset-0 pointer-events-none overflow-hidden" style={{ zIndex: 0 }} aria-hidden data-testid="newyear-layer">
         <style>{`@keyframes nyFall{0%{transform:translate3d(0,-8vh,0)}100%{transform:translate3d(var(--dx),108vh,0)}}@keyframes nyBlink{0%,100%{opacity:1}50%{opacity:.25}}`}</style>
-        <Garland still={still} />
         {!still && <Snow count={night ? 34 : 22} />}
         {/* a tree and a gift in each lower corner — the right ones stay in view when a side menu covers the left */}
         <span className="absolute bottom-3 left-2 text-[28px] select-none" style={{ filter: 'drop-shadow(0 0 10px rgba(52,224,207,0.45))', opacity: 0.8 }}>🎄</span>
@@ -55,11 +58,15 @@ export function NewYearLayer({ phase }: { phase: Phase }) {
         </AnimatePresence>
       </div>
 
+      {/* The lights get a strip of their own above sticky headers (a header would hide them), 30 px high and never in the way. */}
+      <div className="fixed top-0 left-0 w-full pointer-events-none" style={{ zIndex: 40 }} aria-hidden><Garland still={still} /></div>
+
       {/* ── Night falls: a sleigh and a handful of flakes, above everything, for a couple of seconds ── */}
       <AnimatePresence>
         {sleigh > 0 && <Sleigh key={sleigh} onDone={() => setSleigh(0)} />}
       </AnimatePresence>
-    </>
+    </>,
+    document.body,
   );
 }
 

@@ -2,6 +2,8 @@ import { motion } from 'framer-motion';
 import { useT } from '@/store/langStore';
 import { GamesTab } from '@/components/community/GamesTab';
 import { VoidGamesIcon } from '@/components/ui/VoidGamesIcon';
+import { isMafiaNewYear } from '@/lib/newYear';
+import { NewYearLayer } from '@/components/game/NewYearLayer';
 
 export function GamesPage({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () => void; onOpenBackrooms?: () => void }) {
   const t = useT();
@@ -15,6 +17,8 @@ export function GamesPage({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =
       className="min-h-screen"
       style={{ background: 'var(--bg-main)' }}
     >
+      {/* New Year: lights, snow, a tree and a gift behind the page, in season only. */}
+      {isMafiaNewYear() && <NewYearLayer phase="day" />}
       {/* Header */}
       <div
         className="sticky z-10 px-4 pt-4 pb-3 safe-top-pos"
@@ -31,7 +35,7 @@ export function GamesPage({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =
               className="font-display font-bold text-lg leading-none"
               style={{ color: 'var(--vm-games-color)', textShadow: 'var(--vm-games-shadow)' }}
             >
-              {t.nav.games}
+              {t.nav.games}{isMafiaNewYear() && <span aria-hidden data-testid="ny-title" style={{ fontSize: 16, marginLeft: 6, textShadow: 'none' }}>🎄🎅</span>}
             </h1>
             {/* One line, always: at 12px + widest tracking this wrapped onto a
                 third row on a phone and pushed the whole catalogue down. */}
