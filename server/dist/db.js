@@ -37,10 +37,13 @@ function buildDatabaseUrl() {
     return undefined;
 }
 const DATABASE_URL = buildDatabaseUrl();
+// With the database's own certificate (DATABASE_SSL_CA) the connection is verified against it. Without one it stays as it
+// always was — encrypted, not verified: the hosting's database proxy signs with a certificate of its own, and demanding the
+// system's trusted roots ("ssl: true") made every connection fail with "self-signed certificate in certificate chain".
 const DATABASE_SSL = process.env.NODE_ENV === 'production'
     ? (process.env.DATABASE_SSL_CA
         ? { ca: process.env.DATABASE_SSL_CA, rejectUnauthorized: true }
-        : true)
+        : { rejectUnauthorized: false })
     : undefined;
 console.log('[Database] provider = postgresql');
 console.log(`[Database] DATABASE_URL exists = ${!!DATABASE_URL}`);
