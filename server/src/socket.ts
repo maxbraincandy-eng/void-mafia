@@ -15,7 +15,7 @@ import {
 } from './services/roomService.js';
 import {
   startGame, setPhase, advancePhase, submitNightAction, submitVote, submitNomination,
-  checkWin, isWinner, buildGameOverResult, allNightActionsSubmitted, skipNight, getInvestigationResult,
+  checkWin, isWinner, buildGameOverResult, allNightActionsSubmitted, skipNight, doubleElimView, classicTie, getInvestigationResult,
   getTrackResult, resolveVotes,
   submitDonCheck, submitSheriffCheck, submitMafiaKillVote, submitDoubleEliminationVote,
   allMafiaKillVotesSubmitted, allDoubleElimVotesSubmitted,
@@ -1552,6 +1552,7 @@ function startPhaseTimer(io: AppServer, room: Room): void {
       const wasDonCheck = room.phase === 'don_check';
       const wasDoubleElimVote = room.phase === 'double_elim_vote';
       if (room.phase === 'voting' || room.phase === 'revote') announceVoteResult(io, room);
+      const deTally = wasDoubleElimVote ? doubleElimView(room) : null;
       advancePhase(room); const nextPhase = room.phase as Phase;
       // ── Replay: record phase change ──────────────────────────────────
       if (nextPhase !== 'game_over') {
@@ -1563,14 +1564,9 @@ function startPhaseTimer(io: AppServer, room: Room): void {
       if (wasNight || resolvedDonNight) { announceNightResult(io, room); notifySpies(io, room); notifyTrackers(io, room); notifyCultConversions(io, room); notifyRoleblocked(io, room); }
       if (wasSpeech && nextPhase !== 'speech') announceSpeechEnd(io, room, nextPhase);
       if (wasDonCheck) broadcastSystemMsg(io, room, 'Don has completed the night check. Mafia selecting target...');
-      if (wasDoubleElimVote) {
-        const dm = room.donModeState;
-        if (dm) {
-          const yes = Object.values(dm.doubleEliminationVotes).filter(v => v).length;
-          const no = Object.values(dm.doubleEliminationVotes).filter(v => !v).length;
-          if (yes > no) broadcastSystemMsg(io, room, '⚖️ გადაწყვეტილება: ორივე მოთამაშე გაძევებულია.');
-          else broadcastSystemMsg(io, room, '⚖️ გადაწყვეტილება: ორივე მოთამაშე რჩება.');
-        }
+      if (wasDoubleElimVote && deTally) {
+        if (deTally.yes > deTally.no) broadcastSystemMsg(io, room, '⚖️ გადაწყვეტილება: ორივე მოთამაშე გაძევებულია.');
+        else broadcastSystemMsg(io, room, '⚖️ გადაწყვეტილება: ორივე მოთამაშე რჩება.');
       }
       if (nextPhase === 'don_check') {
         // Send private notification to Don only
@@ -2121,7 +2117,8 @@ function announceVoteResult(io: AppServer, room: Room): void {
       });
     }
   } else {
-    broadcastSystemMsg(io, room, 'The vote ended in a tie. No one was eliminated.');
+    if (classicTie(room)) broadcastSystemMsg(io, room, '⚖️ ხმები გაიყო. ახლა ყველა წყვეტს: დაისაჯოს თუ არა ორივე მოთამაშე.');
+    else broadcastSystemMsg(io, room, 'The vote ended in a tie. No one was eliminated.');
   }
 }
 
@@ -3391,10 +3388,9 @@ export function attachSocketHandlers(io: AppServer): void {
         if (allDoubleElimVotesSubmitted(room)) {
           timerService.stop(room.id);
           room.timer = 0;
-          const dm = room.donModeState;
-          const votes = dm ? Object.values(dm.doubleEliminationVotes) : [];
-          const yesCount = votes.filter(v => v).length;
-          const noCount = votes.filter(v => !v).length;
+          const tally = doubleElimView(room);
+          const yesCount = tally?.yes ?? 0;
+          const noCount = tally?.no ?? 0;
           if (yesCount > noCount) broadcastSystemMsg(io, room, '⚖️ გადაწყვეტილება: ორივე მოთამაშე გაძევებულია.');
           else broadcastSystemMsg(io, room, '⚖️ გადაწყვეტილება: ორივე მოთამაშე რჩება.');
           advancePhase(room);

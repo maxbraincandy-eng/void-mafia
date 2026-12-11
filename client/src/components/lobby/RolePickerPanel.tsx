@@ -483,8 +483,8 @@ export function RolePickerPanel({ settings, playerCount, onUpdate, isLoading, re
 
         <div>
           <label className="text-[11px] font-mono text-white/40 block mb-1">{rp.tieVoteRule}</label>
-          <div className="flex gap-2">
-            {(['no_elimination', 'random'] as const).map(rule => (
+          <div className="flex flex-wrap gap-2">
+            {(['no_elimination', 'random', 'double_vote'] as const).map(rule => (
               <button
                 key={rule}
                 type="button"
@@ -497,7 +497,7 @@ export function RolePickerPanel({ settings, playerCount, onUpdate, isLoading, re
                     : 'border-white/8 text-white/30 hover:text-white/60',
                 )}
               >
-                {rule === 'no_elimination' ? rp.noElimination : rp.randomPick}
+                {rule === 'no_elimination' ? rp.noElimination : rule === 'random' ? rp.randomPick : rp.doubleVote}
               </button>
             ))}
           </div>

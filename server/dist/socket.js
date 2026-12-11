@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { randomUUID } from 'crypto';
 import { ok, err, } from './types/index.js';
 import { createRoom, getRoom, getRoomByCode, deleteRoom, addPlayer, addSpectatorPlayer, removePlayer, reseatForDonModerator, getPlayerBySocket, toPublicRoom, getHostPlayer, toRoomListItem, getAllRooms, getPlayerByProfile, transferHost, rematchRoom, setPlayerAvatarUrl, enqueueForNextRound, dequeueFromNextRound, promoteQueuedPlayers, becomeSpectator, becomePlayer, } from './services/roomService.js';
-import { startGame, setPhase, advancePhase, submitNightAction, submitVote, submitNomination, checkWin, isWinner, buildGameOverResult, allNightActionsSubmitted, skipNight, getInvestigationResult, getTrackResult, resolveVotes, submitDonCheck, submitSheriffCheck, submitMafiaKillVote, submitDoubleEliminationVote, allMafiaKillVotesSubmitted, allDoubleElimVotesSubmitted, } from './services/gameService.js';
+import { startGame, setPhase, advancePhase, submitNightAction, submitVote, submitNomination, checkWin, isWinner, buildGameOverResult, allNightActionsSubmitted, skipNight, doubleElimView, classicTie, getInvestigationResult, getTrackResult, resolveVotes, submitDonCheck, submitSheriffCheck, submitMafiaKillVote, submitDoubleEliminationVote, allMafiaKillVotesSubmitted, allDoubleElimVotesSubmitted, } from './services/gameService.js';
 import { createPlayerMessage, createSystemMessage, addMessage, validateChat, } from './services/chatService.js';
 import { registerCheckersHandlers, handleCheckersDisconnect } from './checkers.js';
 import { registerJokerHandlers, handleJokerDisconnect } from './joker.js';
@@ -1428,6 +1428,7 @@ function startPhaseTimer(io, room) {
         const wasDoubleElimVote = room.phase === 'double_elim_vote';
         if (room.phase === 'voting' || room.phase === 'revote')
             announceVoteResult(io, room);
+        const deTally = wasDoubleElimVote ? doubleElimView(room) : null;
         advancePhase(room);
         const nextPhase = room.phase;
         // ── Replay: record phase change ──────────────────────────────────
@@ -1448,16 +1449,11 @@ function startPhaseTimer(io, room) {
             announceSpeechEnd(io, room, nextPhase);
         if (wasDonCheck)
             broadcastSystemMsg(io, room, 'Don has completed the night check. Mafia selecting target...');
-        if (wasDoubleElimVote) {
-            const dm = room.donModeState;
-            if (dm) {
-                const yes = Object.values(dm.doubleEliminationVotes).filter(v => v).length;
-                const no = Object.values(dm.doubleEliminationVotes).filter(v => !v).length;
-                if (yes > no)
-                    broadcastSystemMsg(io, room, '⚖️ გადაწყვეტილება: ორივე მოთამაშე გაძევებულია.');
-                else
-                    broadcastSystemMsg(io, room, '⚖️ გადაწყვეტილება: ორივე მოთამაშე რჩება.');
-            }
+        if (wasDoubleElimVote && deTally) {
+            if (deTally.yes > deTally.no)
+                broadcastSystemMsg(io, room, '⚖️ გადაწყვეტილება: ორივე მოთამაშე გაძევებულია.');
+            else
+                broadcastSystemMsg(io, room, '⚖️ გადაწყვეტილება: ორივე მოთამაშე რჩება.');
         }
         if (nextPhase === 'don_check') {
             // Send private notification to Don only
@@ -2001,7 +1997,10 @@ function announceVoteResult(io, room) {
         }
     }
     else {
-        broadcastSystemMsg(io, room, 'The vote ended in a tie. No one was eliminated.');
+        if (classicTie(room))
+            broadcastSystemMsg(io, room, '⚖️ ხმები გაიყო. ახლა ყველა წყვეტს: დაისაჯოს თუ არა ორივე მოთამაშე.');
+        else
+            broadcastSystemMsg(io, room, 'The vote ended in a tie. No one was eliminated.');
     }
 }
 function notifyRoleblocked(io, room) {
@@ -3358,10 +3357,9 @@ export function attachSocketHandlers(io) {
                 if (allDoubleElimVotesSubmitted(room)) {
                     timerService.stop(room.id);
                     room.timer = 0;
-                    const dm = room.donModeState;
-                    const votes = dm ? Object.values(dm.doubleEliminationVotes) : [];
-                    const yesCount = votes.filter(v => v).length;
-                    const noCount = votes.filter(v => !v).length;
+                    const tally = doubleElimView(room);
+                    const yesCount = tally?.yes ?? 0;
+                    const noCount = tally?.no ?? 0;
                     if (yesCount > noCount)
                         broadcastSystemMsg(io, room, '⚖️ გადაწყვეტილება: ორივე მოთამაშე გაძევებულია.');
                     else

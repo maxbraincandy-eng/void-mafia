@@ -3,6 +3,8 @@ import { santaState, hasDoubleVote } from './newYear.js';
 export { isWinner } from './winner.js';
 import { buildRoleDeck, buildAutoRoleDeck, buildDonModeRoleDeck, validateRoleDistribution, getTeam, isSuspiciousToSheriff, getRole } from './roleService.js';
 import { getAlivePlayers } from './roomService.js';
+import { classicTies, classicTie, classicTiePending, doubleElimView } from './classicTie.js';
+export { classicTie, classicTiePending, doubleElimView };
 import { tryTriggerEvent, setRoomEvent, clearRoomEvent } from './dynamicEventService.js';
 // ── Start Game ────────────────────────────────────────────────────────
 export function startGame(room) {
@@ -161,7 +163,7 @@ export function setPhase(room, phase) {
         }
         case 'trial_defense': {
             // Timer per candidate is set when trialDefenseState is initialized
-            const spc = room.settings.trialDefense?.secondsPerCandidate ?? 30;
+            const spc = classicTies.get(room)?.defense ? 30 : (room.settings.trialDefense?.secondsPerCandidate ?? 30);
             room.timer = spc;
             room.maxTimer = spc;
             break;
@@ -253,6 +255,11 @@ export function setPhase(room, phase) {
         case 'double_elim_vote': {
             if (room.donModeState)
                 room.donModeState.doubleEliminationVotes = {};
+            else {
+                const ct = classicTies.get(room);
+                if (ct)
+                    ct.votes = {};
+            }
             for (const p of room.players.values())
                 p.hasActedThisPhase = false;
             room.timer = 30;
@@ -385,13 +392,21 @@ export function advancePhase(room) {
             }
             if (validIdx < candidateIds.length) {
                 room.trialDefenseState.currentCandidateIdx = validIdx;
-                const spc = room.settings.trialDefense?.secondsPerCandidate ?? 30;
+                const spc = classicTies.get(room)?.defense ? 30 : (room.settings.trialDefense?.secondsPerCandidate ?? 30);
                 room.timer = spc;
                 room.maxTimer = spc;
                 return 'trial_defense';
             }
             // All candidates done — move to voting
             room.trialDefenseState = null;
+            {
+                const ct = classicTies.get(room);
+                if (ct?.defense) {
+                    ct.defense = false;
+                    setPhase(room, 'double_elim_vote');
+                    return 'double_elim_vote';
+                }
+            }
             setPhase(room, 'voting');
             return 'voting';
         }
@@ -400,6 +415,15 @@ export function advancePhase(room) {
             // announceVoteResult in socket.ts calls it first; this call is safe when called again.
             if (!room.deathSpeakerId)
                 resolveVotes(room);
+            // Classic tie rule "double_vote": ask the room about the tied players
+            if (!room.deathSpeakerId && !room.settings.donMode && classicTies.get(room)) {
+                // Each tied player first gets 30 seconds to defend themselves
+                const ct = classicTies.get(room);
+                ct.defense = true;
+                room.trialDefenseState = { candidateIds: [...ct.ids], currentCandidateIdx: 0 };
+                setPhase(room, 'trial_defense');
+                return 'trial_defense';
+            }
             // Don Mode: detect tie → go to tie_defense instead of no-elim
             if (room.settings.donMode && !room.deathSpeakerId && room.donModeState) {
                 const candidates = room.tribunalCandidates.filter(id => {
@@ -468,6 +492,21 @@ export function advancePhase(room) {
                 console.log('[GameEngine] phase transition: final_words -> game_over (win condition met)');
                 setPhase(room, 'game_over');
                 return 'game_over';
+            }
+            // Classic "punish both": chain to the next punished player's final words.
+            {
+                const q = classicTies.get(room);
+                if (q && q.queue.length && !room.donModeState) {
+                    const nextId = q.queue.shift();
+                    if (!q.queue.length)
+                        classicTies.delete(room);
+                    room.deathSpeakerId = nextId;
+                    room.finalWordsReason = 'vote_elimination';
+                    setPhase(room, 'final_words');
+                    return 'final_words';
+                }
+                if (q && !q.queue.length && !room.donModeState)
+                    classicTies.delete(room);
             }
             // Don mode Execute-Both: chain to the next executed player's final speech.
             if (room.donModeState?.executeQueue.length) {
@@ -578,6 +617,26 @@ export function advancePhase(room) {
             return enterDonNight(room);
         }
         case 'double_elim_vote': {
+            const ct = classicTies.get(room);
+            if (!room.donModeState && ct) {
+                classicTies.delete(room);
+                const yes = Object.values(ct.votes).filter(v => v).length;
+                const no = Object.values(ct.votes).filter(v => !v).length;
+                const executed = ct.ids.filter(id => room.players.get(id)?.isAlive);
+                if (yes > no && executed.length > 0) {
+                    room.deathSpeakerId = executed[0];
+                    room.finalWordsReason = 'vote_elimination';
+                    classicTies.set(room, { ids: [], votes: {}, queue: executed.slice(1) });
+                    setPhase(room, 'final_words');
+                    return 'final_words';
+                }
+                if (checkWin(room)) {
+                    setPhase(room, 'game_over');
+                    return 'game_over';
+                }
+                setPhase(room, 'night');
+                return 'night';
+            }
             if (room.donModeState) {
                 const votes = Object.values(room.donModeState.doubleEliminationVotes);
                 const yesCount = votes.filter(v => v).length;
@@ -1129,8 +1188,18 @@ export function submitDoubleEliminationVote(room, voter, yes) {
         throw new Error('Not Double Elimination Vote phase.');
     if (!voter.isAlive || voter.isSpectator)
         throw new Error('Must be an active player.');
-    if (!room.donModeState)
-        throw new Error('Don Mode is not active.');
+    const ct = classicTies.get(room);
+    if (!room.donModeState) {
+        if (!ct)
+            throw new Error('No runoff is running.');
+        if (ct.ids.includes(voter.id))
+            throw new Error('Tribunal candidates cannot vote in the runoff.');
+        if (voter.hasActedThisPhase)
+            throw new Error('Already voted.');
+        ct.votes[voter.id] = yes;
+        voter.hasActedThisPhase = true;
+        return;
+    }
     // Spec: players on the tribunal (the tied candidates) cannot vote in this runoff.
     if (room.donModeState.tieCandidates.includes(voter.id))
         throw new Error('Tribunal candidates cannot vote in the runoff.');
@@ -1146,9 +1215,11 @@ export function allMafiaKillVotesSubmitted(room) {
     return aliveMafia.length > 0 && aliveMafia.every(p => room.donModeState.mafiaKillVotes[p.id]);
 }
 export function allDoubleElimVotesSubmitted(room) {
-    if (!room.donModeState)
+    const ct = classicTies.get(room);
+    if (!room.donModeState && !ct)
         return false;
-    const alive = [...room.players.values()].filter(p => p.isAlive && !p.isSpectator && !p.isQueuedNextRound && !p.isBot);
+    const skip = new Set(room.donModeState ? room.donModeState.tieCandidates : ct.ids);
+    const alive = [...room.players.values()].filter(p => p.isAlive && !p.isSpectator && !p.isQueuedNextRound && !p.isBot && !skip.has(p.id));
     return alive.length > 0 && alive.every(p => p.hasActedThisPhase);
 }
 export function submitNomination(room, actor, nomineeId) {
@@ -1199,6 +1270,11 @@ export function submitVote(room, voter, targetId) {
     room.votes.set(voter.id, targetId);
 }
 export function resolveVotes(room) {
+    if (!room.donModeState && room.phase !== 'double_elim_vote') {
+        const q = classicTies.get(room);
+        if (q && !q.queue.length)
+            classicTies.delete(room);
+    }
     const counts = new Map();
     const eventMultiplier = room.activeEvent?.key === 'double_vote' ? 2 : 1;
     for (const [voterId, targetId] of room.votes.entries()) {
@@ -1218,6 +1294,16 @@ export function resolveVotes(room) {
         if (room.settings.tieVoteRule === 'no_elimination')
             return null;
         const tied = sorted.filter(([, c]) => c === topCount).map(([id]) => id);
+        if (room.settings.tieVoteRule === 'double_vote' && !room.settings.donMode) {
+            // Nobody is chosen yet: the room votes whether to punish all the tied players.
+            const alive = tied.filter(id => room.players.get(id)?.isAlive);
+            if (alive.length >= 2) {
+                const prev = classicTies.get(room);
+                classicTies.set(room, { ids: alive, votes: {}, queue: [] });
+                void prev;
+            }
+            return null;
+        }
         const winnerId = tied[Math.floor(Math.random() * tied.length)];
         // Queue for final_words; death is finalized by advancePhase 'final_words'
         room.deathSpeakerId = winnerId;

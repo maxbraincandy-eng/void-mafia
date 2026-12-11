@@ -1,7 +1,7 @@
 export type Phase = 'lobby' | 'role_reveal' | 'night' | 'morning' | 'day' | 'speech' | 'trial_defense' | 'voting' | 'final_words' | 'game_over' | 'planning_night' | 'don_check' | 'mafia_kill' | 'sheriff_check' | 'tie_defense' | 'revote' | 'double_elim_vote';
 export type RoleKey = 'mafia' | 'citizen' | 'sheriff' | 'doctor' | 'don' | 'maniac' | 'jester' | 'bodyguard' | 'spy' | 'escort' | 'vigilante' | 'cult_leader' | 'cultist' | 'veteran' | 'tracker' | 'arsonist' | 'mayor' | 'yakuza' | 'shogun' | 'vampire' | 'werewolf' | 'santa';
 export type Team = 'mafia' | 'town' | 'neutral' | 'cult' | 'yakuza';
-export type TieRule = 'no_elimination' | 'random';
+export type TieRule = 'no_elimination' | 'random' | 'double_vote';
 export type ChatChannel = 'room' | 'mafia' | 'yakuza' | 'dead' | 'spectator';
 export type ModeratorLevel = 'moderator' | 'senior_moderator' | 'admin' | 'owner';
 export type ReportReason = 'cheating' | 'offensive_language' | 'voice_abuse' | 'spamming' | 'inappropriate_nickname' | 'harassment' | 'game_sabotage' | 'bug_abuse' | 'other' | 'hate_speech' | 'inappropriate_chat' | 'toxic_behavior';
@@ -569,6 +569,12 @@ export interface RoomPublic {
     skin?: string | null;
     activeEvent: ActiveEvent | null;
     donModeState: DonModeStatePublic | null;
+    /** The runoff question "punish both?" — Don mode and the classic double_vote tie rule. */
+    doubleElim?: {
+        tieCandidates: string[];
+        yes: number;
+        no: number;
+    } | null;
     donModeratorId: string | null;
 }
 export interface RoomListItem {

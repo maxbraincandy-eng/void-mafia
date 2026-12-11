@@ -2,6 +2,7 @@ import { DEFAULT_DYNAMIC_EVENTS, } from '../types/index.js';
 import { generateId, generateRoomCode, nameToAvatar } from '../utils/helpers.js';
 import { isVipSync } from './vipService.js';
 import { resetSanta } from './newYear.js';
+import { doubleElimView } from './classicTie.js';
 export function generateVoiceSessionId() {
     return generateId();
 }
@@ -624,6 +625,7 @@ export function toPublicRoom(room, viewerPlayerId) {
                 return votes;
             })()
             : null,
+        doubleElim: room.phase === 'double_elim_vote' ? doubleElimView(room) : null,
         donModeState: room.donModeState
             ? {
                 tieCandidates: room.donModeState.tieCandidates,

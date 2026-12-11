@@ -7,13 +7,14 @@ export function DoubleEliminationPanel() {
   const { room, myPlayer, submitDoubleElimVote, skipPhase, isLoading } = useGameStore();
   const [voted, setVoted] = useState(false);
 
-  if (!room || !room.donModeState) return null;
+  const de = room?.doubleElim ?? (room?.donModeState ? { tieCandidates: room.donModeState.tieCandidates, yes: room.donModeState.doubleElimYes, no: room.donModeState.doubleElimNo } : null);
+  if (!room || !de) return null;
 
   const me = myPlayer();
   const amAlive = me?.isAlive ?? false;
   const amSpectator = me?.isSpectator ?? false;
   const amHost = me?.isHost ?? false;
-  const dm = room.donModeState;
+  const dm = de;
   const candidates = dm.tieCandidates
     .map(id => room.players.find(p => p.id === id))
     .filter(Boolean);
@@ -21,8 +22,8 @@ export function DoubleEliminationPanel() {
   // Spec: players on the tribunal (the tied candidates) cannot vote in the runoff.
   const amCandidate = !!me && dm.tieCandidates.includes(me.id);
   const totalVoters = room.players.filter(p => p.isAlive && !p.isSpectator && !dm.tieCandidates.includes(p.id)).length;
-  const yesVotes = dm.doubleElimYes;
-  const noVotes = dm.doubleElimNo;
+  const yesVotes = dm.yes;
+  const noVotes = dm.no;
 
   const handleVote = async (yes: boolean) => {
     await submitDoubleElimVote(yes);

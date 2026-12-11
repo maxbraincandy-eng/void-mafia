@@ -45,7 +45,7 @@ export type RoleKey =
   | 'santa';
 
 export type Team = 'mafia' | 'town' | 'neutral' | 'cult' | 'yakuza';
-export type TieRule = 'no_elimination' | 'random';
+export type TieRule = 'no_elimination' | 'random' | 'double_vote';
 export type ChatChannel = 'room' | 'mafia' | 'yakuza' | 'dead' | 'spectator';
 export type ModeratorLevel = 'moderator' | 'senior_moderator' | 'admin' | 'owner';
 export type WarnCategory =
@@ -386,6 +386,8 @@ export interface RoomPublic {
   skin?: string | null;
   activeEvent: ActiveEvent | null;
   donModeState: DonModeStatePublic | null;
+  /** The runoff question "punish both?" (Don mode and the classic double_vote tie rule). */
+  doubleElim?: { tieCandidates: string[]; yes: number; no: number } | null;
   donModeratorId: string | null;
 }
 
