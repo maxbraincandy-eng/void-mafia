@@ -87,6 +87,9 @@ export function startGame(room) {
 const MORNING_DURATION = 30;
 // ── Set Phase ─────────────────────────────────────────────────────────
 export function setPhase(room, phase) {
+    // No common debate: the day opens straight with the speech circle.
+    if (phase === 'day' && room.settings.skipDebate && !room.settings.donMode)
+        phase = 'speech';
     room.phase = phase;
     // Clear old event unless it's a silentDay persisting through speech
     const keepSilentDay = phase === 'speech' && room.activeEvent?.key === 'silent_day';
@@ -133,7 +136,7 @@ export function setPhase(room, phase) {
                 .filter(p => p.isAlive && !p.isSpectator)
                 .sort((a, b) => a.seat - b.seat);
             let startIdx = 0;
-            if (room.settings.rotatingSpeech && room.day > 1) {
+            if ((room.settings.rotatingSpeech || room.settings.skipDebate) && room.day > 1) {
                 // Find the first alive player whose seat is strictly after speechStartSeat (wrap around)
                 const afterIdx = alivePlayers.findIndex(p => p.seat > room.speechStartSeat);
                 startIdx = afterIdx >= 0 ? afterIdx : 0;

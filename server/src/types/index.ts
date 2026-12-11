@@ -483,6 +483,8 @@ export interface GameSettings {
   password: string;
   startWithNight: boolean;
   rotatingSpeech: boolean;
+  /** No common debate minute: the day goes straight to the speech circle (random opener on day 1, then clockwise; each day opens with the next seat). */
+  skipDebate?: boolean;
   mafiaCanSelfKill: boolean;
   /** When true, host can skip any player's individual speech minute. Default: false. */
   hostSkipPrivilege: boolean;

@@ -467,6 +467,7 @@ export const TRANSLATIONS = {
         ignite: 'Ignite All Doused',
         convert: 'Convert',
       },
+      phaseFx: {night: "Night falls", nightSub: "The city falls asleep. Night roles, wake up…", day: "Dawn breaks", daySub: "The city wakes up", speech: "Debate begins", speechSub: "Free discussion — find the mafia", circle: "The circle begins", circleFirst: "First word:", voting: "Tribunal", votingSub: "Time to vote", roles: "Roles revealed", rolesSub: "Remember who you are"},
       nightRoleDesc: {
         mafia: 'Choose a player to eliminate tonight.',
         don: 'Choose a player to eliminate. You appear innocent to investigators.',
@@ -1742,6 +1743,7 @@ export const TRANSLATIONS = {
       "private": "Private room (invite only)",
       "startNight": "Start game at night (skip day discussion)",
       "rotating": "Rotating circle — each day shifts the opener by one seat",
+      "skipDebate": "No common debate — straight to the speech circle (random opener, then clockwise; next day starts with the next seat)",
       "mafiaCanSelfKill": "Mafia can kill themselves at night",
       "tieVoteRule": "Tie vote rule",
       "noElimination": "No elimination",
@@ -2687,6 +2689,7 @@ export const TRANSLATIONS = {
         ignite: 'ცეცხლი',
         convert: 'გადაბირება',
       },
+      phaseFx: {night: "ღამე ეშვება", nightSub: "ქალაქი იძინებს. ღამის როლებო, გაიღვიძეთ…", day: "გათენდა", daySub: "ქალაქი იღვიძებს", speech: "დებატები იწყება", speechSub: "საერთო განხილვა — იპოვეთ მაფია", circle: "წრე იწყება", circleFirst: "პირველი სიტყვა:", voting: "ტრიბუნალი", votingSub: "დროა ხმა მისცეთ", roles: "როლები გაიცა", rolesSub: "დაიმახსოვრე, ვინ ხარ"},
       nightRoleDesc: {
         mafia: 'აირჩიე მოთამაშე ამ ღამით გამოსარიცხად.',
         don: 'აირჩიე მოთამაშე გამოსარიცხად. გამომძიებლებს უმცდარად გამოჩნდები.',
@@ -3962,6 +3965,7 @@ export const TRANSLATIONS = {
       "private": "პირადი ოთახი (მხოლოდ მოწვევით)",
       "startNight": "თამაშის დაწყება ღამით (დღის განხილვის გამოტოვება)",
       "rotating": "მბრუნავი წრე — ყოველ დღე მოსაუბრე ერთი ადგილით ინაცვლებს",
+      "skipDebate": "ზოგადი დებატების გარეშე — პირდაპირ წრე (შემთხვევითი პირველი, მერე საათის ისრის მიმართულებით; შემდეგ დღეს — მომდევნო ადგილიდან)",
       "mafiaCanSelfKill": "მაფიას შეუძლია საკუთარი თავის მოკვლა ღამით",
       "tieVoteRule": "ფრეს წესი",
       "noElimination": "არავინ გაირიცხოს",
@@ -4906,6 +4910,7 @@ export const TRANSLATIONS = {
         ignite: 'Поджечь всех облитых',
         convert: 'Обратить',
       },
+      phaseFx: {night: "Наступает ночь", nightSub: "Город засыпает. Ночные роли, просыпайтесь…", day: "Рассвет", daySub: "Город просыпается", speech: "Начинаются дебаты", speechSub: "Общее обсуждение — найдите мафию", circle: "Круг начинается", circleFirst: "Первое слово:", voting: "Трибунал", votingSub: "Время голосовать", roles: "Роли розданы", rolesSub: "Помни, кто ты"},
       nightRoleDesc: {
         mafia: 'Выберите игрока для устранения этой ночью.',
         don: 'Выберите игрока для устранения. Для следователей вы выглядите невиновным.',
@@ -6181,6 +6186,7 @@ export const TRANSLATIONS = {
       "private": "Приватная комната (по приглашению)",
       "startNight": "Начать игру ночью (пропустить дневное обсуждение)",
       "rotating": "Вращающийся круг — каждый день первый ход смещается на одно место",
+      "skipDebate": "Без общих дебатов — сразу круг речей (случайный первый, затем по часовой; на следующий день — со следующего места)",
       "mafiaCanSelfKill": "Мафия может убить себя ночью",
       "tieVoteRule": "Правило ничьей",
       "noElimination": "Без исключения",

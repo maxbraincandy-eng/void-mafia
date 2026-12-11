@@ -292,6 +292,7 @@ export interface GameSettings {
   password: string;
   startWithNight: boolean;
   rotatingSpeech: boolean;
+  skipDebate?: boolean;
   mafiaCanSelfKill?: boolean;
   hostSkipPrivilege?: boolean;
   trialDefense?: { enabled: boolean; secondsPerCandidate: number };

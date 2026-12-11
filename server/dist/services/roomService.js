@@ -27,6 +27,7 @@ export const DEFAULT_SETTINGS = {
     password: '',
     startWithNight: false,
     rotatingSpeech: true,
+    skipDebate: false,
     mafiaCanSelfKill: true,
     ranked: true,
     hostSkipPrivilege: false,

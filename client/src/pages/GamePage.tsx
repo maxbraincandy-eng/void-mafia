@@ -1359,7 +1359,7 @@ export function GamePage() {
       <CultConversionOverlay visible={cultConversionNotice} onDismiss={dismissCultConversion} />
 
       {/* Phase transition overlay */}
-      <PhaseTransition phase={transitionPhase} onDone={handleTransitionDone} fullMoon={isFullMoon(room.day)} />
+      <PhaseTransition phase={transitionPhase} onDone={handleTransitionDone} fullMoon={isFullMoon(room.day)} skipDebate={!!room.settings.skipDebate && !room.settings.donMode} firstSpeaker={room.players.find(p => p.id === room.currentSpeakerId)?.name ?? null} />
 
       {/* Game Over */}
       {gameOverResult && <GameOver result={gameOverResult} />}

@@ -464,6 +464,8 @@ export function RolePickerPanel({ settings, playerCount, onUpdate, isLoading, re
             toggle: () => apply({ ...localRef.current, startWithNight: !localRef.current.startWithNight }) },
           { id: 'rotating', label: `🔄 ${rp.rotating}`, value: view.rotatingSpeech ?? true,
             toggle: () => apply({ ...localRef.current, rotatingSpeech: !(localRef.current.rotatingSpeech ?? true) }) },
+          { id: 'skipDebate', label: `⏭ ${rp.skipDebate}`, value: view.skipDebate ?? false,
+            toggle: () => apply({ ...localRef.current, skipDebate: !(localRef.current.skipDebate ?? false) }) },
           { id: 'mafiaCanSelfKill', label: `🔪 ${rp.mafiaCanSelfKill}`, value: view.mafiaCanSelfKill ?? false,
             toggle: () => apply({ ...localRef.current, mafiaCanSelfKill: !(localRef.current.mafiaCanSelfKill ?? false) }) },
         ].map(opt => (
