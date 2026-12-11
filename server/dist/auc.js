@@ -1,5 +1,5 @@
 import { ok, err, } from './types/index.js';
-import { setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, startMatch, advance, bid, passBid, vetoBid, stealPlayer, setSettings, rematch, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches, stateFor, tableOf, ENGINE, } from './services/aucService.js';
+import { setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, startMatch, advance, bid, passBid, vetoBid, stealPlayer, setSettings, rematch, abortMatch, allyPropose, allyAnswer, giftTo, takeTimeout, say, muteUser, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches, stateFor, tableOf, ENGINE, } from './services/aucService.js';
 import { recordMatch, getBoard, importPool, loadPool, poolCount, removeFromPool, setStrength, addToPool, marketFor, getMarket } from './services/aucStats.js';
 import { isOwner } from './services/testBots.js';
 import { clampStrength } from './services/aucCore.js';
@@ -224,6 +224,71 @@ export function registerAucHandlers(io, socket) {
         if (m)
             advance(m);
         broadcastState(io, id);
+        ack(ok(null));
+    });
+    /** ⛔ The host ends the match that is going on; everybody is back in the lobby. */
+    on('abort', (d, ack) => {
+        const id = String(d.matchId ?? '');
+        const r = abortMatch(id, uid());
+        if (!r.ok)
+            return ack(err(r.error));
+        broadcastState(io, id);
+        broadcastList(io);
+        ack(ok(null));
+    });
+    /** 🤝 An offer to buy the lot together, and the answer to it. */
+    on('ally', (d, ack) => {
+        const id = String(d.matchId ?? '');
+        const r = allyPropose(id, uid(), d.to);
+        if (!r.ok)
+            return ack(err(r.error));
+        broadcastState(io, id);
+        ack(ok(null));
+    });
+    on('ally_answer', (d, ack) => {
+        const id = String(d.matchId ?? '');
+        const r = allyAnswer(id, uid(), d.yes);
+        if (!r.ok)
+            return ack(err(r.error));
+        broadcastState(io, id);
+        ack(ok(null));
+    });
+    /** 🎁 The fresh lot goes to another captain. */
+    on('gift', (d, ack) => {
+        const id = String(d.matchId ?? '');
+        const r = giftTo(id, uid(), d.to);
+        if (!r.ok)
+            return ack(err(r.error));
+        broadcastState(io, id);
+        ack(ok(null));
+    });
+    /** ⏱ Ten seconds more on the lot. */
+    on('timeout', (d, ack) => {
+        const id = String(d.matchId ?? '');
+        const r = takeTimeout(id, uid());
+        if (!r.ok)
+            return ack(err(r.error));
+        broadcastState(io, id);
+        ack(ok(null));
+    });
+    /** 💬 A line to the room, from a player or a watcher; and the host's way to silence somebody. */
+    on('say', (d, ack) => {
+        const id = String(d.matchId ?? '');
+        const line = say(id, uid(), d.text);
+        if (line === 'slow')
+            return ack(err('ცოტა ხანს დაელოდე 🙂'));
+        if (line === 'muted')
+            return ack(err('ჰოსტმა ჩატი გამოგიმეტა — ვერ წერ.'));
+        if (!line)
+            return ack(ok(null));
+        io.to(ROOM(id)).emit('auc:say', { id, ...line });
+        ack(ok(null));
+    });
+    on('mute', (d, ack) => {
+        const id = String(d.matchId ?? '');
+        const r = muteUser(id, uid(), d.target, d.on);
+        if (!r.ok)
+            return ack(err(r.error));
         ack(ok(null));
     });
     on('rematch', (d, ack) => {

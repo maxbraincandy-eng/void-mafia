@@ -9,7 +9,7 @@
  * and cannot bid.
  */
 import { randomBytes } from 'crypto';
-import { ENGINE, DEFAULT_SETTINGS, TIMINGS, STEAL_FEE, newAuction, openNextLot, placeBid, pass as passLot, closeLot, handOutUnsold, canBid, canStillBid, maxBid, minBidOf, openPlaces, everyonePassed, teamResults, beatenBy, clampStrength, cleanSettings, lotCount, mysteryCount, veto as vetoLot, steal as stealLot, canSteal, stealCost, settingsLabel, } from './aucCore.js';
+import { ENGINE, DEFAULT_SETTINGS, TIMINGS, STEAL_FEE, newAuction, openNextLot, placeBid, pass as passLot, closeLot, handOutUnsold, canBid, canStillBid, minBidOf, openPlaces, everyonePassed, teamResults, beatenBy, clampStrength, cleanSettings, lotCount, mysteryCount, veto as vetoLot, steal as stealLot, canSteal, stealCost, settingsLabel, maxBidFor, partnerOf, canAlly, formAlly, canGift, gift as giftLot, extendLot, GIFT_FEE, TIMEOUT_MS, } from './aucCore.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
 export const MAX_PLAYERS = 12;
@@ -24,6 +24,13 @@ export const IDLE_CLOSE_MS = 60000;
 const GC_MS = 3 * 60 * 60 * 1000;
 export const EMOTES = ['😂', '🔥', '👏', '😱', '💰', '👑', '🤯', '🤝'];
 export const EMOTE_GAP_MS = 1200;
+/** 🥔 The extra lot of the "hot potato" twist: its name is plain, its strength is a secret. */
+export const POTATO_NAME = '🥔 ცხელი კარტოფილი';
+/** 🤝 How long the other captain has to answer an offer of an alliance. */
+export const ALLY_OFFER_MS = 10000;
+/** 💬 What may be said, how often, and how many are kept. */
+export const SAY_MAX = 90;
+export const SAY_GAP_MS = 2500;
 let recorder = null;
 export function setMatchRecorder(fn) { recorder = fn; }
 let rng = Math.random;
@@ -66,7 +73,7 @@ export function createMatch(hostId, socketId, nickname, who, now = Date.now()) {
         id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, settings: { ...DEFAULT_SETTINGS }, mystery: new Set(), fate: {}, news: null, market: new Map(), sales: [],
         captains: [], lots: new Map(), auction: null,
         phase: 'intro', deadline: 0, lastSale: null, nextLotAt: 0, handedOut: [], final: null,
-        createdAt: now, emoteAt: new Map(), idleSince: null,
+        createdAt: now, emoteAt: new Map(), idleSince: null, potato: null, allyOffer: null, muted: new Set(), sayAt: new Map(), saySeq: 0,
         players: [], spectators: [], kicked: new Set(), nudgedAt: new Map(),
     };
     m.players.push(seatOf(hostId, socketId, nickname, who));
@@ -277,8 +284,24 @@ export function startMatch(matchId, byUserId, pool, now = Date.now(), market = n
     m.fate = {};
     m.news = null;
     m.sales = [];
+    m.allyOffer = null;
+    m.potato = null;
     m.market = new Map([...m.lots.values()].filter(e => market.has(e.name)).map(e => [e.name, { ...market.get(e.name) }]));
-    m.auction = newAuction(m.captains, [...m.lots.keys()], shuffle, { coins: s.coins, size: s.teamSize, mode: s.mode, timing: TIMINGS[s.speed] });
+    const ids = [...m.lots.keys()];
+    // 🥔 one extra lot that is not on the list: very strong or very weak, and nobody knows which
+    if (s.potato) {
+        m.potato = 'potato';
+        m.lots.set('potato', { name: POTATO_NAME, strength: rng() < 0.5 ? 10 : 1 });
+    }
+    // 🔥 some lots come up hot
+    const hotShare = s.hot === 'some' ? 0.2 : s.hot === 'many' ? 0.4 : 0;
+    const hot = hotShare ? [...m.lots.keys()].filter(() => rng() < hotShare) : [];
+    m.auction = newAuction(m.captains, ids, shuffle, { coins: s.coins, size: s.teamSize, mode: s.mode, timing: TIMINGS[s.speed], hot });
+    // the potato comes up late: a little past the middle of what is left, so it is still there when teams start to fill
+    if (m.potato) {
+        const q = m.auction.queue;
+        q.splice(Math.min(q.length, Math.floor(q.length * 0.6)), 0, m.potato);
+    }
     m.final = null;
     m.lastSale = null;
     m.nextLotAt = 0;
@@ -292,6 +315,15 @@ export function startMatch(matchId, byUserId, pool, now = Date.now(), market = n
 const present = (m) => m.captains.filter(c => m.players.some(p => p.userId === c && !p.left));
 /** Moves the room on by the clock. Null when nothing happened. */
 export function advance(m, now = Date.now()) {
+    let cleared = false;
+    if (m.allyOffer && (now > m.allyOffer.until || m.auction?.lot?.id !== m.allyOffer.lot)) {
+        m.allyOffer = null;
+        cleared = true;
+    }
+    const r = advanceRoom(m, now);
+    return r ?? (cleared ? { changed: true } : null);
+}
+function advanceRoom(m, now) {
     if (m.status !== 'play' || !m.auction)
         return null;
     const st = m.auction;
@@ -307,7 +339,7 @@ export function advance(m, now = Date.now()) {
                     return null;
                 const r = closeLot(st);
                 let record = false;
-                if (r.sold && r.price > 0) {
+                if (r.sold && r.price > 0 && r.lot !== m.potato) {
                     const name = lotName(m, r.lot);
                     const before = m.market.get(name);
                     record = !!before && before.count > 0 && r.price > before.max;
@@ -315,7 +347,8 @@ export function advance(m, now = Date.now()) {
                     const c = (before?.count ?? 0) + 1;
                     m.market.set(name, { count: c, avg: Math.round((((before?.avg ?? 0) * (c - 1) + r.price) / c) * 10) / 10, max: Math.max(before?.max ?? 0, r.price) });
                 }
-                m.lastSale = { lot: r.lot, captain: r.leader, price: r.price, bids: r.bids, record };
+                m.lastSale = { lot: r.lot, captain: r.leader, price: r.price, bids: r.bids, record, ...(r.ally ? { ally: r.ally } : {}) };
+                m.allyOffer = null;
                 m.nextLotAt = now + SOLD_GAP_MS;
                 m.deadline = m.nextLotAt;
                 return { changed: true };
@@ -394,7 +427,7 @@ function recordOf(m, now) {
     let dearest = null;
     for (const c of m.captains)
         for (const b of st.teams[c].buys) {
-            if (b.price > 0 && (!dearest || b.price > dearest.price))
+            if (b.price > 0 && b.lot !== m.potato && (!dearest || b.price > dearest.price))
                 dearest = { name: lotName(m, b.lot), price: b.price, captain: nameOf(m, c) };
         }
     return {
@@ -471,6 +504,18 @@ export function rematch(matchId, byUserId) {
     const m = matches.get(matchId);
     if (!m || m.status !== 'results' || m.hostId !== byUserId)
         return no('ახალი მატჩი ვერ დაიწყება.');
+    return backToLobby(m);
+}
+/** ⛔ The host ends a match that is going on: nothing is kept, and everybody is back in the lobby. */
+export function abortMatch(matchId, byUserId) {
+    const m = matches.get(matchId);
+    if (!m || m.status !== 'play')
+        return no('ახლა დასასრულებელი არაფერია.');
+    if (m.hostId !== byUserId)
+        return no('თამაშს მხოლოდ ჰოსტი ასრულებს.');
+    return backToLobby(m);
+}
+function backToLobby(m) {
     for (const p of m.players.filter(x => !x.connected || x.left))
         if (playerMatch.get(p.userId) === m.id)
             playerMatch.delete(p.userId);
@@ -494,7 +539,117 @@ export function rematch(matchId, byUserId) {
     m.news = null;
     m.sales = [];
     m.market = new Map();
+    m.potato = null;
+    m.allyOffer = null;
     m.phase = 'intro';
+    return { ok: true, match: m };
+}
+// ── 🤝 🎁 ⏱ 💬 The newer twists ──────────────────────────────────────────────────
+const presentCaptain = (m, id) => m.captains.includes(id) && m.players.some(p => p.userId === id && !p.left);
+/** 🤝 A captain offers another to buy the lot in front together. */
+export function allyPropose(matchId, userId, to, now = Date.now()) {
+    const m = matches.get(matchId);
+    if (!liveCaptain(m, userId))
+        return no('ახლა ვერ შესთავაზებ.');
+    if (!m.settings.ally)
+        return no('ალიანსი ამ თამაშში გამორთულია.');
+    const target = String(to ?? '');
+    if (!presentCaptain(m, target))
+        return no('ასეთი კაპიტანი არ არის.');
+    const c = canAlly(m.auction, userId, target);
+    if (!c.ok)
+        return no(c.error);
+    if (m.allyOffer && now <= m.allyOffer.until && m.auction.lot?.id === m.allyOffer.lot)
+        return no('შეთავაზება უკვე გაგზავნილია — დაელოდე პასუხს.');
+    m.allyOffer = { from: userId, to: target, lot: m.auction.lot.id, until: now + ALLY_OFFER_MS };
+    return { ok: true, match: m };
+}
+/** 🤝 The other captain answers: yes — they bid as one on this lot; no — nothing changes. */
+export function allyAnswer(matchId, userId, yes, now = Date.now()) {
+    const m = matches.get(matchId);
+    const o = m?.allyOffer;
+    if (!m || !o || o.to !== userId || now > o.until || m.auction?.lot?.id !== o.lot)
+        return no('შეთავაზება აღარ მოქმედებს.');
+    m.allyOffer = null;
+    if (yes !== true) {
+        m.news = { id: (m.news?.id ?? 0) + 1, kind: 'allyno', by: userId, victim: o.from, lot: o.lot };
+        return { ok: true, match: m };
+    }
+    const r = formAlly(m.auction, o.from, o.to);
+    if (!r.ok)
+        return no(r.error);
+    m.news = { id: (m.news?.id ?? 0) + 1, kind: 'ally', by: o.from, victim: o.to, lot: o.lot };
+    return { ok: true, match: m };
+}
+/** 🎁 A captain gives the fresh lot to another (the fee is theirs; it cannot be refused). */
+export function giftTo(matchId, userId, to, now = Date.now()) {
+    const m = matches.get(matchId);
+    if (!liveCaptain(m, userId))
+        return no('ახლა ვერ აჩუქებ.');
+    if (!m.settings.gift)
+        return no('საჩუქარი ამ თამაშში გამორთულია.');
+    const target = String(to ?? '');
+    if (!presentCaptain(m, target))
+        return no('ასეთი კაპიტანი არ არის.');
+    const r = giftLot(m.auction, userId, target);
+    if (!r.ok)
+        return no(r.error);
+    m.news = { id: (m.news?.id ?? 0) + 1, kind: 'gift', by: userId, victim: target, lot: r.lot, cost: GIFT_FEE };
+    m.lastSale = { lot: r.lot, captain: target, price: 0, giftBy: userId };
+    m.allyOffer = null;
+    m.nextLotAt = now + SOLD_GAP_MS;
+    m.deadline = m.nextLotAt;
+    return { ok: true, match: m };
+}
+/** ⏱ A captain adds ten seconds to the lot in front. */
+export function takeTimeout(matchId, userId) {
+    const m = matches.get(matchId);
+    if (!liveCaptain(m, userId))
+        return no('ახლა ტაიმაუტი არ შეიძლება.');
+    if (!m.settings.timeout)
+        return no('ტაიმაუტი ამ თამაშში გამორთულია.');
+    const r = extendLot(m.auction, userId);
+    if (!r.ok)
+        return no(r.error);
+    m.deadline = m.auction.lot?.endsAt ?? m.deadline;
+    m.news = { id: (m.news?.id ?? 0) + 1, kind: 'timeout', by: userId, lot: m.auction.lot.id };
+    return { ok: true, match: m };
+}
+/** 💬 A line from a player or a watcher: short, not too often, and not from somebody the host has silenced. */
+export function say(matchId, userId, text, now = Date.now()) {
+    const m = matches.get(matchId);
+    if (!m || typeof text !== 'string')
+        return null;
+    const player = m.players.find(p => p.userId === userId && !p.left);
+    const watcher = m.spectators.find(w => w.userId === userId);
+    const who = player ?? watcher;
+    if (!who)
+        return null;
+    const clean = text.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, SAY_MAX);
+    if (!clean)
+        return null;
+    if (m.muted.has(userId))
+        return 'muted';
+    if (now - (m.sayAt.get(userId) ?? 0) < SAY_GAP_MS)
+        return 'slow';
+    m.sayAt.set(userId, now);
+    m.saySeq += 1;
+    return { n: m.saySeq, u: userId, name: who.nickname, text: clean, watcher: !player };
+}
+/** 🔇 The host (or the staff) silences somebody at this table, or lets them speak again. The host cannot be silenced. */
+export function muteUser(matchId, byUserId, target, on) {
+    const m = matches.get(matchId);
+    if (!m)
+        return no('ოთახი ვერ ვიპოვე.');
+    if (!viewerFlags(m, byUserId).canModerate)
+        return no('ამას მხოლოდ ჰოსტი ან მოდერატორი შეძლებს.');
+    const t = String(target ?? '');
+    if (t === m.hostId || t === byUserId)
+        return no('ამას ვერ გააჩუმებ.');
+    if (on === false)
+        m.muted.delete(t);
+    else
+        m.muted.add(t);
     return { ok: true, match: m };
 }
 export const activeMatches = () => [...matches.values()].filter(m => m.status === 'play');
@@ -515,6 +670,12 @@ export function stateFor(m, viewerUserId, now = Date.now()) {
             victim: c, victimName: nameOf(m, c), lot: b.lot, name: lotName(m, b.lot), cost: stealCost(st, c, b.lot), ok: canSteal(st, viewerUserId, c, b.lot).ok,
         })))
         : [];
+    const liveNow = live && !!st;
+    const partnerId = st ? partnerOf(st, viewerUserId) : null;
+    const eligible = (ok) => (liveNow ? m.captains.filter(c => c !== viewerUserId && presentCaptain(m, c) && ok(c)).map(c => ({ id: c, name: nameOf(m, c) })) : []);
+    const allyTargets = liveNow && s.ally && !(m.allyOffer && m.allyOffer.lot === lot?.id && now <= m.allyOffer.until) ? eligible(c => canAlly(st, viewerUserId, c).ok) : [];
+    const giftTargets = liveNow && s.gift ? eligible(c => canGift(st, viewerUserId, c).ok) : [];
+    const offer = m.allyOffer && lot && m.allyOffer.lot === lot.id && now <= m.allyOffer.until ? m.allyOffer : null;
     const fin = m.status === 'results' ? m.final : null;
     const showPower = (place) => s.reveal === 'all' || (s.reveal === 'winner' && place === 1);
     return {
@@ -524,8 +685,9 @@ export function stateFor(m, viewerUserId, now = Date.now()) {
             const t = st.teams[c];
             return {
                 captain: c, captainName: nameOf(m, c), coins: t.coinsLeft, places: openPlaces(t), size: t.size, stole: t.stole, vetoed: t.vetoed,
+                allied: t.allied, gifted: t.gifted, paused: t.paused,
                 left: !m.players.some(p => p.userId === c && !p.left),
-                members: t.buys.map(b => ({ id: b.lot, name: lotName(m, b.lot), price: b.price, ...(b.stolen ? { stolen: true } : {}) })),
+                members: t.buys.map(b => ({ id: b.lot, name: lotName(m, b.lot), price: b.price, ...(b.stolen ? { stolen: true } : {}), ...(b.shared ? { shared: true } : {}), ...(b.gift ? { gift: true } : {}) })),
             };
         }) : [],
         lot: lot ? {
@@ -535,37 +697,46 @@ export function stateFor(m, viewerUserId, now = Date.now()) {
             total: st.mode === 'sealed' ? st.timing.sealed : lot.price === 0 ? st.timing.first : st.timing.after,
             sealedBy: st.mode === 'sealed' ? Object.keys(lot.sealed) : [],
             market: m.mystery.has(lot.id) ? null : m.market.get(lotName(m, lot.id)) ?? null,
+            hot: lot.hot, potato: lot.id === m.potato,
+            ally: lot.ally ? { a: lot.ally.a, aName: nameOf(m, lot.ally.a), b: lot.ally.b, bName: nameOf(m, lot.ally.b) } : null,
         } : null,
         lastSale: sale ? {
             name: shownName(sale.lot, !!sale.captain), captain: sale.captain, captainName: sale.captain ? nameOf(m, sale.captain) : null, price: sale.price,
             vetoedByName: sale.vetoedBy ? nameOf(m, sale.vetoedBy) : null,
             bids: sale.bids ? sale.bids.map(b => ({ captainName: nameOf(m, b.captain), amount: b.amount })) : null,
             record: !!sale.record,
+            allyName: sale.ally ? nameOf(m, sale.ally) : null, giftByName: sale.giftBy ? nameOf(m, sale.giftBy) : null,
         } : null,
-        poolSize: m.lots.size, shown: st?.shown ?? 0, lotsLeft: st ? st.queue.length : 0,
+        poolSize: m.lots.size - (m.potato ? 1 : 0), shown: st?.shown ?? 0, lotsLeft: st ? st.queue.length : 0,
         handedOut: m.handedOut.map(h => ({ name: lotName(m, h.lot), captainName: nameOf(m, h.captain) })),
         news: m.news ? {
             id: m.news.id, kind: m.news.kind, byName: nameOf(m, m.news.by), victimName: m.news.victim ? nameOf(m, m.news.victim) : null,
             name: m.news.kind === 'veto' ? shownName(m.news.lot, false) : lotName(m, m.news.lot), cost: m.news.cost ?? null,
         } : null,
+        allyOffer: offer ? { from: offer.from, fromName: nameOf(m, offer.from), to: offer.to, toName: nameOf(m, offer.to), left: Math.max(0, offer.until - now) } : null,
         me: {
             captain: amCaptain,
             canBid: live && canBid(st, viewerUserId, minBidOf(st)).ok,
             canPass: live && canStillBid(st, viewerUserId) && !lot.passed.includes(viewerUserId),
             passed: !!lot && lot.passed.includes(viewerUserId),
-            maxBid: mine ? maxBid(mine) : 0, minBid: st ? minBidOf(st) : 1,
+            maxBid: st && mine ? maxBidFor(st, viewerUserId) : 0, minBid: st ? minBidOf(st) : 1,
             coins: mine?.coinsLeft ?? 0, places: mine ? openPlaces(mine) : 0,
             sealed: sealedMine,
             canVeto: live && s.veto && !mine.vetoed,
             canSteal: stealTargets.some(t => t.ok),
             stealTargets,
+            partner: partnerId ? { id: partnerId, name: nameOf(m, partnerId) } : null,
+            canAlly: allyTargets.length > 0, allyTargets,
+            canGift: giftTargets.length > 0, giftTargets,
+            canTimeout: liveNow && s.timeout && !mine.paused && openPlaces(mine) > 0,
         },
         final: fin ? {
             teams: fin.teams.map(t => ({
                 captain: t.captain, captainName: nameOf(m, t.captain), place: t.place, spent: t.spent, left: t.left,
                 bonus: s.leftover ? t.bonus : null, power: showPower(t.place) ? t.power : null,
                 members: st.teams[t.captain].buys.map(b => ({
-                    name: lotName(m, b.lot), price: b.price, ...(b.stolen ? { stolen: true } : {}),
+                    name: lotName(m, b.lot), price: b.price, ...(b.stolen ? { stolen: true } : {}), ...(b.shared ? { shared: true } : {}),
+                    ...(b.lot === m.potato ? { potato: (m.lots.get(b.lot)?.strength ?? 5) >= 5 ? 'gold' : 'burnt' } : {}),
                     ...(m.fate[b.lot] ? { fate: m.fate[b.lot] > 0 ? 'up' : 'down' } : {}),
                 })),
             })),
@@ -576,7 +747,7 @@ export function stateFor(m, viewerUserId, now = Date.now()) {
         })),
         spectators: publicWatchers(m),
         startBlock: m.status === 'lobby' ? startBlock(m) : null,
-        serverNow: now, engine: ENGINE, coins: s.coins, teamSize: s.teamSize, stealFee: STEAL_FEE, ...viewerFlags(m, viewerUserId), myUserId: viewerUserId,
+        serverNow: now, engine: ENGINE, coins: s.coins, teamSize: s.teamSize, stealFee: STEAL_FEE, giftFee: GIFT_FEE, timeoutSecs: TIMEOUT_MS / 1000, ...viewerFlags(m, viewerUserId), myUserId: viewerUserId,
     };
 }
 export function emote(matchId, userId, e, now = Date.now()) {

@@ -13,17 +13,24 @@
  *
  * THE RULES ARE PURE: no clock, no socket, no database. The room (aucService.ts) gives them the time and the dice.
  */
-export declare const ENGINE = 3;
+export declare const ENGINE = 4;
 export declare const MIN_BID = 1;
 /** What a theft costs on top of what the player was bought for. */
 export declare const STEAL_FEE = 3;
 /** With "the change counts": every this many coins left is a point of strength. */
 export declare const LEFTOVER_PER_POINT = 5;
+/** 🎁 What a gift costs the one who gives. */
+export declare const GIFT_FEE = 3;
+/** ⏱ Time-out: this much more on the lot's clock, once a match for each captain. */
+export declare const TIMEOUT_MS = 10000;
+/** 🔥 On a hot lot, a bid must beat the last one by this much (and the clock after a bid is half as long). */
+export declare const HOT_RAISE = 2;
 export type AucMode = 'open' | 'sealed';
 export type AucMarket = 'all' | 'scarce';
 export type AucMystery = 'none' | 'few' | 'many';
 export type AucSpeed = 'fast' | 'normal' | 'slow';
 export type AucReveal = 'places' | 'winner' | 'all';
+export type AucHot = 'off' | 'some' | 'many';
 export interface AucSettings {
     /** Open bids (each one seen, the lot's time extended) or sealed (one secret bid each, opened together). */
     mode: AucMode;
@@ -42,6 +49,16 @@ export interface AucSettings {
     veto: boolean;
     leftover: boolean;
     fate: boolean;
+    /** 🥔 One extra lot, late in the match, whose strength is a secret: very strong or very weak. */
+    potato: boolean;
+    /** 🔥 Some lots come up hot: bids go up by 2 and the clock runs twice as fast. */
+    hot: AucHot;
+    /** 🤝 Two captains may buy one lot together (open bids only). */
+    ally: boolean;
+    /** 🎁 A captain may give the fresh lot to somebody else, for a fee. */
+    gift: boolean;
+    /** ⏱ Each captain may add ten seconds to a lot's clock, once. */
+    timeout: boolean;
 }
 export declare const DEFAULT_SETTINGS: AucSettings;
 /** Whatever a phone sent, made into settings: anything unknown is the default. */
@@ -88,10 +105,16 @@ export interface Team {
         lot: string;
         price: number;
         stolen?: boolean;
+        shared?: boolean;
+        gift?: boolean;
     }>;
     /** The twists, once each per match. */
     stole: boolean;
     vetoed: boolean;
+    /** 🤝 🎁 ⏱ — each once per match. */
+    allied: boolean;
+    gifted: boolean;
+    paused: boolean;
 }
 export interface Lot {
     id: string;
@@ -108,6 +131,13 @@ export interface Lot {
         amount: number;
         at: number;
     }>;
+    /** 🔥 A hot lot. */
+    hot: boolean;
+    /** 🤝 Two captains buying it together (they bid as one: the price is split, and the player goes to both teams). */
+    ally: {
+        a: string;
+        b: string;
+    } | null;
 }
 export interface AuctionState {
     mode: AucMode;
@@ -117,8 +147,10 @@ export interface AuctionState {
     queue: string[];
     unsold: string[];
     vetoed: string[];
-    /** Players stolen once may not be stolen again. */
+    /** Players stolen once may not be stolen again (nor may a player two captains bought together). */
     protected: string[];
+    /** 🔥 Lots that come up hot. */
+    hot: string[];
     lot: Lot | null;
     /** How many lots have been up so far (the one in front included). */
     shown: number;
@@ -128,12 +160,22 @@ export declare function openPlaces(team: Team): number;
 /** The most a captain may pay right now for one more player: what they have, minus a coin for each place still open after. */
 export declare function maxBid(team: Team): number;
 export declare const minBidOf: (st: AuctionState) => number;
+/** Whom a captain is bidding with on the lot in front (null when alone). */
+export declare function partnerOf(st: AuctionState, captain: string): string | null;
+/** What one of two partners pays: the one who bid pays the odd coin. */
+export declare const splitPrice: (price: number) => {
+    big: number;
+    small: number;
+};
+/** The most this captain may bid now: alone, what their team allows; with a partner, the price the two can split. */
+export declare function maxBidFor(st: AuctionState, captain: string): number;
 /** Starts an auction: the captains with their coins, and the lots in a random order. */
 export declare function newAuction(captains: string[], lots: string[], shuffle: <T>(a: T[]) => T[], opts?: {
     coins: number;
     size: number;
     mode?: AucMode;
     timing?: Timing;
+    hot?: string[];
 }): AuctionState;
 export declare const allFull: (st: AuctionState) => boolean;
 type Ok = {
@@ -169,6 +211,7 @@ export declare function closeLot(st: AuctionState): {
     lot: string;
     leader: string | null;
     price: number;
+    ally?: string;
     bids?: Array<{
         captain: string;
         amount: number;
@@ -182,6 +225,22 @@ export declare function veto(st: AuctionState, captain: string): {
     ok: false;
     error: string;
 };
+/** 🤝 Whether `from` may offer `to` to buy the lot in front together. */
+export declare function canAlly(st: AuctionState, from: string, to: string): Ok;
+/** 🤝 The partner said yes: from now on the two bid as one on this lot. */
+export declare function formAlly(st: AuctionState, from: string, to: string): Ok;
+/** 🎁 Whether `from` may give the lot in front, before anybody has bid, to `to`. */
+export declare function canGift(st: AuctionState, from: string, to: string): Ok;
+/** 🎁 The lot in front goes to `to` for nothing; `from` pays the fee. It cannot be refused. */
+export declare function gift(st: AuctionState, from: string, to: string): {
+    ok: true;
+    lot: string;
+} | {
+    ok: false;
+    error: string;
+};
+/** ⏱ A captain adds ten seconds to the lot's clock (once a match). */
+export declare function extendLot(st: AuctionState, captain: string): Ok;
 /** What it costs `thief` to take `lot` from `victim`: what was paid for it, and the fee. */
 export declare function stealCost(st: AuctionState, victim: string, lot: string): number | null;
 /** Whether a theft may happen now. */

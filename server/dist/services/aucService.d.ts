@@ -23,6 +23,13 @@ export declare const REVEAL_MS = 4000;
 export declare const IDLE_CLOSE_MS = 60000;
 export declare const EMOTES: readonly ["😂", "🔥", "👏", "😱", "💰", "👑", "🤯", "🤝"];
 export declare const EMOTE_GAP_MS = 1200;
+/** 🥔 The extra lot of the "hot potato" twist: its name is plain, its strength is a secret. */
+export declare const POTATO_NAME = "\uD83E\uDD54 \u10EA\u10EE\u10D4\u10DA\u10D8 \u10D9\u10D0\u10E0\u10E2\u10DD\u10E4\u10D8\u10DA\u10D8";
+/** 🤝 How long the other captain has to answer an offer of an alliance. */
+export declare const ALLY_OFFER_MS = 10000;
+/** 💬 What may be said, how often, and how many are kept. */
+export declare const SAY_MAX = 90;
+export declare const SAY_GAP_MS = 2500;
 export type AucStatus = 'lobby' | 'play' | 'results';
 export type AucPhase = 'intro' | 'auction' | 'handout' | 'reveal' | 'results';
 export interface AucPlayer extends Seat {
@@ -31,7 +38,7 @@ export interface AucPlayer extends Seat {
 /** Something that happened that everybody should see at once (a theft, a veto). */
 export interface AucNews {
     id: number;
-    kind: 'steal' | 'veto';
+    kind: 'steal' | 'veto' | 'gift' | 'timeout' | 'ally' | 'allyno';
     by: string;
     victim?: string;
     lot: string;
@@ -75,6 +82,8 @@ export interface AucMatch extends Table<AucPlayer> {
         }>;
         vetoedBy?: string;
         record?: boolean;
+        ally?: string;
+        giftBy?: string;
     } | null;
     /** When the next lot comes up (between lots), or 0. */
     nextLotAt: number;
@@ -89,6 +98,19 @@ export interface AucMatch extends Table<AucPlayer> {
     createdAt: number;
     emoteAt: Map<string, number>;
     idleSince: number | null;
+    /** 🥔 The id of the potato lot, if the twist is on. */
+    potato: string | null;
+    /** 🤝 An offer of an alliance waiting for an answer. */
+    allyOffer: {
+        from: string;
+        to: string;
+        lot: string;
+        until: number;
+    } | null;
+    /** 💬 People the host has silenced, when each last spoke, and the number of the last line. */
+    muted: Set<string>;
+    sayAt: Map<string, number>;
+    saySeq: number;
 }
 export declare function setMatchRecorder(fn: ((r: MatchRecord) => void) | null): void;
 /** For tests: the room's dice. */
@@ -163,6 +185,27 @@ export declare function stealPlayer(matchId: string, userId: string, victim: unk
 /** A captain will not bid on the lot in front. When everybody who could has passed, it ends at once. */
 export declare function passBid(matchId: string, userId: string): Done;
 export declare function rematch(matchId: string, byUserId: string): Done;
+/** ⛔ The host ends a match that is going on: nothing is kept, and everybody is back in the lobby. */
+export declare function abortMatch(matchId: string, byUserId: string): Done;
+/** 🤝 A captain offers another to buy the lot in front together. */
+export declare function allyPropose(matchId: string, userId: string, to: unknown, now?: number): Done;
+/** 🤝 The other captain answers: yes — they bid as one on this lot; no — nothing changes. */
+export declare function allyAnswer(matchId: string, userId: string, yes: unknown, now?: number): Done;
+/** 🎁 A captain gives the fresh lot to another (the fee is theirs; it cannot be refused). */
+export declare function giftTo(matchId: string, userId: string, to: unknown, now?: number): Done;
+/** ⏱ A captain adds ten seconds to the lot in front. */
+export declare function takeTimeout(matchId: string, userId: string): Done;
+export interface SayLine {
+    n: number;
+    u: string;
+    name: string;
+    text: string;
+    watcher: boolean;
+}
+/** 💬 A line from a player or a watcher: short, not too often, and not from somebody the host has silenced. */
+export declare function say(matchId: string, userId: string, text: unknown, now?: number): SayLine | 'slow' | 'muted' | null;
+/** 🔇 The host (or the staff) silences somebody at this table, or lets them speak again. The host cannot be silenced. */
+export declare function muteUser(matchId: string, byUserId: string, target: unknown, on: unknown): Done;
 export declare const activeMatches: () => AucMatch[];
 export interface AucTeamView {
     captain: string;
@@ -173,11 +216,17 @@ export interface AucTeamView {
     left: boolean;
     stole: boolean;
     vetoed: boolean;
+    allied: boolean;
+    gifted: boolean;
+    paused: boolean;
     members: Array<{
         id: string;
         name: string;
         price: number;
         stolen?: boolean;
+        shared?: boolean;
+        gift?: boolean;
+        potato?: boolean;
     }>;
 }
 export interface AucState {
@@ -206,6 +255,15 @@ export interface AucState {
         market: MarketStat | null;
         /** Sealed: who has put an envelope in (never how much). */
         sealedBy: string[];
+        /** 🔥 a hot lot; 🤝 two captains bidding as one. */
+        hot: boolean;
+        ally: {
+            a: string;
+            aName: string;
+            b: string;
+            bName: string;
+        } | null;
+        potato: boolean;
     } | null;
     /** The lot that has just gone, between lots (sealed: every envelope, opened). */
     lastSale: {
@@ -219,6 +277,8 @@ export interface AucState {
             amount: number;
         }> | null;
         record: boolean;
+        allyName: string | null;
+        giftByName: string | null;
     } | null;
     /** How many players are in this match's market, how many have been up, how many are still to come. */
     poolSize: number;
@@ -230,11 +290,19 @@ export interface AucState {
     }>;
     news: {
         id: number;
-        kind: 'steal' | 'veto';
+        kind: AucNews['kind'];
         byName: string;
         victimName: string | null;
         name: string;
         cost: number | null;
+    } | null;
+    /** 🤝 An offer waiting for an answer: everybody sees it, only the one it is made to can answer. */
+    allyOffer: {
+        from: string;
+        fromName: string;
+        to: string;
+        toName: string;
+        left: number;
     } | null;
     /** This viewer: whether they can bid, from what, up to what; whether they have passed; the twists in their hand. */
     me: {
@@ -257,6 +325,22 @@ export interface AucState {
             cost: number;
             ok: boolean;
         }>;
+        /** 🤝 🎁 ⏱ */
+        partner: {
+            id: string;
+            name: string;
+        } | null;
+        canAlly: boolean;
+        allyTargets: Array<{
+            id: string;
+            name: string;
+        }>;
+        canGift: boolean;
+        giftTargets: Array<{
+            id: string;
+            name: string;
+        }>;
+        canTimeout: boolean;
     };
     /** After the end: the places, and the sums only as far as the host allowed. */
     final: null | {
@@ -272,7 +356,9 @@ export interface AucState {
                 name: string;
                 price: number;
                 stolen?: boolean;
+                shared?: boolean;
                 fate?: 'up' | 'down';
+                potato?: 'gold' | 'burnt';
             }>;
         }>;
         winners: string[];
@@ -293,6 +379,8 @@ export interface AucState {
     coins: number;
     teamSize: number;
     stealFee: number;
+    giftFee: number;
+    timeoutSecs: number;
     amSpectator: boolean;
     canModerate: boolean;
     myUserId: string;
