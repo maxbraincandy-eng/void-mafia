@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { isMafiaHalloween } from '@/lib/halloween';
+import { isMafiaNewYear } from '@/lib/newYear';
 import { motion, AnimatePresence } from 'framer-motion';
 import { RoleKey } from '@/types/index';
 import { useT } from '@/store/langStore';
@@ -21,6 +22,7 @@ const ROLES_META: RoleMeta[] = [
   { key: 'tracker',     icon: '👁',  team: 'town' },
   { key: 'veteran',     icon: '🎖️',  team: 'town' },
   { key: 'spy',         icon: '🕵️',  team: 'town' },
+  ...(isMafiaNewYear() ? [{ key: 'santa' as const, icon: '🎅', team: 'town' as const }] : []),
   // MAFIA
   { key: 'mafia',       icon: '🔫',  team: 'mafia' },
   { key: 'don',         icon: '♛',   team: 'mafia' },

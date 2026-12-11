@@ -33,6 +33,8 @@ import { GameEventLog } from '@/components/game/GameEventLog';
 import { PhaseAtmosphere } from '@/components/game/PhaseAtmosphere';
 import { HalloweenLayer } from '@/components/game/HalloweenLayer';
 import { isMafiaHalloween, isFullMoon } from '@/lib/halloween';
+import { NewYearLayer } from '@/components/game/NewYearLayer';
+import { isMafiaNewYear } from '@/lib/newYear';
 import { VoteEliminationOverlay } from '@/components/game/VoteEliminationOverlay';
 import { CultConversionOverlay } from '@/components/game/CultConversionOverlay';
 import { VoteRevealScreen } from '@/components/game/VoteRevealScreen';
@@ -1543,6 +1545,8 @@ export function GamePage() {
       <PhaseAtmosphere phase={phase} />
       {/* Halloween: decoration and the night-falls swarm, in season only. */}
       {isMafiaHalloween() && <HalloweenLayer phase={phase} fullMoon={isFullMoon(room.day)} />}
+      {/* New Year: lights, snow, the tree and Santa's sleigh at nightfall, in season only. */}
+      {isMafiaNewYear() && <NewYearLayer phase={phase} />}
 
       {/* Night music — YouTube audio for idle citizens/dead/spectators */}
       <NightMusic

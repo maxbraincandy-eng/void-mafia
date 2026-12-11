@@ -9,7 +9,7 @@ import { isFullMoon } from '@/lib/halloween';
 
 const WAKE_ROLES = new Set<RoleKey>([
   'mafia', 'don', 'sheriff', 'doctor', 'bodyguard', 'maniac', 'vigilante',
-  'escort', 'tracker', 'veteran', 'arsonist', 'cult_leader', 'yakuza', 'vampire', 'werewolf',
+  'escort', 'tracker', 'veteran', 'arsonist', 'cult_leader', 'yakuza', 'vampire', 'werewolf', 'santa',
 ]);
 
 export function NightPanel() {
@@ -142,7 +142,8 @@ export function NightPanel() {
     : null;
 
   // Doctor/Bodyguard can protect themselves; Mafia can self-kill if setting is on
-  const targets = (role === 'doctor' || role === 'bodyguard' || canSelfKill)
+  // Santa may give himself a gift too (once a game — the server says no the second time)
+  const targets = (role === 'doctor' || role === 'bodyguard' || role === 'santa' || canSelfKill)
     ? [myPlayer, ...targetablePlayers]
     : targetablePlayers;
 
@@ -151,6 +152,7 @@ export function NightPanel() {
   const actionLabel =
     role === 'sheriff'     ? nightActions['investigate'] ?? 'Investigate'
     : role === 'doctor'   ? nightActions['protect']     ?? 'Protect'
+    : role === 'santa'    ? nightActions['gift']        ?? 'აჩუქე 🎁'
     : role === 'bodyguard' ? nightActions['guard']      ?? 'Guard'
     : role === 'escort'   ? nightActions['distract']    ?? 'Distract'
     : role === 'tracker'  ? nightActions['track']       ?? 'Track'
@@ -160,7 +162,7 @@ export function NightPanel() {
     : nightActions['eliminate'] ?? 'Eliminate';
 
   const confirmVariant =
-    role === 'doctor' || role === 'bodyguard' ? 'neon-green'
+    role === 'doctor' || role === 'bodyguard' || role === 'santa' ? 'neon-green'
     : role === 'sheriff' || role === 'tracker' ? 'neon-cyan'
     : role === 'cult_leader' ? 'neon-purple'
     : role === 'yakuza' ? 'danger'

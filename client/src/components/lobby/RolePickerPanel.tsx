@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react';
 import { isMafiaHalloween } from '@/lib/halloween';
+import { isMafiaNewYear } from '@/lib/newYear';
 import { tNow, useT } from '@/store/langStore';
 import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
@@ -46,6 +47,10 @@ const ROLE_GROUPS: Array<{
       { key: 'veteran',   name: 'Veteran',         icon: '🎖️', desc: 'Alerts at night — anyone who visits them is killed.',      max: 2 },
       { key: 'tracker',   name: 'Tracker',         icon: '👁', desc: 'Follows a player to discover who they visited at night.',  max: 2 },
       { key: 'mayor',     name: 'Mayor',           icon: '👑', desc: 'Votes count twice during the tribunal.',                   max: 1 },
+      // New Year only — one Santa: his gift protects for a night and doubles a vote.
+      ...(isMafiaNewYear() ? [
+        { key: 'santa' as const, name: 'Santa Claus', icon: '🎅', desc: 'New Year — leaves a gift each night: that player cannot be killed and votes twice the next day.', max: 1 },
+      ] : []),
     ],
   },
   {
@@ -84,7 +89,7 @@ function computeBalance(roles: GameSettings['roles'], playerCount: number) {
   const mafia   = (roles.mafia ?? 0) + (roles.don ?? 0);
   const town    = (roles.sheriff ?? 0) + (roles.doctor ?? 0) + (roles.bodyguard ?? 0) +
                   (roles.spy ?? 0) + (roles.vigilante ?? 0) + (roles.escort ?? 0) +
-                  (roles.veteran ?? 0) + (roles.tracker ?? 0) + (roles.mayor ?? 0);
+                  (roles.veteran ?? 0) + (roles.tracker ?? 0) + (roles.mayor ?? 0) + (isMafiaNewYear() ? (roles.santa ?? 0) : 0);
   const neutral = (roles.maniac ?? 0) + (roles.jester ?? 0) + (roles.arsonist ?? 0) + (isMafiaHalloween() ? (roles.vampire ?? 0) + (roles.werewolf ?? 0) : 0);
   const cult    = roles.cult_leader ?? 0;
   const yakuza  = (roles.yakuza ?? 0) + (roles.shogun ?? 0);

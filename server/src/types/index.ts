@@ -39,7 +39,8 @@ export type RoleKey =
   | 'yakuza'
   | 'shogun'
   | 'vampire'
-  | 'werewolf';
+  | 'werewolf'
+  | 'santa';
 
 export type Team = 'mafia' | 'town' | 'neutral' | 'cult' | 'yakuza';
 export type TieRule = 'no_elimination' | 'random';
@@ -520,6 +521,8 @@ export interface GameSettings {
     vampire?: number;
     /** Halloween only, like the vampire. */
     werewolf?: number;
+    /** New Year only (see services/newYear.ts); ignored outside the season. */
+    santa?: number;
   };
 }
 

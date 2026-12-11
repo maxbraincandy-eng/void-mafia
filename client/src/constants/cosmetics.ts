@@ -39,6 +39,8 @@ export const FRAMES: FrameDef[] = [
   { id: 'frame_neon_sheriff', name: 'Neon Sheriff',  rarity: 'uncommon',  colors: ['#00e5ff', '#00ff88'], glow: '#00e5ff50' },
   // Halloween 2026: kept by everyone who finished a classic Mafia game that October.
   { id: 'frame_halloween_2026', name: 'Halloween 2026', rarity: 'exclusive', colors: ['#ff8a1f', '#6b21a8'], glow: '#ff8a1f80', badge: '🎃' },
+  // New Year 2027: kept by everyone who finished a classic Mafia game between 11 December and 14 January.
+  { id: 'frame_newyear_2027', name: 'New Year 2027', rarity: 'exclusive', colors: ['#ff3b3b', '#2ecc71'], glow: '#ff3b3b80', badge: '🎄' },
   // Trick or Treat: bought with candy, or the season's first prize.
   { id: 'frame_jack_o_lantern', name: "Jack-o'-Lantern", rarity: 'exclusive', colors: ['#ffb020', '#ff5a00'], glow: '#ff8a1f90', badge: '🎃' },
 ];

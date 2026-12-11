@@ -2,6 +2,7 @@ import {
   Room, Player, Phase, RoleKey, Team, NightAction, GameOverResult, DonModeState,
 } from '../types/index.js';
 import { isFullMoon } from './halloween.js';
+import { santaState, hasDoubleVote } from './newYear.js';
 export { isWinner } from './winner.js';
 import { buildRoleDeck, buildAutoRoleDeck, buildDonModeRoleDeck, validateRoleDistribution, getTeam, isSuspiciousToSheriff, getRole } from './roleService.js';
 import { getAlivePlayers } from './roomService.js';
@@ -616,6 +617,11 @@ export function advancePhase(room: Room): Phase {
   }
 }
 
+/** How much a vote counts: the mayor's is double, and so is the one of whoever got Santa's gift (not both: the bigger one). */
+function voteWeight(room: Room, voter: Player | undefined): number {
+  return Math.max(voter?.role === 'mayor' ? 2 : 1, voter && hasDoubleVote(room, voter.id) ? 2 : 1);
+}
+
 // ── Don Mode Helpers ──────────────────────────────────────────────────
 
 /** Detect a voting tie in Don Mode. Returns tied player IDs or [] if no tie. */
@@ -625,7 +631,7 @@ function detectDonModeTie(room: Room, candidateIds: string[]): string[] {
     if (!targetId) continue;
     if (candidateIds.length > 0 && !candidateIds.includes(targetId)) continue;
     const voter = room.players.get(voterId);
-    const weight = voter?.role === 'mayor' ? 2 : 1;
+    const weight = voteWeight(room, voter);
     counts.set(targetId, (counts.get(targetId) ?? 0) + weight);
   }
   if (counts.size === 0) return [];
@@ -654,7 +660,7 @@ function resolveDonModeRevote(room: Room): 'winner' | 'tie' | 'no_elim' {
   for (const [voterId, targetId] of room.votes.entries()) {
     if (!targetId || !candidates.includes(targetId)) continue;
     const voter = room.players.get(voterId);
-    counts.set(targetId, (counts.get(targetId) ?? 0) + (voter?.role === 'mayor' ? 2 : 1));
+    counts.set(targetId, (counts.get(targetId) ?? 0) + voteWeight(room, voter));
   }
   if (counts.size === 0) return 'no_elim';
   const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1]);
@@ -750,6 +756,16 @@ export function resolveNight(room: Room): void {
     actions.filter(a => a.role === 'doctor').map(a => a.targetId)
   );
 
+  // 🎅 Santa's gift: the one who gets it cannot be killed tonight, and votes twice tomorrow. It is told at dawn.
+  const santa = santaState(room);
+  const gifts = actions.filter(a => a.role === 'santa').map(a => a.targetId)
+    .filter(id => room.players.get(id)?.isAlive);
+  const giftedIds = new Set(gifts);
+  santa.gifted = [...gifts];
+  santa.double = new Set(gifts);
+  santa.last = gifts[0] ?? null;
+  if (gifts.length && actions.some(a => a.role === 'santa' && a.actorId === a.targetId)) santa.selfUsed = true;
+
   // Bodyguard protections: targetId → bodyguardId
   const bodyguardProtects = new Map<string, string>(
     actions.filter(a => a.role === 'bodyguard').map(a => [a.targetId, a.actorId])
@@ -799,7 +815,7 @@ export function resolveNight(room: Room): void {
         const doused = room.players.get(dousedId);
         if (!doused || !doused.isAlive) continue;
         if (doused.role === 'vampire') continue;          // nothing kills a vampire at night
-        if (savedByDoctor.has(dousedId)) { room.savedLastNight = true; continue; }
+        if (savedByDoctor.has(dousedId) || giftedIds.has(dousedId)) { room.savedLastNight = true; continue; }
         doused.isAlive = false;
         doused.deathType = 'night';
         room.killedLastNight.push({ id: dousedId, name: doused.name, lastWill: doused.lastWill ?? null });
@@ -848,7 +864,7 @@ export function resolveNight(room: Room): void {
     // Halloween: a vampire cannot die at night. Only the day's vote can end it.
     if (target.role === 'vampire') continue;
 
-    if (savedByDoctor.has(targetId)) {
+    if (savedByDoctor.has(targetId) || giftedIds.has(targetId)) {
       room.savedLastNight = true;
       continue;
     }
@@ -934,6 +950,13 @@ export function submitNightAction(room: Room, actor: Player, targetId: string): 
 
   // Vigilante cannot target themselves
   if (actor.role === 'vigilante' && isSelfTarget) throw new Error('You cannot target yourself.');
+
+  // 🎅 Santa: not the same player two nights in a row, and a gift to himself once a game
+  if (actor.role === 'santa') {
+    const st = santaState(room);
+    if (isSelfTarget && st.selfUsed) throw new Error('საკუთარ თავს საჩუქარს მხოლოდ ერთხელ აჩუქებ.');
+    if (st.last === targetId) throw new Error('იმავე ადამიანს ზედიზედ ორჯერ ვერ აჩუქებ.');
+  }
 
   // Vampire cannot bite themselves
   if (actor.role === 'vampire' && isSelfTarget) throw new Error('You cannot bite yourself.');
@@ -1144,7 +1167,7 @@ export function resolveVotes(room: Room): string | null {
     if (!targetId) continue;
     if (room.tribunalCandidates.length > 0 && !room.tribunalCandidates.includes(targetId)) continue;
     const voter = room.players.get(voterId);
-    const weight = (voter?.role === 'mayor' ? 2 : 1) * eventMultiplier;
+    const weight = voteWeight(room, voter) * eventMultiplier;
     counts.set(targetId, (counts.get(targetId) ?? 0) + weight);
   }
 

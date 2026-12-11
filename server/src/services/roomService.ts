@@ -4,6 +4,7 @@ import {
 } from '../types/index.js';
 import { generateId, generateRoomCode, nameToAvatar } from '../utils/helpers.js';
 import { isVipSync } from './vipService.js';
+import { resetSanta } from './newYear.js';
 
 export function generateVoiceSessionId(): string {
   return generateId();
@@ -787,6 +788,7 @@ export function rematchRoom(room: Room): void {
   room.activeEvent      = null;
   room.eventsLog        = [];
   room.lastDoctorTarget = null;
+  resetSanta(room);
   room.gameTimeline     = [];
   room.voiceSessionId   = generateVoiceSessionId();
 

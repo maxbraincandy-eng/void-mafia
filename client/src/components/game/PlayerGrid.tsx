@@ -10,7 +10,7 @@ const ROLE_ICONS: Partial<Record<RoleKey, string>> = {
   vigilante: '⚖', escort: '✿', spy: '◉', tracker: '◯',
   veteran: '★', mayor: '♔',
   mafia: '◆', don: '♛', arsonist: '△',
-  maniac: '∞', jester: '✧', vampire: '🧛', werewolf: '🐺',
+  maniac: '∞', jester: '✧', vampire: '🧛', werewolf: '🐺', santa: '🎅',
   cult_leader: '⛤', cultist: '◎',
 };
 
@@ -24,6 +24,7 @@ const ROLE_CARD_IMAGES: Partial<Record<RoleKey, string>> = {
   maniac:      '/roles/maniac.svg',
   vampire:     '/roles/vampire.svg',
   werewolf:    '/roles/werewolf.svg',
+  santa:       '/roles/santa.svg',
   jester:      '/roles/jester.svg',
   bodyguard:   '/roles/bodyguard.svg',
   spy:         '/roles/spy.svg',
