@@ -100,6 +100,9 @@ let recorder: ((r: MatchRecord) => void) | null = null;
 export function setMatchRecorder(fn: ((r: MatchRecord) => void) | null): void { recorder = fn; }
 
 let rng: () => number = Math.random;
+/** What a new room's settings start from (tests start from the plain rules). */
+let startSettings: AucSettings = DEFAULT_SETTINGS;
+export function _setStartSettings(s: AucSettings): void { startSettings = s; }
 /** For tests: the room's dice. */
 export function _setRng(fn: () => number): void { rng = fn; }
 const shuffle = <T>(a: T[]): T[] => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j]!, a[i]!]; } return a; };
@@ -136,7 +139,7 @@ export function tableOf(userId: string): AucMatch | null { const id = playerMatc
 export function createMatch(hostId: string, socketId: string, nickname: string, who?: Who, now: number = Date.now()): AucMatch {
   const id = randomBytes(8).toString('hex');
   const m: AucMatch = {
-    id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, settings: { ...DEFAULT_SETTINGS }, mystery: new Set(), fate: {}, news: null, market: new Map(), sales: [],
+    id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, settings: { ...startSettings }, mystery: new Set(), fate: {}, news: null, market: new Map(), sales: [],
     captains: [], lots: new Map(), auction: null,
     phase: 'intro', deadline: 0, lastSale: null, nextLotAt: 0, handedOut: [], final: null,
     createdAt: now, emoteAt: new Map(), idleSince: null, potato: null, allyOffer: null, muted: new Set(), sayAt: new Map(), saySeq: 0,

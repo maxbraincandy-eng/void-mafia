@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import {
   parsePoolList, poolName, clampStrength, newAuction, openNextLot, placeBid, pass, everyonePassed, closeLot, handOutUnsold, canBid, canStillBid,
-  maxBid, minBidOf, allFull, teamResults, beatenBy, DEFAULT_SETTINGS, TIMINGS, cleanSettings, lotCount, mysteryCount, veto, steal,
+  maxBid, minBidOf, allFull, teamResults, beatenBy, DEFAULT_SETTINGS, PLAIN_SETTINGS, TIMINGS, cleanSettings, lotCount, mysteryCount, veto, steal,
   canSteal, STEAL_FEE, leftoverBonus, openEnvelopes, settingsLabel, type AuctionState,
 } from './aucCore.js';
 
@@ -173,12 +173,12 @@ test('settings: whatever a phone sends is cleaned; the scarce market and the box
   assert.equal(cleanSettings({ coins: 999, teamSize: 7, mode: 'x' }).coins, 20);
   // a change keeps what it does not mention
   assert.equal(cleanSettings({ coins: 10 }, s).mode, 'sealed');
-  assert.equal(lotCount({ ...DEFAULT_SETTINGS }, 4, 83), 83);
-  assert.equal(lotCount({ ...DEFAULT_SETTINGS, market: 'scarce', extra: 2 }, 4, 83), 14);
-  assert.equal(lotCount({ ...DEFAULT_SETTINGS, market: 'scarce', extra: 6, teamSize: 5 }, 12, 40), 40);
-  assert.equal(mysteryCount({ ...DEFAULT_SETTINGS }, 14), 0);
-  assert.equal(mysteryCount({ ...DEFAULT_SETTINGS, mystery: 'few' }, 14), 3);
-  assert.equal(mysteryCount({ ...DEFAULT_SETTINGS, mystery: 'many' }, 14), 7);
+  assert.equal(lotCount({ ...PLAIN_SETTINGS }, 4, 83), 83);
+  assert.equal(lotCount({ ...PLAIN_SETTINGS, market: 'scarce', extra: 2 }, 4, 83), 14);
+  assert.equal(lotCount({ ...PLAIN_SETTINGS, market: 'scarce', extra: 6, teamSize: 5 }, 12, 40), 40);
+  assert.equal(mysteryCount({ ...PLAIN_SETTINGS }, 14), 0);
+  assert.equal(mysteryCount({ ...PLAIN_SETTINGS, mystery: 'few' }, 14), 3);
+  assert.equal(mysteryCount({ ...PLAIN_SETTINGS, mystery: 'many' }, 14), 7);
   assert.match(settingsLabel(s), /კონვერტი.*მწირი.*ყუთები/);
 });
 
@@ -259,4 +259,13 @@ test('strengths may have a decimal (7,4 and 7.4), tenths add up exactly, and the
   assert.equal(clampStrength(11), 10);
   assert.equal(clampStrength(0.2), 1);
   assert.equal(clampStrength('abc'), 5);
+});
+
+test('a new room starts the way the host usually plays: a scarce market, a few boxes, hot lots, every twist but fate and the potato', () => {
+  assert.deepEqual(DEFAULT_SETTINGS, {
+    mode: 'open', market: 'scarce', extra: 2, mystery: 'few', coins: 20, teamSize: 3, speed: 'normal', reveal: 'all',
+    steal: true, veto: true, leftover: true, fate: false, potato: false, hot: 'some', ally: true, gift: true, timeout: true,
+  });
+  assert.deepEqual(cleanSettings({}), DEFAULT_SETTINGS);
+  assert.equal(PLAIN_SETTINGS.steal, false);
 });

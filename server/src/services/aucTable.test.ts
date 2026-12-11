@@ -9,10 +9,10 @@ import { test, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import {
   createMatch, joinMatch, spectateMatch, leaveMatch, kickFromTable, startMatch, advance, bid, passBid, rematch, stateFor, startBlock, listMatches,
-  listWatchable, aucVoiceRights, aucVoiceRoom, setMatchRecorder, emote, disconnectSocket, resumeForUser, sweepIdle, getMatch, _reset, _setRng,
+  listWatchable, aucVoiceRights, aucVoiceRoom, setMatchRecorder, emote, disconnectSocket, resumeForUser, sweepIdle, getMatch, _reset, _setRng, _setStartSettings,
   INTRO_MS, SOLD_GAP_MS, HANDOUT_MS, REVEAL_MS, MAX_PLAYERS, EMOTE_GAP_MS, IDLE_CLOSE_MS, type AucMatch,
 } from './aucService.js';
-import { DEFAULT_SETTINGS, TIMINGS, STEAL_FEE, type PoolEntry } from './aucCore.js';
+import { DEFAULT_SETTINGS, PLAIN_SETTINGS, TIMINGS, STEAL_FEE, type PoolEntry } from './aucCore.js';
 import { setSettings, vetoBid, stealPlayer } from './aucService.js';
 const COINS = DEFAULT_SETTINGS.coins, TEAM_SIZE = DEFAULT_SETTINGS.teamSize, LOT_FIRST_MS = TIMINGS.normal.first;
 import type { MatchRecord } from './aucStats.js';
@@ -20,6 +20,7 @@ import { countable } from './aucStats.js';
 
 beforeEach(() => {
   _reset();
+  _setStartSettings(PLAIN_SETTINGS);
   let s = 42;
   _setRng(() => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x80000000; });
 });

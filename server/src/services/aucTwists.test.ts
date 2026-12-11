@@ -7,13 +7,14 @@
 import { test, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import {
-  createMatch, joinMatch, spectateMatch, startMatch, advance, bid, passBid, stateFor, getMatch, _reset, _setRng, setSettings, abortMatch,
+  createMatch, joinMatch, spectateMatch, startMatch, advance, bid, passBid, stateFor, getMatch, _reset, _setRng, _setStartSettings, setSettings, abortMatch,
   allyPropose, allyAnswer, giftTo, takeTimeout, say, muteUser, INTRO_MS, SAY_GAP_MS, ALLY_OFFER_MS, POTATO_NAME, type AucMatch,
 } from './aucService.js';
-import { TIMINGS, GIFT_FEE, TIMEOUT_MS, HOT_RAISE, maxBid, type PoolEntry } from './aucCore.js';
+import { PLAIN_SETTINGS, TIMINGS, GIFT_FEE, TIMEOUT_MS, HOT_RAISE, maxBid, type PoolEntry } from './aucCore.js';
 
 beforeEach(() => {
   _reset();
+  _setStartSettings(PLAIN_SETTINGS);
   let s = 7;
   _setRng(() => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x80000000; });
 });
