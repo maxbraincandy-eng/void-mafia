@@ -113,6 +113,7 @@ export interface AucMatch extends Table<AucPlayer> {
     saySeq: number;
 }
 export declare function setMatchRecorder(fn: ((r: MatchRecord) => void) | null): void;
+export declare function _setStartSettings(s: AucSettings): void;
 /** For tests: the room's dice. */
 export declare function _setRng(fn: () => number): void;
 export declare const getMatch: (id: string) => AucMatch | null;

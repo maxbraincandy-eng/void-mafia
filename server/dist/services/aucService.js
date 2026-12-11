@@ -34,6 +34,9 @@ export const SAY_GAP_MS = 2500;
 let recorder = null;
 export function setMatchRecorder(fn) { recorder = fn; }
 let rng = Math.random;
+/** What a new room's settings start from (tests start from the plain rules). */
+let startSettings = DEFAULT_SETTINGS;
+export function _setStartSettings(s) { startSettings = s; }
 /** For tests: the room's dice. */
 export function _setRng(fn) { rng = fn; }
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) {
@@ -70,7 +73,7 @@ export function tableOf(userId) { const id = playerMatch.get(userId); return id 
 export function createMatch(hostId, socketId, nickname, who, now = Date.now()) {
     const id = randomBytes(8).toString('hex');
     const m = {
-        id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, settings: { ...DEFAULT_SETTINGS }, mystery: new Set(), fate: {}, news: null, market: new Map(), sales: [],
+        id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, settings: { ...startSettings }, mystery: new Set(), fate: {}, news: null, market: new Map(), sales: [],
         captains: [], lots: new Map(), auction: null,
         phase: 'intro', deadline: 0, lastSale: null, nextLotAt: 0, handedOut: [], final: null,
         createdAt: now, emoteAt: new Map(), idleSince: null, potato: null, allyOffer: null, muted: new Set(), sayAt: new Map(), saySeq: 0,

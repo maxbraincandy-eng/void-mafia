@@ -25,7 +25,13 @@ export const GIFT_FEE = 3;
 export const TIMEOUT_MS = 10000;
 /** 🔥 On a hot lot, a bid must beat the last one by this much (and the clock after a bid is half as long). */
 export const HOT_RAISE = 2;
+/** What a new room starts with: the way the host usually plays it. The host can change anything in the lobby. */
 export const DEFAULT_SETTINGS = {
+    mode: 'open', market: 'scarce', extra: 2, mystery: 'few', coins: 20, teamSize: 3, speed: 'normal', reveal: 'all',
+    steal: true, veto: true, leftover: true, fate: false, potato: false, hot: 'some', ally: true, gift: true, timeout: true,
+};
+/** Every twist off, and the plain rules: for tests, and for anybody who wants the game as it first was. */
+export const PLAIN_SETTINGS = {
     mode: 'open', market: 'all', extra: 2, mystery: 'none', coins: 20, teamSize: 3, speed: 'normal', reveal: 'places',
     steal: false, veto: false, leftover: false, fate: false, potato: false, hot: 'off', ally: false, gift: false, timeout: false,
 };

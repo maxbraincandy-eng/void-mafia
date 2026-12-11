@@ -60,7 +60,10 @@ export interface AucSettings {
     /** ⏱ Each captain may add ten seconds to a lot's clock, once. */
     timeout: boolean;
 }
+/** What a new room starts with: the way the host usually plays it. The host can change anything in the lobby. */
 export declare const DEFAULT_SETTINGS: AucSettings;
+/** Every twist off, and the plain rules: for tests, and for anybody who wants the game as it first was. */
+export declare const PLAIN_SETTINGS: AucSettings;
 /** Whatever a phone sent, made into settings: anything unknown is the default. */
 export declare function cleanSettings(input: unknown, base?: AucSettings): AucSettings;
 export interface Timing {
