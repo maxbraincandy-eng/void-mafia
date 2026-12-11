@@ -33,8 +33,14 @@ export function NewYearLayer({ phase }: { phase: Phase }) {
         <style>{`@keyframes nyFall{0%{transform:translate3d(0,-8vh,0)}100%{transform:translate3d(var(--dx),108vh,0)}}@keyframes nyBlink{0%,100%{opacity:1}50%{opacity:.25}}`}</style>
         <Garland still={still} />
         {!still && <Snow count={night ? 34 : 22} />}
+        {/* a tree and a gift in each lower corner — the right ones stay in view when a side menu covers the left */}
         <span className="absolute bottom-3 left-2 text-[28px] select-none" style={{ filter: 'drop-shadow(0 0 10px rgba(52,224,207,0.45))', opacity: 0.8 }}>🎄</span>
-        <span className="absolute bottom-3 right-3 text-[22px] select-none" style={{ filter: 'drop-shadow(0 0 8px rgba(255,210,74,0.5))', opacity: 0.75 }}>🎁</span>
+        <span className="absolute bottom-3 left-11 text-[20px] select-none" style={{ filter: 'drop-shadow(0 0 8px rgba(255,210,74,0.5))', opacity: 0.75 }}>🎁</span>
+        <span className="absolute bottom-3 select-none" style={{ right: 92, fontSize: 28, filter: 'drop-shadow(0 0 10px rgba(52,224,207,0.45))', opacity: 0.8 }}>🎄</span>
+        <span className="absolute bottom-3 select-none" style={{ right: 62, fontSize: 20, filter: 'drop-shadow(0 0 8px rgba(255,210,74,0.5))', opacity: 0.75 }}>🎁</span>
+        {/* on a wide screen the empty margin beside the page gets a tree and a gift too */}
+        <span className="absolute hidden xl:block select-none" style={{ right: 26, bottom: 150, fontSize: 44, filter: 'drop-shadow(0 0 12px rgba(52,224,207,0.5))', opacity: 0.85 }}>🎄</span>
+        <span className="absolute hidden xl:block select-none" style={{ right: 38, bottom: 118, fontSize: 24, filter: 'drop-shadow(0 0 8px rgba(255,210,74,0.5))', opacity: 0.8 }}>🎁</span>
         <AnimatePresence>
           {night && (
             <motion.div key="ny-night" className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 1.6 }}>
@@ -80,19 +86,24 @@ function Snow({ count }: { count: number }) {
   );
 }
 
-/** Fairy lights along the top edge. */
+/** Fairy lights along the top edge: a sagging wire and round bulbs, spread by percent so a wide screen gets as many as a narrow one. */
 function Garland({ still }: { still: boolean }) {
-  const bulbs = Array.from({ length: 14 }, (_, i) => i);
+  const bulbs = Array.from({ length: 36 }, (_, i) => i);
   return (
-    <svg className="absolute top-0 left-0 w-full" height="30" viewBox="0 0 280 30" preserveAspectRatio="none" style={{ opacity: 0.8 }}>
-      <path d="M0 4 Q20 22 40 6 T80 6 T120 6 T160 6 T200 6 T240 6 T280 4" fill="none" stroke="#2a5d3a" strokeWidth="1.4" />
+    <div className="absolute top-0 left-0 w-full" style={{ height: 30 }} data-testid="newyear-garland">
+      <svg className="absolute inset-0 w-full h-full" viewBox="0 0 100 30" preserveAspectRatio="none" style={{ opacity: 0.7 }}>
+        <path d="M0 3 Q2.8 13 5.6 5 T11.1 5 T16.7 5 T22.2 5 T27.8 5 T33.3 5 T38.9 5 T44.4 5 T50 5 T55.6 5 T61.1 5 T66.7 5 T72.2 5 T77.8 5 T83.3 5 T88.9 5 T94.4 5 T100 3" fill="none" stroke="#2f6b43" strokeWidth="0.8" vectorEffect="non-scaling-stroke" />
+      </svg>
       {bulbs.map(i => {
-        const x = 10 + i * 20;
-        const y = 7 + (i % 2 ? 9 : 4);
-        return <circle key={i} cx={x} cy={y} r="2.4" fill={LIGHTS[i % LIGHTS.length]}
-          style={still ? undefined : { animation: `nyBlink ${1.6 + (i % 4) * 0.4}s ${(i % 5) * 0.25}s ease-in-out infinite` }} />;
+        const c = LIGHTS[i % LIGHTS.length]!;
+        return (
+          <span key={i} className="absolute rounded-full" style={{
+            left: `${(i + 0.5) * (100 / bulbs.length)}%`, top: i % 2 ? 11 : 6, width: 6, height: 6, background: c, boxShadow: `0 0 8px 2px ${c}88`,
+            animation: still ? undefined : `nyBlink ${1.6 + (i % 4) * 0.4}s ${(i % 5) * 0.25}s ease-in-out infinite`,
+          }} />
+        );
       })}
-    </svg>
+    </div>
   );
 }
 

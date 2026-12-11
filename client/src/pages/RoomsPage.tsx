@@ -11,6 +11,8 @@ import { Button } from '@/components/ui/Button';
 import { SkeletonRoomCard } from '@/components/ui/Skeleton';
 import { DailyChallengeCard } from '@/components/ui/DailyChallengeCard';
 import { isMafiaHalloween } from '@/lib/halloween';
+import { isMafiaNewYear } from '@/lib/newYear';
+import { NewYearLayer } from '@/components/game/NewYearLayer';
 import { NewsCard } from '@/components/ui/NewsCard';
 import { LobbyChatPanel } from '@/components/social/LobbyChatPanel';
 import { VoidClansIcon } from '@/components/ui/VoidClansIcon';
@@ -436,6 +438,9 @@ export function RoomsPage({ onOpenClans, onOpenLeaderboard }: { onOpenClans?: ()
         style={{ background: 'var(--vm-page-radial)' }}
       />
 
+      {/* New Year: lights, snow, a tree and a gift behind the page, in season only. */}
+      {isMafiaNewYear() && <NewYearLayer phase="day" />}
+
       <MorePanel />
       <LobbyChatPanel />
 
@@ -469,6 +474,10 @@ export function RoomsPage({ onOpenClans, onOpenLeaderboard }: { onOpenClans?: ()
               {isMafiaHalloween() && (
                 <span aria-hidden className="flex-shrink-0 leading-none"
                   style={{ fontSize: 'clamp(15px, 4vw, 19px)', filter: 'drop-shadow(0 0 6px rgba(255,138,31,0.7))' }}>🎃</span>
+              )}
+              {isMafiaNewYear() && (
+                <span aria-hidden className="flex-shrink-0 leading-none" data-testid="ny-title"
+                  style={{ fontSize: 'clamp(15px, 4vw, 19px)', filter: 'drop-shadow(0 0 6px rgba(52,224,207,0.7))' }}>🎄🎅</span>
               )}
             </div>
             <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
@@ -981,6 +990,7 @@ export function RoomsPage({ onOpenClans, onOpenLeaderboard }: { onOpenClans?: ()
         {family === 'classic' && (
           <div className="mt-7 pt-5" style={{ borderTop: '1px solid rgba(255,255,255,0.05)' }}>
             {isMafiaHalloween() && <HalloweenNote />}
+            {isMafiaNewYear() && <NewYearNote />}
             <SeasonBanner />
             <DailyChallengeCard />
           </div>
@@ -1054,6 +1064,24 @@ export function RoomsPage({ onOpenClans, onOpenLeaderboard }: { onOpenClans?: ()
 }
 
 /** What Halloween changes at the table, at the foot of the room list. */
+function NewYearNote() {
+  return (
+    <div className="rounded-xl px-3.5 py-3 mb-3 flex items-start gap-3" data-testid="ny-note"
+      style={{ background: 'linear-gradient(135deg, rgba(255,59,59,0.10), rgba(46,204,113,0.07))', border: '1px solid rgba(255,59,59,0.3)' }}>
+      <span className="text-[22px] leading-none pt-0.5" aria-hidden>🎅</span>
+      <div className="min-w-0">
+        <p className="font-display font-bold text-[13.5px]" style={{ color: '#ff8a8a' }}>საახალწლო დღეები · 14 იანვრამდე</p>
+        <p className="font-mono text-[11px] text-white/60 leading-snug pt-0.5">
+          6+ მოთამაშიან ოთახებში შეიძლება შეგხვდეს 🎅 სანტა კლაუსი — ღამით ერთს საჩუქარს უტოვებს: ის ვერავინ მოკლავს და მეორე დღეს მისი ხმა ორმაგად ითვლება.
+        </p>
+        <p className="font-mono text-[11px] leading-snug pt-1" style={{ color: '#7cf29acc' }}>
+          ერთი თამაში ბოლომდე — და საახალწლო ჩარჩო შენია. 🎄
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function HalloweenNote() {
   return (
     <div className="rounded-xl px-3.5 py-3 mb-3 flex items-start gap-3"
