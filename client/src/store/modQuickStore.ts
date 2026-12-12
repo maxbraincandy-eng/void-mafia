@@ -3,7 +3,7 @@ import { create } from 'zustand';
 export type ModQuickTab = 'reports' | 'susp' | 'restr' | 'live' | 'recent' | 'search' | 'room';
 export interface ModQuickCounts { openReports: number; unassigned: number; suspiciousOnline: number }
 
-const HIDE_KEY = 'vm_modq_hidden';
+const HIDE_KEY = 'vm_modq_hidden2'; // a new key: the shield was vanishing for good after one tap on "დამალვა" — everyone gets it back
 const Y_KEY = 'vm_modq_y';
 
 function readHidden(): boolean { try { return localStorage.getItem(HIDE_KEY) === '1'; } catch { return false; } }

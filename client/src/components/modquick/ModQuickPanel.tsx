@@ -595,7 +595,7 @@ function Sheet() {
           <button onClick={() => void refresh()} aria-label="განახლება" style={{ width: 38, height: 38, borderRadius: 10, border: `1px solid ${LINE}`, background: 'rgba(255,255,255,0.05)', color: INK, fontSize: 16 }}>
             <span className={loading ? 'animate-spin' : ''} style={{ display: 'inline-block' }}>↻</span>
           </button>
-          <button onClick={() => { setHidden(true); close(); }} title="დამალვა" style={{ minHeight: 38, padding: '0 10px', borderRadius: 10, border: `1px solid ${LINE}`, background: 'rgba(255,255,255,0.05)', color: DIM, fontSize: 12 }}>დამალვა</button>
+          <button onClick={() => { setHidden(true); close(); }} title="დაპატარავება" style={{ minHeight: 38, padding: '0 10px', borderRadius: 10, border: `1px solid ${LINE}`, background: 'rgba(255,255,255,0.05)', color: DIM, fontSize: 12 }}>დაპატარავება</button>
           <button onClick={close} aria-label="დახურვა" style={{ width: 38, height: 38, borderRadius: 10, border: `1px solid ${LINE}`, background: 'rgba(255,255,255,0.05)', color: INK, fontSize: 16 }}>✕</button>
         </div>
         {/* tabs */}
@@ -640,7 +640,7 @@ function Sheet() {
 }
 
 // ── floating shield ──────────────────────────────────────────────────
-function FloatingShield() {
+function FloatingShield({ mini = false }: { mini?: boolean }) {
   const { counts, openPanel } = useModQuickStore();
   const [y, setY] = useState(readFloatY);
   const drag = useRef<{ startY: number; startPct: number; moved: boolean } | null>(null);
@@ -662,9 +662,9 @@ function FloatingShield() {
       onPointerCancel={() => { drag.current = null; }}
       // Open on `click`, not on pointerup: the click that follows a pointerup would land on the backdrop the sheet has just put under the finger and close it again.
       onClick={() => { if (wasDrag.current) { wasDrag.current = false; return; } openPanel(); }}
-      style={{ position: 'fixed', left: 0, top: `${y}%`, zIndex: Z_BTN, width: 34, height: 46, opacity: 0.7, padding: 0, border: '1px solid rgba(255,77,109,0.5)', borderLeft: 'none', borderRadius: '0 14px 14px 0',
+      style={{ position: 'fixed', left: 0, top: `${y}%`, zIndex: Z_BTN, width: mini ? 16 : 34, height: 46, opacity: mini ? 0.55 : 0.7, padding: 0, border: '1px solid rgba(255,77,109,0.5)', borderLeft: 'none', borderRadius: '0 14px 14px 0',
         background: 'linear-gradient(135deg, rgba(60,10,28,0.94), rgba(20,8,40,0.94))', color: '#fff', fontSize: 20, boxShadow: '0 4px 16px rgba(0,0,0,0.5)', touchAction: 'none', userSelect: 'none', cursor: 'pointer' }}>
-      🛡
+      {mini ? <span style={{ fontSize: 11 }}>›</span> : '🛡'}
       {n > 0 && (
         <span style={{ position: 'absolute', top: -6, right: -6, minWidth: 18, height: 18, padding: '0 4px', boxSizing: 'border-box', borderRadius: 9, background: RED, color: '#fff', fontSize: 11, fontWeight: 800, lineHeight: '18px', border: '1.5px solid rgba(10,6,24,0.95)' }}>{n > 99 ? '99+' : n}</span>
       )}
@@ -712,7 +712,7 @@ export function ModQuickPanel() {
   if (!isMod) return null;
   return createPortal(
     <>
-      {!hidden && !open && <FloatingShield />}
+      {!open && <FloatingShield mini={hidden} />}
       <AnimatePresence>{sheet}</AnimatePresence>
       {/* The full dashboard sits at z-251, under every game; this wrapper makes it its own stacking context above them. */}
       {full && <div style={{ position: 'relative', zIndex: Z_SHEET + 2 }}><ModPanel open onClose={() => setFull(false)} /></div>}
