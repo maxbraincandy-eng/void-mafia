@@ -8,6 +8,8 @@
  * This file knows nothing else about the app (no database, no sockets of its own), so the games and their tests
  * can ask without pulling the rest in. friendService re-exports the switches for the code that always used them.
  */
+export declare function setWatchHidden(profileId: string, on: boolean): void;
+export declare function isWatchHidden(profileId: string | null | undefined): boolean;
 export declare function setInvisible(profileId: string, on: boolean): void;
 export declare function isInvisible(profileId: string | null | undefined): boolean;
 /** Ghost Mode extends Invisible: enabling it forces invisible on (turning it off leaves invisible as it was). */

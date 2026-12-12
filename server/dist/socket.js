@@ -22,6 +22,7 @@ import { registerBxHandlers, handleBxDisconnect } from './bx.js';
 import { registerGalHandlers, handleGalDisconnect } from './gal.js';
 import { registerTelHandlers, handleTelDisconnect } from './tel.js';
 import { registerAucHandlers, handleAucDisconnect } from './auc.js';
+import { setWatchHidden, isWatchHidden } from './lib/stealth.js';
 import { registerTrustHandlers, handleTrustDisconnect } from './trust.js';
 import { registerLkHandlers, handleLkDisconnect } from './lk.js';
 import { registerGuessHandlers, handleGuessDisconnect } from './guess.js';
@@ -308,7 +309,7 @@ async function applySpectatorInvisibility(player, profileId) {
         return false;
     // The saved default (a bought perk) — or the owner's stealth, which hides them from every game's spectator list.
     try {
-        player.invisibleSpectator = (await resolveSpectatorInvisible(profileId)) || isInvisible(profileId);
+        player.invisibleSpectator = (await resolveSpectatorInvisible(profileId)) || isInvisible(profileId) || isWatchHidden(profileId);
     }
     catch { /* non-fatal */ }
     return !!player.invisibleSpectator;
@@ -4601,6 +4602,21 @@ export function attachSocketHandlers(io) {
                 cb(err(e.message));
             }
         });
+        // ── Watching unseen: admins and the owner (not moderators, not senior moderators) choose, each time they sit down to
+        // watch a table, whether the others see them. The client asks them first and sends the answer here. ──────────────
+        socket.on('mod:set_watch_hidden', async ({ enabled }, cb) => {
+            try {
+                const pid = socket.data.profileId;
+                const mod = pid ? await getPlayer(pid) : null;
+                if (!mod || (mod.moderatorLevel !== 'owner' && mod.moderatorLevel !== 'admin'))
+                    throw new Error('Admins only.');
+                setWatchHidden(pid, !!enabled);
+                cb?.(ok({ enabled: !!enabled }));
+            }
+            catch (e) {
+                cb?.(err(e.message));
+            }
+        });
         // ── Owner stealth: Invisible Mode ─────────────────────────────────
         socket.on('mod:set_invisible', async ({ enabled }, cb) => {
             try {
@@ -7742,8 +7758,8 @@ export function attachSocketHandlers(io) {
                 if (!profileId)
                     throw new Error('Not authenticated.');
                 const requester = await getPlayer(profileId);
-                if (requester?.moderatorLevel !== 'owner')
-                    throw new Error('Owner only.');
+                if (requester?.moderatorLevel !== 'owner' && requester?.moderatorLevel !== 'admin')
+                    throw new Error('Admins only.'); // gifts may be made by admins; moving coins stays the owner's
                 const gift = await createGift(profileId, data);
                 cb(ok(gift));
             }
@@ -7757,8 +7773,8 @@ export function attachSocketHandlers(io) {
                 if (!profileId)
                     throw new Error('Not authenticated.');
                 const requester = await getPlayer(profileId);
-                if (requester?.moderatorLevel !== 'owner')
-                    throw new Error('Owner only.');
+                if (requester?.moderatorLevel !== 'owner' && requester?.moderatorLevel !== 'admin')
+                    throw new Error('Admins only.'); // gifts may be made by admins; moving coins stays the owner's
                 if (!giftId)
                     throw new Error('giftId required.');
                 const gift = await updateGift(giftId, data);
@@ -7774,8 +7790,8 @@ export function attachSocketHandlers(io) {
                 if (!profileId)
                     throw new Error('Not authenticated.');
                 const requester = await getPlayer(profileId);
-                if (requester?.moderatorLevel !== 'owner')
-                    throw new Error('Owner only.');
+                if (requester?.moderatorLevel !== 'owner' && requester?.moderatorLevel !== 'admin')
+                    throw new Error('Admins only.'); // gifts may be made by admins; moving coins stays the owner's
                 const catalog = await getGiftCatalog(true);
                 cb(ok(catalog));
             }
@@ -11594,6 +11610,11 @@ export function attachSocketHandlers(io) {
             rateLimits.delete(`${socket.id}:auth`);
             rateLimits.delete(`${socket.id}:p2p:audio`);
             rateLimits.delete(`${socket.id}:p2p:signal`);
+            {
+                const pid = socket.data.profileId;
+                if (pid)
+                    setWatchHidden(pid, false);
+            }
             recoveryAttempts.delete(socket.id);
             const { roomId, playerId, profileId } = socket.data;
             if (profileId) {

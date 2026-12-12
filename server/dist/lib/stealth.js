@@ -10,6 +10,17 @@
  */
 const invisible = new Set();
 const ghost = new Set();
+/** Admins and the owner can choose, each time they sit down to watch a table, whether the others see them there. */
+const watchHidden = new Set();
+export function setWatchHidden(profileId, on) {
+    if (on)
+        watchHidden.add(profileId);
+    else
+        watchHidden.delete(profileId);
+}
+export function isWatchHidden(profileId) {
+    return !!profileId && watchHidden.has(profileId);
+}
 export function setInvisible(profileId, on) {
     if (on)
         invisible.add(profileId);
@@ -37,19 +48,19 @@ export function isGhost(profileId) {
  * — while they still get the table's screen and sound like any watcher.
  */
 export function visibleWatchers(list) {
-    return list.filter(w => !invisible.has(w.userId));
+    return list.filter(w => !invisible.has(w.userId) && !watchHidden.has(w.userId));
 }
 let server = null;
 /** Hand over the socket server once, when it starts, so a socket id can be traced back to a profile. */
 export function bindStealthIo(io) { server = io; }
 export function isHiddenSocket(socketId) {
     const profileId = server?.sockets.sockets.get(socketId)?.data?.profileId;
-    return !!profileId && invisible.has(profileId);
+    return !!profileId && (invisible.has(profileId) || watchHidden.has(profileId));
 }
 /** Of the sockets watching a table, those the others are allowed to count. */
 export function visibleSocketIds(ids) {
     return ids.filter(id => !isHiddenSocket(id));
 }
 /** Tests only. */
-export function _resetStealthForTests() { invisible.clear(); ghost.clear(); server = null; }
+export function _resetStealthForTests() { invisible.clear(); ghost.clear(); watchHidden.clear(); server = null; }
 //# sourceMappingURL=stealth.js.map

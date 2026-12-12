@@ -11,6 +11,15 @@
 
 const invisible = new Set<string>();
 const ghost = new Set<string>();
+/** Admins and the owner can choose, each time they sit down to watch a table, whether the others see them there. */
+const watchHidden = new Set<string>();
+
+export function setWatchHidden(profileId: string, on: boolean): void {
+  if (on) watchHidden.add(profileId); else watchHidden.delete(profileId);
+}
+export function isWatchHidden(profileId: string | null | undefined): boolean {
+  return !!profileId && watchHidden.has(profileId);
+}
 
 export function setInvisible(profileId: string, on: boolean): void {
   if (on) invisible.add(profileId); else invisible.delete(profileId);
@@ -33,7 +42,7 @@ export function isGhost(profileId: string | null | undefined): boolean {
  * — while they still get the table's screen and sound like any watcher.
  */
 export function visibleWatchers<T extends { userId: string }>(list: readonly T[]): T[] {
-  return list.filter(w => !invisible.has(w.userId));
+  return list.filter(w => !invisible.has(w.userId) && !watchHidden.has(w.userId));
 }
 
 // ── Games that keep their watchers as socket ids (UNO, Joker, Checkers, Ludo) ─────────────────────────────────
@@ -48,7 +57,7 @@ export function bindStealthIo(io: unknown): void { server = io as ServerLike; }
 
 export function isHiddenSocket(socketId: string): boolean {
   const profileId = server?.sockets.sockets.get(socketId)?.data?.profileId;
-  return !!profileId && invisible.has(profileId);
+  return !!profileId && (invisible.has(profileId) || watchHidden.has(profileId));
 }
 /** Of the sockets watching a table, those the others are allowed to count. */
 export function visibleSocketIds(ids: readonly string[]): string[] {
@@ -56,4 +65,4 @@ export function visibleSocketIds(ids: readonly string[]): string[] {
 }
 
 /** Tests only. */
-export function _resetStealthForTests(): void { invisible.clear(); ghost.clear(); server = null; }
+export function _resetStealthForTests(): void { invisible.clear(); ghost.clear(); watchHidden.clear(); server = null; }

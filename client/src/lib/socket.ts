@@ -1,5 +1,6 @@
 import { io, Socket } from 'socket.io-client';
 import { tNow } from '@/store/langStore';
+import { askWatchChoice } from '@/lib/watchChoice';
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? '';
 
@@ -14,6 +15,17 @@ export const socket: Socket = io(SERVER_URL, {
   reconnectionDelayMax: 4000,
   timeout: 5000,
 });
+
+// Sitting down to watch a table, as an admin or the owner, first asks whether to be seen (see lib/watchChoice.ts). Every
+// game names its request `<game>:spectate`, so the one place that sees all of them is here.
+const plainEmit = socket.emit.bind(socket);
+(socket as any).emit = (event: string, ...args: unknown[]) => {
+  if (typeof event === 'string' && event.endsWith(':spectate')) {
+    void askWatchChoice().then(() => plainEmit(event, ...args));
+    return socket;
+  }
+  return plainEmit(event, ...args);
+};
 
 export function connectSocket(): void {
   if (!socket.connected) socket.connect();

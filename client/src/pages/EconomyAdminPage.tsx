@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { emitWithAck, socket } from '@/lib/socket';
 import { useGameStore } from '@/store/gameStore';
+import { useAuthStore } from '@/store/authStore';
 import type { GiftCatalogItem, CoinTransaction, PlayerProfilePublic, Res } from '@/types/index';
 
 const RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'] as const;
@@ -250,10 +251,14 @@ export function EconomyAdminPage() {
     loadCatalog();
   };
 
+  // Admins make and edit gifts; moving coins and reading the ledger stay with the owner.
+  const isOwnerLevel = useAuthStore(st => st.profile?.moderatorLevel === 'owner');
   const TABS: { id: Tab; label: string; icon: string }[] = [
     { id: 'catalog',      label: 'Gift Catalog',   icon: '🎁' },
-    { id: 'grants',       label: 'Coins',          icon: '🪙' },
-    { id: 'transactions', label: 'Transactions',   icon: '📋' },
+    ...(isOwnerLevel ? [
+      { id: 'grants' as Tab,       label: 'Coins',          icon: '🪙' },
+      { id: 'transactions' as Tab, label: 'Transactions',   icon: '📋' },
+    ] : []),
   ];
 
   return (

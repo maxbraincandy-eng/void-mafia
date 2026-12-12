@@ -52,6 +52,7 @@ import { AliasGame } from '@/components/alias/AliasGame';
 import { AliasNotice } from '@/components/alias/AliasNotice';
 import { TableNotices } from '@/components/ui/TableNotices';
 import { useStealthRestore } from '@/hooks/useStealthRestore';
+import { WatchChoice } from '@/components/ui/WatchChoice';
 import { useAliasStore } from '@/store/aliasStore';
 import { useGameDock, useDockPill } from '@/store/gameDockStore';
 import { useSenseiCoopStore } from '@/store/senseiCoopStore';
@@ -403,6 +404,7 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
   const profile = useAuthStore(s => s.profile);
   const isMod   = profile?.isModerator ?? false;
   const isOwner = profile?.moderatorLevel === 'owner';
+  const isAdminUp = isOwner || profile?.moderatorLevel === 'admin';
   // The owner's stealth is kept in the server's memory; put it back after a restart (see the hook).
   useStealthRestore(isOwner);
   const { openDmList, openMoreMenu } = useSocialStore();
@@ -617,7 +619,7 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
         {page === 'replays'     && <PageTransition key={`replays-${initialReplayId ?? ''}`} direction={direction}><ReplaysPage initialReplayId={initialReplayId} /></PageTransition>}
         {page === 'leaderboard' && <PageTransition key="leaderboard"  direction={direction}><LeaderboardPage onBack={() => navigate('rooms')} /></PageTransition>}
         {page === 'profile'     && <PageTransition key="profile"      direction={direction}><ProfilePage onViewReplay={navigateToReplay} /></PageTransition>}
-{page === 'economy' && isOwner && <PageTransition key="economy" direction={direction}><EconomyAdminPage /></PageTransition>}
+{page === 'economy' && isAdminUp && <PageTransition key="economy" direction={direction}><EconomyAdminPage /></PageTransition>}
       </AnimatePresence>
       {!inGame && <SideNav active={premiumOpen ? 'worlds' : page} isMod={isMod} onChange={tab => navigate(tab)} onMoreClick={openMoreMenu} />}
       {!inGame && <div className="lg:hidden">{<BottomNav active={premiumOpen ? 'worlds' : page} isMod={isMod} onChange={tab => navigate(tab)} onMoreClick={openMoreMenu} />}</div>}
@@ -632,6 +634,7 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
       <AnimatePresence>{aliasMatch    && <AliasGame />}</AnimatePresence>
       <AliasNotice />
       <TableNotices />
+      <WatchChoice />
       {dockOpen && (
         <Suspense fallback={null}>
           {dockOpen === 'sensei' && <SenseiGame onClose={() => useGameDock.getState().close('sensei')} />}
@@ -722,6 +725,7 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
       )}
       <MorePanel
         isOwner={isOwner}
+        isAdmin={isAdminUp}
         isMod={isMod}
         onEconomyClick={() => { setDirection(1); setPage('economy'); }}
         onShopClick={onOpenShop}

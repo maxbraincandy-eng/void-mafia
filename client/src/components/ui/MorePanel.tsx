@@ -148,6 +148,8 @@ function LogOutButton({ onClose }: { onClose: () => void }) {
 
 interface MorePanelProps {
   isOwner?: boolean;
+  /** Admins and the owner: the economy page (admins see only the gift catalogue there). */
+  isAdmin?: boolean;
   isMod?: boolean;
   onEconomyClick?: () => void;
   onShopClick?: () => void;
@@ -158,7 +160,7 @@ interface MorePanelProps {
   onModClick?: () => void;
 }
 
-export function MorePanel({ isOwner = false, isMod = false, onEconomyClick, onShopClick, onReplaysClick, onClansClick, onLeaderboardClick, onMessagesClick, onModClick }: MorePanelProps) {
+export function MorePanel({ isOwner = false, isAdmin = false, isMod = false, onEconomyClick, onShopClick, onReplaysClick, onClansClick, onLeaderboardClick, onMessagesClick, onModClick }: MorePanelProps) {
   const { morePanelOpen, closeMoreMenu } = useSocialStore();
   const profile = useAuthStore(s => s.profile);
   const profileId = profile?.id ?? null;
@@ -316,7 +318,7 @@ export function MorePanel({ isOwner = false, isMod = false, onEconomyClick, onSh
           iconGlow: 'rgba(100,116,139,0.18)',
           onClick: open(() => setShowSettings(true)),
         },
-        ...(isOwner && onEconomyClick ? [{
+        ...((isOwner || isAdmin) && onEconomyClick ? [{
           icon: '👑',
           label: mp.economyAdmin.label,
           description: mp.economyAdmin.desc,
