@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type ModQuickTab = 'reports' | 'susp' | 'recent' | 'search' | 'room';
+export type ModQuickTab = 'reports' | 'susp' | 'restr' | 'live' | 'recent' | 'search' | 'room';
 export interface ModQuickCounts { openReports: number; unassigned: number; suspiciousOnline: number }
 
 const HIDE_KEY = 'vm_modq_hidden';

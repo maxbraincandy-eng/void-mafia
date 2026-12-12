@@ -50,6 +50,8 @@ export interface QuickPerson {
     openReports24h: number;
     totalReports: number;
     warnMute7d: number;
+    /** How many moderator notes exist about this person. */
+    notes: number;
     /** The viewer outranks this person, so the action buttons may be shown. */
     actable: boolean;
 }

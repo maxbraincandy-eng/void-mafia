@@ -12,9 +12,10 @@
  */
 import { sql } from './db.js';
 import { getPlayer } from './services/playerService.js';
-import { warnPlayer, mutePlayer, unmutePlayer, banPlayer, resolveReport, assignReport, canDo, } from './services/moderationService.js';
+import { warnPlayer, mutePlayer, unmutePlayer, banPlayer, unbanPlayer, unfreezeAccount, resolveReport, assignReport, canDo, addModNote, getModNotes, } from './services/moderationService.js';
 import { getOnlineProfileIds, isOnlineRaw } from './services/friendService.js';
-import { checkQuickAct, rankOf, suspicionScore, likeEscape, cleanText, } from './services/modQuickCore.js';
+import { checkQuickAct, rankOf, suspicionScore, likeEscape, cleanText, NOTE_MAX, } from './services/modQuickCore.js';
+import { getLiveCounts, liveRows } from './gamesLive.js';
 import { collectRoomPeople } from './modQuickRoom.js';
 const DAY = 86400000;
 const ACTIVE_REPORT = `('open','reviewing')`;
@@ -54,13 +55,15 @@ async function describePeople(ids, viewerRank, viewerId) {
     if (ids.length === 0)
         return out;
     const now = Date.now();
-    const [rows, mutes, bans, sig] = await Promise.all([
+    const [rows, mutes, bans, sig, noteRows] = await Promise.all([
         sql `SELECT id, username, public_id, avatar, avatar_url, level, moderator_level, account_frozen
         FROM players WHERE id IN ${sql(ids)}`,
         sql `SELECT DISTINCT player_id FROM mutes WHERE active = 1 AND expires_at > ${now} AND player_id IN ${sql(ids)}`,
         sql `SELECT DISTINCT player_id FROM bans WHERE active = 1 AND expires_at > ${now} AND player_id IN ${sql(ids)}`,
         loadSignals(ids),
+        sql `SELECT player_id, COUNT(*) AS n FROM mod_notes WHERE player_id IN ${sql(ids)} GROUP BY player_id`,
     ]);
+    const noteCount = new Map(noteRows.map(r => [String(r.player_id), Number(r.n)]));
     const muted = new Set(mutes.map(r => String(r.player_id)));
     const banned = new Set(bans.map(r => String(r.player_id)));
     for (const r of rows) {
@@ -71,7 +74,7 @@ async function describePeople(ids, viewerRank, viewerId) {
             avatar: String(r.avatar ?? ''), avatarUrl: r.avatar_url ?? null, level: Number(r.level ?? 1),
             modLevel: r.moderator_level ?? null, online: isOnlineRaw(id),
             muted: muted.has(id), frozen: Number(r.account_frozen ?? 0) === 1, banned: banned.has(id),
-            openReports24h: s?.n24 ?? 0, totalReports: s?.total ?? 0, warnMute7d: s?.wm7 ?? 0,
+            openReports24h: s?.n24 ?? 0, totalReports: s?.total ?? 0, warnMute7d: s?.wm7 ?? 0, notes: noteCount.get(id) ?? 0,
             actable: id !== viewerId && rankOf(r.moderator_level) < viewerRank,
         });
     }
@@ -284,6 +287,104 @@ export function registerModQuickHandlers(io, socket, deps) {
             cb(err(e.message ?? 'შეცდომა'));
         }
     });
+    socket.on('modq:live', async (_d, cb) => {
+        if (typeof _d === 'function')
+            cb = _d;
+        const me = await gate(cb, 'live', 4);
+        if (!me)
+            return;
+        try {
+            const rows = liveRows(getLiveCounts(io));
+            cb(ok({ games: rows, people: rows.reduce((n, r) => n + r.people, 0), tables: rows.reduce((n, r) => n + r.tables, 0) }));
+        }
+        catch (e) {
+            cb(err(e.message ?? 'შეცდომა'));
+        }
+    });
+    /** Active mutes, bans and frozen accounts, newest first (max 50). `canLift` = this viewer may remove it. */
+    socket.on('modq:restrictions', async (_d, cb) => {
+        if (typeof _d === 'function')
+            cb = _d;
+        const me = await gate(cb, 'restr', 4);
+        if (!me)
+            return;
+        try {
+            const now = Date.now();
+            const [mutes, bans, frozen] = await Promise.all([
+                sql `SELECT m.id, m.player_id, m.muted_by_name AS by_name, m.reason, m.issued_at, m.expires_at, p.username, p.moderator_level
+            FROM mutes m JOIN players p ON p.id = m.player_id
+            WHERE m.active = 1 AND m.expires_at > ${now} ORDER BY m.issued_at DESC LIMIT 50`,
+                sql `SELECT b.id, b.player_id, b.banned_by_name AS by_name, b.reason, b.issued_at, b.expires_at, p.username, p.moderator_level
+            FROM bans b JOIN players p ON p.id = b.player_id
+            WHERE b.active = 1 AND b.expires_at > ${now} ORDER BY b.issued_at DESC LIMIT 50`,
+                sql `SELECT id, username, moderator_level FROM players WHERE account_frozen = 1 LIMIT 50`,
+            ]);
+            const freezeLog = new Map();
+            if (frozen.length) {
+                const logs = await sql `SELECT target_player_id, moderator_name, reason, created_at FROM mod_logs
+          WHERE action_type = 'freeze' AND target_player_id IN ${sql(frozen.map(f => String(f.id)))} ORDER BY created_at DESC`;
+                for (const l of logs)
+                    if (!freezeLog.has(String(l.target_player_id)))
+                        freezeLog.set(String(l.target_player_id), l);
+            }
+            const viewer = { viewerId: me.id, viewerIsModerator: !!me.isModerator, viewerLevel: me.moderatorLevel };
+            const item = (kind, action, r, targetId, by, reason, issuedAt, expiresAt) => ({
+                kind, id: `${kind}:${String(r.id)}`, targetId, targetName: String(r.username), by, reason: cleanText(reason, 160),
+                issuedAt, expiresAt,
+                canLift: checkQuickAct({ ...viewer, action, targetId, targetLevel: r.moderator_level ?? null }).ok,
+            });
+            const list = [
+                ...bans.map(r => item('ban', 'unban', r, String(r.player_id), String(r.by_name), String(r.reason ?? ''), Number(r.issued_at), Number(r.expires_at))),
+                ...mutes.map(r => item('mute', 'unmute', r, String(r.player_id), String(r.by_name), String(r.reason ?? ''), Number(r.issued_at), Number(r.expires_at))),
+                ...frozen.map(r => {
+                    const l = freezeLog.get(String(r.id));
+                    return item('freeze', 'unfreeze', r, String(r.id), l ? String(l.moderator_name) : '—', String(l?.reason ?? ''), l ? Number(l.created_at) : 0, null);
+                }),
+            ].sort((a, b) => b.issuedAt - a.issuedAt).slice(0, 50);
+            cb(ok({ items: list }));
+        }
+        catch (e) {
+            cb(err(e.message ?? 'შეცდომა'));
+        }
+    });
+    const notesOf = async (targetId) => {
+        const all = await getModNotes(targetId);
+        return { total: all.length, notes: all.slice(0, 5).map(n => ({ id: n.id, by: n.modName, text: cleanText(n.note, NOTE_MAX), at: n.createdAt })) };
+    };
+    socket.on('modq:notes', async (d, cb) => {
+        const me = await gate(cb, 'notes', 8);
+        if (!me)
+            return;
+        try {
+            const targetId = cleanText(d?.targetId, 80);
+            if (!targetId)
+                throw new Error('მოთამაშე არ არის მითითებული.');
+            cb(ok(await notesOf(targetId)));
+        }
+        catch (e) {
+            cb(err(e.message ?? 'შეცდომა'));
+        }
+    });
+    socket.on('modq:note_add', async (d, cb) => {
+        const me = await gate(cb, 'note_add', 5);
+        if (!me)
+            return;
+        try {
+            const targetId = cleanText(d?.targetId, 80);
+            const text = cleanText(d?.text, NOTE_MAX);
+            if (!targetId)
+                throw new Error('მოთამაშე არ არის მითითებული.');
+            if (!text)
+                throw new Error('ჩანაწერი ცარიელია.');
+            if (typeof d?.text === 'string' && d.text.trim().length > NOTE_MAX)
+                throw new Error(`ჩანაწერი მაქსიმუმ ${NOTE_MAX} ასოა.`);
+            await addModNote(me.id, me.username, targetId, text);
+            cb(ok(await notesOf(targetId)));
+        }
+        catch (e) {
+            cb(err(e.message ?? 'შეცდომა'));
+        }
+    });
     socket.on('modq:act', async (d, cb) => {
         const me = await gate(cb, 'act', 5);
         if (!me)
@@ -323,6 +424,12 @@ export function registerModQuickHandlers(io, socket, deps) {
                 }
                 case 'unmute':
                     await unmutePlayer(me.id, me.username, target.id);
+                    break;
+                case 'unban':
+                    await unbanPlayer(me.id, me.username, target.id);
+                    break;
+                case 'unfreeze':
+                    await unfreezeAccount(me.id, me.username, target.id);
                     break;
                 case 'kick':
                     try {

@@ -18,6 +18,22 @@ export const GAME_ROOM_PREFIXES = [
   'sensei', 'spyfall', 'xm', 'tel', 'toko', 'trust', 'uno', 'wp', 'whosaid', 'www', 'yavela',
 ] as const;
 
+/**
+ * Georgian titles for the prefixes (as in the Games hub / INVITABLE_GAMES). Prefixes of one game share a title
+ * (`lk` and `ld` are both Ludo) and are merged where titles are shown.
+ */
+export const GAME_TITLES: Record<string, { title: string; emoji: string }> = {
+  mafia: { title: 'მაფია', emoji: '🎭' }, alias: { title: 'ალიასი', emoji: '🗣' }, auc: { title: 'მაფიის აუქციონი', emoji: '💰' },
+  blackout: { title: 'ბლექაუთი', emoji: '🌑' }, bx: { title: 'ბალისტიქსი', emoji: '⚽' }, ck: { title: 'შაშკი', emoji: '⚪' },
+  cn: { title: 'Codenames', emoji: '🔤' }, deathrun: { title: 'დეზრანი', emoji: '🏃' }, draw: { title: 'დახაზე & გამოიცანი', emoji: '🎨' },
+  gal: { title: 'გალერეა', emoji: '🖼' }, guess: { title: 'გამოიცანი მოთამაშე', emoji: '🕵️' }, ice: { title: 'ყინულის ბიძგი', emoji: '🧊' },
+  jk: { title: 'ჯოკერი', emoji: '🃏' }, lies: { title: 'ტყუილების ოსტატი', emoji: '🎭' }, lk: { title: 'ლუდო', emoji: '🎲' },
+  ld: { title: 'ლუდო', emoji: '🎲' }, sensei: { title: 'სენსეის კუჭები', emoji: '🥟' }, spyfall: { title: 'ჯაშუში', emoji: '🕵️' },
+  xm: { title: 'მაფია ჰოსტით', emoji: '🎬' }, tel: { title: 'გატეხილი ტელეფონი', emoji: '📞' }, toko: { title: 'თოკო და ქაშაყუნები', emoji: '🎣' },
+  trust: { title: 'ნდობა თუ ღალატი', emoji: '🤝' }, uno: { title: 'UNO', emoji: '🎴' }, wp: { title: 'ერთად ყურება', emoji: '📺' },
+  whosaid: { title: 'ვინ თქვა?', emoji: '💬' }, www: { title: 'ვინ იქნება მილიონერი', emoji: '❓' }, yavela: { title: 'ყაველას თავგადასავალი', emoji: '🏆' },
+};
+
 export interface LiveCounts { people: Record<string, number>; tables: Record<string, number> }
 
 /** Count the sockets in the rooms `prefix:*`. A socket in two rooms of one game counts once. */
@@ -43,21 +59,42 @@ export function countLive(rooms: ReadonlyMap<string, ReadonlySet<string>>, hidde
 
 let cache: { at: number; data: LiveCounts } | null = null;
 
+/** The counts, cached 4 s: the Games hub and every moderator panel ask. */
+export function getLiveCounts(io: AnyServer): LiveCounts {
+  const now = Date.now();
+  if (!cache || now - cache.at > 4000) {
+    const data = countLive(io.sockets.adapter.rooms as unknown as Map<string, Set<string>>, isHiddenSocket);
+    // Classic mafia: people sitting in rooms, bots and the empty not counted.
+    try {
+      const rooms = getAllRooms();
+      const live = rooms.map(r => [...r.players.values()].filter(p => !p.isBot && !!p.socketId && !p.isSpectator).length);
+      data.people.mafia = live.reduce((a, b) => a + b, 0);
+      data.tables.mafia = live.filter(n => n > 0).length;
+    } catch { /* the count is a nicety */ }
+    cache = { at: now, data };
+  }
+  return cache.data;
+}
+
+export interface LiveRow { prefix: string; title: string; emoji: string; people: number; tables: number }
+
+/** Rows for the moderators' "alive now" tab: one per game (Ludo's two prefixes merged), busiest first, empty ones left out. */
+export function liveRows(c: LiveCounts): LiveRow[] {
+  const byTitle = new Map<string, LiveRow>();
+  for (const prefix of Object.keys({ ...c.people, ...c.tables })) {
+    const people = c.people[prefix] ?? 0; const tables = c.tables[prefix] ?? 0;
+    if (people <= 0 && tables <= 0) continue;
+    const meta = GAME_TITLES[prefix] ?? { title: prefix, emoji: '🎮' };
+    const row = byTitle.get(meta.title);
+    if (row) { row.people += people; row.tables += tables; }
+    else byTitle.set(meta.title, { prefix, title: meta.title, emoji: meta.emoji, people, tables });
+  }
+  return [...byTitle.values()].sort((a, b) => b.people - a.people || b.tables - a.tables || a.title.localeCompare(b.title));
+}
+
 export function registerGamesLive(io: AnyServer, socket: AnySocket): void {
   socket.on('games:live', (cb?: (r: unknown) => void) => {
     const reply = typeof cb === 'function' ? cb : () => {};
-    const now = Date.now();
-    if (!cache || now - cache.at > 4000) {
-      const data = countLive(io.sockets.adapter.rooms as unknown as Map<string, Set<string>>, isHiddenSocket);
-      // Classic mafia: people sitting in rooms, bots and the empty not counted.
-      try {
-        const rooms = getAllRooms();
-        const live = rooms.map(r => [...r.players.values()].filter(p => !p.isBot && !!p.socketId && !p.isSpectator).length);
-        data.people.mafia = live.reduce((a, b) => a + b, 0);
-        data.tables.mafia = live.filter(n => n > 0).length;
-      } catch { /* the count is a nicety */ }
-      cache = { at: now, data };
-    }
-    reply({ ok: true, data: cache.data });
+    reply({ ok: true, data: getLiveCounts(io) });
   });
 }

@@ -14,18 +14,18 @@
  * WHO MAY DO WHAT — identical to the existing mod:* handlers (moderationService.canDo), plus one rule the old
  * handlers only applied to some actions: nobody acts on a moderator of equal or higher level, nor on themselves.
  *   moderator         warn · mute · unmute · kick · assign a report to themselves
- *   senior_moderator  + ban (up to 24 h) · resolve / reject reports
+ *   senior_moderator  + ban (up to 24 h) · unban · unfreeze · resolve / reject reports   (unban / unfreeze = `ban_short`, as mod:unban / mod:unfreeze_account)
  *   admin             ban up to 7 days
  *   owner             ban up to 1 year
  */
 export const LEVEL_ORDER = ['moderator', 'senior_moderator', 'admin', 'owner'];
-export const QUICK_ACTIONS = ['warn', 'mute', 'unmute', 'kick', 'ban', 'resolve', 'assign'];
+export const QUICK_ACTIONS = ['warn', 'mute', 'unmute', 'kick', 'ban', 'unban', 'unfreeze', 'resolve', 'assign'];
 /** -1 for "not staff". */
 export function rankOf(level) {
     return level ? LEVEL_ORDER.indexOf(level) : -1;
 }
 /** The minimum rank of each action — the same numbers as `canDo` (kick/warn/mute: 0, ban_short/resolve: 1). */
-const MIN_RANK = { warn: 0, mute: 0, unmute: 0, kick: 0, assign: 0, ban: 1, resolve: 1 };
+const MIN_RANK = { warn: 0, mute: 0, unmute: 0, kick: 0, assign: 0, ban: 1, unban: 1, unfreeze: 1, resolve: 1 };
 /** Longest ban in seconds this rank may hand out from the quick panel (ban_short = 24 h, ban_long = 7 d, all = 1 y). */
 export function maxBanSeconds(rank) {
     if (rank >= 3)
@@ -40,7 +40,7 @@ export function maxBanSeconds(rank) {
 export function maxMuteSeconds(rank) {
     return rank >= 1 ? 7 * 86400 : 86400;
 }
-const TARGETED = new Set(['warn', 'mute', 'unmute', 'kick', 'ban']);
+const TARGETED = new Set(['warn', 'mute', 'unmute', 'kick', 'ban', 'unban', 'unfreeze']);
 /** The permission matrix of `modq:act`. `seconds` is the clamped duration for mute/ban, otherwise 0. */
 export function checkQuickAct(i) {
     const rank = i.viewerIsModerator ? rankOf(i.viewerLevel) : -1;
@@ -89,4 +89,6 @@ export function likeEscape(q) {
 export function cleanText(v, max) {
     return typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max) : '';
 }
+/** Notes the moderators write about a player: one line of at most this many characters. */
+export const NOTE_MAX = 300;
 //# sourceMappingURL=modQuickCore.js.map

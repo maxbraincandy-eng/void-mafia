@@ -16,7 +16,7 @@ import { ModPanel } from '@/pages/ModDashboardPage';
 interface Person {
   id: string; username: string; publicId: number | null; avatar: string; avatarUrl: string | null; level: number;
   modLevel: string | null; online: boolean; muted: boolean; frozen: boolean; banned: boolean;
-  openReports24h: number; totalReports: number; warnMute7d: number; actable: boolean;
+  openReports24h: number; totalReports: number; warnMute7d: number; notes?: number; actable: boolean;
   score?: number; joinedAt?: number; reportsDistinct24h?: number; tag?: string | null;
 }
 interface QReport {
@@ -28,6 +28,12 @@ interface QReport {
 interface QLog { id: string; action: string; by: string; targetId: string; targetName: string; reason: string; duration: number | null; at: number }
 interface Overview { me: { id: string; level: string | null; rank: number }; counts: ModQuickCounts; reports: QReport[]; suspicious: Person[]; recent: QLog[] }
 interface RoomInfo { room: { kind: string; label: string } | null; people: Person[] }
+interface LiveGame { prefix: string; title: string; emoji: string; people: number; tables: number }
+interface LiveInfo { games: LiveGame[]; people: number; tables: number }
+interface Restriction { kind: 'mute' | 'ban' | 'freeze'; id: string; targetId: string; targetName: string; by: string; reason: string; issuedAt: number; expiresAt: number | null; canLift: boolean }
+interface NoteItem { id: string; by: string; text: string; at: number }
+interface NotesInfo { total: number; notes: NoteItem[] }
+const NOTE_MAX = 300;
 type Res<T> = { ok: true; data: T } | { ok: false; error: string };
 
 // ── labels ───────────────────────────────────────────────────────────
@@ -66,6 +72,22 @@ function ago(ms: number): string {
   return `${Math.round(s / 86400)} დღის წინ`;
 }
 const fmtDur = (sec: number | null) => (sec == null ? '' : sec < 3600 ? `${Math.round(sec / 60)} წთ` : sec < 86400 ? `${Math.round(sec / 3600)} სთ` : `${Math.round(sec / 86400)} დღე`);
+
+/** "დარჩა 23 წთ" / "სამუდამოდ" for a restriction's expiry. */
+function timeLeft(exp: number | null): string {
+  if (exp == null) return 'სამუდამოდ';
+  const s = Math.max(0, Math.floor((exp - Date.now()) / 1000));
+  if (s < 60) return 'დარჩა <1 წთ';
+  if (s < 3600) return `დარჩა ${Math.round(s / 60)} წთ`;
+  if (s < 86400) { const h = Math.floor(s / 3600); const m = Math.round((s % 3600) / 60); return `დარჩა ${h} სთ${m && h < 6 ? ` ${m} წთ` : ''}`; }
+  const d = Math.floor(s / 86400); const h = Math.round((s % 86400) / 3600);
+  return `დარჩა ${d} დღე${h && d < 4 ? ` ${h} სთ` : ''}`;
+}
+const KIND: Record<Restriction['kind'], { icon: string; label: string; color: string; bg: string; lift: string; done: string }> = {
+  ban: { icon: '🔨', label: 'ბანი', color: '#ff4d6d', bg: 'rgba(255,77,109,0.16)', lift: 'ბანის მოხსნა', done: 'ბანი მოხსნილია' },
+  mute: { icon: '🔇', label: 'მუტი', color: '#f0abfc', bg: 'rgba(240,171,252,0.14)', lift: 'მუტის მოხსნა', done: 'მუტი მოხსნილია' },
+  freeze: { icon: '🧊', label: 'გაყინული', color: '#7dd3fc', bg: 'rgba(125,211,252,0.14)', lift: 'გალღობა', done: 'ანგარიში გალღობილია' },
+};
 
 const Z_BTN = 4900;
 const Z_SHEET = 5000;
@@ -153,6 +175,52 @@ function Empty({ text }: { text: string }) {
   return <div style={{ padding: '34px 12px', textAlign: 'center', color: DIM, fontSize: 14 }}>{text}</div>;
 }
 
+// ── moderators' notes about one person ────────────────────────────────
+function NotesBox({ targetId, say, onChanged }: { targetId: string; say: (t: string, bad?: boolean) => void; onChanged: () => void }) {
+  const [info, setInfo] = useState<NotesInfo | null>(null);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  useEffect(() => {
+    emitWithAck<{ targetId: string }, Res<NotesInfo>>('modq:notes', { targetId })
+      .then(r => { if (!alive.current) return; if (r.ok) setInfo(r.data); else say(r.error, true); })
+      .catch(e => { if (alive.current) say(e?.message ?? 'შეცდომა', true); });
+  }, [targetId, say]);
+  const add = async () => {
+    const t = text.trim(); if (!t || busy) return;
+    setBusy(true);
+    try {
+      const r = await emitWithAck<{ targetId: string; text: string }, Res<NotesInfo>>('modq:note_add', { targetId, text: t });
+      if (!alive.current) return;
+      if (r.ok) { setInfo(r.data); setText(''); say('✓ ჩანაწერი დაემატა'); onChanged(); } else say(r.error, true);
+    } catch (e: any) { say(e?.message ?? 'შეცდომა', true); }
+    finally { if (alive.current) setBusy(false); }
+  };
+  return (
+    <div data-testid="modq-notes" style={{ marginTop: 8, padding: 8, borderRadius: 12, background: 'rgba(0,0,0,0.25)', border: `1px solid ${LINE}` }}>
+      <div style={{ fontSize: 12, fontWeight: 700, color: INK, marginBottom: 6 }}>📝 მოდერატორების ჩანაწერები{info && info.total > 5 ? <span style={{ fontWeight: 500, color: DIM }}> · ბოლო 5 / {info.total}</span> : null}</div>
+      {!info ? <div style={{ fontSize: 12, color: DIM }}>იტვირთება…</div>
+        : info.notes.length === 0 ? <div style={{ fontSize: 12, color: DIM }}>ჩანაწერები ჯერ არ არის</div>
+        : <div style={{ display: 'grid', gap: 6 }}>
+            {info.notes.map(n => (
+              <div key={n.id} style={{ padding: '6px 8px', borderRadius: 10, background: 'rgba(255,255,255,0.05)' }}>
+                <div style={{ fontSize: 13, color: INK, overflowWrap: 'anywhere' }}>{n.text}</div>
+                <div style={{ fontSize: 11, color: DIM, marginTop: 2 }}>{n.by} · {ago(n.at)}</div>
+              </div>
+            ))}
+          </div>}
+      <div style={{ display: 'flex', gap: 6, marginTop: 8, alignItems: 'stretch' }}>
+        <input value={text} onChange={e => setText(e.target.value.slice(0, NOTE_MAX))} placeholder="ახალი ჩანაწერი…" maxLength={NOTE_MAX}
+          onKeyDown={e => { if (e.key === 'Enter') void add(); }}
+          style={{ flex: 1, minWidth: 0, boxSizing: 'border-box', minHeight: 38, padding: '0 10px', borderRadius: 10, fontSize: 14, color: INK, background: 'rgba(0,0,0,0.3)', border: `1px solid ${LINE}`, outline: 'none' }} />
+        <Btn tone="good" disabled={busy || !text.trim()} onClick={() => void add()}>{busy ? '…' : 'დაამატე'}</Btn>
+      </div>
+      {text.length > NOTE_MAX - 40 && <div style={{ fontSize: 11, color: DIM, textAlign: 'right', marginTop: 2 }}>{text.length} / {NOTE_MAX}</div>}
+    </div>
+  );
+}
+
 // ── action buttons for one person ────────────────────────────────────
 function PersonActions({ rid, name, id, actable, muted, online, rank, busy, pending, setPending, onUnmute, canKick, lead }: {
   rid: string; name: string; id: string; actable: boolean; muted: boolean; online: boolean; rank: number; busy: boolean;
@@ -225,6 +293,8 @@ function ConfirmBar({ pending, rank, busy, reason, setReason, onCancel, onConfir
 const TABS: Array<{ id: ModQuickTab; icon: string; label: string }> = [
   { id: 'reports', icon: '🚩', label: 'ჩივილები' },
   { id: 'susp', icon: '⚠️', label: 'ეჭვმიტ.' },
+  { id: 'restr', icon: '🚫', label: 'მუტ/ბანი' },
+  { id: 'live', icon: '🔴', label: 'ცოცხალია' },
   { id: 'recent', icon: '🕘', label: 'ბოლო' },
   { id: 'search', icon: '🔎', label: 'ძებნა' },
   { id: 'room', icon: '👥', label: 'ოთახი' },
@@ -243,7 +313,14 @@ function Sheet() {
   const [q, setQ] = useState('');
   const [results, setResults] = useState<Person[] | null>(null);
   const [searching, setSearching] = useState(false);
+  const [openNotes, setOpenNotes] = useState<string | null>(null);
+  const [live, setLive] = useState<LiveInfo | null>(null);
+  const [liveErr, setLiveErr] = useState<string | null>(null);
+  const [restr, setRestr] = useState<Restriction[] | null>(null);
+  const [restrErr, setRestrErr] = useState<string | null>(null);
+  const [, tick] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
+  const tabBar = useRef<HTMLDivElement>(null);
   const pull = useRef<{ y: number; on: boolean }>({ y: 0, on: false });
   const flashT = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -256,6 +333,12 @@ function Sheet() {
 
   // The room tab only exists inside a room; fall back if it vanished.
   useEffect(() => { if (tab === 'room' && !room?.room && data) setTab('reports'); }, [tab, room, data, setTab]);
+
+  // Keep the active tab in view on the scrolling tab bar.
+  useEffect(() => {
+    const el = tabBar.current?.querySelector<HTMLElement>(`[data-tab="${tab}"]`);
+    el?.scrollIntoView?.({ inline: 'center', block: 'nearest' });
+  }, [tab]);
 
   // Search, debounced.
   useEffect(() => {
@@ -273,6 +356,34 @@ function Sheet() {
     return () => clearTimeout(t);
   }, [q, tab, say]);
 
+  // 🔴 alive now: every 10 s while the tab is open.
+  useEffect(() => {
+    if (tab !== 'live') return;
+    let stop = false;
+    const load = () => {
+      if (document.visibilityState === 'hidden') return;
+      emitWithAck<undefined, Res<LiveInfo>>('modq:live')
+        .then(r => { if (stop) return; if (r.ok) { setLive(r.data); setLiveErr(null); } else setLiveErr(r.error); })
+        .catch(e => { if (!stop) setLiveErr(e?.message ?? 'შეცდომა'); });
+    };
+    load();
+    const t = setInterval(load, 10_000);
+    return () => { stop = true; clearInterval(t); };
+  }, [tab]);
+
+  // 🚫 mutes and bans: loaded when the tab opens (and after every lift); the "time left" re-renders every 30 s.
+  const loadRestr = useCallback(() => {
+    emitWithAck<undefined, Res<{ items: Restriction[] }>>('modq:restrictions')
+      .then(r => { if (r.ok) { setRestr(r.data.items); setRestrErr(null); } else setRestrErr(r.error); })
+      .catch(e => setRestrErr(e?.message ?? 'შეცდომა'));
+  }, []);
+  useEffect(() => {
+    if (tab !== 'restr') return;
+    loadRestr();
+    const t = setInterval(() => { tick(n => n + 1); }, 30_000);
+    return () => clearInterval(t);
+  }, [tab, loadRestr]);
+
   const act = useCallback(async (payload: Record<string, unknown>, okText: string) => {
     setBusy(true);
     try {
@@ -281,6 +392,7 @@ function Sheet() {
         say('✓ ' + okText);
         setPending(null); setReason('');
         void refresh();
+        if (tab === 'restr') loadRestr();
         if (tab === 'search') {
           const s = q.trim();
           if (s) emitWithAck<{ q: string }, Res<{ people: Person[] }>>('modq:search', { q: s }).then(x => { if (x.ok) setResults(x.data.people); }).catch(() => {});
@@ -288,7 +400,7 @@ function Sheet() {
       } else say(r.error, true);
     } catch (e: any) { say(e?.message ?? 'შეცდომა', true); }
     finally { setBusy(false); }
-  }, [refresh, say, q, tab]);
+  }, [refresh, say, q, tab, loadRestr]);
 
   const confirm = (status?: 'resolved' | 'rejected') => {
     if (!pending) return;
@@ -314,7 +426,9 @@ function Sheet() {
     const rid = `${ridPrefix}:${p.id}`;
     return (
       <div key={rid} style={{ padding: 10, borderRadius: 14, background: 'rgba(255,255,255,0.04)', border: `1px solid ${LINE}` }}>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+        <div role="button" tabIndex={0} aria-expanded={openNotes === rid} data-testid="modq-person" onClick={() => setOpenNotes(openNotes === rid ? null : rid)}
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpenNotes(openNotes === rid ? null : rid); } }}
+          style={{ display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer', minHeight: 36 }}>
           <Avatar p={p} />
           <div style={{ minWidth: 0, flex: 1 }}>
             <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -333,9 +447,12 @@ function Sheet() {
               {p.joinedAt && Date.now() - p.joinedAt < 86_400_000 && <Chip color="#a5b4fc" bg="rgba(165,180,252,0.14)">🆕 ახალი ანგარიში</Chip>}
               {(p.reportsDistinct24h ?? 0) > 1 && <Chip>{p.reportsDistinct24h} მომჩივანი</Chip>}
               {p.totalReports > 0 && p.openReports24h === 0 && <Chip>სულ ჩივილი: {p.totalReports}</Chip>}
+              {(p.notes ?? 0) > 0 && <Chip color="#fde68a" bg="rgba(253,230,138,0.12)">📝 {p.notes}</Chip>}
             </div>
           </div>
+          <span aria-hidden style={{ color: DIM, fontSize: 12, transform: openNotes === rid ? 'rotate(90deg)' : 'none', transition: 'transform .15s' }}>›</span>
         </div>
+        {openNotes === rid && <NotesBox targetId={p.id} say={say} onChanged={() => { void refresh(); if (tab === 'search' && q.trim()) emitWithAck<{ q: string }, Res<{ people: Person[] }>>('modq:search', { q: q.trim() }).then(x => { if (x.ok) setResults(x.data.people); }).catch(() => {}); }} />}
         {extra}
         <div style={{ marginTop: 8 }}>
           <PersonActions {...common(rid)} id={p.id} name={p.username} actable={p.actable && !p.banned} muted={p.muted} online={p.online} canKick={kick}
@@ -392,6 +509,39 @@ function Sheet() {
         {data.suspicious.map(p => personRow(p, 's'))}
       </div>
     );
+    else if (tab === 'restr') body = restrErr && !restr ? <Empty text={`⚠️ ${restrErr}`} /> : !restr ? <Skeleton /> : restr.length === 0 ? <Empty text="აქტიური მუტები და ბანები არ არის ✅" /> : (
+      <div style={{ display: 'grid', gap: 8 }}>
+        {restr.map(r => {
+          const k = KIND[r.kind];
+          return (
+            <div key={r.id} data-testid="modq-restr" style={{ padding: 10, borderRadius: 14, background: 'rgba(255,255,255,0.04)', border: `1px solid ${LINE}` }}>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                <Chip color={k.color} bg={k.bg}>{k.icon} {k.label}</Chip>
+                <span style={{ fontSize: 14, fontWeight: 700, color: INK, overflowWrap: 'anywhere' }}>{r.targetName}</span>
+                <span style={{ marginLeft: 'auto', fontSize: 12, fontWeight: 700, color: r.expiresAt == null ? '#7dd3fc' : INK, whiteSpace: 'nowrap' }}>{timeLeft(r.expiresAt)}</span>
+              </div>
+              <div style={{ fontSize: 12, color: DIM, marginTop: 4, overflowWrap: 'anywhere' }}>
+                {r.by}{r.issuedAt ? ` · ${ago(r.issuedAt)}` : ''}{niceReason(r.reason) ? ` · ${niceReason(r.reason)}` : ''}
+              </div>
+              {r.canLift && <div style={{ marginTop: 8 }}><Btn tone="good" disabled={busy} onClick={() => act({ action: r.kind === 'ban' ? 'unban' : r.kind === 'mute' ? 'unmute' : 'unfreeze', targetId: r.targetId }, `${r.targetName}: ${k.done}`)}>✓ მოხსნა</Btn></div>}
+            </div>
+          );
+        })}
+      </div>
+    );
+    else if (tab === 'live') body = liveErr && !live ? <Empty text={`⚠️ ${liveErr}`} /> : !live ? <Skeleton /> : live.games.length === 0 ? <Empty text="ახლა არავინ თამაშობს 😴" /> : (
+      <div style={{ display: 'grid', gap: 6 }}>
+        <div style={{ fontSize: 12, color: DIM }}>ახლა თამაშობს {live.people} ადამიანი · {live.tables} მაგიდა · ახლდება 10 წამში ერთხელ</div>
+        {live.games.map(g => (
+          <div key={g.prefix} data-testid="modq-live-row" style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, padding: '6px 10px', borderRadius: 12, background: 'rgba(255,255,255,0.04)', border: `1px solid ${LINE}` }}>
+            <span style={{ fontSize: 20, width: 26, textAlign: 'center' }}>{g.emoji}</span>
+            <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 700, color: INK, overflowWrap: 'anywhere' }}>{g.title}</span>
+            <span style={{ fontSize: 13, fontWeight: 800, color: '#34d399', whiteSpace: 'nowrap' }}>👤 {g.people}</span>
+            <span style={{ fontSize: 12, color: DIM, whiteSpace: 'nowrap', minWidth: 52, textAlign: 'right' }}>🎴 {g.tables}</span>
+          </div>
+        ))}
+      </div>
+    );
     else if (tab === 'recent') body = data.recent.length === 0 ? <Empty text="ქმედებები ჯერ არ არის" /> : (
       <div style={{ display: 'grid', gap: 6 }}>
         {data.recent.map(l => {
@@ -439,8 +589,8 @@ function Sheet() {
         <div style={{ padding: '10px 12px 6px', display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ fontSize: 20 }}>🛡</span>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 15, fontWeight: 800 }}>სწრაფი პანელი</div>
-            <div style={{ fontSize: 11, color: DIM }}>{loading ? 'ახლდება…' : data ? `განახლდა · ${data.counts.openReports} ღია ჩივილი` : ' '}</div>
+            <div style={{ fontSize: 15, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>სწრაფი პანელი</div>
+            <div style={{ fontSize: 11, color: DIM, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{loading ? 'ახლდება…' : data ? `განახლდა · ${data.counts.openReports} ღია ჩივილი` : ' '}</div>
           </div>
           <button onClick={() => void refresh()} aria-label="განახლება" style={{ width: 38, height: 38, borderRadius: 10, border: `1px solid ${LINE}`, background: 'rgba(255,255,255,0.05)', color: INK, fontSize: 16 }}>
             <span className={loading ? 'animate-spin' : ''} style={{ display: 'inline-block' }}>↻</span>
@@ -449,14 +599,14 @@ function Sheet() {
           <button onClick={close} aria-label="დახურვა" style={{ width: 38, height: 38, borderRadius: 10, border: `1px solid ${LINE}`, background: 'rgba(255,255,255,0.05)', color: INK, fontSize: 16 }}>✕</button>
         </div>
         {/* tabs */}
-        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${visibleTabs.length}, minmax(0, 1fr))`, gap: 4, padding: '0 8px 8px' }}>
+        <div ref={tabBar} data-testid="modq-tabs" style={{ display: 'flex', gap: 4, padding: '0 8px 8px', overflowX: 'auto', overflowY: 'hidden', scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch', flexShrink: 0 }}>
           {visibleTabs.map(t => {
             const on = tab === t.id; const n = tabBadge(t.id);
             return (
-              <button key={t.id} onClick={() => { setTab(t.id); setPending(null); }}
-                style={{ position: 'relative', minHeight: 46, padding: '4px 2px', borderRadius: 12, fontSize: 11, fontWeight: 700, color: on ? '#fff' : DIM, background: on ? 'rgba(255,77,109,0.22)' : 'rgba(255,255,255,0.04)', border: `1px solid ${on ? 'rgba(255,77,109,0.55)' : LINE}`, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, overflow: 'hidden' }}>
+              <button key={t.id} data-tab={t.id} onClick={() => { setTab(t.id); setPending(null); setOpenNotes(null); }}
+                style={{ position: 'relative', flex: '1 0 auto', minWidth: 62, minHeight: 46, padding: '4px 6px', borderRadius: 12, fontSize: 11, fontWeight: 700, color: on ? '#fff' : DIM, background: on ? 'rgba(255,77,109,0.22)' : 'rgba(255,255,255,0.04)', border: `1px solid ${on ? 'rgba(255,77,109,0.55)' : LINE}`, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, overflow: 'hidden' }}>
                 <span style={{ fontSize: 15, lineHeight: '18px' }}>{t.icon}</span>
-                <span style={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.label}</span>
+                <span style={{ whiteSpace: 'nowrap' }}>{t.label}</span>
                 {n > 0 && <span style={{ position: 'absolute', top: 2, right: 3, minWidth: 16, height: 16, padding: '0 4px', borderRadius: 8, background: RED, color: '#fff', fontSize: 10, lineHeight: '16px', textAlign: 'center' }}>{n > 99 ? '99+' : n}</span>}
               </button>
             );
@@ -512,7 +662,7 @@ function FloatingShield() {
       onPointerCancel={() => { drag.current = null; }}
       // Open on `click`, not on pointerup: the click that follows a pointerup would land on the backdrop the sheet has just put under the finger and close it again.
       onClick={() => { if (wasDrag.current) { wasDrag.current = false; return; } openPanel(); }}
-      style={{ position: 'fixed', left: 0, top: `${y}%`, zIndex: Z_BTN, width: 26, height: 40, opacity: 0.6, padding: 0, border: '1px solid rgba(255,77,109,0.5)', borderLeft: 'none', borderRadius: '0 14px 14px 0',
+      style={{ position: 'fixed', left: 0, top: `${y}%`, zIndex: Z_BTN, width: 34, height: 46, opacity: 0.7, padding: 0, border: '1px solid rgba(255,77,109,0.5)', borderLeft: 'none', borderRadius: '0 14px 14px 0',
         background: 'linear-gradient(135deg, rgba(60,10,28,0.94), rgba(20,8,40,0.94))', color: '#fff', fontSize: 20, boxShadow: '0 4px 16px rgba(0,0,0,0.5)', touchAction: 'none', userSelect: 'none', cursor: 'pointer' }}>
       🛡
       {n > 0 && (

@@ -77,3 +77,38 @@ test('rankOf / likeEscape', () => {
   assert.equal(rankOf(null), -1); assert.equal(rankOf('owner'), 3);
   assert.equal(likeEscape('a%b_c\\d'), 'a\\%b\\_c\\\\d');
 });
+
+test('matrix: unban / unfreeze need senior (ban_short), unmute needs only moderator', () => {
+  assert.equal(run('moderator', 'unmute').ok, true);
+  assert.equal(run('moderator', 'unban').ok, false);
+  assert.equal(run('moderator', 'unfreeze').ok, false);
+  for (const l of ['senior_moderator', 'admin', 'owner']) {
+    assert.equal(run(l, 'unban').ok, true, l);
+    assert.equal(run(l, 'unfreeze').ok, true, l);
+  }
+  assert.equal(run(null, 'unban').ok, false);
+  assert.equal(run(null, 'unmute').ok, false);
+  assert.equal(run(null, 'unfreeze').ok, false);
+});
+test('matrix: lifting needs rank over the target and never on self', () => {
+  assert.equal(run('senior_moderator', 'unban', { targetLevel: 'senior_moderator' }).ok, false);
+  assert.equal(run('senior_moderator', 'unban', { targetLevel: 'moderator' }).ok, true);
+  assert.equal(run('admin', 'unfreeze', { targetLevel: 'owner' }).ok, false);
+  assert.equal(run('moderator', 'unmute', { targetLevel: 'moderator' }).ok, false);
+  assert.equal(run('owner', 'unban', { targetId: 'me' }).ok, false);
+  assert.equal(run('owner', 'unmute', { targetId: null }).ok, false);
+});
+test('matrix: lifting needs no duration and returns 0 seconds', () => {
+  const r = run('senior_moderator', 'unban', { minutes: undefined }); assert.ok(r.ok && r.seconds === 0);
+});
+
+import { GAME_ROOM_PREFIXES, GAME_TITLES, liveRows } from '../gamesLive.js';
+test('live rows: sorted by people, empty skipped, Ludo prefixes merged, Georgian titles', () => {
+  const rows = liveRows({ people: { uno: 3, lk: 2, ld: 1, mafia: 7, draw: 0 }, tables: { uno: 1, lk: 1, ld: 1, mafia: 2 } });
+  assert.deepEqual(rows.map(r => [r.title, r.people, r.tables]), [['მაფია', 7, 2], ['ლუდო', 3, 2], ['UNO', 3, 1]]);
+  assert.equal(rows[0]!.title, 'მაფია');
+  assert.deepEqual(liveRows({ people: {}, tables: {} }), []);
+});
+test('every game room prefix has a title', () => {
+  for (const p of GAME_ROOM_PREFIXES) assert.ok(GAME_TITLES[p], p);
+});

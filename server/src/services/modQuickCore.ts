@@ -14,7 +14,7 @@
  * WHO MAY DO WHAT — identical to the existing mod:* handlers (moderationService.canDo), plus one rule the old
  * handlers only applied to some actions: nobody acts on a moderator of equal or higher level, nor on themselves.
  *   moderator         warn · mute · unmute · kick · assign a report to themselves
- *   senior_moderator  + ban (up to 24 h) · resolve / reject reports
+ *   senior_moderator  + ban (up to 24 h) · unban · unfreeze · resolve / reject reports   (unban / unfreeze = `ban_short`, as mod:unban / mod:unfreeze_account)
  *   admin             ban up to 7 days
  *   owner             ban up to 1 year
  */
@@ -22,8 +22,8 @@
 export type ModLevel = 'moderator' | 'senior_moderator' | 'admin' | 'owner';
 export const LEVEL_ORDER: readonly ModLevel[] = ['moderator', 'senior_moderator', 'admin', 'owner'];
 
-export type QuickAction = 'warn' | 'mute' | 'unmute' | 'kick' | 'ban' | 'resolve' | 'assign';
-export const QUICK_ACTIONS: readonly QuickAction[] = ['warn', 'mute', 'unmute', 'kick', 'ban', 'resolve', 'assign'];
+export type QuickAction = 'warn' | 'mute' | 'unmute' | 'kick' | 'ban' | 'unban' | 'unfreeze' | 'resolve' | 'assign';
+export const QUICK_ACTIONS: readonly QuickAction[] = ['warn', 'mute', 'unmute', 'kick', 'ban', 'unban', 'unfreeze', 'resolve', 'assign'];
 
 /** -1 for "not staff". */
 export function rankOf(level: string | null | undefined): number {
@@ -31,7 +31,7 @@ export function rankOf(level: string | null | undefined): number {
 }
 
 /** The minimum rank of each action — the same numbers as `canDo` (kick/warn/mute: 0, ban_short/resolve: 1). */
-const MIN_RANK: Record<QuickAction, number> = { warn: 0, mute: 0, unmute: 0, kick: 0, assign: 0, ban: 1, resolve: 1 };
+const MIN_RANK: Record<QuickAction, number> = { warn: 0, mute: 0, unmute: 0, kick: 0, assign: 0, ban: 1, unban: 1, unfreeze: 1, resolve: 1 };
 
 /** Longest ban in seconds this rank may hand out from the quick panel (ban_short = 24 h, ban_long = 7 d, all = 1 y). */
 export function maxBanSeconds(rank: number): number {
@@ -46,7 +46,7 @@ export function maxMuteSeconds(rank: number): number {
   return rank >= 1 ? 7 * 86_400 : 86_400;
 }
 
-const TARGETED: ReadonlySet<QuickAction> = new Set<QuickAction>(['warn', 'mute', 'unmute', 'kick', 'ban']);
+const TARGETED: ReadonlySet<QuickAction> = new Set<QuickAction>(['warn', 'mute', 'unmute', 'kick', 'ban', 'unban', 'unfreeze']);
 
 export interface QuickCheckInput {
   viewerId: string;
@@ -117,3 +117,6 @@ export function likeEscape(q: string): string {
 export function cleanText(v: unknown, max: number): string {
   return typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max) : '';
 }
+
+/** Notes the moderators write about a player: one line of at most this many characters. */
+export const NOTE_MAX = 300;

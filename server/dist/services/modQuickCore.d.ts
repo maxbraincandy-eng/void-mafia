@@ -14,13 +14,13 @@
  * WHO MAY DO WHAT — identical to the existing mod:* handlers (moderationService.canDo), plus one rule the old
  * handlers only applied to some actions: nobody acts on a moderator of equal or higher level, nor on themselves.
  *   moderator         warn · mute · unmute · kick · assign a report to themselves
- *   senior_moderator  + ban (up to 24 h) · resolve / reject reports
+ *   senior_moderator  + ban (up to 24 h) · unban · unfreeze · resolve / reject reports   (unban / unfreeze = `ban_short`, as mod:unban / mod:unfreeze_account)
  *   admin             ban up to 7 days
  *   owner             ban up to 1 year
  */
 export type ModLevel = 'moderator' | 'senior_moderator' | 'admin' | 'owner';
 export declare const LEVEL_ORDER: readonly ModLevel[];
-export type QuickAction = 'warn' | 'mute' | 'unmute' | 'kick' | 'ban' | 'resolve' | 'assign';
+export type QuickAction = 'warn' | 'mute' | 'unmute' | 'kick' | 'ban' | 'unban' | 'unfreeze' | 'resolve' | 'assign';
 export declare const QUICK_ACTIONS: readonly QuickAction[];
 /** -1 for "not staff". */
 export declare function rankOf(level: string | null | undefined): number;
@@ -67,4 +67,6 @@ export declare function suspicionScore(i: ScoreInput): number;
 export declare function likeEscape(q: string): string;
 /** Clamp free text coming from a client. */
 export declare function cleanText(v: unknown, max: number): string;
+/** Notes the moderators write about a player: one line of at most this many characters. */
+export declare const NOTE_MAX = 300;
 //# sourceMappingURL=modQuickCore.d.ts.map
