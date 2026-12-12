@@ -1,5 +1,6 @@
 import { useShallow } from 'zustand/react/shallow';
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
+import { emitWithAck } from '@/lib/socket';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 
@@ -158,6 +159,32 @@ function pushRecent(id: string): string[] {
   const next = [id, ...loadRecent().filter(x => x !== id)].slice(0, 6);
   try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)); } catch { /* ignore */ }
   return next;
+}
+
+/** The hub tile of a game → the socket-room prefixes of the server's tables for it (server/src/gamesLive.ts). */
+const LIVE_PREFIXES: Record<string, string[]> = {
+  alias: ['alias'], auc: ['auc'], bx: ['bx'], checkers: ['ck'], codenames: ['cn'], draw: ['draw'], gal: ['gal'], guess: ['guess'],
+  ice: ['ice'], joker: ['jk'], lies: ['lies'], lk: ['lk', 'ld'], ludo: ['ld'], sensei: ['sensei'], spyfall: ['spyfall'], sxvamafia: ['xm'],
+  tel: ['tel'], toko: ['toko'], trust: ['trust'], uno: ['uno'], watchparty: ['wp'], whosaid: ['whosaid'], www: ['www'], yavela: ['yavela'],
+  blackout: ['blackout'], deathrun: ['deathrun'], mafia: ['mafia'],
+};
+
+/** How many people are at each game right now; refreshed every 10 s while the hub is on screen. */
+function useGamesLive(): (id: string) => number {
+  const [people, setPeople] = useState<Record<string, number>>({});
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      emitWithAck<undefined, { ok: boolean; data?: { people: Record<string, number> } }>('games:live')
+        .then(r => { if (alive && r?.ok && r.data) setPeople(r.data.people); })
+        .catch(() => { /* the numbers are a nicety */ });
+    };
+    load();
+    const iv = window.setInterval(load, 10_000);
+    return () => { alive = false; window.clearInterval(iv); };
+  }, []);
+  return (id: string) => (LIVE_PREFIXES[id] ?? []).reduce((n, p) => n + (people[p] ?? 0), 0);
 }
 
 export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () => void; onOpenBackrooms?: () => void }) {
@@ -519,6 +546,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   const q = query.trim().toLowerCase();
   const matchesQ = (d: GameDef) => !q || d.title.toLowerCase().includes(q) || d.keywords.toLowerCase().includes(q) || d.sub.toLowerCase().includes(q);
   const liveCount = (d: GameDef) => d.kind === 'match' ? (MATCH[d.id]?.list.length ?? 0) : 0;
+  const playingNow = useGamesLive();
 
   /** The party games that can be put aside while their table is kept: back to the table, if this person is at one. */
   // @returnToTable
@@ -543,10 +571,16 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
 
   const Tile = ({ d }: { d: GameDef }) => {
     const live = liveCount(d);
+    const at = playingNow(d.id);
     return (
       <button onClick={() => openGame(d)}
         className="relative flex flex-col justify-between rounded-2xl p-3 text-left overflow-hidden transition-all active:scale-[0.97]"
-        style={{ minHeight: 118, background: 'rgba(12,10,24,0.72)', border: `1px solid ${d.accent}40`, boxShadow: `0 4px 18px ${d.accent}12` }}>
+        style={{ minHeight: 118, background: at > 0 ? 'linear-gradient(160deg, rgba(60,10,22,0.85), rgba(12,10,24,0.78))' : 'rgba(12,10,24,0.72)', border: at > 0 ? '1px solid rgba(255,77,109,0.75)' : `1px solid ${d.accent}40`, boxShadow: at > 0 ? '0 0 0 1px rgba(255,77,109,0.18), 0 4px 22px rgba(255,45,85,0.28)' : `0 4px 18px ${d.accent}12` }}>
+        {at > 0 && (
+          <span className="absolute flex items-center gap-1" style={{ top: 8, left: 8, fontFamily: 'monospace', fontSize: 9, letterSpacing: 1, color: '#fff', background: 'rgba(255,45,85,0.9)', borderRadius: 6, padding: '2px 6px' }}>
+            <span style={{ width: 6, height: 6, borderRadius: 3, background: '#fff', animation: 'vmLivePulse 1.2s ease-in-out infinite' }} />LIVE
+          </span>
+        )}
         {NEW_GAMES.has(d.id) && <span style={{ position: 'absolute', top: 8, right: 8, fontFamily: 'monospace', fontSize: 8, letterSpacing: 1, color: '#fff', background: 'rgba(124,58,237,0.9)', borderRadius: 6, padding: '2px 6px' }}>NEW</span>}
         <div className="w-11 h-11 rounded-xl flex items-center justify-center mb-2" style={{ background: `${d.accent}1f` }}>
           <GameArt d={d} size={34} />
@@ -557,6 +591,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
           <p className="font-display font-bold text-white text-[13px] leading-tight"
             style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{d.title}</p>
           <p className="font-mono text-[10px] text-white/35 leading-tight mt-0.5 truncate">{d.sub}</p>
+          {at > 0 && <p className="font-mono text-[10px] mt-1 font-bold" style={{ color: '#ff6b85' }}>👥 {at} თამაშობს</p>}
           {live > 0 && <p className="font-mono text-[9px] mt-1" style={{ color: '#7fe0a0' }}>🔴 {live} ღია</p>}
         </div>
       </button>
@@ -569,6 +604,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
 
   return (
     <div className="space-y-4">
+      <style>{'@keyframes vmLivePulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(1.5)}}'}</style>
 
 
       {/* Search + refresh */}

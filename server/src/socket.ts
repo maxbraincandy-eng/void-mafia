@@ -42,6 +42,7 @@ import { registerGalHandlers, handleGalDisconnect } from './gal.js';
 import { registerTelHandlers, handleTelDisconnect } from './tel.js';
 import { registerAucHandlers, handleAucDisconnect } from './auc.js';
 import { setWatchHidden, isWatchHidden } from './lib/stealth.js';
+import { registerGamesLive } from './gamesLive.js';
 import { registerTrustHandlers, handleTrustDisconnect } from './trust.js';
 import { registerLkHandlers, handleLkDisconnect } from './lk.js';
 import { registerGuessHandlers, handleGuessDisconnect } from './guess.js';
@@ -8849,6 +8850,7 @@ export function attachSocketHandlers(io: AppServer): void {
     registerTelHandlers(io, socket);
     registerAucHandlers(io, socket);
     registerTrustHandlers(io, socket);
+    registerGamesLive(io, socket);
     registerLkHandlers(io, socket);
     registerGuessHandlers(io, socket);
     registerP2PVoice(io, socket);
