@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useAliasStore } from '@/store/aliasStore';
+import { ReportModal } from '@/components/ui/ReportModal';
 import { haptic } from '@/lib/haptics';
 import { PlayerAvatar } from './PlayerAvatar';
 import { CrownIcon } from './icons';
@@ -27,6 +28,8 @@ export function PlayerMenu({ target, viewer, onClose, onProfile }: {
   const [confirmKick, setConfirmKick] = useState(false);
   const [busy, setBusy] = useState(false);
   const isMe = target.userId === viewer.id;
+  const [reporting, setReporting] = useState(false);
+  const canReport = !isMe && !String(target.userId).startsWith('bot') && !String(target.userId).startsWith('lkbot');
 
   const canWake = viewer.isPlayer && target.isPlayer && !isMe;
   const canHand = viewer.isHost && target.isPlayer && !isMe;
@@ -65,6 +68,7 @@ export function PlayerMenu({ target, viewer, onClose, onProfile }: {
   );
 
   return (
+    <>
     <div className="absolute inset-0 z-30 flex items-center justify-center p-6" style={{ background: 'rgba(5,4,10,0.8)' }} onClick={onClose}>
       <div className="w-full max-w-xs rounded-2xl p-5" style={{ background: 'rgba(14,12,26,0.98)', border: '1px solid rgba(77,159,255,0.35)' }} onClick={e => e.stopPropagation()}>
         <div className="flex items-center gap-3 mb-4">
@@ -87,10 +91,13 @@ export function PlayerMenu({ target, viewer, onClose, onProfile }: {
           {canKick && (
             <Row label={confirmKick ? '🚫 დაადასტურე გაქიქვა' : '🚫 გაქიქვა'} onClick={remove} color="#ff8ca3" border="rgba(255,93,108,0.45)" bg={confirmKick ? 'rgba(255,45,85,0.22)' : 'rgba(255,93,108,0.08)'} />
           )}
+          {canReport && <Row label="🚩 ჩივილი" onClick={() => setReporting(true)} color="#ffb3bd" border="rgba(255,93,108,0.35)" bg="rgba(255,93,108,0.06)" />}
           <Row label="👤 პროფილი" onClick={() => { onClose(); onProfile(target.userId); }} />
         </div>
         {note && <p className="font-mono text-[12px] text-center text-white/60 mt-3">{note}</p>}
       </div>
     </div>
+    {reporting && <ReportModal targetProfileId={target.userId} targetName={target.nickname} roomId={null} onClose={() => setReporting(false)} onSuccess={m => { setReporting(false); setNote(m); }} />}
+    </>
   );
 }
