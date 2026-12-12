@@ -7,11 +7,12 @@ import { useGameDock } from '@/store/gameDockStore';
 import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
 import { OnlineHome } from './LkOnline';
 import { RoomScreen } from './LkRoom';
+import { LeadersScreen } from './LkLeaders';
 import { C, ACCENT, LkIcon, PAGE_BG, LK_CSS } from './lkUi';
 
 /** ლუდო: the whole game, as one full-screen overlay (the dock draws it). Rooms of two to four, bots, spectators, voice. */
 
-type Screen = 'home' | 'rooms' | 'how';
+type Screen = 'home' | 'rooms' | 'how' | 'board';
 
 function HowTo({ onBack }: { onBack: () => void }) {
   const line = (t: React.ReactNode) => <p className="font-mono" style={{ fontSize: 12.5, lineHeight: 1.55, color: C.ink, margin: '0 0 8px' }}>{t}</p>;
@@ -59,6 +60,7 @@ export function LkGame({ onClose }: { onClose: () => void }) {
   if (room) body = <RoomScreen hidden={hidden} onLeft={toHome} />;
   else if (screen === 'rooms') body = <OnlineHome nickname={nickname} onBack={toHome} />;
   else if (screen === 'how') body = <HowTo onBack={toHome} />;
+  else if (screen === 'board') body = <LeadersScreen onBack={toHome} />;
   else body = (
     <Shell title="ლუდო" sub="🎲 კლასიკური ლუდო მეგობრებთან" onClose={onClose}>
       <style>{LK_CSS}</style>
@@ -70,6 +72,7 @@ export function LkGame({ onClose }: { onClose: () => void }) {
             <p className="font-mono" style={{ fontSize: 12, color: C.mute, margin: 0, maxWidth: 330 }}>ოთხი ფერი, ოთხი ფიგურა — პირველმა შეიყვანე სახლში. 2–4 მოთამაშე, ბოტები, ხმა, მაყურებლები.</p>
           </div>
           <BigButton tone="green" onClick={() => setScreen('rooms')} sub="ოთახი 2–4 მოთამაშემდე · ბოტებით · ხმით · ყურებაც შეიძლება">🎲 თამაში ონლაინ</BigButton>
+          <BigButton tone="ghost" onClick={() => setScreen('board')} sub="ვინ იგებს ყველაზე ხშირად">🏆 ლიდერბორდი</BigButton>
           <BigButton tone="ghost" onClick={() => setScreen('how')} small>📖 როგორ ვთამაშობთ</BigButton>
         </div>
       </div>

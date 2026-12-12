@@ -37,3 +37,7 @@ export interface LkState {
 
 export interface LkListItem { id: string; code: string; hostName: string; playerCount: number; maxPlayers: number; status: LkStatus }
 export interface LkWatchItem extends LkListItem { spectatorCount: number }
+
+export interface LkBoardRow { rank: number; userId: string; username: string; avatar: string; avatarUrl: string | null; matches: number; wins: number; seconds: number; captures: number; home: number }
+export interface LkRecent { at: number; winners: string[]; rows: Array<{ name: string; place: number; color: string; captures: number }> }
+export interface LkBoard { rows: LkBoardRow[]; me: LkBoardRow | null; seasonKey: string; recent: LkRecent[] }
