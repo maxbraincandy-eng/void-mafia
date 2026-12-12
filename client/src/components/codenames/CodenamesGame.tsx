@@ -162,7 +162,7 @@ export function CodenamesGame() {
           <DoorButton onClick={() => setShowExit(true)} />
           <span className="text-[14px] font-display font-bold tracking-wide text-white">🕵️ Codenames</span>
         </div>
-        <WatchBadge count={match.spectators.length} onClick={() => setShowWatchers(true)} accent={ACCENT} />
+        <WatchBadge count={match.spectators.length} ids={[...match.players.map(p => p.userId), ...match.spectators.map(w => w.userId)]} onClick={() => setShowWatchers(true)} accent={ACCENT} />
       </div>
 
       {amSpectator && match.status !== 'finished' && <SpectatorBanner accent={ACCENT} />}

@@ -257,7 +257,7 @@ export function SpyfallGame() {
           <span className="text-[14px] font-display font-bold tracking-wide text-white">🕵️ ჯაშუში</span>
         </div>
         <div className="flex items-center gap-2">
-          <WatchBadge count={match.spectators.length} onClick={() => setShowWatchers(true)} accent={ACCENT} />
+          <WatchBadge count={match.spectators.length} ids={[...match.players.map(p => p.userId), ...match.spectators.map(w => w.userId)]} onClick={() => setShowWatchers(true)} accent={ACCENT} />
           {inRound && <span className="font-mono text-[12px] text-white/40">რაუნდი {match.round}/{match.settings.rounds}</span>}
           {match.status === 'play' && (
             <Countdown endsAt={clockEnd}>{secs => {

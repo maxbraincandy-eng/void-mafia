@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { TableName } from '@/components/ui/tableUi';
+import { TableName, AdminsHere } from '@/components/ui/tableUi';
 import { createPortal } from 'react-dom';
 import { SFX } from '@/lib/audioEngine';
 import { haptic } from '@/lib/haptics';
@@ -318,6 +318,7 @@ export function AliasGame() {
           <span className="text-[14px] font-display font-bold tracking-wide text-white">🗣 ალიასი</span>
         </div>
         <div className="flex items-center gap-2">
+          <AdminsHere ids={[...match.players.map(p => p.userId), ...match.spectators.map(w => w.userId)]} />
           {match.spectators.length > 0 && (
             <button onClick={() => setShowWatchers(true)} aria-label={`მაყურებლები: ${match.spectators.length}`}
               className="flex items-center gap-1.5 px-2.5 h-8 rounded-full active:scale-95 transition-transform"

@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { useSecondsLeft } from '@/hooks/useSecondsLeft';
 import { EyeIcon } from '@/components/alias/EyeIcon';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
-import { useStaffLevel } from '@/store/nameColorStore';
+import { useStaffLevel, useNameColorStore } from '@/store/nameColorStore';
+import { countAdmins } from '@/lib/countAdmins';
 import { STAFF_GREEN, STAFF_GREEN_GLOW } from '@/constants/cosmetics';
 import type { Nudge, TableNotice as Notice } from '@/store/tableExtras';
 
@@ -26,17 +27,45 @@ export function Countdown({ endsAt, children }: { endsAt: number | null | undefi
   return <>{children(useSecondsLeft(endsAt))}</>;
 }
 
-/** The eye and how many are looking: shown to everybody at the table, the players above all. */
-export function WatchBadge({ count, onClick, accent = '#4d9fff' }: { count: number; onClick: () => void; accent?: string }) {
-  if (count <= 0) return null;
+/**
+ * "🛡 2 ადმინი": admins/owners who are visible at the table. `ids` = the profile ids of everybody the table shows
+ * (seated players + the visible watchers); a watcher who chose to watch unseen is not in the table's list, so he is
+ * not here either. One batched lookup shared with the green names; a plain number selector, so the table is only
+ * redrawn when the count itself changes. Renders nothing for zero.
+ */
+export function AdminsHere({ ids }: { ids: ReadonlyArray<string | null | undefined> }) {
+  const key = Array.from(new Set(ids.filter((x): x is string => !!x))).sort().join(',');
+  useEffect(() => {
+    const st = useNameColorStore.getState();
+    for (const id of key ? key.split(',') : []) st.request(id);
+  }, [key]);
+  const n = useNameColorStore(s => countAdmins(key ? key.split(',') : [], id => s.staff[id]));
+  if (n <= 0) return null;
   return (
+    <span aria-label={`ადმინი ოთახშია: ${n}`} role="status"
+      className="flex items-center gap-1 px-2.5 h-8 rounded-full flex-shrink-0 whitespace-nowrap"
+      style={{ background: `${STAFF_GREEN}1f`, border: `1px solid ${STAFF_GREEN}66` }}>
+      <span className="text-[12px] leading-none">🛡</span>
+      <span className="font-mono text-[12px]" style={{ color: STAFF_GREEN }}>{n}<span className="max-[359px]:hidden"> ადმინი</span></span>
+    </span>
+  );
+}
+
+/**
+ * The eye and how many are looking: shown to everybody at the table, the players above all. With `ids` the
+ * admins-here pill sits right before it (and stays even when nobody is watching).
+ */
+export function WatchBadge({ count, onClick, accent = '#4d9fff', ids }: { count: number; onClick: () => void; accent?: string; ids?: ReadonlyArray<string | null | undefined> }) {
+  const eye = count > 0 ? (
     <button onClick={onClick} aria-label={`მაყურებლები: ${count}`}
       className="flex items-center gap-1.5 px-2.5 h-8 rounded-full active:scale-95 transition-transform"
       style={{ background: `${accent}1f`, border: `1px solid ${accent}66` }}>
       <EyeIcon size={15} color={accent} />
       <span className="font-mono text-[12px] text-white">{count}</span>
     </button>
-  );
+  ) : null;
+  if (!ids) return eye;
+  return <>{<AdminsHere ids={ids} />}{eye}</>;
 }
 
 /**

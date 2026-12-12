@@ -961,7 +961,7 @@ export function WWWGame() {
             </span>
           </p>
         </div>
-        <WatchBadge count={match.spectators.length} onClick={() => setShowWatchers(true)} accent={TABLE_ACCENT} />
+        <WatchBadge count={match.spectators.length} ids={[...Object.keys(match.players), ...match.spectators.map(w => w.userId)]} onClick={() => setShowWatchers(true)} accent={TABLE_ACCENT} />
         <button
           onClick={() => setChatOpen(o => !o)}
           className="relative w-8 h-8 flex items-center justify-center rounded-lg transition-all active:scale-90 flex-shrink-0"

@@ -190,7 +190,7 @@ export function LiesGame() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <WatchBadge count={match.spectators.length} onClick={() => setShowWatchers(true)} accent={ACCENT} />
+            <WatchBadge count={match.spectators.length} ids={[...match.players.map(p => p.userId), ...match.spectators.map(w => w.userId)]} onClick={() => setShowWatchers(true)} accent={ACCENT} />
             {(match.status === 'writing' || match.status === 'guessing') && (
               <Countdown endsAt={match.endsAt}>{secLeft => (
                 <span className="font-mono text-[13px] px-2.5 py-1 rounded-lg whitespace-nowrap" style={{ color: secLeft <= 10 ? '#ff6b6b' : '#fff', background: 'rgba(255,255,255,0.06)', fontVariantNumeric: 'tabular-nums' }}>

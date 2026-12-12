@@ -216,7 +216,7 @@ export function DrawGame() {
           <span className="text-[14px] font-display font-bold tracking-wide text-white truncate">🎨 დახაზე & გამოიცანი</span>
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
-          <WatchBadge count={match.spectators.length} onClick={() => setShowWatchers(true)} accent={ACCENT} />
+          <WatchBadge count={match.spectators.length} ids={[...match.players.map(p => p.userId), ...match.spectators.map(w => w.userId)]} onClick={() => setShowWatchers(true)} accent={ACCENT} />
           {match.status !== 'waiting' && match.status !== 'finished' && <span className="font-mono text-[12px] text-white/40">{Math.min(match.round, match.totalRounds)}/{match.totalRounds}</span>}
         </div>
       </div>

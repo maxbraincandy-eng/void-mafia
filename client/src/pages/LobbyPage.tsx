@@ -30,6 +30,7 @@ import { LobbyItemsBar } from '@/components/game/LobbyItemsBar';
 import { IncognitoPanel } from '@/components/game/IncognitoPanel';
 import { useIncognitoStore } from '@/store/incognitoStore';
 import { RoomFxLayer } from '@/components/game/RoomFxLayer';
+import { AdminsHere } from '@/components/ui/tableUi';
 import { InvitePeoplePicker, type InviteDelivery } from '@/components/social/InvitePeoplePicker';
 import { roomSkinStyle } from '@/constants/perks';
 
@@ -420,6 +421,7 @@ export function LobbyPage() {
                       <span>Invite</span>
                     </button>
                   )}
+                  <AdminsHere ids={room.players.filter(p => !(p.id === myPlayer?.id && p.invisibleSpectator)).map(p => p.profileId)} />
                   {spectators.length > 0 && (
                     <button
                       onClick={() => setShowSpectators(s => !s)}

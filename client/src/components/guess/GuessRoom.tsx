@@ -306,7 +306,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   if (!room) return null;
   const isHost = room.hostId === meId;
   const canPlay = !amSpectator;
-  const eye = <WatchBadge count={room.spectators.length} onClick={() => setWatchers(true)} accent={ACCENT} />;
+  const eye = <WatchBadge count={room.spectators.length} ids={[...room.players.map(p => p.userId), ...room.spectators.map(w => w.userId)]} onClick={() => setWatchers(true)} accent={ACCENT} />;
   const voiceBar = voiceOn ? <div style={{ padding: '0 12px 8px' }}><LiveKitVoiceBarView voice={lk} listenOnlyLabel="🎧 მხოლოდ მოსმენა" /></div> : null;
   const pick = (id: string) => {
     const p = room.players.find(x => x.userId === id);

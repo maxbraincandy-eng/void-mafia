@@ -57,6 +57,7 @@ import { MafiaKillPanel } from '@/components/game/MafiaKillPanel';
 import { TieDefensePanel } from '@/components/game/TieDefensePanel';
 import { DoubleEliminationPanel } from '@/components/game/DoubleEliminationPanel';
 import { PlayerActionMenu } from '@/components/ui/PlayerActionMenu';
+import { AdminsHere } from '@/components/ui/tableUi';
 import { SendGiftModal } from '@/components/ui/SendGiftModal';
 import { RolesPill } from '@/components/game/RolesStrip';
 
@@ -1654,6 +1655,8 @@ export function GamePage() {
                   </span>
                 </button>
               )}
+
+              <AdminsHere ids={room.players.filter(p => !(p.id === myPlayer?.id && p.invisibleSpectator)).map(p => p.profileId)} />
 
               {/* Spectator count eye icon */}
               {(room.spectatorCount ?? 0) > 0 && (
