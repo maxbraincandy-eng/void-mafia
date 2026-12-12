@@ -655,18 +655,19 @@ function FloatingShield({ mini = false }: { mini?: boolean }) {
     <button
       aria-label="მოდერატორის სწრაფი პანელი"
       data-testid="modq-float"
-      onPointerDown={e => { drag.current = { startY: e.clientY, startPct: y, moved: false }; (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); }}
+      // A new touch starts clean: after a drag the browser swallows the click, and the "was a drag" flag used to stay set and eat the NEXT real tap — which is why the shield sometimes did not open.
+      onPointerDown={e => { wasDrag.current = false; drag.current = { startY: e.clientY, startPct: y, moved: false }; (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); }}
       onPointerMove={e => {
         const d = drag.current; if (!d) return;
         const dy = e.clientY - d.startY;
-        if (Math.abs(dy) > 6) d.moved = true;
+        if (Math.abs(dy) > 12) d.moved = true; // a finger always wobbles a little: only a real drag counts
         if (d.moved) setY(Math.min(85, Math.max(12, d.startPct + (dy / window.innerHeight) * 100)));
       }}
       onPointerUp={() => { const d = drag.current; drag.current = null; if (d?.moved) { writeFloatY(y); wasDrag.current = true; } }}
       onPointerCancel={() => { drag.current = null; }}
       // Open on `click`, not on pointerup: the click that follows a pointerup would land on the backdrop the sheet has just put under the finger and close it again.
       onClick={() => { if (wasDrag.current) { wasDrag.current = false; return; } openPanel(); }}
-      style={{ position: 'fixed', left: 0, top: `${y}%`, zIndex: Z_BTN, width: mini ? 16 : 34, height: 46, opacity: mini ? 0.55 : 0.7, padding: 0, border: '1px solid rgba(255,77,109,0.5)', borderLeft: 'none', borderRadius: '0 14px 14px 0',
+      style={{ position: 'fixed', left: 0, top: `${y}%`, zIndex: Z_BTN, width: mini ? 20 : 40, height: 54, opacity: mini ? 0.55 : 0.7, padding: 0, border: '1px solid rgba(255,77,109,0.5)', borderLeft: 'none', borderRadius: '0 14px 14px 0',
         background: 'linear-gradient(135deg, rgba(60,10,28,0.94), rgba(20,8,40,0.94))', color: '#fff', fontSize: 20, boxShadow: '0 4px 16px rgba(0,0,0,0.5)', touchAction: 'none', userSelect: 'none', cursor: 'pointer' }}>
       {mini ? <span style={{ fontSize: 11 }}>›</span> : '🛡'}
       {n > 0 && (
