@@ -63,6 +63,7 @@ import { registerWordHandlers } from './word.js';
 import { registerTrickOrTreatHandlers } from './trickOrTreat.js';
 import { registerWhoSaidHandlers } from './whoSaid.js';
 import { registerMaxPuzzleHandlers } from './maxpuzzle.js';
+import { registerModQuickHandlers, pushModBadge } from './modQuick.js';
 import { addCrown as ganabAddCrown, listCrowned as ganabListCrowned } from './services/ganabService.js';
 import { timerService } from './services/timerService.js';
 import { getRole } from './services/roleService.js';
@@ -1936,6 +1937,41 @@ async function emitGameOver(io: AppServer, room: Room): Promise<void> {
   } catch { /* non-fatal */ }
 }
 
+/** Remove a player from whichever classic room they are in, log it, and tell the other moderators. Throws if they are in none. */
+async function kickProfileFromAnyRoom(io: AppServer, mod: import('./types/index.js').PlayerProfile, modProfileId: string, targetProfileId: string, reason: string): Promise<void> {
+  let foundRoom: import('./types/index.js').Room | null = null;
+  let foundTarget: import('./types/index.js').Player | null = null;
+  for (const room of getAllRooms()) {
+    const player = getPlayerByProfile(room, targetProfileId);
+    if (player) { foundRoom = room; foundTarget = player; break; }
+  }
+  if (!foundRoom || !foundTarget) throw new Error('Player is not currently in any room.');
+
+  if (foundTarget.socketId) {
+    const targetSock = io.sockets.sockets.get(foundTarget.socketId);
+    if (targetSock) {
+      targetSock.emit('kicked', { reason: `Removed by moderator. Reason: ${reason}` });
+      handleVoiceLeave(io, foundTarget.socketId);
+      handlePlayerLeave(io, targetSock as any, foundRoom.id, foundTarget.id);
+    } else {
+      removePlayer(foundRoom, foundTarget.id);
+      if (foundRoom.players.size > 0) {
+        broadcastSystemMsg(io, foundRoom, `${shown(foundTarget)} was removed by a moderator.`);
+        broadcastRoom(io, foundRoom);
+      }
+    }
+  } else {
+    removePlayer(foundRoom, foundTarget.id);
+    if (foundRoom.players.size > 0) {
+      broadcastSystemMsg(io, foundRoom, `${shown(foundTarget)} was removed by a moderator.`);
+      broadcastRoom(io, foundRoom);
+    }
+  }
+
+  await logKick(modProfileId, mod.username, foundTarget.profileId ?? targetProfileId, foundTarget.name, foundRoom.id, reason);
+  notifyMods(io, 'mod_kick', `${mod.username} kicked ${foundTarget.name} from room`, foundTarget.name).catch(() => {});
+}
+
 async function notifyMods(io: AppServer, type: string, message: string, targetName?: string): Promise<void> {
   const socketsWithProfile: Array<{ sock: import('socket.io').Socket; profileId: string }> = [];
   for (const [, sock] of io.sockets.sockets) {
@@ -2518,6 +2554,7 @@ export function attachSocketHandlers(io: AppServer): void {
         );
 
         await notifyMods(io, 'new_report', `New report: ${reported.username} — ${parsed.reason}`, reported.username);
+        pushModBadge(io as any);
 
         // Auto-flag: if reported player has 3+ open reports in last 24h, alert mods
         const since24h = Date.now() - 86_400_000;
@@ -3968,44 +4005,8 @@ export function attachSocketHandlers(io: AppServer): void {
           if (targetRank >= modRank) throw new Error('Cannot kick a moderator of equal or higher rank.');
         }
 
-        // Scan all rooms to find the target
-        let foundRoom: import('./types/index.js').Room | null = null;
-        let foundTarget: import('./types/index.js').Player | null = null;
-        for (const room of getAllRooms()) {
-          const player = getPlayerByProfile(room, targetProfileId);
-          if (player) {
-            foundRoom = room;
-            foundTarget = player;
-            break;
-          }
-        }
-
-        if (!foundRoom || !foundTarget) throw new Error('Player is not currently in any room.');
-
-        if (foundTarget.socketId) {
-          const targetSock = io.sockets.sockets.get(foundTarget.socketId);
-          if (targetSock) {
-            targetSock.emit('kicked', { reason: `Removed by moderator. Reason: ${reason}` });
-            handleVoiceLeave(io, foundTarget.socketId);
-            handlePlayerLeave(io, targetSock as any, foundRoom.id, foundTarget.id);
-          } else {
-            removePlayer(foundRoom, foundTarget.id);
-            if (foundRoom.players.size > 0) {
-              broadcastSystemMsg(io, foundRoom, `${shown(foundTarget)} was removed by a moderator.`);
-              broadcastRoom(io, foundRoom);
-            }
-          }
-        } else {
-          removePlayer(foundRoom, foundTarget.id);
-          if (foundRoom.players.size > 0) {
-            broadcastSystemMsg(io, foundRoom, `${shown(foundTarget)} was removed by a moderator.`);
-            broadcastRoom(io, foundRoom);
-          }
-        }
-
-        await logKick(modProfileId, mod.username, foundTarget.profileId ?? targetProfileId, foundTarget.name, foundRoom.id, reason);
+        await kickProfileFromAnyRoom(io, mod, modProfileId, targetProfileId, reason);
         cb(ok(null));
-        notifyMods(io, 'mod_kick', `${mod.username} kicked ${foundTarget.name} from room`, foundTarget.name).catch(() => {});
       } catch (e: any) { cb(err(e.message)); }
     });
 
@@ -8890,6 +8891,18 @@ export function attachSocketHandlers(io: AppServer): void {
 
     // ── ბატონი მაქსის თავსატეხი ──────────────────────────────────────
     registerMaxPuzzleHandlers(io, socket);
+
+    // ── Moderator quick-actions panel (modq:*) ──────────────────────
+    registerModQuickHandlers(io as any, socket as any, {
+      rateOk, ok, err,
+      notifyMods: (type, message, targetName) => notifyMods(io, type, message, targetName),
+      kickAnywhere: (mod, targetId, reason) => kickProfileFromAnyRoom(io, mod, mod.id, targetId, reason),
+      dropFromRoom: (socketId) => {
+        const sock = io.sockets.sockets.get(socketId);
+        const { roomId, playerId } = (sock?.data ?? {}) as SocketData;
+        if (sock && roomId && playerId) handlePlayerLeave(io, sock as any, roomId, playerId);
+      },
+    });
 
     // ── Ganab Simulator — global coronation hall of fame ─────────────
     socket.on('ganab:crown' as any, async (data: { nickname?: string }, cb?: (r: any) => void) => {

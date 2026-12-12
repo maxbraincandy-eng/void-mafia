@@ -1,3 +1,4 @@
+import { ModQuickTopButton } from '@/components/modquick/ModQuickPanel';
 import { motion } from 'framer-motion';
 import { useT } from '@/store/langStore';
 import { GamesTab } from '@/components/community/GamesTab';
@@ -43,6 +44,7 @@ export function GamesPage({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =
               ინტელექტი · სტრატეგია · სოციალური
             </p>
           </div>
+          <div className="ml-auto"><ModQuickTopButton /></div>
         </div>
       </div>
 

@@ -1,3 +1,4 @@
+import { ModQuickTopButton } from '@/components/modquick/ModQuickPanel';
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -161,6 +162,7 @@ export function CommunityPage() {
                 </span>
               )}
             </button>
+            <ModQuickTopButton />
             {isMod && (
               <button
                 onClick={() => setShowModeration(true)}

@@ -1,3 +1,4 @@
+import { useModQuickStore } from '@/store/modQuickStore';
 import { VipSheet } from '@/components/ui/VipSheet';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -162,6 +163,9 @@ interface MorePanelProps {
 
 export function MorePanel({ isOwner = false, isAdmin = false, isMod = false, onEconomyClick, onShopClick, onReplaysClick, onClansClick, onLeaderboardClick, onMessagesClick, onModClick }: MorePanelProps) {
   const { morePanelOpen, closeMoreMenu } = useSocialStore();
+  const modqCounts = useModQuickStore(st => st.counts);
+  const modqHidden = useModQuickStore(st => st.hidden);
+  const modqSetHidden = useModQuickStore(st => st.setHidden);
   const profile = useAuthStore(s => s.profile);
   const profileId = profile?.id ?? null;
   const t = useT();
@@ -450,6 +454,33 @@ export function MorePanel({ isOwner = false, isAdmin = false, isMod = false, onE
                       <polyline points="9 18 15 12 9 6" />
                     </svg>
                   </motion.button>
+                )}
+
+                {/* ── Quick actions panel (mods only): opens the panel, and brings back the floating shield if it was hidden ── */}
+                {isMod && (
+                  <div className="mt-2 rounded-2xl" style={{ border: '1px solid rgba(255,77,109,0.28)', background: 'rgba(255,77,109,0.07)' }}>
+                    <button
+                      onClick={open(() => useModQuickStore.getState().openPanel())}
+                      className="w-full flex items-center gap-3 px-3 py-2.5 active:scale-[0.98]"
+                      style={{ minHeight: 48 }}
+                    >
+                      <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 text-base" style={{ background: 'rgba(255,77,109,0.2)' }}>🛡</div>
+                      <div className="flex-1 text-left">
+                        <p className="text-sm font-display font-bold leading-none" style={{ color: '#ff8fa3' }}>🛡 მოდ. პანელი</p>
+                        <p className="text-[12px] mt-0.5" style={{ color: 'rgba(255,143,163,0.55)' }}>ჩივილები · ეჭვმიტანილები · სწრაფი ქმედებები</p>
+                      </div>
+                      {(modqCounts?.openReports ?? 0) > 0 && (
+                        <span className="min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold text-white flex items-center justify-center" style={{ background: '#ff4d6d' }}>{modqCounts!.openReports}</span>
+                      )}
+                    </button>
+                    <button
+                      onClick={() => modqSetHidden(!modqHidden)}
+                      className="w-full text-left px-3 pb-2.5 text-[12px]"
+                      style={{ color: 'rgba(255,255,255,0.5)', minHeight: 32 }}
+                    >
+                      {modqHidden ? '👁 მოძრავი 🛡 ღილაკის დაბრუნება' : '🙈 მოძრავი 🛡 ღილაკის დამალვა'}
+                    </button>
+                  </div>
                 )}
 
                 {/* ── Audio quick toggles ── */}

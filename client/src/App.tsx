@@ -39,6 +39,7 @@ import { GiftReceivedAnimation } from '@/components/ui/GiftReceivedAnimation';
 import { CoinShopModal } from '@/components/ui/CoinShopModal';
 import { ShopSuccessModal } from '@/components/ui/ShopSuccessModal';
 import { ModAlertPanel } from '@/components/ui/ModAlertPanel';
+import { ModQuickPanel } from '@/components/modquick/ModQuickPanel';
 import { HermesToggle } from '@/components/hermes/HermesToggle';
 import { HermesPanel } from '@/components/hermes/HermesPanel';
 import { CheckersGame } from '@/components/checkers/CheckersGame';
@@ -1085,6 +1086,7 @@ export default function App() {
           on one was mounted inside the feed, so anywhere else it did nothing. */}
       <LiveOverlay />
       <ModAlertPanel />
+      <ModQuickPanel />
       <GiftReceivedAnimation notification={giftNotif} onDismiss={() => setGiftNotif(null)} />
       <CoinShopModal open={shopOpen} onClose={() => setShopOpen(false)} profileId={profile?.id ?? ''} />
       <ShopSuccessModal open={shopSuccess} onClose={() => setShopSuccess(false)} />
