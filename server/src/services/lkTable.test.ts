@@ -190,7 +190,7 @@ test('a whole game with bots only: ends with every place given, tallies add up, 
     assert.equal(res.reduce((s, r) => s + r.captures, 0), res.reduce((s, r) => s + r.lost, 0), 'every capture was somebody’s loss');
     assert.equal(got.length, 1);
     assert.equal(got[0]!.players.length, 1, 'only people are recorded');
-    assert.equal(countable(got[0]!), false, 'one person against bots is not a counted game');
+    assert.equal(countable(got[0]!), true, 'one person against bots is a counted game');
   } finally { setMatchRecorder(null); }
 });
 

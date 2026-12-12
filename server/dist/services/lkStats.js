@@ -4,11 +4,11 @@
  *   lk_stats   one row per player for all time and for the month: games, wins, second places, captures, pieces brought home.
  *   lk_games   the last games: the winners and every player's place.
  *
- * Only games with two people or more count (a game against bots alone cannot be farmed for a place on the board).
+ * Every finished game with a person in it counts, bots or not (at least two seats at the table).
  */
 import { sql } from '../db.js';
 import { lightAvatar } from '../lib/avatarUrl.js';
-export const countable = (r) => r.players.length >= 2;
+export const countable = (r) => r.players.length >= 1 && r.rows.length >= 2;
 export const seasonOf = (now = Date.now()) => new Date(now).toISOString().slice(0, 7);
 let ready = null;
 export function ensureSchema() {
