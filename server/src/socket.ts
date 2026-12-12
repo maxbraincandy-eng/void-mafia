@@ -2182,6 +2182,15 @@ export function attachSocketHandlers(io: AppServer): void {
       // The sign-in events have a bucket of their own: sharing the general one meant a page that had just fired a dozen
       // requests on (re)connect found "player:auth" turned away as "too many", and the player was shown the login screen.
       const isAuthEvent = authEvents.has(event);
+      // Voice between phones has buckets of its own too. The relayed voice alone is ~50 packets a second and the hand-shake
+      // of a newcomer in a full room is hundreds of messages at once: counted with everything else they used up the 90 a
+      // second, and the table saw "Too many requests" and a silent voice bar. The relay has its own credit in p2pVoice.ts;
+      // these only keep a flood from one socket within reason, and are dropped silently (no error toast).
+      if (event === 'p2p:audio' || event === 'p2p:signal') {
+        if (!rateOk(`${socket.id}:${event}`, event === 'p2p:audio' ? 150 : 800)) return;
+        next();
+        return;
+      }
       if (!rateOk(isAuthEvent ? `${socket.id}:auth` : socket.id, isAuthEvent ? 6 : 90)) {
         socket.emit('error', { message: 'Too many requests. Slow down.' });
         const ack = typeof args[args.length - 1] === 'function' ? args[args.length - 1] as Function : null;
@@ -10097,7 +10106,7 @@ export function attachSocketHandlers(io: AppServer): void {
     });
 
     socket.on('disconnect', () => {
-      rateLimits.delete(socket.id); rateLimits.delete(`${socket.id}:auth`);
+      rateLimits.delete(socket.id); rateLimits.delete(`${socket.id}:auth`); rateLimits.delete(`${socket.id}:p2p:audio`); rateLimits.delete(`${socket.id}:p2p:signal`);
       recoveryAttempts.delete(socket.id);
       const { roomId, playerId, profileId } = socket.data;
       if (profileId) {
