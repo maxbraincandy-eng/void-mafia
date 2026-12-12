@@ -304,6 +304,9 @@ function Sheet() {
   const { tab, setTab, close, setHidden, setFull } = useModQuickStore();
   const profile = useAuthStore(s => s.profile);
   const { data, room, loading, error, refresh } = useModQuick(true);
+  // „წავიკითხე": a moderator who cannot close reports just puts the line away on this device; everyone else closes it with one tap.
+  const [readIds, setReadIds] = useState<Set<string>>(() => { try { return new Set<string>(JSON.parse(localStorage.getItem('vm_modq_read') ?? '[]')); } catch { return new Set<string>(); } });
+  const markReadLocal = (id: string) => setReadIds(prev => { const n = new Set(prev); n.add(id); try { localStorage.setItem('vm_modq_read', JSON.stringify([...n].slice(-300))); } catch { /* ignore */ } return n; });
   const rank = data?.me.rank ?? (profile?.moderatorLevel === 'owner' ? 3 : profile?.moderatorLevel === 'admin' ? 2 : profile?.moderatorLevel === 'senior_moderator' ? 1 : 0);
 
   const [pending, setPending] = useState<Pending | null>(null);
@@ -484,6 +487,7 @@ function Sheet() {
           <PersonActions {...common(rid)} id={r.targetId} name={r.targetName} actable={r.targetActable && !r.targetBanned} muted={r.targetMuted} online={r.targetOnline} canKick
             lead={<>
               {!mine && <Btn disabled={busy} onClick={() => act({ action: 'assign', reportId: r.id }, 'ჩივილი შენზეა')}>🙋 ჩემზე</Btn>}
+              <Btn tone="good" disabled={busy} onClick={() => { if (rank >= 1) void act({ action: 'resolve', reportId: r.id, status: 'resolved', reason: 'წაკითხულია' }, 'წაკითხულია ✓'); else markReadLocal(r.id); }}>👁 წავიკითხე</Btn>
               {rank >= 1 && <Btn tone="good" disabled={busy} onClick={() => { setPending({ key: rid + ':res', action: 'resolve', reportId: r.id, name: r.targetName }); setReason(''); }}>✅ დახურვა</Btn>}
             </>}
             onUnmute={() => act({ action: 'unmute', targetId: r.targetId }, `${r.targetName}-ს მუტი მოეხსნა`)} />
@@ -502,7 +506,7 @@ function Sheet() {
   if (error && !data) body = <Empty text={`⚠️ ${error}`} />;
   else if (loadingFirst) body = <Skeleton />;
   else if (data) {
-    if (tab === 'reports') body = data.reports.length === 0 ? <Empty text="ახალი ჩივილები არ არის ✅" /> : <div style={{ display: 'grid', gap: 8 }}>{data.reports.map(reportRow)}</div>;
+    if (tab === 'reports') body = data.reports.filter(r => rank >= 1 || !readIds.has(r.id)).length === 0 ? <Empty text="ახალი ჩივილები არ არის ✅" /> : <div style={{ display: 'grid', gap: 8 }}>{data.reports.filter(r => rank >= 1 || !readIds.has(r.id)).map(reportRow)}</div>;
     else if (tab === 'susp') body = data.suspicious.length === 0 ? <Empty text="ეჭვმიტანილი ონლაინ ანგარიშები არ არის 🙂" /> : (
       <div style={{ display: 'grid', gap: 8 }}>
         <div style={{ fontSize: 11, color: DIM, lineHeight: 1.4 }}>ქულა: 3 / ახალი ჩივილი (24სთ) · +2 ყოველ დამატებით მომჩივანზე · 2 / გაფრთხილება ან მუტი (7დ) · +3 თუ ანგარიში 24სთ-ზე ახალია</div>
