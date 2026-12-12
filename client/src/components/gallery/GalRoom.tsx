@@ -8,7 +8,7 @@ import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
-import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher } from '@/components/ui/tableUi';
+import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
@@ -58,7 +58,7 @@ function Faces({ room, emotes, meId, onPick }: { room: GalState; emotes: EmoteEn
               <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={34} />
               {room.phase !== 'reveal' && p.done && <span aria-label="მზადაა" className="absolute" style={{ right: -4, bottom: -4, fontSize: 13 }}>✅</span>}
             </span>
-            <span className="font-mono truncate" style={{ fontSize: 9.5, maxWidth: 52, color: p.userId === meId ? C.gold : C.mute }}>{p.nickname}</span>
+            <span className="font-mono truncate" style={{ fontSize: 9.5, maxWidth: 52, color: p.userId === meId ? C.gold : C.mute }}><TableName userId={p.userId} name={p.nickname} /></span>
             <span className="font-display font-black" style={{ fontSize: 12, color: '#fff', lineHeight: 1 }}>{p.score}</span>
             {shout && <span key={shout.id} className="absolute pointer-events-none" style={{ left: '50%', top: -8, fontSize: 22, transform: 'translateX(-50%)', animation: 'galShout 2.6s ease-out forwards' }}>{shout.e}</span>}
           </button>
@@ -202,7 +202,7 @@ function Reveal({ room, stateAt, meId }: { room: GalState; stateAt: number; meId
             <StrokeView strokes={it.strokes} radius={10} label={`${it.nickname}-ის ნახატი`} />
             <div className="flex items-center" style={{ gap: 8, marginTop: 6 }}>
               <span style={{ fontSize: 20 }}>{it.won ? '🏆' : i === 0 ? '🥇' : '🎨'}</span>
-              <p className="font-display font-black truncate flex-1" style={{ fontSize: 15, margin: 0, color: it.won ? C.gold : '#fff' }}>{it.nickname}{it.userId === meId ? ' · შენ' : ''}</p>
+              <p className="font-display font-black truncate flex-1" style={{ fontSize: 15, margin: 0, color: it.won ? C.gold : '#fff' }}><TableName userId={it.userId} name={it.nickname} />{it.userId === meId ? ' · შენ' : ''}</p>
               <span className="font-display font-black" style={{ fontSize: 16 }}>❤️ {it.votes ?? 0}</span>
               <span className="font-display font-black" style={{ fontSize: 14, color: C.gold }}>+{it.points ?? 0}</span>
             </div>
@@ -215,7 +215,7 @@ function Reveal({ room, stateAt, meId }: { room: GalState; stateAt: number; meId
           <div key={p.userId} className="flex items-center" style={{ gap: 8, padding: '4px 8px', borderRadius: 12, background: p.userId === meId ? 'rgba(255,138,92,.2)' : 'rgba(255,255,255,.07)' }}>
             <span className="font-display font-black" style={{ width: 20, textAlign: 'center', color: i === 0 ? C.gold : C.mute }}>{i + 1}</span>
             <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={24} />
-            <span className="font-display font-bold truncate flex-1" style={{ fontSize: 13 }}>{p.nickname}</span>
+            <span className="font-display font-bold truncate flex-1" style={{ fontSize: 13 }}><TableName userId={p.userId} name={p.nickname} /></span>
             <span className="font-display font-black" style={{ fontSize: 15, color: C.gold }}>{p.score}</span>
           </div>
         ))}
@@ -239,7 +239,7 @@ function Results({ room, meId, onPick }: { room: GalState; meId: string; onPick:
           {winners.map(w => (
             <div key={w.userId} className="flex flex-col items-center" style={{ animation: 'galDance .7s ease-in-out infinite alternate' }}>
               <PlayerAvatar name={w.nickname} avatar={w.avatar} avatarUrl={w.avatarUrl} frame={w.frame} size={64} />
-              <span className="font-display font-black" style={{ fontSize: 15 }}>{w.nickname}</span>
+              <span className="font-display font-black" style={{ fontSize: 15 }}><TableName userId={w.userId} name={w.nickname} /></span>
               <span className="font-display font-black" style={{ fontSize: 20, color: C.gold }}>{w.score}</span>
             </div>
           ))}
@@ -252,7 +252,7 @@ function Results({ room, meId, onPick }: { room: GalState; meId: string; onPick:
             <div className="flex items-center" style={{ gap: 10 }}>
               <span className="font-display font-black" style={{ fontSize: 17, width: 22, textAlign: 'center', color: i === 0 ? C.gold : C.mute }}>{i + 1}</span>
               <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
-              <div className="flex-1 min-w-0"><p className="font-display font-bold truncate" style={{ fontSize: 14, margin: 0 }}>{p.nickname}{p.left ? ' · გავიდა' : ''}</p>
+              <div className="flex-1 min-w-0"><p className="font-display font-bold truncate" style={{ fontSize: 14, margin: 0 }}><TableName userId={p.userId} name={p.nickname} />{p.left ? ' · გავიდა' : ''}</p>
                 <p className="font-mono" style={{ fontSize: 10.5, margin: 0, color: C.mute }}>{p.roundsWon} რაუნდის გამარჯვება</p></div>
               <span className="font-display font-black" style={{ fontSize: 22, color: i === 0 ? C.gold : '#fff' }}>{p.score}</span>
             </div>
@@ -267,7 +267,7 @@ function Results({ room, meId, onPick }: { room: GalState; meId: string; onPick:
             <div data-testid={`gal-gallery-${i}`}>
               <StrokeView strokes={it.strokes} radius={10} label={g?.prompt} />
               <p className="font-display font-bold" style={{ fontSize: 13, margin: '6px 0 0' }}>🎨 {g?.prompt}</p>
-              <p className="font-mono" style={{ fontSize: 11, margin: 0, color: C.mute }}>{it.nickname} · ❤️ {it.votes}</p>
+              <p className="font-mono" style={{ fontSize: 11, margin: 0, color: C.mute }}><TableName userId={it.userId} name={it.nickname} /> · ❤️ {it.votes}</p>
             </div>
           </Card>
         );
@@ -392,7 +392,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
                   <Card tone={p.userId === meId ? 'me' : undefined} style={{ padding: '6px 10px', opacity: p.connected ? 1 : 0.5 }}>
                     <div className="flex items-center" style={{ gap: 10 }}>
                       <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
-                      <p className="font-display font-bold flex items-center flex-1 min-w-0" style={{ fontSize: 14.5, margin: 0, gap: 6 }}><span className="truncate">{p.nickname}</span>{p.userId === room.hostId && <CrownIcon size={14} />}{p.userId === meId && <span className="font-mono" style={{ fontSize: 10, color: C.gold }}>შენ</span>}</p>
+                      <p className="font-display font-bold flex items-center flex-1 min-w-0" style={{ fontSize: 14.5, margin: 0, gap: 6 }}><span className="truncate"><TableName userId={p.userId} name={p.nickname} /></span>{p.userId === room.hostId && <CrownIcon size={14} />}{p.userId === meId && <span className="font-mono" style={{ fontSize: 10, color: C.gold }}>შენ</span>}</p>
                     </div>
                   </Card>
                 </button>

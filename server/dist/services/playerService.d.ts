@@ -69,6 +69,20 @@ export declare function listVerified(): Promise<Array<{
 /** Drop the cache so a just-promoted owner is badged without waiting out the TTL. */
 export declare function invalidateVerifiedCache(): void;
 export declare function getNameColors(profileIds: string[]): Promise<Record<string, string>>;
+/**
+ * The only staff signal that ever leaves the server for name painting: 'admin'
+ * and 'owner' map to themselves, everything else (moderator, senior_moderator,
+ * none, junk) maps to null so it is never sent.
+ */
+export declare function shapeStaffFlag(level: unknown): 'admin' | 'owner' | null;
+/**
+ * Batch name styling: equipped colour ids plus the admin/owner flag, in one
+ * query. `staff` only lists admins and owners.
+ */
+export declare function getNameStyles(profileIds: string[]): Promise<{
+    colors: Record<string, string>;
+    staff: Record<string, 'admin' | 'owner'>;
+}>;
 export declare function equipCosmetic(profileId: string, type: 'name_color' | 'frame' | 'title' | 'role_skin' | 'wallpaper' | 'border', itemId: string | null): Promise<PlayerCosmetics>;
 export declare function grantStarterCosmetics(profileId: string): Promise<void>;
 /**

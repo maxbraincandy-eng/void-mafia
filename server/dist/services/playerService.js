@@ -658,6 +658,37 @@ export async function getNameColors(profileIds) {
     }
     return out;
 }
+/**
+ * The only staff signal that ever leaves the server for name painting: 'admin'
+ * and 'owner' map to themselves, everything else (moderator, senior_moderator,
+ * none, junk) maps to null so it is never sent.
+ */
+export function shapeStaffFlag(level) {
+    return level === 'admin' || level === 'owner' ? level : null;
+}
+/**
+ * Batch name styling: equipped colour ids plus the admin/owner flag, in one
+ * query. `staff` only lists admins and owners.
+ */
+export async function getNameStyles(profileIds) {
+    const ids = Array.from(new Set(profileIds.filter(Boolean))).slice(0, 200);
+    const out = { colors: {}, staff: {} };
+    if (ids.length === 0)
+        return out;
+    const rows = await sql `SELECT id, cosmetics, moderator_level FROM players WHERE id = ANY(${ids})`;
+    for (const row of rows) {
+        try {
+            const c = JSON.parse(row?.cosmetics ?? '{}');
+            if (c?.equippedNameColor)
+                out.colors[row.id] = c.equippedNameColor;
+        }
+        catch { /* ignore malformed cosmetics */ }
+        const f = shapeStaffFlag(row.moderator_level);
+        if (f)
+            out.staff[row.id] = f;
+    }
+    return out;
+}
 export async function equipCosmetic(profileId, type, itemId) {
     const cosmetics = await getCosmetics(profileId);
     if (itemId && !cosmetics.unlockedItems.includes(itemId))

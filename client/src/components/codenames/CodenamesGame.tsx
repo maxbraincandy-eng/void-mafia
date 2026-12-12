@@ -11,7 +11,7 @@ import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
-import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher } from '@/components/ui/tableUi';
+import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
 import type { CnColor, CnPublicPlayer } from '@/types/codenames';
@@ -194,7 +194,7 @@ export function CodenamesGame() {
                       {match.players.filter(p => p.team === t).map(p => (
                         <button key={p.userId} onClick={() => pickPlayer(p)} className="w-full flex items-center justify-center gap-1.5 py-0.5 rounded-lg active:scale-[0.98] transition-transform min-w-0">
                           <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={22} dim={!p.connected} />
-                          <span className="font-mono text-[12px] text-white/80 truncate">{p.isSpymaster ? '🕵️ ' : ''}{p.nickname}</span>
+                          <span className="font-mono text-[12px] text-white/80 truncate">{p.isSpymaster ? '🕵️ ' : ''}<TableName userId={p.userId} name={p.nickname} /></span>
                           {p.userId === match.hostId && <CrownIcon size={12} />}
                           {p.userId === myId && <span aria-label="შენ" style={{ width: 6, height: 6, borderRadius: '50%', background: '#00e5ff', flexShrink: 0 }} />}
                         </button>

@@ -12,7 +12,7 @@ import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
-import { Countdown, WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher } from '@/components/ui/tableUi';
+import { Countdown, WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName, TableNameList } from '@/components/ui/tableUi';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
 import type { LiesPublicState } from '@/types/lies';
@@ -153,7 +153,7 @@ export function LiesGame() {
       }}>
       <span className="font-mono text-[12px] w-6" style={{ color: rank === '1' || rank === '🥇' ? ACCENT : 'rgba(255,255,255,0.3)' }}>{rank}</span>
       <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={opts.big ? 26 : 22} dim={opts.gone} />
-      <span className={`flex-1 font-mono ${opts.big ? 'text-[13px]' : 'text-[12px]'} text-white truncate`}>{p.nickname}</span>
+      <span className={`flex-1 font-mono ${opts.big ? 'text-[13px]' : 'text-[12px]'} text-white truncate`}><TableName userId={p.userId} name={p.nickname} /></span>
       {!opts.gone && p.userId === match.hostId && <CrownIcon size={13} />}
       {opts.gone && <span className="font-mono text-[10px] text-white/50">გავიდა</span>}
       <span className={`font-mono ${opts.big ? 'text-[15px]' : 'text-[13px]'} font-bold`} style={{ color: ACCENT }}>{p.score}</span>
@@ -243,7 +243,7 @@ export function LiesGame() {
                   {sorted.map(p => (
                     <button key={p.userId} onClick={() => pickPlayer(p)} className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-left active:scale-[0.98] transition-transform" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}>
                       <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={28} dim={!p.connected} />
-                      <span className="flex-1 font-mono text-[13px] text-white truncate">{p.nickname}{p.userId === match.myUserId && ' (შენ)'}</span>
+                      <span className="flex-1 font-mono text-[13px] text-white truncate"><TableName userId={p.userId} name={p.nickname} />{p.userId === match.myUserId && ' (შენ)'}</span>
                       {p.userId === match.hostId && <CrownIcon size={15} />}
                       {!p.connected && <span className="font-mono text-[10px] text-white/25">გასული</span>}
                     </button>
@@ -377,7 +377,7 @@ export function LiesGame() {
                       </p>
                       {e.pickedBy.length > 0 && (
                         <p className="font-mono text-[11px] mt-1" style={{ color: e.isTruth ? '#7fe0a0' : '#f0a5a5' }}>
-                          აირჩია: {e.pickedBy.map(p => p.nickname).join(', ')}
+                          აირჩია: <TableNameList people={e.pickedBy} />
                         </p>
                       )}
                     </div>
@@ -391,7 +391,7 @@ export function LiesGame() {
                     <div className="space-y-1">
                       {match.reveal.deltas.map(d => (
                         <div key={d.userId} className="flex items-center justify-between px-3 py-1.5 rounded-lg" style={{ background: 'rgba(255,255,255,0.03)' }}>
-                          <span className="font-mono text-[12px] text-white">{d.nickname}</span>
+                          <span className="font-mono text-[12px] text-white"><TableName userId={d.userId} name={d.nickname} /></span>
                           <span className="font-mono text-[13px] font-bold" style={{ color: '#7fe0a0' }}>+{d.delta}</span>
                         </div>
                       ))}
@@ -432,7 +432,7 @@ export function LiesGame() {
                     <motion.p initial={{ scale: 0.5 }} animate={{ scale: 1 }} className="text-5xl mb-2">🏆</motion.p>
                     <p className="font-mono text-[11px] uppercase tracking-widest text-white/40">ტყუილების ოსტატი</p>
                     <p className="font-display font-black mt-1" style={{ fontSize: 24, color: ACCENT }}>
-                      {match.players.filter(p => match.winnerIds.includes(p.userId)).map(p => p.nickname).join(', ')}
+                      <TableNameList people={match.players.filter(p => match.winnerIds.includes(p.userId))} />
                     </p>
                     <div className="mt-5 space-y-1.5 text-left">
                       {sorted.map((p, i) => scoreRow(p, ['🥇', '🥈', '🥉'][i] ?? `${i + 1}`, { big: true, win: match.winnerIds.includes(p.userId) }))}

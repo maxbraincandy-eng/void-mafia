@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { TableName } from '@/components/ui/tableUi';
 import type { CSSProperties, ReactNode } from 'react';
 import { useSenseiCoopStore } from '@/store/senseiCoopStore';
 import { useGameDock } from '@/store/gameDockStore';
@@ -62,7 +63,7 @@ export function WatchersChip({ room }: { room: CoopRoomView }) {
           {room.spectators.map(w => (
             <div key={w.userId} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 6px' }}>
               <PlayerAvatar name={w.nickname} avatar={w.avatar} avatarUrl={w.avatarUrl} frame={w.frame} size={22} />
-              <span style={{ fontSize: 12.5, fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{w.nickname}</span>
+              <span style={{ fontSize: 12.5, fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><TableName userId={w.userId} name={w.nickname} /></span>
             </div>
           ))}
         </div>
@@ -231,7 +232,7 @@ export function CoopLobby({ room, meId, unlocked, lk, voiceOn, watching, onDoor 
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
                     <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={24} />
-                    <span style={{ fontWeight: 900, fontSize: 15.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.nickname}</span>
+                    <span style={{ fontWeight: 900, fontSize: 15.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><TableName userId={p.userId} name={p.nickname} /></span>
                     {p.userId === room.hostId && <CrownIcon size={15} />}
                     {p.userId === meId && <span style={{ fontSize: 10.5, color: C.gold, fontWeight: 800 }}>{T.COOP.you}</span>}
                   </div>

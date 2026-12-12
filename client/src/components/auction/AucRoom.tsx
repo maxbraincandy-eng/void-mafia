@@ -8,7 +8,7 @@ import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
-import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher } from '@/components/ui/tableUi';
+import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
@@ -57,7 +57,7 @@ function Faces({ room, emotes, meId, onPick }: { room: AucState; emotes: EmoteEn
               {passed && <span aria-hidden className="absolute" style={{ right: -6, top: -8, fontSize: 13 }}>✋</span>}
               {sealed && <span aria-hidden className="absolute" style={{ right: -6, top: -8, fontSize: 13 }}>✉️</span>}
             </span>
-            <span className="font-mono truncate" style={{ fontSize: 9.5, maxWidth: 52, color: p.userId === meId ? C.gold : C.mute }}>{p.nickname}</span>
+            <span className="font-mono truncate" style={{ fontSize: 9.5, maxWidth: 52, color: p.userId === meId ? C.gold : C.mute }}><TableName userId={p.userId} name={p.nickname} /></span>
             {shout && <span key={shout.id} className="absolute pointer-events-none" style={{ left: '50%', top: -8, fontSize: 22, transform: 'translateX(-50%)', animation: 'aucShout 2.6s ease-out forwards' }}>{shout.e}</span>}
           </button>
         );
@@ -74,7 +74,7 @@ function Teams({ teams, meId }: { teams: AucTeam[]; meId: string }) {
       {teams.map(t => (
         <Card key={t.captain} tone={t.captain === meId ? 'me' : undefined} style={{ padding: '8px 10px', opacity: t.left ? 0.6 : 1 }}>
           <div className="flex items-center" style={{ gap: 8 }}>
-            <span className="font-display font-bold truncate" style={{ fontSize: 14 }}>{t.captainName}{t.captain === meId ? ' · შენ' : ''}{t.left ? ' · გავიდა' : ''}</span>
+            <span className="font-display font-bold truncate" style={{ fontSize: 14 }}><TableName userId={t.captain} name={t.captainName} />{t.captain === meId ? ' · შენ' : ''}{t.left ? ' · გავიდა' : ''}</span>
             <span className="flex-1" />
             <Coins n={t.coins} size={13} />
           </div>
@@ -172,7 +172,7 @@ function Lobby({ room, isHost, amSpectator, copied, setCopied, start, error, cle
             <div className="flex items-center" style={{ gap: 10 }} data-testid={`auc-lobby-${p.nickname}`}>
               <button onClick={() => onPick(p)} aria-label={`${p.nickname} — მენიუ`} className="flex items-center flex-1 min-w-0 text-left active:scale-[.98] transition-transform" style={{ gap: 10 }}>
                 <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
-                <p className="font-display font-bold flex-1 truncate" style={{ fontSize: 14.5, margin: 0 }}>{p.nickname}{p.userId === room.hostId ? ' 👑' : ''}{p.userId === room.myUserId ? <span className="font-mono" style={{ fontSize: 10, color: C.gold }}> · შენ</span> : null}</p>
+                <p className="font-display font-bold flex-1 truncate" style={{ fontSize: 14.5, margin: 0 }}><TableName userId={p.userId} name={p.nickname} />{p.userId === room.hostId ? ' 👑' : ''}{p.userId === room.myUserId ? <span className="font-mono" style={{ fontSize: 10, color: C.gold }}> · შენ</span> : null}</p>
               </button>
               {isHost && !amSpectator && p.userId !== room.myUserId && p.connected && (
                 <button onClick={() => onHandOver(p)} data-testid={`auc-handover-${p.nickname}`} className="font-display font-bold active:scale-95 transition-transform" style={{ fontSize: 11.5, padding: '5px 9px', borderRadius: 10, color: C.ink, border: `1px solid ${C.line}`, background: 'rgba(255,210,74,.12)' }}>👑 გადაცემა</button>
@@ -199,7 +199,7 @@ function Intro({ room, stateAt }: { room: AucState; stateAt: number }) {
         თითოს {room.coins} 🪙 · ყიდულობთ {room.teamSize} მოთამაშეს · {room.settings.market === 'scarce' ? `🎲 მწირი ბაზარი: სულ ${room.poolSize} ლოტი` : `სიაში ${room.poolSize}`}{room.settings.mode === 'sealed' ? ' · ✉️ კონვერტები' : ''}. თითო ადგილზე 1 ქოინი უნდა შეინახო. ძალა ფარულია — ენდე ალღოს 😉
       </p>
       <div className="flex flex-wrap justify-center" style={{ gap: 6, maxWidth: 380 }}>
-        {room.teams.map(t => <span key={t.captain} className="font-display font-bold" style={{ fontSize: 13, padding: '4px 10px', borderRadius: 12, background: 'rgba(255,210,74,.14)', border: '1px solid rgba(255,210,74,.4)' }}>👑 {t.captainName}</span>)}
+        {room.teams.map(t => <span key={t.captain} className="font-display font-bold" style={{ fontSize: 13, padding: '4px 10px', borderRadius: 12, background: 'rgba(255,210,74,.14)', border: '1px solid rgba(255,210,74,.4)' }}>👑 <TableName userId={t.captain} name={t.captainName} /></span>)}
       </div>
       <span className="font-display font-black" style={{ fontSize: 60, color: C.gold }}>{fmtSecs(left)}</span>
     </div>
@@ -252,7 +252,7 @@ function TargetSheet({ title, hint, targets, onPick, onClose, testid }: { title:
         <div className="flex flex-col" style={{ gap: 6 }}>
           {targets.map(t => (
             <button key={t.id} disabled={busy} data-testid={`${testid}-${t.name}`} onClick={async () => { setBusy(true); const ok = await onPick(t.id); setBusy(false); if (ok) onClose(); }}
-              className="font-display font-bold text-left active:scale-[.98] transition-transform disabled:opacity-40" style={{ padding: '10px 12px', borderRadius: 12, fontSize: 14.5, background: 'rgba(255,255,255,0.07)', border: `1px solid ${C.line}` }}>{t.name}</button>
+              className="font-display font-bold text-left active:scale-[.98] transition-transform disabled:opacity-40" style={{ padding: '10px 12px', borderRadius: 12, fontSize: 14.5, background: 'rgba(255,255,255,0.07)', border: `1px solid ${C.line}` }}><TableName userId={t.id} name={t.name} /></button>
           ))}
         </div>
         <button onClick={onClose} className="font-display font-bold w-full" style={{ marginTop: 12, height: 44, borderRadius: 12, color: C.ink, border: `1.5px solid ${C.line}` }}>დახურვა</button>
@@ -275,7 +275,7 @@ function WhoDoes({ room }: { room: AucState }) {
   return (
     <div className="flex flex-wrap justify-center" style={{ gap: 5 }} data-testid="auc-whodoes">
       {rows.map(({ t, st }) => (
-        <span key={t.captain} data-status={st} className="font-mono" style={{ fontSize: 11, padding: '3px 8px', borderRadius: 10, color: meta[st]!.color, background: st === 'think' ? 'rgba(255,255,255,.1)' : 'rgba(255,255,255,.04)', border: `1px solid ${st === 'lead' ? 'rgba(255,210,74,.6)' : C.line}`, opacity: st === 'full' || st === 'pass' ? 0.7 : 1 }}>{meta[st]!.icon} {t.captainName}</span>
+        <span key={t.captain} data-status={st} className="font-mono" style={{ fontSize: 11, padding: '3px 8px', borderRadius: 10, color: meta[st]!.color, background: st === 'think' ? 'rgba(255,255,255,.1)' : 'rgba(255,255,255,.04)', border: `1px solid ${st === 'lead' ? 'rgba(255,210,74,.6)' : C.line}`, opacity: st === 'full' || st === 'pass' ? 0.7 : 1 }}>{meta[st]!.icon} <TableName userId={t.captain} name={t.captainName} /></span>
       ))}
     </div>
   );
@@ -384,7 +384,7 @@ function Auction({ room, stateAt, canPlay, meId }: { room: AucState; stateAt: nu
               {sale.record && <p className="font-display font-black" style={{ fontSize: 15, margin: '4px 0 0', color: C.red, animation: 'aucPop .5s ease-out' }} data-testid="auc-record">🔥 ახალი რეკორდი!</p>}
               {sale.giftByName
                 ? <p className="font-display font-bold" style={{ fontSize: 16, margin: '4px 0 0' }} data-testid="auc-gifted">🎁 {sale.giftByName}-მა აჩუქა: {sale.name} → {sale.captain === meId ? 'შენ' : sale.captainName}</p>
-                : <p className="font-display font-bold" style={{ fontSize: 16, margin: '4px 0 0' }}>{sale.name} → {sale.captain === meId ? 'შენ' : sale.captainName}{sale.allyName ? ` + ${sale.allyName} 🤝` : ''} · {sale.price}₾</p>}
+                : <p className="font-display font-bold" style={{ fontSize: 16, margin: '4px 0 0' }}>{sale.name} → {sale.captain === meId ? 'შენ' : <TableName userId={sale.captain} name={sale.captainName} />}{sale.allyName ? ` + ${sale.allyName} 🤝` : ''} · {sale.price}₾</p>}
             </>) : (<>
               <p className="font-display font-black" style={{ fontSize: 19, margin: 0, color: C.mute }}>🙅 არავინ იყიდა</p>
               <p className="font-display font-bold" style={{ fontSize: 15, margin: '4px 0 0' }}>{sale.name}</p>
@@ -516,7 +516,7 @@ function Results({ room, meId }: { room: AucState; meId: string }) {
           <div data-testid={`auc-place-${t.place}`} style={{ animation: 'aucIn .45s ease-out' }}>
             <div className="flex items-center" style={{ gap: 8 }}>
               <span className="font-display font-black" style={{ fontSize: t.place <= 3 ? 22 : 16, width: 30, textAlign: 'center', color: t.place === 1 ? C.gold : C.mute }}>{MEDAL[t.place - 1] ?? t.place}</span>
-              <span className="font-display font-bold truncate" style={{ fontSize: 15 }}>{t.captainName}{t.captain === meId ? ' · შენ' : ''}</span>
+              <span className="font-display font-bold truncate" style={{ fontSize: 15 }}><TableName userId={t.captain} name={t.captainName} />{t.captain === meId ? ' · შენ' : ''}</span>
               <span className="flex-1" />
               <span className="font-mono" style={{ fontSize: 11, color: C.mute }}>დახარჯა {t.spent}₾</span>
               {t.power !== null && <span className="font-display font-black" style={{ fontSize: 18, color: C.gold, marginLeft: 6 }} data-testid={`auc-power-${t.place}`}>{t.power}💪</span>}
@@ -626,7 +626,7 @@ function ChatDock({ chat, canModerate, meId, hostId }: { chat: AucChatLine[]; ca
       <div className="fixed pointer-events-none flex flex-col" style={{ left: 10, right: 60, bottom: `calc(env(safe-area-inset-bottom, 0px) + ${open ? 62 : 14}px)`, gap: 4, zIndex: 745, alignItems: 'flex-start' }} data-testid="auc-chat-feed">
         {recent.map(l => (
           <div key={l.n} className="flex items-center" style={{ gap: 6, maxWidth: '100%', padding: '5px 10px', borderRadius: 14, fontSize: 12.5, background: 'rgba(10,31,22,0.92)', border: `1px solid ${l.watcher ? 'rgba(165,139,255,.5)' : C.line}`, animation: 'aucIn .3s ease-out', pointerEvents: 'auto' }}>
-            <span className="font-display font-bold" style={{ color: l.watcher ? '#a58bff' : C.gold, flexShrink: 0 }}>{l.watcher ? '👁 ' : ''}{l.name}:</span>
+            <span className="font-display font-bold" style={{ color: l.watcher ? '#a58bff' : C.gold, flexShrink: 0 }}>{l.watcher ? '👁 ' : ''}<TableName userId={l.u} name={l.name} />:</span>
             <span className="font-mono" style={{ color: C.ink, wordBreak: 'break-word' }} data-testid="auc-chat-line">{l.text}</span>
             {canModerate && l.u !== meId && l.u !== hostId && (
               <button onClick={() => { if (window.confirm(`გავაჩუმო ${l.name}?`)) void mute(l.u, true); }} aria-label={`გაჩუმება ${l.name}`} style={{ fontSize: 12, flexShrink: 0 }}>🔇</button>

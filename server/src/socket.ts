@@ -72,7 +72,7 @@ import {
   getOrCreatePlayer, getPlayer, getAllPlayers, toPublicProfile, addGameResult,
   getActiveBan, getActiveMute, findSocketByProfile,
   registerWithEmail, authenticateWithEmail,
-  getCosmetics, equipCosmetic, getNameColors, grantStarterCosmetics,
+  getCosmetics, equipCosmetic, getNameColors, getNameStyles, grantStarterCosmetics,
   incrementSpaceKnockouts, getKnockoutLeaderboard, getWinsLeaderboard, getLevelLeaderboard,
   getLeaderboard, getPlayersFast,
   getPlayerByFriendCode, setGrantedModLevel,
@@ -6059,6 +6059,13 @@ export function attachSocketHandlers(io: AppServer): void {
     socket.on('cosmetics:name_colors', async ({ profileIds }, cb) => {
       try {
         cb(ok(await getNameColors(profileIds ?? [])));
+      } catch (e: any) { cb(err(e.message)); }
+    });
+
+    // Same batch as name_colors plus the admin/owner flag (staff green in table games).
+    socket.on('cosmetics:name_styles' as any, async ({ profileIds }: any, cb: any) => {
+      try {
+        cb(ok(await getNameStyles(profileIds ?? [])));
       } catch (e: any) { cb(err(e.message)); }
     });
 

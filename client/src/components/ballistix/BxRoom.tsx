@@ -9,7 +9,7 @@ import { CrownIcon } from '@/components/alias/icons';
 import { EyeIcon } from '@/components/alias/EyeIcon';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
-import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher } from '@/components/ui/tableUi';
+import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
@@ -230,7 +230,7 @@ function SeatRow({ p, room, meId, onPick, onRemoveBot, onTeam, isHost }: {
         <div className="flex-1 min-w-0">
           <p className="font-display font-bold flex items-center" style={{ fontSize: 14.5, margin: 0, gap: 6 }}>
             {!p.bot && <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={22} />}
-            <span className="truncate">{p.bot ? 'ბოტი' : p.nickname}</span>
+            <span className="truncate">{p.bot ? 'ბოტი' : <TableName userId={p.userId} name={p.nickname} />}</span>
             {p.userId === room.hostId && <CrownIcon size={14} />}
             {mine && <span className="font-mono" style={{ fontSize: 10, color: C.aqua }}>შენ</span>}
           </p>
@@ -273,7 +273,7 @@ function Picker({ room, me, onPick }: { room: BxState; me: BxPlayerPub | undefin
               style={{ padding: '6px 2px 5px', borderRadius: 14, background: mineNow ? 'rgba(52,224,207,0.22)' : 'rgba(255,255,255,0.08)', border: `2px solid ${mineNow ? C.aqua : 'rgba(255,255,255,0.18)'}`, minWidth: 0 }}>
               <Rider char={c} size={72} dim={locked} />
               <span className="font-display font-black" style={{ fontSize: 12, color: locked ? C.mute : CHAR_COLOR[c] }}>{CHAR_NAMES[c]}</span>
-              <span className="font-mono truncate" style={{ fontSize: 9.5, color: C.mute, maxWidth: '100%' }}>{locked ? holder!.nickname : holder?.bot ? 'ბოტთან' : mineNow ? '✓ შენია' : 'თავისუფალია'}</span>
+              <span className="font-mono truncate" style={{ fontSize: 9.5, color: C.mute, maxWidth: '100%' }}>{locked ? <TableName userId={holder!.userId} name={holder!.nickname} /> : holder?.bot ? 'ბოტთან' : mineNow ? '✓ შენია' : 'თავისუფალია'}</span>
             </button>
           );
         })}
@@ -301,7 +301,7 @@ function Results({ room, results, meId, onPick }: { room: BxState; results: BxRe
             <div key={w.userId} className="flex flex-col items-center" style={{ width: 118, animation: 'bxDance .7s ease-in-out infinite alternate' }}>
               <Rider char={w.char} size={104} />
               <span className="font-display font-black" style={{ fontSize: 15, color: CHAR_COLOR[w.char] }}>{CHAR_NAMES[w.char]}</span>
-              <span className="font-mono truncate" style={{ fontSize: 11, color: C.ink, maxWidth: 116 }}>{w.bot ? 'ბოტი' : w.nickname}</span>
+              <span className="font-mono truncate" style={{ fontSize: 11, color: C.ink, maxWidth: 116 }}>{w.bot ? 'ბოტი' : <TableName userId={w.userId} name={w.nickname} />}</span>
             </div>
           ))}
         </div>
@@ -317,7 +317,7 @@ function Results({ room, results, meId, onPick }: { room: BxState; results: BxRe
                 {!r.won && <span aria-hidden className="absolute" style={{ right: -4, top: -6, fontSize: 14 }}>💫</span>}
               </span>
               <div className="flex-1 min-w-0">
-                <p className="font-display font-bold truncate" style={{ fontSize: 14, margin: 0 }}>{r.bot ? `${CHAR_NAMES[r.char]} 🤖` : r.nickname}{r.left ? ' · გავიდა' : ''}</p>
+                <p className="font-display font-bold truncate" style={{ fontSize: 14, margin: 0 }}>{r.bot ? `${CHAR_NAMES[r.char]} 🤖` : <TableName userId={r.userId} name={r.nickname} />}{r.left ? ' · გავიდა' : ''}</p>
                 <p className="font-display font-black" style={{ fontSize: 12, margin: 0, color: CHAR_COLOR[r.char] }}>{CHAR_NAMES[r.char]}{duo ? ` · ${TEAM_NAME[r.team] ?? ''}` : ''}</p>
               </div>
               <span className="font-display font-black" style={{ fontSize: 22, color: r.won ? C.gold : '#fff', minWidth: 28, textAlign: 'right' }}>{r.wins}</span>

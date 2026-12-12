@@ -49,7 +49,7 @@ import { registerModQuickHandlers, pushModBadge } from './modQuick.js';
 import { addCrown as ganabAddCrown, listCrowned as ganabListCrowned } from './services/ganabService.js';
 import { timerService } from './services/timerService.js';
 import { getRole } from './services/roleService.js';
-import { getOrCreatePlayer, getPlayer, toPublicProfile, addGameResult, getActiveBan, getActiveMute, findSocketByProfile, registerWithEmail, authenticateWithEmail, getCosmetics, equipCosmetic, getNameColors, grantStarterCosmetics, incrementSpaceKnockouts, getKnockoutLeaderboard, getWinsLeaderboard, getLevelLeaderboard, getLeaderboard, getPlayerByFriendCode, setGrantedModLevel, updateAvatarUrl, updateUsername, } from './services/playerService.js';
+import { getOrCreatePlayer, getPlayer, toPublicProfile, addGameResult, getActiveBan, getActiveMute, findSocketByProfile, registerWithEmail, authenticateWithEmail, getCosmetics, equipCosmetic, getNameColors, getNameStyles, grantStarterCosmetics, incrementSpaceKnockouts, getKnockoutLeaderboard, getWinsLeaderboard, getLevelLeaderboard, getLeaderboard, getPlayerByFriendCode, setGrantedModLevel, updateAvatarUrl, updateUsername, } from './services/playerService.js';
 import { markOnline, markOffline, sendFriendRequest, acceptFriend, declineFriend, removeFriend, getFriends, getInvitablePeople, getPendingRequests, getOnlineCount, getFriendshipStatus, isOnline, getSpectatingCount, setLoungePresence, clearLoungePresence, getFriendIds, getPlayerStatus, setInvisible, isInvisible, setGhost, isGhost, getPeakOnline, getOnlineCountRaw, getFriendSuggestions, getPeopleToInvite, } from './services/friendService.js';
 import { checkAndAwardChallenges, getDailyQuestsForPlayer, } from './services/challengeService.js';
 import { checkAchievements, getPlayerAchievements } from './services/achievementService.js';
@@ -6470,6 +6470,15 @@ export function attachSocketHandlers(io) {
         socket.on('cosmetics:name_colors', async ({ profileIds }, cb) => {
             try {
                 cb(ok(await getNameColors(profileIds ?? [])));
+            }
+            catch (e) {
+                cb(err(e.message));
+            }
+        });
+        // Same batch as name_colors plus the admin/owner flag (staff green in table games).
+        socket.on('cosmetics:name_styles', async ({ profileIds }, cb) => {
+            try {
+                cb(ok(await getNameStyles(profileIds ?? [])));
             }
             catch (e) {
                 cb(err(e.message));

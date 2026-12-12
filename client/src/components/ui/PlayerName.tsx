@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { useNameColor } from '@/store/nameColorStore';
+import { useNameColor, useStaffLevel } from '@/store/nameColorStore';
 import { useVerifiedTier } from '@/store/verifiedStore';
-import { nameColorGlow } from '@/constants/cosmetics';
+import { nameColorGlow, STAFF_GREEN, STAFF_GREEN_GLOW } from '@/constants/cosmetics';
 import { VerifiedBadge } from './VerifiedBadge';
 
 /**
@@ -30,8 +30,11 @@ export function PlayerName({
   badgeSize?: number;
   children?: ReactNode;
 }) {
-  const color = useNameColor(enabled ? profileId : null);
-  const glow = enabled && color ? nameColorGlow(color) : undefined;
+  const ownColor = useNameColor(enabled ? profileId : null);
+  // Admins and owners are always green; it outranks a bought colour.
+  const staff = useStaffLevel(enabled ? profileId : null);
+  const color = staff ? STAFF_GREEN : ownColor;
+  const glow = enabled && color ? (staff ? STAFF_GREEN_GLOW : nameColorGlow(color)) : undefined;
   const tier = useVerifiedTier(verified ? profileId : null);
 
   // `vm-select` because a name is very often the thing someone wants to copy —

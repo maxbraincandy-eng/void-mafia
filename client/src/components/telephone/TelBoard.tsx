@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { TableName } from '@/components/ui/tableUi';
 import { emitWithAck } from '@/lib/socket';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { BigButton, Card, Shell } from '@/components/toko/derbyUi';

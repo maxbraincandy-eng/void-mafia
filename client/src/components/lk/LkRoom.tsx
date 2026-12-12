@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useAuthStore } from '@/store/authStore';
 import { useLkStore, myId, isWatching, type EmoteEntry } from '@/store/lkStore';
 import { useGameDock } from '@/store/gameDockStore';
@@ -8,7 +8,7 @@ import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
-import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher } from '@/components/ui/tableUi';
+import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
@@ -104,7 +104,7 @@ function Corner({ seat, room, side, meId, emote, left, onPick, die }: {
         {emote && <span key={emote.id} className="absolute pointer-events-none" style={{ left: '50%', top: -6, fontSize: 28, animation: 'lkShout 2.6s ease-out forwards', zIndex: 5 }}>{emote.e}</span>}
       </span>
       <span className="flex flex-col min-w-0" style={{ gap: 3, alignItems: side === 'l' ? 'flex-start' : 'flex-end' }}>
-        <span className="font-display font-bold truncate" style={{ fontSize: 11.5, lineHeight: 1.1, maxWidth: 74, color: mine ? p.light : '#fff' }}>{label}</span>
+        <span className="font-display font-bold truncate" style={{ fontSize: 11.5, lineHeight: 1.1, maxWidth: 74, color: mine ? p.light : '#fff' }}>{seat.bot ? label : <TableName userId={seat.userId} name={label} />}</span>
         <span className="flex items-center" style={{ gap: 5 }}>
           <HomeDots seat={seat} />
           {state && <span className="font-mono" style={{ fontSize: state.length > 2 ? 9 : 13, lineHeight: 1, color: state === 'ავტო' ? GOLD : '#fff', background: state === 'ავტო' ? 'rgba(255,210,74,.16)' : undefined, borderRadius: 6, padding: state === 'ავტო' ? '1px 4px' : 0 }}>{state}</span>}
@@ -219,7 +219,7 @@ function Lobby({ room, isHost, amSpectator, error, clearError, meId, onPick }: {
                 <i style={{ width: 22, height: 22, borderRadius: '50%', flexShrink: 0, background: `radial-gradient(circle at 35% 30%,${p.light},${p.main} 55%,${p.dark})`, boxShadow: '0 2px 5px rgba(0,0,0,.4)' }} />
                 <button onClick={() => onPick(s)} disabled={s.bot} className="flex items-center flex-1 min-w-0 text-left" style={{ gap: 8 }}>
                   <Face seat={s} size={32} />
-                  <span className="font-display font-bold truncate" style={{ fontSize: 14.5 }}>{s.nickname}{s.userId === room.hostId ? ' 👑' : ''}{s.userId === meId ? <span className="font-mono" style={{ fontSize: 10, color: ACCENT }}> · შენ</span> : null}{s.bot ? <span className="font-mono" style={{ fontSize: 10, color: C.mute }}> · {s.level === 'easy' ? 'მარტივი' : 'ნორმალური'}</span> : null}</span>
+                  <span className="font-display font-bold truncate" style={{ fontSize: 14.5 }}><TableName userId={s.userId} name={s.nickname} />{s.userId === room.hostId ? ' 👑' : ''}{s.userId === meId ? <span className="font-mono" style={{ fontSize: 10, color: ACCENT }}> · შენ</span> : null}{s.bot ? <span className="font-mono" style={{ fontSize: 10, color: C.mute }}> · {s.level === 'easy' ? 'მარტივი' : 'ნორმალური'}</span> : null}</span>
                 </button>
                 {isHost && s.bot && !amSpectator && <button onClick={() => { void removeBot(s.userId); }} aria-label="ბოტის მოშორება" data-testid="lk-remove-bot" style={{ width: 36, height: 36, borderRadius: 18, fontSize: 14, color: RED, background: 'rgba(255,93,108,.1)', border: '1px solid rgba(255,93,108,.4)' }}>✕</button>}
               </div>
@@ -320,15 +320,16 @@ function Play({ room, stateAt, meId, emotes, canAct, onPick, onTerminate }: {
     return <Corner key={c} seat={s} room={room} side={side2} meId={meId} emote={emoteOf(s)} left={{ frac }} onPick={onPick} die={dieFor(s)} />;
   };
 
-  let hint: string;
-  if (room.amSpectator || !me) hint = `👁 უყურებ · ${turnSeat.nickname}-ის სვლაა`;
+  let hint: ReactNode;
+  const tn = <TableName userId={turnSeat.userId} name={turnSeat.nickname} />;
+  if (room.amSpectator || !me) hint = <>👁 უყურებ · {tn}-ის სვლაა</>;
   else if (me.place) hint = `${MEDAL[me.place - 1]} შენ უკვე დაამთავრე — უყურე დანარჩენებს`;
   else if (me.auto) hint = '🤖 ავტოპილოტი თამაშობს შენ მაგივრად';
   else if (myTurn && g.phase === 'roll') hint = g.sixes > 0 ? '🎲 6! გააგორე კიდევ ერთხელ' : '🎲 შენი რიგია — გააგორე!';
   else if (myTurn && g.dead) hint = g.sixes === 0 && g.dice === 6 ? '❌ სამი 6 ზედიზედ — სვლა იკარგება' : 'სვლა არ გაქვს — რიგი გადადის';
   else if (myTurn && legal.length > 1) hint = '👆 აირჩიე ფიგურა';
   else if (myTurn) hint = `სვლა: ${g.dice}`;
-  else hint = `${turnSeat.nickname}${turnSeat.bot ? '' : '-ის'} ${turnSeat.bot ? 'თამაშობს…' : 'რიგია'}`;
+  else hint = <>{tn}{turnSeat.bot ? '' : '-ის'} {turnSeat.bot ? 'თამაშობს…' : 'რიგია'}</>;
 
   return (
     <div className="flex flex-col flex-1 min-h-0" data-testid="lk-play">
@@ -375,7 +376,7 @@ function Results({ room, meId }: { room: LkState; meId: string }) {
     <div className="flex flex-col" style={{ gap: 10 }} data-testid="lk-results">
       <Card tone="gold" style={{ textAlign: 'center', padding: '14px 10px', position: 'relative' }}>
         <div style={{ fontSize: 46, animation: 'lkBob 1.6s ease-in-out infinite' }}>🏆</div>
-        <p className="font-display font-black" style={{ fontSize: 20, margin: 0, color: GOLD }} data-testid="lk-winner">{iWon ? 'შენ მოიგე! 🎉' : winner ? `${winner.nickname} იგებს!` : ''}</p>
+        <p className="font-display font-black" style={{ fontSize: 20, margin: 0, color: GOLD }} data-testid="lk-winner">{iWon ? 'შენ მოიგე! 🎉' : winner ? <><TableName userId={winner.userId} name={winner.nickname} /> იგებს!</> : ''}</p>
         {iWon && <Confetti at={1} />}
       </Card>
       <p className="font-mono text-center" style={{ fontSize: 10.5, margin: 0, color: C.mute }}>🏠 სახლში · ⚔️ დაიჭირა · 💔 დაუჭირეს · 6️⃣ ექვსიანები</p>
@@ -388,7 +389,7 @@ function Results({ room, meId }: { room: LkState; meId: string }) {
               <i style={{ width: 14, height: 14, borderRadius: '50%', background: `radial-gradient(circle at 35% 30%,${p.light},${p.main} 55%,${p.dark})`, flexShrink: 0 }} />
               {s && <Face seat={s} size={30} />}
               <div className="flex-1 min-w-0">
-                <p className="font-display font-bold truncate" style={{ fontSize: 14.5, margin: 0 }}>{r.nickname}{r.userId === meId ? ' · შენ' : ''}</p>
+                <p className="font-display font-bold truncate" style={{ fontSize: 14.5, margin: 0 }}><TableName userId={r.userId} name={r.nickname} />{r.userId === meId ? ' · შენ' : ''}</p>
                 <p className="font-mono" style={{ fontSize: 10.5, margin: 0, color: C.mute }}>🏠 {r.home}/4 · ⚔️ {r.captures} · 💔 {r.lost} · 6️⃣ {r.sixes}</p>
               </div>
             </div>

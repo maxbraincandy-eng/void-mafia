@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { TableName } from '@/components/ui/tableUi';
 import { createPortal } from 'react-dom';
 import { SFX } from '@/lib/audioEngine';
 import { haptic } from '@/lib/haptics';
@@ -113,10 +114,11 @@ const Scoreboard = memo(function Scoreboard({ players, scores, activeTeam, playi
 /** What has been typed at the table. It follows the chat itself, so a new line redraws this list and nothing else. */
 const GuessChat = memo(function GuessChat() {
   const guesses = useAliasStore(s => s.guesses);
+  const players = useAliasStore(s => s.match?.players);
   return (
     <div className="max-h-40 overflow-y-auto space-y-1 mb-2 px-1">
       {guesses.slice(-20).map((g, i) => (
-        <p key={i} className="font-mono text-[13px]"><span style={{ color: TEAM[g.team]!.color }}>{g.nickname}:</span> <span className="text-white/70">{g.text}</span></p>
+        <p key={i} className="font-mono text-[13px]"><span style={{ color: TEAM[g.team]!.color }}><TableName userId={players?.find(q => q.nickname === g.nickname)?.userId} name={g.nickname} />:</span> <span className="text-white/70">{g.text}</span></p>
       ))}
     </div>
   );
@@ -152,7 +154,7 @@ function WatchersSheet({ watchers, myId, onPick, onClose }: {
           {watchers.map(w => (
             <button key={w.userId} onClick={() => onPick(w)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left active:scale-[0.98] transition-transform" style={{ background: 'rgba(255,255,255,0.04)' }}>
               <PlayerAvatar name={w.nickname} avatar={w.avatar} avatarUrl={w.avatarUrl} frame={w.frame} size={28} />
-              <span className="font-mono text-[13px] text-white/85 truncate flex-1">{w.nickname}</span>
+              <span className="font-mono text-[13px] text-white/85 truncate flex-1"><TableName userId={w.userId} name={w.nickname} /></span>
               {w.userId === myId && <span className="font-mono text-[11px] text-neon-cyan">შენ</span>}
             </button>
           ))}
@@ -358,7 +360,7 @@ export function AliasGame() {
                       {match.players.filter(p => p.team === t).map(p => (
                         <button key={p.userId} onClick={() => pickPlayer(p)} className="w-full flex items-center justify-center gap-2 py-1 rounded-lg active:scale-[0.98] transition-transform">
                           <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={26} dim={!p.connected} />
-                          <span className="font-mono text-[13px] text-white/85 truncate">{p.nickname}</span>
+                          <span className="font-mono text-[13px] text-white/85 truncate"><TableName userId={p.userId} name={p.nickname} /></span>
                           {p.userId === match.hostId && <CrownIcon size={14} />}
                           {p.userId === myId && <span aria-label="შენ" style={{ width: 6, height: 6, borderRadius: '50%', background: '#00e5ff', flexShrink: 0 }} />}
                         </button>
@@ -420,7 +422,7 @@ export function AliasGame() {
                       </button>
                     </>
                   ) : (
-                    <p className="font-mono text-[14px] text-white/50 mt-4">აღწერს: <b style={{ color: TEAM[match.activeTeam]!.color }}>{match.players.find(p => p.userId === match.nextDescriberId)?.nickname ?? '…'}</b></p>
+                    <p className="font-mono text-[14px] text-white/50 mt-4">აღწერს: <b style={{ color: TEAM[match.activeTeam]!.color }}>{(() => { const d = match.players.find(p => p.userId === match.nextDescriberId); return d ? <TableName userId={d.userId} name={d.nickname} /> : '…'; })()}</b></p>
                   )}
                 </div>
               )}

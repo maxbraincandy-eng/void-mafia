@@ -1,3 +1,4 @@
+import { TableName } from '@/components/ui/tableUi';
 import { useState } from 'react';
 import { ReportModal } from '@/components/ui/ReportModal';
 import { haptic } from '@/lib/haptics';
@@ -80,7 +81,7 @@ export function PlayerMenu({ target, viewer, actions, tone = 'rgba(77,159,255,0.
           <PlayerAvatar name={target.nickname} avatar={target.avatar} avatarUrl={target.avatarUrl} frame={target.frame} size={46} />
           <div className="flex-1 min-w-0">
             <p className="flex items-center gap-1.5 font-display font-bold text-white text-base">
-              <span className="truncate">{target.nickname}</span>
+              <TableName userId={target.userId} name={target.nickname} className="truncate" />
               {target.isHost && <CrownIcon size={16} />}
             </p>
             <p className="font-mono text-[11px] text-white/40">

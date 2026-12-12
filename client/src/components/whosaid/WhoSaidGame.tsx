@@ -26,6 +26,7 @@
  * ends.
  */
 
+import { TableName } from '@/components/ui/tableUi';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createPortal } from 'react-dom';
@@ -364,7 +365,7 @@ export function WhoSaidGame({ onClose, myName }: {
                         border: `1px solid ${picked ? ACCENT : 'rgba(255,255,255,0.1)'}`,
                         opacity: p.connected ? 1 : 0.45,
                       }}>
-                      <span className="flex-1 font-display text-[15px] text-white truncate">{p.nickname}</span>
+                      <span className="flex-1 font-display text-[15px] text-white truncate"><TableName userId={p.userId} name={p.nickname} /></span>
                       {picked && <span style={{ color: ACCENT }}>✓</span>}
                     </button>
                   );
@@ -462,7 +463,7 @@ function PlayerList({ players, myId, points, readerId, rank }: {
             }}>
             {rank && <span className="font-mono text-[12px] text-white/40 w-5">{i + 1}</span>}
             <span className="flex-1 font-display text-[14.5px] text-white truncate">
-              {p.nickname}
+              <TableName userId={p.userId} name={p.nickname} />
               {readerId === p.userId && <span className="pl-1.5" style={{ color: ACCENT }}>🎙</span>}
             </span>
             {gained > 0 && (

@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useSecondsLeft } from '@/hooks/useSecondsLeft';
 import { EyeIcon } from '@/components/alias/EyeIcon';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
+import { useStaffLevel } from '@/store/nameColorStore';
+import { STAFF_GREEN, STAFF_GREEN_GLOW } from '@/constants/cosmetics';
 import type { Nudge, TableNotice as Notice } from '@/store/tableExtras';
 
 /**
@@ -37,6 +39,30 @@ export function WatchBadge({ count, onClick, accent = '#4d9fff' }: { count: numb
   );
 }
 
+/**
+ * A player's name at a table. Admins and owners are painted green; everybody
+ * else (guests and bots included — no userId, or one that is not a profile)
+ * renders exactly as the surrounding text, so the className/colour of the call
+ * site is untouched. Deliberately no paid name colours or badges here: tables
+ * keep their own look. The element is a plain inline span, so a `truncate`
+ * parent (or this element's own className) still ellipsises.
+ */
+export function TableName({ userId, name, className, style, children }: {
+  userId?: string | null; name?: string | null; className?: string; style?: CSSProperties; children?: ReactNode;
+}) {
+  const staff = useStaffLevel(userId);
+  return (
+    <span className={className} style={staff ? { ...style, color: STAFF_GREEN, textShadow: STAFF_GREEN_GLOW } : style}>
+      {children ?? name}
+    </span>
+  );
+}
+
+/** "A, B, C" — several names in one line, each painted by TableName. */
+export function TableNameList({ people }: { people: Array<{ userId?: string | null; nickname: string }> }) {
+  return <>{people.map((p, i) => <span key={p.userId ?? i}>{i ? ', ' : ''}<TableName userId={p.userId} name={p.nickname} /></span>)}</>;
+}
+
 /** Who is watching this table. Opened from the eye; tap a name for the menu. */
 export function WatchersSheet({ watchers, myId, onPick, onClose, accent = '#4d9fff' }: {
   watchers: Watcher[]; myId: string; onPick: (w: Watcher) => void; onClose: () => void; accent?: string;
@@ -53,7 +79,7 @@ export function WatchersSheet({ watchers, myId, onPick, onClose, accent = '#4d9f
           {watchers.map(w => (
             <button key={w.userId} onClick={() => onPick(w)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left active:scale-[0.98] transition-transform" style={{ background: 'rgba(255,255,255,0.04)' }}>
               <PlayerAvatar name={w.nickname} avatar={w.avatar} avatarUrl={w.avatarUrl} frame={w.frame} size={28} />
-              <span className="font-mono text-[13px] text-white/85 truncate flex-1">{w.nickname}</span>
+              <TableName userId={w.userId} name={w.nickname} className="font-mono text-[13px] text-white/85 truncate flex-1" />
               {w.userId === myId && <span className="font-mono text-[11px] text-neon-cyan">შენ</span>}
             </button>
           ))}

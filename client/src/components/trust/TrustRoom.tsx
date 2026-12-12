@@ -7,7 +7,7 @@ import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
-import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher } from '@/components/ui/tableUi';
+import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
@@ -53,7 +53,7 @@ function Faces({ room, emotes, meId, onPick }: { room: TrustState; emotes: Emote
               {done.has(p.userId) && room.phase !== 'reveal' && <span aria-hidden className="absolute" style={{ right: -6, top: -8, fontSize: 13 }}>✉️</span>}
               {room.rest === p.userId && <span aria-hidden className="absolute" style={{ right: -6, top: -8, fontSize: 13 }}>😴</span>}
             </span>
-            <span className="font-mono truncate" style={{ fontSize: 9.5, maxWidth: 52, color: p.userId === meId ? ACCENT : C.mute }}>{p.nickname}</span>
+            <span className="font-mono truncate" style={{ fontSize: 9.5, maxWidth: 52, color: p.userId === meId ? ACCENT : C.mute }}><TableName userId={p.userId} name={p.nickname} /></span>
             {shout && <span key={shout.id} className="absolute pointer-events-none" style={{ left: '50%', top: -8, fontSize: 22, transform: 'translateX(-50%)', animation: 'trShout 2.6s ease-out forwards' }}>{shout.e}</span>}
           </button>
         );
@@ -70,7 +70,7 @@ function Table({ room, meId }: { room: TrustState; meId: string }) {
       {room.table.map((r, i) => (
         <div key={r.id} className="flex items-center" style={{ gap: 8, padding: '6px 10px', borderRadius: 12, background: r.id === meId ? 'rgba(52,224,207,0.14)' : 'rgba(255,255,255,0.06)', opacity: r.left ? 0.5 : 1 }}>
           <span className="font-display font-black" style={{ width: 20, textAlign: 'center', fontSize: 13, color: C.mute }}>{i + 1}</span>
-          <span className="font-display font-bold flex-1 truncate" style={{ fontSize: 13.5 }}>{r.name}{r.id === meId ? ' · შენ' : ''}</span>
+          <span className="font-display font-bold flex-1 truncate" style={{ fontSize: 13.5 }}><TableName userId={r.id} name={r.name} />{r.id === meId ? ' · შენ' : ''}</span>
           {room.settings.reputation && <span className="font-mono" style={{ fontSize: 11, color: r.trust === null ? C.mute : r.trust >= 60 ? ACCENT : r.trust <= 40 ? RED : C.gold }}>🤝 {trustLabel(r.trust)}</span>}
           <span className="font-display font-black" style={{ fontSize: 16, color: C.gold, minWidth: 34, textAlign: 'right' }}>{r.points}</span>
         </div>
@@ -141,7 +141,7 @@ function Lobby({ room, isHost, amSpectator, start, error, clearError }: { room: 
           <Card key={p.userId} tone={p.userId === room.myUserId ? 'me' : undefined} style={{ padding: '6px 10px', opacity: p.connected ? 1 : 0.5 }}>
             <div className="flex items-center" style={{ gap: 10 }}>
               <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
-              <p className="font-display font-bold flex-1 truncate" style={{ fontSize: 14.5, margin: 0 }}>{p.nickname}{p.userId === room.hostId ? ' 👑' : ''}{p.userId === room.myUserId ? <span className="font-mono" style={{ fontSize: 10, color: ACCENT }}> · შენ</span> : null}</p>
+              <p className="font-display font-bold flex-1 truncate" style={{ fontSize: 14.5, margin: 0 }}><TableName userId={p.userId} name={p.nickname} />{p.userId === room.hostId ? ' 👑' : ''}{p.userId === room.myUserId ? <span className="font-mono" style={{ fontSize: 10, color: ACCENT }}> · შენ</span> : null}</p>
             </div>
           </Card>
         ))}
@@ -180,7 +180,7 @@ function Round({ room, stateAt, canPlay, meId }: { room: TrustState; stateAt: nu
       ) : me.partner ? (
         <Card style={{ padding: '12px 12px' }}>
           <p className="font-mono text-center" style={{ fontSize: 11.5, color: C.mute, margin: 0 }}>შენი წყვილი</p>
-          <p className="font-display font-black text-center" style={{ fontSize: 22, margin: '2px 0 0' }} data-testid="trust-partner">{me.partnerName}</p>
+          <p className="font-display font-black text-center" style={{ fontSize: 22, margin: '2px 0 0' }} data-testid="trust-partner"><TableName userId={me.partner} name={me.partnerName} /></p>
           <p className="font-mono text-center" style={{ fontSize: 11.5, margin: '2px 0 0', color: C.mute }}>
             {room.settings.reputation && partnerRow ? `ნდობა ${trustLabel(partnerRow.trust)} · ` : ''}{me.partnerDone ? '✉️ უკვე აირჩია' : '🤔 ჯერ ფიქრობს…'}
           </p>
@@ -206,10 +206,10 @@ function Round({ room, stateAt, canPlay, meId }: { room: TrustState; stateAt: nu
       <div className="flex flex-col" style={{ gap: 4 }}>
         {room.pairs.map(p => (
           <div key={p.a} className="flex items-center justify-center font-mono" style={{ gap: 8, fontSize: 12, padding: '6px 10px', borderRadius: 12, background: 'rgba(255,255,255,0.05)' }}>
-            <span>{p.aDone ? '✉️' : '🤔'} {p.aName}</span><span style={{ color: C.mute }}>⚔️</span><span>{p.bName} {p.bDone ? '✉️' : '🤔'}</span>
+            <span>{p.aDone ? '✉️' : '🤔'} <TableName userId={p.a} name={p.aName} /></span><span style={{ color: C.mute }}>⚔️</span><span><TableName userId={p.b} name={p.bName} /> {p.bDone ? '✉️' : '🤔'}</span>
           </div>
         ))}
-        {room.restName && <p className="font-mono text-center" style={{ fontSize: 11, color: C.mute, margin: 0 }}>😴 ისვენებს: {room.restName}</p>}
+        {room.restName && <p className="font-mono text-center" style={{ fontSize: 11, color: C.mute, margin: 0 }}>😴 ისვენებს: <TableName userId={room.rest} name={room.restName} /></p>}
       </div>
       <Label>ქულები</Label>
       <Table room={room} meId={meId} />
@@ -236,7 +236,7 @@ function Reveal({ room, meId }: { room: TrustState; meId: string }) {
                 {([[p.aName, p.ca, p.pa], [p.bName, p.cb, p.pb]] as const).map(([name, c, pts], k) => (
                   <div key={k} className="flex flex-col items-center flex-1" style={{ animation: `trFlip .5s ${i * 0.25 + 0.15}s both` }}>
                     <span style={{ fontSize: 34 }}>{CHOICE[c].icon}</span>
-                    <span className="font-display font-bold truncate" style={{ fontSize: 13, maxWidth: 130 }}>{name}</span>
+                    <span className="font-display font-bold truncate" style={{ fontSize: 13, maxWidth: 130 }}><TableName userId={k === 0 ? p.a : p.b} name={name} /></span>
                     <span className="font-display font-black" style={{ fontSize: 15, color: pts ? C.gold : C.mute }}>+{pts}</span>
                   </div>
                 ))}
@@ -274,7 +274,7 @@ function Results({ room, meId }: { room: TrustState; meId: string }) {
           <div className="flex items-center" style={{ gap: 8 }}>
             <span className="font-display font-black" style={{ fontSize: r.place <= 3 ? 22 : 15, width: 30, textAlign: 'center', color: r.place === 1 ? C.gold : C.mute }}>{MEDAL[r.place - 1] ?? r.place}</span>
             <div className="flex-1 min-w-0">
-              <p className="font-display font-bold truncate" style={{ fontSize: 14.5, margin: 0 }}>{r.name}{r.id === meId ? ' · შენ' : ''}</p>
+              <p className="font-display font-bold truncate" style={{ fontSize: 14.5, margin: 0 }}><TableName userId={r.id} name={r.name} />{r.id === meId ? ' · შენ' : ''}</p>
               <p className="font-mono" style={{ fontSize: 10.5, margin: 0, color: C.mute }}>🤝 {trustLabel(r.trust)} · 🗡 უღალატა {r.betrayals} · 💔 მოატყუეს {r.betrayed}</p>
             </div>
             <span className="font-display font-black" style={{ fontSize: 20, color: C.gold }}>{r.points}</span>

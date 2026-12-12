@@ -12,7 +12,7 @@ import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
-import { Countdown, WatchBadge, WatchersSheet, SpectatorBanner, useTableToasts, TableToasts, type Watcher } from '@/components/ui/tableUi';
+import { Countdown, WatchBadge, WatchersSheet, SpectatorBanner, useTableToasts, TableToasts, type Watcher, TableName, TableNameList } from '@/components/ui/tableUi';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
 import type { SpyfallPublicPlayer, SpyfallReveal } from '@/types/spyfall';
@@ -200,7 +200,7 @@ export function SpyfallGame() {
             <button disabled={mode !== 'none' && !tappable}
               onClick={() => { if (mode === 'none') { pickPlayer(p); return; } if (!tappable) return; if (mode === 'vote') setVoteTarget(p); else if (mode === 'accuse') setAccuseTarget(p); }}
               className="pl-1 pr-3 py-1.5">
-              {p.nickname}{isMe ? ' ●' : ''}
+              <TableName userId={p.userId} name={p.nickname} />{isMe ? ' ●' : ''}
               {mode === 'accuse' && tappable && <span className="ml-1 text-white/40">⚖️</span>}
               {inRound && match.status === 'voting' && p.hasVoted && <span className="ml-1" style={{ color: '#7fe0a0' }}>✓</span>}
               {match.status !== 'waiting' && <span className="ml-1.5 text-white/35">{p.score}</span>}
@@ -236,7 +236,7 @@ export function SpyfallGame() {
           <button key={p.userId} onClick={() => pickPlayer(p)} className="w-full flex items-center justify-between px-1 py-0.5 rounded-lg active:scale-[0.98] transition-transform">
             <span className="flex items-center gap-2 font-mono text-[13px] min-w-0" style={{ color: isWinner ? '#ffd34d' : 'rgba(255,255,255,0.75)' }}>
               <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={22} dim={!p.connected} />
-              <span className="truncate">{isWinner ? '🏆 ' : ''}{p.nickname}{p.userId === myId ? ' ●' : ''}</span>
+              <span className="truncate">{isWinner ? '🏆 ' : ''}<TableName userId={p.userId} name={p.nickname} />{p.userId === myId ? ' ●' : ''}</span>
               {p.userId === match.hostId && <CrownIcon size={12} />}
             </span>
             <span className="font-display font-bold text-[15px]" style={{ color: isWinner ? '#ffd34d' : '#fff' }}>{p.score}</span>
@@ -438,7 +438,7 @@ export function SpyfallGame() {
                   <div className="rounded-xl p-3 text-left" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
                     <p className="font-mono text-[11px] text-white/30 mb-1.5 text-center">ხმები</p>
                     {match.reveal.votes.map((v, i) => (
-                      <p key={i} className="font-mono text-[12px] text-white/60 text-center">{v.nickname} → {v.targetName}</p>
+                      <p key={i} className="font-mono text-[12px] text-white/60 text-center"><TableName userId={match.players.find(q => q.nickname === v.nickname)?.userId} name={v.nickname} /> → {v.targetName}</p>
                     ))}
                   </div>
                 )}
@@ -465,7 +465,7 @@ export function SpyfallGame() {
               ) : (
                 <>
                   <p className="font-display font-bold text-2xl mb-1" style={{ color: '#ffd34d' }}>
-                    {match.players.filter(p => match.winnerIds.includes(p.userId)).map(p => p.nickname).join(', ')}
+                    <TableNameList people={match.players.filter(p => match.winnerIds.includes(p.userId))} />
                   </p>
                   <p className="font-mono text-[13px] text-white/50 mb-6">გაიმარჯვ{match.winnerIds.length > 1 ? 'ეს' : 'ა'}!</p>
                   <div className="mb-6">{Scoreboard({ highlightWinners: true })}</div>
@@ -489,7 +489,7 @@ export function SpyfallGame() {
           <div className="w-full max-w-xs rounded-2xl p-5 text-center" style={{ background: 'rgba(14,12,26,0.98)', border: '1px solid rgba(255,45,85,0.35)' }}>
             <p className="text-3xl mb-2">🗳</p>
             <p className="font-display font-bold text-white text-base mb-1">ხმას აძლევ?</p>
-            <p className="font-mono text-[14px] mb-5" style={{ color: '#ff8ca3' }}>{voteTarget.nickname} — ჯაშუშია?</p>
+            <p className="font-mono text-[14px] mb-5" style={{ color: '#ff8ca3' }}><TableName userId={voteTarget.userId} name={voteTarget.nickname} /> — ჯაშუშია?</p>
             <div className="flex gap-2.5">
               <button onClick={() => setVoteTarget(null)} className="flex-1 py-2.5 rounded-xl font-mono text-[13px] text-white/60" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>არა</button>
               <button onClick={() => { const t = voteTarget; setVoteTarget(null); vote(t.userId); SFX.voteConfirm(); haptic('success'); }}
@@ -505,7 +505,7 @@ export function SpyfallGame() {
           <div className="w-full max-w-xs rounded-2xl p-5 text-center" style={{ background: 'rgba(14,12,26,0.98)', border: '1px solid rgba(255,45,85,0.4)' }}>
             <p className="text-3xl mb-2">⚖️</p>
             <p className="font-display font-bold text-white text-base mb-1">ადანაშაულებ ჯაშუშობაში?</p>
-            <p className="font-mono text-[15px] mb-2" style={{ color: '#ff8ca3' }}>{accuseTarget.nickname}</p>
+            <p className="font-mono text-[15px] mb-2" style={{ color: '#ff8ca3' }}><TableName userId={accuseTarget.userId} name={accuseTarget.nickname} /></p>
             <p className="font-mono text-[11px] text-white/40 mb-5">ყველა დანარჩენი უნდა დაგეთანხმოს. რაუნდში მხოლოდ ერთი ბრალდება გაქვს.</p>
             <div className="flex gap-2.5">
               <button onClick={() => setAccuseTarget(null)} className="flex-1 py-2.5 rounded-xl font-mono text-[13px] text-white/60" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>არა</button>

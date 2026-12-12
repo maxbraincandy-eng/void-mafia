@@ -10,7 +10,7 @@ import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
-import { WatchBadge, WatchersSheet, SpectatorBanner, useTableToasts, TableToasts } from '@/components/ui/tableUi';
+import { WatchBadge, WatchersSheet, SpectatorBanner, useTableToasts, TableToasts, TableName } from '@/components/ui/tableUi';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
 import type { WWWMatchPublic, WWWTeam, WWWAnswer, WWWPlayer } from '@/types/www';
@@ -189,7 +189,7 @@ function TeamPanel({
       {captain && (
         <button type="button" onClick={() => onPick(captain.userId)} className="w-full px-3 pt-2 pb-1 flex items-center gap-1.5 text-left active:opacity-70">
           <span className="text-[12px]">👑</span>
-          <span className="font-mono text-[12px] text-white/50 truncate">{captain.nickname}</span>
+          <span className="font-mono text-[12px] text-white/50 truncate"><TableName userId={captain.userId} name={captain.nickname} /></span>
         </button>
       )}
 
@@ -212,7 +212,7 @@ function TeamPanel({
                 className="font-mono text-[12px] truncate"
                 style={{ color: uid === myId ? ACCENT : 'rgba(255,255,255,0.55)' }}
               >
-                {p.nickname}{uid === myId ? ' ★' : ''}{team.captainId === uid ? ' 👑' : ''}
+                <TableName userId={p.userId} name={p.nickname} />{uid === myId ? ' ★' : ''}{team.captainId === uid ? ' 👑' : ''}
               </span>
             </button>
           );
@@ -269,7 +269,7 @@ function WaitingScreen({
         {host ? <PlayerAvatar name={host.nickname} avatar={host.avatar} avatarUrl={host.avatarUrl} frame={host.frame} size={30} dim={!host.connected} /> : <span style={{ fontSize: 18 }}>🎙️</span>}
         <div className="min-w-0">
           <p className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-widest" style={{ color: ACCENT }}>{t.wwwGame.host}<CrownIcon size={12} /></p>
-          <p className="font-mono text-[13px] text-white/75 truncate">{host?.nickname ?? '—'}{match.hostId === myId ? ` ${t.wwwGame.youParen}` : ''}</p>
+          <p className="font-mono text-[13px] text-white/75 truncate">{host ? <TableName userId={host.userId} name={host.nickname} /> : '—'}{match.hostId === myId ? ` ${t.wwwGame.youParen}` : ''}</p>
         </div>
       </button>
 
@@ -304,7 +304,7 @@ function WaitingScreen({
                     {match.players[uid]
                       ? <PlayerAvatar name={match.players[uid]!.nickname} avatar={match.players[uid]!.avatar} avatarUrl={match.players[uid]!.avatarUrl} frame={match.players[uid]!.frame} size={20} dim={!match.players[uid]!.connected} />
                       : <span className="w-1.5 h-1.5 rounded-full bg-white/20" />}
-                    <span className="font-mono text-[12px] text-white/65 truncate">{match.players[uid]?.nickname ?? uid}</span>
+                    <span className="font-mono text-[12px] text-white/65 truncate">{match.players[uid] ? <TableName userId={uid} name={match.players[uid]!.nickname} /> : uid}</span>
                     {team.captainId === uid && (
                       <span className="font-mono text-[11px] px-1.5 rounded-full flex-shrink-0" style={{ background: `${team.color}20`, color: team.color }}>{t.wwwGame.captainShort}</span>
                     )}
@@ -950,7 +950,7 @@ export function WWWGame() {
             {host && match.status !== 'waiting' && (
               <button type="button" onClick={() => pick(host.userId)} className="flex items-center gap-1 min-w-0 active:opacity-70" aria-label={host.nickname}>
                 <CrownIcon size={11} />
-                <span className="truncate" style={{ maxWidth: 90 }}>{host.nickname}</span>
+                <span className="truncate" style={{ maxWidth: 90 }}><TableName userId={host.userId} name={host.nickname} /></span>
                 <span>·</span>
               </button>
             )}
@@ -1084,7 +1084,7 @@ export function WWWGame() {
                 return (
                   <div key={i} className="flex gap-2 text-xs font-mono items-baseline">
                     {tag && <span style={{ color: nameColor, fontSize: 10, flexShrink: 0 }}>{tag}</span>}
-                    <span style={{ color: nameColor }}>{msg.nickname}:</span>
+                    <span style={{ color: nameColor }}><TableName userId={msg.userId} name={msg.nickname} />:</span>
                     <span className="text-white/70 flex-1">{msg.text}</span>
                   </div>
                 );

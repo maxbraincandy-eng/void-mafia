@@ -8,7 +8,7 @@ import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
-import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher } from '@/components/ui/tableUi';
+import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
@@ -55,7 +55,7 @@ function Faces({ room, emotes, meId, onPick }: { room: TelState; emotes: EmoteEn
               <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
               {room.phase === 'act' && p.done && <span aria-label="მზადაა" className="absolute" style={{ right: -4, bottom: -4, fontSize: 12 }}>✅</span>}
             </span>
-            <span className="font-mono truncate" style={{ fontSize: 9.5, maxWidth: 50, color: p.userId === meId ? C.gold : C.mute }}>{p.nickname}</span>
+            <span className="font-mono truncate" style={{ fontSize: 9.5, maxWidth: 50, color: p.userId === meId ? C.gold : C.mute }}><TableName userId={p.userId} name={p.nickname} /></span>
             {room.phase === 'reveal' && <span className="font-display font-black" style={{ fontSize: 11, color: '#fff', lineHeight: 1 }}>😂 {p.score}</span>}
             {shout && <span key={shout.id} className="absolute pointer-events-none" style={{ left: '50%', top: -8, fontSize: 22, transform: 'translateX(-50%)', animation: 'telShout 2.6s ease-out forwards' }}>{shout.e}</span>}
           </button>
@@ -165,7 +165,7 @@ function Story({ chain, upto, laughs, mine, meId, onLaugh }: { chain: TelChain; 
               ? <p className="font-display font-black" style={{ fontSize: 17, lineHeight: 1.3, margin: 0, padding: '10px 14px', borderRadius: 16, background: 'linear-gradient(135deg, rgba(76,196,255,.28), rgba(192,38,163,.25))', border: '1.5px solid rgba(255,255,255,.3)' }}>💬 {e.text}</p>
               : <StrokeView strokes={e.strokes} radius={12} label={`${e.nickname}-ის ნახატი`} />}
             <div className="flex items-center" style={{ gap: 8, marginTop: 4 }}>
-              <span className="font-mono truncate flex-1" style={{ fontSize: 11, color: C.mute }}>{e.kind === 'text' ? (i === 0 ? '✍️ დაიწყო' : '🗣 აღწერა') : '🎨 დახატა'}: <b style={{ color: own ? C.gold : '#fff' }}>{e.nickname}</b></span>
+              <span className="font-mono truncate flex-1" style={{ fontSize: 11, color: C.mute }}>{e.kind === 'text' ? (i === 0 ? '✍️ დაიწყო' : '🗣 აღწერა') : '🎨 დახატა'}: <b style={{ color: own ? C.gold : '#fff' }}><TableName userId={e.userId} name={e.nickname} /></b></span>
               <button onClick={() => onLaugh?.(i)} disabled={!onLaugh || own} aria-pressed={on} data-testid={`tel-laugh-${i}`} className="font-display font-black active:scale-90 transition-transform"
                 style={{ height: 32, padding: '0 12px', borderRadius: 16, fontSize: 14, background: on ? 'linear-gradient(135deg,#ffd24a,#ff8a5c)' : 'rgba(255,255,255,.12)', color: on ? '#2a1204' : '#fff', border: '1px solid rgba(255,255,255,.3)', opacity: own || !onLaugh ? 0.55 : 1 }}>😂 {n}</button>
             </div>
@@ -220,7 +220,7 @@ function Results({ room, meId, onPick }: { room: TelState; meId: string; onPick:
           {winners.map(w => (
             <div key={w.userId} className="flex flex-col items-center" style={{ animation: 'telDance .7s ease-in-out infinite alternate' }}>
               <PlayerAvatar name={w.nickname} avatar={w.avatar} avatarUrl={w.avatarUrl} frame={w.frame} size={64} />
-              <span className="font-display font-black" style={{ fontSize: 15 }}>{w.nickname}</span>
+              <span className="font-display font-black" style={{ fontSize: 15 }}><TableName userId={w.userId} name={w.nickname} /></span>
               <span className="font-display font-black" style={{ fontSize: 20, color: C.gold }}>😂 {w.score}</span>
             </div>
           ))}
@@ -233,7 +233,7 @@ function Results({ room, meId, onPick }: { room: TelState; meId: string; onPick:
             <div className="flex items-center" style={{ gap: 10 }}>
               <span className="font-display font-black" style={{ fontSize: 17, width: 22, textAlign: 'center', color: i === 0 ? C.gold : C.mute }}>{i + 1}</span>
               <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
-              <p className="font-display font-bold truncate flex-1" style={{ fontSize: 14, margin: 0 }}>{p.nickname}{p.left ? ' · გავიდა' : ''}</p>
+              <p className="font-display font-bold truncate flex-1" style={{ fontSize: 14, margin: 0 }}><TableName userId={p.userId} name={p.nickname} />{p.left ? ' · გავიდა' : ''}</p>
               <span className="font-display font-black" style={{ fontSize: 20, color: i === 0 ? C.gold : '#fff' }}>😂 {p.score}</span>
             </div>
           </Card>
@@ -347,7 +347,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
                   <Card tone={p.userId === meId ? 'me' : undefined} style={{ padding: '6px 10px', opacity: p.connected ? 1 : 0.5 }}>
                     <div className="flex items-center" style={{ gap: 10 }}>
                       <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
-                      <p className="font-display font-bold flex items-center flex-1 min-w-0" style={{ fontSize: 14.5, margin: 0, gap: 6 }}><span className="truncate">{p.nickname}</span>{p.userId === room.hostId && <CrownIcon size={14} />}{p.userId === meId && <span className="font-mono" style={{ fontSize: 10, color: C.gold }}>შენ</span>}</p>
+                      <p className="font-display font-bold flex items-center flex-1 min-w-0" style={{ fontSize: 14.5, margin: 0, gap: 6 }}><span className="truncate"><TableName userId={p.userId} name={p.nickname} /></span>{p.userId === room.hostId && <CrownIcon size={14} />}{p.userId === meId && <span className="font-mono" style={{ fontSize: 10, color: C.gold }}>შენ</span>}</p>
                     </div>
                   </Card>
                 </button>

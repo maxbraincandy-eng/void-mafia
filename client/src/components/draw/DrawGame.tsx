@@ -11,7 +11,7 @@ import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
-import { Countdown, WatchBadge, WatchersSheet, SpectatorBanner, useTableToasts, TableToasts, type Watcher } from '@/components/ui/tableUi';
+import { Countdown, WatchBadge, WatchersSheet, SpectatorBanner, useTableToasts, TableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
 import type { DrawSeg, DrawPublicPlayer, DrawLeaver } from '@/types/draw';
@@ -248,7 +248,7 @@ export function DrawGame() {
               {match.players.map(p => (
                 <button key={p.userId} onClick={() => pickPlayer(p)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left active:scale-[0.98] transition-transform" style={{ background: 'rgba(255,255,255,0.04)' }}>
                   <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={28} dim={!p.connected} />
-                  <span className="font-mono text-sm text-white/80 truncate">{p.nickname}</span>
+                  <span className="font-mono text-sm text-white/80 truncate"><TableName userId={p.userId} name={p.nickname} /></span>
                   {p.userId === match.hostId && <CrownIcon size={14} />}
                   {p.userId === myId && <span aria-label="შენ" style={{ width: 6, height: 6, borderRadius: '50%', background: '#00e5ff', flexShrink: 0 }} />}
                 </button>
@@ -292,7 +292,7 @@ export function DrawGame() {
                   {p.userId === match.hostId && <span className="absolute -top-1 -right-1"><CrownIcon size={10} /></span>}
                 </span>
                 <span className="text-left">
-                  <span className="block font-mono text-[11px] text-white/80 whitespace-nowrap">{p.userId === match.drawerId ? '✏️' : p.guessedThisTurn ? '✓' : ''} {p.nickname}</span>
+                  <span className="block font-mono text-[11px] text-white/80 whitespace-nowrap">{p.userId === match.drawerId ? '✏️' : p.guessedThisTurn ? '✓' : ''} <TableName userId={p.userId} name={p.nickname} /></span>
                   <span className="block font-mono text-[12px] font-bold text-white">{p.score}</span>
                 </span>
               </button>
@@ -344,8 +344,8 @@ export function DrawGame() {
               {chat.slice(-30).map((c, i) => (
                 <p key={i} className="font-mono text-[13px] leading-snug">
                   {c.system
-                    ? <span className="text-neon-green/80">✓ {c.nickname} გამოიცნო!</span>
-                    : <><span className="text-neon-cyan/70">{c.nickname}:</span> <span className="text-white/70">{c.text}</span></>}
+                    ? <span className="text-neon-green/80">✓ <TableName userId={match?.players.find(q => q.nickname === c.nickname)?.userId} name={c.nickname} /> გამოიცნო!</span>
+                    : <><span className="text-neon-cyan/70"><TableName userId={match?.players.find(q => q.nickname === c.nickname)?.userId} name={c.nickname} />:</span> <span className="text-white/70">{c.text}</span></>}
                 </p>
               ))}
             </div>
@@ -379,7 +379,7 @@ export function DrawGame() {
                   style={{ background: i === 0 && !gone ? 'rgba(255,211,77,0.12)' : 'rgba(255,255,255,0.04)', opacity: gone ? 0.45 : 1 }}>
                   <span className="font-mono text-white/40 w-5 text-left">{i + 1}</span>
                   <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={26} dim={gone} />
-                  <span className="font-mono text-sm text-white/85 flex-1 text-left truncate">{p.nickname}{gone ? ' · წავიდა' : ''}</span>
+                  <span className="font-mono text-sm text-white/85 flex-1 text-left truncate"><TableName userId={p.userId} name={p.nickname} />{gone ? ' · წავიდა' : ''}</span>
                   {!gone && p.userId === match.hostId && <CrownIcon size={14} />}
                   <span className="font-display font-bold text-white">{p.score}</span>
                 </button>

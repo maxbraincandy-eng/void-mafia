@@ -2,6 +2,7 @@
 // Lobby, then a first-person canvas with the speedometer that every bhop
 // player actually plays by. Touch controls: left half is the movement stick,
 // right half looks, and the action buttons sit under the right thumb.
+import { TableName } from '@/components/ui/tableUi';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { socket, emitWithAck } from '@/lib/socket';
 import { useFullscreenOverlay } from '@/lib/overlayGuard';
@@ -395,7 +396,7 @@ export default function DeathrunGame({ nickname, onClose }: { nickname: string; 
               {[...state.players].sort((a, b) => b.wins - a.wins).map(p => (
                 <div key={p.userId} style={S.row}>
                   <span style={{ opacity: p.connected ? 1 : 0.4, flex: 1, textAlign: 'left' }}>
-                    {p.role === 'death' ? '☠️ ' : ''}{p.nickname}{p.userId === state.hostId ? ' 👑' : ''}
+                    {p.role === 'death' ? '☠️ ' : ''}<TableName userId={p.userId} name={p.nickname} />{p.userId === state.hostId ? ' 👑' : ''}
                   </span>
                   <span style={{ color: '#8b93a7', fontSize: 12, fontFamily: 'monospace' }}>
                     {p.wins}🏆 {p.escapes}🏁 {p.kills}⚔️ {p.best ? `${(p.best / 1000).toFixed(1)}წმ` : '—'}

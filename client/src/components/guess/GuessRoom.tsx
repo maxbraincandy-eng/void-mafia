@@ -7,7 +7,7 @@ import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
-import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher } from '@/components/ui/tableUi';
+import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
@@ -55,7 +55,7 @@ function Teams({ room, emotes, meId, onPick }: { room: GuessState; emotes: Emote
                   <PlayerAvatar name={p.name} avatar={l?.avatar ?? ''} avatarUrl={l?.avatarUrl ?? null} frame={l?.frame ?? null} size={28} />
                   {room.describer === p.id && room.status === 'play' && <span aria-hidden className="absolute" style={{ right: -7, top: -9, fontSize: 13 }}>🎤</span>}
                 </span>
-                <span className="font-mono truncate" style={{ fontSize: 9, maxWidth: 46, color: p.id === meId ? ACCENT : C.mute }}>{p.name}</span>
+                <span className="font-mono truncate" style={{ fontSize: 9, maxWidth: 46, color: p.id === meId ? ACCENT : C.mute }}><TableName userId={p.id} name={p.name} /></span>
                 {shout && <span key={shout.id} className="absolute pointer-events-none" style={{ left: '50%', top: -8, fontSize: 22, transform: 'translateX(-50%)', animation: 'gsShout 2.6s ease-out forwards' }}>{shout.e}</span>}
               </button>
             );
@@ -142,7 +142,7 @@ function Lobby({ room, isHost, amSpectator, start, error, clearError }: { room: 
           <Card key={t} style={{ flex: 1, padding: '8px 8px', border: `1.5px solid ${TEAM[t].color}` }}>
             <p className="font-display font-black text-center" style={{ fontSize: 14, margin: 0, color: TEAM[t].color }}>{TEAM[t].dot} {TEAM[t].name}</p>
             <div className="flex flex-col" style={{ gap: 3, marginTop: 6 }}>
-              {room.teams[t].map(p => <span key={p.id} className="font-mono truncate text-center" style={{ fontSize: 12, color: p.id === room.myUserId ? ACCENT : C.ink }}>{p.name}{p.id === room.hostId ? ' 👑' : ''}</span>)}
+              {room.teams[t].map(p => <span key={p.id} className="font-mono truncate text-center" style={{ fontSize: 12, color: p.id === room.myUserId ? ACCENT : C.ink }}><TableName userId={p.id} name={p.name} />{p.id === room.hostId ? ' 👑' : ''}</span>)}
             </div>
             {!amSpectator && (
               <button onClick={() => { void pickTeam(mine === t ? null : t); }} data-testid={`guess-join-${t}`} className="font-display font-bold w-full active:scale-95 transition-transform"
@@ -151,7 +151,7 @@ function Lobby({ room, isHost, amSpectator, start, error, clearError }: { room: 
           </Card>
         ))}
       </div>
-      {undecided.length > 0 && <p className="font-mono text-center" style={{ fontSize: 11, color: C.mute, margin: 0 }}>ჯერ არ აურჩევიათ: {undecided.map(p => p.nickname).join(', ')} — დაწყებისას თვითონ გადანაწილდებიან</p>}
+      {undecided.length > 0 && <p className="font-mono text-center" style={{ fontSize: 11, color: C.mute, margin: 0 }}>ჯერ არ აურჩევიათ: {undecided.map((p, i) => <span key={p.userId}>{i ? ', ' : ''}<TableName userId={p.userId} name={p.nickname} /></span>)} — დაწყებისას თვითონ გადანაწილდებიან</p>}
       {isHost && !amSpectator && <BigButton tone="ghost" small onClick={() => { void act('shuffle'); }}>🔀 გუნდების არევა</BigButton>}
       <Settings room={room} isHost={isHost && !amSpectator} />
       {error && <p className="font-mono text-center" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError} role="alert">{error}</p>}
@@ -382,7 +382,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
         {room.phase === 'ready' && (
           <div className="flex flex-col items-center text-center" style={{ padding: '24px 16px', gap: 8 }} data-testid="guess-ready">
             <p className="font-display font-black" style={{ fontSize: 22, margin: 0, color: TEAM[room.turnTeam].color }}>{TEAM[room.turnTeam].dot} {TEAM[room.turnTeam].name}ს სვლა</p>
-            <p className="font-display font-bold" style={{ fontSize: 16, margin: 0 }}>🎤 ხსნის: {room.describer === meId ? 'შენ!' : room.describerName}</p>
+            <p className="font-display font-bold" style={{ fontSize: 16, margin: 0 }}>🎤 ხსნის: {room.describer === meId ? 'შენ!' : <TableName userId={room.describer} name={room.describerName} />}</p>
             {room.describer === meId && canPlay
               ? <button onClick={() => { void useGuessStore.getState().act('go'); }} data-testid="guess-go" className="font-display font-black active:scale-95 transition-transform"
                   style={{ marginTop: 6, width: 220, height: 64, borderRadius: 18, fontSize: 20, color: '#fff', background: `linear-gradient(135deg,${ACCENT},#6d28d9)`, boxShadow: '0 0 24px rgba(165,139,255,.45)' }}>▶ დავიწყე!</button>

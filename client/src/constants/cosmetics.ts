@@ -237,3 +237,7 @@ export const LEVEL_UNLOCK_MAP: Record<number, string[]> = {
   8:  ['title_clan_boss', 'skin_cult', 'frame_blood_moon', 'border_pulse', 'wp_cyber', 'wp_gold'],
   10: ['title_godfather', 'skin_shogun', 'frame_legendary', 'nc_gold', 'nc_white', 'border_void', 'border_gold', 'wp_cult', 'wp_yakuza'],
 };
+
+/** Admins' and owners' names in table games and everywhere PlayerName draws them. */
+export const STAFF_GREEN = '#4dffa0';
+export const STAFF_GREEN_GLOW = '0 0 6px rgba(77,255,160,0.55)';

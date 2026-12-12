@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { TableName, TableNameList } from '@/components/ui/tableUi';
 import { createPortal } from 'react-dom';
 import { useT } from '@/store/langStore';
 import { useAuthStore } from '@/store/authStore';
@@ -555,7 +556,7 @@ export function BlackoutGame() {
               {match.players.map(p => (
                 <div key={p.userId} className="flex items-center gap-2.5 px-3 py-2 rounded-xl" style={{ background: 'rgba(255,255,255,0.04)' }}>
                   <span className="w-3.5 h-3.5 rounded-full flex-shrink-0" style={{ background: SEAT_COLORS[p.seat % SEAT_COLORS.length] }} />
-                  <span className="font-mono text-sm text-white/80 truncate">{p.nickname}</span>
+                  <span className="font-mono text-sm text-white/80 truncate"><TableName userId={p.userId} name={p.nickname} /></span>
                   {p.userId === match.hostId && <span className="text-[11px] font-mono text-neon-yellow/70 ml-auto">HOST</span>}
                 </div>
               ))}
@@ -789,7 +790,7 @@ export function BlackoutGame() {
                   style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)' }}
                 >
                   <span className="w-3 h-3 rounded-full flex-shrink-0" style={{ background: SEAT_COLORS[p.seat % SEAT_COLORS.length] }} />
-                  <span className="font-mono text-[13px] text-white/85 truncate flex-1">{p.nickname}{p.userId === myId ? ' ✦' : ''}</span>
+                  <span className="font-mono text-[13px] text-white/85 truncate flex-1"><TableName userId={p.userId} name={p.nickname} />{p.userId === myId ? ' ✦' : ''}</span>
                   {match.meeting!.votedIds.includes(p.userId) && <span className="text-[11px] text-neon-green/80">✓</span>}
                 </button>
               ))}
@@ -809,7 +810,7 @@ export function BlackoutGame() {
             <div className="flex-1 min-h-0 overflow-y-auto space-y-1 mb-2 px-1" style={{ maxHeight: 130 }}>
               {match.chat.slice(-25).map(msg => (
                 <p key={msg.id} className="font-mono text-[12px] text-white/70 leading-snug">
-                  <span className="text-neon-cyan/70">{msg.nickname}:</span> {msg.text}
+                  <span className="text-neon-cyan/70"><TableName userId={msg.userId} name={msg.nickname} />:</span> {msg.text}
                 </p>
               ))}
             </div>
@@ -842,7 +843,7 @@ export function BlackoutGame() {
               <p className="font-mono text-[13px] text-white/50 mb-5">
                 {tb.killersWere}{' '}
                 <span className="text-neon-red/80">
-                  {match.players.filter(p => match.killers!.includes(p.userId)).map(p => p.nickname).join(', ')}
+                  <TableNameList people={match.players.filter(p => match.killers!.includes(p.userId))} />
                 </span>
               </p>
             )}
