@@ -65,7 +65,7 @@ const PORT = Number(process.env.PORT ?? 3000);
 const CLIENT_URL = process.env.CLIENT_URL ?? 'http://localhost:5173';
 const IS_PROD = process.env.NODE_ENV === 'production';
 
-const CLIENT_BUILD = '2026-12-11-v764';
+const CLIENT_BUILD = '2026-12-12-v765';
 console.log('[Startup] Void Mafia server starting');
 console.log(`[Startup] Client build: ${CLIENT_BUILD}`);
 console.log(`[Startup] NODE_ENV=${process.env.NODE_ENV ?? 'development'}`);
@@ -707,7 +707,7 @@ async function tryInitDb(attempt = 1): Promise<void> {
       setInterval(reap, 20 * 1000).unref();
     }).catch(e => console.warn('[Live] reaper not started:', e.message));
 
-    // Weekly leaderboard payout (top 3: 500/400/300). Runs on startup (back-pays
+    // Weekly leaderboard payout (top 10: 500/400/300, then 100 each). Runs on startup (back-pays
     // a missed week) and hourly (settles as soon as a new week begins). Idempotent.
     const runSettle = () => settleWeeklyLeaderboard((pid, amt, desc) => grantCoins('system', pid, amt, desc).then(() => {}))
       .then(r => { if (r) console.log(`[Leaderboard] payout done: ${r.paid} winner(s) for week ${new Date(r.weekStart).toISOString()}`); })

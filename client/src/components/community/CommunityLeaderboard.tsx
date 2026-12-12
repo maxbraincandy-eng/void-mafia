@@ -172,14 +172,13 @@ function LeaderboardRow({ entry, index }: LeaderboardRowProps) {
         </div>
       )}
 
-      {!isTop3 && (
+      {!isTop3 && rank <= 10 && (
         <div style={{
-          fontFamily: 'monospace',
-          fontSize: 11,
-          color: 'rgba(155,0,255,0.6)',
-          flexShrink: 0,
+          display: 'flex', alignItems: 'center', gap: 4, padding: '3px 7px', borderRadius: 10,
+          background: 'rgba(255,215,0,0.06)', border: '1px solid rgba(255,215,0,0.2)', flexShrink: 0,
         }}>
-          {entry.score.toLocaleString()}
+          <span style={{ fontSize: 11 }}>🪙</span>
+          <span style={{ fontFamily: 'monospace', fontSize: 11, color: 'rgba(255,215,0,0.75)', fontWeight: 700 }}>100</span>
         </div>
       )}
     </motion.div>
@@ -275,7 +274,7 @@ export function CommunityLeaderboard() {
         }}>
           <span style={{ fontSize: 11 }}>💡</span>
           <span style={{ fontFamily: 'monospace', fontSize: 10, color: 'rgba(255,255,255,0.3)' }}>
-            ტოპ 3 იღებს მონეტებს ყოველ ორშაბათს ავტომატურად
+            ტოპ 10 იღებს მონეტებს ყოველ ორშაბათს ავტომატურად (500 · 400 · 300, დანარჩენი — 100)
           </span>
         </div>
 

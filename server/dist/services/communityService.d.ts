@@ -273,8 +273,10 @@ export declare function getWeeklyLeaderboard(startMs?: number, endMs?: number): 
     score: number;
     rank: number;
 }>>;
+/** #1, #2, #3, then 100 each for #4–#10. */
+export declare const LEADERBOARD_PRIZES: number[];
 /**
- * Pay out the most recently COMPLETED week's top 3 (500/400/300 coins) exactly
+ * Pay out the most recently COMPLETED week's top 10 (500/400/300, then 100 each) exactly
  * once. Idempotent per week (a settled row guards re-payment) so it's safe to
  * run on every startup and on an hourly timer — it also back-pays a week that
  * was missed while the server was down. `grant` is injected to avoid a circular

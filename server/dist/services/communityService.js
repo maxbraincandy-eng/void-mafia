@@ -1684,9 +1684,10 @@ export async function getWeeklyLeaderboard(startMs, endMs) {
         rank: i + 1,
     }));
 }
-const LEADERBOARD_PRIZES = [500, 400, 300]; // #1, #2, #3
+/** #1, #2, #3, then 100 each for #4–#10. */
+export const LEADERBOARD_PRIZES = [500, 400, 300, 100, 100, 100, 100, 100, 100, 100];
 /**
- * Pay out the most recently COMPLETED week's top 3 (500/400/300 coins) exactly
+ * Pay out the most recently COMPLETED week's top 10 (500/400/300, then 100 each) exactly
  * once. Idempotent per week (a settled row guards re-payment) so it's safe to
  * run on every startup and on an hourly timer — it also back-pays a week that
  * was missed while the server was down. `grant` is injected to avoid a circular
@@ -1699,7 +1700,7 @@ export async function settleWeeklyLeaderboard(grant) {
         return null; // already settled
     const leaders = await getWeeklyLeaderboard(prevWeek, prevWeek + WEEK_MS);
     let paid = 0;
-    for (let i = 0; i < Math.min(3, leaders.length); i++) {
+    for (let i = 0; i < Math.min(LEADERBOARD_PRIZES.length, leaders.length); i++) {
         const leader = leaders[i];
         if (leader.score <= 0)
             continue;
