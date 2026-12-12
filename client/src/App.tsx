@@ -853,6 +853,7 @@ function ResumingSplash({ subtitle }: { subtitle?: string }) {
 function Screen({ publicProfileId, onClearPublicProfile, onOpenShop }: { publicProfileId: number | null; onClearPublicProfile: () => void; onOpenShop: () => void }) {
   const isAuthed = useAuthStore(s => s.isAuthed);
   const uid      = useAuthStore(s => s.uid);
+  const authRetrying = useAuthStore(s => s.authRetrying);
   const isReconnecting = useGameStore(s => s.isReconnecting);
   const room = useGameStore(s => s.room);
 
@@ -876,7 +877,7 @@ function Screen({ publicProfileId, onClearPublicProfile, onOpenShop }: { publicP
   }
 
   // Saved session exists — wait for socket auth before showing login
-  if (!isAuthed && uid && !authTimedOut) {
+  if (!isAuthed && uid && (!authTimedOut || authRetrying)) {
     return <ResumingSplash />;
   }
 

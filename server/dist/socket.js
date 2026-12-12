@@ -2056,8 +2056,10 @@ export function attachSocketHandlers(io) {
             const authEvents = new Set(['player:auth', 'player:guest_create', 'player:register', 'player:login_email']);
             // Opening the page sends a burst of ~45 requests in the first second (stories, feed, friends, notifications, live…);
             // 40 a second cut it off and the screen filled with "Too many requests". 90 still stops a flood.
-            const limit = authEvents.has(event) ? 3 : 90;
-            if (!rateOk(socket.id, limit)) {
+            // The sign-in events have a bucket of their own: sharing the general one meant a page that had just fired a dozen
+            // requests on (re)connect found "player:auth" turned away as "too many", and the player was shown the login screen.
+            const isAuthEvent = authEvents.has(event);
+            if (!rateOk(isAuthEvent ? `${socket.id}:auth` : socket.id, isAuthEvent ? 6 : 90)) {
                 socket.emit('error', { message: 'Too many requests. Slow down.' });
                 const ack = typeof args[args.length - 1] === 'function' ? args[args.length - 1] : null;
                 if (ack)
@@ -2068,6 +2070,9 @@ export function attachSocketHandlers(io) {
         });
         // ── Auth ─────────────────────────────────────────────────────────
         socket.on('player:auth', async (data, cb) => {
+            // A restart: give the database a few seconds instead of bouncing the player back to the login screen.
+            for (let i = 0; i < 40 && !_dbReady; i++)
+                await new Promise(r => setTimeout(r, 250));
             if (!_dbReady) {
                 cb(err('Server is starting up — please wait a few seconds and try again.'));
                 return;
@@ -11576,6 +11581,7 @@ export function attachSocketHandlers(io) {
         });
         socket.on('disconnect', () => {
             rateLimits.delete(socket.id);
+            rateLimits.delete(`${socket.id}:auth`);
             recoveryAttempts.delete(socket.id);
             const { roomId, playerId, profileId } = socket.data;
             if (profileId) {

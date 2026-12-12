@@ -14,6 +14,8 @@ interface AuthStore {
   localAvatar: string | null; // mirrors profile.avatarUrl for ProfilePage compat
   isAuthed: boolean;
   isLoading: boolean;
+  /** The saved session is being re-confirmed after a restart or a hiccup; not a sign-out. */
+  authRetrying: boolean;
   error: string | null;
   myClanId: string | null;
   myClanRole: ClanRole | null;
@@ -29,6 +31,8 @@ interface AuthStore {
   setLocalAvatar: (src: string | null) => void;
   refreshClanMembership: () => void;
 }
+
+let authSeq = 0;
 
 export const useAuthStore = create<AuthStore>((set, get) => {
   socket.on('player:profile', (profile: PlayerProfilePublic) => {
@@ -56,16 +60,40 @@ export const useAuthStore = create<AuthStore>((set, get) => {
       return;
     }
     const referralCode = localStorage.getItem('vm_pending_ref') ?? undefined;
-    socket.emit('player:auth', { uid, username, token, referralCode }, (res: any) => {
-      if (res?.ok) {
-        if (referralCode) localStorage.removeItem('vm_pending_ref');
-        set({ profile: res.data, isAuthed: true, isLoading: false, localAvatar: res.data?.avatarUrl ?? null });
-        fetchClanMembership();
-        window.dispatchEvent(new Event('vm:auth-ready'));
-      } else {
-        set({ isAuthed: false, isLoading: false, error: res?.error ?? 'Please sign in again.' });
-      }
-    });
+    // A restart of the server (every deploy) or a busy moment must not look like "you were signed out": the saved session
+    // is still good. Only an answer that says the session itself is bad sends the player to the login screen; anything
+    // else (server still starting, too many requests, no answer) is tried again.
+    const definitive = (msg: unknown): boolean => /session expired|account not found|sign in again|banned|invalid/i.test(String(msg ?? ''))
+      && !/starting up|too many/i.test(String(msg ?? ''));
+    let attempt = 0;
+    const authTry = () => {
+      if (!socket.connected) return; // the next 'connect' tries again
+      const mine = ++authSeq;
+      let answered = false;
+      const retry = (why: string) => {
+        if (mine !== authSeq) return;
+        if (attempt >= 40) { set({ isAuthed: false, isLoading: false, authRetrying: false, error: why }); return; }
+        attempt++;
+        set({ authRetrying: true });
+        window.setTimeout(authTry, Math.min(5000, 1200 + attempt * 400));
+      };
+      const guard = window.setTimeout(() => { if (!answered) retry('Server is not answering.'); }, 8000);
+      socket.emit('player:auth', { uid, username, token, referralCode }, (res: any) => {
+        answered = true; window.clearTimeout(guard);
+        if (mine !== authSeq) return;
+        if (res?.ok) {
+          if (referralCode) localStorage.removeItem('vm_pending_ref');
+          set({ profile: res.data, isAuthed: true, isLoading: false, authRetrying: false, localAvatar: res.data?.avatarUrl ?? null });
+          fetchClanMembership();
+          window.dispatchEvent(new Event('vm:auth-ready'));
+        } else if (definitive(res?.error)) {
+          set({ isAuthed: false, isLoading: false, authRetrying: false, error: res?.error ?? 'Please sign in again.' });
+        } else {
+          retry(res?.error ?? 'Please sign in again.');
+        }
+      });
+    };
+    authTry();
   });
 
   return {
@@ -75,6 +103,7 @@ export const useAuthStore = create<AuthStore>((set, get) => {
     localAvatar: null,
     isAuthed: false,
     isLoading: false,
+    authRetrying: false,
     error: null,
     myClanId: null,
     myClanRole: null,
