@@ -77,7 +77,7 @@ test('no section lists a game twice', () => {
 test('the games added most recently are reachable', () => {
   // Named rather than left to the sweep above, because these are the ones that
   // shipped invisible and the regression would otherwise be a silent one.
-  for (const id of ['word', 'whosaid', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess']) {
+  for (const id of ['word', 'whosaid', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk']) {
     assert.ok(CATALOGUE.includes(id), `${id} is not in the catalogue`);
     assert.ok(SECTION.includes(id), `${id} is in the catalogue but in no section`);
   }

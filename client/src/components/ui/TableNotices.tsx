@@ -10,6 +10,7 @@ import { useGalStore } from '@/store/galStore';
 import { useTelStore } from '@/store/telStore';
 import { useAucStore } from '@/store/aucStore';
 import { useTrustStore } from '@/store/trustStore';
+import { useLkStore } from '@/store/lkStore';
 import { useGuessStore } from '@/store/guessStore';
 import { TableNotice } from '@/components/ui/tableUi';
 
@@ -32,6 +33,7 @@ export function TableNotices() {
       <TableNotice notice={useTelStore(s => s.notice)} clear={useTelStore(s => s.clearNotice)} />
       <TableNotice notice={useAucStore(s => s.notice)} clear={useAucStore(s => s.clearNotice)} />
       <TableNotice notice={useTrustStore(s => s.notice)} clear={useTrustStore(s => s.clearNotice)} />
+      <TableNotice notice={useLkStore(s => s.notice)} clear={useLkStore(s => s.clearNotice)} />
       <TableNotice notice={useGuessStore(s => s.notice)} clear={useGuessStore(s => s.clearNotice)} />
     </>
   );

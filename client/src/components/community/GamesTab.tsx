@@ -40,13 +40,13 @@ import { GalIcon } from '@/components/gallery/galUi';
 import { TelIcon } from '@/components/telephone/telUi';
 import { AucIcon } from '@/components/auction/aucUi';
 import { TrustIcon } from '@/components/trust/trustUi';
+import { LkIcon } from '@/components/lk/lkUi';
 import { GuessIcon } from '@/components/guess/guessUi';
 import { CrossedFingersIcon } from '@/components/lies/CrossedFingersIcon';
 import { useT } from '@/store/langStore';
 import { useAuthStore } from '@/store/authStore';
 import { useCheckersStore } from '@/store/checkersStore';
 import { useJokerStore } from '@/store/jokerStore';
-import { useLudoStore } from '@/store/ludoStore';
 import { useWWWStore } from '@/store/wwwStore';
 import { useUnoStore } from '@/store/unoStore';
 import { useBlackoutStore } from '@/store/blackoutStore';
@@ -68,7 +68,6 @@ import { useSocialStore } from '@/store/socialStore';
 import type { BlackoutListItem } from '@/types/blackout';
 import type { CheckersMatchListItem } from '@/types/checkers';
 import type { JokerMatchListItem } from '@/types/joker';
-import type { LudoMatchListItem } from '@/types/ludo';
 import type { WWWListItem } from '@/types/www';
 import type { UnoListItem } from '@/types/uno';
 import { T } from '@/design/tokens';
@@ -106,10 +105,10 @@ const SECTIONS: SectionDef[] = [
     id: 'fun', title: 'გართობა', emoji: '🎉', accent: '#ff8c26',
     ids: [
       // The newest joke games go first: the top of the hub is the first thing anybody sees.
-      'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess',
+      'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk',
       // Seasonal: only in the catalogue in October, so the slot is empty otherwise.
       'trickortreat',
-      'checkers', 'ludo',
+      'checkers',
       'uno', 'joker',
       'draw', 'spyfall',
       'lies', 'whosaid',
@@ -146,7 +145,7 @@ interface GameDef {
   kind: 'match' | 'launch';
   accent: string;
   emoji?: string;
-  logo?: 'iq' | 'logic' | 'ganab' | 'vspace' | 'philosophy' | 'uno' | 'codenames' | 'sage' | 'maxseal' | 'liar' | 'mafianight' | 'skittles' | 'yavela' | 'sensei' | 'toko' | 'ice' | 'bx' | 'gal' | 'tel' | 'auc' | 'trust' | 'guess';
+  logo?: 'iq' | 'logic' | 'ganab' | 'vspace' | 'philosophy' | 'uno' | 'codenames' | 'sage' | 'maxseal' | 'liar' | 'mafianight' | 'skittles' | 'yavela' | 'sensei' | 'toko' | 'ice' | 'bx' | 'gal' | 'tel' | 'auc' | 'trust' | 'guess' | 'lk';
   badge?: boolean;
   keywords: string;
   launch?: () => void;
@@ -200,14 +199,6 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   const [jkMode, setJkMode] = useState<'classic' | 'nines_only'>('classic');
   // The host settles ხიშტი before the first deal — tables disagree about it.
   const [jkKhishti, setJkKhishti] = useState<number>(200);
-
-  // ── Ludo ────────────────────────────────────────────────────────────
-  const {
-    matchList: ldList, isLoading: ldLoading, error: ldError,
-    fetchList: ldFetch, createMatch: ldCreate, joinMatch: ldJoin, clearError: ldClear,
-  } = useLudoStore();
-  const [ldJoinCode, setLdJoinCode] = useState('');
-  const [ldMaxPlayers, setLdMaxPlayers] = useState<2 | 3 | 4>(2);
 
   // ── What? Where? When? ───────────────────────────────────────────────
   const {
@@ -295,11 +286,11 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   const recordRecent = useCallback((id: string) => setRecent(pushRecent(id)), []);
 
   const handleRefresh = useCallback(() => {
-    ckClear(); jkClear(); ldClear(); wwClear(); unoClear(); boClear(); alClear(); drClear(); cnClear(); spClear(); liClear();
-    ckFetch(); jkFetch(); ldFetch(); wwFetch(); unoFetch(); boFetch(); alFetch(); drFetch(); cnFetch(); spFetch(); liFetch(); pkFetch();
-  }, [ckFetch, jkFetch, ldFetch, wwFetch, unoFetch, boFetch, alFetch, drFetch, cnFetch, spFetch, liFetch, pkFetch, ckClear, jkClear, ldClear, wwClear, unoClear, boClear, alClear, drClear, cnClear, spClear, liClear]);
+    ckClear(); jkClear(); wwClear(); unoClear(); boClear(); alClear(); drClear(); cnClear(); spClear(); liClear();
+    ckFetch(); jkFetch(); wwFetch(); unoFetch(); boFetch(); alFetch(); drFetch(); cnFetch(); spFetch(); liFetch(); pkFetch();
+  }, [ckFetch, jkFetch, wwFetch, unoFetch, boFetch, alFetch, drFetch, cnFetch, spFetch, liFetch, pkFetch, ckClear, jkClear, wwClear, unoClear, boClear, alClear, drClear, cnClear, spClear, liClear]);
 
-  useEffect(() => { ckFetch(); jkFetch(); ldFetch(); wwFetch(); unoFetch(); boFetch(); alFetch(); drFetch(); cnFetch(); spFetch(); liFetch(); pkFetch(); }, [ckFetch, jkFetch, ldFetch, wwFetch, unoFetch, boFetch, alFetch, drFetch, cnFetch, spFetch, liFetch, pkFetch]);
+  useEffect(() => { ckFetch(); jkFetch(); wwFetch(); unoFetch(); boFetch(); alFetch(); drFetch(); cnFetch(); spFetch(); liFetch(); pkFetch(); }, [ckFetch, jkFetch, wwFetch, unoFetch, boFetch, alFetch, drFetch, cnFetch, spFetch, liFetch, pkFetch]);
 
   useEffect(() => {
     const handler = () => { if (!document.hidden) handleRefresh(); };
@@ -308,20 +299,18 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   }, [handleRefresh]);
 
   useEffect(() => {
-    const hasError = ckError || jkError || ldError || wwError || unoError;
+    const hasError = ckError || jkError || wwError || unoError;
     if (!hasError) return;
     const onAuthReady = () => handleRefresh();
     window.addEventListener('vm:auth-ready', onAuthReady);
     return () => window.removeEventListener('vm:auth-ready', onAuthReady);
-  }, [ckError, jkError, ldError, wwError, unoError, handleRefresh]);
+  }, [ckError, jkError, wwError, unoError, handleRefresh]);
 
   // ── Create/join handlers (behaviour preserved) ───────────────────────
   const handleCkCreate = () => ckCreate(playerName);
   const handleCkJoin = () => { if (ckJoinCode.trim()) { ckJoin(ckJoinCode.trim().toUpperCase(), playerName); setCkJoinCode(''); } };
   const handleJkCreate = () => jkCreate(playerName, { mode: jkMode, khishtiPenalty: jkKhishti });
   const handleJkJoin = () => { if (jkJoinCode.trim()) { jkJoin(jkJoinCode.trim().toUpperCase(), playerName); setJkJoinCode(''); } };
-  const handleLdCreate = () => ldCreate(playerName, ldMaxPlayers);
-  const handleLdJoin = () => { if (ldJoinCode.trim()) { ldJoin(ldJoinCode.trim().toUpperCase(), playerName); setLdJoinCode(''); } };
   const handleWwCreate = () => wwCreate(playerName);
   const handleWwJoin = () => { if (wwJoinCode.trim()) { wwJoin(wwJoinCode.trim().toUpperCase(), playerName); setWwJoinCode(''); } };
   const handleUnoCreate = () => unoCreate(playerName, unoMaxPlayers);
@@ -349,12 +338,6 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
       accent: '#b06cff', onCreate: handleCkCreate, loading: ckLoading, joinCode: ckJoinCode, setJoinCode: setCkJoinCode,
       onJoin: handleCkJoin, codeMax: 7, codePh: 'CK-0000', list: ckList, error: ckError, clearError: ckClear,
       renderRow: (m, done) => <CheckersRow key={m.id} match={m} onJoin={code => { recordRecent('checkers'); ckJoin(code, playerName); done(); }} />,
-    },
-    ludo: {
-      accent: '#22c55e', onCreate: handleLdCreate, loading: ldLoading, joinCode: ldJoinCode, setJoinCode: setLdJoinCode,
-      onJoin: handleLdJoin, codeMax: 7, codePh: 'LD-0000', list: ldList, error: ldError, clearError: ldClear,
-      renderRow: (m, done) => <LudoRow key={m.id} match={m} onJoin={code => { recordRecent('ludo'); ldJoin(code, playerName); done(); }} />,
-      extra: <NumPicker label="Max" accent="#22c55e" values={[2, 3, 4]} value={ldMaxPlayers} onChange={n => setLdMaxPlayers(n as 2 | 3 | 4)} />,
     },
     joker: {
       accent: '#fbbf24', onCreate: handleJkCreate, loading: jkLoading, joinCode: jkJoinCode, setJoinCode: setJkJoinCode,
@@ -496,7 +479,6 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     { id: 'draw', title: 'დახაზე & გამოიცანი', sub: 'ხატავ და გამოიცნობ · 2-12 მოთ.', kind: 'match', accent: '#ff8c26', emoji: '🎨', badge: true, keywords: 'draw ხატვა pictionary' },
 
     { id: 'checkers', title: t.games.checkers.title, sub: t.games.checkers.subtitle, kind: 'match', accent: '#b06cff', emoji: '♟', keywords: 'checkers დამკა' },
-    { id: 'ludo', title: t.games.ludo.title, sub: t.games.ludo.subtitle, kind: 'match', accent: '#22c55e', emoji: '🎲', keywords: 'ludo ლუდო' },
     { id: 'joker', title: t.games.joker.title, sub: t.games.joker.subtitle, kind: 'match', accent: '#fbbf24', emoji: '🃏', keywords: 'joker ჯოკერი კარტი' },
     { id: 'uno', title: t.games.uno.title, sub: t.games.uno.subtitle, kind: 'match', accent: '#e3243b', logo: 'uno', emoji: '🃠', keywords: 'uno უნო კარტი' },
 
@@ -522,6 +504,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   defs.push({ id: 'gal', title: 'გალერეა', sub: 'ვინ ხატავს უარესად · 3–16 მოთამაშე, ხმით', kind: 'launch', accent: '#ff8a5c', logo: 'gal', emoji: '🎨', badge: true, keywords: 'გალერეა ხატვა ხატე დახატე ნახატი ვინ ხატავს უარესად ხმა კენჭისყრა სასაცილო ბევრი მოთამაშე გართობა სენსეი მაზანა gallery draw drawing paint party vote', launch: () => useGameDock.getState().show('gal') });
   defs.push({ id: 'tel', title: 'გატეხილი ტელეფონი', sub: 'ფრაზა → ნახატი → ფრაზა · 4–12 მოთამაშე, ხმით', kind: 'launch', accent: '#4cc4ff', logo: 'tel', emoji: '📞', badge: true, keywords: 'გატეხილი ტელეფონი ტელეფონი ხატვა ფრაზა გაიცინე ბმა სასაცილო ბევრი მოთამაშე გართობა telephone pictionary broken chain draw', launch: () => useGameDock.getState().show('tel') });
   defs.push({ id: 'auc', title: 'მაფიის აუქციონი', sub: 'იყიდე სამეული · 20 ქოინი · ფარული ძალა · 2–12', kind: 'launch', accent: '#ffd24a', logo: 'auc', emoji: '💰', badge: true, keywords: 'მაფიის აუქციონი აუქციონი მაფია ბიდი ქოინი ყიდვა გუნდი კაპიტანი ლოტი სამეული ძალა ლიდერბორდი auction mafia bid coins team', launch: () => useGameDock.getState().show('auc') });
+  defs.push({ id: 'lk', title: 'ლუდო', sub: '🎲 კლასიკური ლუდო · ბოტები · ხმა · მაყურებლები · 2–4', kind: 'launch', accent: '#3ddc84', logo: 'lk', emoji: '🎲', badge: true, keywords: 'ludo ლუდო კამათელი ფიგურები ბოტი მაყურებელი ludo king dice', launch: () => useGameDock.getState().show('lk') });
   defs.push({ id: 'trust', title: 'ნდობა თუ ღალატი', sub: '🤝 გაყოფა თუ 🗡 მოპარვა? · წყვილები · ხმით · 2–12', kind: 'launch', accent: '#34e0cf', logo: 'trust', emoji: '🤝', badge: true, keywords: 'ნდობა ღალატი გაყოფა მოპარვა წყვილი ქოთანი ბლეფი დარწმუნება trust betrayal split steal', launch: () => useGameDock.getState().show('trust') });
   defs.push({ id: 'guess', title: 'გამოიცანი მოთამაშე', sub: 'ალიასივით, ქომუნითის სახელებით · ორი გუნდი · 4–12', kind: 'launch', accent: '#a58bff', logo: 'guess', emoji: '🕵️', badge: true, keywords: 'გამოიცანი მოთამაშე ვინ არის სახელი მინიშნება გუნდი ალიასი მოპარვა ქომუნითი guess who player name clue team', launch: () => useGameDock.getState().show('guess') });
   defs.push({ id: 'watchparty', title: 'კინო სივრცე', sub: 'ერთად უყურეთ ვიდეოს · სინქრონში + ხმა', kind: 'launch', accent: '#ff5d5d', emoji: '🎬', badge: true, keywords: 'watch party კინო ფილმი youtube ვიდეო together სინქრონი co-watch cinema', launch: () => setWatchPartyOpen(true) });
@@ -940,6 +923,7 @@ function GameArt({ d, size }: { d: GameDef; size: number }) {
     case 'tel':        return <TelIcon size={size + 2} />;
     case 'auc':        return <AucIcon size={size + 2} />;
     case 'trust':      return <TrustIcon size={size + 2} />;
+    case 'lk':         return <LkIcon size={size + 2} />;
     case 'guess':      return <GuessIcon size={size + 2} />;
     case 'ganab':      return <img src="/ganab-star.png" alt="" style={{ width: size * 0.72, height: size * 0.72, objectFit: 'contain' }} />;
     default:           return <span style={{ fontSize: Math.round(size * 0.68), lineHeight: 1 }}>{d.emoji}</span>;
@@ -951,7 +935,7 @@ function GameArt({ d, size }: { d: GameDef; size: number }) {
  * carried the badge, which is the same as none of them carrying it. Keep this
  * list short and prune it as things stop being new.
  */
-const NEW_GAMES = new Set(['skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'noir', 'mergeevo', 'logic', 'poker', 'trickortreat']);
+const NEW_GAMES = new Set(['skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk', 'noir', 'mergeevo', 'logic', 'poker', 'trickortreat']);
 
 function NumPicker({ label, values, value, onChange, accent }: { label: string; values: number[]; value: number; onChange: (n: number) => void; accent: string }) {
   return (
@@ -990,40 +974,6 @@ function CheckersRow({ match, onJoin }: { match: CheckersMatchListItem; onJoin: 
           className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
           style={{ background: 'rgba(155,0,255,0.08)', border: '1px solid rgba(155,0,255,0.2)', color: '#c084fc' }}>
           {t.games.checkers.spectate}
-        </button>
-      )}
-    </div>
-  );
-}
-
-function LudoRow({ match, onJoin }: { match: LudoMatchListItem; onJoin: (code: string) => void }) {
-  const t = useT();
-  const canJoin = match.status === 'waiting' && match.playerCount < match.maxPlayers;
-  return (
-    <div className="flex items-center gap-3 px-2 py-2 rounded-xl"
-      style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}>
-      <div className="flex-1 min-w-0">
-        <p className="font-mono text-xs text-white truncate">
-          {match.playerNames.length > 0 ? match.playerNames.join(', ') : '—'}
-        </p>
-        <div className="flex items-center gap-2 mt-0.5">
-          <span className="font-mono text-[12px] text-white/25 tracking-widest">{match.code}</span>
-          <span className="font-mono text-[12px] text-white/20">{match.playerCount}/{match.maxPlayers}</span>
-          {match.status === 'waiting' && <span className="font-mono text-[12px] text-white/20">{t.games.ludo.waiting}</span>}
-        </div>
-      </div>
-      {canJoin && (
-        <button onClick={() => onJoin(match.code)}
-          className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
-          style={{ background: 'rgba(34,197,94,0.1)', border: '1px solid rgba(34,197,94,0.25)', color: '#22c55e' }}>
-          {t.games.ludo.join}
-        </button>
-      )}
-      {match.status === 'active' && (
-        <button onClick={() => onJoin(match.code)}
-          className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
-          style={{ background: 'rgba(155,0,255,0.08)', border: '1px solid rgba(155,0,255,0.2)', color: '#c084fc' }}>
-          {t.games.ludo.spectate}
         </button>
       )}
     </div>

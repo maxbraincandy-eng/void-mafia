@@ -24,6 +24,7 @@ import { galVoiceRights } from '../services/galService.js';
 import { telVoiceRights } from '../services/telService.js';
 import { aucVoiceRights } from '../services/aucService.js';
 import { trustVoiceRights } from '../services/trustService.js';
+import { lkVoiceRights } from '../services/lkService.js';
 import { guessVoiceRights } from '../services/guessService.js';
 import { isInvisible } from '../lib/stealth.js';
 
@@ -36,7 +37,7 @@ export function gameVoiceRights(room: string, identity: string): { canPublish: b
   return aliasVoiceRights(room, identity) ?? senseiVoiceRights(room, identity) ?? yavelaVoiceRights(room, identity)
     ?? liesVoiceRights(room, identity) ?? drawVoiceRights(room, identity) ?? codenamesVoiceRights(room, identity)
     ?? spyfallVoiceRights(room, identity) ?? wwwVoiceRights(room, identity) ?? tokoVoiceRights(room, identity) ?? iceVoiceRights(room, identity)
-    ?? bxVoiceRights(room, identity) ?? galVoiceRights(room, identity) ?? telVoiceRights(room, identity) ?? aucVoiceRights(room, identity) ?? trustVoiceRights(room, identity) ?? guessVoiceRights(room, identity);
+    ?? bxVoiceRights(room, identity) ?? galVoiceRights(room, identity) ?? telVoiceRights(room, identity) ?? aucVoiceRights(room, identity) ?? trustVoiceRights(room, identity) ?? lkVoiceRights(room, identity) ?? guessVoiceRights(room, identity);
 }
 
 /**

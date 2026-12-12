@@ -23,6 +23,7 @@ import { registerGalHandlers, handleGalDisconnect } from './gal.js';
 import { registerTelHandlers, handleTelDisconnect } from './tel.js';
 import { registerAucHandlers, handleAucDisconnect } from './auc.js';
 import { registerTrustHandlers, handleTrustDisconnect } from './trust.js';
+import { registerLkHandlers, handleLkDisconnect } from './lk.js';
 import { registerGuessHandlers, handleGuessDisconnect } from './guess.js';
 import { registerP2PVoice } from './p2pVoice.js';
 import { registerVoiceDiag } from './voiceDiag.js';
@@ -1229,6 +1230,7 @@ const ReportSchema = z.object({
 const INVITABLE_GAMES = {
     checkers: { name: 'შაშკი', emoji: '⚪' },
     ludo: { name: 'ლუდო', emoji: '🎲' },
+    lk: { name: 'ლუდო', emoji: '🎲' },
     uno: { name: 'UNO', emoji: '🎴' },
     joker: { name: 'ჯოკერი', emoji: '🃏' },
     www: { name: 'ვინ იქნება მილიონერი', emoji: '❓' },
@@ -10057,6 +10059,7 @@ export function attachSocketHandlers(io) {
         registerTelHandlers(io, socket);
         registerAucHandlers(io, socket);
         registerTrustHandlers(io, socket);
+        registerLkHandlers(io, socket);
         registerGuessHandlers(io, socket);
         registerP2PVoice(io, socket);
         registerVoiceDiag(io, socket);
@@ -11614,6 +11617,7 @@ export function attachSocketHandlers(io) {
             handleTelDisconnect(io, socket.id);
             handleAucDisconnect(io, socket.id);
             handleTrustDisconnect(io, socket.id);
+            handleLkDisconnect(io, socket.id);
             handleGuessDisconnect(io, socket.id);
             handleSenseiCoopDisconnect(io, socket.id);
             handleDrawDisconnect(io, socket.id);
