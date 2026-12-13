@@ -383,9 +383,9 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
 
   return withExit(
     <div className="flex flex-col h-full min-h-0" data-testid="tel-round">
-      <div className="flex items-center flex-shrink-0" style={{ gap: 8, padding: 'calc(env(safe-area-inset-top, 0px) + 8px) 12px 4px' }}>
+      <div className="flex items-center flex-wrap flex-shrink-0" style={{ gap: 8, padding: 'calc(env(safe-area-inset-top, 0px) + 8px) 12px 4px' }}>
         <DoorButton onClick={() => setExit(true)} style={{ flexShrink: 0 }} />
-        <div className="flex-1 min-w-0 text-center">
+        <div className="flex-1 min-w-[6rem] text-center">
           <p className="font-display font-black" style={{ fontSize: 15, margin: 0, color: '#fff' }}>
             {room.phase === 'reveal' ? '🎭 ვნახოთ რა დარჩა' : room.phase === 'count' ? '📞 გატეხილი ტელეფონი' : room.kind === 'draw' ? '🎨 ხატვა' : '✍️ წერა'}
           </p>

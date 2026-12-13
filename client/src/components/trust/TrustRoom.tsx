@@ -402,9 +402,9 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   const title = room.phase === 'intro' ? 'მზადება' : room.phase === 'reveal' ? 'გახსნა' : `რაუნდი ${room.round}`;
   return withExit(
     <div className="flex flex-col h-full min-h-0" data-testid="trust-play">
-      <div className="flex items-center flex-shrink-0" style={{ gap: 8, padding: 'calc(env(safe-area-inset-top, 0px) + 8px) 12px 4px' }}>
+      <div className="flex items-center flex-wrap flex-shrink-0" style={{ gap: 8, padding: 'calc(env(safe-area-inset-top, 0px) + 8px) 12px 4px' }}>
         <DoorButton onClick={() => setExit(true)} style={{ flexShrink: 0 }} />
-        <div className="flex-1 min-w-0 text-center"><p className="font-display font-black" style={{ fontSize: 16, margin: 0, color: '#fff' }}>🤝 {title} 🗡</p></div>
+        <div className="flex-1 min-w-[6rem] text-center"><p className="font-display font-black" style={{ fontSize: 16, margin: 0, color: '#fff' }}>🤝 {title} 🗡</p></div>
         {eye}
       </div>
       {voiceBar}

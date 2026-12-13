@@ -752,12 +752,12 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   const title = room.phase === 'intro' ? 'კაპიტნები' : room.phase === 'auction' ? 'აუქციონი' : room.phase === 'handout' ? 'ნაწილდება' : 'ძალა ითვლება';
   return withExit(
     <div className="flex flex-col h-full min-h-0" data-testid="auc-round">
-      <div className="flex items-center flex-shrink-0" style={{ gap: 8, padding: 'calc(env(safe-area-inset-top, 0px) + 8px) 12px 4px' }}>
+      <div className="flex items-center flex-shrink-0 flex-wrap" style={{ gap: 8, padding: 'calc(env(safe-area-inset-top, 0px) + 8px) 12px 4px' }}>
         <DoorButton onClick={() => setExit(true)} style={{ flexShrink: 0 }} />
         {isHost && !amSpectator && (
           <button onClick={() => setAbortAsk(true)} aria-label="თამაშის დასრულება" data-testid="auc-abort" className="font-display font-black active:scale-90 transition-transform" style={{ flexShrink: 0, height: 36, padding: '0 10px', borderRadius: 18, fontSize: 12.5, color: '#fff', background: 'rgba(255,93,108,.25)', border: '1px solid rgba(255,93,108,.65)' }}>⛔ დასრულება</button>
         )}
-        <div className="flex-1 min-w-0 text-center">
+        <div className="flex-1 min-w-[6rem] text-center">
           <p className="font-display font-black" style={{ fontSize: 16, margin: 0, color: '#fff' }} data-testid="auc-title">💰 {title}</p>
         </div>
         <MuteButton />
