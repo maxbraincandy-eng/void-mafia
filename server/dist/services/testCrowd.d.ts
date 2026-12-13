@@ -1,7 +1,7 @@
-export declare const MAX_TEST_ACCOUNTS = 50;
+export declare const MAX_TEST_ACCOUNTS = 200;
 export declare const REACTIONS: readonly ["🔥", "❤️", "😂", "💀", "🤝", "👑"];
 export declare function testIds(): Promise<string[]>;
-/** Makes accounts up to `total` (at most 50) and returns how many exist now. */
+/** Makes accounts up to `total` (at most 200) and returns how many exist now. */
 export declare function ensureTestAccounts(total: number): Promise<number>;
 /** Removes every test account with everything it did. */
 export declare function removeTestAccounts(): Promise<number>;

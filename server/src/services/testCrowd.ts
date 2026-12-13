@@ -1,7 +1,7 @@
 /**
  * Test accounts for the owner.
  *
- * WHAT THEY ARE: accounts called "🧪 ტესტი 01" … "🧪 ტესტი 50", made in one tap, that can react to a post or comment on it
+ * WHAT THEY ARE: accounts called "🧪 ტესტი 01" … "🧪 ტესტი 200", made in one tap, that can react to a post or comment on it
  * when the owner asks, so a new screen can be tried with likes and comments on it without fifty phones. They are marked
  * as what they are — in their name, which everybody sees — and they never pretend to be people.
  *
@@ -13,7 +13,7 @@ import { sql } from '../db.js';
 import { getOrCreatePlayer } from './playerService.js';
 import { togglePostReaction, addComment, follow } from './communityService.js';
 
-export const MAX_TEST_ACCOUNTS = 50;
+export const MAX_TEST_ACCOUNTS = 200;
 const PREFIX = 'bot_test_';
 export const REACTIONS = ['🔥', '❤️', '😂', '💀', '🤝', '👑'] as const;
 
@@ -25,7 +25,7 @@ export async function testIds(): Promise<string[]> {
   return rows.map(r => r.id);
 }
 
-/** Makes accounts up to `total` (at most 50) and returns how many exist now. */
+/** Makes accounts up to `total` (at most 200) and returns how many exist now. */
 export async function ensureTestAccounts(total: number): Promise<number> {
   const want = Math.max(0, Math.min(MAX_TEST_ACCOUNTS, Math.floor(total)));
   for (let n = 1; n <= want; n++) {
