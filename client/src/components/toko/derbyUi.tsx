@@ -19,7 +19,7 @@ export function Shell({ title, sub, onClose, back, right, children, footer }: {
 }) {
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="flex items-center gap-2.5 px-3 flex-shrink-0" style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 8px)', paddingBottom: 6 }}>
+      <div className="flex items-center gap-2.5 px-3 flex-shrink-0 flex-wrap" style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 8px)', paddingBottom: 6 }}>
         {back === 'door'
           ? <DoorButton onClick={onClose} style={{ flexShrink: 0 }} />
           : (
@@ -28,7 +28,7 @@ export function Shell({ title, sub, onClose, back, right, children, footer }: {
               {back ? '‹' : '✕'}
             </button>
           )}
-        <div className="flex-1 min-w-0">
+        <div className="flex-1 min-w-[7.5rem]">
           <p className="font-display font-bold truncate" style={{ fontSize: 17, lineHeight: 1.2, color: C.ink }}>{title}</p>
           {sub && <p className="font-mono truncate" style={{ fontSize: 10.5, color: C.mute }}>{sub}</p>}
         </div>

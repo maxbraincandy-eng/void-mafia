@@ -46,7 +46,7 @@ export function AdminsHere({ ids }: { ids: ReadonlyArray<string | null | undefin
       className="flex items-center gap-1 px-2.5 h-8 rounded-full flex-shrink-0 whitespace-nowrap"
       style={{ background: `${STAFF_GREEN}1f`, border: `1px solid ${STAFF_GREEN}66` }}>
       <span className="text-[12px] leading-none">🛡</span>
-      <span className="font-mono text-[12px]" style={{ color: STAFF_GREEN }}>{n}<span className="max-[359px]:hidden"> ადმინი</span></span>
+      <span className="font-mono text-[12px]" style={{ color: STAFF_GREEN }}>{n}<span className="max-[479px]:hidden"> ადმინი</span></span>
     </span>
   );
 }
