@@ -2,7 +2,7 @@
 buildCommand = "echo 'using pre-built dist'"
 
 [deploy]
-startCommand = "npx --yes serve dist -l $PORT -s"
+startCommand = "node scripts/serve-dist.mjs"
 healthcheckPath = "/"
 healthcheckTimeout = 30
 restartPolicyType = "ON_FAILURE"
