@@ -179,7 +179,7 @@ async function rowToProfile(row) {
 // ── Auth ──────────────────────────────────────────────────────────────
 export async function registerWithEmail(email, password, username) {
     const normalised = email.trim().toLowerCase();
-    const [existing] = await sql `SELECT id FROM players WHERE email = ${normalised}`;
+    const [existing] = await sql `SELECT id FROM players WHERE LOWER(TRIM(email)) = ${normalised}`;
     if (existing)
         throw new Error('This email is already registered.');
     const name = username.trim().slice(0, 24) || 'Player';
@@ -205,7 +205,8 @@ export async function registerWithEmail(email, password, username) {
 }
 export async function authenticateWithEmail(email, password) {
     const normalised = email.trim().toLowerCase();
-    const [row] = await sql `SELECT * FROM players WHERE email = ${normalised}`;
+    // Older accounts may have been saved with capitals or a stray space in the address: compare the way people type it.
+    const [row] = await sql `SELECT * FROM players WHERE LOWER(TRIM(email)) = ${normalised} ORDER BY (password_hash IS NOT NULL) DESC, last_seen_at DESC LIMIT 1`;
     if (!row || !row.password_hash)
         throw new Error('Invalid email or password.');
     const match = await bcrypt.compare(password, row.password_hash);
