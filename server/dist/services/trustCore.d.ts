@@ -52,4 +52,12 @@ export declare function ranking(tallies: Record<string, Tally>): Array<{
     id: string;
     place: number;
 }>;
+/** How a bot plays: believes in people, answers in kind, or takes. */
+export type Persona = 'trusting' | 'tit' | 'treacherous';
+export declare const PERSONAS: readonly Persona[];
+/**
+ * A bot's choice. It sees only the round number and what its LAST partner did to it (null before the first round) —
+ * never the choice its partner is making now.
+ */
+export declare function botChoice(persona: Persona, round: number, rounds: number, lastTheirs: Choice | null, rnd: () => number): Choice;
 //# sourceMappingURL=trustCore.d.ts.map

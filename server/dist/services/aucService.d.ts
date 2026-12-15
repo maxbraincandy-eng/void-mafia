@@ -128,6 +128,9 @@ export interface AucMatch extends Table<AucPlayer> {
     muted: Set<string>;
     sayAt: Map<string, number>;
     saySeq: number;
+    /** When each bot captain will act next, and what it was looking at when it set that. */
+    botAt: Map<string, number>;
+    botSig: Map<string, string>;
 }
 export declare function setMatchRecorder(fn: ((r: MatchRecord) => void) | null): void;
 export declare function _setStartSettings(s: AucSettings): void;
@@ -165,6 +168,7 @@ export interface AucListItem {
     code: string;
     hostName: string;
     playerCount: number;
+    bots: number;
     maxPlayers: number;
     status: AucStatus;
 }
@@ -183,6 +187,8 @@ export type Done<T = AucMatch> = {
 } | Refusal;
 export declare function startBlock(m: AucMatch): string | null;
 /** The host's choices, in the lobby only. */
+export declare function addBot(matchId: string, byUserId: string, rnd?: () => number): Done;
+export declare function removeBot(matchId: string, byUserId: string, botId: string): Done;
 export declare function setSettings(matchId: string, byUserId: string, input: unknown): Done;
 /**
  * The host starts. `pool` is the owner's list: the lots of the match come from it — all of them, or (scarce) only as
@@ -402,6 +408,7 @@ export interface AucState {
     players: Array<{
         userId: string;
         nickname: string;
+        bot: boolean;
         connected: boolean;
         left: boolean;
         avatar: string;

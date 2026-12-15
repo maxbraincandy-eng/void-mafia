@@ -95,11 +95,30 @@ export function registerTableExtras(io, socket, a) {
         gone?.emit(`${a.prefix}:kicked`, { by: asHost ? 'host' : 'staff' });
         gone?.leave(a.room(matchId));
         // Staff acting on a table they do not run leave a trace in the moderation log, like a kick anywhere else.
-        if (!asHost)
+        if (!asHost && !res.target.bot)
             void logKick(uid(), actorName, res.target.userId, res.target.nickname, matchId, `${a.label} — removed from the table`).catch(() => { });
         a.settle(io, matchId, res.match);
         cb(ok(null));
     });
+    if (a.bots) {
+        const bots = a.bots;
+        on('bot_add', (data, cb) => {
+            const id = String(data?.matchId);
+            const r = bots.add(id, uid());
+            if (!r.ok)
+                return cb(err(r.error ?? 'error'));
+            a.settle(io, id, a.getMatch(id));
+            cb(ok(null));
+        });
+        on('bot_remove', (data, cb) => {
+            const id = String(data?.matchId);
+            const r = bots.remove(id, uid(), String(data?.botId ?? ''));
+            if (!r.ok)
+                return cb(err(r.error ?? 'error'));
+            a.settle(io, id, a.getMatch(id));
+            cb(ok(null));
+        });
+    }
     /** The host hands the table to another player. The open list shows the new host's name from then on. */
     on('transfer_host', (data, cb) => {
         const m = a.transferHost(String(data?.matchId), uid(), String(data?.targetUserId));

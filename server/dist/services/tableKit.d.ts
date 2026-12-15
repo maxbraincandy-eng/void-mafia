@@ -25,6 +25,8 @@ export interface Seat extends Required<Who> {
     socketId: string;
     nickname: string;
     connected: boolean;
+    /** A bot the host added (userId `bot:<game>:<n>`): always present, never heard, never counted. See tableBots.ts. */
+    bot?: boolean;
 }
 /** What the kit needs a game's table to have. A game's own table has a great deal more. */
 export interface Table<P extends Seat = Seat> {

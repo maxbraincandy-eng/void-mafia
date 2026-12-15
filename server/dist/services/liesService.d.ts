@@ -98,6 +98,7 @@ export interface LiesPublicState {
         userId: string;
         nickname: string;
         seat: number;
+        bot: boolean;
         connected: boolean;
         score: number;
         done: boolean;
@@ -146,6 +147,7 @@ export interface LiesListItem {
     code: string;
     hostName: string;
     playerCount: number;
+    bots: number;
     maxPlayers: number;
     status: LiesStatus;
 }
@@ -216,6 +218,16 @@ export declare function nudge(matchId: string, byUserId: string, targetUserId: s
  */
 export declare function resumeForUser(userId: string, socketId: string): LiesMatch | null;
 export declare function disconnectSocket(socketId: string): string | null;
+export declare function addBot(matchId: string, byUserId: string): {
+    ok: boolean;
+    error?: string;
+};
+export declare function removeBot(matchId: string, byUserId: string, botId: string): {
+    ok: boolean;
+    error?: string;
+};
+/** Bots write a lie and later pick an option, each after a human-like pause. True when somebody acted. */
+export declare function botsAct(m: LiesMatch, now: number, timers: Map<string, number>, rnd?: () => number): boolean;
 export declare function startMatch(matchId: string, byUserId: string): LiesMatch | null;
 export type BluffResult = 'ok' | 'rejected_truth' | 'invalid';
 /** Submit a bluff during the writing phase. Rejects an empty bluff or the truth. */

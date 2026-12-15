@@ -21,6 +21,8 @@
 import { randomBytes } from 'crypto';
 import { LIES_QUESTIONS, normalizeAnswer } from '../liesQuestions.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, isWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, } from './tableKit.js';
+import { addBotSeat, removeBotSeat, peopleIn, botDue } from './tableBots.js';
+import { botBluff, botGuess } from './liesBot.js';
 export const TRUTH_POINTS = 1000;
 export const FOOL_POINTS = 500;
 const matches = new Map();
@@ -68,14 +70,14 @@ function getWatchedMatchForSocket(socketId) { for (const m of matches.values())
 export function isSpectator(m, userId) { return isWatcher(m, userId); }
 const listItem = (m) => ({
     id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
-    playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status,
+    playerCount: m.players.length, bots: m.players.filter(p => p.bot).length, maxPlayers: m.maxPlayers, status: m.status,
 });
 export function listMatches() {
-    return [...matches.values()].filter(m => m.status === 'waiting' && hasSomeoneIn(m.players)).map(listItem);
+    return [...matches.values()].filter(m => m.status === 'waiting' && hasSomeoneIn(peopleIn(m))).map(listItem);
 }
 /** Tables a viewer can sit down to watch: in the lobby or in play, with somebody still there. */
 export function listWatchable() {
-    return [...matches.values()].filter(m => m.status !== 'finished' && hasSomeoneIn(m.players))
+    return [...matches.values()].filter(m => m.status !== 'finished' && hasSomeoneIn(peopleIn(m)))
         .map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
 }
 export function joinMatch(matchId, userId, socketId, nickname, who) {
@@ -184,10 +186,10 @@ function removePlayer(m, userId) {
         m.orphanBluffs.push({ userId, text: p.bluff });
     m.players = m.players.filter(pl => pl.userId !== userId);
     m.players.forEach((pl, i) => { pl.seat = i; });
-    if (m.players.length === 0)
+    if (peopleIn(m).length === 0)
         return closeOrDelete(m);
     if (m.hostId === userId)
-        m.hostId = nextHost(m.players);
+        m.hostId = nextHost(peopleIn(m));
     if (inPlay(m)) {
         if (m.players.filter(pl => pl.connected).length < MIN_TO_GO_ON)
             return dissolve(m);
@@ -328,6 +330,50 @@ function setupRound(m) {
     }
     m.status = 'writing';
     m.endsAt = Date.now() + m.settings.writeSeconds * 1000;
+}
+export function addBot(matchId, byUserId) {
+    const m = matches.get(matchId);
+    if (!m)
+        return { ok: false, error: 'ოთახი ვერ ვიპოვე.' };
+    const r = addBotSeat(m, 'waiting', 'lies', byUserId, b => ({ ...b, seat: m.players.length, score: 0, bluff: null, guessId: null }));
+    return typeof r === 'string' ? { ok: false, error: r } : { ok: true };
+}
+export function removeBot(matchId, byUserId, botId) {
+    const m = matches.get(matchId);
+    if (!m || !removeBotSeat(m, 'waiting', byUserId, botId))
+        return { ok: false, error: 'ბოტი ვერ ვიპოვე.' };
+    m.players.forEach((p, i) => { p.seat = i; });
+    return { ok: true };
+}
+/** Bots write a lie and later pick an option, each after a human-like pause. True when somebody acted. */
+export function botsAct(m, now, timers, rnd = Math.random) {
+    let did = false;
+    for (const p of m.players.filter(x => x.bot)) {
+        if (m.status === 'writing' && p.bluff === null) {
+            if (!botDue(timers, `${m.round}:w:${p.userId}`, now, rnd))
+                continue;
+            const tried = [];
+            for (let i = 0; i < 6 && p.bluff === null; i++) {
+                const t = botBluff(m.question?.category ?? null, tried, rnd);
+                tried.push(t);
+                submitBluff(m.id, p.userId, t);
+            }
+            clearRejected(p.userId);
+            did = true;
+        }
+        else if (m.status === 'guessing' && p.guessId === null && m.options) {
+            if (!botDue(timers, `${m.round}:g:${p.userId}`, now, rnd))
+                continue;
+            const id = botGuess(m.options.map(o => ({ id: o.id, mine: o.authorIds.includes(p.userId) })), rnd);
+            if (id) {
+                submitGuess(m.id, p.userId, id);
+                did = true;
+            }
+        }
+        if (m.status === 'reveal' || m.status === 'finished')
+            break;
+    }
+    return did;
 }
 export function startMatch(matchId, byUserId) {
     const m = matches.get(matchId);
@@ -547,12 +593,12 @@ export function rematch(matchId, byUserId) {
             playerMatch.delete(p.userId);
     m.players = m.players.filter(p => p.connected);
     m.players.forEach((p, i) => { p.seat = i; p.score = 0; p.bluff = null; p.guessId = null; });
-    if (m.players.length === 0) {
+    if (peopleIn(m).length === 0) {
         matches.delete(matchId);
         return null;
     }
     if (!m.players.some(p => p.userId === m.hostId))
-        m.hostId = m.players[0].userId;
+        m.hostId = peopleIn(m)[0].userId;
     m.departed = [];
     m.orphanBluffs = [];
     m.status = 'waiting';
@@ -582,7 +628,7 @@ export function getSafeState(m, viewerUserId) {
         id: m.id, code: m.code, status: m.status, hostId: m.hostId, maxPlayers: m.maxPlayers,
         // No socket ids: nobody's screen needs them, and they are a handle on somebody else's connection.
         players: m.players.map(p => ({
-            userId: p.userId, nickname: p.nickname, seat: p.seat,
+            userId: p.userId, nickname: p.nickname, seat: p.seat, bot: !!p.bot,
             connected: p.connected, score: p.score,
             done: m.status === 'writing' ? p.bluff !== null : m.status === 'guessing' ? p.guessId !== null : false,
             ...lookOf(p),

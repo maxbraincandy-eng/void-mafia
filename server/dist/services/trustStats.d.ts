@@ -16,6 +16,8 @@ export interface MatchRecord {
         steals: number;
     }>;
     winners: string[];
+    /** A bot sat at it: it is not counted. */
+    bots?: boolean;
     rows: Array<{
         name: string;
         place: number;

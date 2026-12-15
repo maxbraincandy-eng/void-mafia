@@ -14,7 +14,7 @@ import { lightAvatar } from '../lib/avatarUrl.js';
 import { parsePoolList, clampStrength, poolName } from './aucCore.js';
 export const noTotals = () => ({ matches: 0, wins: 0, beaten: 0, spent: 0 });
 /** A match worth keeping: two captains at least. */
-export const countable = (r) => r.players.length >= 2 && r.teams.length >= 2;
+export const countable = (r) => !r.bots && r.players.length >= 2 && r.teams.length >= 2;
 export const seasonOf = (now = Date.now()) => new Date(now).toISOString().slice(0, 7);
 let ready = null;
 export function ensureSchema() {

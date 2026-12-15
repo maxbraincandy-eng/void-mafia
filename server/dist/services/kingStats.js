@@ -122,6 +122,9 @@ const byScore = (ps) => ps.map(p => ({ userId: p.userId, won: p.won, place: 1 + 
 export async function kingRecord(game, rec) {
     const ps = Array.isArray(rec?.players) ? rec.players : [];
     const at = Number(rec?.at) || Date.now();
+    // A table that had a bot (tableBots.ts) is practice: no King points. (Ludo and Ballistix have their own rule below.)
+    if (rec?.bots && game !== 'lk' && game !== 'bx')
+        return;
     try {
         if (game === 'lk') {
             if (ps.length >= 1 && (rec.rows?.length ?? 0) >= 2)

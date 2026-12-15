@@ -1,5 +1,5 @@
 import { ok, err, } from './types/index.js';
-import { setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, startMatch, advance, choose, setSettings, rematch, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches, stateFor, tableOf, ENGINE, allMatches } from './services/trustService.js';
+import { setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, addBot, removeBot, startMatch, advance, choose, setSettings, rematch, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches, stateFor, tableOf, ENGINE, allMatches } from './services/trustService.js';
 import { kingRecord } from './services/kingStats.js';
 import { recordMatch, getBoard } from './services/trustStats.js';
 import { emitToPlayers } from './lib/liveSocket.js';
@@ -85,7 +85,8 @@ export function registerTrustHandlers(io, socket) {
     registerTableExtras(io, socket, {
         lobby: { all: allMatches, get: getMatch, over: 'results', lobby: 'lobby', rematch: rematch },
         prefix: 'trust', label: 'ნდობა თუ ღალატი', room: ROOM, getMatch, getMatchByCode, spectate: spectateMatch, kick: kickFromTable, transferHost, nudge,
-        listWatchable, stateFor, broadcast: broadcastState, settle, leaveOther: leaveOtherTable, onWatch: () => { },
+        listWatchable, stateFor, broadcast: broadcastState,
+        bots: { add: (id, by) => addBot(id, by), remove: removeBot }, settle, leaveOther: leaveOtherTable, onWatch: () => { },
     });
     const on = (event, handler) => socket.on(`trust:${event}`, (a, b) => {
         const [data, ack] = unpack(a, b);

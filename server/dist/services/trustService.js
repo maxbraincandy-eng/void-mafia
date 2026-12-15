@@ -6,8 +6,9 @@
  * sees another's choice before both have been opened. Watchers see the same and cannot choose.
  */
 import { randomBytes } from 'crypto';
-import { ENGINE, DEFAULT_SETTINGS, cleanSettings, potOf, schedule, settle, emptyTally, trustRate, ranking, } from './trustCore.js';
+import { PERSONAS, botChoice, ENGINE, DEFAULT_SETTINGS, cleanSettings, potOf, schedule, settle, emptyTally, trustRate, ranking, } from './trustCore.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
+import { addBotSeat, removeBotSeat, peopleIn, botDue, isTableBot } from './tableBots.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
 export const MAX_PLAYERS = 12;
 export const MIN_PLAYERS = 2;
@@ -39,7 +40,10 @@ const code6 = () => {
             return c;
     }
 };
+/** Everybody seated and not gone (bots too). */
 const humans = (m) => m.players.filter(p => !p.left);
+/** The people: a table with none is over, whatever bots are in it. */
+const real = (m) => peopleIn(m);
 const nameOf = (m, id) => m.players.find(p => p.userId === id)?.nickname ?? '?';
 function seatOf(userId, socketId, nickname, who) {
     return { userId, socketId, nickname: nickname.trim().slice(0, 24) || 'Player', connected: true, ...person(who), left: false };
@@ -60,7 +64,7 @@ export function createMatch(hostId, socketId, nickname, who, now = Date.now()) {
     const m = {
         id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, settings: { ...DEFAULT_SETTINGS },
         seats: [], plan: [], round: 0, phase: 'intro', deadline: 0, choices: new Map(), tallies: {}, history: [], final: null,
-        createdAt: now, emoteAt: new Map(), idleSince: null,
+        createdAt: now, emoteAt: new Map(), idleSince: null, botAt: new Map(),
         players: [], spectators: [], kicked: new Set(), nudgedAt: new Map(),
     };
     m.players.push(seatOf(hostId, socketId, nickname, who));
@@ -102,7 +106,7 @@ export function joinMatch(matchId, userId, socketId, nickname, who) {
 }
 export function spectateMatch(matchId, userId, socketId, nickname, who) {
     const m = matches.get(matchId);
-    if (!m || !hasSomeoneIn(humans(m)))
+    if (!m || !hasSomeoneIn(real(m)))
         return null;
     const r = addWatcher(m, userId, socketId, nickname, who);
     if (!r)
@@ -117,7 +121,7 @@ export function leaveSpectator(matchId, userId) {
     dropWatcher(m, userId);
     if (playerMatch.get(userId) === matchId)
         playerMatch.delete(userId);
-    if (humans(m).length === 0 && m.spectators.length === 0) {
+    if (real(m).length === 0 && m.spectators.length === 0) {
         closeMatch(m);
         return null;
     }
@@ -137,12 +141,12 @@ function removePlayer(m, userId) {
         p.left = true;
     else
         m.players = m.players.filter(x => x.userId !== userId);
-    if (humans(m).length === 0) {
+    if (real(m).length === 0) {
         closeMatch(m);
         return null;
     }
     if (m.hostId === userId)
-        m.hostId = nextHost(humans(m)) ?? m.hostId;
+        m.hostId = nextHost(real(m)) ?? m.hostId;
     return m;
 }
 export function leaveMatch(matchId, userId) { const m = matches.get(matchId); return m ? removePlayer(m, userId) : null; }
@@ -194,7 +198,7 @@ export function disconnectSocket(socketId, now = Date.now()) {
             continue;
         if (m.status === 'play') {
             p.connected = false;
-            if (!humans(m).some(h => h.connected))
+            if (!real(m).some(h => h.connected))
                 m.idleSince = m.idleSince ?? now;
             return m.id;
         }
@@ -208,7 +212,7 @@ export function sweepIdle(now = Date.now()) {
     for (const m of [...matches.values()]) {
         if (m.status === 'lobby')
             continue;
-        if (humans(m).some(h => h.connected)) {
+        if (real(m).some(h => h.connected)) {
             m.idleSince = null;
             continue;
         }
@@ -222,10 +226,10 @@ export function sweepIdle(now = Date.now()) {
 }
 const listItem = (m) => ({
     id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
-    playerCount: humans(m).length, maxPlayers: m.maxPlayers, status: m.status,
+    playerCount: humans(m).length, bots: m.players.filter(p => p.bot).length, maxPlayers: m.maxPlayers, status: m.status,
 });
-export const listMatches = () => [...matches.values()].filter(m => m.status === 'lobby' && hasSomeoneIn(humans(m)) && m.players.length < m.maxPlayers).map(listItem);
-export const listWatchable = () => [...matches.values()].filter(m => hasSomeoneIn(humans(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
+export const listMatches = () => [...matches.values()].filter(m => m.status === 'lobby' && hasSomeoneIn(real(m)) && m.players.length < m.maxPlayers).map(listItem);
+export const listWatchable = () => [...matches.values()].filter(m => hasSomeoneIn(real(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
 const no = (error) => ({ ok: false, error });
 export function startBlock(m) {
     if (humans(m).length < MIN_PLAYERS)
@@ -233,6 +237,17 @@ export function startBlock(m) {
     if (humans(m).filter(p => p.connected).length < MIN_PLAYERS)
         return 'ყველა მოთამაშე ხაზზე არ არის.';
     return null;
+}
+export function addBot(matchId, byUserId, rnd = rng) {
+    const m = matches.get(matchId);
+    if (!m)
+        return no('ოთახი ვერ ვიპოვე.');
+    const r = addBotSeat(m, 'lobby', 'trust', byUserId, b => ({ ...b, left: false, persona: PERSONAS[m.players.filter(p => p.bot).length % PERSONAS.length] }), rnd);
+    return typeof r === 'string' ? no(r) : { ok: true, match: m };
+}
+export function removeBot(matchId, byUserId, botId) {
+    const m = matches.get(matchId);
+    return m && removeBotSeat(m, 'lobby', byUserId, botId) ? { ok: true, match: m } : no('ბოტი ვერ ვიპოვე.');
 }
 export function setSettings(matchId, byUserId, input) {
     const m = matches.get(matchId);
@@ -261,6 +276,7 @@ export function startMatch(matchId, byUserId, now = Date.now()) {
     m.final = null;
     m.choices = new Map();
     m.round = 0;
+    m.botAt = new Map();
     m.status = 'play';
     m.phase = 'intro';
     m.deadline = now + INTRO_MS;
@@ -270,9 +286,28 @@ const inRound = (m) => (m.plan[m.round - 1]?.pairs ?? []).flat();
 const present = (m, id) => m.players.some(p => p.userId === id && !p.left && p.connected);
 /** Everybody who has a choice to make this round has made it (one who has gone, or is offline, is not waited for). */
 const allChosen = (m) => inRound(m).every(id => m.choices.has(id) || !present(m, id));
+/** Bots choose after a human-like pause, during the talk or the last moment. They never see this round's other choices. */
+function botsAct(m, now) {
+    let did = false;
+    for (const p of m.players) {
+        if (!p.bot || p.left || !inRound(m).includes(p.userId) || m.choices.has(p.userId))
+            continue;
+        if (!botDue(m.botAt, p.userId, now, rng))
+            continue;
+        const prev = m.history[m.history.length - 1]?.pairs.find(x => x.a === p.userId || x.b === p.userId);
+        const lastTheirs = prev ? (prev.a === p.userId ? prev.cb : prev.ca) : null;
+        m.choices.set(p.userId, botChoice(p.persona ?? 'tit', m.round, m.plan.length, lastTheirs, rng));
+        did = true;
+    }
+    return did;
+}
 export function advance(m, now = Date.now()) {
     if (m.status !== 'play')
         return null;
+    if ((m.phase === 'talk' || m.phase === 'choose') && botsAct(m, now)) {
+        advance(m, now);
+        return { changed: true };
+    }
     switch (m.phase) {
         case 'intro':
             if (now < m.deadline)
@@ -311,6 +346,7 @@ export function advance(m, now = Date.now()) {
 function nextRound(m, now) {
     m.round += 1;
     m.choices = new Map();
+    m.botAt = new Map();
     m.phase = 'talk';
     m.deadline = now + m.settings.talk * 1000;
     return { changed: true };
@@ -347,11 +383,12 @@ function recordOf(m, now) {
     const fin = m.final;
     return {
         at: now,
-        players: fin.map(f => {
+        players: fin.filter(f => !isTableBot(f.id)).map(f => {
             const t = m.tallies[f.id];
             return { userId: f.id, nickname: nameOf(m, f.id), won: f.place === 1, place: f.place, points: t.points, splits: t.splits, steals: t.steals };
         }),
         winners: fin.filter(f => f.place === 1).map(f => nameOf(m, f.id)),
+        bots: m.players.some(p => p.bot),
         rows: fin.map(f => ({ name: nameOf(m, f.id), place: f.place, points: m.tallies[f.id].points, trust: trustRate(m.tallies[f.id]) })),
     };
 }
@@ -377,13 +414,13 @@ export function rematch(matchId, byUserId) {
     for (const p of m.players.filter(x => !x.connected || x.left))
         if (playerMatch.get(p.userId) === m.id)
             playerMatch.delete(p.userId);
-    m.players = m.players.filter(p => p.connected && !p.left);
-    if (humans(m).length === 0) {
+    m.players = m.players.filter(p => p.bot || (p.connected && !p.left));
+    if (real(m).length === 0) {
         closeMatch(m);
         return no('ოთახი დაიხურა.');
     }
     if (!m.players.some(p => p.userId === m.hostId))
-        m.hostId = nextHost(humans(m));
+        m.hostId = nextHost(real(m));
     m.status = 'lobby';
     m.seats = [];
     m.plan = [];
@@ -426,7 +463,7 @@ export function stateFor(m, viewerUserId, now = Date.now()) {
             resting: !!plan && plan.rest === viewerUserId,
         },
         final: ended && m.final ? { places: m.final.map(f => ({ ...row(f.id), place: f.place })), winners: m.final.filter(f => f.place === 1).map(f => f.id) } : null,
-        players: m.players.filter(p => !(p.left && m.status !== 'play')).map(p => ({ userId: p.userId, nickname: p.nickname, connected: p.connected, left: p.left, ...lookOf(p) })),
+        players: m.players.filter(p => !(p.left && m.status !== 'play')).map(p => ({ userId: p.userId, nickname: p.nickname, bot: !!p.bot, connected: p.connected, left: p.left, ...lookOf(p) })),
         spectators: publicWatchers(m),
         startBlock: m.status === 'lobby' ? startBlock(m) : null,
         serverNow: now, engine: ENGINE, ...viewerFlags(m, viewerUserId), myUserId: viewerUserId,

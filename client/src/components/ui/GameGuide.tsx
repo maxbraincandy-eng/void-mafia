@@ -50,7 +50,7 @@ export function RoomGuide({ game, accent, spectator, phase }: { game: string; ac
     <>
       {!open && phase !== 'over' && (
         <button onClick={() => setOpen(true)} aria-label="როგორ ვთამაშობთ" data-testid="guide-open" className="fixed font-display font-black text-white"
-          style={{ left: '50%', marginLeft: -20, bottom: 'calc(env(safe-area-inset-bottom, 0px) + 10px)', zIndex: 746, width: 40, height: 40, borderRadius: 20, fontSize: 17, background: 'rgba(14,12,26,0.96)', border: `1.5px solid ${accent ?? '#4d9fff'}80`, boxShadow: '0 4px 14px rgba(0,0,0,.4)' }}>❓</button>
+          style={{ left: 10, bottom: 'calc(env(safe-area-inset-bottom, 0px) + 78px)', zIndex: 746, width: 40, height: 40, borderRadius: 20, fontSize: 17, background: 'rgba(14,12,26,0.96)', border: `1.5px solid ${accent ?? '#4d9fff'}80`, boxShadow: '0 4px 14px rgba(0,0,0,.4)' }}>❓</button>
       )}
       {open && <GameGuide game={game} accent={accent} onClose={close} />}
     </>

@@ -47,6 +47,17 @@ export interface TableAdapter<M extends Table> {
     lobby?: LobbyOps<any>;
     /** No shared chat (the game's own talk is enough). */
     noChat?: boolean;
+    /** Host-only 🤖: `<prefix>:bot_add` / `:bot_remove`, for a game that seats bots (see services/tableBots.ts). */
+    bots?: {
+        add(id: string, byUserId: string): {
+            ok: boolean;
+            error?: string;
+        };
+        remove(id: string, byUserId: string, botId: string): {
+            ok: boolean;
+            error?: string;
+        };
+    };
 }
 /**
  * Watching a table, removing somebody from it, handing it over, and waking somebody up — the events every table

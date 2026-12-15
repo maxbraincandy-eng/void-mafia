@@ -92,7 +92,7 @@ export function nextHost(players) {
 export function nudgeTarget(m, byUserId, targetUserId, now = Date.now()) {
     const by = m.players.find(p => p.userId === byUserId);
     const to = m.players.find(p => p.userId === targetUserId);
-    if (!by || !to || by === to)
+    if (!by || !to || by === to || to.bot)
         return null;
     const key = `${byUserId}>${targetUserId}`;
     if (now - (m.nudgedAt.get(key) ?? 0) < NUDGE_COOLDOWN_MS)

@@ -11,6 +11,8 @@
  */
 import { type PoolEntry } from './aucCore.js';
 export interface MatchRecord {
+    /** A bot sat at it: practice, not counted. */
+    bots?: boolean;
     at: number;
     players: Array<{
         userId: string;

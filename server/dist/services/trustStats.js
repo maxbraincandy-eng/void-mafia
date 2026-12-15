@@ -6,7 +6,7 @@
  */
 import { sql } from '../db.js';
 import { lightAvatar } from '../lib/avatarUrl.js';
-export const countable = (r) => r.players.length >= 2;
+export const countable = (r) => !r.bots && r.players.filter(p => !p.userId.startsWith('bot:')).length >= 2;
 export const seasonOf = (now = Date.now()) => new Date(now).toISOString().slice(0, 7);
 let ready = null;
 export function ensureSchema() {

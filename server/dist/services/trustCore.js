@@ -102,4 +102,17 @@ export function ranking(tallies) {
     });
     return out;
 }
+export const PERSONAS = ['trusting', 'tit', 'treacherous'];
+/**
+ * A bot's choice. It sees only the round number and what its LAST partner did to it (null before the first round) —
+ * never the choice its partner is making now.
+ */
+export function botChoice(persona, round, rounds, lastTheirs, rnd) {
+    const last = round >= rounds;
+    switch (persona) {
+        case 'trusting': return rnd() < (last ? 0.3 : 0.08) ? 'steal' : 'split';
+        case 'tit': return lastTheirs === 'steal' ? (rnd() < 0.85 ? 'steal' : 'split') : (last && rnd() < 0.3 ? 'steal' : 'split');
+        case 'treacherous': return rnd() < (round === 1 ? 0.5 : 0.85) ? 'steal' : 'split';
+    }
+}
 //# sourceMappingURL=trustCore.js.map

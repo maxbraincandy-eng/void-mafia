@@ -5,7 +5,7 @@
  * on. Two to twelve people sit; every round they are paired off, talk (the room's voice), and choose in secret. Nobody
  * sees another's choice before both have been opened. Watchers see the same and cannot choose.
  */
-import { type Choice, type Tally, type TrustSettings, ENGINE } from './trustCore.js';
+import { type Choice, type Persona, type Tally, type TrustSettings, ENGINE } from './trustCore.js';
 import type { MatchRecord } from './trustStats.js';
 import { type Who, type Seat, type Table, publicWatchers, MAX_SPECTATORS, NUDGE_COOLDOWN_MS } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
@@ -24,6 +24,7 @@ export type TrustStatus = 'lobby' | 'play' | 'results';
 export type TrustPhase = 'intro' | 'talk' | 'choose' | 'reveal' | 'results';
 export interface TrustPlayer extends Seat {
     left: boolean;
+    persona?: Persona;
 }
 export interface TrustMatch extends Table<TrustPlayer> {
     id: string;
@@ -66,6 +67,8 @@ export interface TrustMatch extends Table<TrustPlayer> {
     createdAt: number;
     emoteAt: Map<string, number>;
     idleSince: number | null;
+    /** When each bot will choose this round. */
+    botAt: Map<string, number>;
 }
 export declare function setMatchRecorder(fn: ((r: MatchRecord) => void) | null): void;
 export declare function _setRng(fn: () => number): void;
@@ -101,6 +104,7 @@ export interface TrustListItem {
     code: string;
     hostName: string;
     playerCount: number;
+    bots: number;
     maxPlayers: number;
     status: TrustStatus;
 }
@@ -118,6 +122,8 @@ export type Done<T = TrustMatch> = {
     match: T;
 } | Refusal;
 export declare function startBlock(m: TrustMatch): string | null;
+export declare function addBot(matchId: string, byUserId: string, rnd?: () => number): Done;
+export declare function removeBot(matchId: string, byUserId: string, botId: string): Done;
 export declare function setSettings(matchId: string, byUserId: string, input: unknown): Done;
 export declare function startMatch(matchId: string, byUserId: string, now?: number): Done;
 export interface TickOut {
@@ -196,6 +202,7 @@ export interface TrustState {
     players: Array<{
         userId: string;
         nickname: string;
+        bot: boolean;
         connected: boolean;
         left: boolean;
         avatar: string;
