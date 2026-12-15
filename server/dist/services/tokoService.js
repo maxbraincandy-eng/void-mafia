@@ -532,4 +532,6 @@ export function fishOf(tally) {
 }
 /** For tests. */
 export function _reset() { matches.clear(); playerMatch.clear(); solo.clear(); }
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export const allMatches = () => [...matches.values()];
 //# sourceMappingURL=tokoService.js.map

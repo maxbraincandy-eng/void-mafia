@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { TableDock } from '@/components/ui/TableDock';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { SFX } from '@/lib/audioEngine';
@@ -468,6 +469,7 @@ export function LiesGame() {
 
       <TableToasts wakeToast={wakeToast} watchToast={watchToast} accent={ACCENT} />
 
+      <TableDock prefix="lies" matchId={match.id} meId={match.myUserId} hostId={match.hostId} canModerate={!!match.canModerate} playing={match.status !== 'waiting' && match.status !== 'finished'} over={match.status === 'finished'} />
       {showWatchers && (
         <WatchersSheet watchers={match.spectators} myId={match.myUserId} onPick={pickWatcher} onClose={() => setShowWatchers(false)} accent={ACCENT} />
       )}

@@ -1,5 +1,6 @@
 import { ok, err, } from './types/index.js';
-import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, leaveMatch, startMatch, toggleLights, move, kill, report, vote, endMeeting, rematch, sendChat, disconnectSocket, getSafeState, sabotage, emergency, hackDoor, } from './services/blackoutService.js';
+import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, leaveMatch, startMatch, toggleLights, move, kill, report, vote, endMeeting, rematch, sendChat, disconnectSocket, getSafeState, sabotage, emergency, hackDoor, allMatches, } from './services/blackoutService.js';
+import { registerTableLobbyChat } from './lib/tableSockets.js';
 import { trackCompletion, ADAPTERS } from './services/gameProgressService.js';
 const ROOM = (id) => `blackout:${id}`;
 function userId(socket) {
@@ -267,6 +268,11 @@ export function registerBlackoutHandlers(io, socket) {
         catch (e) {
             cb(err(e.message));
         }
+    });
+    registerTableLobbyChat(io, socket, {
+        prefix: 'blackout', room: ROOM, getMatch, noChat: true, settle: (_io, id, m) => { if (m)
+            broadcastState(io, id); broadcastList(io); },
+        lobby: { all: allMatches, get: getMatch, over: 'finished', lobby: 'waiting', rematch: rematch },
     });
     socket.on('blackout:rematch', (data, cb) => {
         try {

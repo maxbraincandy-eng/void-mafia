@@ -164,4 +164,6 @@ export declare const codenamesVoiceRoom: (matchId: string) => string;
 export declare const codenamesVoiceRights: (room: string, identity: string) => {
     canPublish: boolean;
 } | null;
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export declare const allMatches: () => CnMatch[];
 //# sourceMappingURL=codenamesService.d.ts.map

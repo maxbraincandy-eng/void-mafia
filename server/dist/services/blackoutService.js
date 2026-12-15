@@ -493,4 +493,6 @@ export function getSafeState(m, viewerUserId) {
         round: m.round,
     };
 }
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export const allMatches = () => [...matches.values()];
 //# sourceMappingURL=blackoutService.js.map

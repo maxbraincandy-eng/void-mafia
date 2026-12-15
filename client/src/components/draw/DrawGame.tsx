@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { TableDock } from '@/components/ui/TableDock';
 import { createPortal } from 'react-dom';
 import { SFX } from '@/lib/audioEngine';
 import { haptic } from '@/lib/haptics';
@@ -394,6 +395,7 @@ export function DrawGame() {
         </div>
       )}
 
+      <TableDock prefix="draw" matchId={match.id} meId={myId} hostId={match.hostId} canModerate={!!match.canModerate} playing={match.status !== 'waiting' && match.status !== 'finished'} over={match.status === 'finished'} noChat />
       {showWatchers && <WatchersSheet watchers={match.spectators} myId={myId} onPick={pickWatcher} onClose={() => setShowWatchers(false)} accent={ACCENT} />}
 
       <TableToasts wakeToast={wakeToast} watchToast={watchToast} accent={ACCENT} />

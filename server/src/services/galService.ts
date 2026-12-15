@@ -613,3 +613,6 @@ export const galVoiceRoom = (matchId: string): string => `gal_${matchId}`;
 export const galVoiceRights = voiceRights('gal', id => matches.get(id) ?? null);
 
 export function _reset(): void { matches.clear(); playerMatch.clear(); }
+
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export const allMatches = () => [...matches.values()];

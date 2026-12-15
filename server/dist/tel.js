@@ -1,5 +1,5 @@
 import { ok, err, } from './types/index.js';
-import { setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, startMatch, advance, setOptions, submit, hostNext, laugh, rematch, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches, stateFor, chainsOf, tableOf, ENGINE, } from './services/telService.js';
+import { setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, startMatch, advance, setOptions, submit, hostNext, laugh, rematch, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches, stateFor, chainsOf, tableOf, ENGINE, allMatches } from './services/telService.js';
 import { recordMatch, getBoard } from './services/telStats.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
@@ -95,6 +95,7 @@ export function registerTelHandlers(io, socket) {
     const engineOk = (d) => d.engine === undefined || d.engine === ENGINE;
     const STALE = 'თამაში განახლდა — გადატვირთე აპი და თავიდან სცადე.';
     registerTableExtras(io, socket, {
+        lobby: { all: allMatches, get: getMatch, over: 'results', lobby: 'lobby', rematch: rematch },
         prefix: 'tel',
         label: 'გატეხილი ტელეფონი',
         room: ROOM,

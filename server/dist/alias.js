@@ -1,5 +1,6 @@
 import { ok, err, } from './types/index.js';
-import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, switchTeam, leaveMatch, startMatch, startTurn, markWord, endTurn, rematch, disconnectSocket, getSafeState, resumeForUser, spectateMatch, leaveSpectator, isSpectator, listWatchable, kickFromTable, transferHost, nudge, tableOf, } from './services/aliasService.js';
+import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, switchTeam, leaveMatch, startMatch, startTurn, markWord, endTurn, rematch, disconnectSocket, getSafeState, resumeForUser, allMatches, spectateMatch, leaveSpectator, isSpectator, listWatchable, kickFromTable, transferHost, nudge, tableOf, } from './services/aliasService.js';
+import { registerTableLobbyChat } from './lib/tableSockets.js';
 import { emitToPlayers, socketForUser } from './lib/liveSocket.js';
 import { trackCompletion, ADAPTERS } from './services/gameProgressService.js';
 import { getPlayer, getActiveMute } from './services/playerService.js';
@@ -131,6 +132,12 @@ export function registerAliasHandlers(io, socket) {
         catch (e) {
             cb(err(e.message));
         }
+    });
+    registerTableLobbyChat(io, socket, {
+        prefix: 'alias', room: ROOM, getMatch, settle: (_io, id, m) => { if (m) {
+            broadcastState(io, id);
+        } broadcastList(io); },
+        lobby: { all: allMatches, get: getMatch, over: 'finished', lobby: 'waiting', rematch },
     });
     /**
      * Sit down to watch. Same code as joining, but nobody takes a seat: the watcher gets the screen

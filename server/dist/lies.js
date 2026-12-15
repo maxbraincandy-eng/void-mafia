@@ -1,5 +1,5 @@
 import { ok, err, } from './types/index.js';
-import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, leaveMatch, startMatch, submitBluff, clearRejected, submitGuess, forcePhaseEnd, nextRound, rematch, disconnectSocket, getSafeState, resumeForUser, spectateMatch, leaveSpectator, isSpectator, listWatchable, kickFromTable, transferHost, nudge, tableOf, } from './services/liesService.js';
+import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, leaveMatch, startMatch, submitBluff, clearRejected, submitGuess, forcePhaseEnd, nextRound, rematch, disconnectSocket, getSafeState, resumeForUser, spectateMatch, leaveSpectator, isSpectator, listWatchable, kickFromTable, transferHost, nudge, tableOf, allMatches } from './services/liesService.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
 import { trackCompletion, ADAPTERS } from './services/gameProgressService.js';
@@ -74,6 +74,7 @@ export function registerLiesHandlers(io, socket) {
     const uid = () => userId(socket);
     // Watching, removing, handing over, waking up: lies:spectate | watch_list | kick | transfer_host | nudge.
     registerTableExtras(io, socket, {
+        lobby: { all: allMatches, get: getMatch, over: 'finished', lobby: 'waiting', rematch: rematch },
         prefix: 'lies',
         label: 'Lies',
         room: ROOM,

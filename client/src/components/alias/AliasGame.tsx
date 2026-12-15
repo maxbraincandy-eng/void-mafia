@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { TableDock } from '@/components/ui/TableDock';
 import { TableName, AdminsHere } from '@/components/ui/tableUi';
 import { createPortal } from 'react-dom';
 import { SFX } from '@/lib/audioEngine';
@@ -491,6 +492,7 @@ export function AliasGame() {
         </div>
       </div>
 
+      <TableDock prefix="alias" matchId={match.id} meId={myId} hostId={match.hostId} canModerate={!!match.canModerate} playing={match.status !== 'waiting' && match.status !== 'finished'} over={match.status === 'finished'} />
       {showWatchers && <WatchersSheet watchers={match.spectators} myId={myId} onPick={pickWatcher} onClose={() => setShowWatchers(false)} />}
 
       {watchToast && (

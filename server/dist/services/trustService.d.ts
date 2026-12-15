@@ -220,4 +220,6 @@ export declare const trustVoiceRights: (room: string, identity: string) => {
     canPublish: boolean;
 } | null;
 export declare function _reset(): void;
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export declare const allMatches: () => TrustMatch[];
 //# sourceMappingURL=trustService.d.ts.map

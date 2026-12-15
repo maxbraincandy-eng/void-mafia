@@ -205,6 +205,8 @@ export declare function setRole(matchId: string, userId: string, role: 'team_a' 
 /** Host picks the game length in the lobby: 10 or 15 questions. */
 export declare function setQuestionCount(matchId: string, hostId: string, count: number): WWWMatch | null;
 export declare function startMatch(matchId: string, hostId: string): WWWMatch | null;
+/** After a game (or ended by the host): the same table, the same teams, back in the lobby with the score gone. */
+export declare function rematch(matchId: string, byUserId: string): WWWMatch | null;
 export declare function advanceToDiscussion(matchId: string, hostId: string): WWWMatch | null;
 export declare function submitAnswer(matchId: string, userId: string, answerText: string): WWWMatch | null;
 export declare function judgeAnswer(matchId: string, hostId: string, teamId: string, isCorrect: boolean): WWWMatch | null;
@@ -250,4 +252,6 @@ export declare function wwwVoiceRights(room: string, identity: string): {
 } | null;
 /** Tests only: forget every table. */
 export declare function _resetForTests(): void;
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export declare const allMatches: () => WWWMatch[];
 //# sourceMappingURL=wwwService.d.ts.map

@@ -741,3 +741,6 @@ export const bxVoiceRights = voiceRights('bx', id => matches.get(id) ?? null);
 
 /** For tests. */
 export function _reset(): void { matches.clear(); playerMatch.clear(); }
+
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export const allMatches = () => [...matches.values()];

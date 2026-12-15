@@ -326,4 +326,6 @@ export declare function fishOf(tally: Tally): {
 };
 /** For tests. */
 export declare function _reset(): void;
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export declare const allMatches: () => TkMatch[];
 //# sourceMappingURL=tokoService.d.ts.map

@@ -10,7 +10,8 @@
  * checked at all.
  */
 import { ok, err, } from './types/index.js';
-import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, leaveMatch, startMatch, beginVoting, castVote, forceFinishRound, nextRound, rematch, disconnectSocket, resumeForUser, getSafeState, recipients, MIN_PLAYERS, } from './services/whoSaidService.js';
+import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, leaveMatch, startMatch, beginVoting, castVote, forceFinishRound, nextRound, rematch, disconnectSocket, resumeForUser, getSafeState, recipients, MIN_PLAYERS, allMatches, } from './services/whoSaidService.js';
+import { registerTableLobbyChat } from './lib/tableSockets.js';
 import { READ_SECONDS, VOTE_SECONDS } from './services/whoSaidPhrases.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { trackCompletion, ADAPTERS } from './services/gameProgressService.js';
@@ -197,6 +198,12 @@ export function registerWhoSaidHandlers(io, socket) {
         catch (e) {
             cb(err(e?.message ?? 'ვერ მოხერხდა.'));
         }
+    });
+    registerTableLobbyChat(io, socket, {
+        prefix: 'ws', room: ROOM, getMatch, noChat: true, settle: (_io, id, m) => { if (m)
+            broadcastState(io, id); broadcastList(io); },
+        lobby: { all: allMatches, get: getMatch, over: 'finished', lobby: 'waiting', rematch: (id, by) => { const m = rematch(id, by); if (m)
+                clearPhase(id); return m; } },
     });
     socket.on('ws:rematch', (data, cb) => {
         if (typeof cb !== 'function')

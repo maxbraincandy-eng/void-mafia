@@ -596,4 +596,6 @@ export function emote(matchId, userId, e, now = Date.now()) {
 export const lkVoiceRoom = (matchId) => `lk_${matchId}`;
 export const lkVoiceRights = voiceRights('lk', id => matches.get(id) ?? null);
 export function _reset() { matches.clear(); playerMatch.clear(); }
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export const allMatches = () => [...matches.values()];
 //# sourceMappingURL=lkService.js.map

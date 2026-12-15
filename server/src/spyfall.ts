@@ -12,8 +12,7 @@ import {
   startAccusation, respondAccusation, forceResolveAccusation,
   nextRound, rematch, disconnectSocket, getSafeState, resumeForUser,
   spectateMatch, leaveSpectator, isSpectator, listWatchable, kickFromTable, transferHost, nudge, tableOf,
-  type SpyfallMatch,
-} from './services/spyfallService.js';
+  type SpyfallMatch, allMatches } from './services/spyfallService.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
 import {
@@ -142,6 +141,7 @@ export function registerSpyfallHandlers(io: AppServer, socket: AppSocket): void 
 
   // Watching, removing, handing over, waking up — answered by the table kit, in this game's terms.
   registerTableExtras<SpyfallMatch>(io, socket, {
+    lobby: { all: allMatches, get: getMatch, over: 'finished', lobby: 'waiting', rematch: rematch },
     prefix: 'spy',
     label: 'ჯაშუში',
     room: ROOM,

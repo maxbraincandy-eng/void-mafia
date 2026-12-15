@@ -501,4 +501,6 @@ export function aliasVoiceRights(room, identity) {
     const m = matches.get(room.slice(prefix.length));
     return { canPublish: !!m && m.players.some(p => p.userId === identity) };
 }
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export const allMatches = () => [...matches.values()];
 //# sourceMappingURL=aliasService.js.map

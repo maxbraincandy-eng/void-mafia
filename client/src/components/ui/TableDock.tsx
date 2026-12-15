@@ -1,0 +1,132 @@
+import { useEffect, useState } from 'react';
+import { socket } from '@/lib/socket';
+import { TableName } from '@/components/ui/tableUi';
+import { bindTableChat, loadTableChat, muteAtTable, sayAtTable, terminateTable, toLobbyTable, useTableChat } from '@/store/tableChat';
+
+/**
+ * What every table game has at its edge, the same way: 💬 the table's talk (players and watchers), ⛔ the host ending
+ * a game that is going on (after a yes / no), and, once a game is over, "ლობიში დაბრუნება" for everybody — the room
+ * and the seats stay, nobody makes a new room. Fixed to the bottom corners and sized small, so it covers no game control.
+ */
+export interface DockProps {
+  /** The game's event prefix (`guess`, `lies`, `cn`, …). */
+  prefix: string;
+  matchId: string;
+  meId: string;
+  hostId: string;
+  /** The host or staff: may silence somebody. */
+  canModerate: boolean;
+  /** A game is going on (not the lobby, not the results). */
+  playing: boolean;
+  /** The game is over and the results are on the screen. */
+  over: boolean;
+  /** Chat is the game's own (already has one). */
+  noChat?: boolean;
+  /** The accent colour of the game. */
+  accent?: string;
+}
+
+const PANEL = 'rgba(14,12,26,0.96)';
+
+export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing, over, noChat, accent = '#4d9fff' }: DockProps) {
+  const key = `${prefix}:${matchId}`;
+  const lines = useTableChat(s => s.lines[key]);
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [note, setNote] = useState<string | null>(null);
+  const [ask, setAsk] = useState(false);
+  const [seen, setSeen] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [now, setNow] = useState(Date.now());
+  const isHost = meId === hostId;
+
+  useEffect(() => { if (!noChat) { bindTableChat(prefix); void loadTableChat(prefix, matchId); } }, [prefix, matchId, noChat]);
+  useEffect(() => {
+    const h = (d: { id?: string; text?: string }) => { if (d?.id === matchId && d.text) { setNotice(d.text); window.setTimeout(() => setNotice(null), 4000); } };
+    (socket as any).on(`${prefix}:notice`, h);
+    return () => { (socket as any).off(`${prefix}:notice`, h); };
+  }, [prefix, matchId]);
+  useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, []);
+  useEffect(() => { if (open) setSeen(lines?.length ?? 0); }, [open, lines]);
+  useEffect(() => { if (!playing) setAsk(false); }, [playing]);
+
+  const all = lines ?? [];
+  const unread = open ? 0 : Math.max(0, all.length - seen);
+  const recent = open ? all.slice(-6) : all.filter(l => now - l.at < 12000).slice(-3);
+  const send = async () => {
+    const t = text.trim();
+    if (!t) return;
+    setText('');
+    const bad = await sayAtTable(prefix, matchId, t);
+    setNote(bad);
+    if (bad) window.setTimeout(() => setNote(null), 2500);
+  };
+  const bottom = 'calc(env(safe-area-inset-bottom, 0px) + 10px)';
+
+  return (
+    <>
+      {notice && <div className="fixed left-1/2 -translate-x-1/2 z-[748] px-3.5 py-2 rounded-full font-mono text-[12px] text-white pointer-events-none" style={{ top: 'calc(env(safe-area-inset-top, 0px) + 58px)', background: PANEL, border: `1px solid ${accent}80` }}>{notice}</div>}
+
+      {!noChat && recent.length > 0 && (
+        <div className="fixed pointer-events-none flex flex-col items-start" style={{ left: 10, right: 60, bottom: `calc(env(safe-area-inset-bottom, 0px) + ${open ? 62 : 58}px)`, gap: 4, zIndex: 745 }} data-testid="tchat-feed">
+          {recent.map(l => (
+            <div key={l.n} className="flex items-center" style={{ gap: 6, maxWidth: '100%', padding: '4px 10px', borderRadius: 14, fontSize: 12.5, background: PANEL, border: `1px solid ${l.watcher ? 'rgba(165,139,255,.5)' : `${accent}59`}`, pointerEvents: 'auto' }}>
+              <span className="font-display font-bold flex-shrink-0 text-white/90">{l.watcher ? '👁 ' : ''}<TableName userId={l.u} name={l.name} />:</span>
+              <span className="font-mono text-white" style={{ wordBreak: 'break-word' }} data-testid="tchat-line">{l.text}</span>
+              {canModerate && l.u !== meId && l.u !== hostId && (
+                <button onClick={() => { if (window.confirm(`გავაჩუმო ${l.name}?`)) void muteAtTable(prefix, matchId, l.u, true); }} aria-label={`გაჩუმება ${l.name}`} style={{ fontSize: 12, flexShrink: 0 }}>🔇</button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="fixed flex items-center" style={{ left: 10, right: 10, bottom, gap: 6, zIndex: 746, pointerEvents: 'none', justifyContent: open ? 'stretch' : 'space-between' }}>
+        {open ? (
+          <div className="flex items-center flex-1" style={{ gap: 6, pointerEvents: 'auto', maxWidth: 460, margin: '0 auto' }}>
+            <input value={text} onChange={e => setText(e.target.value.slice(0, 200))} onKeyDown={e => { if (e.key === 'Enter') void send(); }} autoFocus placeholder={note ?? 'დაწერე ყველასთვის…'} data-testid="tchat-input" maxLength={200}
+              style={{ flex: 1, minWidth: 0, height: 40, borderRadius: 20, padding: '0 14px', fontSize: 14, color: '#fff', background: PANEL, border: `1.5px solid ${note ? '#ff5d6c' : `${accent}80`}`, outline: 'none' }} />
+            <button onClick={() => { void send(); }} disabled={!text.trim()} data-testid="tchat-send" aria-label="გაგზავნა" className="font-display font-black text-white" style={{ width: 40, height: 40, borderRadius: 20, background: accent, opacity: text.trim() ? 1 : 0.5 }}>➤</button>
+            <button onClick={() => setOpen(false)} aria-label="ჩატის დახურვა" className="text-white/60" style={{ width: 32, height: 40, fontSize: 16 }}>✕</button>
+          </div>
+        ) : (
+          <>
+            {isHost && playing ? (
+              <button onClick={() => setAsk(true)} aria-label="თამაშის დასრულება" data-testid="table-terminate" className="font-display font-black active:scale-90 transition-transform whitespace-nowrap"
+                style={{ pointerEvents: 'auto', height: 34, padding: '0 10px', borderRadius: 17, fontSize: 12, color: '#fff', background: 'rgba(255,93,108,.25)', border: '1px solid rgba(255,93,108,.65)' }}>⛔ დასრულება</button>
+            ) : over ? <ReturnButton prefix={prefix} matchId={matchId} accent={accent} /> : <span />}
+            {!noChat && (
+              <button onClick={() => setOpen(true)} data-testid="tchat-open" aria-label="ჩატი" className="relative" style={{ pointerEvents: 'auto', width: 40, height: 40, borderRadius: 20, fontSize: 18, background: PANEL, border: `1.5px solid ${accent}80`, boxShadow: '0 4px 14px rgba(0,0,0,.4)' }}>
+                💬
+                {unread > 0 && <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full font-mono text-[11px] text-white flex items-center justify-center" style={{ background: '#ff5d6c' }}>{unread > 9 ? '9+' : unread}</span>}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+
+      {ask && (
+        <div className="fixed inset-0 z-[760] flex items-center justify-center p-6" style={{ background: 'rgba(5,4,10,0.75)' }} onClick={() => setAsk(false)}>
+          <div className="w-full" style={{ maxWidth: 340, background: 'rgba(14,12,26,0.98)', borderRadius: 18, padding: 18, border: '1px solid rgba(255,93,108,.5)' }} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" data-testid="table-terminate-ask">
+            <p className="font-display font-black text-white" style={{ fontSize: 17, margin: '0 0 6px' }}>⛔ დავასრულოთ თამაში?</p>
+            <p className="font-mono text-white/60" style={{ fontSize: 12.5, margin: '0 0 14px' }}>ყველა ლობიში დაბრუნდება, ქულები განულდება.</p>
+            <div className="flex gap-2">
+              <button onClick={() => { setAsk(false); void terminateTable(prefix, matchId); }} data-testid="table-terminate-yes" className="font-display font-black flex-1 text-white active:scale-95 transition-transform" style={{ height: 44, borderRadius: 12, background: 'linear-gradient(135deg,#ff5d6c,#ff8a5c)' }}>კი</button>
+              <button onClick={() => setAsk(false)} data-testid="table-terminate-no" className="font-display font-bold flex-1 text-white/80 active:scale-95 transition-transform" style={{ height: 44, borderRadius: 12, border: '1.5px solid rgba(255,255,255,.2)' }}>არა</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** "ლობიში დაბრუნება" — everybody at the table may; otherwise the table goes back by itself. */
+function ReturnButton({ prefix, matchId, accent }: { prefix: string; matchId: string; accent: string }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button onClick={() => { setBusy(true); void toLobbyTable(prefix, matchId).finally(() => setBusy(false)); }} disabled={busy} data-testid="table-to-lobby"
+      className="font-display font-black active:scale-95 transition-transform whitespace-nowrap text-white"
+      style={{ pointerEvents: 'auto', height: 34, padding: '0 12px', borderRadius: 17, fontSize: 12.5, background: `${accent}33`, border: `1px solid ${accent}b3` }}>↩ ლობიში დაბრუნება</button>
+  );
+}

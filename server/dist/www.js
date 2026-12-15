@@ -1,5 +1,5 @@
 import { ok, err } from './types/index.js';
-import { createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveMatch, leaveSpectator, isWatching, assignCaptain, setRole, setQuestionCount, startMatch, advanceToDiscussion, submitAnswer, judgeAnswer, nextQuestion, sendChat, seesChat, disconnectSocket, endIfHostGone, resumeForUser, kickFromTable, transferHost, nudge, tableOf, tableView, toPublic, autoAdvanceToJudging, HOST_GRACE_MS, } from './services/wwwService.js';
+import { createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveMatch, leaveSpectator, isWatching, assignCaptain, setRole, setQuestionCount, startMatch, advanceToDiscussion, submitAnswer, judgeAnswer, nextQuestion, sendChat, seesChat, disconnectSocket, endIfHostGone, resumeForUser, kickFromTable, transferHost, nudge, tableOf, tableView, toPublic, autoAdvanceToJudging, HOST_GRACE_MS, allMatches, rematch, } from './services/wwwService.js';
 import { voiceJoin, voiceLeave, voiceGetMatchId } from './services/wwwVoiceService.js';
 import { buildIceConfig } from './lib/iceConfig.js';
 import { emitToPlayers } from './lib/liveSocket.js';
@@ -134,6 +134,8 @@ const adapter = {
         broadcast(io, m); },
     settle: (io, id, t) => settle(io, id, t?.match ?? null),
     leaveOther: (io, socket, keep) => leaveOtherTable(io, socket, keep),
+    lobby: { all: allMatches, get: getMatch, over: 'finished', lobby: 'waiting', rematch },
+    noChat: true,
 };
 export function registerWWWHandlers(io, socket) {
     const userId = () => userIdOf(socket);

@@ -199,4 +199,6 @@ export declare function sendChat(matchId: string, userId: string, nickname: stri
     msg: BlackoutChatMsg;
 } | null;
 export declare function getSafeState(m: BlackoutMatch, viewerUserId: string): BlackoutPublicState;
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export declare const allMatches: () => BlackoutMatch[];
 //# sourceMappingURL=blackoutService.d.ts.map

@@ -216,4 +216,6 @@ export declare const drawVoiceRoom: (matchId: string) => string;
 export declare const drawVoiceRights: (room: string, identity: string) => {
     canPublish: boolean;
 } | null;
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export declare const allMatches: () => DrawMatch[];
 //# sourceMappingURL=drawService.d.ts.map

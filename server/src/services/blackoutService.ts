@@ -573,3 +573,6 @@ export function getSafeState(m: BlackoutMatch, viewerUserId: string): BlackoutPu
     round: m.round,
   };
 }
+
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export const allMatches = () => [...matches.values()];

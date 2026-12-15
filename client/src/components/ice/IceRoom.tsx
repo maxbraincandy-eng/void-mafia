@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { TableDock } from '@/components/ui/TableDock';
 import { useAuthStore } from '@/store/authStore';
 import { useIceStore, icePipe, iceEvents, seatsOf, myId, isWatching, type EmoteEntry } from '@/store/iceStore';
 import { useGameDock } from '@/store/gameDockStore';
@@ -400,6 +401,7 @@ export function RoomScreen({ onLeft, hidden, sound }: { onLeft: () => void; hidd
 
   const layer = (
     <>
+      <TableDock prefix="ice" matchId={room.id} meId={meId} hostId={room.hostId} canModerate={!!room.canModerate} playing={room.status !== 'lobby' && room.status !== 'results'} over={room.status === 'results'} accent={ACCENT} />
       {watchers && <WatchersSheet watchers={room.spectators} myId={meId} onPick={pickWatcher} onClose={() => setWatchers(false)} accent={ACCENT} />}
       <TableToasts wakeToast={wakeToast} watchToast={watchToast} accent={ACCENT} />
       {menuFor && (

@@ -447,3 +447,6 @@ export function recipients(m: WhoSaidMatch): WhoSaidPlayer[] {
 
 /** For tests: forget every match. */
 export function __reset(): void { matches.clear(); }
+
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export const allMatches = () => [...matches.values()];

@@ -181,4 +181,6 @@ export declare function getSafeState(m: WhoSaidMatch, viewerUserId: string): Who
 export declare function recipients(m: WhoSaidMatch): WhoSaidPlayer[];
 /** For tests: forget every match. */
 export declare function __reset(): void;
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export declare const allMatches: () => WhoSaidMatch[];
 //# sourceMappingURL=whoSaidService.d.ts.map

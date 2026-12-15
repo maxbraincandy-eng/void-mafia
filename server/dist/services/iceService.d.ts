@@ -266,4 +266,6 @@ export declare const iceVoiceRights: (room: string, identity: string) => {
 } | null;
 /** For tests. */
 export declare function _reset(): void;
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export declare const allMatches: () => IceMatch[];
 //# sourceMappingURL=iceService.d.ts.map

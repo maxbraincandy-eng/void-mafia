@@ -1,5 +1,5 @@
 import { ok, err, } from './types/index.js';
-import { createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, startMatch, advance, applyInput, pickChar, pickTeam, setMode, addBot, removeBot, rematch, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches, snapshotOf, stateFor, tableOf, ENGINE, } from './services/iceService.js';
+import { createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, startMatch, advance, applyInput, pickChar, pickTeam, setMode, addBot, removeBot, rematch, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches, snapshotOf, stateFor, tableOf, ENGINE, allMatches } from './services/iceService.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
 const ROOM = (id) => `ice:${id}`;
@@ -103,6 +103,7 @@ export function registerIceHandlers(io, socket) {
     const engineOk = (d) => d.engine === undefined || d.engine === ENGINE;
     const STALE = 'თამაში განახლდა — გადატვირთე აპი და თავიდან სცადე.';
     registerTableExtras(io, socket, {
+        lobby: { all: allMatches, get: getMatch, over: 'results', lobby: 'lobby', rematch: rematch },
         prefix: 'ice',
         label: 'ყინულის ბიძგი',
         room: ROOM,

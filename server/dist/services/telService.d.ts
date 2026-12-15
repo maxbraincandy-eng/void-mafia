@@ -245,4 +245,6 @@ export declare const telVoiceRights: (room: string, identity: string) => {
     canPublish: boolean;
 } | null;
 export declare function _reset(): void;
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export declare const allMatches: () => TelMatch[];
 //# sourceMappingURL=telService.d.ts.map

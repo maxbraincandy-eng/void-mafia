@@ -222,4 +222,6 @@ export declare const spyfallVoiceRoom: (matchId: string) => string;
 export declare const spyfallVoiceRights: (room: string, identity: string) => {
     canPublish: boolean;
 } | null;
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export declare const allMatches: () => SpyfallMatch[];
 //# sourceMappingURL=spyfallService.d.ts.map

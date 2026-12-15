@@ -8,9 +8,10 @@ import {
 import {
   createMatch, getMatch, getMatchByCode, listMatches, joinMatch, switchTeam,
   leaveMatch, startMatch, startTurn, markWord, endTurn, rematch, disconnectSocket, getSafeState,
-  resumeForUser, spectateMatch, leaveSpectator, isSpectator, listWatchable,
+  resumeForUser, allMatches, spectateMatch, leaveSpectator, isSpectator, listWatchable,
   kickFromTable, transferHost, nudge, tableOf, type AliasMatch, type AliasWho,
 } from './services/aliasService.js';
+import { registerTableLobbyChat } from './lib/tableSockets.js';
 import { emitToPlayers, socketForUser } from './lib/liveSocket.js';
 import { trackCompletion, ADAPTERS } from './services/gameProgressService.js';
 import { getPlayer, getActiveMute } from './services/playerService.js';
@@ -127,6 +128,11 @@ export function registerAliasHandlers(io: AppServer, socket: AppSocket): void {
       broadcastList(io);
       cb(ok(getSafeState(result.match, uid())));
     } catch (e: any) { cb(err(e.message)); }
+  });
+
+  registerTableLobbyChat<AliasMatch>(io, socket, {
+    prefix: 'alias', room: ROOM, getMatch, settle: (_io, id, m) => { if (m) { broadcastState(io, id); } broadcastList(io); },
+    lobby: { all: allMatches, get: getMatch, over: 'finished', lobby: 'waiting', rematch },
   });
 
   /**

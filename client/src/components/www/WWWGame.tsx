@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { TableDock } from '@/components/ui/TableDock';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useWWWStore } from '@/store/wwwStore';
 import { useAuthStore } from '@/store/authStore';
@@ -1114,6 +1115,7 @@ export function WWWGame() {
         )}
       </AnimatePresence>
 
+      <TableDock prefix="www" matchId={match.id} meId={myId} hostId={match.hostId} canModerate={!!match.canModerate} playing={match.status !== 'waiting' && match.status !== 'finished'} over={match.status === 'finished'} noChat />
       {showWatchers && (
         <WatchersSheet watchers={match.spectators} myId={myId} accent={TABLE_ACCENT}
           onPick={w => pick(w.userId)} onClose={() => setShowWatchers(false)} />

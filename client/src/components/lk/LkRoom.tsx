@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { TableDock } from '@/components/ui/TableDock';
 import { useAuthStore } from '@/store/authStore';
 import { useLkStore, myId, isWatching, type EmoteEntry } from '@/store/lkStore';
 import { useGameDock } from '@/store/gameDockStore';
@@ -467,6 +468,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   const layer = (
     <>
       <style>{LK_CSS}</style>
+      <TableDock prefix="lk" matchId={room.id} meId={meId} hostId={room.hostId} canModerate={!!room.canModerate} playing={room.status !== 'lobby' && room.status !== 'results'} over={room.status === 'results'} accent={ACCENT} />
       {watchers && <WatchersSheet watchers={room.spectators} myId={meId} onPick={pickWatcher} onClose={() => setWatchers(false)} accent={ACCENT} />}
       <TableToasts wakeToast={wakeToast} watchToast={watchToast} accent={ACCENT} />
       {say && <div className="absolute left-1/2 -translate-x-1/2 z-40 pointer-events-none font-mono" role="status" style={{ top: 'calc(env(safe-area-inset-top, 0px) + 100px)', padding: '8px 14px', borderRadius: 14, fontSize: 12.5, background: 'rgba(14,18,30,.97)', border: `1px solid ${C.line}`, color: '#fff', maxWidth: '90%', textAlign: 'center' }}>{say}</div>}

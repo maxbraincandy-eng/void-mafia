@@ -1,5 +1,5 @@
 import { ok, err, } from './types/index.js';
-import { setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, startMatch, advance, setSettings, addBot, removeBot, terminate, backToLobby, rematch, rollAction, moveAction, setAuto, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches, stateFor, tableOf, ENGINE, } from './services/lkService.js';
+import { setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, startMatch, advance, setSettings, addBot, removeBot, backToLobby, rematch, rollAction, moveAction, setAuto, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches, stateFor, tableOf, ENGINE, allMatches } from './services/lkService.js';
 import { recordMatch, getBoard } from './services/lkStats.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
@@ -85,6 +85,7 @@ export function registerLkHandlers(io, socket) {
     const engineOk = (d) => d.engine === undefined || d.engine === ENGINE;
     const STALE = 'თამაში განახლდა — გადატვირთე აპი და თავიდან სცადე.';
     registerTableExtras(io, socket, {
+        lobby: { all: allMatches, get: getMatch, over: 'results', lobby: 'lobby', rematch: backToLobby },
         prefix: 'lk', label: 'ლუდო', room: ROOM, getMatch, getMatchByCode, spectate: spectateMatch, kick: kickFromTable, transferHost, nudge,
         listWatchable, stateFor, broadcast: broadcastState, settle, leaveOther: leaveOtherTable, onWatch: () => { },
     });
@@ -150,15 +151,6 @@ export function registerLkHandlers(io, socket) {
     on('roll', act((id) => rollAction(id, uid()), true));
     on('move', act((id, d) => moveAction(id, uid(), d.piece), true));
     on('auto', act((id, d) => setAuto(id, uid(), !!d.on), true));
-    on('terminate', (d, ack) => {
-        const id = String(d.matchId ?? '');
-        const r = terminate(id, uid());
-        if (!r.ok)
-            return ack(err(r.error));
-        io.to(ROOM(id)).emit('lk:notice', { id, text: 'ჰოსტმა თამაში დაასრულა — ყველა ოთახში ბრუნდება.' });
-        settle(io, id, r.match);
-        ack(ok(null));
-    });
     on('lobby', (d, ack) => { const id = String(d.matchId ?? ''); const r = backToLobby(id, uid()); if (!r.ok)
         return ack(err(r.error)); settle(io, id, r.match); ack(ok(null)); });
     on('rematch', (d, ack) => {

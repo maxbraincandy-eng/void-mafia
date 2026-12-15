@@ -364,4 +364,6 @@ export function recipients(m) {
 }
 /** For tests: forget every match. */
 export function __reset() { matches.clear(); }
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export const allMatches = () => [...matches.values()];
 //# sourceMappingURL=whoSaidService.js.map

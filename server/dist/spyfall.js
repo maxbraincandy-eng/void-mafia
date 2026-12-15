@@ -1,5 +1,5 @@
 import { ok, err, } from './types/index.js';
-import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, leaveMatch, startMatch, beginVoting, castVote, spyGuess, startAccusation, respondAccusation, forceResolveAccusation, nextRound, rematch, disconnectSocket, getSafeState, resumeForUser, spectateMatch, leaveSpectator, isSpectator, listWatchable, kickFromTable, transferHost, nudge, tableOf, } from './services/spyfallService.js';
+import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, leaveMatch, startMatch, beginVoting, castVote, spyGuess, startAccusation, respondAccusation, forceResolveAccusation, nextRound, rematch, disconnectSocket, getSafeState, resumeForUser, spectateMatch, leaveSpectator, isSpectator, listWatchable, kickFromTable, transferHost, nudge, tableOf, allMatches } from './services/spyfallService.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
 import { voiceJoin as spyVoiceJoin, voiceLeave as spyVoiceLeave, voiceGetMatchId as spyVoiceGetMatchId, } from './services/spyfallVoiceService.js';
@@ -130,6 +130,7 @@ export function registerSpyfallHandlers(io, socket) {
     const uid = () => userId(socket);
     // Watching, removing, handing over, waking up — answered by the table kit, in this game's terms.
     registerTableExtras(io, socket, {
+        lobby: { all: allMatches, get: getMatch, over: 'finished', lobby: 'waiting', rematch: rematch },
         prefix: 'spy',
         label: 'ჯაშუში',
         room: ROOM,

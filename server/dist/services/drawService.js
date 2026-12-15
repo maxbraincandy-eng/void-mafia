@@ -500,4 +500,6 @@ export function getSafeState(m, viewerUserId) {
 export const drawVoiceRoom = (matchId) => `draw_${matchId}`;
 /** Who may be HEARD in a match's voice room: its players. A watcher or a stranger only listens. */
 export const drawVoiceRights = voiceRights('draw', getMatch);
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export const allMatches = () => [...matches.values()];
 //# sourceMappingURL=drawService.js.map

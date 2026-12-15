@@ -218,4 +218,6 @@ export declare const lkVoiceRights: (room: string, identity: string) => {
     canPublish: boolean;
 } | null;
 export declare function _reset(): void;
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export declare const allMatches: () => LkMatch[];
 //# sourceMappingURL=lkService.d.ts.map

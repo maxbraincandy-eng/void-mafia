@@ -16,8 +16,7 @@ import {
 import {
   setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch,
   kickFromTable, transferHost, nudge, startMatch, advance, setOptions, submitDrawing, vote, rematch, emote, resumeForUser, disconnectSocket,
-  sweepIdle, activeMatches, stateFor, drawingsOf, tableOf, ENGINE, type GalMatch,
-} from './services/galService.js';
+  sweepIdle, activeMatches, stateFor, drawingsOf, tableOf, ENGINE, type GalMatch, allMatches } from './services/galService.js';
 import { recordMatch, getBoard } from './services/galStats.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
@@ -102,6 +101,7 @@ export function registerGalHandlers(io: AppServer, socket: AppSocket): void {
   const STALE = 'თამაში განახლდა — გადატვირთე აპი და თავიდან სცადე.';
 
   registerTableExtras<GalMatch>(io, socket, {
+    lobby: { all: allMatches, get: getMatch, over: 'results', lobby: 'lobby', rematch: rematch },
     prefix: 'gal',
     label: 'გალერეა',
     room: ROOM,

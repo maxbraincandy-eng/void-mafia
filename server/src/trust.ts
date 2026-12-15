@@ -12,8 +12,7 @@ import {
 import {
   setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch,
   kickFromTable, transferHost, nudge, startMatch, advance, choose, setSettings, rematch, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches,
-  stateFor, tableOf, ENGINE, type TrustMatch,
-} from './services/trustService.js';
+  stateFor, tableOf, ENGINE, type TrustMatch, allMatches } from './services/trustService.js';
 import { recordMatch, getBoard } from './services/trustStats.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
@@ -91,6 +90,7 @@ export function registerTrustHandlers(io: AppServer, socket: AppSocket): void {
   const STALE = 'თამაში განახლდა — გადატვირთე აპი და თავიდან სცადე.';
 
   registerTableExtras<TrustMatch>(io, socket, {
+    lobby: { all: allMatches, get: getMatch, over: 'results', lobby: 'lobby', rematch: rematch },
     prefix: 'trust', label: 'ნდობა თუ ღალატი', room: ROOM, getMatch, getMatchByCode, spectate: spectateMatch, kick: kickFromTable, transferHost, nudge,
     listWatchable, stateFor, broadcast: broadcastState, settle, leaveOther: leaveOtherTable, onWatch: () => {},
   });

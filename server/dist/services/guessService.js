@@ -538,4 +538,6 @@ export function emote(matchId, userId, e, now = Date.now()) {
 export const guessVoiceRoom = (matchId) => `guess_${matchId}`;
 export const guessVoiceRights = voiceRights('guess', id => matches.get(id) ?? null);
 export function _reset() { matches.clear(); playerMatch.clear(); }
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export const allMatches = () => [...matches.values()];
 //# sourceMappingURL=guessService.js.map

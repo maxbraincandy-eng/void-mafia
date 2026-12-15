@@ -1,5 +1,5 @@
 import { ok, err, } from './types/index.js';
-import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, leaveMatch, startMatch, chooseWord, autoChoose, guess, endTurn, nextTurn, rematch, disconnectSocket, getSafeState, addSeg, clearCanvas, resumeForUser, insiders, spectateMatch, leaveSpectator, isSpectator, listWatchable, kickFromTable, transferHost, nudge, tableOf, } from './services/drawService.js';
+import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, leaveMatch, allMatches, startMatch, chooseWord, autoChoose, guess, endTurn, nextTurn, rematch, disconnectSocket, getSafeState, addSeg, clearCanvas, resumeForUser, insiders, spectateMatch, leaveSpectator, isSpectator, listWatchable, kickFromTable, transferHost, nudge, tableOf, } from './services/drawService.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
 import { trackCompletion, ADAPTERS } from './services/gameProgressService.js';
@@ -86,6 +86,8 @@ function leaveOtherTable(io, socket, keepMatchId) {
         standUp(io, socket, cur.id);
 }
 const adapter = {
+    lobby: { all: allMatches, get: getMatch, over: 'finished', lobby: 'waiting', rematch },
+    noChat: true,
     prefix: 'draw',
     label: 'Draw',
     room: ROOM,

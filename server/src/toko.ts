@@ -15,8 +15,7 @@ import {
 import {
   createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch,
   kickFromTable, transferHost, nudge, startMatch, applyCasts, allFinished, closesAt, live, finalize, rematch, emote, resumeForUser,
-  disconnectSocket, stateFor, resumeInfo, tableOf, soloStart, soloFinish, soloCounts, fishOf, dailySeed, ENGINE, type TkMatch,
-} from './services/tokoService.js';
+  disconnectSocket, stateFor, resumeInfo, tableOf, soloStart, soloFinish, soloCounts, fishOf, dailySeed, ENGINE, type TkMatch, allMatches } from './services/tokoService.js';
 import { recordRound, recordDaily, getMine, getBoard, getGhost, type Scope } from './services/tokoStats.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
@@ -160,6 +159,7 @@ export function registerTokoHandlers(io: AppServer, socket: AppSocket): void {
   const STALE = 'თამაში განახლდა — გადატვირთე აპი და თავიდან სცადე.';
 
   registerTableExtras<TkMatch>(io, socket, {
+    lobby: { all: allMatches, get: getMatch, over: 'results', lobby: 'lobby', rematch: rematch },
     prefix: 'toko',
     label: 'თოკო',
     room: ROOM,

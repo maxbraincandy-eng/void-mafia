@@ -1,5 +1,5 @@
 import { ok, err, } from './types/index.js';
-import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, switchTeam, setSpymaster, leaveMatch, startMatch, giveClue, guessCard, passTurn, rematch, disconnectSocket, getSafeState, resumeForUser, spectateMatch, leaveSpectator, isSpectator, listWatchable, kickFromTable, transferHost, nudge, tableOf, } from './services/codenamesService.js';
+import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, switchTeam, setSpymaster, leaveMatch, startMatch, giveClue, guessCard, passTurn, rematch, disconnectSocket, getSafeState, resumeForUser, spectateMatch, leaveSpectator, isSpectator, listWatchable, kickFromTable, transferHost, nudge, tableOf, allMatches } from './services/codenamesService.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
 import { trackCompletion, ADAPTERS } from './services/gameProgressService.js';
@@ -47,6 +47,7 @@ function leaveOtherTable(io, socket, keepMatchId) {
 export function registerCodenamesHandlers(io, socket) {
     const uid = () => userId(socket);
     registerTableExtras(io, socket, {
+        lobby: { all: allMatches, get: getMatch, over: 'finished', lobby: 'waiting', rematch: rematch },
         prefix: 'cn',
         label: 'Codenames',
         room: ROOM,

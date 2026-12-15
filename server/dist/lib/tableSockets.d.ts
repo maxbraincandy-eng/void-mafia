@@ -1,6 +1,7 @@
 import type { Server, Socket } from 'socket.io';
 import { ServerToClientEvents, ClientToServerEvents, InterServerEvents, SocketData } from '../types/index.js';
 import type { Who, Seat, Table } from '../services/tableKit.js';
+import { type LobbyOps } from '../services/tableLobby.js';
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 type AppServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 /**
@@ -42,6 +43,10 @@ export interface TableAdapter<M extends Table> {
     leaveOther(io: AppServer, socket: AppSocket, keepMatchId?: string): void;
     /** What a new watcher is sent at once besides the state (a drawing so far). */
     onWatch?(socket: AppSocket, m: M): void;
+    /** How the game goes back to its lobby: `<prefix>:terminate`, `:to_lobby` and the return after a while. */
+    lobby?: LobbyOps<any>;
+    /** No shared chat (the game's own talk is enough). */
+    noChat?: boolean;
 }
 /**
  * Watching a table, removing somebody from it, handing it over, and waking somebody up — the events every table
@@ -49,5 +54,9 @@ export interface TableAdapter<M extends Table> {
  * still answers its own (create, join, leave, start, …) and sends its own states.
  */
 export declare function registerTableExtras<M extends Table>(io: AppServer, socket: AppSocket, a: TableAdapter<M>): void;
+/** What the lobby and chat events need of a game: it can be a game that does not use the rest of the kit (alias). */
+export type LobbyChatAdapter<M extends Table> = Pick<TableAdapter<M>, 'prefix' | 'room' | 'getMatch' | 'settle' | 'lobby' | 'noChat'>;
+/** `<prefix>:terminate`, `:to_lobby` (and the return after a while), `:tchat`, `:tchat_hist`, `:tchat_mute`. */
+export declare function registerTableLobbyChat<M extends Table>(io: AppServer, socket: AppSocket, a: LobbyChatAdapter<M>): void;
 export {};
 //# sourceMappingURL=tableSockets.d.ts.map

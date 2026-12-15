@@ -13,7 +13,7 @@ import {
 } from './types/index.js';
 import {
   createMatch, getMatch, getMatchByCode, listMatches, joinMatch, leaveMatch,
-  startMatch, chooseWord, autoChoose, guess, endTurn, nextTurn, rematch,
+  allMatches, startMatch, chooseWord, autoChoose, guess, endTurn, nextTurn, rematch,
   disconnectSocket, getSafeState, addSeg, clearCanvas, resumeForUser, insiders,
   spectateMatch, leaveSpectator, isSpectator, listWatchable, kickFromTable, transferHost, nudge, tableOf,
   type DrawSeg, type DrawMatch,
@@ -98,6 +98,8 @@ function leaveOtherTable(io: AppServer, socket: AppSocket, keepMatchId?: string)
 }
 
 const adapter: TableAdapter<DrawMatch> = {
+  lobby: { all: allMatches, get: getMatch, over: 'finished', lobby: 'waiting', rematch },
+  noChat: true,
   prefix: 'draw',
   label: 'Draw',
   room: ROOM,

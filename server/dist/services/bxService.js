@@ -699,4 +699,6 @@ export const bxVoiceRoom = (matchId) => `bx_${matchId}`;
 export const bxVoiceRights = voiceRights('bx', id => matches.get(id) ?? null);
 /** For tests. */
 export function _reset() { matches.clear(); playerMatch.clear(); }
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export const allMatches = () => [...matches.values()];
 //# sourceMappingURL=bxService.js.map

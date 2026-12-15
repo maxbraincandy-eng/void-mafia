@@ -417,4 +417,6 @@ export const codenamesVoiceRoom = (matchId) => `codenames_${matchId}`;
  * listens. Null for a room that is not a Codenames one.
  */
 export const codenamesVoiceRights = voiceRights('codenames', id => matches.get(id) ?? null);
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export const allMatches = () => [...matches.values()];
 //# sourceMappingURL=codenamesService.js.map

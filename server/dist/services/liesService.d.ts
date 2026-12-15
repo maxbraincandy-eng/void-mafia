@@ -252,5 +252,7 @@ export declare const liesVoiceRoom: (matchId: string) => string;
 export declare const liesVoiceRights: (room: string, identity: string) => {
     canPublish: boolean;
 } | null;
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export declare const allMatches: () => LiesMatch[];
 export {};
 //# sourceMappingURL=liesService.d.ts.map

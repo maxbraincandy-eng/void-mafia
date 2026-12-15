@@ -609,4 +609,6 @@ export function getSafeState(m, viewerUserId) {
 export const liesVoiceRoom = (matchId) => `lies_${matchId}`;
 /** Who may be HEARD in a table's voice room: its players. A watcher, or anybody else, only listens. */
 export const liesVoiceRights = voiceRights('lies', getMatch);
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export const allMatches = () => [...matches.values()];
 //# sourceMappingURL=liesService.js.map
