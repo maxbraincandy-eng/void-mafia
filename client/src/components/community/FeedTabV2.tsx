@@ -238,7 +238,7 @@ export function FeedTabV2({ onOpenProfile }: { onOpenProfile: (playerId: string)
 
       {/* One thin segmented filter + the two feed actions (Live, new post). */}
       <div className="flex items-center gap-2">
-        <nav aria-label="Feed filters" className="flex min-w-0 flex-1 items-center gap-0.5 rounded-xl border border-white/[0.07] bg-[#151720]/90 p-[3px]">
+        <nav aria-label="Feed filters" className="flex min-w-0 flex-1 items-center justify-between gap-0.5 rounded-xl border border-white/[0.07] bg-[#151720]/90 p-[3px]">
           {([
             { id: 'all' as FeedCategory, label: t.community.feedCategories.all },
             { id: 'following' as FeedCategory, label: t.community.feedCategories.following },
@@ -251,7 +251,7 @@ export function FeedTabV2({ onOpenProfile }: { onOpenProfile: (playerId: string)
                 type="button"
                 onClick={() => pickCategory(item.id)}
                 aria-pressed={active}
-                className="h-[30px] min-w-0 flex-1 truncate rounded-[9px] px-1.5 text-[12px] font-semibold whitespace-nowrap transition-all active:scale-[0.98]"
+                className="h-[30px] min-w-0 flex-auto truncate rounded-[9px] px-2 text-[11.5px] font-semibold whitespace-nowrap transition-all active:scale-[0.98]"
                 style={{
                   color: active ? '#fff' : 'rgba(255,255,255,0.5)',
                   background: active ? 'linear-gradient(110deg, rgba(139,92,246,0.3), rgba(99,102,241,0.16))' : 'transparent',
