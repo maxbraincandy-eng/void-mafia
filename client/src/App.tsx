@@ -6,6 +6,7 @@ import clsx from 'clsx';
 import { useAuthStore } from '@/store/authStore';
 import { useNameColorStore } from '@/store/nameColorStore';
 import { useSocialStore } from '@/store/socialStore';
+import { useHermesStore } from '@/store/hermesStore';
 import type { DmToast as DmToastData } from '@/store/socialStore';
 import { LoginPage } from '@/pages/LoginPage';
 import { CommunityPage } from '@/pages/CommunityPage';
@@ -132,6 +133,14 @@ const WatchPartyRoom = lz(() => import('@/components/watchparty/WatchPartyRoom')
 const DrawGame = lz(() => import('@/components/draw/DrawGame').then(m => m.DrawGame));
 const CodenamesGame = lz(() => import('@/components/codenames/CodenamesGame').then(m => m.CodenamesGame));
 const VirtualSpace = lz(() => import('@/components/space/VirtualSpace').then(m => m.VirtualSpace));
+// Panels that only matter once opened mount on first open (and stay mounted, so they can animate out).
+function Once({ when, children }: { when: boolean; children: React.ReactNode }) {
+  const seen = useRef(false);
+  if (when) seen.current = true;
+  return seen.current ? <>{children}</> : null;
+}
+function MoreGate(p: React.ComponentProps<typeof MorePanel>) { const o = useSocialStore(s => s.morePanelOpen); return <Once when={o}><MorePanel {...p} /></Once>; }
+function HermesGate() { const o = useHermesStore(s => s.isOpen); return <Once when={o}><HermesPanel /></Once>; }
 // Once the browser is idle, fetch the Games hub (the most-visited tab after the feed) so opening it is instant.
 { const idle = (window as any).requestIdleCallback as ((f: () => void, o?: { timeout: number }) => void) | undefined;
   const prefetch = () => { void import('@/pages/GamesPage').catch(() => {}); };
@@ -738,7 +747,7 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
         </div>,
         document.body
       )}
-      <MorePanel
+      <MoreGate
         isOwner={isOwner}
         isAdmin={isAdminUp}
         isMod={isMod}
@@ -1088,7 +1097,7 @@ export default function App() {
         <ModNoticeOverlay />
       </AnimatePresence>
       {/* Global social overlays — rendered outside Screen so they work from any page/game view */}
-      <PlayerProfileModal playerId={profilePopupId} onClose={closeProfile} />
+      <Once when={!!profilePopupId}><PlayerProfileModal playerId={profilePopupId} onClose={closeProfile} /></Once>
       <DmPanel />
       <FriendRequestOverlay />
       <GameInviteOverlay />
@@ -1103,11 +1112,11 @@ export default function App() {
       <ModAlertPanel />
       {profile?.isModerator && <ModQuickPanel />}
       <GiftReceivedAnimation notification={giftNotif} onDismiss={() => setGiftNotif(null)} />
-      <CoinShopModal open={shopOpen} onClose={() => setShopOpen(false)} profileId={profile?.id ?? ''} />
-      <ShopSuccessModal open={shopSuccess} onClose={() => setShopSuccess(false)} />
+      <Once when={shopOpen}><CoinShopModal open={shopOpen} onClose={() => setShopOpen(false)} profileId={profile?.id ?? ''} /></Once>
+      <Once when={shopSuccess}><ShopSuccessModal open={shopSuccess} onClose={() => setShopSuccess(false)} /></Once>
       {/* Hermes AI assistant — live (Groq provider) */}
       <HermesToggle />
-      <HermesPanel />
+      <HermesGate />
       <NotificationPrompt />
       <CallOverlay />
       <AnimatePresence>

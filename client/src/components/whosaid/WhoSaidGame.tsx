@@ -32,6 +32,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { socket } from '@/lib/socket';
 import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
+import { GameResults } from '@/components/ui/GameResults';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { VoiceDisguiseButton } from '@/components/game/VoiceDisguiseButton';
 
@@ -418,25 +419,8 @@ export function WhoSaidGame({ onClose, myName }: {
         {/* ── Finished ─────────────────────────────────────────────────────── */}
         {st?.status === 'finished' && (
           <div className="flex-1 py-3">
-            <p className="text-5xl text-center mb-3">🏆</p>
-            <p className="font-display font-black text-white text-center pb-4" style={{ fontSize: 22 }}>
-              დასრულდა
-            </p>
-            <PlayerList players={[...st.players].sort((a, b) => b.score - a.score)} myId={myId} rank />
-            <div className="flex gap-2 pt-4">
-              {isHost && (
-                <button onClick={again} disabled={busy}
-                  className="flex-1 h-12 rounded-2xl font-display font-bold text-[15px]"
-                  style={{ background: ACCENT, color: '#0a0611' }}>
-                  კიდევ
-                </button>
-              )}
-              <button onClick={leave}
-                className="flex-1 h-12 rounded-2xl font-mono text-[13px] text-white/80"
-                style={{ background: 'rgba(255,255,255,0.1)' }}>
-                გასვლა
-              </button>
-            </div>
+            <GameResults title="ვინ თქვა?" accent={ACCENT} mine={myId} isHost={isHost} onRematch={() => { void again(); }} onExit={leave} shareTitle="ვინ თქვა? · voidmafia.one" testId="whosaid-results"
+              rows={(() => { const l = [...st.players].sort((a, b) => b.score - a.score); return l.map((p, i) => ({ userId: p.userId, name: p.nickname, place: i > 0 && p.score === l[i - 1]!.score ? l.findIndex(x => x.score === p.score) + 1 : i + 1, score: p.score })); })()} />
           </div>
         )}
       </div>

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { toLobbyTable } from '@/store/tableChat';
+import { GameResults } from '@/components/ui/GameResults';
 import { TableDock } from '@/components/ui/TableDock';
 import { createPortal } from 'react-dom';
 import { SFX } from '@/lib/audioEngine';
@@ -464,21 +466,17 @@ export function SpyfallGame() {
               {match.dissolved ? (
                 <p className="font-display font-bold text-xl mb-6 text-white">თამაში დასრულდა — მოთამაშემ დატოვა</p>
               ) : (
-                <>
-                  <p className="font-display font-bold text-2xl mb-1" style={{ color: '#ffd34d' }}>
-                    <TableNameList people={match.players.filter(p => match.winnerIds.includes(p.userId))} />
-                  </p>
-                  <p className="font-mono text-[13px] text-white/50 mb-6">გაიმარჯვ{match.winnerIds.length > 1 ? 'ეს' : 'ა'}!</p>
-                  <div className="mb-6">{Scoreboard({ highlightWinners: true })}</div>
-                </>
+                <GameResults title="ჯაშუში" accent="#ff5d6c" mine={myId} isHost={isHost} spectator={amSpectator} onRematch={() => rematch()} onLobby={() => { void toLobbyTable('spy', match.id); }} onExit={() => setShowExit(true)} shareTitle="ჯაშუში · voidmafia.one" testId="spy-results"
+                  onPick={id => { const p = match.players.find(x => x.userId === id); if (p) pickPlayer(p); }}
+                  rows={(() => { const l = [...match.players].sort((a, b) => b.score - a.score); return l.map((p, i) => ({ userId: p.userId, name: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, place: match.winnerIds.includes(p.userId) ? 1 : Math.max(2, i + 1), score: p.score })); })()} />
               )}
-              <div className="flex flex-col gap-2.5 items-stretch max-w-[280px] mx-auto">
+              {match.dissolved && <div className="flex flex-col gap-2.5 items-stretch max-w-[280px] mx-auto">
                 {isHost && !match.dissolved && (
                   <button onClick={() => rematch()} className="py-3 rounded-xl font-display font-bold text-sm text-white" style={{ background: 'linear-gradient(135deg,#ff5d6c,#7c3aed)' }}>თავიდან</button>
                 )}
                 {/* Like every way out: it asks where to — the app with the room kept, or out. */}
                 <button onClick={() => setShowExit(true)} className="py-3 rounded-xl font-mono text-sm text-white/50" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>გასვლა</button>
-              </div>
+              </div>}
             </div>
           )}
         </div>

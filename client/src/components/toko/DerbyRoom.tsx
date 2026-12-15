@@ -272,7 +272,7 @@ function Results({ results, meId, onPick, isHost, spectator, onRematch, onLobby,
   const rest = results.filter(r => r.podium === 0);
   return (
     <div className="flex flex-col" style={{ gap: 10 }}>
-      <GameResults title="თოკო დერბი" accent={ACCENT} mine={meId} isHost={isHost} spectator={spectator} onRematch={onRematch} onLobby={onLobby} onExit={onExit} shareTitle="თოკო დერბი · voidmafia.one" onPick={id => { const r = results.find(x => x.userId === id); if (r) onPick(r); }}
+      <GameResults title="თოკო და ქაშაყუნები" accent={ACCENT} mine={meId} isHost={isHost} spectator={spectator} onRematch={onRematch} onLobby={onLobby} onExit={onExit} shareTitle="თოკო და ქაშაყუნები · voidmafia.one" onPick={id => { const r = results.find(x => x.userId === id); if (r) onPick(r); }}
         highlights={(() => { const b = [...results].sort((a, c) => c.fish - a.fish)[0]; const k = [...results].sort((a, c) => c.bestCombo - a.bestCombo)[0]; return [b && b.fish > 0 && { icon: '🐟', label: `${b.fish} თევზი`, who: b.nickname }, k && k.bestCombo > 1 && { icon: '🔥', label: `კომბო ${k.bestCombo}`, who: k.nickname }].filter(Boolean) as Array<{ icon: string; label: string; who: string }>; })()}
         rows={results.map(r => ({ userId: r.userId, name: r.nickname, avatar: r.avatar, avatarUrl: r.avatarUrl, frame: r.frame, place: r.rank, score: fmt(r.score), extra: r.played ? `${r.fish} თევზი · კომბო ${r.bestCombo}` : 'ცოტა ბადე ესროლა' }))}>
       {me && (

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { toLobbyTable } from '@/store/tableChat';
+import { GameResults } from '@/components/ui/GameResults';
 import { TableDock } from '@/components/ui/TableDock';
 import { createPortal } from 'react-dom';
 import { SFX } from '@/lib/audioEngine';
@@ -289,12 +291,11 @@ export function CodenamesGame() {
                 <p className="text-center font-mono text-[12px] text-white/30 mb-2">შენი აგენტები ცნობენ…</p>
               )}
 
+              {match.status === 'finished' && match.assassinFired && <p className="text-center font-mono text-[13px] text-neon-red mt-2">💀 მკვლელი გაიხსნა!</p>}
               {match.status === 'finished' && (
-                <div className="flex flex-col gap-2.5 items-stretch max-w-[280px] mx-auto mt-4">
-                  {match.assassinFired && <p className="text-center font-mono text-[13px] text-neon-red mb-1">💀 მკვლელი გაიხსნა!</p>}
-                  {isHost && !amSpectator && <button onClick={() => rematch()} className="py-3 rounded-xl font-display font-bold text-sm text-white" style={{ background: 'linear-gradient(135deg,#ff5d6c,#4d9fff)' }}>თავიდან</button>}
-                  {/* Like every way out of the table: it asks where to. */}
-                  <button onClick={() => setShowExit(true)} className="py-3 rounded-xl font-mono text-sm text-white/50" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>გასვლა</button>
+                <div className="mt-4">
+                  <GameResults title="Codenames" accent={ACCENT} mine={myId} isHost={isHost && !amSpectator} spectator={amSpectator} onRematch={() => rematch()} onLobby={() => { void toLobbyTable('cn', match.id); }} onExit={() => setShowExit(true)} shareTitle="Codenames · voidmafia.one" testId="cn-results"
+                    rows={match.players.map(p => ({ userId: p.userId, name: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, place: !match.dissolved && (match.winner === null || match.winner === p.team) ? 1 : 2, extra: `${TEAM[p.team]!.gen}${p.isSpymaster ? ' · 🕵️' : ''}` }))} />
                 </div>
               )}
 

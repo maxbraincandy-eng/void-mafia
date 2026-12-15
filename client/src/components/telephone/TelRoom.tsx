@@ -220,7 +220,7 @@ function Results({ room, meId, onPick, isHost, spectator, onRematch, onLobby, on
         <p className="font-display font-black" style={{ fontSize: 19, margin: 0, color: C.gold }}>{winners.length ? (winners.length > 1 ? 'ყველაზე სასაცილოები!' : 'ყველაზე სასაცილო!') : 'მატჩი დასრულდა'}</p>
         {me && <p className="font-display font-bold" style={{ fontSize: 13, margin: '8px 0 0', color: room.winnerIds.includes(meId) ? C.gold : C.mute }}>{room.winnerIds.includes(meId) ? '🎉 შენ ყველაზე მეტი გაცინე!' : `${ranked.indexOf(me) + 1}-ე ადგილი`}</p>}
       </Card>
-      <GameResults title="ტელეფონი" accent={ACCENT} mine={meId} isHost={isHost} spectator={spectator} onRematch={onRematch} onLobby={onLobby} onExit={onExit} shareTitle="ტელეფონი · voidmafia.one" onPick={id => { const p = ranked.find(x => x.userId === id); if (p) onPick(p); }}
+      <GameResults title="გატეხილი ტელეფონი" accent={ACCENT} mine={meId} isHost={isHost} spectator={spectator} onRematch={onRematch} onLobby={onLobby} onExit={onExit} shareTitle="გატეხილი ტელეფონი · voidmafia.one" onPick={id => { const p = ranked.find(x => x.userId === id); if (p) onPick(p); }}
         rows={ranked.map((p, i) => ({ userId: p.userId, name: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, place: i > 0 && p.score === ranked[i - 1]!.score ? ranked.findIndex(x => x.score === p.score) + 1 : i + 1, score: `😂 ${p.score}` }))}
         more={<>
       <Label>ყველა ბმა თავიდან — გაუზიარე მეგობრებს!</Label>

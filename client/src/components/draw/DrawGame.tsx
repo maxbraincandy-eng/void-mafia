@@ -372,7 +372,7 @@ export function DrawGame() {
       {/* ══ FINISHED ══ */}
       {match.status === 'finished' && !match.dissolved && (
         <div className="flex-1 overflow-y-auto p-4"><div className="max-w-md mx-auto">
-          <GameResults title="დახაზე და გამოიცანი" accent={ACCENT} mine={myId} isHost={isHost} spectator={amSpectator} onRematch={() => rematch()} onLobby={() => { void toLobbyTable('draw', match.id); }} onExit={() => setShowExit(true)} shareTitle="დახაზე და გამოიცანი · voidmafia.one" testId="draw-results"
+          <GameResults title="დახაზე & გამოიცანი" accent={ACCENT} mine={myId} isHost={isHost} spectator={amSpectator} onRematch={() => rematch()} onLobby={() => { void toLobbyTable('draw', match.id); }} onExit={() => setShowExit(true)} shareTitle="დახაზე და გამოიცანი · voidmafia.one" testId="draw-results"
             onPick={id => { const b = board.find(x => x.p.userId === id); if (b && !b.gone) pickPlayer(b.p as DrawPublicPlayer); }}
             rows={board.filter(b => !b.gone).map(({ p }, i, l) => ({ userId: p.userId, name: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, place: i > 0 && p.score === l[i - 1]!.p.score ? l.findIndex(x => x.p.score === p.score) + 1 : i + 1, score: p.score }))} />
         </div></div>

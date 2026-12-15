@@ -301,7 +301,7 @@ function Results({ room, results, meId, onPick, isHost, spectator, onRematch, on
         </p>
         {me && <p className="font-display font-bold" style={{ fontSize: 13, margin: '8px 0 0', color: me.won ? C.gold : C.mute }}>{me.won ? '🏆 გამარჯვებული ხარ!' : `${me.rank}-ე ადგილი`}</p>}
       </Card>
-      <GameResults title="ყინულის არენა" accent={ACCENT} mine={meId} isHost={isHost} spectator={spectator} onRematch={onRematch} onLobby={onLobby} onExit={onExit} shareTitle="ყინულის არენა · voidmafia.one" onPick={id => { const r = results.find(x => x.userId === id); if (r && !r.bot) onPick(r); }}
+      <GameResults title="ყინულის ბიძგი" accent={ACCENT} mine={meId} isHost={isHost} spectator={spectator} onRematch={onRematch} onLobby={onLobby} onExit={onExit} shareTitle="ყინულის ბიძგი · voidmafia.one" onPick={id => { const r = results.find(x => x.userId === id); if (r && !r.bot) onPick(r); }}
         rows={results.map(r => ({ userId: r.userId, name: r.bot ? `${CHAR_NAMES[r.char]} 🤖` : r.nickname, avatar: r.avatar, avatarUrl: r.avatarUrl, frame: r.frame, place: r.rank, score: r.wins, extra: `${CHAR_NAMES[r.char]}${duo ? ` · ${TEAM_NAME[r.team] ?? ''}` : ''}` }))} />
     </div>
   );
