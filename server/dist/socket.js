@@ -32,7 +32,7 @@ import { registerBnkHandlers, handleBnkDisconnect } from './bnk.js';
 import { registerLkHandlers, handleLkDisconnect } from './lk.js';
 import { registerKingHandlers } from './services/kingStats.js';
 import { registerGuessHandlers, handleGuessDisconnect } from './guess.js';
-import { registerP2PVoice } from './p2pVoice.js';
+import { registerP2PVoice, refreshP2PHidden } from './p2pVoice.js';
 import { registerVoiceDiag } from './voiceDiag.js';
 import { registerNewsHandlers } from './news.js';
 import { registerCrowdHandlers } from './crowd.js';
@@ -4637,6 +4637,7 @@ export function attachSocketHandlers(io) {
                 if (!mod || (mod.moderatorLevel !== 'owner' && mod.moderatorLevel !== 'admin'))
                     throw new Error('Admins only.');
                 setWatchHidden(pid, !!enabled);
+                refreshP2PHidden(io, pid);
                 cb?.(ok({ enabled: !!enabled }));
             }
             catch (e) {
@@ -4651,6 +4652,7 @@ export function attachSocketHandlers(io) {
                 if (!mod || mod.moderatorLevel !== 'owner')
                     throw new Error('Owner only.');
                 setInvisible(pid, !!enabled);
+                refreshP2PHidden(io, pid);
                 broadcastOnlineCount(io); // others' online count drops/rises accordingly
                 await addModLog('broadcast', pid, mod.username, 'system', 'system', null, `Invisible Mode: ${enabled ? 'ON' : 'OFF'}`);
                 cb(ok({ enabled: !!enabled }));

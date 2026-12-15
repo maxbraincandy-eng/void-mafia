@@ -36,6 +36,12 @@ export declare const TEAM_OF: Record<Role, Team>;
 /** The night, in the order roles are woken. */
 export declare const NIGHT_ORDER: readonly ["mafia", "informant", "brother", "detective", "pickpocket", "intriguer", "drunk", "insomniac"];
 export type Step = (typeof NIGHT_ORDER)[number];
+/**
+ * The steps of THIS game's night: exactly the roles that are in the role set (that list is public, so skipping the
+ * others leaks nothing), in the stated order. A role in the set keeps its step whether its card is with a player or
+ * in the middle, so the length of the night never shows where a card is.
+ */
+export declare const nightSteps: (counts: RoleCounts) => Step[];
 export declare const MIN_PLAYERS = 3;
 export declare const MAX_PLAYERS = 10;
 export declare const presetFor: (players: number) => RoleCounts;

@@ -21,7 +21,7 @@ export function returnToLobby(o, id, byUserId) {
     return { match: toLobby(o, m) };
 }
 /** Tables that have been over for `RETURN_MS` go back to the lobby. `since` is the sweeper's own memory. */
-export function sweepFinished(o, since, now = Date.now(), after = RETURN_MS) {
+export function sweepFinished(o, since, now = Date.now(), after = o.returnMs ?? RETURN_MS) {
     const out = [];
     const live = new Set();
     for (const m of o.all()) {

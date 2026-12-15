@@ -13,10 +13,18 @@
 import type { Server, Socket } from 'socket.io';
 type AnySocket = Socket<any, any, any, any>;
 type AnyServer = Server<any, any, any, any>;
+/** `hidden`: an owner/admin watching unseen — the others' headcount must not include them (lib/stealth.ts). `pid` is the account, which stealth keys on. */
 interface Member {
     identity: string;
     publish: boolean;
+    hidden?: boolean;
+    pid?: string;
 }
+/**
+ * `mod:set_watch_hidden` can come after the phone has already joined the voice room (the choice is asked when somebody sits
+ * down to watch): tell the others about the change now, so the headcount does not wait for the next join.
+ */
+export declare function refreshP2PHidden(io: AnyServer, pid: string): void;
 export interface P2POptions {
     /** The private room (`<id>::mafia`, …) this socket may enter right now, if any. */
     privateRoomFor?: (socket: AnySocket) => string | null;

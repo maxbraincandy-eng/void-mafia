@@ -54,17 +54,32 @@ export declare const AI: {
     epilogueSystem: string;
     epilogueIntro: string;
 };
-/** The fallback epilogue, from the rules, when the AI is not there. */
+/**
+ * The fallback epilogue, from the rules, when the AI is not there. Players' names stay in the nominative (never declined);
+ * the sentences are picked by what the survivors really hold (see fallbackEpilogue in bnkService.ts), so two games read differently.
+ */
 export declare const FALLBACK: {
-    intro: (years: number) => string;
-    survived: string;
-    partly: string;
-    failed: string;
+    intro: (years: number, title: string) => string;
+    survived: string[];
+    partly: string[];
+    failed: string[];
     noMedicSick: string;
     noFood: string;
     noFixer: string;
     noKids: string;
     manySick: string;
+    problem: {
+        survived: (p: string) => string;
+        partly: (p: string) => string;
+        failed: (p: string) => string;
+    };
+    /** One line about a survivor, made of his or her cards; `{n}` is the name, `{x}` the card text. Name first (nominative). */
+    hobby: (n: string, x: string) => string;
+    bag: (n: string, x: string) => string;
+    fact: (n: string, x: string) => string;
+    prof: (n: string, x: string) => string;
     gone: (n: string) => string;
+    goneBag: (n: string, x: string) => string;
+    goneFact: (n: string, x: string) => string;
 };
 //# sourceMappingURL=bnkStrings.d.ts.map

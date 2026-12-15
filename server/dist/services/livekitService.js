@@ -49,6 +49,8 @@ export async function createAccessToken(identity, room, opts = {}) {
         canSubscribe: true,
         canPublishData: !opts.subscribeOnly,
         hidden: !!opts.hidden && !!opts.subscribeOnly,
+        // The voice-changer badge ("🎭 ხმა შეცვლილია") is a participant attribute the person sets on himself.
+        canUpdateOwnMetadata: true,
     });
     void opts.canPublish;
     // livekit-server-sdk v2: toJwt() is async.

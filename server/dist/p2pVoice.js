@@ -1,6 +1,30 @@
 import { gameVoiceRights, isPrivateRoom } from './routes/livekitRoutes.js';
 import { getRoom } from './services/roomService.js';
 import { factionVoiceRoom } from './services/voiceService.js';
+import { isInvisible, isWatchHidden } from './lib/stealth.js';
+/** A listener who is the owner/admin in stealth is not counted among the others in the room. */
+function isHiddenWatcher(pid, publish) {
+    return !publish && !!pid && (isInvisible(pid) || isWatchHidden(pid));
+}
+/**
+ * `mod:set_watch_hidden` can come after the phone has already joined the voice room (the choice is asked when somebody sits
+ * down to watch): tell the others about the change now, so the headcount does not wait for the next join.
+ */
+export function refreshP2PHidden(io, pid) {
+    for (const [room, members] of rooms) {
+        for (const [sid, m] of members) {
+            if (m.pid !== pid)
+                continue;
+            const hidden = isHiddenWatcher(pid, m.publish);
+            if (!!m.hidden === hidden)
+                continue;
+            m.hidden = hidden;
+            for (const other of members.keys())
+                if (other !== sid)
+                    io.to(other).emit('p2p:peer', { room, sid, identity: m.identity, publish: m.publish, hidden, joined: true });
+        }
+    }
+}
 /** room → socket id → who is there. A socket is in one voice room at a time. */
 const rooms = new Map();
 const roomOf = new Map();
@@ -49,14 +73,16 @@ export function registerP2PVoice(io, socket, opts = { privateRoomFor: factionRoo
         const members = rooms.get(room) ?? new Map();
         if (members.size >= MAX_IN_ROOM)
             return reply({ ok: false, error: 'ხმოვანი ოთახი სავსეა.' });
-        const peers = [...members.entries()].map(([sid, m]) => ({ sid, identity: m.identity, publish: m.publish }));
-        members.set(socket.id, { identity, publish });
+        const peers = [...members.entries()].map(([sid, m]) => ({ sid, identity: m.identity, publish: m.publish, hidden: !!m.hidden }));
+        const pid = typeof socket.data?.profileId === 'string' ? socket.data.profileId : undefined;
+        const hidden = isHiddenWatcher(pid ?? identity, publish);
+        members.set(socket.id, { identity, publish, hidden, pid: pid ?? identity });
         rooms.set(room, members);
         roomOf.set(socket.id, room);
         for (const other of members.keys())
             if (other !== socket.id)
-                io.to(other).emit('p2p:peer', { room, sid: socket.id, identity, publish, joined: true });
-        reply({ ok: true, sid: socket.id, publish, peers });
+                io.to(other).emit('p2p:peer', { room, sid: socket.id, identity, publish, hidden, joined: true });
+        reply({ ok: true, sid: socket.id, publish, hidden, peers });
     });
     /** A handshake message (offer, answer, a network candidate) to another phone in the same room. */
     socket.on('p2p:signal', (data) => {

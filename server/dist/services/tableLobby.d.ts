@@ -19,6 +19,8 @@ export interface LobbyOps<M extends LobbyTable> {
     lobby: string;
     /** The game's own reset to its lobby, as the host. Its answer is a match, null, or `{ ok }`. */
     rematch(id: string, byUserId: string): unknown;
+    /** How long this game's finished table stays before it returns by itself (default RETURN_MS). */
+    returnMs?: number;
 }
 /** How long a finished game stays on the screen before everybody is brought back to the lobby. */
 export declare const RETURN_MS = 30000;

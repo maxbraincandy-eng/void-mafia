@@ -47,8 +47,8 @@ export function resolvedTimers(s, n) {
     const rounds = cleanRounds(n, s.rounds ?? defaultRounds(n));
     return { speech1, speech, discussion, rounds, schedule: eliminationSchedule(n, rounds) };
 }
-const T0 = { setupMin: 2500, setupHard: 60000, intro: 25000, reveal1: 40000, reveal: 25000, vote: 45000, lock: 3000, defense: 30000, revote: 30000, outcome: 9000, last: 20000, endingMin: 7000, endingHard: 55000 };
-const FAST = { setupMin: 600, setupHard: 60000, intro: 6000, reveal1: 6000, reveal: 5000, vote: 6000, lock: 800, defense: 3000, revote: 5000, outcome: 3000, last: 2000, endingMin: 1500, endingHard: 55000 };
+const T0 = { setupMin: 2500, setupHard: 60000, intro: 45000, reveal1: 40000, reveal: 25000, vote: 45000, lock: 3000, defense: 30000, revote: 30000, outcome: 14000, outcomeMin: 6000, last: 20000, endingMin: 7000, endingHard: 55000 };
+const FAST = { setupMin: 600, setupHard: 60000, intro: 6000, reveal1: 6000, reveal: 5000, vote: 6000, lock: 800, defense: 3000, revote: 5000, outcome: 3000, outcomeMin: 1000, last: 2000, endingMin: 1500, endingHard: 55000 };
 const timing = { ...T0 };
 export function _setTiming(t) { Object.assign(timing, T0, t ?? {}); }
 if (fastMode())
@@ -308,7 +308,7 @@ function beginGame(m, now) {
         immune: new Set(), double: new Set(), veto: new Set(), cancel: false, intel: Object.fromEntries(seats.map(s => [s, []])),
         log: [], logSeq: 0, outcome: null, ready: new Set(), botKey: '', botAt: new Map(), botDone: new Set(),
         epi: { state: 'pending', data: null, source: 'rules', fallback: null, reasons: [], verdictByRules: 'partly' },
-        survivors: [], startedAt: now, endingAt: 0, setupAt: now,
+        survivors: [], startedAt: now, endingAt: 0, setupAt: now, outcomeAt: 0,
     };
     m.status = 'play';
     m.phase = 'setup';
@@ -490,9 +490,12 @@ export function advance(m, now = Date.now()) {
             }
             return botsAct(m, now) ? { changed: true } : null;
         }
-        case 'outcome':
-            if (now < m.deadline)
-                return null;
+        case 'outcome': {
+            // The result stays on the screen for at least `outcomeMin`; after that everybody still in the game can say "go on".
+            const who = aliveHere(m);
+            const early = now >= g.outcomeAt + timing.outcomeMin && who.length > 0 && who.every(id => g.ready.has(id));
+            if (now < m.deadline && !early)
+                return botsAct(m, now) ? { changed: true } : null;
             if (g.outcome && g.outcome.out.length > 0) {
                 startTurns(m, 'last', g.outcome.out.slice(), now);
                 skipAbsent(m, now);
@@ -500,6 +503,7 @@ export function advance(m, now = Date.now()) {
             else
                 afterRound(m, now);
             return { changed: true };
+        }
         case 'ending': {
             const settled = g.epi.state === 'ready';
             if ((settled && now >= m.deadline) || now - g.endingAt >= timing.endingHard) {
@@ -626,6 +630,8 @@ function setOutcome(m, now, o) {
         logAdd(g, L.none);
     if (o.carried > 0 && o.kind !== 'none')
         logAdd(g, L.carry(o.carried));
+    g.ready = new Set();
+    g.outcomeAt = now;
     m.phase = 'outcome';
     m.deadline = now + timing.outcome;
 }
@@ -639,11 +645,38 @@ function afterRound(m, now) {
 }
 // ── The ending and the epilogue ─────────────────────────────────────────────────
 const cardsOf = (g, id) => Object.fromEntries(g.cards[id].map(c => [CAT_NAME[c.cat], c.text]));
+const hashOf = (t) => { let h = 7; for (const c of t)
+    h = (h * 31 + c.codePointAt(0)) >>> 0; return h; };
+const baseText = (t) => t.split(' · ')[0];
+/** The rule-based epilogue. What it says depends on the survivors' real cards (who can heal, feed, repair, have children; their hobbies, bags, facts), so two games read differently. */
 function fallbackEpilogue(g) {
     const surv = g.alive.map(id => ({ name: nm(g, id), cards: Object.fromEntries(g.cards[id].map(c => [c.cat, c.text])) }));
     const r = ruleVerdict(surv);
-    const body = [FALLBACK.intro(g.sc?.years ?? 2), r.verdict === 'survived' ? FALLBACK.survived : r.verdict === 'partly' ? FALLBACK.partly : FALLBACK.failed, ...r.reasons.map(k => FALLBACK[k]).filter(Boolean)];
-    return { data: { epilogue: body.join(' '), verdict: r.verdict, lines: Object.fromEntries(g.out.map(o => [nm(g, o.id), FALLBACK.gone(nm(g, o.id))])) }, reasons: r.reasons, verdict: r.verdict };
+    const seed = hashOf(g.alive.map(id => g.cards[id].map(c => c.text).join('|')).join('#'));
+    const pick = (a, k = 0) => a[(seed + k) % a.length];
+    const sc = g.sc;
+    const parts = [FALLBACK.intro(sc?.years ?? 2, sc?.title ?? 'ბუნკერი'), pick(FALLBACK[r.verdict])];
+    for (const k of r.reasons) {
+        const t = FALLBACK[k];
+        if (typeof t === 'string')
+            parts.push(t);
+    }
+    // A few of the survivors, each with something of their own (a hobby, the bag, a fact or the trade).
+    const kinds = ['hobby', 'bag', 'fact', 'prof'];
+    g.alive.slice(0, 3).forEach((id, i) => {
+        const kind = kinds[(seed + i) % kinds.length];
+        const card = g.cards[id].find(c => c.cat === kind);
+        if (card)
+            parts.push(FALLBACK[kind](nm(g, id), kind === 'prof' ? baseText(card.text) : card.text));
+    });
+    if (sc)
+        parts.push(FALLBACK.problem[r.verdict](sc.bunker.problem));
+    const gone = (id) => {
+        const n = nm(g, id), h = hashOf(n + g.cards[id].map(c => c.text).join('|')) % 3;
+        const bag = g.cards[id].find(c => c.cat === 'bag'), fact = g.cards[id].find(c => c.cat === 'fact');
+        return h === 0 ? FALLBACK.gone(n) : h === 1 ? FALLBACK.goneBag(n, bag.text) : FALLBACK.goneFact(n, fact.text);
+    };
+    return { data: { epilogue: parts.join(' '), verdict: r.verdict, lines: Object.fromEntries(g.out.map(o => [nm(g, o.id), gone(o.id)])) }, reasons: r.reasons, verdict: r.verdict };
 }
 function beginEnding(m, now) {
     const g = m.game;
@@ -693,7 +726,39 @@ function finish(m, now) {
     }
 }
 // ── Bots (the host seats them in the lobby) ─────────────────────────────────────
-const BOT_LINES = ['ჰმ, საინტერესოა.', 'ყველას უნდა გვჯეროდეს ერთმანეთის.', 'მე ბუნკერში გამოვდგები, დამიჯერეთ.', 'ცოტა დაბნეული ვარ, მაგრამ ვეცდები.', 'მოდი, ყველამ თავისი სათქმელი თქვას.', 'ჯერ ვუსმენ.', 'ძნელი არჩევანია ამ ყველაფერში 🤔', 'მგონი ჩვენ ყველას გვჭირდება შანსი.'];
+const BOT_LINES = [
+    'ჰმ, საინტერესოა.', 'ჯერ ვუსმენ.', 'მოდი, ყველამ თავისი სათქმელი თქვას.', 'ცოტა დაბნეული ვარ, მაგრამ ვეცდები.', 'ძნელი არჩევანია ამ ყველაფერში 🤔',
+    'მგონი ჩვენ ყველას გვჭირდება შანსი.', 'ვინმეს ექიმი თუ ჰყავს, ახლა დროა გამოჩნდეს.', 'მე მეჩვენება, რომ ბუნკერში ახალგაზრდები უფრო გამოდგებიან.',
+    'ვინ რას აპირებს ხმის მიცემისას?', 'ყველას ბარათები კარგად დავიმახსოვროთ.', 'თქვენი ჯანმრთელობა რა მდგომარეობაშია?', 'შიმშილით არ გვინდა დავიხოცოთ, მარაგზე ვიფიქროთ.',
+    'მე არავის მიმართ არაფერი მაქვს, მაგრამ ხმა უნდა მივცეთ.', 'რა ვქნათ, ადგილები ცოტაა…',
+];
+/** A bot's line in its own turn: often about one of the cards it has already opened. */
+const BOT_LAST = ['წარმატებას გისურვებთ. ბუნკერი კარგად დაიცავით!', 'ვწუხვარ, მაგრამ გასაგებია. კარგად იყავით!', 'გმადლობთ ყველას. იმედია, სწორად აირჩიეთ.', 'მე წავალ, თქვენ კი ერთმანეთს მოუფრთხილდით.'];
+const BOT_DEFENSE = ['გთხოვთ, კიდევ ერთხელ დაფიქრდით — ბუნკერში მე გამოგადგებით.', 'ეს ხმები სამართლიანი არ არის, მე ბევრის გაკეთება შემიძლია.', 'მე რომ წავიდე, ჯგუფი ბევრს დაკარგავს, დამიჯერეთ.'];
+function botSpeech(g, id, phase) {
+    if (phase === 'last')
+        return BOT_LAST[Math.floor(rng() * BOT_LAST.length)];
+    if (phase === 'defense')
+        return BOT_DEFENSE[Math.floor(rng() * BOT_DEFENSE.length)];
+    const open = g.cards[id].filter((_, i) => g.shown[id][i]);
+    const c = open.length ? open[Math.floor(rng() * open.length)] : null;
+    if (c && rng() < 0.6) {
+        if (c.cat === 'prof')
+            return `მე ვარ ${baseText(c.text)} — ეს ბუნკერში გამოგვადგება.`;
+        if (c.cat === 'health')
+            return `ჩემი ჯანმრთელობა: ${c.text}. ამაზე ნუ შეშფოთდებით.`;
+        if (c.cat === 'hobby')
+            return `თავისუფალ დროს ჩემი საქმეა: ${c.text}. გრძელ საღამოებს გავამხიარულებ.`;
+        if (c.cat === 'bag')
+            return `ჩემს ბარგში არის: ${c.text}. ვფიქრობ, გამოგვადგება.`;
+        if (c.cat === 'phobia')
+            return `ჩემი ფობია: ${c.text}. მაგრამ გავუმკლავდები.`;
+        if (c.cat === 'bio')
+            return `ჩემზე მოკლედ: ${c.text}.`;
+        return `ერთი რამ ჩემზე: ${c.text}.`;
+    }
+    return BOT_LINES[Math.floor(rng() * BOT_LINES.length)];
+}
 export function addBot(matchId, byUserId) {
     const m = matches.get(matchId);
     if (!m)
@@ -719,6 +784,45 @@ function botWhen(g, key, now, min, max) {
     g.botDone.add(key);
     return true;
 }
+/** A bot uses its special card now and then: only the ones that are simple to aim (it never cancels a vote). */
+function botSpecial(m, id) {
+    const g = m.game;
+    const sp = g.special[id];
+    if (!sp || sp.used || !m.settings.special)
+        return;
+    const others = g.alive.filter(x => x !== id);
+    const target = others.length ? others[Math.floor(rng() * others.length)] : undefined;
+    const mineHidden = hiddenIdx(g, id).map(i => CATS[i]);
+    const hiddenOf = (t) => hiddenIdx(g, t).map(i => CATS[i]);
+    switch (sp.kind) {
+        case 'immunity':
+        case 'double_vote':
+        case 'fresh_start':
+            useSpecial(m.id, id, {});
+            break;
+        case 'swap_card':
+            if (mineHidden.length)
+                useSpecial(m.id, id, { cat: mineHidden[Math.floor(rng() * mineHidden.length)] });
+            break;
+        case 'random_reveal':
+        case 'veto':
+            if (target)
+                useSpecial(m.id, id, { target });
+            break;
+        case 'force_reveal': {
+            const h = target ? hiddenOf(target) : [];
+            if (target && h.length)
+                useSpecial(m.id, id, { target, cat: h[Math.floor(rng() * h.length)] });
+            break;
+        }
+        default: break;
+    }
+}
+/**
+ * What the bots do, at human-looking moments (each one picked once, between a minimum and a maximum, and kept until the phase
+ * changes). Every wait has an end, so a table of bots (and one person) never stands still: each action is also covered by the
+ * phase's own deadline.
+ */
 function botsAct(m, now) {
     const g = m.game;
     if (!g)
@@ -735,18 +839,19 @@ function botsAct(m, now) {
         g.botDone = new Set();
     }
     const f = fastMode() ? 0.15 : 1;
+    const when = (k, min, max) => botWhen(g, k, now, min * f, Math.max(min * f + 1, max * f));
     let did = false;
-    const say = (id) => { const line = chatSay(m, id, BOT_LINES[Math.floor(rng() * BOT_LINES.length)], now); if (line && typeof line !== 'string')
+    const say = (id, text) => { const line = chatSay(m, id, text, now); if (line && typeof line !== 'string')
         botChatHook?.(m, line); };
     for (const id of bots) {
         if (m.phase === 'intro') {
-            if (!g.ready.has(id) && botWhen(g, `r:${id}`, now, 600, 2500 * f + 700)) {
+            if (!g.ready.has(id) && when(`r:${id}`, 2500, 14000)) {
                 g.ready.add(id);
                 did = true;
             }
         }
         else if (m.phase === 'reveal') {
-            if (g.picked.has(id) || !botWhen(g, `pick:${id}`, now, 700, 4000 * f + 800))
+            if (g.picked.has(id) || !when(`pick:${id}`, 2000, 11000))
                 continue;
             const h = hiddenIdx(g, id);
             if (h.length)
@@ -757,25 +862,40 @@ function botsAct(m, now) {
         else if (m.phase === 'speech' || m.phase === 'defense' || m.phase === 'last') {
             if (speaker(g) !== id)
                 continue;
-            if (botWhen(g, 'say', now, 500, 1500 * f + 600))
-                say(id);
-            if (botWhen(g, 'end', now, 1800, 4000 * f + 1900)) {
+            if (when('say', 700, 2500))
+                say(id, botSpeech(g, id, m.phase));
+            if (when('end', 7000, 15000)) {
                 m.deadline = now;
                 did = true;
             }
         }
         else if (m.phase === 'discussion') {
-            if (!g.botAt.has(`s0:${id}`) && rng() < 0.5)
-                g.botDone.add(`s0:${id}`);
-            if (botWhen(g, `s0:${id}`, now, 2000, 8000 * f + 2100))
-                say(id);
-            if (!g.ready.has(id) && botWhen(g, `r:${id}`, now, 3500, 12000 * f + 3600)) {
+            // Some bots talk once or twice, some stay silent; all of them get ready at some point.
+            if (!g.botAt.has(`q:${id}`)) {
+                g.botAt.set(`q:${id}`, 0);
+                const dice = rng();
+                if (dice < 0.45)
+                    g.botDone.add(`s0:${id}`);
+                if (dice < 0.75)
+                    g.botDone.add(`s1:${id}`);
+                if (rng() > 0.3)
+                    g.botDone.add(`sp:${id}`);
+            }
+            if (when(`s0:${id}`, 3000, 25000))
+                say(id, BOT_LINES[Math.floor(rng() * BOT_LINES.length)]);
+            if (when(`s1:${id}`, 30000, 60000))
+                say(id, BOT_LINES[Math.floor(rng() * BOT_LINES.length)]);
+            if (when(`sp:${id}`, 4000, 20000)) {
+                botSpecial(m, id);
+                did = true;
+            }
+            if (!g.ready.has(id) && when(`r:${id}`, 9000, 40000)) {
                 g.ready.add(id);
                 did = true;
             }
         }
         else if (m.phase === 'vote') {
-            if (g.votes[id] || !botWhen(g, `v:${id}`, now, 800, 5000 * f + 900))
+            if (g.votes[id] || !when(`v:${id}`, 2500, 16000))
                 continue;
             const others = g.alive.filter(s => s !== id);
             if (others.length) {
@@ -784,11 +904,17 @@ function botsAct(m, now) {
             }
         }
         else if (m.phase === 'revote') {
-            if (g.votes2[id] || !botWhen(g, `v2:${id}`, now, 800, 4000 * f + 900))
+            if (g.votes2[id] || !when(`v2:${id}`, 2500, 12000))
                 continue;
             const others = g.tied.filter(s => s !== id);
             if (others.length) {
                 g.votes2[id] = others[Math.floor(rng() * others.length)];
+                did = true;
+            }
+        }
+        else if (m.phase === 'outcome') {
+            if (!g.ready.has(id) && when(`r:${id}`, 6500, 11000)) {
+                g.ready.add(id);
                 did = true;
             }
         }
@@ -798,10 +924,10 @@ function botsAct(m, now) {
 // ── What a player does ──────────────────────────────────────────────────────────
 const seated = (m, id) => !!m.game && m.game.seats.includes(id) && m.players.some(p => p.userId === id && !p.left);
 const aliveSeat = (m, id) => seated(m, id) && m.game.alive.includes(id);
-/** "I am ready" in the intro and in the discussion: when everybody here is, the phase ends early. */
+/** "I am ready" in the intro and in the discussion (and "go on" after a vote): when everybody here is, the phase ends early. */
 export function ready(matchId, userId, on = true) {
     const m = matches.get(matchId);
-    if (!m || m.status !== 'play' || (m.phase !== 'intro' && m.phase !== 'discussion') || !aliveSeat(m, userId))
+    if (!m || m.status !== 'play' || (m.phase !== 'intro' && m.phase !== 'discussion' && m.phase !== 'outcome') || !aliveSeat(m, userId))
         return no(E.notNow);
     if (on)
         m.game.ready.add(userId);
@@ -1037,7 +1163,7 @@ export function stateFor(m, viewerUserId, now = Date.now()) {
                 userId: id, nickname: g ? nm(g, id) : p.nickname, bot: !!p.bot, connected: p.connected, left: p.left, ...lookOf(p),
                 alive: !g || g.alive.includes(id), outRound: out?.round ?? null,
                 shown: g ? g.cards[id].filter((_, i) => all || g.shown[id][i]).map(c => ({ cat: c.cat, text: c.text })) : [],
-                picked: !!g?.picked.has(id) && m.phase === 'reveal', voted: (m.phase === 'vote' && !!g?.votes[id]) || (m.phase === 'revote' && !!g?.votes2[id]), ready: (m.phase === 'intro' || m.phase === 'discussion') && !!g?.ready.has(id),
+                picked: !!g?.picked.has(id) && m.phase === 'reveal', voted: (m.phase === 'vote' && !!g?.votes[id]) || (m.phase === 'revote' && !!g?.votes2[id]), ready: (m.phase === 'intro' || m.phase === 'discussion' || m.phase === 'outcome') && !!g?.ready.has(id),
             };
         }),
         speaker: spk,

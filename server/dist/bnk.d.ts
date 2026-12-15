@@ -9,6 +9,8 @@ import { Server, Socket } from 'socket.io';
 import { ServerToClientEvents, ClientToServerEvents, InterServerEvents, SocketData } from './types/index.js';
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 type AppServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
+/** The results (verdict, epilogue, everybody's cards) take a while to read: the table stays a full minute before going back by itself. */
+export declare const RESULTS_STAY_MS = 60000;
 export declare function registerBnkHandlers(io: AppServer, socket: AppSocket): void;
 export declare function handleBnkDisconnect(io: AppServer, socketId: string): void;
 export {};

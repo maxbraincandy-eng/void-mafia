@@ -8,7 +8,7 @@
  * anything away.
  */
 import { randomBytes } from 'crypto';
-import { ENGINE, MIN_PLAYERS, MAX_PLAYERS, NIGHT_ORDER, DEFAULT_SETTINGS, cleanSettings, presetFor, validateRoles, countCards, deal, rememberDeal, openStep, actionStep, actorsOf, cleanAction, autoAction, doAction, snapshot, resolveVote, judge, seatRoles, midRoles, roleAt, fastMode, } from './oneCore.js';
+import { ENGINE, MIN_PLAYERS, MAX_PLAYERS, nightSteps, DEFAULT_SETTINGS, cleanSettings, presetFor, validateRoles, countCards, deal, rememberDeal, openStep, actionStep, actorsOf, cleanAction, autoAction, doAction, snapshot, resolveVote, judge, seatRoles, midRoles, roleAt, fastMode, } from './oneCore.js';
 import { E } from './oneStrings.js';
 import { addBotSeat, removeBotSeat, isTableBot, withoutBots } from './tableBots.js';
 import { chatSay } from './tableChat.js';
@@ -16,11 +16,20 @@ import { aiAvailable, generateStory } from './oneAi.js';
 import { ROLE_NAME } from './oneStrings.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
-export const DEAL_MS = 10000;
+export const DEAL_MS = 8000;
 export const VOTE_MS = 45000;
 /** Once everybody has voted: this long to change a mind. */
 export const LOCK_MS = 3000;
-export const REVEAL_MS = 11000;
+/** Who voted for whom: at least HOLD_MS on the screen, then everybody's "continue" (or this long) moves on. */
+export const REVEAL_MS = 10000;
+export const HOLD_MS = 6000;
+/** The dead and the winning side. */
+export const DEATH_MS = 8000;
+export const DEATH_HOLD_MS = 3000;
+/** Everybody is ready to vote: the vote opens after this notice. */
+export const GRACE_MS = 3000;
+/** A finished game stays on the screen this long (the chronicle and the cards are read here) before everybody goes back to the lobby. */
+export const RESULTS_MS = 180000;
 export const IDLE_CLOSE_MS = 60000;
 const GC_MS = 3 * 60 * 60 * 1000;
 let recorder = null;
@@ -38,10 +47,10 @@ const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) {
     [a[i], a[j]] = [a[j], a[i]];
 } return a; };
 /** Test-only: shorter phases. */
-const timing = { deal: DEAL_MS, vote: VOTE_MS, reveal: REVEAL_MS, lock: LOCK_MS };
-export function _setTiming(t) { Object.assign(timing, { deal: DEAL_MS, vote: VOTE_MS, reveal: REVEAL_MS, lock: LOCK_MS }, t ?? {}); }
+const timing = { deal: DEAL_MS, vote: VOTE_MS, reveal: REVEAL_MS, lock: LOCK_MS, hold: HOLD_MS, death: DEATH_MS, deathHold: DEATH_HOLD_MS, grace: GRACE_MS };
+export function _setTiming(t) { Object.assign(timing, { deal: DEAL_MS, vote: VOTE_MS, reveal: REVEAL_MS, lock: LOCK_MS, hold: HOLD_MS, death: DEATH_MS, deathHold: DEATH_HOLD_MS, grace: GRACE_MS }, t ?? {}); }
 if (fastMode())
-    _setTiming({ deal: 1500, vote: 6000, reveal: 3500, lock: 800 });
+    _setTiming({ deal: 1500, vote: 6000, reveal: 3500, lock: 800, hold: 1500, death: 2500, deathHold: 800, grace: 800 });
 const matches = new Map();
 const playerMatch = new Map();
 const code6 = () => {
@@ -282,7 +291,7 @@ function beginGame(m, now) {
     m.game = {
         no: m.gameNo, seats, names: Object.fromEntries(humans(m).map(p => [p.userId, p.nickname])), counts, start, mid0: midRoles(board), board,
         notes: Object.fromEntries(seats.map(s => [s, [{ s: -1, i: { k: 'start', role: start[s] } }]])),
-        stepApplied: false, chron: [], votes: {}, ready: new Set(), botKey: '', botAt: new Map(), botDone: new Set(), outcome: null, verdict: null, endRoles: null, endMid: null,
+        steps: nightSteps(counts), stepApplied: false, chron: [], votes: {}, ready: new Set(), cont: new Set(), readyAt: null, phaseAt: now, botKey: '', botAt: new Map(), botDone: new Set(), outcome: null, verdict: null, endRoles: null, endMid: null,
     };
     m.story = 'off';
     m.storyText = null;
@@ -322,14 +331,14 @@ function enterStep(m, i, now) {
     m.step = i;
     m.deadline = now + stepMs(m);
     g.stepApplied = false;
-    const r = openStep(g.board, g.start, NIGHT_ORDER[i]);
+    const r = openStep(g.board, g.start, g.steps[i]);
     mergeInfo(g, r.info, i);
     pushChron(g, r.chron);
 }
 /** The step's own choice, if it was not made in time: random, or nothing where that is logical. */
 function closeStep(m) {
     const g = m.game;
-    const step = NIGHT_ORDER[m.step];
+    const step = g.steps[m.step];
     if (!actionStep(g.start, step) || g.stepApplied)
         return;
     const actor = actorsOf(g.start, step)[0];
@@ -352,19 +361,35 @@ export function advance(m, now = Date.now()) {
             if (now < m.deadline)
                 return botsAct(m, now) ? { changed: true } : null;
             closeStep(m);
-            if (m.step + 1 < NIGHT_ORDER.length)
+            if (m.step + 1 < g.steps.length)
                 enterStep(m, m.step + 1, now);
             else {
                 m.phase = 'day';
                 m.step = -1;
                 m.deadline = now + m.settings.day * 1000;
                 g.ready = new Set();
+                g.readyAt = null;
+                g.phaseAt = now;
             }
             return { changed: true };
         case 'day': {
             const who = humans(m).filter(p => p.connected);
-            if (now >= m.deadline || (who.length > 0 && who.every(p => g.ready.has(p.userId))))
+            if (now >= m.deadline)
                 return openVote(m, now);
+            // Everybody here is ready: a short notice ("the vote starts in 3…") first, so the day never ends silently.
+            const all = who.length > 0 && who.every(p => g.ready.has(p.userId));
+            if (!all && g.readyAt !== null) {
+                g.readyAt = null;
+                return { changed: true };
+            }
+            if (all) {
+                if (g.readyAt === null) {
+                    g.readyAt = now;
+                    return { changed: true };
+                }
+                if (now - g.readyAt >= timing.grace)
+                    return openVote(m, now);
+            }
             return botsAct(m, now) ? { changed: true } : null;
         }
         case 'vote': {
@@ -379,13 +404,18 @@ export function advance(m, now = Date.now()) {
             return botsAct(m, now) ? { changed: true } : null;
         }
         case 'reveal':
-            if (now < m.deadline)
-                return null;
-            return finish(m, now);
+        case 'death': {
+            const who = humans(m).filter(p => p.connected);
+            const hold = m.phase === 'reveal' ? timing.hold : timing.deathHold;
+            const all = who.length > 0 && who.every(p => g.cont.has(p.userId));
+            if (now >= m.deadline || (all && now - g.phaseAt >= hold))
+                return m.phase === 'reveal' ? death(m, now) : finish(m, now);
+            return botsAct(m, now) ? { changed: true } : null;
+        }
         default: return null;
     }
 }
-function openVote(m, now) { m.phase = 'vote'; m.deadline = now + timing.vote; return { changed: true }; }
+function openVote(m, now) { m.phase = 'vote'; m.deadline = now + timing.vote; m.game.readyAt = null; m.game.phaseAt = now; return { changed: true }; }
 function reveal(m, now) {
     const g = m.game;
     g.endRoles = seatRoles(g.board);
@@ -394,12 +424,24 @@ function reveal(m, now) {
     g.verdict = judge(g.endRoles, g.outcome.dead);
     m.phase = 'reveal';
     m.deadline = now + timing.reveal;
+    g.cont = new Set();
+    g.phaseAt = now;
+    return { changed: true };
+}
+/** After the votes were shown: the dead and the winning side. */
+function death(m, now) {
+    const g = m.game;
+    m.phase = 'death';
+    m.deadline = now + timing.death;
+    g.cont = new Set();
+    g.phaseAt = now;
     return { changed: true };
 }
 function finish(m, now) {
     const g = m.game;
     m.status = 'results';
     m.phase = 'results';
+    m.deadline = now + RESULTS_MS;
     if (recorder) {
         try {
             recorder({ at: now, bots: g.seats.some(isTableBot), players: withoutBots(g.seats.map(s => ({ userId: s, nickname: g.names[s], won: !!g.verdict.won[s] }))), winners: g.verdict.winners });
@@ -468,7 +510,7 @@ function botsAct(m, now) {
     let did = false;
     for (const id of bots) {
         if (m.phase === 'night') {
-            const step = NIGHT_ORDER[m.step];
+            const step = g.steps[m.step];
             if (!actionStep(g.start, step) || g.stepApplied || actorsOf(g.start, step)[0] !== id)
                 continue;
             if (!botWhen(g, `act:${id}`, now, 300, Math.max(400, stepMs(m) * 0.6)))
@@ -494,6 +536,13 @@ function botsAct(m, now) {
             }
             if (!g.ready.has(id) && botWhen(g, `ready:${id}`, now, 2500, Math.max(3500, Math.min(20000, dayMs * 0.6)))) {
                 g.ready.add(id);
+                did = true;
+            }
+        }
+        else if (m.phase === 'reveal' || m.phase === 'death') {
+            const lo = (m.phase === 'reveal' ? timing.hold : timing.deathHold) + 300;
+            if (!g.cont.has(id) && botWhen(g, `cont:${id}`, now, lo, lo + 2500)) {
+                g.cont.add(id);
                 did = true;
             }
         }
@@ -560,7 +609,7 @@ export function act(matchId, userId, raw) {
     if (!m || m.status !== 'play' || m.phase !== 'night' || !m.game || !seated(m, userId))
         return no(E.notNow);
     const g = m.game;
-    const step = NIGHT_ORDER[m.step];
+    const step = g.steps[m.step];
     const kind = actionStep(g.start, step);
     if (!kind || actorsOf(g.start, step)[0] !== userId)
         return no(E.notYourStep);
@@ -575,15 +624,18 @@ export function act(matchId, userId, raw) {
     g.stepApplied = true;
     return { ok: true, match: m };
 }
-/** "I am ready to vote": when everybody who is here is, the day ends early. */
+/** "I am ready to vote" (day: when everybody who is here is, a 3-second notice and the vote opens); "continue" on the vote reveal and the death screen. */
 export function ready(matchId, userId, on = true) {
     const m = matches.get(matchId);
-    if (!m || m.status !== 'play' || m.phase !== 'day' || !m.game || !seated(m, userId))
+    if (!m || m.status !== 'play' || !m.game || !seated(m, userId))
+        return no(E.notNow);
+    const set = m.phase === 'day' ? m.game.ready : m.phase === 'reveal' || m.phase === 'death' ? m.game.cont : null;
+    if (!set)
         return no(E.notNow);
     if (on)
-        m.game.ready.add(userId);
+        set.add(userId);
     else
-        m.game.ready.delete(userId);
+        set.delete(userId);
     return { ok: true, match: m };
 }
 /** A secret vote for one other player; it can be changed until the vote closes. */
@@ -633,11 +685,24 @@ export function again(matchId, byUserId, now = Date.now()) {
     return startMatch(matchId, byUserId, now);
 }
 export const activeMatches = () => [...matches.values()].filter(m => m.status === 'play');
+/** Which sides won, for the banner: town, the mafia, the informant alone, the jester. */
+export function sidesOf(v, end) {
+    const out = [];
+    if (v.town)
+        out.push('town');
+    if (v.mafia)
+        out.push('mafia');
+    else if (v.winners.some(id => end[id] === 'informant'))
+        out.push('informant');
+    if (v.winners.some(id => end[id] === 'jester'))
+        out.push('jester');
+    return out;
+}
 export function stateFor(m, viewerUserId, now = Date.now()) {
     const g = m.game;
     const me = !!g && seated(m, viewerUserId);
-    const step = m.status === 'play' && m.phase === 'night' ? NIGHT_ORDER[m.step] : null;
-    const ended = m.phase === 'reveal' || m.status === 'results';
+    const step = g && m.status === 'play' && m.phase === 'night' ? g.steps[m.step] : null;
+    const ended = m.phase === 'reveal' || m.phase === 'death' || m.status === 'results';
     let act = null;
     if (g && me && step) {
         const kind = actionStep(g.start, step);
@@ -648,22 +713,25 @@ export function stateFor(m, viewerUserId, now = Date.now()) {
     const o = g?.outcome, v = g?.verdict;
     const revealInfo = ended && g && o && g.endRoles ? {
         votes: Object.entries(g.votes).map(([from, to]) => ({ from, to })), counts: o.counts,
-        dead: o.dead.map(id => ({ id, role: g.endRoles[id], hunterOf: o.shots.find(s => s.target === id)?.hunter ?? null })), none: o.dead.length === 0,
+        // The votes come first; who died and who won is told on the next screen, so it is not sent before.
+        dead: m.phase === 'reveal' ? [] : o.dead.map(id => ({ id, role: g.endRoles[id], hunterOf: o.shots.find(s => s.target === id)?.hunter ?? null })), none: m.phase !== 'reveal' && o.dead.length === 0,
+        verdict: m.phase === 'reveal' || !v ? null : { sides: sidesOf(v, g.endRoles), winners: v.winners },
     } : null;
     const counts = g ? g.counts : effectiveCounts(m);
     return {
         id: m.id, code: m.code, status: m.status, hostId: m.hostId, maxPlayers: m.maxPlayers, settings: { ...m.settings, roles: { ...m.settings.roles } }, phase: m.phase,
         left: m.status === 'play' ? Math.max(0, m.deadline - now) : 0,
-        step: m.status === 'play' && m.phase === 'night' ? m.step : -1, stepRole: step, steps: NIGHT_ORDER.length,
+        voteIn: g && m.phase === 'day' && g.readyAt !== null ? Math.max(0, g.readyAt + timing.grace - now) : null,
+        step: m.status === 'play' && m.phase === 'night' ? m.step : -1, stepRole: step, steps: nightSteps(g ? g.counts : effectiveCounts(m)).length, stepList: nightSteps(g ? g.counts : effectiveCounts(m)),
         roles: counts, rolesIssue: m.status === 'lobby' ? rolesBlock(counts, humans(m).length) : null, preset: presetFor(humans(m).length),
         aiAvailable: aiAvailable(),
         players: m.players.filter(p => !(p.left && m.status !== 'play')).map(p => ({
             userId: p.userId, nickname: p.nickname, bot: !!p.bot, connected: p.connected, left: p.left, ...lookOf(p),
-            voted: m.phase === 'vote' && !!g?.votes[p.userId], ready: m.phase === 'day' && !!g?.ready.has(p.userId),
+            voted: m.phase === 'vote' && !!g?.votes[p.userId], ready: (m.phase === 'day' && !!g?.ready.has(p.userId)) || ((m.phase === 'reveal' || m.phase === 'death') && !!g?.cont.has(p.userId)),
         })),
         me: {
             playing: me, notes: me && g ? (g.notes[viewerUserId] ?? []).map(x => ({ ...x })) : [], act,
-            vote: me && m.phase === 'vote' ? g.votes[viewerUserId] ?? null : null, ready: me && m.phase === 'day' ? !!g.ready.has(viewerUserId) : false,
+            vote: me && m.phase === 'vote' ? g.votes[viewerUserId] ?? null : null, ready: me && (m.phase === 'day' ? !!g.ready.has(viewerUserId) : (m.phase === 'reveal' || m.phase === 'death') ? g.cont.has(viewerUserId) : false),
         },
         reveal: revealInfo,
         final: m.status === 'results' && g && o && v && g.endRoles && g.endMid ? {

@@ -39,6 +39,7 @@ declare const T0: {
     defense: number;
     revote: number;
     outcome: number;
+    outcomeMin: number;
     last: number;
     endingMin: number;
     endingHard: number;
@@ -125,6 +126,7 @@ interface Game {
     startedAt: number;
     endingAt: number;
     setupAt: number;
+    outcomeAt: number;
 }
 export interface BnkMatch extends Table<BnkPlayer> {
     id: string;
@@ -214,7 +216,7 @@ export interface TickOut {
 export declare function advance(m: BnkMatch, now?: number): TickOut | null;
 export declare function addBot(matchId: string, byUserId: string): Done;
 export declare function removeBot(matchId: string, byUserId: string, botId: string): Done;
-/** "I am ready" in the intro and in the discussion: when everybody here is, the phase ends early. */
+/** "I am ready" in the intro and in the discussion (and "go on" after a vote): when everybody here is, the phase ends early. */
 export declare function ready(matchId: string, userId: string, on?: boolean): Done;
 /** The card a player opens in the reveal phase (round 1: besides the profession, which is already open). */
 export declare function reveal(matchId: string, userId: string, cat: unknown): Done;

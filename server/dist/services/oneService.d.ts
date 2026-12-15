@@ -3,14 +3,23 @@ import { type ChatLine } from './tableChat.js';
 import { type StoryInput } from './oneAi.js';
 import { type Who, type Seat, type Table, publicWatchers, MAX_SPECTATORS, NUDGE_COOLDOWN_MS } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
-export declare const DEAL_MS = 10000;
+export declare const DEAL_MS = 8000;
 export declare const VOTE_MS = 45000;
 /** Once everybody has voted: this long to change a mind. */
 export declare const LOCK_MS = 3000;
-export declare const REVEAL_MS = 11000;
+/** Who voted for whom: at least HOLD_MS on the screen, then everybody's "continue" (or this long) moves on. */
+export declare const REVEAL_MS = 10000;
+export declare const HOLD_MS = 6000;
+/** The dead and the winning side. */
+export declare const DEATH_MS = 8000;
+export declare const DEATH_HOLD_MS = 3000;
+/** Everybody is ready to vote: the vote opens after this notice. */
+export declare const GRACE_MS = 3000;
+/** A finished game stays on the screen this long (the chronicle and the cards are read here) before everybody goes back to the lobby. */
+export declare const RESULTS_MS = 180000;
 export declare const IDLE_CLOSE_MS = 60000;
 export type OneStatus = 'lobby' | 'play' | 'results';
-export type OnePhase = 'deal' | 'night' | 'day' | 'vote' | 'reveal' | 'results';
+export type OnePhase = 'deal' | 'night' | 'day' | 'vote' | 'reveal' | 'death' | 'results';
 export interface OnePlayer extends Seat {
     left: boolean;
 }
@@ -26,10 +35,16 @@ interface Game {
         s: number;
         i: Info;
     }>>;
+    /** This game's night: only the roles in the set (see nightSteps). */
+    steps: Step[];
     stepApplied: boolean;
     chron: Chron[];
     votes: Record<string, string>;
     ready: Set<string>;
+    /** "Continue" on the vote reveal and the death screen; when everybody here was ready to vote (the notice started); when the phase began. */
+    cont: Set<string>;
+    readyAt: number | null;
+    phaseAt: number;
     /** Bots: when each one's next move is due in this phase (cleared when the phase or step changes), and what it has already done. */
     botKey: string;
     botAt: Map<string, number>;
@@ -77,6 +92,10 @@ declare const timing: {
     vote: number;
     reveal: number;
     lock: number;
+    hold: number;
+    death: number;
+    deathHold: number;
+    grace: number;
 };
 export declare function _setTiming(t: Partial<typeof timing> | null): void;
 export declare const getMatch: (id: string) => OneMatch | null;
@@ -142,7 +161,7 @@ export declare function addBot(matchId: string, byUserId: string): Done;
 export declare function removeBot(matchId: string, byUserId: string, botId: string): Done;
 /** A night action by the seat whose STARTING card is the role being woken. Applied at once; the step still lasts its whole time. */
 export declare function act(matchId: string, userId: string, raw: unknown): Done;
-/** "I am ready to vote": when everybody who is here is, the day ends early. */
+/** "I am ready to vote" (day: when everybody who is here is, a 3-second notice and the vote opens); "continue" on the vote reveal and the death screen. */
 export declare function ready(matchId: string, userId: string, on?: boolean): Done;
 /** A secret vote for one other player; it can be changed until the vote closes. */
 export declare function vote(matchId: string, userId: string, target: unknown): Done;
@@ -179,6 +198,8 @@ export interface OneFinal {
         text: string | null;
     };
 }
+/** Which sides won, for the banner: town, the mafia, the informant alone, the jester. */
+export declare function sidesOf(v: Verdict, end: Record<string, Role>): Array<'town' | 'mafia' | 'informant' | 'jester'>;
 export interface OneState {
     id: string;
     code: string;
@@ -188,10 +209,14 @@ export interface OneState {
     settings: OneSettings;
     phase: OnePhase;
     left: number;
+    /** Day: everybody is ready, the vote opens in this many ms (null = not yet). */
+    voteIn: number | null;
     /** The wake-up step now (0..7) and whose it is — the same for everybody, whether or not anybody has that role. */
     step: number;
     stepRole: Step | null;
     steps: number;
+    /** The night's steps in order — only the roles in the set, so the same for everybody. */
+    stepList: Step[];
     /** The roles in the game: how many cards of each (not who has what). */
     roles: RoleCounts;
     rolesIssue: string | null;
@@ -236,6 +261,10 @@ export interface OneState {
             hunterOf: string | null;
         }>;
         none: boolean;
+        verdict: {
+            sides: Array<'town' | 'mafia' | 'informant' | 'jester'>;
+            winners: string[];
+        } | null;
     };
     final: OneFinal | null;
     spectators: ReturnType<typeof publicWatchers>;

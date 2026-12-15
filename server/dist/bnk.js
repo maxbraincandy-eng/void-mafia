@@ -23,6 +23,8 @@ function broadcastList(io) { io.emit('bnk:list_update', listMatches()); }
 function sendLine(io, m, line, ghost) {
     emitToPlayers(io, audience(m, ghost), 'bnk:tchat', () => ({ id: m.id, ...line }));
 }
+/** The results (verdict, epilogue, everybody's cards) take a while to read: the table stays a full minute before going back by itself. */
+export const RESULTS_STAY_MS = 60000;
 const LOOP_MS = 250;
 let loop = null;
 let lastSweep = 0;
@@ -88,7 +90,7 @@ export function registerBnkHandlers(io, socket) {
     setChangeHook(m => broadcastState(io, m.id));
     setBotChatHook((m, line) => sendLine(io, m, line, false));
     registerTableExtras(io, socket, {
-        lobby: { all: allMatches, get: getMatch, over: 'results', lobby: 'lobby', rematch },
+        lobby: { all: allMatches, get: getMatch, over: 'results', lobby: 'lobby', rematch, returnMs: RESULTS_STAY_MS },
         prefix: 'bnk', bots: { add: addBot, remove: removeBot }, label: 'ბუნკერი', room: ROOM, getMatch, getMatchByCode, spectate: spectateMatch, kick: kickFromTable, transferHost, nudge,
         listWatchable, stateFor, broadcast: broadcastState, settle, leaveOther: leaveOtherTable, onWatch: () => { }, noChat: true,
     });
