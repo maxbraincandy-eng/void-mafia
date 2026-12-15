@@ -125,7 +125,7 @@ function Rules() {
   );
 }
 
-function Lobby({ room, isHost, amSpectator, start, error, clearError }: { room: GuessState; isHost: boolean; amSpectator: boolean; start: () => void; error: string | null; clearError: () => void }) {
+function Lobby({ room, isHost, amSpectator, start, error, clearError, onPick }: { room: GuessState; isHost: boolean; amSpectator: boolean; start: () => void; error: string | null; clearError: () => void; onPick: (id: string) => void }) {
   const [copied, setCopied] = useState(false);
   const { pickTeam, act } = useGuessStore.getState();
   const free = room.maxPlayers - room.players.length;
@@ -143,7 +143,11 @@ function Lobby({ room, isHost, amSpectator, start, error, clearError }: { room: 
           <Card key={t} style={{ flex: 1, padding: '8px 8px', border: `1.5px solid ${TEAM[t].color}` }}>
             <p className="font-display font-black text-center" style={{ fontSize: 14, margin: 0, color: TEAM[t].color }}>{TEAM[t].dot} {TEAM[t].name}</p>
             <div className="flex flex-col" style={{ gap: 3, marginTop: 6 }}>
-              {room.teams[t].map(p => <span key={p.id} className="font-mono truncate text-center" style={{ fontSize: 12, color: p.id === room.myUserId ? ACCENT : C.ink }}><TableName userId={p.id} name={p.name} />{p.id === room.hostId ? ' 👑' : ''}</span>)}
+              {room.teams[t].map(p => { const l = room.players.find(x => x.userId === p.id); return (
+                <button key={p.id} onClick={() => onPick(p.id)} aria-label={`${p.name} — მენიუ`} className="flex items-center justify-center min-w-0 active:scale-95 transition-transform" style={{ gap: 6, padding: '2px 0' }}>
+                  <PlayerAvatar name={p.name} avatar={l?.avatar ?? ''} avatarUrl={l?.avatarUrl ?? null} frame={l?.frame ?? null} size={26} />
+                  <span className="font-mono truncate" style={{ fontSize: 12, color: p.id === room.myUserId ? ACCENT : C.ink }}><TableName userId={p.id} name={p.name} />{p.id === room.hostId ? ' 👑' : ''}</span>
+                </button>); })}
             </div>
             {!amSpectator && (
               <button onClick={() => { void pickTeam(mine === t ? null : t); }} data-testid={`guess-join-${t}`} className="font-display font-bold w-full active:scale-95 transition-transform"
@@ -152,7 +156,7 @@ function Lobby({ room, isHost, amSpectator, start, error, clearError }: { room: 
           </Card>
         ))}
       </div>
-      {undecided.length > 0 && <p className="font-mono text-center" style={{ fontSize: 11, color: C.mute, margin: 0 }}>ჯერ არ აურჩევიათ: {undecided.map((p, i) => <span key={p.userId}>{i ? ', ' : ''}<TableName userId={p.userId} name={p.nickname} /></span>)} — დაწყებისას თვითონ გადანაწილდებიან</p>}
+      {undecided.length > 0 && <p className="font-mono text-center" style={{ fontSize: 11, color: C.mute, margin: 0 }}>ჯერ არ აურჩევიათ: {undecided.map((p, i) => <button key={p.userId} onClick={() => onPick(p.userId)} style={{ background: 'none', border: 'none', padding: 0, color: 'inherit', font: 'inherit' }}>{i ? ', ' : ''}<TableName userId={p.userId} name={p.nickname} /></button>)} — დაწყებისას თვითონ გადანაწილდებიან</p>}
       {isHost && !amSpectator && <BigButton tone="ghost" small onClick={() => { void act('shuffle'); }}>🔀 გუნდების არევა</BigButton>}
       <Settings room={room} isHost={isHost && !amSpectator} />
       {error && <p className="font-mono text-center" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError} role="alert">{error}</p>}
@@ -347,7 +351,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
         {voiceBar}
         {amSpectator && <div style={{ padding: '0 12px 8px' }}><SpectatorBanner accent={ACCENT} /></div>}
         <div className="flex-1 min-h-0 overflow-y-auto">
-          <Lobby room={room} isHost={isHost} amSpectator={amSpectator} start={() => { void start(); }} error={error} clearError={clearError} />
+          <Lobby room={room} isHost={isHost} amSpectator={amSpectator} start={() => { void start(); }} error={error} clearError={clearError} onPick={pick} />
         </div>
       </Shell>,
     );
