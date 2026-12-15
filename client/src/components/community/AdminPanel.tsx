@@ -3,9 +3,10 @@ import { mentionsToPlain } from '@/utils/mentions';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { emitWithAck } from '@/lib/socket';
+import { BroadcastTab, AccountTab } from './AdminOpsTabs';
 
 interface Res<T> { ok: boolean; data: T; error?: string }
-type Tab = 'overview' | 'users' | 'reports' | 'content' | 'recovery' | 'audit' | 'badges' | 'voice' | 'testaccts';
+type Tab = 'overview' | 'users' | 'reports' | 'content' | 'recovery' | 'audit' | 'badges' | 'voice' | 'testaccts' | 'send' | 'account';
 
 interface AdminPanelProps {
   onClose: () => void;
@@ -967,6 +968,8 @@ const TABS: { id: Tab; label: string; icon: string; minLevel?: string }[] = [
   { id: 'testaccts', label: 'Tests',   icon: '🧪', minLevel: 'owner' },
   { id: 'audit',    label: 'Audit',    icon: '🔍', minLevel: 'admin' },
   { id: 'recovery', label: 'Recovery', icon: '🔄', minLevel: 'owner' },
+  { id: 'send',     label: 'გაგზავნა', icon: '📣', minLevel: 'admin' },
+  { id: 'account',  label: 'ანგარიში', icon: '🧾', minLevel: 'admin' },
 ];
 
 const LEVEL_ORDER: Record<string, number> = { moderator: 1, senior_moderator: 2, admin: 3, owner: 4 };
@@ -1076,6 +1079,8 @@ export default function AdminPanel({ onClose, myModLevel }: AdminPanelProps) {
               {tab === 'testaccts' && <TestAccountsTab />}
               {tab === 'audit'    && <AuditTab />}
               {tab === 'recovery' && <RecoveryTab />}
+              {tab === 'send'     && <BroadcastTab />}
+              {tab === 'account'  && <AccountTab myModLevel={myModLevel} />}
             </motion.div>
           </AnimatePresence>
         </div>
