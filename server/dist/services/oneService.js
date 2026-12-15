@@ -10,6 +10,8 @@
 import { randomBytes } from 'crypto';
 import { ENGINE, MIN_PLAYERS, MAX_PLAYERS, NIGHT_ORDER, DEFAULT_SETTINGS, cleanSettings, presetFor, validateRoles, countCards, deal, rememberDeal, openStep, actionStep, actorsOf, cleanAction, autoAction, doAction, snapshot, resolveVote, judge, seatRoles, midRoles, roleAt, fastMode, } from './oneCore.js';
 import { E } from './oneStrings.js';
+import { addBotSeat, removeBotSeat, isTableBot, withoutBots } from './tableBots.js';
+import { chatSay } from './tableChat.js';
 import { aiAvailable, generateStory } from './oneAi.js';
 import { ROLE_NAME } from './oneStrings.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
@@ -23,6 +25,8 @@ export const IDLE_CLOSE_MS = 60000;
 const GC_MS = 3 * 60 * 60 * 1000;
 let recorder = null;
 export function setMatchRecorder(fn) { recorder = fn; }
+let botChatHook = null;
+export function setBotChatHook(fn) { botChatHook = fn; }
 let changeHook = null;
 export function setChangeHook(fn) { changeHook = fn; }
 let storyGen = i => generateStory(i);
@@ -48,8 +52,10 @@ const code6 = () => {
             return c;
     }
 };
+/** Everyone seated (bots too): they are dealt cards, vote and win like anyone. */
 const humans = (m) => m.players.filter(p => !p.left);
-const real = humans;
+/** The people: no bots. A room with none is over, the host is one of them, and only they keep it alive. */
+const real = (m) => m.players.filter(p => !p.left && !p.bot);
 const nameOf = (m, id) => m.game?.names[id] ?? m.players.find(p => p.userId === id)?.nickname ?? '?';
 const seatOf = (userId, socketId, nickname, who) => ({ userId, socketId, nickname: nickname.trim().slice(0, 24) || 'Player', connected: true, ...person(who), left: false });
 // ── Rooms ───────────────────────────────────────────────────────────────────────
@@ -155,14 +161,14 @@ export function kickFromTable(matchId, byUserId, targetUserId) {
     if (!m)
         return null;
     const target = kickTarget(m, byUserId, targetUserId);
-    if (!target)
+    if (!target || (target.bot && m.status !== 'lobby'))
         return null;
     const wasPlayer = m.players.some(p => p.userId === targetUserId);
     return { match: wasPlayer ? removePlayer(m, targetUserId) : leaveSpectator(matchId, targetUserId), target };
 }
 export function transferHost(matchId, byUserId, targetUserId) {
     const m = matches.get(matchId);
-    return m && handOver(m, byUserId, targetUserId) ? m : null;
+    return m && !m.players.some(p => p.bot && p.userId === targetUserId) && handOver(m, byUserId, targetUserId) ? m : null;
 }
 export function nudge(matchId, byUserId, targetUserId, now = Date.now()) {
     const m = matches.get(matchId);
@@ -226,7 +232,7 @@ export function sweepIdle(now = Date.now()) {
 }
 const listItem = (m) => ({
     id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
-    playerCount: humans(m).length, maxPlayers: m.maxPlayers, status: m.status,
+    playerCount: humans(m).length, bots: m.players.filter(p => p.bot).length, maxPlayers: m.maxPlayers, status: m.status,
 });
 export const listMatches = () => [...matches.values()].filter(m => m.status === 'lobby' && hasSomeoneIn(real(m)) && m.players.length < m.maxPlayers).map(listItem);
 export const listWatchable = () => [...matches.values()].filter(m => hasSomeoneIn(real(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
@@ -276,7 +282,7 @@ function beginGame(m, now) {
     m.game = {
         no: m.gameNo, seats, names: Object.fromEntries(humans(m).map(p => [p.userId, p.nickname])), counts, start, mid0: midRoles(board), board,
         notes: Object.fromEntries(seats.map(s => [s, [{ s: -1, i: { k: 'start', role: start[s] } }]])),
-        stepApplied: false, chron: [], votes: {}, ready: new Set(), outcome: null, verdict: null, endRoles: null, endMid: null,
+        stepApplied: false, chron: [], votes: {}, ready: new Set(), botKey: '', botAt: new Map(), botDone: new Set(), outcome: null, verdict: null, endRoles: null, endMid: null,
     };
     m.story = 'off';
     m.storyText = null;
@@ -344,7 +350,7 @@ export function advance(m, now = Date.now()) {
             return { changed: true };
         case 'night':
             if (now < m.deadline)
-                return null;
+                return botsAct(m, now) ? { changed: true } : null;
             closeStep(m);
             if (m.step + 1 < NIGHT_ORDER.length)
                 enterStep(m, m.step + 1, now);
@@ -359,7 +365,7 @@ export function advance(m, now = Date.now()) {
             const who = humans(m).filter(p => p.connected);
             if (now >= m.deadline || (who.length > 0 && who.every(p => g.ready.has(p.userId))))
                 return openVote(m, now);
-            return null;
+            return botsAct(m, now) ? { changed: true } : null;
         }
         case 'vote': {
             if (now >= m.deadline)
@@ -370,7 +376,7 @@ export function advance(m, now = Date.now()) {
                 m.deadline = now + timing.lock;
                 return { changed: true };
             }
-            return null;
+            return botsAct(m, now) ? { changed: true } : null;
         }
         case 'reveal':
             if (now < m.deadline)
@@ -396,13 +402,112 @@ function finish(m, now) {
     m.phase = 'results';
     if (recorder) {
         try {
-            recorder({ at: now, players: g.seats.map(s => ({ userId: s, nickname: g.names[s], won: !!g.verdict.won[s] })), winners: g.verdict.winners });
+            recorder({ at: now, bots: g.seats.some(isTableBot), players: withoutBots(g.seats.map(s => ({ userId: s, nickname: g.names[s], won: !!g.verdict.won[s] }))), winners: g.verdict.winners });
         }
         catch { /* the board is not worth a game */ }
     }
     if (m.settings.ai && aiAvailable())
         requestStory(m);
     return { changed: true };
+}
+// ── Bots (the host seats them in the lobby; they play from the same public facts a player has) ──
+const BOT_LINES = ['ჰმ, ძნელია გასაგები.', 'ვის რა აქვს სათქმელი?', 'ცოტა დაბნეული ვარ ამ ღამით 🤔', 'მოდი ყველამ ჩვენი ვერსია თქვას.', 'არ ვიცი, ვის ვენდო...', 'ჯერ ვუსმენ.', 'ვინმე ძალიან ჩუმადაა 👀'];
+export function addBot(matchId, byUserId) {
+    const m = matches.get(matchId);
+    if (!m)
+        return no(E.noRoom);
+    const r = addBotSeat(m, 'lobby', 'one', byUserId, b => ({ ...b, left: false }), rng);
+    return typeof r === 'string' ? no(r) : { ok: true, match: m };
+}
+export function removeBot(matchId, byUserId, botId) {
+    const m = matches.get(matchId);
+    return m && removeBotSeat(m, 'lobby', byUserId, botId) ? { ok: true, match: m } : no('ბოტი ვერ ვიპოვე.');
+}
+/** True the first time `key` is due: its moment is picked (between `min` and `max` ms from first asked) and kept until the phase changes. */
+function botWhen(g, key, now, min, max) {
+    if (g.botDone.has(key))
+        return false;
+    const at = g.botAt.get(key);
+    if (at === undefined) {
+        g.botAt.set(key, now + min + Math.floor(rng() * Math.max(1, max - min)));
+        return false;
+    }
+    if (now < at)
+        return false;
+    g.botDone.add(key);
+    return true;
+}
+/** A bot's night choice: always valid, random (the intriguer swaps two others). */
+function botNightAction(step, actor, board) {
+    if (step === 'intriguer') {
+        const others = Object.keys(board.cards).filter(s => s !== actor);
+        if (others.length < 2)
+            return null;
+        const a = others.splice(Math.floor(rng() * others.length), 1)[0];
+        return { kind: 'intriguer', a, b: others[Math.floor(rng() * others.length)] };
+    }
+    if (step === 'detective' && rng() < 0.3) {
+        const a = Math.floor(rng() * 3), b = (a + 1 + Math.floor(rng() * 2)) % 3;
+        return { kind: 'detective', mid: [a, b] };
+    }
+    return autoAction(step, actor, board, rng);
+}
+function botsAct(m, now) {
+    const g = m.game;
+    if (!g)
+        return false;
+    const bots = g.seats.filter(id => m.players.some(p => p.userId === id && p.bot && !p.left));
+    if (bots.length === 0)
+        return false;
+    const key = `${m.phase}:${m.step}`;
+    if (g.botKey !== key) {
+        g.botKey = key;
+        g.botAt = new Map();
+        g.botDone = new Set();
+    }
+    let did = false;
+    for (const id of bots) {
+        if (m.phase === 'night') {
+            const step = NIGHT_ORDER[m.step];
+            if (!actionStep(g.start, step) || g.stepApplied || actorsOf(g.start, step)[0] !== id)
+                continue;
+            if (!botWhen(g, `act:${id}`, now, 300, Math.max(400, stepMs(m) * 0.6)))
+                continue;
+            const a = botNightAction(step, id, g.board);
+            const r = doAction(g.board, step, id, a);
+            mergeInfo(g, r.info, m.step);
+            pushChron(g, r.chron);
+            g.stepApplied = true;
+            did = true;
+        }
+        else if (m.phase === 'day') {
+            const dayMs = m.settings.day * 1000;
+            for (const i of [0, 1]) {
+                // 0–2 short lines, each only sometimes; never anything about a card.
+                if (!g.botAt.has(`say${i}:${id}`) && rng() < 0.45)
+                    g.botDone.add(`say${i}:${id}`);
+                if (botWhen(g, `say${i}:${id}`, now, 2000 + i * 5000, Math.max(3000, dayMs * 0.5))) {
+                    const line = chatSay(m, id, BOT_LINES[Math.floor(rng() * BOT_LINES.length)], now);
+                    if (line && typeof line !== 'string')
+                        botChatHook?.(m, line);
+                }
+            }
+            if (!g.ready.has(id) && botWhen(g, `ready:${id}`, now, 2500, Math.max(3500, Math.min(20000, dayMs * 0.6)))) {
+                g.ready.add(id);
+                did = true;
+            }
+        }
+        else if (m.phase === 'vote') {
+            if (g.votes[id] || !botWhen(g, `vote:${id}`, now, 800, Math.max(1200, Math.min(6000, timing.vote * 0.4))))
+                continue;
+            const others = g.seats.filter(s => s !== id);
+            if (others.length === 0)
+                continue;
+            g.votes[id] = others[Math.floor(rng() * others.length)];
+            did = true;
+        }
+    }
+    return did;
 }
 // ── The story (optional, and never waited for) ──────────────────────────────────
 function storyInput(m) {
@@ -553,7 +658,7 @@ export function stateFor(m, viewerUserId, now = Date.now()) {
         roles: counts, rolesIssue: m.status === 'lobby' ? rolesBlock(counts, humans(m).length) : null, preset: presetFor(humans(m).length),
         aiAvailable: aiAvailable(),
         players: m.players.filter(p => !(p.left && m.status !== 'play')).map(p => ({
-            userId: p.userId, nickname: p.nickname, connected: p.connected, left: p.left, ...lookOf(p),
+            userId: p.userId, nickname: p.nickname, bot: !!p.bot, connected: p.connected, left: p.left, ...lookOf(p),
             voted: m.phase === 'vote' && !!g?.votes[p.userId], ready: m.phase === 'day' && !!g?.ready.has(p.userId),
         })),
         me: {

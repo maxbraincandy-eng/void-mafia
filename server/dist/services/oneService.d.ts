@@ -1,4 +1,5 @@
 import { type Role, type Step, type Board, type Info, type Chron, type RoleCounts, type OneSettings, type VoteOutcome, type Verdict, ENGINE, roleAt } from './oneCore.js';
+import { type ChatLine } from './tableChat.js';
 import { type StoryInput } from './oneAi.js';
 import { type Who, type Seat, type Table, publicWatchers, MAX_SPECTATORS, NUDGE_COOLDOWN_MS } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
@@ -29,6 +30,10 @@ interface Game {
     chron: Chron[];
     votes: Record<string, string>;
     ready: Set<string>;
+    /** Bots: when each one's next move is due in this phase (cleared when the phase or step changes), and what it has already done. */
+    botKey: string;
+    botAt: Map<string, number>;
+    botDone: Set<string>;
     outcome: VoteOutcome | null;
     verdict: Verdict | null;
     endRoles: Record<string, Role> | null;
@@ -53,6 +58,7 @@ export interface OneMatch extends Table<OnePlayer> {
 }
 export interface OneRecord {
     at: number;
+    bots?: boolean;
     players: Array<{
         userId: string;
         nickname: string;
@@ -61,6 +67,7 @@ export interface OneRecord {
     winners: string[];
 }
 export declare function setMatchRecorder(fn: ((r: OneRecord) => void) | null): void;
+export declare function setBotChatHook(fn: ((m: OneMatch, line: ChatLine) => void) | null): void;
 export declare function setChangeHook(fn: ((m: OneMatch) => void) | null): void;
 export declare function _setStoryGen(fn: ((i: StoryInput) => Promise<string | null>) | null): void;
 export declare function _setRng(fn: () => number): void;
@@ -104,6 +111,7 @@ export interface OneListItem {
     code: string;
     hostName: string;
     playerCount: number;
+    bots: number;
     maxPlayers: number;
     status: OneStatus;
 }
@@ -130,6 +138,8 @@ export interface TickOut {
     changed: boolean;
 }
 export declare function advance(m: OneMatch, now?: number): TickOut | null;
+export declare function addBot(matchId: string, byUserId: string): Done;
+export declare function removeBot(matchId: string, byUserId: string, botId: string): Done;
 /** A night action by the seat whose STARTING card is the role being woken. Applied at once; the step still lasts its whole time. */
 export declare function act(matchId: string, userId: string, raw: unknown): Done;
 /** "I am ready to vote": when everybody who is here is, the day ends early. */
@@ -190,6 +200,7 @@ export interface OneState {
     players: Array<{
         userId: string;
         nickname: string;
+        bot: boolean;
         connected: boolean;
         left: boolean;
         avatar: string;
