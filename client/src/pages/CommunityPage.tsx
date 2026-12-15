@@ -131,12 +131,12 @@ export function CommunityPage() {
 
       <div className="relative z-10 vm-page px-4" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
         {/* Header: one slim row. Name left; search, messages, notifications and a "more" menu right. */}
-        <div className="flex items-center justify-between gap-2" style={{ height: 52 }}>
-          <h1 className="min-w-0 flex items-center gap-1.5 font-display font-bold tracking-wide leading-none whitespace-nowrap" style={{ fontSize: 'clamp(19px, 5.4vw, 24px)' }}>
+        <div className="flex items-center justify-between gap-1 -mx-2" style={{ height: 52 }}>
+          <h1 className="min-w-0 pl-2 flex items-center gap-1.5 font-display font-bold tracking-wide leading-none whitespace-nowrap" style={{ fontSize: 'clamp(18px, 5.4vw, 24px)' }}>
             <span className="truncate" style={{ background: 'var(--vm-community-gradient)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>
               {t.community.header}
             </span>
-            {isMafiaNewYear() && <span aria-hidden className="flex-shrink-0" data-testid="ny-title" style={{ fontSize: 16, filter: 'drop-shadow(0 0 6px rgba(52,224,207,0.7))' }}>🎄</span>}
+            {isMafiaNewYear() && <span aria-hidden className="hidden min-[360px]:inline flex-shrink-0" data-testid="ny-title" style={{ fontSize: 16, filter: 'drop-shadow(0 0 6px rgba(52,224,207,0.7))' }}>🎄</span>}
           </h1>
           <div className="flex items-center gap-0.5 flex-shrink-0">
             <button onClick={() => setShowSearch(true)} aria-label="ძიება" className={ICON_BTN} style={ICON_STYLE}>
