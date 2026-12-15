@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { toLobbyTable } from '@/store/tableChat';
 import { GameResults } from '@/components/ui/GameResults';
+import { RoomGuide } from '@/components/ui/GameGuide';
 import { TableDock } from '@/components/ui/TableDock';
 import { TableName, AdminsHere } from '@/components/ui/tableUi';
 import { createPortal } from 'react-dom';
@@ -499,6 +500,7 @@ export function AliasGame() {
         </div>
       </div>
 
+      <RoomGuide game="alias" accent={"#4d9fff"} spectator={amSpectator} phase={match.status === 'waiting' ? 'lobby' : match.status === 'finished' ? 'over' : 'playing'} />
       <TableDock prefix="alias" matchId={match.id} meId={myId} hostId={match.hostId} canModerate={!!match.canModerate} playing={match.status !== 'waiting' && match.status !== 'finished'} over={match.status === 'finished'} myTurn={match.turn?.describerId === myId} />
       {showWatchers && <WatchersSheet watchers={match.spectators} myId={myId} onPick={pickWatcher} onClose={() => setShowWatchers(false)} />}
 

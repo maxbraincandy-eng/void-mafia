@@ -1,11 +1,12 @@
 import { ok, err, } from './types/index.js';
 import { setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, startMatch, advance, setOptions, submitDrawing, vote, rematch, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches, stateFor, drawingsOf, tableOf, ENGINE, allMatches } from './services/galService.js';
+import { kingRecord } from './services/kingStats.js';
 import { recordMatch, getBoard } from './services/galStats.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
 const ROOM = (id) => `gal:${id}`;
 const userId = (s) => s.data.profileId ?? s.id;
-setMatchRecorder(r => { void recordMatch(r).catch(e => console.warn('[gal] a match could not be kept:', e?.message ?? e)); });
+setMatchRecorder(r => { void kingRecord('gal', r); void recordMatch(r).catch(e => console.warn('[gal] a match could not be kept:', e?.message ?? e)); });
 function unpack(a, b) {
     if (typeof a === 'function')
         return [{}, a];

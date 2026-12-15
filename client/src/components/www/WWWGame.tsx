@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { RoomGuide } from '@/components/ui/GameGuide';
 import { TableDock } from '@/components/ui/TableDock';
 import { toLobbyTable } from '@/store/tableChat';
 import { GameResults } from '@/components/ui/GameResults';
@@ -1125,6 +1126,7 @@ export function WWWGame() {
         )}
       </AnimatePresence>
 
+      <RoomGuide game="www" accent={ACCENT} spectator={amSpectator} phase={match.status === 'waiting' ? 'lobby' : match.status === 'finished' ? 'over' : 'playing'} />
       <TableDock prefix="www" matchId={match.id} meId={myId} hostId={match.hostId} canModerate={!!match.canModerate} playing={match.status !== 'waiting' && match.status !== 'finished'} over={match.status === 'finished'} noChat />
       {showWatchers && (
         <WatchersSheet watchers={match.spectators} myId={myId} accent={TABLE_ACCENT}

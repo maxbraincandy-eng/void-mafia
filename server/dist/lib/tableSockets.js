@@ -4,6 +4,7 @@ import { getPlayer } from '../services/playerService.js';
 import { lightAvatar } from './avatarUrl.js';
 import { canDo, logKick } from '../services/moderationService.js';
 import { chatSay, chatMute, chatHistory } from '../services/tableChat.js';
+import { reactSay, DropNotices } from '../services/tableFx.js';
 import { terminateToLobby, returnToLobby, sweepFinished } from '../services/tableLobby.js';
 /**
  * How somebody looks at a table, and whether they are staff — from their profile. A guest has no profile, so a
@@ -22,6 +23,7 @@ export async function whoIsProfile(profileId) {
         return {};
     }
 }
+const drops = new DropNotices();
 const sweeping = new Set();
 /** Every few seconds: tables that have been over for a while go back to the lobby, for everybody at them. */
 function startSweeper(io, a) {
@@ -155,6 +157,32 @@ export function registerTableLobbyChat(io, socket, a) {
             cb(ok(null));
         });
     }
+    /** 😊 A reaction floats over everybody's screen (not from an unseen watcher: it would give them away). */
+    on('react', (data, cb) => {
+        const m = a.getMatch(String(data?.matchId));
+        if (!m)
+            return cb(err('Match not found'));
+        const r = reactSay(m, uid(), data?.e);
+        if (r === null || typeof r === 'string')
+            return cb(err(r ?? 'Cannot react'));
+        io.to(a.room(m.id)).emit(`${a.prefix}:reaction`, { id: m.id, ...r });
+        cb(ok(null));
+    });
+    /** 📡 A seated player dropped: the table is told once, and told when he is back (or the wait is over). */
+    socket.on('disconnecting', () => {
+        const base = a.room('');
+        const rooms = [...socket.rooms].filter(r => r.startsWith(base) && r.length > base.length);
+        const sid = socket.id;
+        setTimeout(() => {
+            for (const room of rooms) {
+                const id = room.slice(base.length);
+                const p = a.getMatch(id)?.players.find(x => x.socketId === sid && !x.connected);
+                if (!p)
+                    continue;
+                drops.drop(`${a.prefix}:${id}:${p.userId}`, p.nickname, () => !!a.getMatch(id)?.players.find(x => x.userId === p.userId && !x.connected), text => io.to(a.room(id)).emit(`${a.prefix}:notice`, text === null ? { id, clear: p.userId } : { id, text, key: p.userId, ms: 15000 }));
+            }
+        }, 400).unref?.();
+    });
     if (a.noChat)
         return;
     /** 💬 Players and visible watchers write; the last lines are kept for whoever comes later. */

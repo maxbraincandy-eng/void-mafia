@@ -1,11 +1,12 @@
 import { ok, err, } from './types/index.js';
 import { setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, startMatch, advance, choose, setSettings, rematch, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches, stateFor, tableOf, ENGINE, allMatches } from './services/trustService.js';
+import { kingRecord } from './services/kingStats.js';
 import { recordMatch, getBoard } from './services/trustStats.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
 const ROOM = (id) => `trust:${id}`;
 const userId = (s) => s.data.profileId ?? s.id;
-setMatchRecorder(r => { void recordMatch(r).catch(e => console.warn('[trust] a game could not be kept:', e?.message ?? e)); });
+setMatchRecorder(r => { void kingRecord('trust', r); void recordMatch(r).catch(e => console.warn('[trust] a game could not be kept:', e?.message ?? e)); });
 function unpack(a, b) {
     if (typeof a === 'function')
         return [{}, a];

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { toLobbyTable } from '@/store/tableChat';
 import { GameResults } from '@/components/ui/GameResults';
+import { RoomGuide } from '@/components/ui/GameGuide';
 import { TableDock } from '@/components/ui/TableDock';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -465,6 +466,7 @@ export function LiesGame() {
 
       <TableToasts wakeToast={wakeToast} watchToast={watchToast} accent={ACCENT} />
 
+      <RoomGuide game="lies" accent={ACCENT} spectator={amSpectator} phase={match.status === 'waiting' ? 'lobby' : match.status === 'finished' ? 'over' : 'playing'} />
       <TableDock prefix="lies" matchId={match.id} meId={match.myUserId} hostId={match.hostId} canModerate={!!match.canModerate} playing={match.status !== 'waiting' && match.status !== 'finished'} over={match.status === 'finished'} />
       {showWatchers && (
         <WatchersSheet watchers={match.spectators} myId={match.myUserId} onPick={pickWatcher} onClose={() => setShowWatchers(false)} accent={ACCENT} />

@@ -1,5 +1,6 @@
 import { ok, err, } from './types/index.js';
 import { setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, startMatch, advance, bid, passBid, vetoBid, stealPlayer, setSettings, rematch, abortMatch, castVote, endVote, allyPropose, allyAnswer, giftTo, takeTimeout, say, muteUser, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches, stateFor, tableOf, ENGINE, } from './services/aucService.js';
+import { kingRecord } from './services/kingStats.js';
 import { recordMatch, getBoard, importPool, loadPool, poolCount, removeFromPool, setStrength, addToPool, marketFor, getMarket } from './services/aucStats.js';
 import { isOwner } from './services/testBots.js';
 import { clampStrength } from './services/aucCore.js';
@@ -8,7 +9,7 @@ import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
 const ROOM = (id) => `auc:${id}`;
 const userId = (s) => s.data.profileId ?? s.id;
-setMatchRecorder(r => { void recordMatch(r).catch(e => console.warn('[auc] a match could not be kept:', e?.message ?? e)); });
+setMatchRecorder(r => { void kingRecord('auc', r); void recordMatch(r).catch(e => console.warn('[auc] a match could not be kept:', e?.message ?? e)); });
 function unpack(a, b) {
     if (typeof a === 'function')
         return [{}, a];

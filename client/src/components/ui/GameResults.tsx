@@ -33,7 +33,7 @@ export function GameResults({ title, accent, rows, highlights, mine, isHost, onR
   const order = [top[1], top[0], top[2]].filter(Boolean) as ResultRow[];
   const hl = (highlights ?? []).slice(0, 3);
   const share = async () => {
-    const r = await shareResultsImage({ game: title, accent, title: shareTitle, rows: sorted.map(x => ({ name: x.name, place: x.place, score: typeof x.score === 'number' ? x.score : x.score != null ? Number(x.score) || null : null, avatar: x.avatar, avatarUrl: x.avatarUrl })) });
+    const r = await shareResultsImage({ game: title, accent, title: shareTitle, lines: hl.map(h => `${h.icon} ${h.label} · ${h.who}`), rows: sorted.map(x => ({ name: x.name, extra: x.extra, place: x.place, score: typeof x.score === 'number' ? x.score : x.score != null ? Number(x.score) || null : null, avatar: x.avatar, avatarUrl: x.avatarUrl })) });
     setNote(r === 'downloaded' ? 'სურათი ჩამოიტვირთა' : r === 'failed' ? 'ვერ მოხერხდა' : null);
     if (r !== 'shared') window.setTimeout(() => setNote(null), 2500);
   };
@@ -93,6 +93,7 @@ export function GameResults({ title, accent, rows, highlights, mine, isHost, onR
         {onExit && <button onClick={onExit} data-testid="results-exit" className="font-display font-bold text-white/70 active:scale-95 transition-transform" style={{ height: 38 }}>გასვლა</button>}
       </div>
       {more}
+      <div style={{ height: 56 }} aria-hidden />
     </div>
   );
 }

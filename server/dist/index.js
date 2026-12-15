@@ -55,7 +55,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 3000);
 const CLIENT_URL = process.env.CLIENT_URL ?? 'http://localhost:5173';
 const IS_PROD = process.env.NODE_ENV === 'production';
-const CLIENT_BUILD = '2026-12-15-v788';
+const CLIENT_BUILD = '2026-12-15-v789';
 console.log('[Startup] Void Mafia server starting');
 console.log(`[Startup] Client build: ${CLIENT_BUILD}`);
 console.log(`[Startup] NODE_ENV=${process.env.NODE_ENV ?? 'development'}`);
@@ -746,6 +746,15 @@ async function tryInitDb(attempt = 1) {
             .catch(e => console.error('[Leaderboard] settle failed:', e.message));
         runSettle();
         setInterval(runSettle, 60 * 60 * 1000);
+        // King of Games: top 3 of the finished month get 500/300/200 coins (claimed before paying — safe on restart).
+        const runKing = () => import('./services/kingStats.js').then(async (k) => {
+            const c = await import('./services/communityService.js');
+            const r = await k.settleKingSeason((pid, amt, desc) => grantCoins('system', pid, amt, desc).then(() => { }), (pid, title, body) => c.createNotification(pid, 'leaderboard_reward', title, body, null));
+            if (r)
+                console.log(`[King] payout done: ${r.paid} winner(s) for ${r.season}`);
+        }).catch(e => console.error('[King] settle failed:', e.message));
+        runKing();
+        setInterval(runKing, 60 * 60 * 1000);
         // Clan League weekly payout (top 3 clans, coins to every contributing
         // member). Same cadence and the same reasoning as above: settlement claims
         // each week's row before paying, so startup + hourly cannot double-pay.

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { toLobbyTable } from '@/store/tableChat';
 import { GameResults } from '@/components/ui/GameResults';
+import { RoomGuide } from '@/components/ui/GameGuide';
 import { TableDock } from '@/components/ui/TableDock';
 import { createPortal } from 'react-dom';
 import { SFX } from '@/lib/audioEngine';
@@ -314,6 +315,7 @@ export function CodenamesGame() {
         </div>
       </div>
 
+      <RoomGuide game="cn" accent={ACCENT} spectator={amSpectator} phase={match.status === 'waiting' ? 'lobby' : match.status === 'finished' ? 'over' : 'playing'} />
       <TableDock prefix="cn" matchId={match.id} meId={myId} hostId={match.hostId} canModerate={!!match.canModerate} playing={match.status !== 'waiting' && match.status !== 'finished'} over={match.status === 'finished'} myTurn={canClue || canGuess} won={amSpectator || match.dissolved ? null : match.winner === match.myTeam} />
       {showWatchers && <WatchersSheet watchers={match.spectators} myId={myId} onPick={pickWatcher} onClose={() => setShowWatchers(false)} accent={ACCENT} />}
 

@@ -32,6 +32,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { socket } from '@/lib/socket';
 import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
+import { RoomGuide } from '@/components/ui/GameGuide';
 import { GameResults } from '@/components/ui/GameResults';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { VoiceDisguiseButton } from '@/components/game/VoiceDisguiseButton';
@@ -423,6 +424,7 @@ export function WhoSaidGame({ onClose, myName }: {
               rows={(() => { const l = [...st.players].sort((a, b) => b.score - a.score); return l.map((p, i) => ({ userId: p.userId, name: p.nickname, place: i > 0 && p.score === l[i - 1]!.score ? l.findIndex(x => x.score === p.score) + 1 : i + 1, score: p.score })); })()} />
           </div>
         )}
+        {st && <RoomGuide game="whosaid" accent={ACCENT} spectator={false} phase={st.status === 'waiting' ? 'lobby' : st.status === 'finished' ? 'over' : 'playing'} />}
       </div>
     </motion.div>,
     document.body,

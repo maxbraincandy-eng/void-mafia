@@ -12,6 +12,7 @@ import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
+import { RoomGuide } from '@/components/ui/GameGuide';
 import { GameResults } from '@/components/ui/GameResults';
 import type { AucState, AucTeam, AucSettings } from '@/types/auc';
 import { ACCENT, C, Coins, Pulse, TimeBar, fmtSecs, useLeft, useTick } from './aucUi';
@@ -752,6 +753,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     <>
       {watchers && <WatchersSheet watchers={room.spectators} myId={meId} onPick={pickWatcher} onClose={() => setWatchers(false)} accent={ACCENT} />}
       <TableToasts wakeToast={wakeToast} watchToast={watchToast} accent={ACCENT} />
+      <RoomGuide game="auc" accent={ACCENT} spectator={amSpectator} phase={room.status === 'lobby' ? 'lobby' : room.status === 'results' ? 'over' : 'playing'} />
       {menuFor && <PlayerMenu target={menuFor} onClose={() => setMenuFor(null)} onProfile={id => setProfileId(id)} tone={TONE.ring} actions={{ nudge, kick, transferHost }} viewer={{ id: meId, isHost, canModerate: room.canModerate, isPlayer: canPlay }} />}
       <PlayerProfileModal playerId={profileId} onClose={() => setProfileId(null)} />
       {abortAsk && <AbortAsk onYes={() => { setAbortAsk(false); void abort(); }} onNo={() => setAbortAsk(false)} />}

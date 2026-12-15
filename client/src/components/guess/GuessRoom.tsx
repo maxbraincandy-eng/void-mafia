@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { RoomGuide } from '@/components/ui/GameGuide';
 import { TableDock } from '@/components/ui/TableDock';
 import { useAuthStore } from '@/store/authStore';
 import { useGuessStore, myId, isWatching, type EmoteEntry } from '@/store/guessStore';
@@ -334,6 +335,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
 
   const layer = (
     <>
+      <RoomGuide game="guess" accent={ACCENT} spectator={amSpectator} phase={room.status === 'lobby' ? 'lobby' : room.status === 'results' ? 'over' : 'playing'} />
       <TableDock prefix="guess" matchId={room.id} meId={meId} hostId={room.hostId} canModerate={!!room.canModerate} playing={room.status !== 'lobby' && room.status !== 'results'} over={room.status === 'results'} myTurn={room.describer === meId} accent={ACCENT} />
       {watchers && <WatchersSheet watchers={room.spectators} myId={meId} onPick={pickWatcher} onClose={() => setWatchers(false)} accent={ACCENT} />}
       <TableToasts wakeToast={wakeToast} watchToast={watchToast} accent={ACCENT} />

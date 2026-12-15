@@ -1,9 +1,10 @@
 /** The "📤 გააზიარე შედეგი" picture: a 1080x1350 canvas with the game, the podium and the date. Pure layout first, drawing after. */
 export const SHARE_W = 1080;
 export const SHARE_H = 1350;
-export const SHARE_MAX_REST = 5;
+export const SHARE_MAX_REST = 4;
 export const SHARE_NAME_MAX = 14;
 
+export const SHARE_MAX_LINES = 2;
 export interface ShareRow { name: string; place: number; score?: number | null; extra?: string; avatar?: string; avatarUrl?: string | null }
 
 export function clipName(name: string, max = SHARE_NAME_MAX): string {
@@ -43,7 +44,7 @@ async function face(ctx: CanvasRenderingContext2D, r: ShareRow, cx: number, cy: 
   ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
 }
 
-export async function renderResultsImage(o: { game: string; accent: string; rows: ShareRow[]; date?: Date }): Promise<Blob | null> {
+export async function renderResultsImage(o: { game: string; accent: string; rows: ShareRow[]; lines?: string[]; date?: Date }): Promise<Blob | null> {
   const c = document.createElement('canvas'); c.width = SHARE_W; c.height = SHARE_H;
   const ctx = c.getContext('2d'); if (!ctx) return null;
   const g = ctx.createLinearGradient(0, 0, 0, SHARE_H); g.addColorStop(0, '#1a1236'); g.addColorStop(1, '#07050f');
@@ -53,7 +54,8 @@ export async function renderResultsImage(o: { game: string; accent: string; rows
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#fff'; ctx.font = '900 76px sans-serif'; ctx.fillText(clipName(o.game, 24), 540, 150);
   ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = '36px sans-serif';
-  ctx.fillText((o.date ?? new Date()).toLocaleDateString('ka-GE', { day: 'numeric', month: 'long', year: 'numeric' }), 540, 205);
+  const dt = o.date ?? new Date(); const p2 = (n: number) => String(n).padStart(2, '0');
+  ctx.fillText(`${p2(dt.getDate())}.${p2(dt.getMonth() + 1)}.${dt.getFullYear()}`, 540, 205);
   const L = shareLayout(o.rows);
   for (const s of L.podium) {
     const p = s.row.place;
@@ -64,20 +66,24 @@ export async function renderResultsImage(o: { game: string; accent: string; rows
     ctx.font = '64px sans-serif'; ctx.fillText(MEDAL[p - 1] ?? String(p), s.cx, s.top + 78);
     if (s.row.score != null) { ctx.fillStyle = '#0b0818'; ctx.font = '900 40px sans-serif'; ctx.fillText(String(s.row.score), s.cx, s.top + s.h - 22); }
   }
-  let y = 960; ctx.textAlign = 'left';
+  let y = 1030; ctx.textAlign = 'left';
   for (const r of L.rest) {
     ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fillRect(140, y - 40, 800, 58);
     ctx.fillStyle = '#fff'; ctx.font = '700 34px sans-serif'; ctx.fillText(`${r.place}. ${clipName(r.name, 18)}`, 160, y);
     if (r.score != null) { ctx.textAlign = 'right'; ctx.fillText(String(r.score), 920, y); ctx.textAlign = 'left'; }
     y += 66;
   }
+  ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '30px sans-serif';
+  const hl = (o.lines ?? []).slice(0, SHARE_MAX_LINES).map(x => clipName(x, 34)).join('  ·  ');
+  if (hl) ctx.fillText(hl, 540, 1262);
+  ctx.textAlign = 'left';
   if (L.more > 0) { ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.font = '30px sans-serif'; ctx.fillText(`+${L.more}`, 160, y); }
-  ctx.textAlign = 'center'; ctx.fillStyle = o.accent; ctx.font = '900 44px sans-serif'; ctx.fillText('voidmafia.one', 540, SHARE_H - 50);
+  ctx.textAlign = 'center'; ctx.fillStyle = o.accent; ctx.font = '900 44px sans-serif'; ctx.fillText('voidmafia.one', 540, SHARE_H - 22);
   return new Promise(res => c.toBlob(b => res(b), 'image/png'));
 }
 
 /** navigator.share with the picture; a download where files cannot be shared. */
-export async function shareResultsImage(o: { game: string; accent: string; rows: ShareRow[]; title: string }): Promise<'shared' | 'downloaded' | 'failed'> {
+export async function shareResultsImage(o: { game: string; accent: string; rows: ShareRow[]; lines?: string[]; title: string }): Promise<'shared' | 'downloaded' | 'failed'> {
   const blob = await renderResultsImage(o); if (!blob) return 'failed';
   const file = new File([blob], 'voidmafia-results.png', { type: 'image/png' });
   try {

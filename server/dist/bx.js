@@ -1,5 +1,6 @@
 import { ok, err, } from './types/index.js';
 import { setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, startMatch, advance, applyInput, pickChar, pickTeam, setMode, setTarget, setArena, addBot, removeBot, rematch, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches, snapshotOf, stateFor, tableOf, ENGINE, allMatches } from './services/bxService.js';
+import { kingRecord } from './services/kingStats.js';
 import { recordMatch, getBoard } from './services/bxStats.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
@@ -99,7 +100,7 @@ function leaveOtherTable(io, socket, keepMatchId) {
     if (cur && cur.id !== keepMatchId)
         standUp(io, socket, cur.id);
 }
-setMatchRecorder(r => { void recordMatch(r).catch(e => console.warn('[bx] a match could not be kept:', e?.message ?? e)); });
+setMatchRecorder(r => { void kingRecord('bx', r); void recordMatch(r).catch(e => console.warn('[bx] a match could not be kept:', e?.message ?? e)); });
 export function registerBxHandlers(io, socket) {
     const uid = () => userId(socket);
     const engineOk = (d) => d.engine === undefined || d.engine === ENGINE;

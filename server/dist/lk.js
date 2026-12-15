@@ -1,11 +1,12 @@
 import { ok, err, } from './types/index.js';
 import { setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, startMatch, advance, setSettings, addBot, removeBot, backToLobby, rematch, rollAction, moveAction, setAuto, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches, stateFor, tableOf, ENGINE, allMatches } from './services/lkService.js';
+import { kingRecord } from './services/kingStats.js';
 import { recordMatch, getBoard } from './services/lkStats.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
 const ROOM = (id) => `lk:${id}`;
 const userId = (s) => s.data.profileId ?? s.id;
-setMatchRecorder(r => { void recordMatch(r).catch(e => console.warn('[lk] a game could not be kept:', e?.message ?? e)); });
+setMatchRecorder(r => { void kingRecord('lk', r); void recordMatch(r).catch(e => console.warn('[lk] a game could not be kept:', e?.message ?? e)); });
 function unpack(a, b) {
     if (typeof a === 'function')
         return [{}, a];
