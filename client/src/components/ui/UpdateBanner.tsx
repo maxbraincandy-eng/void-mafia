@@ -29,9 +29,9 @@ export function UpdateBanner() {
   const updating = state.phase === 'updating' || left <= 0;
   const final = state.phase === 'blocking' || updating;
   if (!final && hidden === state.endsAt) return null;
-  const text = updating ? '🔧 ახლა განახლდება…' : `🔧 სერვერი განახლდება ${fmtLeft(left)}-ში…${final ? ' ახალი თამაშები დროებით დაბლოკილია' : ''}`;
+  const text = updating ? '🔧 ახლა განახლდება…' : `🔧 სერვერი განახლდება ${fmtLeft(left)}-ში…${final ? ' (ახალი თამაში ვერ დაიწყება)' : ''}`;
   return (
-    <div role="status" style={{ pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 8, padding: '4px 12px', fontFamily: 'monospace', fontSize: 11, fontWeight: 700, color: final ? '#ffc2cf' : '#9eeaff', background: final ? 'rgba(60,0,10,0.96)' : 'rgba(0,30,50,0.96)', borderBottom: `1px solid ${final ? 'rgba(255,48,96,0.55)' : 'rgba(0,245,255,0.4)'}` }}>
+    <div role="status" style={{ pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 8, padding: '4px 12px', fontFamily: 'monospace', fontSize: 10.5, fontWeight: 700, color: final ? '#ffc2cf' : '#9eeaff', background: final ? 'rgba(60,0,10,0.96)' : 'rgba(0,30,50,0.96)', borderBottom: `1px solid ${final ? 'rgba(255,48,96,0.55)' : 'rgba(0,245,255,0.4)'}` }}>
       <span style={{ flex: 1, textAlign: 'center' }}>{text}</span>
       {!final && <button aria-label="დახურვა" onClick={() => setHidden(state.endsAt)} style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', background: 'transparent', border: 'none' }}>✕</button>}
     </div>

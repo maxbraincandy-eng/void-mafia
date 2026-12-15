@@ -82,7 +82,7 @@ export function AccountTab({ myModLevel }: { myModLevel: string }) {
   const recover = async (c: any) => {
     if (!confirm(`კოდის გენერაცია ${c.username}-ისთვის? წინა კოდი გაუქმდება.`)) return;
     const r = await emitWithAck<any, Res<{ code: string }>>('adm:account_recovery', { id: c.id }).catch((e: any) => ({ ok: false, error: e.message } as any));
-    if (r.ok) { setCodes(x => ({ ...x, [c.id]: r.data.code })); setCards(cs => cs?.map(k => k.id === c.id ? { ...k, hasRecovery: true } : k) ?? null); } else setNote(r.error ?? 'შეცდომა');
+    if (r.ok) { setCodes(x => ({ ...x, [c.id]: r.data.code })); setCards(cs => cs?.map(k => k.id === c.id ? { ...k, hasRecovery: true, recoveryIssuedAt: Date.now() } : k) ?? null); } else setNote(r.error ?? 'შეცდომა');
   };
   const signout = async (c: any) => {
     if (!confirm(`${c.username}: გასვლა ყველა მოწყობილობიდან?`)) return;

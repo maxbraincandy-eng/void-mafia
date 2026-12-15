@@ -48,6 +48,8 @@ import { registerTrickOrTreatHandlers } from './trickOrTreat.js';
 import { registerWhoSaidHandlers } from './whoSaid.js';
 import { registerMaxPuzzleHandlers } from './maxpuzzle.js';
 import { registerModQuickHandlers, pushModBadge } from './modQuick.js';
+import { registerAdminOps, updateGate } from './adminOps.js';
+import { isGatedEvent, UPDATE_BLOCK_MSG } from './services/opsCore.js';
 import { addCrown as ganabAddCrown, listCrowned as ganabListCrowned } from './services/ganabService.js';
 import { timerService } from './services/timerService.js';
 import { getRole } from './services/roleService.js';
@@ -2113,6 +2115,15 @@ export function attachSocketHandlers(io) {
                 if (!rateOk(`${socket.id}:${event}`, event === 'p2p:audio' ? 150 : 800))
                     return;
                 next();
+                return;
+            }
+            // Update countdown: in its final 60 s new tables/rooms/game starts are refused politely (running games go on).
+            if (isGatedEvent(event) && updateGate.blocking()) {
+                const ack = typeof args[args.length - 1] === 'function' ? args[args.length - 1] : null;
+                if (ack)
+                    ack(err(UPDATE_BLOCK_MSG));
+                else
+                    socket.emit('error', { message: UPDATE_BLOCK_MSG });
                 return;
             }
             if (!rateOk(isAuthEvent ? `${socket.id}:auth` : socket.id, isAuthEvent ? 6 : 90)) {
@@ -10166,6 +10177,7 @@ export function attachSocketHandlers(io) {
         registerWhoSaidHandlers(io, socket);
         // ── ბატონი მაქსის თავსატეხი ──────────────────────────────────────
         registerMaxPuzzleHandlers(io, socket);
+        registerAdminOps(io, socket);
         // ── Moderator quick-actions panel (modq:*) ──────────────────────
         registerModQuickHandlers(io, socket, {
             rateOk, ok, err,
