@@ -24,6 +24,7 @@ import { registerGalHandlers, handleGalDisconnect } from './gal.js';
 import { registerTelHandlers, handleTelDisconnect } from './tel.js';
 import { registerAucHandlers, handleAucDisconnect } from './auc.js';
 import { setWatchHidden, isWatchHidden } from './lib/stealth.js';
+import { coalesceEmit, isListEvent } from './lib/emitCoalesce.js';
 import { registerGamesLive } from './gamesLive.js';
 import { registerTrustHandlers, handleTrustDisconnect } from './trust.js';
 import { registerLkHandlers, handleLkDisconnect } from './lk.js';
@@ -2069,6 +2070,8 @@ const DM_STICKER_KEYS = new Set([
 const DM_REACTION_EMOJIS = new Set(['❤️', '🔥', '😂', '👍', '😮', '😢']);
 // ── Main ──────────────────────────────────────────────────────────────
 export function attachSocketHandlers(io) {
+    // Lists and the online count go to everybody: merge the ones that come in a burst (see lib/emitCoalesce.ts).
+    io.emit = coalesceEmit(io.emit.bind(io), isListEvent, 600);
     io.on('connection', (socket) => {
         socket.data.playerId = null;
         socket.data.roomId = null;

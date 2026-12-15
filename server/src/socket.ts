@@ -43,6 +43,7 @@ import { registerGalHandlers, handleGalDisconnect } from './gal.js';
 import { registerTelHandlers, handleTelDisconnect } from './tel.js';
 import { registerAucHandlers, handleAucDisconnect } from './auc.js';
 import { setWatchHidden, isWatchHidden } from './lib/stealth.js';
+import { coalesceEmit, isListEvent } from './lib/emitCoalesce.js';
 import { registerGamesLive } from './gamesLive.js';
 import { registerTrustHandlers, handleTrustDisconnect } from './trust.js';
 import { registerLkHandlers, handleLkDisconnect } from './lk.js';
@@ -2187,6 +2188,9 @@ const DM_REACTION_EMOJIS = new Set(['❤️', '🔥', '😂', '👍', '😮', '�
 
 // ── Main ──────────────────────────────────────────────────────────────
 export function attachSocketHandlers(io: AppServer): void {
+
+  // Lists and the online count go to everybody: merge the ones that come in a burst (see lib/emitCoalesce.ts).
+  (io as any).emit = coalesceEmit(io.emit.bind(io) as any, isListEvent, 600);
 
   io.on('connection', (socket: AppSocket) => {
     socket.data.playerId = null;
