@@ -14,11 +14,34 @@ import type { Server, Socket } from 'socket.io';
 import { gameVoiceRights, isPrivateRoom } from './routes/livekitRoutes.js';
 import { getRoom } from './services/roomService.js';
 import { factionVoiceRoom } from './services/voiceService.js';
+import { isInvisible, isWatchHidden } from './lib/stealth.js';
 
 type AnySocket = Socket<any, any, any, any>;
 type AnyServer = Server<any, any, any, any>;
 
-interface Member { identity: string; publish: boolean }
+/** `hidden`: an owner/admin watching unseen — the others' headcount must not include them (lib/stealth.ts). `pid` is the account, which stealth keys on. */
+interface Member { identity: string; publish: boolean; hidden?: boolean; pid?: string }
+
+/** A listener who is the owner/admin in stealth is not counted among the others in the room. */
+function isHiddenWatcher(pid: string | undefined, publish: boolean): boolean {
+  return !publish && !!pid && (isInvisible(pid) || isWatchHidden(pid));
+}
+
+/**
+ * `mod:set_watch_hidden` can come after the phone has already joined the voice room (the choice is asked when somebody sits
+ * down to watch): tell the others about the change now, so the headcount does not wait for the next join.
+ */
+export function refreshP2PHidden(io: AnyServer, pid: string): void {
+  for (const [room, members] of rooms) {
+    for (const [sid, m] of members) {
+      if (m.pid !== pid) continue;
+      const hidden = isHiddenWatcher(pid, m.publish);
+      if (!!m.hidden === hidden) continue;
+      m.hidden = hidden;
+      for (const other of members.keys()) if (other !== sid) io.to(other).emit('p2p:peer', { room, sid, identity: m.identity, publish: m.publish, hidden, joined: true });
+    }
+  }
+}
 
 /** room → socket id → who is there. A socket is in one voice room at a time. */
 const rooms = new Map<string, Map<string, Member>>();
@@ -67,12 +90,14 @@ export function registerP2PVoice(io: AnyServer, socket: AnySocket, opts: P2POpti
     leave(io, socket.id);
     const members = rooms.get(room) ?? new Map<string, Member>();
     if (members.size >= MAX_IN_ROOM) return reply({ ok: false, error: 'ხმოვანი ოთახი სავსეა.' });
-    const peers = [...members.entries()].map(([sid, m]) => ({ sid, identity: m.identity, publish: m.publish }));
-    members.set(socket.id, { identity, publish });
+    const peers = [...members.entries()].map(([sid, m]) => ({ sid, identity: m.identity, publish: m.publish, hidden: !!m.hidden }));
+    const pid = typeof socket.data?.profileId === 'string' ? socket.data.profileId as string : undefined;
+    const hidden = isHiddenWatcher(pid ?? identity, publish);
+    members.set(socket.id, { identity, publish, hidden, pid: pid ?? identity });
     rooms.set(room, members);
     roomOf.set(socket.id, room);
-    for (const other of members.keys()) if (other !== socket.id) io.to(other).emit('p2p:peer', { room, sid: socket.id, identity, publish, joined: true });
-    reply({ ok: true, sid: socket.id, publish, peers });
+    for (const other of members.keys()) if (other !== socket.id) io.to(other).emit('p2p:peer', { room, sid: socket.id, identity, publish, hidden, joined: true });
+    reply({ ok: true, sid: socket.id, publish, hidden, peers });
   });
 
   /** A handshake message (offer, answer, a network candidate) to another phone in the same room. */

@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { GameResults } from '@/components/ui/GameResults';
 import { TableName } from '@/components/ui/tableUi';
 import { sfx } from '@/components/auction/aucSound';
 import type { OneState, OneFinal, OneRole } from '@/types/one';
 import { S, ROLE, chronLines } from './oneStrings';
 import { C, ACCENT, MOON, RED, TOWN, RoleCard } from './oneUi';
-import { nmOf } from './OnePlay';
+import { nmOf, sideLabel } from './OnePlay';
 
 type Player = OneState['players'][number];
 
@@ -15,12 +15,22 @@ function Chronicle({ room, fin }: { room: OneState; fin: OneFinal }) {
   const steps = fin.chron;
   const [i, setI] = useState(-1);
   const [playing, setPlaying] = useState(true);
+  // The replay starts when it is on the screen (the verdict and the cards are above it), not behind the reader's back.
+  const box = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState(typeof IntersectionObserver === 'undefined');
   useEffect(() => {
-    if (!playing) return;
+    const el = box.current;
+    if (seen || !el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { setSeen(true); io.disconnect(); } }, { threshold: 0.3 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [seen]);
+  useEffect(() => {
+    if (!playing || !seen) return;
     if (i >= steps.length) { setPlaying(false); return; }
     const t = window.setTimeout(() => setI(x => x + 1), i === -1 ? 1700 : 3300);
     return () => window.clearTimeout(t);
-  }, [i, playing, steps.length]);
+  }, [i, playing, seen, steps.length]);
   const board = i < 0 ? { seats: fin.start, mid: fin.midStart } : (steps[Math.min(i, steps.length - 1)]?.after ?? { seats: fin.start, mid: fin.midStart });
   const before = i <= 0 ? { seats: fin.start, mid: fin.midStart } : steps[Math.min(i - 1, steps.length - 1)]!.after;
   const cur = i >= 0 && i < steps.length ? steps[i]! : null;
@@ -30,7 +40,7 @@ function Chronicle({ room, fin }: { room: OneState; fin: OneFinal }) {
   const midIdx = new Set<number>(cur ? [(cur as any).idx, ...((cur as any).mid ?? [])].filter(x => typeof x === 'number') : []);
   const ids = room.players.map(p => p.userId).filter(id => id in fin.start);
   return (
-    <div className="flex flex-col" style={{ gap: 10, padding: 12, borderRadius: 20, background: 'linear-gradient(180deg, rgba(40,30,100,.55), rgba(14,12,34,.9))', border: `1.5px solid ${ACCENT}66` }} data-testid="one-chronicle">
+    <div ref={box} className="flex flex-col" style={{ gap: 10, padding: 12, borderRadius: 20, background: 'linear-gradient(180deg, rgba(40,30,100,.55), rgba(14,12,34,.9))', border: `1.5px solid ${ACCENT}66` }} data-testid="one-chronicle">
       <p className="font-display font-black text-center" style={{ fontSize: 16, margin: 0, color: MOON }}>{S.chronTitle}</p>
       <div className="flex flex-wrap justify-center" style={{ gap: 8 }}>
         {ids.map(id => {
@@ -107,14 +117,13 @@ function Story({ fin }: { fin: OneFinal }) {
   );
 }
 
-const sideLabel = (fin: OneFinal, end: Record<string, OneRole>): string => {
+const sidesOf = (fin: OneFinal, end: Record<string, OneRole>): Array<'town' | 'mafia' | 'informant' | 'jester'> => {
   const v = fin.verdict;
-  const parts: string[] = [];
-  if (v.town) parts.push(S.winTown);
-  const mafiaWin = v.winners.some(id => end[id] === 'mafia' || end[id] === 'informant');
-  if (mafiaWin) parts.push(v.mafia ? S.winMafia : S.winInformant);
-  if (v.winners.some(id => end[id] === 'jester')) parts.push(S.winJester);
-  return parts.length ? parts.join(' · ') : S.winNobody;
+  const out: Array<'town' | 'mafia' | 'informant' | 'jester'> = [];
+  if (v.town) out.push('town');
+  if (v.mafia) out.push('mafia'); else if (v.winners.some(id => end[id] === 'informant')) out.push('informant');
+  if (v.winners.some(id => end[id] === 'jester')) out.push('jester');
+  return out;
 };
 
 export function Results({ room, meId, isHost, spectator, onRematch, onLobby, onExit }: { room: OneState; meId: string; isHost: boolean; spectator: boolean; onRematch: () => void; onLobby: () => void; onExit: () => void }) {
@@ -130,7 +139,7 @@ export function Results({ room, meId, isHost, spectator, onRematch, onLobby, onE
   return (
     <div className="flex flex-col" style={{ gap: 12 }} data-testid="one-results">
       <div className="text-center" style={{ padding: '12px 10px', borderRadius: 18, background: 'linear-gradient(135deg, rgba(255,224,138,.22), rgba(124,92,224,.25))', border: `1.5px solid ${MOON}88` }}>
-        <p className="font-display font-black" style={{ fontSize: 19, margin: 0, color: MOON }} data-testid="one-verdict">{sideLabel(fin, fin.end)}</p>
+        <p className="font-display font-black" style={{ fontSize: 19, margin: 0, color: MOON }} data-testid="one-verdict">{sideLabel(sidesOf(fin, fin.end))}</p>
         {playing && <p className="font-display font-bold" style={{ fontSize: 14, margin: '4px 0 0', color: iWon ? TOWN : RED }} data-testid="one-iwon">{iWon ? S.youWon : S.youLost}</p>}
       </div>
       <GameResults title={S.title} accent={ACCENT} rows={rows} mine={meId} isHost={isHost} spectator={spectator} onRematch={onRematch} onLobby={onLobby} onExit={onExit} rematchLabel={S.again} shareTitle={S.shareTitle}

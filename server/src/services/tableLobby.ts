@@ -15,6 +15,8 @@ export interface LobbyOps<M extends LobbyTable> {
   lobby: string;
   /** The game's own reset to its lobby, as the host. Its answer is a match, null, or `{ ok }`. */
   rematch(id: string, byUserId: string): unknown;
+  /** How long this game's finished table stays before it returns by itself (default RETURN_MS). */
+  returnMs?: number;
 }
 
 /** How long a finished game stays on the screen before everybody is brought back to the lobby. */
@@ -44,7 +46,7 @@ export function returnToLobby<M extends LobbyTable>(o: LobbyOps<M>, id: string, 
 }
 
 /** Tables that have been over for `RETURN_MS` go back to the lobby. `since` is the sweeper's own memory. */
-export function sweepFinished<M extends LobbyTable>(o: LobbyOps<M>, since: Map<string, number>, now: number = Date.now(), after: number = RETURN_MS): Array<{ id: string; match: M | null }> {
+export function sweepFinished<M extends LobbyTable>(o: LobbyOps<M>, since: Map<string, number>, now: number = Date.now(), after: number = o.returnMs ?? RETURN_MS): Array<{ id: string; match: M | null }> {
   const out: Array<{ id: string; match: M | null }> = [];
   const live = new Set<string>();
   for (const m of o.all()) {

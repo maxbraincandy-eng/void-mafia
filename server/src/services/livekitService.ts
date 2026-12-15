@@ -81,6 +81,8 @@ export async function createAccessToken(
     canSubscribe: true,
     canPublishData: !opts.subscribeOnly,
     hidden: !!opts.hidden && !!opts.subscribeOnly,
+    // The voice-changer badge ("🎭 ხმა შეცვლილია") is a participant attribute the person sets on himself.
+    canUpdateOwnMetadata: true,
   });
   void opts.canPublish;
 

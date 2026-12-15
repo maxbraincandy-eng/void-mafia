@@ -10,7 +10,6 @@ import { useAuthStore } from '@/store/authStore';
 import { useDrawStore, drawIncoming } from '@/store/drawStore';
 import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
-import { VoiceDisguiseButton } from '@/components/game/VoiceDisguiseButton';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
@@ -234,7 +233,6 @@ export function DrawGame() {
       {livekitEnabled && match.status !== 'finished' && (
         <div className="px-3 pt-2 flex-shrink-0 flex flex-wrap items-center gap-2">
           <div className="flex-1" style={{ minWidth: 150 }}><LiveKitVoiceBarView voice={lkVoice} listenOnlyLabel="🎧 მხოლოდ მოსმენა" /></div>
-          {!amSpectator && <VoiceDisguiseButton />}
         </div>
       )}
 

@@ -8,7 +8,6 @@ import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
 import { getLiveKitSpeaking } from '@/services/livekitVoice';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
-import { VoiceDisguiseButton } from '@/components/game/VoiceDisguiseButton';
 import { PokerCard } from './PokerCard';
 import type { PokerSeatView, PokerTableView } from '@/types/poker';
 
@@ -556,7 +555,6 @@ export function PokerGame() {
               <div className="px-4 py-3 border-b border-white/[0.06] space-y-2">
                 <LiveKitVoiceBarView voice={voice} />
                 <div className="flex items-center gap-2">
-                  <VoiceDisguiseButton compact />
                   {table.yourSeat === null && (
                     <span className="font-mono text-[10px] text-white/35">მხოლოდ მოსმენა — დაჯექი, რომ ილაპარაკო</span>
                   )}

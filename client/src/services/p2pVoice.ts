@@ -18,6 +18,7 @@
  * direct lines and through the server's route alike).
  */
 import { socket } from '@/lib/socket';
+import { voiceHeadcount } from '@/lib/voiceCount';
 import { VoiceMaskProcessor, type VoiceMaskPreset } from '@/lib/voiceMask';
 import { relayCtxState, relayStart, relaySetStream, relaySetMic, relayPlay, relaySpeaking, relayForget, relayStop, relayResume, relayStats } from '@/services/p2pRelay';
 
@@ -47,9 +48,11 @@ export interface P2PHooks {
   onSpeaking: (who: Set<string>) => void;
   /** Somebody's camera came on (their picture) or went off (null). */
   onVideo?: (identity: string, stream: MediaStream | null) => void;
+  /** Somebody put a voice mask on (its name) or took it off (null) — only the fact and the preset, never who is behind it. */
+  onMask?: (identity: string, tag: string | null) => void;
 }
 
-interface Peer { sid: string; identity: string; publish: boolean; pc: RTCPeerConnection; rtp: { n: number; at: number }; theyHear: { ok: boolean; at: number } | null; sentHear: { ok: boolean; at: number } | null; audio: HTMLAudioElement | null; analyser: AnalyserNode | null; pending: RTCIceCandidateInit[]; restarts: number; video: MediaStream | null; camOn: boolean }
+interface Peer { sid: string; identity: string; publish: boolean; hidden?: boolean; pc: RTCPeerConnection; rtp: { n: number; at: number }; theyHear: { ok: boolean; at: number } | null; sentHear: { ok: boolean; at: number } | null; audio: HTMLAudioElement | null; analyser: AnalyserNode | null; pending: RTCIceCandidateInit[]; restarts: number; video: MediaStream | null; camOn: boolean }
 
 let roomName: string | null = null;
 let myIdentity = '';
@@ -70,7 +73,7 @@ let lastSpeaking = '';
 let seq = 0;
 const peers = new Map<string, Peer>();
 /** Who announced themselves before their offer came (the newcomer offers; we learn their name first). */
-const known = new Map<string, { identity: string; publish: boolean }>();
+const known = new Map<string, { identity: string; publish: boolean; hidden?: boolean }>();
 
 const audioCtx = (): AudioContext | null => {
   try {
@@ -206,7 +209,21 @@ function startChecker(): void {
 }
 const identityOf = (sid: string): string | null => peers.get(sid)?.identity ?? known.get(sid)?.identity ?? null;
 
-const report = () => hooks?.onState({ participants: new Set([...peers.keys(), ...known.keys()]).size + 1 });
+/** Who is in the room as the others see it (lib/voiceCount.ts): not a hidden watcher, and not myself when I only listen. */
+const headcount = (): number => {
+  const all = new Map<string, { hidden?: boolean }>();
+  known.forEach((k, sid) => all.set(sid, k));
+  peers.forEach((p, sid) => all.set(sid, { hidden: p.hidden ?? known.get(sid)?.hidden }));
+  return voiceHeadcount([...all.values()], wantPublish);
+};
+const report = () => hooks?.onState({ participants: headcount() });
+
+/** My own mask tag ('' = none), told to every phone on the line and to each one that connects later. */
+let myMaskTag = '';
+export function p2pSetMaskTag(tag: string | null): void {
+  myMaskTag = tag ?? '';
+  peers.forEach(p => send(p.sid, { t: 'mask', v: myMaskTag }));
+}
 
 function send(to: string, data: unknown): void { socket.emit('p2p:signal' as any, { to, data }); }
 
@@ -217,13 +234,14 @@ function closePeer(sid: string): void {
   try { p.pc.close(); } catch { /* gone */ }
   if (p.audio) { p.audio.srcObject = null; p.audio.remove(); }
   if (p.camOn || p.video) hooks?.onVideo?.(p.identity, null);
+  hooks?.onMask?.(p.identity, null);
   report();
 }
 
-function makePeer(sid: string, identity: string, publish: boolean): Peer {
+function makePeer(sid: string, identity: string, publish: boolean, hidden = false): Peer {
   closePeer(sid);
   const pc = new RTCPeerConnection({ iceServers: ICE, ...(forceRelay() ? { iceTransportPolicy: 'relay' as RTCIceTransportPolicy } : {}) });
-  const peer: Peer = { sid, identity, publish, pc, audio: null, analyser: null, pending: [], restarts: 0, rtp: { n: -1, at: 0 }, theyHear: null, sentHear: null, video: null, camOn: false };
+  const peer: Peer = { sid, identity, publish, hidden, pc, audio: null, analyser: null, pending: [], restarts: 0, rtp: { n: -1, at: 0 }, theyHear: null, sentHear: null, video: null, camOn: false };
   peers.set(sid, peer);
   pc.onicecandidate = e => { if (e.candidate) send(sid, { t: 'ice', c: e.candidate.toJSON() }); };
   pc.ontrack = e => {
@@ -248,13 +266,14 @@ function makePeer(sid: string, identity: string, publish: boolean): Peer {
   pc.onconnectionstatechange = () => {
     if (pc.connectionState === 'connected') {
       relayForget(sid);
+      if (myMaskTag) send(sid, { t: 'mask', v: myMaskTag });
       // a camera that was on before this line came up: tell the phone, and keep the picture small
       if (camStream) { send(sid, { t: 'cam', on: true }); void limitVideo(peer); }
     }
     if (pc.connectionState === 'failed' && peers.get(sid) === peer && peer.restarts < 2) {
       // the lower id tries again with a fresh offer; the other waits for it
       peer.restarts += 1;
-      if (mySid < sid) void offerTo(sid, identity, publish, peer.restarts);
+      if (mySid < sid) void offerTo(sid, identity, publish, peer.restarts, peer.hidden);
     }
   };
   report();
@@ -279,8 +298,8 @@ async function limitVideo(peer: Peer): Promise<void> {
   } catch { /* the browser's own limit applies */ }
 }
 
-async function offerTo(sid: string, identity: string, publish: boolean, restarts = 0): Promise<void> {
-  const peer = makePeer(sid, identity, publish);
+async function offerTo(sid: string, identity: string, publish: boolean, restarts = 0, hidden = false): Promise<void> {
+  const peer = makePeer(sid, identity, publish, hidden);
   peer.restarts = restarts;
   const tr = peer.pc.addTransceiver('audio', { direction: 'sendrecv' });
   const t = myTrack();
@@ -299,7 +318,7 @@ async function onSignal(msg: { from: string; data: any }): Promise<void> {
   if (!data) return;
   if (data.t === 'offer') {
     const k = known.get(from) ?? peers.get(from);
-    const peer = makePeer(from, k?.identity ?? from, k?.publish ?? true);
+    const peer = makePeer(from, k?.identity ?? from, k?.publish ?? true, k?.hidden);
     await peer.pc.setRemoteDescription(data.sdp);
     const tr = peer.pc.getTransceivers()[0];
     if (tr) { tr.direction = 'sendrecv'; const t = myTrack(); if (t) await tr.sender.replaceTrack(t); }
@@ -320,6 +339,9 @@ async function onSignal(msg: { from: string; data: any }): Promise<void> {
     if (!peer) return;
     peer.camOn = data.on === true;
     hooks?.onVideo?.(peer.identity, peer.camOn ? peer.video : null);
+  } else if (data.t === 'mask') {
+    const peer = peers.get(from);
+    if (peer) hooks?.onMask?.(peer.identity, typeof data.v === 'string' && data.v ? data.v.slice(0, 24) : null);
   } else if (data.t === 'hear') {
     const peer = peers.get(from);
     if (peer) peer.theyHear = { ok: data.ok === true, at: Date.now() };
@@ -331,11 +353,13 @@ async function onSignal(msg: { from: string; data: any }): Promise<void> {
   }
 }
 
-function onPeer(msg: { room: string; sid: string; identity?: string; publish?: boolean; joined: boolean }): void {
+function onPeer(msg: { room: string; sid: string; identity?: string; publish?: boolean; hidden?: boolean; joined: boolean }): void {
   if (msg.room !== roomName) return;
   if (!msg.joined) { known.delete(msg.sid); closePeer(msg.sid); return; }
   // the newcomer will offer; remember who they are so the answer knows
-  known.set(msg.sid, { identity: msg.identity ?? msg.sid, publish: msg.publish !== false });
+  known.set(msg.sid, { identity: msg.identity ?? msg.sid, publish: msg.publish !== false, hidden: msg.hidden === true });
+  const live = peers.get(msg.sid);
+  if (live) live.hidden = msg.hidden === true;   // a watcher who went unseen after joining
   report();
 }
 
@@ -389,11 +413,11 @@ export async function p2pJoin(identity: string, room: string, publish: boolean, 
   if (wantPublish) await getMic();
   if (localStream) { relaySetStream(sendStream()); relaySetMic(micOn); }
   if (my !== seq) return { publish: false };
-  for (const p of res.peers as Array<{ sid: string; identity: string; publish: boolean }>) void offerTo(p.sid, p.identity, p.publish).catch(() => {});
+  for (const p of res.peers as Array<{ sid: string; identity: string; publish: boolean; hidden?: boolean }>) void offerTo(p.sid, p.identity, p.publish, 0, p.hidden === true).catch(() => {});
   startMeter();
   startChecker();
   startReporter();
-  h.onState({ status: 'connected', participants: peers.size + 1 });
+  h.onState({ status: 'connected', participants: headcount() });
   return { publish: wantPublish };
 }
 

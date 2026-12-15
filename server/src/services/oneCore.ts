@@ -44,6 +44,12 @@ export const TEAM_OF: Record<Role, Team> = {
 /** The night, in the order roles are woken. */
 export const NIGHT_ORDER = ['mafia', 'informant', 'brother', 'detective', 'pickpocket', 'intriguer', 'drunk', 'insomniac'] as const;
 export type Step = (typeof NIGHT_ORDER)[number];
+/**
+ * The steps of THIS game's night: exactly the roles that are in the role set (that list is public, so skipping the
+ * others leaks nothing), in the stated order. A role in the set keeps its step whether its card is with a player or
+ * in the middle, so the length of the night never shows where a card is.
+ */
+export const nightSteps = (counts: RoleCounts): Step[] => NIGHT_ORDER.filter(s => (counts[s] ?? 0) > 0);
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 10;
 
@@ -86,8 +92,8 @@ export const deckOf = (c: RoleCounts): Role[] => ROLES.flatMap(r => Array.from({
 
 export interface OneSettings { rolesMode: 'auto' | 'manual'; roles: RoleCounts; day: number; step: number; ai: boolean; narrate: boolean }
 export const DAY_OPTIONS = [120, 180, 300, 480];
-export const STEP_OPTIONS = [6, 10, 15];
-export const DEFAULT_SETTINGS: OneSettings = { rolesMode: 'auto', roles: {}, day: 300, step: 10, ai: false, narrate: false };
+export const STEP_OPTIONS = [4, 6, 8, 10];
+export const DEFAULT_SETTINGS: OneSettings = { rolesMode: 'auto', roles: {}, day: 300, step: 6, ai: false, narrate: false };
 /** Tests and the browser harness may use very short phases (the real game never goes below the options above). */
 export const fastMode = (): boolean => process.env.ONE_TEST_FAST === '1';
 

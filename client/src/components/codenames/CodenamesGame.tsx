@@ -10,7 +10,6 @@ import { useAuthStore } from '@/store/authStore';
 import { useCodenamesStore } from '@/store/codenamesStore';
 import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
-import { VoiceDisguiseButton } from '@/components/game/VoiceDisguiseButton';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
@@ -175,7 +174,6 @@ export function CodenamesGame() {
       {livekitEnabled && match.status !== 'finished' && (
         <div className="px-3 pt-2 flex-shrink-0 flex flex-col gap-2">
           <LiveKitVoiceBarView voice={lkVoice} listenOnlyLabel="🎧 მხოლოდ მოსმენა" />
-          {!amSpectator && <div className="flex flex-col items-start"><VoiceDisguiseButton /></div>}
         </div>
       )}
 

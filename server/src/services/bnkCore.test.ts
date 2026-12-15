@@ -4,6 +4,7 @@
  *
  *   npx tsx --test src/services/bnkCore.test.ts
  */
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import {
@@ -148,4 +149,22 @@ test('the rule-based verdict: no doctor with sick people, nobody who can have ch
   const bad = ruleVerdict([p('a', { health: 'შაქრიანი დიაბეტი, ინსულინი სჭირდება' }), p('b', { bio: 'ქალი, 60 წლის, შვილების გაჩენა აღარ შეუძლია', health: 'გულის უკმარისობა' })]);
   assert.equal(bad.verdict, 'failed');
   assert.ok(bad.reasons.includes('noMedicSick') && bad.reasons.includes('noKids') && bad.reasons.includes('noFood'));
+});
+
+test('the card pools: no duplicates, no leftover placeholder or half-written phrases, only Georgian text, every written scenario is clean', () => {
+  const pools = JSON.parse(readFileSync(new URL('../data/bunkerCards.json', import.meta.url), 'utf8')) as Record<string, string[]>;
+  for (const cat of CATS) {
+    const list = pools[cat]!;
+    assert.equal(new Set(list).size, list.length, `no duplicates in ${cat}`);
+    for (const t of list) {
+      assert.ok(/[Ⴀ-ჿ]/.test(t), `${cat}: Georgian text "${t}"`);
+      assert.ok(!/[A-Za-z]/.test(t) && !/\s{2,}|^\s|\s$/.test(t), `${cat}: clean "${t}"`);
+      assert.ok(t.length >= 3 && t.length <= 90, `${cat}: length "${t}"`);
+    }
+  }
+  assert.ok(!pools.bag!.some(t => t.includes('უფირო')) && !pools.bag!.some(t => t.includes('უძილობა მოსწონს')));
+  for (const sc of SCENARIOS) {
+    for (const t of [sc.title, sc.description, sc.outside, sc.bunker.size, sc.bunker.supplies, sc.bunker.problem, ...sc.bunker.facilities]) assert.ok(!/\s{2,}|^\s|\s$/.test(t), `clean scenario text "${t.slice(0, 30)}"`);
+  }
+  assert.equal(new Set(SCENARIOS.map(x => x.title)).size, SCENARIOS.length, 'ten different titles');
 });

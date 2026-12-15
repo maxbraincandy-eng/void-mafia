@@ -46,11 +46,15 @@ export function Results({ room, meId, isHost, spectator, onRematch, onLobby, onE
   }) : []), [room.players, fin]);
   if (!fin) return null;
   const v = VERDICT_TEXT[fin.epilogue.verdict];
+  // The epilogue is told sentence by sentence; the cards of everybody come after it.
+  const sentences = fin.epilogue.text.split(/(?<=[.!?…])\s+/).filter(Boolean);
+  const step = Math.min(0.7, 6 / Math.max(1, sentences.length));
+  const boardAt = 1.6 + sentences.length * step + 0.4;
   const survivors = room.players.filter(p => fin.survivors.includes(p.userId));
   const gone = fin.eliminated.map(e => room.players.find(p => p.userId === e.id)).filter(Boolean) as BnkPlayer[];
   return (
     <div className="flex flex-col" style={{ gap: 12 }} data-testid="bnk-results">
-      <div className="text-center" style={{ borderRadius: 20, overflow: 'hidden', background: `linear-gradient(160deg, ${v.color}22, rgba(12,15,11,.95))`, border: `1.5px solid ${v.color}99`, animation: 'bnkPop .6s both' }}>
+      <div className="text-center" style={{ borderRadius: 20, overflow: 'hidden', background: `linear-gradient(160deg, ${v.color}22, rgba(12,15,11,.95))`, border: `1.5px solid ${v.color}99`, animation: 'bnkPop .7s .15s both' }}>
         <HazardBar h={6} />
         <div style={{ padding: '12px 12px 14px' }}>
           <p className="font-mono" style={{ fontSize: 10.5, margin: 0, color: C.mute, letterSpacing: 2 }}>{S.verdictTitle.toUpperCase()}</p>
@@ -59,13 +63,13 @@ export function Results({ room, meId, isHost, spectator, onRematch, onLobby, onE
           {room.me.playing && !spectator && <p className="font-display font-bold" style={{ fontSize: 14, margin: '6px 0 0', color: iLive ? GREEN : RED }} data-testid="bnk-isurvived">{iLive ? S.youSurvived : S.youOut}</p>}
         </div>
       </div>
-      <div style={{ padding: '12px 14px', borderRadius: 18, background: 'rgba(255,255,255,.06)', border: `1px solid ${ACCENT}55` }} data-testid="bnk-epilogue">
+      <div style={{ padding: '12px 14px', borderRadius: 18, background: 'rgba(255,255,255,.06)', border: `1px solid ${ACCENT}55`, animation: 'bnkRise .6s 1s both' }} data-testid="bnk-epilogue">
         <p className="font-display font-black" style={{ fontSize: 14, margin: '0 0 6px', color: ACCENT }}>📜 {S.epilogue} · {fin.scenario.title}</p>
-        <p className="font-display" style={{ fontSize: 13.5, lineHeight: 1.65, margin: 0, color: '#fff' }}>{fin.epilogue.text}</p>
-        <p className="font-mono" style={{ fontSize: 10, margin: '8px 0 0', color: C.mute }}>{fin.epilogue.source === 'ai' ? S.aiNote : S.rulesNote}</p>
+        <p className="font-display" style={{ fontSize: 13.5, lineHeight: 1.65, margin: 0, color: '#fff' }}>{sentences.map((t, i) => <span key={i} style={{ animation: `bnkType .6s ${1.6 + i * step}s both`, display: 'inline' }}>{t}{' '}</span>)}</p>
+        <p className="font-mono" style={{ fontSize: 10.5, margin: '8px 0 0', color: C.mute }}>{fin.epilogue.source === 'ai' ? S.aiNote : S.rulesNote}</p>
       </div>
-      <GameResults title={S.title} accent={ACCENT} rows={rows} mine={meId} isHost={isHost} spectator={spectator} onRematch={onRematch} onLobby={onLobby} onExit={onExit} rematchLabel={S.again} shareTitle={S.shareTitle} more={null}>
-        <div className="flex flex-col" style={{ gap: 8 }} data-testid="bnk-cards-board">
+      <GameResults title={S.title} accent={ACCENT} rows={rows} mine={meId} isHost={isHost} spectator={spectator} onRematch={onRematch} onLobby={onLobby} onExit={onExit} rematchLabel={S.again} shareTitle={S.shareTitle} more={null} noPodium returnSecs={60}>
+        <div className="flex flex-col" style={{ gap: 8, animation: `bnkRise .7s ${boardAt}s both` }} data-testid="bnk-cards-board">
           <p className="font-display font-black" style={{ fontSize: 13.5, margin: '2px 2px 0', color: GREEN }}>🚪 {S.survivorsTitle} · {survivors.length}</p>
           {survivors.map(p => <Person key={p.userId} p={p} fin={fin} open={open === p.userId} onToggle={() => setOpen(open === p.userId ? null : p.userId)} mine={p.userId === meId} />)}
           {gone.length > 0 && <p className="font-display font-black" style={{ fontSize: 13.5, margin: '8px 2px 0', color: RED }}>⛔ {S.eliminatedTitle} · {gone.length}</p>}

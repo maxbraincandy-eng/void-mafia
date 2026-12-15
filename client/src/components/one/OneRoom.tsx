@@ -19,7 +19,7 @@ import { narrate, stopNarration } from '@/lib/oneNarrate';
 import type { OneState, OneRole, OneSettings } from '@/types/one';
 import { S, ROLE, ROLE_ORDER, MAX_COPIES, NARRATE, NARRATE_NIGHT, NARRATE_DAY, NARRATE_VOTE } from './oneStrings';
 import { C, ACCENT, MOON, PAGE_BG, DAY_BG, KEYFRAMES, Stars, useLeft, fmtSecs } from './oneUi';
-import { Deal, Night, Day, Vote, Reveal, NotesList } from './OnePlay';
+import { Deal, Night, Day, Vote, Reveal, Death, NotesList } from './OnePlay';
 import { Results } from './OneResults';
 
 const TONE = toneOf(ACCENT);
@@ -152,7 +152,7 @@ function Settings({ room, isHost }: { room: OneState; isHost: boolean }) {
           </div>
         </div>
         {row(S.setDay, [120, 180, 300, 480].map(v => ({ v, label: S.min(v / 60) })), 'day', 'day')}
-        {row(S.setStep, [6, 10, 15].map(v => ({ v, label: S.sec(v) })), 'step', 'step')}
+        {row(S.setStep, [4, 6, 8, 10].map(v => ({ v, label: S.sec(v) })), 'step', 'step')}
         {toggle(S.setAi, 'ai', room.aiAvailable ? undefined : S.aiMissing)}
         {toggle(S.setNarrate, 'narrate')}
       </div>
@@ -195,7 +195,29 @@ function Lobby({ room, isHost, amSpectator, start, error, clearError, onPick }: 
   );
 }
 
-const PHASE_LABEL: Record<string, string> = { deal: S.phDeal, night: S.phNight, day: S.phDay, vote: S.phVote, reveal: S.phReveal };
+const PHASE_LABEL: Record<string, string> = { deal: S.phDeal, night: S.phNight, day: S.phDay, vote: S.phVote, reveal: S.phReveal, death: S.deathTitle };
+
+/** A short banner (2 s) whenever the phase changes: the game never jumps to a new screen without saying so. */
+function PhaseBanner({ room }: { room: OneState }) {
+  const [msg, setMsg] = useState<string | null>(null);
+  const prev = useRef('');
+  const phase = room.status === 'play' ? room.phase : '';
+  useEffect(() => {
+    if (phase === prev.current) return;
+    prev.current = phase;
+    const t = phase === 'night' ? S.nightStart : phase === 'day' ? S.dayStart : phase === 'vote' ? S.voteStart(Math.round(room.left / 1000)) : phase === 'reveal' ? S.revealStart : phase === 'death' ? S.deathStart : null;
+    if (!t) return;
+    setMsg(t);
+    const id = window.setTimeout(() => setMsg(null), 2000);
+    return () => window.clearTimeout(id);
+  }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!msg) return null;
+  return (
+    <div className="absolute left-0 right-0 flex justify-center pointer-events-none" style={{ bottom: 120, zIndex: 40 }} role="status" data-testid="one-banner">
+      <p className="font-display font-black" style={{ margin: 0, padding: '9px 18px', borderRadius: 18, fontSize: 17, color: '#1b1545', background: `linear-gradient(135deg,${MOON},#f5b942)`, boxShadow: '0 8px 24px rgba(0,0,0,.45)', animation: 'onePop .45s both' }}>{msg}</p>
+    </div>
+  );
+}
 
 export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boolean }) {
   const room = useOneStore(s => s.room);
@@ -239,7 +261,8 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     } else if (room.phase === 'deal') { if (narrateOn && first) narrate(NARRATE_NIGHT); }
     else if (room.phase === 'day') { sfx.bid(); if (narrateOn) narrate(NARRATE_DAY); }
     else if (room.phase === 'vote') { sfx.envelope(); if (narrateOn) narrate(NARRATE_VOTE); }
-    else if (room.phase === 'reveal') { sfx.gavel(); try { navigator.vibrate?.(120); } catch { /* ignore */ } }
+    else if (room.phase === 'reveal') { sfx.envelope(); }
+    else if (room.phase === 'death') { sfx.gavel(); try { navigator.vibrate?.(120); } catch { /* ignore */ } }
   }, [room?.id, room?.phase, room?.step, room?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => stopNarration(), []);
   const leftMs = useLeft(room?.left ?? 0, stateAt);
@@ -317,16 +340,17 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   return withExit(
     <div className="relative flex flex-col h-full min-h-0" data-testid="one-play" data-phase={room.phase} style={{ background: night ? PAGE_BG : DAY_BG }}>
       {night && <Stars n={32} />}
+      <PhaseBanner room={room} />
       <div className="relative flex items-center flex-shrink-0" style={{ gap: 6, padding: 'calc(env(safe-area-inset-top, 0px) + 8px) 12px 2px' }}>
         <DoorButton onClick={() => setExit(true)} style={{ flexShrink: 0 }} />
         <span className="flex-1" />
         {room.settings.narrate && <button onClick={() => { setVoice(v => !v); stopNarration(); }} aria-label="თხრობა" style={{ fontSize: 16, width: 32, height: 32, borderRadius: 16, background: 'rgba(255,255,255,.1)' }}>{voice ? '🔊' : '🔇'}</button>}
         <button onClick={() => setPeople(true)} data-testid="one-people-btn" aria-label={S.people} style={{ fontSize: 15, width: 32, height: 32, borderRadius: 16, background: 'rgba(255,255,255,.12)' }}>👥</button>
-        <button onClick={() => setRoles(true)} data-testid="one-roles-btn" className="font-display font-bold" style={{ height: 32, padding: '0 10px', borderRadius: 16, fontSize: 12, color: '#fff', background: 'rgba(255,255,255,.12)', border: `1px solid ${C.line}` }}>{S.rolesBtn}</button>
+        <button onClick={() => setRoles(true)} data-testid="one-roles-btn" className="font-display font-bold" style={{ height: 32, padding: '0 10px', borderRadius: 16, fontSize: 12, color: '#fff', background: 'rgba(255,255,255,.12)', border: `1px solid ${C.line}` }}>{S.rolesShort}</button>
         {eye}
       </div>
       <div className="relative text-center flex-shrink-0" style={{ padding: '2px 12px 6px' }}>
-        <p className="font-display font-black" style={{ fontSize: 15, margin: 0, color: '#fff' }} data-testid="one-phase">{room.phase === 'night' ? '🌙' : room.phase === 'day' ? '☀️' : room.phase === 'vote' || room.phase === 'reveal' ? '🗳' : '🎴'} {PHASE_LABEL[room.phase]} <span className="font-mono" style={{ fontSize: 12, color: C.mute }}>· {fmtSecs(leftMs)} წმ</span></p>
+        <p className="font-display font-black" style={{ fontSize: 15, margin: 0, color: '#fff' }} data-testid="one-phase">{room.phase === 'night' ? '🌙' : room.phase === 'day' ? '☀️' : room.phase === 'vote' || room.phase === 'reveal' ? '🗳' : room.phase === 'death' ? '💀' : '🎴'} {PHASE_LABEL[room.phase]} <span className="font-mono" style={{ fontSize: 12, color: C.mute }}>· {fmtSecs(leftMs)} წმ</span></p>
       </div>
       <div className="relative">{voiceBar}</div>
       {amSpectator && <div className="relative" style={{ padding: '0 12px 6px' }}><SpectatorBanner accent={ACCENT} /></div>}
@@ -336,7 +360,8 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
         {room.phase === 'night' && room.stepRole && <Night room={room} stateAt={stateAt} meId={meId} canPlay={canPlay} />}
         {room.phase === 'day' && <Day room={room} stateAt={stateAt} canPlay={canPlay} onNotes={() => setNotes(true)} />}
         {room.phase === 'vote' && <Vote room={room} stateAt={stateAt} meId={meId} canPlay={canPlay} />}
-        {room.phase === 'reveal' && <Reveal room={room} />}
+        {room.phase === 'reveal' && <Reveal room={room} stateAt={stateAt} canPlay={canPlay} />}
+        {room.phase === 'death' && <Death room={room} stateAt={stateAt} canPlay={canPlay} />}
         {room.phase === 'vote' && canPlay && <button onClick={() => setNotes(true)} className="absolute font-display font-bold" style={{ left: 12, bottom: 60, fontSize: 12, padding: '6px 10px', borderRadius: 14, background: 'rgba(255,255,255,.12)', color: '#fff', zIndex: 5 }}>{S.notesBtn}</button>}
       </div>
     </div>,

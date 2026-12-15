@@ -47,14 +47,15 @@ function Tile({ p, room, meId, mode, picked, allowed, onTap, counts }: { p: BnkP
       <span className="font-display font-bold truncate w-full text-center" style={{ fontSize: 12, marginTop: 4, color: '#fff' }}><TableName userId={p.userId} name={p.nickname} /></span>
       <div className="flex flex-wrap justify-center" style={{ gap: 3, marginTop: 4, minHeight: 20, width: '100%' }}>
         {p.shown.slice(0, out ? 7 : 7).map((c, i) => <span key={i} title={`${CAT[c.cat].name}: ${c.text}`} style={{ fontSize: 13, lineHeight: 1, padding: '2px 3px', borderRadius: 7, background: `${CAT[c.cat].color}2a`, border: `1px solid ${CAT[c.cat].color}77` }}>{CAT[c.cat].emoji}</span>)}
-        {p.shown.length === 0 && <span className="font-mono" style={{ fontSize: 9.5, color: 'rgba(255,255,255,.4)' }}>🔒</span>}
+        {p.shown.length === 0 && <span className="font-mono" style={{ fontSize: 11, color: 'rgba(255,255,255,.4)' }}>🔒</span>}
       </div>
-      {p.shown[0] && !out && <span className="font-mono truncate w-full text-center" style={{ fontSize: 9.5, color: CAT.prof.color, marginTop: 3 }}>{p.shown.find(c => c.cat === 'prof')?.text.split(' · ')[0] ?? ''}</span>}
-      {room.phase === 'vote' || room.phase === 'revote' ? (p.voted && <span className="absolute font-black" style={{ left: 5, top: 3, fontSize: 11, color: GREEN }}>{S.votedMark}</span>) : null}
+      {p.shown[0] && !out && <span className="font-mono truncate w-full text-center" style={{ fontSize: 10.5, color: CAT.prof.color, marginTop: 3 }}>{p.shown.find(c => c.cat === 'prof')?.text.split(' · ')[0] ?? ''}</span>}
+      {room.phase === 'vote' || room.phase === 'revote' ? (p.voted && !(picked && pick) && <span className="absolute font-black" style={{ left: 5, top: 3, fontSize: 11, color: GREEN }}>{S.votedMark}</span>) : null}
       {room.phase === 'reveal' && p.picked && p.alive && <span className="absolute font-black" style={{ left: 5, top: 3, fontSize: 11, color: GREEN }}>{S.pickedMark}</span>}
-      {(room.phase === 'discussion' || room.phase === 'intro') && p.ready && <span className="absolute font-black" style={{ left: 5, top: 3, fontSize: 11, color: GREEN }}>{S.readyMark}</span>}
+      {(room.phase === 'discussion' || room.phase === 'intro' || room.phase === 'outcome') && p.ready && <span className="absolute font-black" style={{ left: 5, top: 3, fontSize: 11, color: GREEN }}>{S.readyMark}</span>}
       {counts !== undefined && counts > 0 && <span className="absolute font-display font-black" style={{ right: 5, top: 3, fontSize: 12, color: '#1a1400', background: ACCENT, borderRadius: 9, padding: '0 6px' }}>{counts}</span>}
-      {p.userId === meId && <span className="absolute font-mono" style={{ left: 5, bottom: 4, fontSize: 9, color: ACCENT }}>{S.you.replace(' · ', '')}</span>}
+      {picked && pick && <span className="absolute font-display font-black" style={{ left: 4, top: 3, fontSize: 10.5, color: '#1a1400', background: ACCENT, borderRadius: 8, padding: '0 6px' }}>🗳 {S.voteMark}</span>}
+      {p.userId === meId && <span className="absolute font-mono" style={{ left: 5, bottom: 4, fontSize: 10, color: ACCENT }}>{S.you.replace(' · ', '')}</span>}
       {p.bot && <span className="absolute" style={{ right: 4, bottom: 4, fontSize: 9, opacity: 0.6 }}>🤖</span>}
     </button>
   );
@@ -134,10 +135,10 @@ export function Intro({ room, stateAt, canPlay }: { room: BnkState; stateAt: num
       <div className="relative flex flex-col" style={{ gap: 12 }}>
         <div className="flex justify-center"><Trefoil size={64} /></div>
         <ScenarioBody room={room} animate />
-        <div style={{ animation: 'bnkType .6s 2.6s both', position: 'sticky', bottom: 64, padding: '8px 10px 6px', borderRadius: 18, background: 'rgba(12,15,11,.9)', border: '1px solid rgba(245,179,1,.35)', backdropFilter: 'blur(6px)' }} className="flex flex-col items-center" >
-          <TimeBar left={left} total={total} />
-          <p className="font-mono" style={{ fontSize: 11.5, margin: '6px 0 8px', color: C.mute }}>{S.introWait(n, humans.length)}</p>
-          {canPlay && <Btn onClick={() => { void ready(!room.me.ready); }} tone={room.me.ready ? 'ghost' : 'main'} testId="bnk-intro-ready" style={{ minWidth: 180 }}>{room.me.ready ? '✓ ' : ''}{S.introReady}</Btn>}
+        <div style={{ animation: 'bnkType .6s 2.6s both', position: 'sticky', bottom: 62, margin: '0 46px', padding: '7px 10px 6px', borderRadius: 18, background: 'rgba(12,15,11,.94)', border: '1px solid rgba(245,179,1,.35)', backdropFilter: 'blur(6px)' }} className="flex flex-col items-center" >
+          <div className="w-full"><TimeBar left={left} total={total} /></div>
+          <p className="font-mono" style={{ fontSize: 11.5, margin: '5px 0 6px', color: C.mute }}>{fmtSecs(left)} წმ · {S.introWait(n, humans.length)}</p>
+          {canPlay && <Btn onClick={() => { void ready(!room.me.ready); }} tone={room.me.ready ? 'ghost' : 'main'} testId="bnk-intro-ready" style={{ minWidth: 170 }}>{room.me.ready ? '✓ ' : ''}{S.introReady}</Btn>}
         </div>
       </div>
     </div>
@@ -169,6 +170,9 @@ export function TurnPanel({ room, stateAt, meId, canPlay }: { room: BnkState; st
   const head = sp.kind === 'last' ? S.lastNow : sp.kind === 'defense' ? S.defenseNow : S.speakerNow;
   const hint = sp.kind === 'last' ? S.lastHint : sp.kind === 'defense' ? S.defenseHint : S.speechHint;
   const tied = room.tie?.tied ?? [];
+  const lineup = sp.kind === 'speech' ? room.players.filter(q => q.alive).map(q => q.userId) : sp.kind === 'defense' ? tied : room.outcome?.out ?? [];
+  const nextId = lineup[sp.index + 1];
+  const nextP = nextId ? playerOf(room, nextId) : undefined;
   return (
     <Panel glow={`${tone}88`} testId="bnk-turn" style={{ textAlign: 'center' }}>
       <p className="font-mono" style={{ fontSize: 11, margin: 0, color: tone, letterSpacing: 1.5 }}>{head.toUpperCase()} · {S.speakerOf(sp.index + 1, sp.total)}</p>
@@ -184,6 +188,7 @@ export function TurnPanel({ room, stateAt, meId, canPlay }: { room: BnkState; st
       <TimeBar left={left} total={total} hot={left < 6000} />
       <p className="font-display font-black" style={{ fontSize: 22, margin: '4px 0 0', color: left < 6000 ? RED : '#fff' }}>{fmtSecs(left)}</p>
       {mine && <Btn onClick={() => { void endTurn(); }} testId="bnk-end-turn" style={{ marginTop: 8, minWidth: 170 }}>{S.speakerDone}</Btn>}
+      <p className="font-mono" style={{ fontSize: 11, margin: '8px 0 0', color: C.mute }} data-testid="bnk-next">{nextP ? S.nextUp(nextP.nickname) : sp.kind === 'last' ? S.lastOne : ''}</p>
     </Panel>
   );
 }
@@ -212,13 +217,27 @@ export function VotePanel({ room, stateAt, meId, canPlay }: { room: BnkState; st
   const revote = room.phase === 'revote';
   const mine = room.me.vote;
   const quota = room.tie?.slots ?? room.quota;
+  const voters = room.players.filter(p => p.alive && p.connected && !p.left);
+  const waiting = voters.filter(p => !p.voted);
+  const names = waiting.slice(0, 3).map(p => p.nickname).join(', ') + (waiting.length > 3 ? ` +${waiting.length - 3}` : '');
+  const hot = left < 6000;
+  const iVote = canPlay && room.me.alive;
   return (
     <Panel glow="rgba(245,179,1,.45)" testId="bnk-vote" style={{ textAlign: 'center' }}>
-      <p className="font-display font-black" style={{ fontSize: 17, margin: 0, color: ACCENT }}>🗳 {revote ? S.revoteTitle : S.voteTitle}</p>
+      <div className="flex items-center justify-center" style={{ gap: 10 }}>
+        <p className="font-display font-black" style={{ fontSize: 17, margin: 0, color: ACCENT }}>🗳 {revote ? S.revoteTitle : S.voteTitle}</p>
+        <span className="font-display font-black" style={{ fontSize: 20, color: hot ? RED : '#fff' }} data-testid="bnk-vote-timer">{fmtSecs(left)}</span>
+      </div>
       <p className="font-mono" style={{ fontSize: 11.5, margin: '3px 0 6px', color: C.mute }}>{revote ? S.revoteSub : S.voteSub}</p>
       <p className="font-display font-bold" style={{ fontSize: 13, margin: '0 0 8px', color: '#fff' }}>{S.voteLeave(quota)}</p>
-      <TimeBar left={left} total={total} hot={left < 6000} />
-      <p className="font-display font-black" style={{ fontSize: 13, margin: '8px 0 0', color: mine ? GREEN : C.mute }} data-testid="bnk-vote-mine">{!canPlay || !room.me.alive ? '' : mine ? S.voteMine(nmOf(room)(mine)) : S.voteNone}</p>
+      <TimeBar left={left} total={total} hot={hot} />
+      {iVote && (
+        <p className="font-display font-black" style={{ fontSize: 13.5, margin: '8px 0 0', padding: '6px 10px', borderRadius: 12, color: mine ? '#0e2a12' : C.mute, background: mine ? GREEN : 'rgba(255,255,255,.07)' }} data-testid="bnk-vote-mine">{mine ? S.voteMine(nmOf(room)(mine)) : S.voteNone}</p>
+      )}
+      <p className="font-mono" style={{ fontSize: 11, margin: '7px 0 0', color: waiting.length === 0 ? GREEN : C.mute }} data-testid="bnk-vote-wait">
+        {S.voteCount(voters.length - waiting.length, voters.length)}{waiting.length === 0 ? ` · ${S.voteAll}` : ` · ${S.voteWaiting(names)}`}
+      </p>
+      {!iVote && <p className="font-mono" style={{ fontSize: 11, margin: '4px 0 0', color: C.mute }}>{S.voteSpectate}</p>}
     </Panel>
   );
 }
@@ -246,30 +265,46 @@ function Bars({ room, votes, title }: { room: BnkState; votes: { votes: Array<{ 
   );
 }
 
-/** The result of the vote, revealed together: the bars grow, then whoever leaves the bunker is shown. */
-export function OutcomePanel({ room }: { room: BnkState }) {
+/** The result of the vote, revealed together: the bars grow, then whoever leaves the bunker is shown, with everything they held. */
+export function OutcomePanel({ room, stateAt, canPlay }: { room: BnkState; stateAt: number; canPlay: boolean }) {
   const o = room.outcome;
   const nm = nmOf(room);
+  const left = useLeft(room.left, stateAt);
+  const { ready } = useBnkStore.getState();
   const first = room.tally?.first, second = room.tally?.second;
   if (!o) return null;
+  const who = room.players.filter(p => p.alive && p.connected && !p.left);
+  const n = who.filter(p => p.ready).length;
   return (
     <Panel glow={o.out.length ? 'rgba(255,107,94,.55)' : 'rgba(255,255,255,.2)'} testId="bnk-outcome">
       <p className="font-display font-black text-center" style={{ fontSize: 17, margin: '0 0 8px', color: ACCENT }}>⚖️ {S.outcomeTitle}</p>
       <div className="flex flex-col" style={{ gap: 12 }}>
-        {first && <Bars room={room} votes={first} title={o.tied.length ? S.phVote : ''} />}
-        {second && <Bars room={room} votes={second} title={S.phRevote} />}
-        <div className="flex flex-col items-center" style={{ gap: 8, animation: 'bnkRise .6s 1.2s both' }}>
+        <div className="flex flex-col items-center" style={{ gap: 8, animation: 'bnkRise .6s .5s both' }}>
           {o.out.length > 0 ? o.out.map(id => {
             const p = playerOf(room, id);
             return p ? (
-              <div key={id} className="flex items-center" style={{ gap: 10, padding: '8px 14px', borderRadius: 16, background: 'rgba(255,107,94,.15)', border: '1.5px solid rgba(255,107,94,.6)', animation: 'bnkShake .7s 1.4s both' }} data-testid="bnk-out-row">
-                <div style={{ animation: 'bnkOut 1.2s 1.6s both' }}><PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={48} /></div>
-                <div><p className="font-display font-black" style={{ fontSize: 16, margin: 0, color: '#fff' }}><TableName userId={p.userId} name={nm(id)} /></p><p className="font-mono" style={{ fontSize: 11.5, margin: 0, color: RED }}>⛔ {S.outcomeLeaves}</p></div>
+              <div key={id} className="flex flex-col w-full" style={{ gap: 8, padding: '10px 12px', borderRadius: 16, background: 'rgba(255,107,94,.15)', border: '1.5px solid rgba(255,107,94,.6)', animation: 'bnkShake .7s .8s both' }} data-testid="bnk-out-row">
+                <div className="flex items-center" style={{ gap: 10 }}>
+                  <div style={{ animation: 'bnkOut 1.2s 1s both' }}><PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={48} /></div>
+                  <div className="min-w-0"><p className="font-display font-black truncate" style={{ fontSize: 16, margin: 0, color: '#fff' }}><TableName userId={p.userId} name={nm(id)} /></p><p className="font-mono" style={{ fontSize: 11.5, margin: 0, color: RED }}>⛔ {S.outcomeLeaves}</p></div>
+                </div>
+                <div style={{ animation: 'bnkRise .6s 1.6s both' }}>
+                  <p className="font-mono" style={{ fontSize: 10.5, margin: '0 0 4px', color: C.mute }}>{S.outCards}</p>
+                  <div className="flex flex-wrap" style={{ gap: 4 }} data-testid="bnk-out-cards">{p.shown.map((c, i) => <CardChip key={i} cat={c.cat} text={c.text} full />)}</div>
+                </div>
               </div>
             ) : null;
           }) : <p className="font-display font-bold text-center" style={{ fontSize: 14, margin: 0, color: '#fff' }}>{o.kind === 'cancel' ? S.outcomeCancel : o.kind === 'carry' ? S.outcomeCarry(o.carried) : S.outcomeNone}</p>}
           {o.kind === 'random' && <p className="font-mono text-center" style={{ fontSize: 11.5, margin: 0, color: C.mute }}>{S.outcomeRandom}</p>}
           {o.out.length > 0 && o.carried > 0 && <p className="font-mono text-center" style={{ fontSize: 11.5, margin: 0, color: C.mute }}>{S.carried(o.carried)}</p>}
+        </div>
+        <div className="flex flex-col items-center" style={{ gap: 6, animation: 'bnkRise .5s 2s both' }}>
+          {canPlay && room.me.alive && <Btn onClick={() => { void ready(!room.me.ready); }} tone={room.me.ready ? 'ghost' : 'main'} testId="bnk-continue" style={{ minWidth: 190 }}>{room.me.ready ? '✓ ' : ''}{S.goOn}</Btn>}
+          <p className="font-mono text-center" style={{ fontSize: 11, margin: 0, color: C.mute }}>{o.out.length > 0 ? `${S.outLastWord} · ` : ''}{room.me.ready ? S.goOnWait(n, who.length) : S.goOnAuto(Math.ceil(left / 1000))}</p>
+        </div>
+        <div className="flex flex-col" style={{ gap: 10, paddingTop: 4, borderTop: '1px solid rgba(255,255,255,.1)' }}>
+          {first && <Bars room={room} votes={first} title={o.tied.length ? S.phVote : S.outVotes} />}
+          {second && <Bars room={room} votes={second} title={S.phRevote} />}
         </div>
       </div>
     </Panel>
@@ -300,7 +335,7 @@ export function Sheet({ title, onClose, children, testId }: { title: string; onC
       <div className="w-full overflow-y-auto" style={{ maxWidth: 460, maxHeight: '86%', background: 'rgba(18,20,14,.99)', borderRadius: '22px 22px 0 0', padding: '14px 14px 24px', border: `1px solid ${ACCENT}66`, animation: 'bnkRise .3s both' }} onClick={e => e.stopPropagation()}>
         <div className="flex items-center" style={{ marginBottom: 8 }}>
           <p className="font-display font-black flex-1" style={{ fontSize: 16, margin: 0, color: ACCENT }}>{title}</p>
-          <button onClick={onClose} aria-label="დახურვა" style={{ fontSize: 18, color: '#fff', padding: 6 }}>✕</button>
+          <button onClick={onClose} aria-label="დახურვა" style={{ fontSize: 18, color: '#fff', width: 44, height: 44 }}>✕</button>
         </div>
         {children}
       </div>
@@ -330,7 +365,7 @@ export function PlayerSheet({ room, p, onMenu, onClose }: { room: BnkState; p: B
       <div className="flex items-center" style={{ gap: 10, marginBottom: 10 }}>
         <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={44} />
         <div className="flex-1 min-w-0"><p className="font-display font-black truncate" style={{ fontSize: 15, margin: 0, color: '#fff' }}><TableName userId={p.userId} name={p.nickname} /></p>{!p.alive && <p className="font-mono" style={{ fontSize: 11, margin: 0, color: RED }}>{S.out} · {S.outRound(p.outRound ?? 0)}</p>}</div>
-        {!p.bot && <button onClick={onMenu} className="font-display font-bold" style={{ height: 34, padding: '0 12px', borderRadius: 12, fontSize: 12.5, color: '#fff', background: 'rgba(255,255,255,.12)', border: `1px solid ${C.line}` }}>{S.menuBtn}</button>}
+        {!p.bot && <button onClick={onMenu} className="font-display font-bold" style={{ height: 40, padding: '0 14px', borderRadius: 12, fontSize: 13, color: '#fff', background: 'rgba(255,255,255,.12)', border: `1px solid ${C.line}` }}>{S.menuBtn}</button>}
       </div>
       <div className="flex flex-col" style={{ gap: 6 }}>
         {p.shown.length === 0 && <p className="font-mono" style={{ fontSize: 12.5, color: C.mute }}>{S.noneShown}</p>}
@@ -375,11 +410,11 @@ export function SpecialSheet({ room, meId, onClose }: { room: BnkState; meId: st
       {!sp.used && !voting && (<>
         {meta.target && (<>
           <p className="font-mono" style={{ fontSize: 11.5, color: C.mute, margin: '6px 0 4px' }}>{S.spPickTarget}</p>
-          <div className="flex flex-wrap" style={{ gap: 6 }}>{others.map(p => <button key={p.userId} onClick={() => { setTarget(p.userId); setCat(null); }} data-testid={`bnk-sp-target-${p.nickname}`} className="font-display font-bold" style={{ padding: '6px 10px', borderRadius: 12, fontSize: 12.5, color: target === p.userId ? '#1a1400' : '#fff', background: target === p.userId ? ACCENT : 'rgba(255,255,255,.09)', border: `1px solid ${target === p.userId ? ACCENT : C.line}` }}>{p.nickname}</button>)}</div>
+          <div className="flex flex-wrap" style={{ gap: 6 }}>{others.map(p => <button key={p.userId} onClick={() => { setTarget(p.userId); setCat(null); }} data-testid={`bnk-sp-target-${p.nickname}`} className="font-display font-bold" style={{ minHeight: 40, padding: '6px 12px', borderRadius: 12, fontSize: 13, color: target === p.userId ? '#1a1400' : '#fff', background: target === p.userId ? ACCENT : 'rgba(255,255,255,.09)', border: `1px solid ${target === p.userId ? ACCENT : C.line}` }}>{p.nickname}</button>)}</div>
         </>)}
         {meta.cat && (meta.cat === 'mine' || target) && (<>
           <p className="font-mono" style={{ fontSize: 11.5, color: C.mute, margin: '8px 0 4px' }}>{meta.cat === 'mine' ? S.spPickMine : S.spPickTheirs}</p>
-          <div className="flex flex-wrap" style={{ gap: 6 }}>{catsHere.map(c => <button key={c} onClick={() => setCat(c)} data-testid={`bnk-sp-cat-${c}`} className="font-display font-bold" style={{ padding: '6px 10px', borderRadius: 12, fontSize: 12.5, color: cat === c ? '#1a1400' : '#fff', background: cat === c ? CAT[c].color : 'rgba(255,255,255,.09)', border: `1px solid ${cat === c ? CAT[c].color : C.line}` }}>{CAT[c].emoji} {CAT[c].name}</button>)}</div>
+          <div className="flex flex-wrap" style={{ gap: 6 }}>{catsHere.map(c => <button key={c} onClick={() => setCat(c)} data-testid={`bnk-sp-cat-${c}`} className="font-display font-bold" style={{ minHeight: 40, padding: '6px 12px', borderRadius: 12, fontSize: 13, color: cat === c ? '#1a1400' : '#fff', background: cat === c ? CAT[c].color : 'rgba(255,255,255,.09)', border: `1px solid ${cat === c ? CAT[c].color : C.line}` }}>{CAT[c].emoji} {CAT[c].name}</button>)}</div>
         </>)}
         {err && <p className="font-mono" style={{ fontSize: 12, color: RED, margin: '8px 0 0' }} role="alert">{err}</p>}
         <div style={{ marginTop: 12 }}><Btn onClick={() => { void use(); }} disabled={!ready || busy} testId="bnk-special-use" style={{ width: '100%' }}>⚡ {S.spUse}</Btn></div>

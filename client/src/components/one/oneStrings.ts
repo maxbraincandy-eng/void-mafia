@@ -44,7 +44,7 @@ export const S = {
   setNarrate: '🔊 ხმოვანი თხრობა', setNarrateOn: 'ჩართულია', setNarrateOff: 'გამორთულია',
   cards: (have: number, need: number) => `ბარათები: ${have} / ${need}`,
   autoNote: 'ავტომატური ნაკრები ყოველთვის მოიცავს 2 მაფიოზს, დეტექტივს, ჯიბგირს და ინტრიგანს.',
-  rolesInGame: 'როლები თამაშში', rolesBtn: '🎴 როლები თამაშში', rolesHint: 'ვის რა აქვს — არ ჩანს. შეეხე როლს აღწერისთვის.',
+  rolesInGame: 'როლები თამაშში', rolesBtn: '🎴 როლები თამაშში', rolesShort: '🎴 როლები', rolesHint: 'ვის რა აქვს — არ ჩანს. შეეხე როლს აღწერისთვის.',
   inMiddle: 'შუაში 3 ბარათია — არავის ეკუთვნის',
   countOf: (n: number) => `×${n}`,
 
@@ -54,6 +54,16 @@ export const S = {
   nightSleep: 'ქალაქს სძინავს…', nightSub: 'თვალები დახუჭე და უსმინე',
   yourTurn: '🌙 შენი ღამეა', youWake: 'გაიღვიძე',
   step: (i: number, n: number) => `ეტაპი ${i} / ${n}`,
+  nightNow: 'ღამე', nightStart: '🌙 ღამე დაიწყო', dealBanner: '🎴 ბარათები დარიგდა',
+  dayStart: '☀️ დღე დაიწყო', voteStart: (s: number) => `🗳 კენჭისყრა დაიწყო — ${s} წმ`, revealStart: '🗳 ხმები იხსნება', deathStart: '💀 შედეგი',
+  dayWarn: (s: number) => `⏳ კენჭისყრამდე ${s} წამია!`, allReady: (s: number) => `✓ ყველა მზადაა — კენჭისყრა იწყება ${s}…`,
+  allVoted: 'ყველამ მისცა ხმა — ხმები იხსნება…',
+  noVoteFrom: 'ხმა არ მიუცია',
+  notVotedYet: 'ჯერ არ უკენჭავთ', noOneWaits: 'ყველა გადაწყვიტა',
+  voteSaved: (name: string) => `✓ შენი ხმა: ${name}`, voteNone: 'აირჩიე ერთი მოთამაშე',
+  continueBtn: 'გაგრძელება ▶', continueOn: '✓ ველოდები სხვებს', continueN: (a: number, b: number) => `გააგრძელა ${a} / ${b}`, autoIn: (s: number) => `ავტომატურად გაგრძელდება ${s} წმ-ში`,
+  deathTitle: 'კენჭისყრის შედეგი', deathLeft: 'მიმდინარე',
+  nightWho: (who: string) => `ღამე: ${who}…`,
   daySub: 'ილაპარაკეთ, შეადარეთ, იცრუეთ — ბარათებს არავინ უყურებს',
   readyBtn: '🗳 მზად ვარ კენჭისყრისთვის', readyOn: '✓ მზად ვარ — ველოდები სხვებს', readyN: (a: number, b: number) => `მზად არის ${a} / ${b}`,
   notesBtn: '📓 რა ვიცი', notesTitle: 'შენი ჩანაწერები', notesNone: 'ჯერ არაფერი',
@@ -88,7 +98,7 @@ export const S = {
   chronEnd: 'დილა გათენდა…', chronNothing: 'ამ ღამეს არაფერი მომხდარა',
   storyTitle: '🌙 ღამის ამბავი', storyPending: 'მთხრობელი წერს ამბავს…', storyAi: 'დაწერა AI-მ',
   again: '🌙 კიდევ ერთი ღამე', shareTitle: 'ერთი ღამე · voidmafia.online',
-  resultsFoot: 'ყველა ლობიში დაბრუნდება 30 წამში',
+  resultsFoot: 'ყველა ლობიში დაბრუნდება 3 წუთში — ჯერ ქრონიკა ნახე',
   by: (n: string) => `ჰოსტი: ${n}`,
 } as const;
 
@@ -137,6 +147,11 @@ export const NARRATE: Record<OneStep, string> = {
 export const STEP_HEAD: Record<OneStep, string> = {
   mafia: 'მაფიოზები იღვიძებენ', informant: 'ინფორმატორი იღვიძებს', brother: 'ძმები იღვიძებენ', detective: 'დეტექტივი იღვიძებს',
   pickpocket: 'ჯიბგირი იღვიძებს', intriguer: 'ინტრიგანი იღვიძებს', drunk: 'ლოთი იღვიძებს', insomniac: 'უძილო იღვიძებს',
+};
+/** The night header: "ღამე: მაფიოზები გაიღვიძეთ…" */
+export const STEP_WAKE: Record<OneStep, string> = {
+  mafia: 'მაფიოზები გაიღვიძეთ', informant: 'ინფორმატორო, გაიღვიძე', brother: 'ძმებო, გაიღვიძეთ', detective: 'დეტექტივო, გაიღვიძე',
+  pickpocket: 'ჯიბგირო, გაიღვიძე', intriguer: 'ინტრიგანო, გაიღვიძე', drunk: 'ლოთო, გაიღვიძე', insomniac: 'უძილოვ, გაიღვიძე',
 };
 export const NARRATE_NIGHT = 'ქალაქს ჩაეძინა. ყველამ თვალები დახუჭოს.';
 export const NARRATE_DAY = 'დილა გათენდა. ქალაქი იღვიძებს. განიხილეთ.';
@@ -192,7 +207,7 @@ export const ACT_PROMPT: Record<OneAct, string> = { lone: S.actLone, detective: 
 export const GUIDE = {
   title: 'ერთი ღამე',
   cards: [
-    { icon: '🎴', text: 'ყველა ფარულად იღებს ბარათს — როლს. 3 ბარათი შუაში რჩება. 10 წამს უყურებ შენსას, მერე იმალება.' },
+    { icon: '🎴', text: 'ყველა ფარულად იღებს ბარათს — როლს. 3 ბარათი შუაში რჩება. 8 წამს უყურებ შენსას, მერე იმალება.' },
     { icon: '🌙', text: 'ღამით როლები რიგრიგობით იღვიძებენ: მაფიოზები, დეტექტივი, ჯიბგირი… ბარათები იცვლება, დილით შეიძლება თავადაც არ იცოდე, ვინ ხარ.' },
     { icon: '☀️', text: 'დღეს ილაპარაკეთ და ჩატში გაარკვიეთ, ვინ ვინ არის. შეგიძლია იცრუო!' },
     { icon: '🗳', text: 'ერთი ფარული კენჭისყრა. ვინც მეტ ხმას მიიღებს (მინიმუმ 2), კვდება.' },

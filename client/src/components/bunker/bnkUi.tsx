@@ -78,13 +78,14 @@ export const KEYFRAMES = `
 @keyframes bnkType{0%{opacity:0;transform:translateY(8px)}100%{opacity:1;transform:translateY(0)}}
 @keyframes bnkSpin{to{transform:rotate(360deg)}}
 @keyframes bnkDoor{0%{transform:scaleX(1)}100%{transform:scaleX(.04)}}
+@keyframes bnkBanner{0%{opacity:0;transform:translateY(-14px) scale(.94)}14%{opacity:1;transform:translateY(0) scale(1)}78%{opacity:1;transform:translateY(0) scale(1)}100%{opacity:0;transform:translateY(-8px) scale(.98)}}
 `;
 
 /** A small chip for a revealed card: the kind's emoji and its text, cut short. */
 export function CardChip({ cat, text, full }: { cat: BnkCat; text: string; full?: boolean }) {
   const m = CAT[cat];
   return (
-    <span className="inline-flex items-center" style={{ gap: 4, maxWidth: '100%', padding: '2px 7px', borderRadius: 10, fontSize: 10.5, lineHeight: 1.25, color: '#fff', background: `${m.color}26`, border: `1px solid ${m.color}66` }}>
+    <span className="inline-flex items-center" style={{ gap: 4, maxWidth: '100%', padding: '2px 7px', borderRadius: 10, fontSize: 11.5, lineHeight: 1.25, color: '#fff', background: `${m.color}26`, border: `1px solid ${m.color}66` }}>
       <span style={{ flexShrink: 0 }}>{m.emoji}</span>
       <span className={full ? '' : 'truncate'} style={{ minWidth: 0 }}>{text}</span>
     </span>
@@ -106,7 +107,7 @@ export function MyCard({ cat, text, shown, onOpen, canOpen, label, w = 128, test
       </div>
       <p className="font-display font-bold flex-1" style={{ fontSize: 12.5, lineHeight: 1.4, margin: '8px 0 6px', color: '#fff', overflowWrap: 'anywhere' }}>{text}</p>
       {canOpen && !shown && onOpen
-        ? <button onClick={onOpen} data-testid={`bnk-open-${cat}`} className="font-display font-black active:scale-95 transition-transform" style={{ height: 34, borderRadius: 11, fontSize: 13, color: '#1a1400', background: `linear-gradient(135deg,#ffd24a,${ACCENT})`, border: '1.5px solid rgba(255,255,255,.4)', animation: 'bnkGlow 1.6s infinite' }}>👁 {label.btn}</button>
+        ? <button onClick={onOpen} data-testid={`bnk-open-${cat}`} className="font-display font-black active:scale-95 transition-transform" style={{ height: 40, borderRadius: 12, fontSize: 13.5, color: '#1a1400', background: `linear-gradient(135deg,#ffd24a,${ACCENT})`, border: '1.5px solid rgba(255,255,255,.4)', animation: 'bnkGlow 1.6s infinite' }}>👁 {label.btn}</button>
         : <span className="font-mono text-center" style={{ fontSize: 10, color: shown ? m.color : 'rgba(255,255,255,.5)' }}>{shown ? `👁 ${label.open}` : `🔒 ${label.hidden}`}</span>}
     </div>
   );

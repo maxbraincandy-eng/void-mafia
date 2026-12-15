@@ -11,7 +11,6 @@ import { useSpyfallStore } from '@/store/spyfallStore';
 import { useSpyfallVoice } from '@/hooks/useSpyfallVoice';
 import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
-import { VoiceDisguiseButton } from '@/components/game/VoiceDisguiseButton';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
@@ -278,8 +277,6 @@ export function SpyfallGame() {
       {livekitEnabled && match.status !== 'finished' && (
         <div className="px-3 pt-2 flex-shrink-0 flex flex-col gap-2">
           <LiveKitVoiceBarView voice={lkVoice} listenOnlyLabel="🎧 მხოლოდ მოსმენა" />
-          {/* The spy has the most to gain from not sounding like themselves. */}
-          {!amSpectator && <div className="flex flex-col items-start"><VoiceDisguiseButton /></div>}
         </div>
       )}
       {!livekitEnabled && livekitResolved && !amSpectator && match.status !== 'finished' && (

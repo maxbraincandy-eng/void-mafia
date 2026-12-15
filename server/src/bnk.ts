@@ -44,6 +44,8 @@ function sendLine(io: AppServer, m: BnkMatch, line: object, ghost: boolean): voi
   emitToPlayers(io, audience(m, ghost) as any[], 'bnk:tchat' as any, () => ({ id: m.id, ...line }));
 }
 
+/** The results (verdict, epilogue, everybody's cards) take a while to read: the table stays a full minute before going back by itself. */
+export const RESULTS_STAY_MS = 60_000;
 const LOOP_MS = 250;
 let loop: NodeJS.Timeout | null = null;
 let lastSweep = 0;
@@ -97,7 +99,7 @@ export function registerBnkHandlers(io: AppServer, socket: AppSocket): void {
   setBotChatHook((m, line) => sendLine(io, m, line, false));
 
   registerTableExtras<BnkMatch>(io, socket, {
-    lobby: { all: allMatches, get: getMatch, over: 'results', lobby: 'lobby', rematch },
+    lobby: { all: allMatches, get: getMatch, over: 'results', lobby: 'lobby', rematch, returnMs: RESULTS_STAY_MS },
     prefix: 'bnk', bots: { add: addBot, remove: removeBot }, label: 'ბუნკერი', room: ROOM, getMatch, getMatchByCode, spectate: spectateMatch, kick: kickFromTable, transferHost, nudge,
     listWatchable, stateFor, broadcast: broadcastState, settle, leaveOther: leaveOtherTable, onWatch: () => {}, noChat: true,
   });

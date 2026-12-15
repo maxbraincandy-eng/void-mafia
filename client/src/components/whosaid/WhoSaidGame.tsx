@@ -209,7 +209,7 @@ export function WhoSaidGame({ onClose, myName }: {
           * seconds and plays them back, and hearing what you sound like for the
           * first time while the room waits on you to read is too late.
           */}
-        {lkEnabled && st?.status !== 'finished' && (
+        {lkEnabled && !st && (
           <div className="flex flex-col items-start pb-2">
             <VoiceDisguiseButton unlocked />
           </div>

@@ -428,7 +428,6 @@ export function JokerGame() {
             voiceSlot={livekitEnabled ? (
               <div className="flex flex-col gap-2">
                 <LiveKitVoiceBarView voice={lkVoice} />
-                <div className="flex"><VoiceDisguiseButton /></div>
               </div>
             ) : null}
           />

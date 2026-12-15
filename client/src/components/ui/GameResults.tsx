@@ -21,16 +21,20 @@ export interface GameResultsProps {
   onPick?: (userId: string) => void;
   /** The host's "again" button, if the game calls it something of its own. */
   rematchLabel?: string;
+  /** Seconds until the server brings the table back to the lobby by itself (default 30). */
+  returnSecs?: number;
+  /** No podium and no list of places (a game whose result is not a ranking): only the children and the buttons. */
+  noPodium?: boolean;
 }
 const MEDAL = ['🥇', '🥈', '🥉'];
 const RETURN_SECS = 30;
 
-export function GameResults({ title, accent, rows, highlights, mine, isHost, onRematch, onLobby, onExit, shareTitle, children, more, spectator, testId = 'game-results', onPick, rematchLabel }: GameResultsProps) {
-  const [left, setLeft] = useState(RETURN_SECS);
+export function GameResults({ title, accent, rows, highlights, mine, isHost, onRematch, onLobby, onExit, shareTitle, children, more, spectator, testId = 'game-results', onPick, rematchLabel, returnSecs = RETURN_SECS, noPodium }: GameResultsProps) {
+  const [left, setLeft] = useState(returnSecs);
   const [note, setNote] = useState<string | null>(null);
   useEffect(() => { const t = window.setInterval(() => setLeft(s => Math.max(0, s - 1)), 1000); return () => window.clearInterval(t); }, []);
   const sorted = [...rows].sort((a, b) => a.place - b.place);
-  const top = sorted.slice(0, 3), rest = sorted.slice(3);
+  const top = noPodium ? [] : sorted.slice(0, 3), rest = noPodium ? [] : sorted.slice(3);
   // podium order: 2nd, 1st, 3rd
   const order = [top[1], top[0], top[2]].filter(Boolean) as ResultRow[];
   const hl = (highlights ?? []).slice(0, 3);

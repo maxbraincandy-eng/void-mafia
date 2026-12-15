@@ -23,10 +23,11 @@ import { Setup, Intro, RevealPanel, TurnPanel, DiscussionPanel, VotePanel, Outco
 import { Results } from './BnkResults';
 
 const TONE = toneOf(ACCENT);
-const optBtn = (on: boolean, disabled: boolean) => ({ padding: '6px 12px', borderRadius: 12, fontSize: 12.5, color: on ? '#1a1400' : C.ink, background: on ? `linear-gradient(135deg,#ffd24a,${ACCENT})` : 'rgba(255,255,255,0.08)', border: `1px solid ${on ? ACCENT : C.line}`, opacity: disabled && !on ? 0.55 : 1 });
+const optBtn = (on: boolean, disabled: boolean) => ({ minHeight: 40, padding: '6px 14px', borderRadius: 12, fontSize: 12.5, color: on ? '#1a1400' : C.ink, background: on ? `linear-gradient(135deg,#ffd24a,${ACCENT})` : 'rgba(255,255,255,0.08)', border: `1px solid ${on ? ACCENT : C.line}`, opacity: disabled && !on ? 0.55 : 1 });
 
 function Settings({ room, isHost }: { room: BnkState; isHost: boolean }) {
   const { setSettings } = useBnkStore.getState();
+  const [open, setOpen] = useState(false);
   const s = room.settings, r = room.resolved;
   const set = (patch: Partial<BnkSettings>) => { void setSettings(patch); };
   const row = (title: string, opts: Array<{ v: number | null; label: string }>, key: 'rounds' | 'speech' | 'discussion', hint?: string) => (
@@ -50,14 +51,20 @@ function Settings({ room, isHost }: { room: BnkState; isHost: boolean }) {
   );
   return (
     <Card style={{ padding: '10px 12px' }}>
-      <div data-testid="bnk-settings" className="flex flex-col" style={{ gap: 10 }}>
-        <Label>{isHost ? S.settingsHost : S.settingsGuest}</Label>
+      <button onClick={() => setOpen(o => !o)} aria-expanded={open} data-testid="bnk-settings-toggle" className="flex items-center w-full text-left" style={{ gap: 10, minHeight: 40 }}>
+        <div className="flex-1 min-w-0">
+          <Label>{isHost ? S.settingsHost : S.settingsGuest}</Label>
+          <p className="font-mono" style={{ fontSize: 11, margin: '3px 0 0', color: C.mute, lineHeight: 1.4 }} data-testid="bnk-settings-summary">{S.setSummary(r.rounds, r.speech1, r.speech, r.discussion, s.special)}</p>
+        </div>
+        <span className="font-display font-bold" style={{ fontSize: 12.5, color: ACCENT, flexShrink: 0 }}>{open ? S.setClose : S.setChange} {open ? '▴' : '▾'}</span>
+      </button>
+      {open && <div data-testid="bnk-settings" className="flex flex-col" style={{ gap: 10, marginTop: 10 }}>
         {row(S.setRounds, [{ v: null, label: S.setAuto }, ...rounds.map(n => ({ v: n, label: String(n) }))], 'rounds', S.roundsNow(r.rounds, r.schedule))}
         {row(S.setSpeech, [{ v: null, label: S.setAuto }, ...[20, 30, 45, 60, 90].map(v => ({ v, label: S.sec(v) }))], 'speech', S.speechNow(r.speech1, r.speech))}
         {row(S.setDisc, [{ v: null, label: S.setAuto }, ...[60, 90, 120, 180, 300].map(v => ({ v, label: S.sec(v) }))], 'discussion')}
         {toggle(S.setSpecial, 'special')}
         {toggle(S.setNarrate, 'narrate', S.setNarrateNote)}
-      </div>
+      </div>}
     </Card>
   );
 }
@@ -73,7 +80,6 @@ function Lobby({ room, isHost, amSpectator, start, error, clearError, onPick }: 
       {!amSpectator && free > 0 && <div className="flex justify-center"><GameInviteButton game="bnk" code={room.code} /></div>}
       <p className="font-display text-center" style={{ fontSize: 13, lineHeight: 1.5, margin: 0, color: '#fff' }}>{S.tagline}</p>
       <p className="font-mono text-center" style={{ fontSize: 12, margin: 0, color: GREEN }} data-testid="bnk-cap-line">{S.capLine(Math.max(4, room.players.length), room.resolved.cap)}</p>
-      <Settings room={room} isHost={isHost && !amSpectator} />
       <div className="flex flex-col" style={{ gap: 6 }}>
         {isHost && !amSpectator && free > 0 && <div className="flex justify-center"><AddBotButton onAdd={() => useBnkStore.getState().addBot()} accent={ACCENT} testId="bnk-add-bot" /></div>}
         {room.players.map(p => (
@@ -90,10 +96,46 @@ function Lobby({ room, isHost, amSpectator, start, error, clearError, onPick }: 
         <BotLine players={room.players} />
         <p className="font-mono text-center" style={{ fontSize: 11.5, color: C.mute, margin: 0 }}>{S.playersCount(room.players.length, room.maxPlayers)}</p>
       </div>
+      <Settings room={room} isHost={isHost && !amSpectator} />
       {error && <p className="font-mono text-center" style={{ fontSize: 12, color: RED, margin: 0 }} onClick={clearError} role="alert">{error}</p>}
       {amSpectator ? <p className="font-mono text-center" style={{ fontSize: 13, color: C.mute }}>{S.hostWaits}</p>
         : isHost ? <BigButton tone="sun" onClick={start} disabled={!!room.startBlock} sub={room.startBlock ?? undefined}>{S.startBtn}</BigButton>
         : <p className="font-mono text-center" style={{ fontSize: 13, color: C.mute }}>{S.waitHost}</p>}
+    </div>
+  );
+}
+
+/** A short banner at every change of phase, so nothing jumps: it fades by itself and never takes a tap. */
+function PhaseBanner({ room }: { room: BnkState }) {
+  const key = room.status === 'play' ? `${room.phase}:${room.round}:${room.tie?.tied.length ?? 0}` : '';
+  const seen = useRef<string>('');
+  const [shown, setShown] = useState<{ k: string; emoji: string; title: string; sub: string } | null>(null);
+  useEffect(() => {
+    const first = seen.current === '';
+    const prevPhase = seen.current.split(':')[0];
+    seen.current = key;
+    if (first || !key) return;
+    const p = room.phase;
+    if (p === prevPhase && p !== 'reveal') return;
+    const map: Partial<Record<BnkState['phase'], { title: string; sub: string }>> = {
+      reveal: { title: S.bnRound(room.round, room.rounds, room.extra), sub: S.bnReveal },
+      speech: { title: S.phSpeech, sub: S.bnSpeech }, discussion: { title: S.phDiscussion, sub: S.bnDisc },
+      vote: { title: S.phVote, sub: S.bnVote }, revote: { title: S.phRevote, sub: S.bnRevote }, defense: { title: S.phDefense, sub: S.bnDefense },
+      outcome: { title: S.phOutcome, sub: S.bnOutcome }, last: { title: S.phLast, sub: S.bnLast }, ending: { title: S.phEnding, sub: S.bunkerFull },
+    };
+    const m = map[p];
+    if (!m) return;
+    setShown({ k: key, emoji: PHASE_EMOJI[p], ...m });
+    const t = setTimeout(() => setShown(cur => (cur?.k === key ? null : cur)), 2000);
+    return () => clearTimeout(t);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!shown) return null;
+  return (
+    <div key={shown.k} className="fixed left-0 right-0 flex justify-center pointer-events-none" style={{ top: '30%', zIndex: 780 }} data-testid="bnk-banner" aria-live="polite">
+      <div className="text-center" style={{ padding: '12px 22px', borderRadius: 20, background: 'rgba(12,15,11,.92)', border: `1.5px solid ${ACCENT}`, boxShadow: `0 0 30px ${ACCENT}55`, animation: 'bnkBanner 2s both', maxWidth: '86%' }}>
+        <p className="font-display font-black" style={{ fontSize: 21, margin: 0, color: ACCENT }}>{shown.emoji} {shown.title}</p>
+        <p className="font-mono" style={{ fontSize: 12, margin: '3px 0 0', color: '#fff' }}>{shown.sub}</p>
+      </div>
     </div>
   );
 }
@@ -236,22 +278,23 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   return withExit(
     <div className="relative flex flex-col h-full min-h-0" data-testid="bnk-play" data-phase={phase} style={{ background: dark ? DARK_BG : PAGE_BG }}>
       <Dust n={14} />
+      <PhaseBanner room={room} />
       <div className="relative flex items-center flex-shrink-0" style={{ gap: 6, padding: 'calc(env(safe-area-inset-top, 0px) + 8px) 12px 2px' }}>
         <DoorButton onClick={() => setExit(true)} style={{ flexShrink: 0 }} />
         <span className="flex-1" />
-        {room.settings.narrate && <button onClick={() => { setVoice(v => !v); stopNarration(); }} aria-label="ნარაცია" style={{ fontSize: 16, width: 32, height: 32, borderRadius: 16, background: 'rgba(255,255,255,.1)' }}>{voice ? S.narrateOn : S.narrateOff}</button>}
-        {room.scenario && <button onClick={() => setInfo(true)} data-testid="bnk-info-btn" aria-label={S.infoBtn} style={{ fontSize: 15, width: 32, height: 32, borderRadius: 16, background: 'rgba(255,255,255,.12)' }}>ℹ️</button>}
-        <button onClick={() => setLogOpen(true)} data-testid="bnk-log-btn" aria-label={S.logBtn} style={{ fontSize: 14, width: 32, height: 32, borderRadius: 16, background: 'rgba(255,255,255,.12)' }}>📜</button>
+        {room.settings.narrate && <button onClick={() => { setVoice(v => !v); stopNarration(); }} aria-label="ნარაცია" style={{ fontSize: 16, width: 40, height: 40, borderRadius: 20, background: 'rgba(255,255,255,.1)' }}>{voice ? S.narrateOn : S.narrateOff}</button>}
+        {room.scenario && <button onClick={() => setInfo(true)} data-testid="bnk-info-btn" aria-label={S.infoBtn} style={{ fontSize: 15, width: 40, height: 40, borderRadius: 20, background: 'rgba(255,255,255,.12)' }}>ℹ️</button>}
+        <button onClick={() => setLogOpen(true)} data-testid="bnk-log-btn" aria-label={S.logBtn} style={{ fontSize: 14, width: 40, height: 40, borderRadius: 20, background: 'rgba(255,255,255,.12)' }}>📜</button>
         {eye}
       </div>
       <div className="relative text-center flex-shrink-0" style={{ padding: '2px 12px 2px' }}>
-        <p className="font-display font-black" style={{ fontSize: 16, margin: 0, color: '#fff' }} data-testid="bnk-phase">{PHASE_EMOJI[phase]} {PHASE_LABEL[phase]}{phase === 'setup' || phase === 'ending' ? '' : <span className="font-mono" style={{ fontSize: 12.5, color: C.mute }}> · {fmtSecs(leftMs)} წმ</span>}</p>
+        <p className="font-display font-black" style={{ fontSize: 16, margin: 0, color: '#fff' }} data-testid="bnk-phase">{PHASE_EMOJI[phase]} {PHASE_LABEL[phase]}{phase === 'setup' || phase === 'ending' ? '' : <span className="font-mono" style={{ fontSize: 13, color: leftMs < 6000 ? RED : C.mute, fontWeight: leftMs < 6000 ? 800 : 400 }}> · {fmtSecs(leftMs)} წმ</span>}</p>
       </div>
       {room.round > 0 && phase !== 'ending' && (
         <div className="relative flex items-center justify-center flex-shrink-0 flex-wrap" style={{ gap: 6, padding: '2px 12px 6px' }}>
-          <span className="font-display font-black" style={{ fontSize: 12, padding: '3px 10px', borderRadius: 12, background: 'rgba(255,255,255,.1)', border: `1px solid ${C.line}`, color: '#fff' }} data-testid="bnk-round">{S.round(room.round, room.rounds, room.extra)}</span>
-          <span className="font-display font-black" style={{ fontSize: 12, padding: '3px 10px', borderRadius: 12, background: 'rgba(126,224,129,.16)', border: `1px solid ${GREEN}77`, color: GREEN }} data-testid="bnk-seats">{S.seats(room.cap, room.aliveCount)}</span>
-          <span className="font-display font-bold" style={{ fontSize: 11.5, padding: '3px 10px', borderRadius: 12, background: 'rgba(245,179,1,.14)', border: `1px solid ${ACCENT}66`, color: ACCENT }} data-testid="bnk-leaving">{S.leaving(room.quota)}</span>
+          <span className="font-display font-black" style={{ fontSize: 11.5, padding: '3px 9px', borderRadius: 12, background: 'rgba(255,255,255,.1)', border: `1px solid ${C.line}`, color: '#fff' }} data-testid="bnk-round">{S.round(room.round, room.rounds, room.extra)}</span>
+          <span className="font-display font-black" style={{ fontSize: 11.5, padding: '3px 9px', borderRadius: 12, background: 'rgba(126,224,129,.16)', border: `1px solid ${GREEN}77`, color: GREEN }} data-testid="bnk-seats">{S.seats(room.cap, room.aliveCount)}</span>
+          <span className="font-display font-bold" style={{ fontSize: 11.5, padding: '3px 9px', borderRadius: 12, background: 'rgba(245,179,1,.14)', border: `1px solid ${ACCENT}66`, color: ACCENT }} data-testid="bnk-leaving">{S.leaving(room.quota)}</span>
         </div>
       )}
       <div className="relative">{voiceBar}</div>
@@ -266,13 +309,14 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
           {(phase === 'speech' || phase === 'defense' || phase === 'last') && <TurnPanel room={room} stateAt={stateAt} meId={meId} canPlay={canPlay} />}
           {phase === 'discussion' && <DiscussionPanel room={room} stateAt={stateAt} canPlay={canPlay} />}
           {voting && <VotePanel room={room} stateAt={stateAt} meId={meId} canPlay={canPlay} />}
-          {phase === 'outcome' && <OutcomePanel room={room} />}
+          {phase === 'outcome' && <OutcomePanel room={room} stateAt={stateAt} canPlay={canPlay} />}
           {phase === 'ending' && <Ending room={room} />}
           {showMine && canUseSp && phase !== 'outcome' && phase !== 'last' && (
             <button onClick={() => setSpecial(true)} data-testid="bnk-special-btn" className="font-display font-black flex items-center justify-center active:scale-95 transition-transform" style={{ gap: 8, minHeight: 42, borderRadius: 14, fontSize: 13.5, color: '#1a1400', background: 'linear-gradient(135deg,#9af0a2,#3fbf5a)', border: '1.5px solid rgba(255,255,255,.4)' }}>⚡ {spMeta!.emoji} {spMeta!.name}</button>
           )}
           {room.me.flags.immune && <p className="font-display font-bold text-center" style={{ fontSize: 12, margin: 0, color: GREEN }}>{S.spImmune}</p>}
           {room.me.flags.double && <p className="font-display font-bold text-center" style={{ fontSize: 12, margin: 0, color: GREEN }}>{S.spDouble}</p>}
+          {showMine && phase === 'reveal' && <MyCards room={room} canOpen={room.me.alive} />}
           {phase !== 'setup' && phase !== 'intro' && (
             <div>
               {!voting && phase !== 'outcome' && phase !== 'ending' && <p className="font-mono" style={{ fontSize: 10.5, margin: '0 2px 6px', color: C.mute }}>{S.tapPlayer}</p>}
@@ -280,7 +324,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
                 onTap={p => { if (canVote && allowed?.includes(p.userId)) void useBnkStore.getState().vote(p.userId); else setSheetFor(p.userId); }} />
             </div>
           )}
-          {showMine && <MyCards room={room} canOpen={phase === 'reveal' && room.me.alive} />}
+          {showMine && phase !== 'reveal' && <MyCards room={room} canOpen={false} />}
           {room.me.special && room.settings.special && !canUseSp && showMine && <p className="font-mono text-center" style={{ fontSize: 10.5, margin: 0, color: C.mute }}>{room.me.special.used ? S.spUsed : ''}</p>}
           {canPlay && room.me.intel.length > 0 && <button onClick={() => setSpecial(true)} className="font-mono" style={{ fontSize: 11, color: '#8fd8ff' }}>🔍 {S.spIntel}: {room.me.intel.length}</button>}
         </div>

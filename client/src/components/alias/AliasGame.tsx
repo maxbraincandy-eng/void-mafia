@@ -12,7 +12,6 @@ import { useAliasStore } from '@/store/aliasStore';
 import { useLiveKitGate, useLivekitRoomJoin, useLivekitState } from '@/hooks/useLivekitVoice';
 import { useSecondsLeft } from '@/hooks/useSecondsLeft';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
-import { VoiceDisguiseButton } from '@/components/game/VoiceDisguiseButton';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import type { AliasPublicState } from '@/types/alias';
@@ -81,7 +80,6 @@ const AliasVoiceBar = memo(function AliasVoiceBar({ spectator }: { spectator: bo
   return (
     <div className="px-3 pt-2 flex-shrink-0 flex flex-col gap-2">
       <LiveKitVoiceBarView voice={voice} listenOnlyLabel="🎧 მხოლოდ მოსმენა" />
-      {!spectator && <div className="flex flex-col items-start"><VoiceDisguiseButton /></div>}
     </div>
   );
 });

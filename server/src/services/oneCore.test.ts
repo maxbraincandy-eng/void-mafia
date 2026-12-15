@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import {
-  type Role, type Board, type Step, ROLES, NIGHT_ORDER, presetFor, validateRoles, countCards, deal, rememberDeal, openStep, doAction, cleanAction, autoAction, actorsOf, actionStep,
+  type Role, type Board, type Step, ROLES, NIGHT_ORDER, nightSteps, STEP_OPTIONS, presetFor, validateRoles, countCards, deal, rememberDeal, openStep, doAction, cleanAction, autoAction, actorsOf, actionStep,
   roleAt, midRoles, seatRoles, resolveVote, judge, cleanSettings, DEFAULT_SETTINGS, MAX_COPIES, TEAM_OF, snapshot,
 } from './oneCore.js';
 
@@ -42,11 +42,11 @@ test('role set validation: card count, at least one mafioso, brothers only as a 
 });
 
 test('settings: only the allowed durations (anything else keeps the old value); roles are cleaned', () => {
-  const s = cleanSettings({ day: 180, step: 15, ai: true, narrate: true, rolesMode: 'manual', roles: { mafia: 9, hunter: 1, bogus: 4 } }, DEFAULT_SETTINGS);
-  assert.deepEqual([s.day, s.step, s.ai, s.narrate, s.rolesMode], [180, 15, true, true, 'manual']);
+  const s = cleanSettings({ day: 180, step: 8, ai: true, narrate: true, rolesMode: 'manual', roles: { mafia: 9, hunter: 1, bogus: 4 } }, DEFAULT_SETTINGS);
+  assert.deepEqual([s.day, s.step, s.ai, s.narrate, s.rolesMode], [180, 8, true, true, 'manual']);
   assert.deepEqual(s.roles, { mafia: 2, hunter: 1 });
   assert.equal(cleanSettings({ day: 7, step: 99 }, DEFAULT_SETTINGS).day, 300);
-  assert.equal(cleanSettings({ step: 3 }, DEFAULT_SETTINGS).step, 10);
+  assert.equal(cleanSettings({ step: 3 }, DEFAULT_SETTINGS).step, 6);
 });
 
 test('the deal: one card each, three in the middle, nothing lost', () => {
@@ -230,4 +230,17 @@ test('several sides can win at once, and a role is a team by its final card', ()
   const v = judge({ a: 'jester', b: 'hunter', c: 'mafia', d: 'pickpocket' }, ['a', 'c']);
   assert.deepEqual(v.winners.sort(), ['a', 'b', 'd']);
   assert.equal(TEAM_OF.pickpocket, 'town'); assert.equal(TEAM_OF.informant, 'mafia'); assert.equal(TEAM_OF.jester, 'jester');
+});
+
+test('the night steps of a role set are exactly the roles present in it, in the stated order', () => {
+  assert.deepEqual(nightSteps({ mafia: 2, detective: 1, pickpocket: 1, intriguer: 1, citizen: 1 }), ['mafia', 'detective', 'pickpocket', 'intriguer']);
+  assert.deepEqual(nightSteps({ citizen: 3, insomniac: 1, mafia: 1, brother: 2, hunter: 1, jester: 1 }), ['mafia', 'brother', 'insomniac']);
+  for (let n = 3; n <= 10; n++) {
+    const c = presetFor(n);
+    const steps = nightSteps(c);
+    assert.deepEqual(steps, NIGHT_ORDER.filter(r => (c[r] ?? 0) > 0), `preset ${n}`);
+    assert.ok(steps.every(r => (c[r] ?? 0) > 0) && steps.length === new Set(steps).size);
+    for (const r of ['hunter', 'jester', 'citizen'] as const) assert.ok(!(steps as string[]).includes(r), 'roles without a night action have no step');
+  }
+  assert.deepEqual(STEP_OPTIONS, [4, 6, 8, 10]);
 });

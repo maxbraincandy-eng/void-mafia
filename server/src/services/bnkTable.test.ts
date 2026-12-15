@@ -723,7 +723,7 @@ test('bots: one person and three bots play a whole game to the results; bots rev
     if (m.phase === 'intro') ready(m.id, 'u0', true);
     // bots act in small time steps (as the server loop does)
     now += 400; advance(m, now);
-    for (const v of ['u0']) { const s = JSON.stringify(stateFor(m, v)); for (const b of m.game!.seats.filter(x => x !== 'u0')) assert.ok(!s.includes(`S:${b}:health`) || m.game!.shown[b]![2] || m.game!.out.some(o => o.id === b), 'no hidden bot card'); }
+    for (const v of ['u0']) { const s = JSON.stringify(stateFor(m, v)); for (const b of m.game!.seats.filter(x => x !== 'u0')) assert.ok(!s.includes(`S:${b}:health`) || m.game!.shown[b]![2] || m.status === 'results' || m.game!.out.some(o => o.id === b), 'no hidden bot card'); }
   }
   assert.equal(m.status, 'results');
   assert.equal(m.game!.alive.length, 2);
@@ -741,4 +741,113 @@ test('bots: a bot-only room closes when the last person goes; the host passes to
   assert.equal(m.hostId, 'u1');
   leaveMatch(m.id, 'u1');
   assert.equal(getMatch(m.id), null);
+});
+
+// ── pacing: the result is on the screen long enough; the epilogue is made of the real cards; the lobby return waits; bots do not stall ──
+
+/** Play to the vote of the first round that has one, everybody votes for the first other player, and stop in the outcome. */
+function toOutcome(m: BnkMatch): void {
+  until(m, 'reveal'); until(m, 'outcome'); until(m, 'vote');
+  voteAll(m, firstOther);
+  until(m, 'outcome');
+}
+
+test('the vote result stays at least 6 s even when everybody presses "go on"; after that all of them may end it; the leaving player is not asked', () => {
+  const m = started(6);
+  toOutcome(m);
+  const t0 = now, g = m.game!;
+  assert.ok(g.outcome!.out.length >= 1);
+  assert.equal(m.deadline - t0 >= 12_000 - 2, true, 'the automatic end is far away');
+  const gone = g.outcome!.out[0]!;
+  assert.equal(ready(m.id, gone, true).ok, false, 'a player who just left is a ghost: nothing to confirm');
+  for (const id of alive(m)) assert.ok(ready(m.id, id, true).ok);
+  assert.ok(stateFor(m, alive(m)[0]!).players.find(p => p.userId === alive(m)[0])!.ready, 'the "go on" shows');
+  advance(m, t0 + 3000);
+  assert.equal(m.phase, 'outcome', 'not before 6 s');
+  advance(m, t0 + 5900);
+  assert.equal(m.phase, 'outcome');
+  advance(m, t0 + 6000);
+  assert.equal(m.phase, 'last', 'all said go on and the minimum has passed');
+});
+
+test('the vote result goes on by itself when somebody does not press (and shows the cards of whoever leaves)', () => {
+  const m = started(6);
+  toOutcome(m);
+  const t0 = now, g = m.game!;
+  ready(m.id, alive(m)[0]!, true);
+  advance(m, t0 + 11_000);
+  assert.equal(m.phase, 'outcome', 'one is missing: it waits');
+  const gone = g.outcome!.out[0]!;
+  const seen = stateFor(m, alive(m)[0]!).players.find(p => p.userId === gone)!;
+  assert.equal(seen.shown.length, 7, 'everything the leaving player had is on the table before the last word');
+  advance(m, t0 + 14_001);
+  assert.equal(m.phase, 'last');
+});
+
+test('the epilogue without the AI is made of the survivors\' cards: it names them, mentions the bunker\'s problem, differs from game to game, and has a line for each of the eliminated', async () => {
+  _setEpilogueGen(async () => null);
+  const texts = new Set<string>();
+  for (let k = 0; k < 6; k++) {
+    _reset(); _setRng((() => { let s = 11 + k * 977; return () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x80000000; }; })());
+    const m = started(6);
+    playOut2(m);
+    await new Promise(r => setImmediate(r));
+    step(m);
+    const f = stateFor(m, 'u0').final!;
+    const names = f.survivors.map(id => m.game!.names[id]!);
+    assert.ok(names.some(n => f.epilogue.text.includes(n)), 'a survivor is named');
+    assert.ok(f.epilogue.text.includes(f.scenario.bunker.problem), 'the problem of the bunker is in it');
+    assert.ok(!/undefined|\{|\}|null/.test(f.epilogue.text), 'no unfilled parts');
+    assert.ok(f.epilogue.text.length > 200 && f.epilogue.text.length < 1800);
+    assert.equal(Object.values(f.epilogue.lines).filter(l => l.length > 5).length, 3);
+    texts.add(f.epilogue.text);
+  }
+  assert.ok(texts.size >= 5, `six games read differently (${texts.size})`);
+});
+
+test('the automatic return to the lobby waits a minute for this game (the results take time to read)', () => {
+  const m = started(4);
+  const ops = { all: () => [m], get: (id: string) => getMatch(id), over: 'results', lobby: 'lobby', rematch, returnMs: 60_000 };
+  playOut(m, firstOther);
+  const since = new Map<string, number>();
+  assert.equal(sweepFinished(ops, since, now).length, 0);
+  assert.equal(sweepFinished(ops, since, now + 30_001).length, 0, 'not after 30 s');
+  assert.equal(sweepFinished(ops, since, now + 59_999).length, 0);
+  assert.equal(sweepFinished(ops, since, now + 60_001).length, 1);
+  assert.equal(m.status, 'lobby');
+});
+
+test('the table does not go back by itself while the epilogue is still being made (the AI is slow): it stays in "ending" until it is here or the hard limit', async () => {
+  let resolve!: (e: any) => void;
+  _setEpilogueGen(() => new Promise(r => { resolve = r; }));
+  const m = started(5);
+  playOut2(m);
+  assert.equal(m.phase, 'ending');
+  now += 30_000; advance(m, now);
+  assert.equal(m.status, 'play', '30 s later the epilogue is still being written: nothing jumps');
+  assert.equal(m.phase, 'ending');
+  now += 30_000; advance(m, now);
+  assert.equal(m.status, 'results', 'the hard limit (55 s) ends the wait with the rule-based epilogue');
+  assert.equal(stateFor(m, 'u0').final!.epilogue.source, 'rules');
+  resolve({ epilogue: EPI, verdict: 'partly', lines: {} });
+});
+
+test('bots: one idle person and seven bots finish a whole game on the clock alone; the bots use special cards now and then', () => {
+  const m = createMatch('u0', 's0', 'Host'); now = T0;
+  for (let i = 0; i < 7; i++) addBot(m.id, 'u0');
+  assert.ok(startMatch(m.id, 'u0', now).ok);
+  const used = new Set<string>();
+  let steps = 0;
+  const bots = m.game!.seats.filter(x => x !== 'u0');
+  for (const id of bots) m.game!.special[id] = { kind: (['immunity', 'double_vote', 'swap_card', 'random_reveal', 'veto', 'force_reveal', 'fresh_start'] as SpecialKind[])[bots.indexOf(id) % 7]!, used: false };
+  let last = '';
+  while (m.status === 'play' && steps++ < 20_000) {
+    now += 500; advance(m, now);
+    if (m.phase !== last) last = m.phase;
+    for (const id of bots) if (m.game!.special[id]!.used) used.add(id);
+  }
+  assert.equal(m.status, 'results', 'the clock alone brings a table of bots to the results');
+  assert.equal(m.game!.alive.length, capacity(8));
+  assert.ok(used.size >= 1, `some bots used their special card (${used.size})`);
+  assert.ok(steps < 20_000);
 });

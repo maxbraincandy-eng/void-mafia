@@ -48,7 +48,7 @@ export function VoiceDisguiseButton({ compact = false, unlocked = false }: {
           color: voice ? '#c4b5fd' : 'rgba(255,255,255,0.5)',
         }}
       >
-        <span style={{ fontSize: 13 }}>{allowed ? (voice ? '🎭' : '🎙') : '🔒'}</span>
+        <span style={{ fontSize: 13 }}>{allowed ? '🎭' : '🔒'}</span>
         {compact ? '' : 'ხმის შეცვლა'}
       </button>
 

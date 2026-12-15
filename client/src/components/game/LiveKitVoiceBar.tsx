@@ -10,6 +10,11 @@ import { useLivekitVoice, type LivekitVoice } from '@/hooks/useLivekitVoice';
 import { useEffect, useState } from 'react';
 import { useT } from '@/store/langStore';
 import { p2pSnapshot, type VoiceSnapshot } from '@/services/p2pVoice';
+import { getLiveKitMasks, getLiveKitVoiceMask } from '@/services/livekitVoice';
+import { useIncognitoStore } from '@/store/incognitoStore';
+import { VoiceDisguiseButton } from '@/components/game/VoiceDisguiseButton';
+import { DISGUISE_LABEL, type Disguise } from '@/lib/voiceDisguise';
+import { VOICE_LABEL } from '@/constants/perks';
 
 /** A small 🔧 that shows what the voice is doing: the microphone's level, and each line — so "it says on but nobody hears" can be seen. */
 function VoiceDebug() {
@@ -63,6 +68,12 @@ export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only
     : voice.status === 'reconnecting' || voice.status === 'connecting' ? '#f5c542'
     : 'rgba(255,255,255,0.3)';
 
+  // Re-read on every change of the mask (mine, from the store) and of the others' (voice.rev).
+  useIncognitoStore(st => st.voice);
+  const myMask = getLiveKitVoiceMask();
+  const myMaskLabel = myMask ? (DISGUISE_LABEL[myMask as Disguise] ?? (VOICE_LABEL as Record<string, string>)[myMask] ?? myMask) : null;
+  const othersMasked = voice.connected ? getLiveKitMasks().size : 0;
+
   return (
     <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10, padding: '10px 12px', borderRadius: 12, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(155,0,255,0.25)' }}>
       <span style={{ width: 8, height: 8, borderRadius: '50%', background: dot, flexShrink: 0 }} />
@@ -71,6 +82,12 @@ export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only
         {voice.connected && ` · ${voice.participants}`}
       </span>
       <div style={{ flex: 1 }} />
+      {myMaskLabel && voice.connected && (
+        <span data-testid="voice-mask-self" style={{ fontFamily: 'monospace', fontSize: 11.5, color: '#c4b5fd', padding: '3px 8px', borderRadius: 10, background: 'rgba(167,139,250,0.16)', border: '1px solid rgba(167,139,250,0.4)' }}>🎭 ხმა შეცვლილია: {myMaskLabel}</span>
+      )}
+      {othersMasked > 0 && (
+        <span data-testid="voice-mask-others" title="ვიღაცის ხმა შეცვლილია" style={{ fontFamily: 'monospace', fontSize: 11.5, color: '#c4b5fd' }}>🎭 {othersMasked}-ს ხმა შეცვლილია</span>
+      )}
       {voice.audioBlocked && voice.connected && (
         <button
           onClick={voice.unlockAudio}
@@ -95,6 +112,7 @@ export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only
           {voice.cameraOn ? '📹' : '📷'}
         </button>
       )}
+      {!voice.dead && voice.connected && <VoiceDisguiseButton compact unlocked />}
       {voice.dead ? (
         <span style={{ fontFamily: 'monospace', fontSize: 12, color: '#ff6b6b' }} title={t.gamePanels.deadListenOnly}>{listenOnlyLabel}</span>
       ) : voice.forceMuted ? (

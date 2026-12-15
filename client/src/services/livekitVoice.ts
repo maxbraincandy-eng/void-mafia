@@ -27,11 +27,12 @@ function loadLk(): Promise<void> {
 }
 import { emitWithAck } from '@/lib/socket';
 import { tNow } from '@/store/langStore';
+import { voiceHeadcount } from '@/lib/voiceCount';
 import { applyVoiceMask, resetVoiceMask, type VoiceMaskPreset } from '@/lib/voiceMask';
 import { prepareCapture, prepareAmbient, setCaptureLive } from '@/lib/voiceCapture';
 import { setNativeVoiceActive } from '@/lib/nativeVoice';
 import type { Disguise } from '@/lib/voiceDisguise';
-import { p2pJoin, p2pLeave, p2pSetMic, p2pStartAudio, p2pActive, p2pApplyMask, p2pSetCamera } from '@/services/p2pVoice';
+import { p2pSetMaskTag, p2pJoin, p2pLeave, p2pSetMic, p2pStartAudio, p2pActive, p2pApplyMask, p2pSetCamera } from '@/services/p2pVoice';
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? '';
 
@@ -88,6 +89,20 @@ const lastQuality = new Map<string, string>();
 export function getLiveKitRemoteVideo(): Map<string, MediaStream> { return remoteVideo; }
 export function getLiveKitLocalVideo(): MediaStream | null { return localVideoStream; }
 export function getLiveKitSpeaking(): Set<string> { return speakingIdentities; }
+/** Who is wearing a voice mask right now (identity → preset key). Only the fact and the preset; read after `rev` changes. */
+const remoteMasks = new Map<string, string>();
+export function getLiveKitMasks(): Map<string, string> { return remoteMasks; }
+function setRemoteMask(identity: string, tag: string | null | undefined): void {
+  if ((remoteMasks.get(identity) ?? null) === (tag || null)) return;
+  if (tag) remoteMasks.set(identity, tag); else remoteMasks.delete(identity);
+  bumpRev();
+}
+/** Tell the room whether I wear a mask (a LiveKit participant attribute; phone to phone, a small message to each phone). */
+function publishMaskTag(): void {
+  const tag = desired() ?? '';
+  if (room) { try { void room.localParticipant.setAttributes({ mask: tag }).catch(() => {}); } catch { /* the badge is a nicety */ } }
+  if (p2pActive()) p2pSetMaskTag(tag);
+}
 
 function patch(p: Partial<LiveKitVoiceState>) {
   state = { ...state, ...p };
@@ -147,6 +162,12 @@ function clearMedia() {
 let _rev = 0;
 function bumpRev() { patch({ rev: ++_rev }); }
 
+/** Not LiveKit's numParticipants (it counts me even when I only listen): remote participants + me if my token may publish. */
+function lkHeadcount(r: Room): number {
+  const remotes = [...r.remoteParticipants.values()];
+  return voiceHeadcount(remotes.map(() => ({})), r.localParticipant?.permissions?.canPublish !== false);
+}
+
 function wireRoom(r: Room) {
   r.on(RoomEvent.TrackSubscribed, (track: RemoteTrack, pub: RemoteTrackPublication, p: RemoteParticipant) => {
     attachTrack(track, p, pub.trackSid);
@@ -157,11 +178,16 @@ function wireRoom(r: Room) {
   r.on(RoomEvent.ConnectionStateChanged, (cs: ConnectionState) => {
     patch({ status: mapStatus(cs) });
   });
-  const updateCount = () => patch({ participants: r.numParticipants });
+  const updateCount = () => patch({ participants: lkHeadcount(r) });
   r.on(RoomEvent.ParticipantConnected, updateCount);
   r.on(RoomEvent.ParticipantDisconnected, (p: RemoteParticipant) => {
     remoteVideo.delete(p.identity);
+    setRemoteMask(p.identity, null);
     updateCount();
+  });
+  r.on(RoomEvent.ParticipantPermissionsChanged, updateCount);
+  r.on(RoomEvent.ParticipantAttributesChanged, (_c: Record<string, string>, p: any) => {
+    if (p && !p.isLocal) setRemoteMask(p.identity, p.attributes?.mask);
   });
   r.on(RoomEvent.Disconnected, () => { /* status handled by ConnectionStateChanged */ });
   // Mobile browsers (esp. iOS) block remote-audio autoplay until a user gesture.
@@ -275,6 +301,7 @@ export async function setLiveKitVoiceMask(preset: VoiceMaskPreset | null): Promi
   perkMask = preset;
   await applyVoiceMask(room, desired());
   if (p2pActive()) await p2pApplyMask(desired());
+  publishMaskTag();
 }
 
 /** Set (or clear) the verified voice disguise. Overrides the perk while on. */
@@ -284,6 +311,7 @@ export async function setLiveKitDisguise(preset: Disguise | null): Promise<void>
   persistDisguise();
   await applyVoiceMask(room, desired());
   if (p2pActive()) await p2pApplyMask(desired());
+  publishMaskTag();
 }
 
 export function getLiveKitDisguise(): Disguise | null { return disguiseMask; }
@@ -383,7 +411,9 @@ export async function joinLiveKitVoice(identity: string, roomId: string, opts: J
     if (seq !== joinSeq) { r.disconnect(); return; }
 
     room = r;
-    patch({ status: mapStatus(r.state), participants: r.numParticipants, audioBlocked: !r.canPlaybackAudio });
+    r.remoteParticipants.forEach(p => setRemoteMask(p.identity, p.attributes?.mask));
+    publishMaskTag();
+    patch({ status: mapStatus(r.state), participants: lkHeadcount(r), audioBlocked: !r.canPlaybackAudio });
     // Android: keep the room running behind other apps. Started here, on
     // screen, because Android will not start it once the app is behind.
     setNativeVoiceActive(true);
@@ -427,7 +457,9 @@ async function joinP2P(identity: string, roomId: string, opts: JoinVoiceOpts): P
       onState: p => patch({ ...p, ...(p.error === undefined ? {} : { error: p.error }) } as Partial<LiveKitVoiceState>),
       onSpeaking: who => { speakingIdentities = who; bumpRev(); },
       onVideo: (id, stream) => { if (stream) remoteVideo.set(id, stream); else remoteVideo.delete(id); bumpRev(); },
+      onMask: (id, tag) => setRemoteMask(id, tag),
     });
+    publishMaskTag();
     if (seq !== joinSeq) return;
     setNativeVoiceActive(true);
     if (r.publish && alive && !state.forceMuted) {
@@ -697,6 +729,7 @@ export async function leaveLiveKitVoice(opts: { switching?: boolean } = {}): Pro
   // The processor belonged to a track that is about to go away; forget it so
   // the next join attaches a fresh one instead of retuning a dead graph.
   resetVoiceMask();
+  if (remoteMasks.size) { remoteMasks.clear(); }
   if (r) { try { await r.disconnect(); } catch { /* ignore */ } }
   // Out of voice altogether: give the other apps their audio back and let
   // Android drop the background service.

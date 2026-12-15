@@ -10,13 +10,13 @@ import {
   leaveSpectator, kickFromTable, transferHost, nudge, resumeForUser, disconnectSocket, sweepIdle, getMatch, tableOf, listMatches, listWatchable, effectiveCounts,
   oneVoiceRights, _reset, _setRng, DEAL_MS, VOTE_MS, REVEAL_MS, IDLE_CLOSE_MS, type OneMatch, type OneRecord,
 } from './oneService.js';
-import { rememberDeal, type Role, type Board, NIGHT_ORDER, presetFor } from './oneCore.js';
+import { rememberDeal, type Role, type Board, NIGHT_ORDER, presetFor, nightSteps } from './oneCore.js';
 import { chatSay } from './tableChat.js';
 import { terminateToLobby, returnToLobby, sweepFinished, RETURN_MS } from './tableLobby.js';
 
 beforeEach(() => { _reset(); _setStoryGen(null); setChangeHook(null); setMatchRecorder(null); let s = 7; _setRng(() => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x80000000; }); delete process.env.ANTHROPIC_API_KEY; });
 const T0 = 1_800_000_000_000;
-const STEP = 10_000;
+const STEP = 6_000;
 
 function table(n: number): OneMatch {
   const m = createMatch('u0', 's0', 'Host');
@@ -31,6 +31,7 @@ function rig(m: OneMatch, roles: Record<string, Role>, mid: [Role, Role, Role]):
   const board: Board = { deck, cards: Object.fromEntries(ids.map((s, i) => [s, i])), mid: [ids.length, ids.length + 1, ids.length + 2] };
   rememberDeal(board);
   g.board = board; g.start = { ...roles }; g.mid0 = [...mid]; g.seats = ids;
+  g.counts = Object.fromEntries([...new Set(deck)].map(r => [r, deck.filter(x => x === r).length])); g.steps = nightSteps(g.counts);
   g.notes = Object.fromEntries(ids.map(s => [s, [{ s: -1, i: { k: 'start' as const, role: roles[s]! } }]]));
 }
 const FIVE: Record<string, Role> = { u0: 'detective', u1: 'pickpocket', u2: 'mafia', u3: 'intriguer', u4: 'citizen' };
@@ -44,7 +45,7 @@ function started(roles: Record<string, Role> = FIVE, mid: [Role, Role, Role] = [
 let now = T0;
 const toNight = (m: OneMatch) => { now = T0 + DEAL_MS; advance(m, now); };
 const nextStep = (m: OneMatch) => { now += STEP; advance(m, now); };
-const toDay = (m: OneMatch) => { toNight(m); for (let i = 0; i < NIGHT_ORDER.length; i++) nextStep(m); };
+const toDay = (m: OneMatch) => { toNight(m); for (let i = 0; i < m.game!.steps.length; i++) nextStep(m); };
 
 test('the lobby: 3 to 10 players, host settings, a start needs enough people and a valid role set', () => {
   const m = table(2);
@@ -85,14 +86,17 @@ test('the night: fixed steps in order, each lasts its whole time even when nobod
   toNight(m);
   assert.deepEqual([m.phase, m.step], ['night', 0]);
   const seen: Array<[number, number]> = [];
-  for (let i = 0; i < NIGHT_ORDER.length; i++) {
+  const n = m.game!.steps.length;
+  assert.deepEqual(m.game!.steps, ['mafia', 'detective', 'pickpocket', 'intriguer', 'drunk'], 'no informant, brothers or insomniac in this set: no step for them');
+  for (let i = 0; i < n; i++) {
     assert.equal(m.step, i);
+    assert.equal(stateFor(m, 'u4').stepRole, m.game!.steps[i], 'the same step for a citizen who does nothing');
     assert.equal(m.deadline - now, STEP, 'every step is the same length');
     assert.equal(advance(m, now + STEP - 1), null, 'never early');
     seen.push([m.step, m.deadline - now]);
     nextStep(m);
   }
-  assert.equal(m.phase, 'day'); assert.equal(seen.length, 8);
+  assert.equal(m.phase, 'day'); assert.equal(seen.length, 5);
   assert.equal(stateFor(m, 'u0').stepRole, null);
 });
 
@@ -111,8 +115,8 @@ test('the night, for the people: who is shown what, and the same screen for all'
 test('night actions: only the seat that STARTED as the role, once, and a late or wrong one is refused', () => {
   const m = started();
   toNight(m);
-  nextStep(m); nextStep(m); nextStep(m); // detective (3)
-  assert.equal(m.step, 3);
+  nextStep(m); // mafia (0) -> detective (1): the informant, brothers and insomniac are not in this set, so they have no step
+  assert.equal(m.step, 1);
   assert.equal(stateFor(m, 'u0').me.act?.kind, 'detective');
   assert.equal(stateFor(m, 'u1').me.act, null);
   assert.equal(act(m.id, 'u1', { player: 'u2' }).ok, false);
@@ -126,7 +130,7 @@ test('night actions: only the seat that STARTED as the role, once, and a late or
   assert.equal(stateFor(m, 'u1').me.notes.at(-1)!.i.k, 'pick');
   nextStep(m); // intriguer: swaps the thief (now mafia) with u4
   assert.ok(act(m.id, 'u3', { a: 'u1', b: 'u4' }).ok);
-  nextStep(m); nextStep(m); nextStep(m); // drunk, insomniac -> day
+  nextStep(m); nextStep(m); // drunk -> day
   assert.equal(m.phase, 'day');
   assert.equal(m.game!.board.deck[m.game!.board.cards.u4!], 'mafia');
 });
@@ -189,6 +193,13 @@ test('the day ends early when everybody is ready; the vote needs another player 
   assert.equal(advance(m, now + 1), null);
   ready(m.id, 'u4');
   assert.deepEqual(advance(m, now + 2), { changed: true });
+  assert.equal(m.phase, 'day', 'a notice first: the day never ends silently');
+  assert.equal(stateFor(m, 'u0', now + 2).voteIn, 3000);
+  ready(m.id, 'u4', false);
+  advance(m, now + 3); assert.equal(stateFor(m, 'u0', now + 3).voteIn, null, 'somebody took it back');
+  ready(m.id, 'u4'); advance(m, now + 4); advance(m, now + 5);
+  assert.equal(advance(m, now + 3000), null);
+  assert.deepEqual(advance(m, now + 3005), { changed: true });
   assert.equal(m.phase, 'vote');
   assert.equal(vote(m.id, 'u0', 'u0').ok, false, 'not himself');
   assert.equal(vote(m.id, 'u0', 'nobody').ok, false);
@@ -210,8 +221,15 @@ test('the vote closes 3 s after the last vote, reveals, and ends in the results 
   advance(m, m.deadline);
   assert.equal(m.phase, 'reveal');
   const r = stateFor(m, 'u0').reveal!;
-  assert.deepEqual(r.dead.map(d => d.id), ['u2']); assert.equal(r.votes.length, 5);
+  assert.equal(r.votes.length, 5);
+  assert.deepEqual(r.dead, [], 'the votes come first: who died is told on the next screen');
+  assert.equal(r.verdict, null);
   assert.equal(stateFor(m, 'u0').final, null, 'the cards are not all shown while the reveal runs');
+  advance(m, m.deadline);
+  assert.equal(m.phase, 'death');
+  const d = stateFor(m, 'u0').reveal!;
+  assert.deepEqual(d.dead.map(x => x.id), ['u2']); assert.deepEqual(d.verdict!.winners.sort(), ['u0', 'u1', 'u3']);
+  assert.equal(stateFor(m, 'u0').final, null);
   advance(m, m.deadline);
   assert.equal(m.status, 'results');
   const f = stateFor(m, 'u4').final!;
@@ -232,7 +250,7 @@ test('unvoted players have no vote (and nobody dies if nobody has two)', () => {
 
 test('the AI story: off by default; with the toggle and a key it is asked at the end and shown when it comes; a failure shows nothing', async () => {
   let asked = 0;
-  const finishGame = (m: OneMatch) => { toDay(m); advance(m, m.deadline); advance(m, m.deadline); advance(m, m.deadline); };
+  const finishGame = (m: OneMatch) => { toDay(m); advance(m, m.deadline); advance(m, m.deadline); advance(m, m.deadline); advance(m, m.deadline); };
   const play = (ai: boolean): OneMatch => {
     const m = table(5);
     if (ai) setSettings(m.id, 'u0', { ai: true });
@@ -264,7 +282,7 @@ test('the AI story: off by default; with the toggle and a key it is asked at the
 
 test('"კიდევ ერთი ღამე" with fewer than three people left goes back to the lobby instead', () => {
   const m = started();
-  toDay(m); advance(m, m.deadline); advance(m, m.deadline); advance(m, m.deadline);
+  toDay(m); advance(m, m.deadline); advance(m, m.deadline); advance(m, m.deadline); advance(m, m.deadline);
   assert.equal(m.status, 'results');
   assert.equal(again(m.id, 'u1').ok, false, 'host only');
   for (const id of ['u2', 'u3', 'u4']) m.players.find(p => p.userId === id)!.connected = false;
@@ -274,7 +292,7 @@ test('"კიდევ ერთი ღამე" with fewer than three people l
 
 test('again with enough people: a new deal for those who are here, host kept', () => {
   const m = started();
-  toDay(m); advance(m, m.deadline); advance(m, m.deadline); advance(m, m.deadline);
+  toDay(m); advance(m, m.deadline); advance(m, m.deadline); advance(m, m.deadline); advance(m, m.deadline);
   const r = again(m.id, 'u0', T0 + 99_000);
   assert.ok(r.ok);
   assert.equal(m.status, 'play'); assert.equal(m.phase, 'deal'); assert.equal(m.hostId, 'u0');
@@ -338,12 +356,12 @@ test('terminate to the lobby (host), back-to-lobby after the end, and the automa
   assert.equal(m.status, 'lobby'); assert.equal(m.game, null);
   assert.equal(stateFor(m, 'u0').me.notes.length, 0);
   startMatch(m.id, 'u0', T0); rig(m, FIVE, ['mafia', 'drunk', 'hunter']);
-  toDay(m); advance(m, m.deadline); advance(m, m.deadline); advance(m, m.deadline);
+  toDay(m); advance(m, m.deadline); advance(m, m.deadline); advance(m, m.deadline); advance(m, m.deadline);
   assert.equal(m.status, 'results');
   assert.ok(returnToLobby(ops, m.id, 'u3'));
   assert.equal(m.status, 'lobby');
   startMatch(m.id, 'u0', T0); rig(m, FIVE, ['mafia', 'drunk', 'hunter']);
-  toDay(m); advance(m, m.deadline); advance(m, m.deadline); advance(m, m.deadline);
+  toDay(m); advance(m, m.deadline); advance(m, m.deadline); advance(m, m.deadline); advance(m, m.deadline);
   const since = new Map<string, number>();
   assert.equal(sweepFinished(ops, since, T0).length, 0);
   assert.equal(sweepFinished(ops, since, T0 + RETURN_MS).length, 1);
@@ -356,7 +374,7 @@ test('a player who walks out mid-game keeps the card on the table and is simply 
   assert.equal(m.hostId, 'u1'); assert.equal(m.players.find(p => p.userId === 'u0')!.left, true);
   assert.equal(m.game!.start.u0, 'detective');
   toNight(m);
-  for (let i = 0; i < 8; i++) nextStep(m);
+  for (let i = 0; i < m.game!.steps.length; i++) nextStep(m);
   assert.equal(m.phase, 'day', 'a gone detective is done at random; the night goes on');
   assert.equal(REVEAL_MS > 0, true);
 });
@@ -444,4 +462,62 @@ test('bots: a bot-only room is closed when the last person goes; the host passes
   leaveMatch(k.id, 'h');
   assert.equal(k.hostId, 'p');
   assert.equal(kickFromTable(k.id, 'p', k.players.find(p => p.bot)!.userId), null, 'no kicking a bot mid-game');
+});
+
+test('after the vote: the votes are held at least HOLD, "continue" from everybody moves on, otherwise it moves on by itself; the end is not sudden', () => {
+  const m = started({ u0: 'citizen', u1: 'citizen', u2: 'mafia', u3: 'detective', u4: 'informant' });
+  toDay(m);
+  advance(m, m.deadline);
+  for (const id of ['u0', 'u1', 'u2', 'u3', 'u4']) vote(m.id, id, id === 'u2' ? 'u0' : 'u2');
+  advance(m, m.deadline - VOTE_MS + 100); advance(m, m.deadline);
+  assert.equal(m.phase, 'reveal');
+  const t0 = m.game!.phaseAt;
+  assert.equal(ready(m.id, 'u0').ok, true);
+  for (const id of ['u1', 'u2', 'u3', 'u4']) ready(m.id, id);
+  assert.equal(stateFor(m, 'u1').me.ready, true);
+  assert.equal(advance(m, t0 + 1000), null, 'everybody pressed continue, but the votes stay up for the hold time');
+  assert.equal(m.phase, 'reveal');
+  advance(m, t0 + 6000);
+  assert.equal(m.phase, 'death');
+  assert.equal(stateFor(m, 'u1').me.ready, false, 'a new screen, a new continue');
+  advance(m, m.game!.phaseAt + 2999); assert.equal(m.phase, 'death');
+  advance(m, m.game!.phaseAt + 8000);
+  assert.equal(m.status, 'results');
+  assert.equal(ready(m.id, 'u0').ok, false);
+});
+
+test('a player who disconnects or walks out in the day and the vote does not end the game for the others', () => {
+  const m = started();
+  toDay(m);
+  disconnectSocket('s4', now);
+  leaveMatch(m.id, 'u3');
+  assert.equal(m.status, 'play');
+  for (const id of ['u0', 'u1', 'u2']) ready(m.id, id);
+  advance(m, now + 1); advance(m, now + 3100);
+  assert.equal(m.phase, 'vote');
+  for (const id of ['u0', 'u1']) vote(m.id, id, 'u2');
+  vote(m.id, 'u2', 'u0');
+  advance(m, now + 3200); advance(m, m.deadline);
+  assert.equal(m.phase, 'reveal', 'the vote closed on the people who are here');
+  assert.equal(m.game!.seats.length, 5, 'the seats and their cards stay on the table');
+});
+
+test('bots: every bot night action lands inside its step (never left to the timeout), with the shortest and the default step length', () => {
+  for (const step of [4, 6]) {
+    _reset();
+    const m = createMatch('u0', 's0', 'Host');
+    for (let i = 0; i < 5; i++) addBot(m.id, 'u0');
+    joinMatch(m.id, 'u9', 's9', 'P9'); // seven seats, so the night has several steps
+    for (const p of m.players.filter(x => x.userId === 'u9')) p.connected = true;
+    setSettings(m.id, 'u0', { step });
+    assert.ok(startMatch(m.id, 'u0', T0).ok);
+    let t = T0, guard = 0;
+    while (m.phase !== 'day' && guard++ < 4000) { t += 250; advance(m, t); }
+    assert.equal(m.phase, 'day');
+    const g = m.game!;
+    const botActed = g.chron.filter(c => 'by' in c && !Array.isArray(c.by) && g.start[c.by as string] && m.players.find(p => p.userId === c.by)?.bot);
+    assert.ok(botActed.every(c => !('auto' in c) || !(c as any).auto), 'a bot chose by itself within the step');
+    assert.equal(g.steps.length, new Set(g.steps).size);
+    assert.equal(t - T0 <= DEAL_MS + g.steps.length * step * 1000 + 500, true, 'the night is exactly the deal plus the steps of the set');
+  }
 });

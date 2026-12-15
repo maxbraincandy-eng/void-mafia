@@ -37,20 +37,69 @@ export function GameGuide({ game, accent = '#4d9fff', onClose }: { game: string;
 }
 
 /**
+ * Where the small ❓ sits: in the header band at the top, just left of the header's own buttons (mute, eye, shield…),
+ * never over the table or the bottom controls. Each game builds its own header, so the buttons already standing in that
+ * band on the right half are measured instead of guessed (re-measured when the header changes or the phone turns).
+ */
+export function useHeaderSlot(): { right: number; top: number | null } {
+  const [pos, setPos] = useState<{ right: number; top: number | null }>({ right: 56, top: null });
+  useEffect(() => {
+    const measure = () => {
+      const w = window.innerWidth;
+      let left = w - 10, btnTop = Infinity;
+      document.querySelectorAll('button, a, [role="button"]').forEach(el => {
+        if ((el as HTMLElement).dataset.testid === 'guide-open') return;
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0 || r.width > 140) return;
+        if (r.top < 0 || r.bottom > 62 || r.left + r.width / 2 < w / 2) return;
+        if (getComputedStyle(el).position === 'fixed') return; // toasts, floating buttons: not the header
+        left = Math.min(left, r.left); btnTop = Math.min(btnTop, r.top);
+      });
+      const x0 = left - 6 - 28;
+      // the header's title and subtitle: where the text really is (a range, not the width of its box), in the band
+      const texts: DOMRect[] = [];
+      document.querySelectorAll('h1, h2, h3, p, span, div').forEach(el => {
+        if (el.children.length || !el.textContent?.trim() || el.closest('button, a, [role="button"]')) return;
+        const rg = document.createRange(); rg.selectNodeContents(el);
+        const r = rg.getBoundingClientRect();
+        if (r.width > 0 && r.top >= 0 && r.bottom <= 62 && r.right > x0 - 4) texts.push(r);
+      });
+      const base = Number.isFinite(btnTop) ? btnTop : null;
+      // a spot beside the buttons' own row if it is free of text, else above it or below it
+      const tops = base === null ? [null] : [base + 4, base - 6, base + 14];
+      let top: number | null = tops[0] ?? null;
+      for (const t of tops) {
+        if (t === null || !texts.some(r => r.top < t + 28 - 3 && r.bottom > t + 3)) { top = t; break; }
+      }
+      setPos(prev => {
+        const n = { right: Math.max(10, Math.round(w - left + 6)), top: top === null ? null : Math.max(2, Math.round(top)) };
+        return Math.abs(n.right - prev.right) > 1 || n.top !== prev.top ? n : prev;
+      });
+    };
+    measure();
+    const t = window.setInterval(measure, 1200);
+    window.addEventListener('resize', measure);
+    return () => { window.clearInterval(t); window.removeEventListener('resize', measure); };
+  }, []);
+  return pos;
+}
+
+/**
  * The one element a room adds: the guide opens by itself the first time somebody sits down in a lobby (never for a
  * watcher, never when the game is already going), and "❓" reopens it any time. Never shown again after it is closed.
  */
 export function RoomGuide({ game, accent, spectator, phase }: { game: string; accent?: string; spectator: boolean; phase: 'lobby' | 'playing' | 'over' }) {
   const [open, setOpen] = useState(() => phase === 'lobby' && !spectator && !hasSeenGuide(game));
   const close = () => { markGuideSeen(game); setOpen(false); };
+  const slot = useHeaderSlot();
   // The game started while it was open: do not stand in the way.
   useEffect(() => { if (open && phase === 'playing') close(); }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!GAME_GUIDES[game]) return null;
   return (
     <>
       {!open && phase !== 'over' && (
-        <button onClick={() => setOpen(true)} aria-label="როგორ ვთამაშობთ" data-testid="guide-open" className="fixed font-display font-black text-white"
-          style={{ left: 10, bottom: 'calc(env(safe-area-inset-bottom, 0px) + 78px)', zIndex: 746, width: 40, height: 40, borderRadius: 20, fontSize: 17, background: 'rgba(14,12,26,0.96)', border: `1.5px solid ${accent ?? '#4d9fff'}80`, boxShadow: '0 4px 14px rgba(0,0,0,.4)' }}>❓</button>
+        <button onClick={() => setOpen(true)} aria-label="როგორ ვთამაშობთ" data-testid="guide-open" className="fixed font-display font-black text-white flex items-center justify-center"
+          style={{ right: slot.right, top: slot.top ?? 'calc(env(safe-area-inset-top, 0px) + 14px)', zIndex: 746, width: 28, height: 28, minWidth: 0, minHeight: 0, padding: 0, borderRadius: 14, fontSize: 13, lineHeight: 1, background: 'rgba(14,12,26,0.96)', border: `1.5px solid ${accent ?? '#4d9fff'}80`, boxShadow: '0 2px 8px rgba(0,0,0,.35)' }}>❓</button>
       )}
       {open && <GameGuide game={game} accent={accent} onClose={close} />}
     </>
