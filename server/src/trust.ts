@@ -13,6 +13,7 @@ import {
   setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch,
   kickFromTable, transferHost, nudge, startMatch, advance, choose, setSettings, rematch, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches,
   stateFor, tableOf, ENGINE, type TrustMatch, allMatches } from './services/trustService.js';
+import { kingRecord } from './services/kingStats.js';
 import { recordMatch, getBoard } from './services/trustStats.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
@@ -24,7 +25,7 @@ type Ack = (r: unknown) => void;
 const ROOM = (id: string) => `trust:${id}`;
 const userId = (s: AppSocket): string => s.data.profileId ?? s.id;
 
-setMatchRecorder(r => { void recordMatch(r).catch(e => console.warn('[trust] a game could not be kept:', (e as Error)?.message ?? e)); });
+setMatchRecorder(r => { void kingRecord('trust', r); void recordMatch(r).catch(e => console.warn('[trust] a game could not be kept:', (e as Error)?.message ?? e)); });
 
 function unpack<T extends object>(a: unknown, b: unknown): [T, Ack] {
   if (typeof a === 'function') return [{} as T, a as Ack];

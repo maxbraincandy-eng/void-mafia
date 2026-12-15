@@ -13,6 +13,7 @@ import {
   setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch,
   kickFromTable, transferHost, nudge, startMatch, advance, setSettings, chooseTeam, shuffleTeams, startTurn, mark, lastName, rematch, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches,
   stateFor, tableOf, ENGINE, type GuessMatch, allMatches } from './services/guessService.js';
+import { kingRecord } from './services/kingStats.js';
 import { recordMatch, getBoard } from './services/guessStats.js';
 import { loadPool } from './services/aucStats.js';
 import { emitToPlayers } from './lib/liveSocket.js';
@@ -25,7 +26,7 @@ type Ack = (r: unknown) => void;
 const ROOM = (id: string) => `guess:${id}`;
 const userId = (s: AppSocket): string => s.data.profileId ?? s.id;
 
-setMatchRecorder(r => { void recordMatch(r).catch(e => console.warn('[guess] a game could not be kept:', (e as Error)?.message ?? e)); });
+setMatchRecorder(r => { void kingRecord('guess', r); void recordMatch(r).catch(e => console.warn('[guess] a game could not be kept:', (e as Error)?.message ?? e)); });
 
 function unpack<T extends object>(a: unknown, b: unknown): [T, Ack] {
   if (typeof a === 'function') return [{} as T, a as Ack];

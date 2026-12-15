@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { toLobbyTable } from '@/store/tableChat';
+import { GameResults } from '@/components/ui/GameResults';
 import { TableDock } from '@/components/ui/TableDock';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -429,25 +431,19 @@ export function LiesGame() {
                     <p className="font-mono text-[12px] text-white/45 mt-1">მოთამაშეები წავიდნენ — სათამაშოდ საკმარისი აღარ დარჩა.</p>
                   </div>
                 ) : (
-                  <>
-                    <motion.p initial={{ scale: 0.5 }} animate={{ scale: 1 }} className="text-5xl mb-2">🏆</motion.p>
-                    <p className="font-mono text-[11px] uppercase tracking-widest text-white/40">ტყუილების ოსტატი</p>
-                    <p className="font-display font-black mt-1" style={{ fontSize: 24, color: ACCENT }}>
-                      <TableNameList people={match.players.filter(p => match.winnerIds.includes(p.userId))} />
-                    </p>
-                    <div className="mt-5 space-y-1.5 text-left">
-                      {sorted.map((p, i) => scoreRow(p, ['🥇', '🥈', '🥉'][i] ?? `${i + 1}`, { big: true, win: match.winnerIds.includes(p.userId) }))}
-                      {departed.map(d => scoreRow(d, '–', { big: true, gone: true }))}
-                    </div>
-                  </>
+                  <GameResults title="ტყუილების ოსტატი" accent={ACCENT} mine={match.myUserId} isHost={isHost} spectator={amSpectator} onRematch={() => { SFX.click?.(); rematch(); }} onLobby={() => { void toLobbyTable('lies', match.id); }} onExit={() => setShowExit(true)} shareTitle="ტყუილების ოსტატი · voidmafia.one" testId="lies-results"
+                    onPick={id => { const p = sorted.find(x => x.userId === id); if (p) pickPlayer(p as Player); }}
+                    rows={((l: typeof sorted) => l.map((p, i) => ({ userId: p.userId, name: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, place: i > 0 && p.score === l[i - 1]!.score ? l.findIndex(x => x.score === p.score) + 1 : i + 1, score: p.score })))(sorted)}>
+                    {departed.length > 0 && <div className="space-y-1.5 text-left">{departed.map(d => scoreRow(d, '–', { big: true, gone: true }))}</div>}
+                  </GameResults>
                 )}
-                <div className="mt-6 flex gap-2">
+                {match.dissolved && <div className="mt-6 flex gap-2">
                   {isHost && !match.dissolved && (
                     <button onClick={() => { SFX.click?.(); rematch(); }} className="flex-1 py-3 rounded-2xl font-display font-bold text-white text-[14px]" style={{ background: `linear-gradient(135deg, ${ACCENT}, #6d28d9)` }}>🔄 ხელახლა</button>
                   )}
                   {/* The same question as the door: stay at the table (and on its voice), or really go. */}
                   <button onClick={() => setShowExit(true)} className="flex-1 py-3 rounded-2xl font-mono text-[13px]" style={{ color: 'rgba(255,255,255,0.6)', border: '1px solid rgba(255,255,255,0.15)' }}>გასვლა</button>
-                </div>
+                </div>}
               </motion.div>
             )}
 

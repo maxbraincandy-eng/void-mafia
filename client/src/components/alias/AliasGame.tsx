@@ -1,4 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { toLobbyTable } from '@/store/tableChat';
+import { GameResults } from '@/components/ui/GameResults';
 import { TableDock } from '@/components/ui/TableDock';
 import { TableName, AdminsHere } from '@/components/ui/tableUi';
 import { createPortal } from 'react-dom';
@@ -476,7 +478,12 @@ export function AliasGame() {
           )}
 
           {/* ══ FINISHED ══ */}
-          {match.status === 'finished' && (
+          {match.status === 'finished' && !match.dissolved && (
+            <GameResults title="ალიასი" accent="#4d9fff" mine={myId} isHost={isHost} spectator={amSpectator} onRematch={() => rematch()} onLobby={() => { void toLobbyTable('alias', match.id); }} onExit={() => leaveMatch()} shareTitle="ალიასი · voidmafia.one" testId="alias-results"
+              highlights={[{ icon: '🏆', label: `${TEAM[match.winner ?? 0]!.erg} მოიგო`, who: `${match.scores[0]} : ${match.scores[1]}` }]}
+              rows={match.players.map(p => ({ userId: p.userId, name: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, place: match.winner === null || match.winner === p.team ? 1 : 2, extra: TEAM[p.team]!.erg }))} />
+          )}
+          {match.status === 'finished' && match.dissolved && (
             <div className="text-center pt-10">
               <p className="text-5xl mb-3">{match.dissolved ? '🚪' : '🏆'}</p>
               {match.dissolved
@@ -492,7 +499,7 @@ export function AliasGame() {
         </div>
       </div>
 
-      <TableDock prefix="alias" matchId={match.id} meId={myId} hostId={match.hostId} canModerate={!!match.canModerate} playing={match.status !== 'waiting' && match.status !== 'finished'} over={match.status === 'finished'} />
+      <TableDock prefix="alias" matchId={match.id} meId={myId} hostId={match.hostId} canModerate={!!match.canModerate} playing={match.status !== 'waiting' && match.status !== 'finished'} over={match.status === 'finished'} myTurn={match.turn?.describerId === myId} />
       {showWatchers && <WatchersSheet watchers={match.spectators} myId={myId} onPick={pickWatcher} onClose={() => setShowWatchers(false)} />}
 
       {watchToast && (

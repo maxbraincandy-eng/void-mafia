@@ -139,6 +139,7 @@ export const useLkStore = create<LkStore>((set, get) => {
   });
 });
 (socket as any).on('lk:notice', (d: { id: string; text: string }) => {
+  if (!d.text || (d as { key?: string }).key) return; // the table dock shows who dropped (key) and clears it
   useLkStore.setState(s => (s.room?.id === d.id ? { toast: { text: String(d.text ?? ''), at: Date.now() } } : {}));
 });
 (socket as any).on('lk:list_update', (l: LkListItem[]) => useLkStore.setState({ list: l }));

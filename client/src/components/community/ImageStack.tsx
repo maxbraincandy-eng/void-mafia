@@ -61,7 +61,7 @@ export function ImageStack({ post, maxHeight = 560 }: { post: CommunityPostV2; m
     <div key={key}
       className="flex-shrink-0 w-full flex items-center justify-center bg-black"
       style={{ scrollSnapAlign: 'center', maxHeight }}>
-      <img src={src} alt="" className="select-none" draggable={false}
+      <img src={src} alt="" loading="lazy" decoding="async" className="select-none" draggable={false}
         style={{ maxWidth: '100%', maxHeight, width: 'auto', height: 'auto', objectFit: 'contain' }} />
     </div>
   );
@@ -71,7 +71,7 @@ export function ImageStack({ post, maxHeight = 560 }: { post: CommunityPostV2; m
       <div className="w-full rounded-xl border border-white/10 overflow-hidden bg-black flex items-center justify-center" style={{ maxHeight }}>
         {/* object-contain so vertical photos show in full (letterboxed) while
             horizontal photos still fill the width without being cropped. */}
-        <img src={urls[0]} alt="" className="select-none" draggable={false}
+        <img src={urls[0]} alt="" loading="lazy" decoding="async" className="select-none" draggable={false}
           style={{ maxWidth: '100%', maxHeight, width: 'auto', height: 'auto', objectFit: 'contain' }} />
       </div>
     );

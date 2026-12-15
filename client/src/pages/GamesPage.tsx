@@ -1,4 +1,4 @@
-import { ModQuickTopButton } from '@/components/modquick/ModQuickPanel';
+import { ModQuickTopButton } from '@/components/modquick/ModQuickTopButton';
 import { motion } from 'framer-motion';
 import { useT } from '@/store/langStore';
 import { GamesTab } from '@/components/community/GamesTab';

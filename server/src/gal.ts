@@ -17,6 +17,7 @@ import {
   setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch,
   kickFromTable, transferHost, nudge, startMatch, advance, setOptions, submitDrawing, vote, rematch, emote, resumeForUser, disconnectSocket,
   sweepIdle, activeMatches, stateFor, drawingsOf, tableOf, ENGINE, type GalMatch, allMatches } from './services/galService.js';
+import { kingRecord } from './services/kingStats.js';
 import { recordMatch, getBoard } from './services/galStats.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
@@ -28,7 +29,7 @@ type Ack = (r: unknown) => void;
 const ROOM = (id: string) => `gal:${id}`;
 const userId = (s: AppSocket): string => s.data.profileId ?? s.id;
 
-setMatchRecorder(r => { void recordMatch(r).catch(e => console.warn('[gal] a match could not be kept:', (e as Error)?.message ?? e)); });
+setMatchRecorder(r => { void kingRecord('gal', r); void recordMatch(r).catch(e => console.warn('[gal] a match could not be kept:', (e as Error)?.message ?? e)); });
 
 function unpack<T extends object>(a: unknown, b: unknown): [T, Ack] {
   if (typeof a === 'function') return [{} as T, a as Ack];

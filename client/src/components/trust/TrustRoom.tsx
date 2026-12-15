@@ -11,6 +11,8 @@ import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
+import { toLobbyTable } from '@/store/tableChat';
+import { GameResults } from '@/components/ui/GameResults';
 import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
 import { sfx } from '@/components/auction/aucSound';
 import type { TrustState, Choice, TrustSettings } from '@/types/trust';
@@ -253,7 +255,7 @@ function Reveal({ room, meId }: { room: TrustState; meId: string }) {
   );
 }
 
-function Results({ room, meId }: { room: TrustState; meId: string }) {
+function Results({ room, meId, isHost, spectator, onRematch, onLobby, onExit }: { room: TrustState; meId: string; isHost: boolean; spectator: boolean; onRematch: () => void; onLobby: () => void; onExit: () => void }) {
   const fin = room.final;
   useEffect(() => { if (fin) sfx.fanfare(); }, [!!fin]);
   if (!fin) return null;
@@ -267,25 +269,16 @@ function Results({ room, meId }: { room: TrustState; meId: string }) {
   return (
     <div className="flex flex-col" style={{ gap: 10 }} data-testid="trust-results">
       <Card tone="gold" style={{ textAlign: 'center', padding: '14px 10px' }}>
-        <div style={{ fontSize: 44 }}>🏆</div>
         <p className="font-display font-black" style={{ fontSize: 20, margin: 0, color: C.gold }} data-testid="trust-winner">{iWon ? 'შენ მოიგე! 🎉' : `${names.join(' & ')} ${names.length > 1 ? 'იგებენ' : 'იგებს'}!`}</p>
       </Card>
-      {P.map(r => (
-        <Card key={r.id} tone={r.id === meId ? 'me' : r.place === 1 ? 'gold' : undefined} style={{ padding: '8px 10px' }}>
-          <div className="flex items-center" style={{ gap: 8 }}>
-            <span className="font-display font-black" style={{ fontSize: r.place <= 3 ? 22 : 15, width: 30, textAlign: 'center', color: r.place === 1 ? C.gold : C.mute }}>{MEDAL[r.place - 1] ?? r.place}</span>
-            <div className="flex-1 min-w-0">
-              <p className="font-display font-bold truncate" style={{ fontSize: 14.5, margin: 0 }}><TableName userId={r.id} name={r.name} />{r.id === meId ? ' · შენ' : ''}</p>
-              <p className="font-mono" style={{ fontSize: 10.5, margin: 0, color: C.mute }}>🤝 {trustLabel(r.trust)} · 🗡 უღალატა {r.betrayals} · 💔 მოატყუეს {r.betrayed}</p>
-            </div>
-            <span className="font-display font-black" style={{ fontSize: 20, color: C.gold }}>{r.points}</span>
-          </div>
-        </Card>
-      ))}
+      <GameResults title="ნდობა თუ ღალატი" accent={ACCENT} mine={meId} isHost={isHost} spectator={spectator} onRematch={onRematch} onLobby={onLobby} onExit={onExit} shareTitle="ნდობა თუ ღალატი · voidmafia.one"
+        rows={P.map(r => { const pl = room.players.find(x => x.userId === r.id); return { userId: r.id, name: r.name, avatar: pl?.avatar, avatarUrl: pl?.avatarUrl, frame: pl?.frame, place: r.place, score: r.points, extra: `🤝 ${trustLabel(r.trust)} · 🗡 ${r.betrayals} · 💔 ${r.betrayed}` }; })}
+        more={<>
       <Label>ჯილდოები</Label>
       {saint && saint.trust !== null && <Card style={{ padding: '8px 10px' }}><p className="font-display font-bold" style={{ margin: 0, fontSize: 13.5 }}>😇 ყველაზე სანდო: <span style={{ color: ACCENT }}>{saint.name}</span> — {saint.trust}%</p></Card>}
       {judas && judas.betrayals > 0 && <Card style={{ padding: '8px 10px' }}><p className="font-display font-bold" style={{ margin: 0, fontSize: 13.5 }}>🐍 იუდა: <span style={{ color: RED }}>{judas.name}</span> — {judas.betrayals} ღალატი</p></Card>}
       {fooled && fooled.betrayed > 0 && <Card style={{ padding: '8px 10px' }}><p className="font-display font-bold" style={{ margin: 0, fontSize: 13.5 }}>💔 ყველაზე მოტყუებული: <span style={{ color: C.gold }}>{fooled.name}</span> — {fooled.betrayed}-ჯერ</p></Card>}
+</>} />
     </div>
   );
 }
@@ -391,10 +384,8 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
         {voiceBar}
         <div className="flex-1 min-h-0 overflow-y-auto">
           <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 16px', gap: 12 }}>
-            <Results room={room} meId={meId} />
+            <Results room={room} meId={meId} isHost={isHost && !amSpectator} spectator={amSpectator} onRematch={() => { void rematch(); }} onLobby={() => { void toLobbyTable('trust', room.id); }} onExit={() => setExit(true)} />
             {!amSpectator && <EmoteDock onShout={e => emote(e)} />}
-            {amSpectator || !isHost ? <p className="font-mono text-center" style={{ fontSize: 12.5, color: C.mute, margin: 0 }}>ჰოსტი დაიწყებს ახალ თამაშს…</p> : <BigButton tone="aqua" onClick={() => { void rematch(); }}>🤝 ახალი თამაში</BigButton>}
-            <BigButton tone="ghost" onClick={() => setExit(true)}>გასვლა</BigButton>
           </div>
         </div>
       </Shell>,

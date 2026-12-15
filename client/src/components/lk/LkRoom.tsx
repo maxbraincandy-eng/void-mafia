@@ -20,6 +20,7 @@ import { LkBoard, type Burst } from './LkBoard';
 import { LkDice } from './LkDice';
 import { PALETTE, COLOR_NAMES, pieceXY } from './lkGeom';
 import { sfx, isMuted, setMuted } from './lkSound';
+import { GameResults } from '@/components/ui/GameResults';
 
 /**
  * ლუდო — the room: the lobby (seats, bots, the host's settings), the table (board, four corners with a face, a name and
@@ -368,35 +369,22 @@ function Play({ room, stateAt, meId, emotes, canAct, onPick, onTerminate }: {
 
 // ── Results ─────────────────────────────────────────────────────────────────────
 
-function Results({ room, meId }: { room: LkState; meId: string }) {
+function Results({ room, meId, isHost, spectator, onRematch, onLobby, onExit }: { room: LkState; meId: string; isHost: boolean; spectator: boolean; onRematch: () => void; onLobby: () => void; onExit: () => void }) {
   const rows = room.results ?? [];
   const winner = rows[0];
   const iWon = winner?.userId === meId;
   const seat = (id: string) => room.seats.find(s => s.userId === id);
+  const best = (k: 'captures' | 'sixes') => { const r = [...rows].sort((a, b) => b[k] - a[k])[0]; return r && r[k] > 0 ? { who: r.nickname, n: r[k] } : null; };
+  const cap = best('captures'), six = best('sixes');
+  const highlights = [cap && { icon: '⚔️', label: `${cap.n} დაჭერა`, who: cap.who }, six && { icon: '6️⃣', label: `${six.n} ექვსიანი`, who: six.who }].filter(Boolean) as Array<{ icon: string; label: string; who: string }>;
   return (
     <div className="flex flex-col" style={{ gap: 10 }} data-testid="lk-results">
-      <Card tone="gold" style={{ textAlign: 'center', padding: '14px 10px', position: 'relative' }}>
-        <div style={{ fontSize: 46, animation: 'lkBob 1.6s ease-in-out infinite' }}>🏆</div>
-        <p className="font-display font-black" style={{ fontSize: 20, margin: 0, color: GOLD }} data-testid="lk-winner">{iWon ? 'შენ მოიგე! 🎉' : winner ? <><TableName userId={winner.userId} name={winner.nickname} /> იგებს!</> : ''}</p>
+      <Card tone="gold" style={{ textAlign: 'center', padding: '10px', position: 'relative' }}>
+        <p className="font-display font-black" style={{ fontSize: 18, margin: 0, color: GOLD }} data-testid="lk-winner">{iWon ? 'შენ მოიგე! 🎉' : winner ? <><TableName userId={winner.userId} name={winner.nickname} /> იგებს!</> : ''}</p>
         {iWon && <Confetti at={1} />}
       </Card>
-      <p className="font-mono text-center" style={{ fontSize: 10.5, margin: 0, color: C.mute }}>🏠 სახლში · ⚔️ დაიჭირა · 💔 დაუჭირეს · 6️⃣ ექვსიანები</p>
-      {rows.map(r => {
-        const s = seat(r.userId); const p = PALETTE[r.color]!;
-        return (
-          <Card key={r.userId} tone={r.userId === meId ? 'me' : r.place === 1 ? 'gold' : undefined} style={{ padding: '8px 10px' }}>
-            <div className="flex items-center" style={{ gap: 8 }}>
-              <span className="font-display font-black" style={{ fontSize: r.place <= 3 ? 24 : 16, width: 32, textAlign: 'center', color: C.mute }}>{MEDAL[r.place - 1] ?? r.place}</span>
-              <i style={{ width: 14, height: 14, borderRadius: '50%', background: `radial-gradient(circle at 35% 30%,${p.light},${p.main} 55%,${p.dark})`, flexShrink: 0 }} />
-              {s && <Face seat={s} size={30} />}
-              <div className="flex-1 min-w-0">
-                <p className="font-display font-bold truncate" style={{ fontSize: 14.5, margin: 0 }}><TableName userId={r.userId} name={r.nickname} />{r.userId === meId ? ' · შენ' : ''}</p>
-                <p className="font-mono" style={{ fontSize: 10.5, margin: 0, color: C.mute }}>🏠 {r.home}/4 · ⚔️ {r.captures} · 💔 {r.lost} · 6️⃣ {r.sixes}</p>
-              </div>
-            </div>
-          </Card>
-        );
-      })}
+      <GameResults title="ლუდო" accent={ACCENT} mine={meId} isHost={isHost} spectator={spectator} onRematch={onRematch} onLobby={onLobby} onExit={onExit} shareTitle="ლუდოს შედეგი · voidmafia.one" highlights={highlights}
+        rows={rows.map(r => { const s = seat(r.userId); return { userId: r.userId, name: r.nickname, avatar: s?.avatar, avatarUrl: s?.avatarUrl, frame: s?.frame, place: r.place, extra: `🏠 ${r.home}/4 · ⚔️ ${r.captures} · 💔 ${r.lost} · 6️⃣ ${r.sixes}` }; })} />
     </div>
   );
 }
@@ -503,14 +491,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
         {voiceBar}
         <div className="flex-1 min-h-0 overflow-y-auto">
           <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 16px', gap: 12 }}>
-            <Results room={room} meId={meId} />
-            {amSpectator || !isHost
-              ? <p className="font-mono text-center" style={{ fontSize: 12.5, color: C.mute, margin: 0 }}>ჰოსტი დაიწყებს ახალ თამაშს…</p>
-              : <>
-                <BigButton tone="green" onClick={() => { void rematch(); }}>🎲 კიდევ ერთხელ</BigButton>
-                <BigButton tone="ghost" onClick={() => { void toLobby(); }} small>ოთახში დარჩენა</BigButton>
-              </>}
-            <BigButton tone="ghost" onClick={() => setExit(true)} small>გასვლა</BigButton>
+            <Results room={room} meId={meId} isHost={isHost && !amSpectator} spectator={amSpectator} onRematch={() => { void rematch(); }} onLobby={() => { void toLobby(); }} onExit={() => setExit(true)} />
           </div>
         </div>
       </Shell>,

@@ -682,7 +682,7 @@ export function PostCardV2({
         <div className="relative" onClick={handleMediaTap} onDoubleClick={e => e.preventDefault()}>
           {post.imageUrl && <ImageStack post={post} />}
           {post.gifUrl && (
-            <img src={post.gifUrl} alt="GIF" className="w-full rounded-xl border border-white/10 object-cover max-h-60 select-none" draggable={false} />
+            <img src={post.gifUrl} alt="GIF" className="w-full rounded-xl border border-white/10 object-cover max-h-60 select-none" loading="lazy" decoding="async" draggable={false} />
           )}
           <AnimatePresence>
             {hearts.map(id => (
@@ -718,7 +718,7 @@ export function PostCardV2({
       {/* Recommendation card */}
       {post.recTitle && (
         <div className="rounded-xl border border-white/10 p-3 flex items-center gap-3" style={{ background: 'rgba(155,0,255,0.08)' }}>
-          {post.imageUrl && <img src={post.imageUrl} alt="" className="w-12 h-12 rounded-lg object-cover flex-shrink-0" />}
+          {post.imageUrl && <img src={post.imageUrl} alt="" loading="lazy" decoding="async" className="w-12 h-12 rounded-lg object-cover flex-shrink-0" />}
           <div className="min-w-0">
             {post.recCategory && (
               <span className="font-mono text-[12px] uppercase tracking-widest text-white/35">{post.recCategory}</span>

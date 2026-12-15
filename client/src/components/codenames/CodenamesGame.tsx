@@ -313,7 +313,7 @@ export function CodenamesGame() {
         </div>
       </div>
 
-      <TableDock prefix="cn" matchId={match.id} meId={myId} hostId={match.hostId} canModerate={!!match.canModerate} playing={match.status !== 'waiting' && match.status !== 'finished'} over={match.status === 'finished'} />
+      <TableDock prefix="cn" matchId={match.id} meId={myId} hostId={match.hostId} canModerate={!!match.canModerate} playing={match.status !== 'waiting' && match.status !== 'finished'} over={match.status === 'finished'} myTurn={canClue || canGuess} won={amSpectator || match.dissolved ? null : match.winner === match.myTeam} />
       {showWatchers && <WatchersSheet watchers={match.spectators} myId={myId} onPick={pickWatcher} onClose={() => setShowWatchers(false)} accent={ACCENT} />}
 
       <TableToasts wakeToast={wakeToast} watchToast={watchToast} accent={ACCENT} />

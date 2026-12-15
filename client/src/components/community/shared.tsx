@@ -168,7 +168,7 @@ export function Avatar({
         background: 'linear-gradient(135deg, #9b00ff, #00f5ff)',
       }}
     >
-      {avatarUrl ? <img src={avatarUrl} alt="" className="w-full h-full object-cover" /> : avatar}
+      {avatarUrl ? <img src={avatarUrl} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" /> : avatar}
     </div>
   );
 

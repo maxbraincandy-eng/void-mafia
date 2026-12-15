@@ -11,6 +11,8 @@ import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
+import { toLobbyTable } from '@/store/tableChat';
+import { GameResults } from '@/components/ui/GameResults';
 import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
 import { sfx } from '@/components/auction/aucSound';
 import type { GuessState, GuessSettings, TeamId, NameResult } from '@/types/guess';
@@ -233,7 +235,7 @@ function Turn({ room, stateAt, canPlay }: { room: GuessState; stateAt: number; c
   );
 }
 
-function Results({ room, meId }: { room: GuessState; meId: string }) {
+function Results({ room, meId, isHost, spectator, onRematch, onLobby, onExit }: { room: GuessState; meId: string; isHost: boolean; spectator: boolean; onRematch: () => void; onLobby: () => void; onExit: () => void }) {
   const fin = room.final;
   useEffect(() => { if (fin) sfx.fanfare(); }, [!!fin]);
   if (!fin) return null;
@@ -242,12 +244,14 @@ function Results({ room, meId }: { room: GuessState; meId: string }) {
   return (
     <div className="flex flex-col" style={{ gap: 10 }} data-testid="guess-results">
       <Card tone="gold" style={{ textAlign: 'center', padding: '14px 10px' }}>
-        <div style={{ fontSize: 44 }}>🏆</div>
         <p className="font-display font-black" style={{ fontSize: 20, margin: 0, color: w ? TEAM[w].color : C.gold }} data-testid="guess-winner">
           {w ? `${TEAM[w].dot} ${TEAM[w].name} იგებენ!${mine === w ? ' 🎉' : ''}` : 'ფრე!'}
         </p>
         <div style={{ marginTop: 6 }}><Score room={room} /></div>
       </Card>
+      <GameResults title="გამოიცანი მოთამაშე" accent={ACCENT} mine={meId} isHost={isHost} spectator={spectator} onRematch={onRematch} onLobby={onLobby} onExit={onExit} shareTitle="გამოიცანი მოთამაშე · voidmafia.one"
+        rows={room.players.map(p => { const tm = (['red', 'blue'] as const).find(t => room.teams[t].some(x => x.id === p.userId)); return { userId: p.userId, name: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, place: !w || tm === w ? 1 : 2, extra: tm ? `${TEAM[tm].dot} ${TEAM[tm].name}` : undefined }; })}
+        more={<>
       <Label>ჯილდოები</Label>
       {fin.awards.describer && <Card style={{ padding: '8px 10px' }}><p className="font-display font-bold" style={{ margin: 0, fontSize: 13.5 }}>🎤 საუკეთესო მთხრობელი: <span style={{ color: ACCENT }}>{fin.awards.describer.name}</span> — {fin.awards.describer.n} სახელი</p></Card>}
       {(['red', 'blue'] as const).map(tm => <p key={tm} className="font-mono" style={{ fontSize: 12, margin: 0, color: TEAM[tm].color }}>{TEAM[tm].dot} {TEAM[tm].name}: ✓ {fin.perTeam[tm].got} · → {fin.perTeam[tm].skipped}</p>)}
@@ -260,7 +264,7 @@ function Results({ room, meId }: { room: GuessState; meId: string }) {
           </div>
         ))}
       </div>
-      {meId && null}
+</>} />
     </div>
   );
 }
@@ -330,7 +334,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
 
   const layer = (
     <>
-      <TableDock prefix="guess" matchId={room.id} meId={meId} hostId={room.hostId} canModerate={!!room.canModerate} playing={room.status !== 'lobby' && room.status !== 'results'} over={room.status === 'results'} accent={ACCENT} />
+      <TableDock prefix="guess" matchId={room.id} meId={meId} hostId={room.hostId} canModerate={!!room.canModerate} playing={room.status !== 'lobby' && room.status !== 'results'} over={room.status === 'results'} myTurn={room.describer === meId} accent={ACCENT} />
       {watchers && <WatchersSheet watchers={room.spectators} myId={meId} onPick={pickWatcher} onClose={() => setWatchers(false)} accent={ACCENT} />}
       <TableToasts wakeToast={wakeToast} watchToast={watchToast} accent={ACCENT} />
       {menuFor && <PlayerMenu target={menuFor} onClose={() => setMenuFor(null)} onProfile={id => setProfileId(id)} tone={TONE.ring} actions={{ nudge, kick, transferHost }} viewer={{ id: meId, isHost, canModerate: room.canModerate, isPlayer: canPlay }} />}
@@ -363,10 +367,8 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
         {voiceBar}
         <div className="flex-1 min-h-0 overflow-y-auto">
           <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 16px', gap: 12 }}>
-            <Results room={room} meId={meId} />
+            <Results room={room} meId={meId} isHost={isHost && !amSpectator} spectator={amSpectator} onRematch={() => { void rematch(); }} onLobby={() => { void toLobbyTable('guess', room.id); }} onExit={() => setExit(true)} />
             {!amSpectator && <EmoteDock onShout={e => emote(e)} />}
-            {amSpectator || !isHost ? <p className="font-mono text-center" style={{ fontSize: 12.5, color: C.mute, margin: 0 }}>ჰოსტი დაიწყებს ახალ თამაშს…</p> : <BigButton tone="sun" onClick={() => { void rematch(); }}>🕵️ ახალი თამაში</BigButton>}
-            <BigButton tone="ghost" onClick={() => setExit(true)}>გასვლა</BigButton>
           </div>
         </div>
       </Shell>,

@@ -18,6 +18,8 @@ import { DerbyArena } from './DerbyArena';
 import { ROUND_MS, type Cast } from './derbyCore';
 import { TokoIcon } from './TokoIcon';
 import { ACCENT, BigButton, C, Card, Label, Shell, SoundSwitches, fmt, type DerbySound } from './derbyUi';
+import { toLobbyTable } from '@/store/tableChat';
+import { GameResults } from '@/components/ui/GameResults';
 
 /**
  * ბადის დერბი — the rooms: finding one, waiting in one, playing the same lake as everyone else in it with their scores
@@ -265,27 +267,14 @@ function Podium({ results, meId, onPick }: { results: TkResult[]; meId: string; 
   );
 }
 
-function Results({ results, meId, onPick }: { results: TkResult[]; meId: string; onPick: (r: TkResult) => void }) {
+function Results({ results, meId, onPick, isHost, spectator, onRematch, onLobby, onExit }: { results: TkResult[]; meId: string; onPick: (r: TkResult) => void; isHost: boolean; spectator: boolean; onRematch: () => void; onLobby: () => void; onExit: () => void }) {
   const me = results.find(r => r.userId === meId);
   const rest = results.filter(r => r.podium === 0);
   return (
     <div className="flex flex-col" style={{ gap: 10 }}>
-      <Podium results={results} meId={meId} onPick={onPick} />
-      {rest.map(r => (
-        <button key={r.userId} onClick={() => onPick(r)} className="text-left active:scale-[0.99] transition-transform">
-          <Card tone={r.userId === meId ? 'me' : undefined}>
-            <div className="flex items-center" style={{ gap: 10 }}>
-              <span className="font-display font-black" style={{ fontSize: 17, width: 22, textAlign: 'center', color: C.mute }}>{r.rank}</span>
-              <PlayerAvatar name={r.nickname} avatar={r.avatar} avatarUrl={r.avatarUrl} frame={r.frame} size={32} />
-              <div className="flex-1 min-w-0">
-                <p className="font-display font-bold truncate" style={{ fontSize: 14, margin: 0 }}><TableName userId={r.userId} name={r.nickname} />{r.left ? ' · გავიდა' : ''}</p>
-                <p className="font-mono" style={{ fontSize: 10.5, margin: 0, color: C.mute }}>{r.played ? `${r.fish} თევზი · კომბო ${r.bestCombo}` : 'ცოტა ბადე ესროლა — არ ჩაითვალა'}</p>
-              </div>
-              <span className="font-display font-black" style={{ fontSize: 19, color: C.gold }}>{fmt(r.score)}</span>
-            </div>
-          </Card>
-        </button>
-      ))}
+      <GameResults title="თოკო დერბი" accent={ACCENT} mine={meId} isHost={isHost} spectator={spectator} onRematch={onRematch} onLobby={onLobby} onExit={onExit} shareTitle="თოკო დერბი · voidmafia.one" onPick={id => { const r = results.find(x => x.userId === id); if (r) onPick(r); }}
+        highlights={(() => { const b = [...results].sort((a, c) => c.fish - a.fish)[0]; const k = [...results].sort((a, c) => c.bestCombo - a.bestCombo)[0]; return [b && b.fish > 0 && { icon: '🐟', label: `${b.fish} თევზი`, who: b.nickname }, k && k.bestCombo > 1 && { icon: '🔥', label: `კომბო ${k.bestCombo}`, who: k.nickname }].filter(Boolean) as Array<{ icon: string; label: string; who: string }>; })()}
+        rows={results.map(r => ({ userId: r.userId, name: r.nickname, avatar: r.avatar, avatarUrl: r.avatarUrl, frame: r.frame, place: r.rank, score: fmt(r.score), extra: r.played ? `${r.fish} თევზი · კომბო ${r.bestCombo}` : 'ცოტა ბადე ესროლა' }))}>
       {me && (
         <Card tone={me.won ? 'gold' : undefined} style={{ textAlign: 'center' }}>
           <p className="font-display font-black" style={{ fontSize: 15, margin: 0, color: me.won ? C.gold : C.ink }}>{me.won ? '🏆 გაიმარჯვე!' : me.podium ? `${MEDAL[me.podium - 1]} ${me.podium}-ე ადგილი` : `${me.rank}-ე ადგილი`}</p>
@@ -300,6 +289,7 @@ function Results({ results, meId, onPick }: { results: TkResult[]; meId: string;
               : <p className="font-mono" style={{ fontSize: 11, margin: '6px 0 0', color: C.mute }}>სტუმარს შედეგი არ ინახება. ანგარიშით შედი და გამარჯვებები ჩაგეწერება.</p>}
         </Card>
       )}
+      </GameResults>
     </div>
   );
 }
@@ -515,14 +505,8 @@ export function RoomScreen({ onLeft, hidden, sound }: { onLeft: () => void; hidd
         {voiceBar}
         <div className="flex-1 min-h-0 overflow-y-auto">
           <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 16px', gap: 12 }}>
-            <Results results={room.results} meId={meId} onPick={r => pickPlayer(r)} />
+            <Results results={room.results} meId={meId} onPick={r => pickPlayer(r)} isHost={isHost && !amSpectator} spectator={amSpectator} onRematch={() => { void rematch(); }} onLobby={() => { void toLobbyTable('toko', room.id); }} onExit={() => setExit(true)} />
             {!amSpectator && <EmoteDock onShout={shout} />}
-            {amSpectator
-              ? <p className="font-mono text-center" style={{ fontSize: 12.5, color: C.mute, margin: 0 }}>ჰოსტი დაიწყებს ახალ რაუნდს…</p>
-              : isHost
-                ? <BigButton tone="sun" onClick={() => { void rematch(); }}>🎣 კიდევ ერთი რაუნდი</BigButton>
-                : <p className="font-mono text-center" style={{ fontSize: 12.5, color: C.mute, margin: 0 }}>ჰოსტი დაიწყებს ახალ რაუნდს…</p>}
-            <BigButton tone="ghost" onClick={() => setExit(true)}>გასვლა</BigButton>
           </div>
         </div>
       </Shell>,

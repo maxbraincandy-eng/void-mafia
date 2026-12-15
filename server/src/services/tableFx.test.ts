@@ -10,7 +10,7 @@ test('reaction whitelist, rate limit, outsiders', () => {
   const m = table();
   assert.equal(reactSay(m, 'a', '💩', 1000), 'bad');
   assert.equal(reactSay(m, 'zz', '🔥', 1000), null);
-  assert.deepEqual(reactSay(m, 'a', REACTIONS[1], 1000), { u: 'a', e: '🔥', at: 1000 });
+  assert.deepEqual(reactSay(m, 'a', REACTIONS[1], 1000), { u: 'a', e: '🔥', name: 'a', at: 1000 });
   assert.equal(reactSay(m, 'a', '🔥', 1500), 'slow');
   assert.ok(typeof reactSay(m, 'a', '🔥', 1801) === 'object');
   assert.ok(typeof reactSay(m, 'w', '🎉', 1000) === 'object');

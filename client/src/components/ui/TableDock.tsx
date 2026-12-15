@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { socket } from '@/lib/socket';
 import { TableName } from '@/components/ui/tableUi';
+import { ReactionLayer, ReactionButton } from '@/components/ui/TableFx';
+import { fx, useTurnFx, useCountdownFx } from '@/lib/gameFx';
 import { bindTableChat, loadTableChat, muteAtTable, sayAtTable, terminateTable, toLobbyTable, useTableChat } from '@/store/tableChat';
 
 /**
@@ -24,11 +26,18 @@ export interface DockProps {
   noChat?: boolean;
   /** The accent colour of the game. */
   accent?: string;
+  /** It is this player's move (not a watcher): a soft chime when it turns true. */
+  myTurn?: boolean;
+  /** Seconds left on the clock the player is waiting on: the last five tick. */
+  secsLeft?: number;
+  /** When the game ends: did this player win (true), lose (false); undefined/null: say nothing (watchers). */
+  won?: boolean | null;
 }
 
 const PANEL = 'rgba(14,12,26,0.96)';
+const all0 = (l: Array<{ n: number; u: string }> | undefined) => (l && l.length ? l[l.length - 1] : undefined);
 
-export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing, over, noChat, accent = '#4d9fff' }: DockProps) {
+export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing, over, noChat, accent = '#4d9fff', myTurn, secsLeft, won }: DockProps) {
   const key = `${prefix}:${matchId}`;
   const lines = useTableChat(s => s.lines[key]);
   const [open, setOpen] = useState(false);
@@ -42,11 +51,27 @@ export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing,
 
   useEffect(() => { if (!noChat) { bindTableChat(prefix); void loadTableChat(prefix, matchId); } }, [prefix, matchId, noChat]);
   useEffect(() => {
-    const h = (d: { id?: string; text?: string }) => { if (d?.id === matchId && d.text) { setNotice(d.text); window.setTimeout(() => setNotice(null), 4000); } };
+    let t: number | undefined;
+    const h = (d: { id?: string; text?: string; clear?: string; ms?: number }) => {
+      if (d?.id !== matchId) return;
+      if (d.clear) { setNotice(null); return; }
+      if (d.text) { setNotice(d.text); window.clearTimeout(t); t = window.setTimeout(() => setNotice(null), d.ms ?? 4000); }
+    };
     (socket as any).on(`${prefix}:notice`, h);
-    return () => { (socket as any).off(`${prefix}:notice`, h); };
+    return () => { window.clearTimeout(t); (socket as any).off(`${prefix}:notice`, h); };
   }, [prefix, matchId]);
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, []);
+  useTurnFx(!!myTurn && playing);
+  useCountdownFx(secsLeft ?? 99, playing && secsLeft !== undefined);
+  const wasOver = useRef(over);
+  useEffect(() => { if (over && !wasOver.current && typeof won === 'boolean') (won ? fx.win : fx.lose)(); wasOver.current = over; }, [over, won]);
+  const lastLine = all0(lines);
+  const seenFx = useRef<number | null>(null);
+  const born = useRef(Date.now());
+  useEffect(() => { // a line from somebody else: a soft click (not for what was there when we came)
+    if (seenFx.current !== null && Date.now() - born.current > 2000 && lastLine && lastLine.n !== seenFx.current && lastLine.u !== meId) fx.chat();
+    seenFx.current = lastLine?.n ?? 0;
+  }, [lastLine?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (open) setSeen(lines?.length ?? 0); }, [open, lines]);
   useEffect(() => { if (!playing) setAsk(false); }, [playing]);
 
@@ -81,6 +106,7 @@ export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing,
         </div>
       )}
 
+      <ReactionLayer prefix={prefix} matchId={matchId} />
       <div className="fixed flex items-center" style={{ left: 10, right: 10, bottom, gap: 6, zIndex: 746, pointerEvents: 'none', justifyContent: open ? 'stretch' : 'space-between' }}>
         {open ? (
           <div className="flex items-center flex-1" style={{ gap: 6, pointerEvents: 'auto', maxWidth: 460, margin: '0 auto' }}>
@@ -95,6 +121,9 @@ export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing,
               <button onClick={() => setAsk(true)} aria-label="თამაშის დასრულება" data-testid="table-terminate" className="font-display font-black active:scale-90 transition-transform whitespace-nowrap"
                 style={{ pointerEvents: 'auto', height: 34, padding: '0 10px', borderRadius: 17, fontSize: 12, color: '#fff', background: 'rgba(255,93,108,.25)', border: '1px solid rgba(255,93,108,.65)' }}>⛔ დასრულება</button>
             ) : over ? <ReturnButton prefix={prefix} matchId={matchId} accent={accent} /> : <span />}
+            <span className="flex items-center" style={{ gap: 4, marginLeft: 'auto', marginRight: noChat ? 0 : 4 }}>
+              <ReactionButton prefix={prefix} matchId={matchId} accent={accent} />
+            </span>
             {!noChat && (
               <button onClick={() => setOpen(true)} data-testid="tchat-open" aria-label="ჩატი" className="relative" style={{ pointerEvents: 'auto', width: 40, height: 40, borderRadius: 20, fontSize: 18, background: PANEL, border: `1.5px solid ${accent}80`, boxShadow: '0 4px 14px rgba(0,0,0,.4)' }}>
                 💬

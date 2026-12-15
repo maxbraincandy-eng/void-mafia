@@ -12,6 +12,8 @@ import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
+import { toLobbyTable } from '@/store/tableChat';
+import { GameResults } from '@/components/ui/GameResults';
 import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
 import type { GalState, GalPlayerPub, Stroke } from '@/types/gal';
 import { ACCENT, C, TimeBar, fmtSecs, useLeft, useTick } from './galUi';
@@ -225,7 +227,7 @@ function Reveal({ room, stateAt, meId }: { room: GalState; stateAt: number; meId
   );
 }
 
-function Results({ room, meId, onPick }: { room: GalState; meId: string; onPick: (p: GalPlayerPub) => void }) {
+function Results({ room, meId, onPick, isHost, spectator, onRematch, onLobby, onExit }: { room: GalState; meId: string; onPick: (p: GalPlayerPub) => void; isHost: boolean; spectator: boolean; onRematch: () => void; onLobby: () => void; onExit: () => void }) {
   const drawings = useGalStore(s => s.drawings);
   const ranked = [...room.players].sort((a, b) => b.score - a.score);
   const winners = ranked.filter(p => room.winnerIds.includes(p.userId));
@@ -234,32 +236,13 @@ function Results({ room, meId, onPick }: { room: GalState; meId: string; onPick:
   return (
     <div className="flex flex-col" style={{ gap: 10 }} data-testid="gal-results">
       <Card tone="gold" style={{ textAlign: 'center', padding: '14px 10px' }}>
-        <div style={{ fontSize: 44, animation: 'galSpin 3s ease-in-out infinite' }}>🏆</div>
         <p className="font-display font-black" style={{ fontSize: 19, margin: 0, color: C.gold }}>{winners.length ? (winners.length > 1 ? 'გამარჯვებულები!' : 'გალერეის ჩემპიონი!') : 'მატჩი დასრულდა'}</p>
-        <div className="flex justify-center flex-wrap" style={{ gap: 14, marginTop: 8 }}>
-          {winners.map(w => (
-            <div key={w.userId} className="flex flex-col items-center" style={{ animation: 'galDance .7s ease-in-out infinite alternate' }}>
-              <PlayerAvatar name={w.nickname} avatar={w.avatar} avatarUrl={w.avatarUrl} frame={w.frame} size={64} />
-              <span className="font-display font-black" style={{ fontSize: 15 }}><TableName userId={w.userId} name={w.nickname} /></span>
-              <span className="font-display font-black" style={{ fontSize: 20, color: C.gold }}>{w.score}</span>
-            </div>
-          ))}
-        </div>
         {me && <p className="font-display font-bold" style={{ fontSize: 13, margin: '8px 0 0', color: room.winnerIds.includes(meId) ? C.gold : C.mute }}>{room.winnerIds.includes(meId) ? '🎉 გამარჯვებული ხარ!' : `${ranked.indexOf(me) + 1}-ე ადგილი`}</p>}
       </Card>
-      {ranked.map((p, i) => (
-        <button key={p.userId} onClick={() => onPick(p)} className="text-left">
-          <Card tone={p.userId === meId ? 'me' : undefined} style={{ padding: '6px 10px' }}>
-            <div className="flex items-center" style={{ gap: 10 }}>
-              <span className="font-display font-black" style={{ fontSize: 17, width: 22, textAlign: 'center', color: i === 0 ? C.gold : C.mute }}>{i + 1}</span>
-              <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
-              <div className="flex-1 min-w-0"><p className="font-display font-bold truncate" style={{ fontSize: 14, margin: 0 }}><TableName userId={p.userId} name={p.nickname} />{p.left ? ' · გავიდა' : ''}</p>
-                <p className="font-mono" style={{ fontSize: 10.5, margin: 0, color: C.mute }}>{p.roundsWon} რაუნდის გამარჯვება</p></div>
-              <span className="font-display font-black" style={{ fontSize: 22, color: i === 0 ? C.gold : '#fff' }}>{p.score}</span>
-            </div>
-          </Card>
-        </button>
-      ))}
+      <GameResults title="გალერეა" accent={ACCENT} mine={meId} isHost={isHost} spectator={spectator} onRematch={onRematch} onLobby={onLobby} onExit={onExit} shareTitle="გალერეა · voidmafia.one" onPick={id => { const p = ranked.find(x => x.userId === id); if (p) onPick(p); }}
+        highlights={(() => { const b = [...room.players].sort((a, b) => b.roundsWon - a.roundsWon)[0]; return b && b.roundsWon > 0 ? [{ icon: '🎨', label: `${b.roundsWon} რაუნდი მოიგო`, who: b.nickname }] : []; })()}
+        rows={ranked.map((p, i) => ({ userId: p.userId, name: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, place: i > 0 && p.score === ranked[i - 1]!.score ? ranked.findIndex(x => x.score === p.score) + 1 : i + 1, score: p.score, extra: `${p.roundsWon} რაუნდის გამარჯვება` }))}
+        more={<>
       <Label>ჩვენი გალერეა — რაუნდების საუკეთესო ნახატები</Label>
       {gallery?.map((it, i) => {
         const g = room.gallery[i];
@@ -274,6 +257,7 @@ function Results({ room, meId, onPick }: { room: GalState; meId: string; onPick:
         );
       })}
       {!gallery && <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute }}>ნახატები იტვირთება…</p>}
+</>} />
       <style>{'@keyframes galDance{from{transform:translateY(0) rotate(-6deg)}to{transform:translateY(-12px) rotate(6deg)}}@keyframes galSpin{0%,100%{transform:rotate(-8deg) scale(1)}50%{transform:rotate(8deg) scale(1.1)}}'}</style>
     </div>
   );
@@ -422,12 +406,8 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
         {voiceBar}
         <div className="flex-1 min-h-0 overflow-y-auto">
           <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 16px', gap: 12 }}>
-            <Results room={room} meId={meId} onPick={pickPlayer} />
+            <Results room={room} meId={meId} onPick={pickPlayer} isHost={isHost && !amSpectator} spectator={amSpectator} onRematch={() => { void rematch(); }} onLobby={() => { void toLobbyTable('gal', room.id); }} onExit={() => setExit(true)} />
             {!amSpectator && <EmoteDock onShout={shout} />}
-            {amSpectator || !isHost
-              ? <p className="font-mono text-center" style={{ fontSize: 12.5, color: C.mute, margin: 0 }}>ჰოსტი დაიწყებს ახალ მატჩს…</p>
-              : <BigButton tone="sun" onClick={() => { void rematch(); }}>🎨 ახალი მატჩი</BigButton>}
-            <BigButton tone="ghost" onClick={() => setExit(true)}>გასვლა</BigButton>
           </div>
         </div>
       </Shell>,

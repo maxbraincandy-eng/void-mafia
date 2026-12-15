@@ -1,0 +1,77 @@
+import { useEffect, useRef } from 'react';
+import { haptic } from '@/lib/haptics';
+import { useFxSettings } from '@/store/fxSettings';
+
+/**
+ * The table games' sounds and buzzes, one pack: small tones made on the spot (no files). Nothing plays before
+ * the first touch (autoplay rules), nothing when the player turned it off, and a tab in the background is silent.
+ */
+let ctx: AudioContext | null = null;
+let unlocked = false;
+
+function ac(): AudioContext | null {
+  if (!unlocked) return null;
+  try {
+    if (!ctx) { const C = (window as any).AudioContext ?? (window as any).webkitAudioContext; if (!C) return null; ctx = new C() as AudioContext; }
+    if (ctx.state === 'suspended') void ctx.resume();
+    return ctx;
+  } catch { return null; }
+}
+
+if (typeof window !== 'undefined') {
+  const un = () => { unlocked = true; ac(); ['pointerdown', 'touchstart', 'keydown'].forEach(e => window.removeEventListener(e, un)); };
+  ['pointerdown', 'touchstart', 'keydown'].forEach(e => window.addEventListener(e, un, { passive: true }));
+}
+
+function tone(freq: number, dur: number, at = 0, o: { type?: OscillatorType; gain?: number; to?: number } = {}): void {
+  const { sound, volume } = useFxSettings.getState();
+  if (!sound || volume <= 0 || (typeof document !== 'undefined' && document.hidden)) return;
+  const c = ac(); if (!c) return;
+  const t0 = c.currentTime + at;
+  const osc = c.createOscillator(); const g = c.createGain();
+  osc.type = o.type ?? 'sine';
+  osc.frequency.setValueAtTime(freq, t0);
+  if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t0 + dur);
+  const peak = (o.gain ?? 0.25) * volume;
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(Math.max(peak, 0.0002), t0 + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(g).connect(c.destination);
+  osc.start(t0); osc.stop(t0 + dur + 0.03);
+}
+
+const buzz = (p: number | number[]) => {
+  if (!useFxSettings.getState().vibration) return;
+  try { if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(p); } catch { /* not everywhere */ }
+};
+/** The vibration patterns of the pack (also gated by the 📳 switch). */
+export const fxHaptic = {
+  turn: () => buzz([30, 50, 30]), win: () => buzz([20, 40, 60, 40, 100]), lose: () => buzz([120, 60, 60]),
+  error: () => buzz([80, 40, 80]), chat: () => buzz(12), tick: () => buzz(8), join: () => buzz(18),
+};
+void haptic;
+
+export const fx = {
+  yourTurn() { tone(660, 0.14, 0, { type: 'triangle' }); tone(880, 0.2, 0.13, { type: 'triangle' }); fxHaptic.turn(); },
+  win() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.22, i * 0.11, { type: 'triangle', gain: 0.3 })); fxHaptic.win(); },
+  lose() { tone(392, 0.25, 0, { type: 'sawtooth', gain: 0.14 }); tone(294, 0.35, 0.22, { type: 'sawtooth', gain: 0.14, to: 240 }); fxHaptic.lose(); },
+  error() { tone(180, 0.18, 0, { type: 'square', gain: 0.12 }); fxHaptic.error(); },
+  chat() { tone(1040, 0.07, 0, { gain: 0.14 }); fxHaptic.chat(); },
+  tick() { tone(1200, 0.05, 0, { type: 'square', gain: 0.08 }); fxHaptic.tick(); },
+  join() { tone(500, 0.08, 0, { gain: 0.16 }); tone(750, 0.1, 0.08, { gain: 0.16 }); fxHaptic.join(); },
+};
+
+/** Ticks once a second while `secsLeft` is 5…1 (and `active`). Put it where a game shows its seconds. */
+export function useCountdownFx(secsLeft: number, active = true): void {
+  const last = useRef(-1);
+  useEffect(() => {
+    if (active && secsLeft >= 1 && secsLeft <= 5 && secsLeft !== last.current) fx.tick();
+    last.current = secsLeft;
+  }, [secsLeft, active]);
+}
+
+/** Plays "your turn" when `mine` turns true (not on the first render: coming into a game is not a turn). */
+export function useTurnFx(mine: boolean): void {
+  const prev = useRef<boolean | null>(null);
+  useEffect(() => { if (prev.current === false && mine) fx.yourTurn(); prev.current = mine; }, [mine]);
+}

@@ -23,6 +23,7 @@ const TrickOrTreat = lazy(() => import('@/components/halloween/TrickOrTreat'));
 import { isHalloweenSeason } from '@/components/halloween/season';
 const MarsTerminal = lazy(() => import('@/components/mars/MarsTerminal').then(m => ({ default: m.MarsTerminal })));
 const SkittlesGame = lazy(() => import('@/components/skittles/SkittlesGame').then(m => ({ default: m.SkittlesGame })));
+import { KingOfGamesCard } from './KingOfGames';
 import { IQLogo } from '@/components/iq/IQLogo';
 import { LogicLogo } from '@/components/logic/LogicLogo';
 import { MaxSeal } from '@/components/maxpuzzle/MaxSeal';
@@ -606,6 +607,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     <div className="space-y-4">
       <style>{'@keyframes vmLivePulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(1.5)}}'}</style>
 
+      <KingOfGamesCard />
 
       {/* Search + refresh */}
       <div className="flex gap-2 items-center">

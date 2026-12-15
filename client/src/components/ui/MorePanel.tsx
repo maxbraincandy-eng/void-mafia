@@ -1,3 +1,4 @@
+import { useFxSettings } from '@/store/fxSettings';
 import { useModQuickStore } from '@/store/modQuickStore';
 import { VipSheet } from '@/components/ui/VipSheet';
 import { useState } from 'react';
@@ -171,6 +172,8 @@ export function MorePanel({ isOwner = false, isAdmin = false, isMod = false, onE
   const t = useT();
   const mp = t.morePanel;
   const sfxEnabled = useSettingsStore(s => s.sfxEnabled);
+  const fxVibe = useFxSettings(s => s.vibration);
+  const setFx = useFxSettings(s => s.set);
   const musicEnabled = useSettingsStore(s => s.musicEnabled);
   const themeMode = useSettingsStore(s => s.themeMode) ?? 'void-neon';
   const updateSettings = useSettingsStore(s => s.update);
@@ -494,6 +497,14 @@ export function MorePanel({ isOwner = false, isAdmin = false, isMod = false, onE
                       <p className="text-xs font-mono text-white/55">{mp.sfx}</p>
                     </div>
                     <AudioToggle value={sfxEnabled} onChange={toggleSfx} />
+                  </div>
+                  <div className="h-px" style={{ background: 'rgba(255,255,255,0.04)' }} />
+                  <div className="flex items-center justify-between py-2.5">
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-base leading-none opacity-70">📳</span>
+                      <p className="text-xs font-mono text-white/55">სუფრის ვიბრაცია</p>
+                    </div>
+                    <AudioToggle value={fxVibe} onChange={v => setFx({ vibration: v })} />
                   </div>
                   <div className="h-px" style={{ background: 'rgba(255,255,255,0.04)' }} />
                   <div className="flex items-center justify-between py-2.5">

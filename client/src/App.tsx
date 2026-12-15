@@ -8,17 +8,7 @@ import { useNameColorStore } from '@/store/nameColorStore';
 import { useSocialStore } from '@/store/socialStore';
 import type { DmToast as DmToastData } from '@/store/socialStore';
 import { LoginPage } from '@/pages/LoginPage';
-import { LobbyPage } from '@/pages/LobbyPage';
-import { GamePage } from '@/pages/GamePage';
-import { RoomsPage } from '@/pages/RoomsPage';
 import { CommunityPage } from '@/pages/CommunityPage';
-import { ProfilePage } from '@/pages/ProfilePage';
-import { ClansPage } from '@/pages/ClansPage';
-import { LeaderboardPage } from '@/pages/LeaderboardPage';
-import { ModPanel } from '@/pages/ModDashboardPage';
-import { EconomyAdminPage } from '@/pages/EconomyAdminPage';
-import { ReplaysPage } from '@/pages/ReplaysPage';
-import { PublicProfilePage } from '@/pages/PublicProfilePage';
 import { BottomNav, NavTab } from '@/components/layout/BottomNav';
 import { SideNav } from '@/components/layout/SideNav';
 import { useCheckersStore } from '@/store/checkersStore';
@@ -26,30 +16,15 @@ import { useLudoStore } from '@/store/ludoStore';
 import { useJokerStore } from '@/store/jokerStore';
 import { useWWWStore } from '@/store/wwwStore';
 import { useUnoStore } from '@/store/unoStore';
-import { GamesPage } from '@/pages/GamesPage';
-import { MorePanel } from '@/components/ui/MorePanel';
-import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
-import { DmPanel } from '@/components/social/DmPanel';
 import { FriendRequestOverlay } from '@/components/social/FriendRequestOverlay';
 import { GameInviteOverlay } from '@/components/social/GameInviteOverlay';
 import { SystemAnnounce } from '@/components/ui/SystemAnnounce';
 import { FriendActiveToast } from '@/components/social/FriendActiveToast';
+import { ConnectionBar } from '@/components/ui/ConnectionBar';
 import { LiveOverlay } from '@/components/live/LiveOverlay';
 import { GiftReceivedAnimation } from '@/components/ui/GiftReceivedAnimation';
-import { CoinShopModal } from '@/components/ui/CoinShopModal';
-import { ShopSuccessModal } from '@/components/ui/ShopSuccessModal';
 import { ModAlertPanel } from '@/components/ui/ModAlertPanel';
-import { ModQuickPanel } from '@/components/modquick/ModQuickPanel';
-import { HermesToggle } from '@/components/hermes/HermesToggle';
-import { HermesPanel } from '@/components/hermes/HermesPanel';
-import { CheckersGame } from '@/components/checkers/CheckersGame';
-import { JokerGame } from '@/components/joker/JokerGame';
-import { LudoGame } from '@/components/ludo/LudoGame';
-import { WWWGame } from '@/components/www/WWWGame';
-import { UnoGame } from '@/components/uno/UnoGame';
-import { BlackoutGame } from '@/components/blackout/BlackoutGame';
 import { useBlackoutStore } from '@/store/blackoutStore';
-import { AliasGame } from '@/components/alias/AliasGame';
 import { AliasNotice } from '@/components/alias/AliasNotice';
 import { TableNotices } from '@/components/ui/TableNotices';
 import { useStealthRestore } from '@/hooks/useStealthRestore';
@@ -67,21 +42,14 @@ import { useAucStore } from '@/store/aucStore';
 import { useTrustStore } from '@/store/trustStore';
 import { useLkStore } from '@/store/lkStore';
 import { useGuessStore } from '@/store/guessStore';
-import { SpyfallGame } from '@/components/spyfall/SpyfallGame';
-import { PokerGame } from '@/components/poker/PokerGame';
 import { useSpyfallStore } from '@/store/spyfallStore';
 import { usePokerStore } from '@/store/pokerStore';
-import { LiesGame } from '@/components/lies/LiesGame';
 import { useLiesStore } from '@/store/liesStore';
-import { SxvaMafiaGame, SxvaMafiaKickedNotice } from '@/components/sxvamafia/SxvaMafiaGame';
+import { SxvaMafiaKickedNotice } from '@/components/sxvamafia/SxvaMafiaKickedNotice';
 import { useSxvaMafiaStore } from '@/store/sxvaMafiaStore';
-import { WatchPartyRoom } from '@/components/watchparty/WatchPartyRoom';
 import { useWatchPartyStore } from '@/store/watchPartyStore';
-import { DrawGame } from '@/components/draw/DrawGame';
 import { useDrawStore } from '@/store/drawStore';
-import { CodenamesGame } from '@/components/codenames/CodenamesGame';
 import { useCodenamesStore } from '@/store/codenamesStore';
-import { VirtualSpace } from '@/components/space/VirtualSpace';
 // The two games that have rooms — with voices — are drawn from here and not from the Games page, so that a
 // room outlives the page: see store/gameDockStore.ts. They load when first opened, like any other game.
 const SenseiGame = lazy(() => import('@/components/sensei/SenseiGame').then(m => ({ default: m.SenseiGame })));
@@ -122,6 +90,52 @@ import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { ThemeProvider } from '@/components/ui/ThemeProvider';
 import { PWAInstallBanner } from '@/components/ui/PWAInstallBanner';
 import { tNow } from '@/store/langStore';
+
+// Everything below loads on first use, not with the app: `lz` keeps the call sites unchanged (props pass through,
+// each component brings its own Suspense). Pages and games are chunks; only the Community landing page, the nav and
+// the always-on overlays stay in the entry bundle.
+const lz = <T extends React.ComponentType<any>>(load: () => Promise<T>): T => {
+  const C = lazy(() => load().then(c => ({ default: c }))) as React.ComponentType<any>;
+  return ((p: object) => <Suspense fallback={null}><C {...p} /></Suspense>) as unknown as T;
+};
+const LobbyPage = lz(() => import('@/pages/LobbyPage').then(m => m.LobbyPage));
+const GamePage = lz(() => import('@/pages/GamePage').then(m => m.GamePage));
+const RoomsPage = lz(() => import('@/pages/RoomsPage').then(m => m.RoomsPage));
+const ProfilePage = lz(() => import('@/pages/ProfilePage').then(m => m.ProfilePage));
+const ClansPage = lz(() => import('@/pages/ClansPage').then(m => m.ClansPage));
+const LeaderboardPage = lz(() => import('@/pages/LeaderboardPage').then(m => m.LeaderboardPage));
+const ModPanel = lz(() => import('@/pages/ModDashboardPage').then(m => m.ModPanel));
+const EconomyAdminPage = lz(() => import('@/pages/EconomyAdminPage').then(m => m.EconomyAdminPage));
+const ReplaysPage = lz(() => import('@/pages/ReplaysPage').then(m => m.ReplaysPage));
+const PublicProfilePage = lz(() => import('@/pages/PublicProfilePage').then(m => m.PublicProfilePage));
+const MorePanel = lz(() => import('@/components/ui/MorePanel').then(m => m.MorePanel));
+const PlayerProfileModal = lz(() => import('@/components/ui/PlayerProfileModal').then(m => m.PlayerProfileModal));
+const DmPanel = lz(() => import('@/components/social/DmPanel').then(m => m.DmPanel));
+const GamesPage = lz(() => import('@/pages/GamesPage').then(m => m.GamesPage));
+const CoinShopModal = lz(() => import('@/components/ui/CoinShopModal').then(m => m.CoinShopModal));
+const ShopSuccessModal = lz(() => import('@/components/ui/ShopSuccessModal').then(m => m.ShopSuccessModal));
+const ModQuickPanel = lz(() => import('@/components/modquick/ModQuickPanel').then(m => m.ModQuickPanel));
+const HermesToggle = lz(() => import('@/components/hermes/HermesToggle').then(m => m.HermesToggle));
+const HermesPanel = lz(() => import('@/components/hermes/HermesPanel').then(m => m.HermesPanel));
+const CheckersGame = lz(() => import('@/components/checkers/CheckersGame').then(m => m.CheckersGame));
+const JokerGame = lz(() => import('@/components/joker/JokerGame').then(m => m.JokerGame));
+const LudoGame = lz(() => import('@/components/ludo/LudoGame').then(m => m.LudoGame));
+const WWWGame = lz(() => import('@/components/www/WWWGame').then(m => m.WWWGame));
+const UnoGame = lz(() => import('@/components/uno/UnoGame').then(m => m.UnoGame));
+const BlackoutGame = lz(() => import('@/components/blackout/BlackoutGame').then(m => m.BlackoutGame));
+const AliasGame = lz(() => import('@/components/alias/AliasGame').then(m => m.AliasGame));
+const SpyfallGame = lz(() => import('@/components/spyfall/SpyfallGame').then(m => m.SpyfallGame));
+const PokerGame = lz(() => import('@/components/poker/PokerGame').then(m => m.PokerGame));
+const LiesGame = lz(() => import('@/components/lies/LiesGame').then(m => m.LiesGame));
+const SxvaMafiaGame = lz(() => import('@/components/sxvamafia/SxvaMafiaGame').then(m => m.SxvaMafiaGame));
+const WatchPartyRoom = lz(() => import('@/components/watchparty/WatchPartyRoom').then(m => m.WatchPartyRoom));
+const DrawGame = lz(() => import('@/components/draw/DrawGame').then(m => m.DrawGame));
+const CodenamesGame = lz(() => import('@/components/codenames/CodenamesGame').then(m => m.CodenamesGame));
+const VirtualSpace = lz(() => import('@/components/space/VirtualSpace').then(m => m.VirtualSpace));
+// Once the browser is idle, fetch the Games hub (the most-visited tab after the feed) so opening it is instant.
+{ const idle = (window as any).requestIdleCallback as ((f: () => void, o?: { timeout: number }) => void) | undefined;
+  const prefetch = () => { void import('@/pages/GamesPage').catch(() => {}); };
+  if (idle) idle(prefetch, { timeout: 6000 }); else setTimeout(prefetch, 4000); }
 
 // Version check: reload if server has newer build. Uses localStorage with 10-min TTL
 // so iOS PWA app-restore-from-memory still re-checks (sessionStorage would persist there).
@@ -1079,6 +1093,7 @@ export default function App() {
       <FriendRequestOverlay />
       <GameInviteOverlay />
       <SystemAnnounce />
+      <ConnectionBar />
       <FriendActiveToast />
       <DmToastNotification />
       <RoomInviteToast />
@@ -1086,7 +1101,7 @@ export default function App() {
           on one was mounted inside the feed, so anywhere else it did nothing. */}
       <LiveOverlay />
       <ModAlertPanel />
-      <ModQuickPanel />
+      {profile?.isModerator && <ModQuickPanel />}
       <GiftReceivedAnimation notification={giftNotif} onDismiss={() => setGiftNotif(null)} />
       <CoinShopModal open={shopOpen} onClose={() => setShopOpen(false)} profileId={profile?.id ?? ''} />
       <ShopSuccessModal open={shopSuccess} onClose={() => setShopSuccess(false)} />

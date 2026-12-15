@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { TableDock } from '@/components/ui/TableDock';
+import { toLobbyTable } from '@/store/tableChat';
+import { GameResults } from '@/components/ui/GameResults';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useWWWStore } from '@/store/wwwStore';
 import { useAuthStore } from '@/store/authStore';
@@ -727,11 +729,19 @@ function RoundResultScreen({
 }
 
 // ── FinishedScreen ────────────────────────────────────────────────────────────
-function FinishedScreen({ match, onLeave }: { match: WWWMatchPublic; onLeave: () => void }) {
+function FinishedScreen({ match, onLeave, myId, spectator }: { match: WWWMatchPublic; onLeave: () => void; myId: string; spectator: boolean }) {
   const t = useT();
   const sorted = [...match.teams].sort((a, b) => (match.scores[b.id] ?? 0) - (match.scores[a.id] ?? 0));
   const winner = sorted[0];
 
+  if (!match.dissolved) {
+    const sc = (id: string) => match.scores[id] ?? 0;
+    const myTeam = match.teams.find(tm => tm.playerIds.includes(myId))?.id ?? '';
+    return (
+      <GameResults title="რა? სად? როდის?" accent={ACCENT} mine={myTeam} isHost={false} spectator={spectator} onLobby={() => { void toLobbyTable('www', match.id); }} onExit={onLeave} shareTitle="რა? სად? როდის? · voidmafia.one" testId="www-results"
+        rows={sorted.map((tm, i) => { const cap = match.players[tm.captainId ?? tm.playerIds[0] ?? '']; return { userId: tm.id, name: tm.name, avatar: cap?.avatar, avatarUrl: cap?.avatarUrl, frame: cap?.frame, place: i > 0 && sc(tm.id) === sc(sorted[i - 1]!.id) ? sorted.findIndex(x => sc(x.id) === sc(tm.id)) + 1 : i + 1, score: sc(tm.id), extra: `${tm.playerIds.length} მოთამაშე` }; })} />
+    );
+  }
   return (
     <div className="space-y-4 pt-4 text-center">
       {match.dissolved ? (
@@ -1051,7 +1061,7 @@ export function WWWGame() {
           <RoundResultScreen match={match} isHost={isHost} onNext={nextQuestion} />
         )}
         {match.status === 'finished' && (
-          <FinishedScreen match={match} onLeave={() => setShowExit(true)} />
+          <FinishedScreen match={match} onLeave={() => setShowExit(true)} myId={myId} spectator={amSpectator} />
         )}
       </div>
 

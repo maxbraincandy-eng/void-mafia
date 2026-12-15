@@ -12,6 +12,7 @@ import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
+import { GameResults } from '@/components/ui/GameResults';
 import type { AucState, AucTeam, AucSettings } from '@/types/auc';
 import { ACCENT, C, Coins, Pulse, TimeBar, fmtSecs, useLeft, useTick } from './aucUi';
 import { sfx, isMuted, setMuted, onMuted } from './aucSound';
@@ -522,7 +523,7 @@ function Reveal({ room, meId }: { room: AucState; meId: string }) {
 }
 
 /** The places, from the last up to the first, one at a time. No numbers of strength — only who came where. */
-function Results({ room, meId }: { room: AucState; meId: string }) {
+function Results({ room, meId, isHost, spectator, onRematch, onExit }: { room: AucState; meId: string; isHost: boolean; spectator: boolean; onRematch: () => void; onExit: () => void }) {
   const fin = room.final;
   const n = fin?.teams.length ?? 0;
   const [shown, setShown] = useState(0);
@@ -540,20 +541,7 @@ function Results({ room, meId }: { room: AucState; meId: string }) {
   const bought = fin.teams.flatMap(t => t.members.map(m => ({ ...m, captainName: t.captainName })));
   const dearest = [...bought].sort((a, b) => b.price - a.price)[0];
   const thrifty = [...fin.teams].sort((a, b) => a.spent - b.spent)[0];
-  return (
-    <div className="flex flex-col" style={{ gap: 10 }} data-testid="auc-results">
-      {all && <Confetti />}
-      <Card tone="gold" style={{ textAlign: 'center', padding: '14px 10px' }}>
-        {all ? (
-          <div data-testid="auc-winner" style={{ animation: 'aucPop .5s ease-out' }}>
-            <div style={{ fontSize: 44, animation: 'aucSpin 3s ease-in-out infinite' }}>🏆</div>
-            <p className="font-display font-black" style={{ fontSize: 20, margin: 0, color: C.gold }}>{fin.draw ? `🤝 ფრე! ${winnerNames.join(' & ')}` : iWon ? 'შენ მოიგე! 🎉' : `${winnerNames.join(' & ')} ${winnerNames.length > 1 ? 'იგებენ' : 'იგებს'}!`}</p>
-            <p className="font-mono" style={{ fontSize: 11.5, color: C.mute, margin: '4px 0 0' }}>{room.settings.people ? '🗳 ხალხმა გადაწყვიტა' : room.settings.reveal === 'places' ? 'ყველაზე ძლიერი გუნდი აიწყო 💪 ძალის ციფრები საიდუმლოა 🤫' : 'ყველაზე ძლიერი გუნდი აიწყო 💪'}</p>
-          </div>
-        ) : (
-          <div><div style={{ fontSize: 40, animation: 'aucSpin .5s ease-in-out infinite' }}>🥁</div><p className="font-display font-black" style={{ fontSize: 17, margin: 0, color: C.gold }}>ადგილები…</p></div>
-        )}
-      </Card>
+  const cards = (<>
       {/* the last place first, the winner last */}
       {[...fin.teams].reverse().slice(0, shown).reverse().map(t => (
         <Card key={t.captain} tone={t.captain === meId ? 'me' : t.place === 1 ? 'gold' : undefined} style={{ padding: '8px 10px' }}>
@@ -574,11 +562,26 @@ function Results({ room, meId }: { room: AucState; meId: string }) {
         </Card>
       ))}
       {all && room.settings.fate && <p className="font-mono text-center" style={{ fontSize: 11, color: C.mute, margin: 0 }}>🎰 ბედმა თითო გუნდში ერთ მოთამაშეს ძალა შეუცვალა (⬆️ +1 / ⬇️ −1)</p>}
-      {all && (<>
-        <Label>ჯილდოები</Label>
-        {dearest && dearest.price > 0 && <Card style={{ padding: '8px 10px' }}><p className="font-display font-bold" style={{ margin: 0, fontSize: 13.5 }}>💸 ყველაზე ძვირი ყიდვა: <span style={{ color: C.gold }}>{dearest.name}</span> — {dearest.price}₾ ({dearest.captainName})</p></Card>}
-        {thrifty && <Card style={{ padding: '8px 10px' }}><p className="font-display font-bold" style={{ margin: 0, fontSize: 13.5 }}>🪙 ყველაზე მომჭირნე: <span style={{ color: C.gold }}>{thrifty.captainName}</span> — {thrifty.spent}₾</p></Card>}
-      </>)}
+  </>);
+  const highlights = [dearest && dearest.price > 0 && { icon: '💸', label: `ყველაზე ძვირი ${dearest.name} ${dearest.price}₾`, who: dearest.captainName }, thrifty && { icon: '🪙', label: 'ყველაზე მომჭირნე', who: thrifty.captainName }].filter(Boolean) as Array<{ icon: string; label: string; who: string }>;
+  return (
+    <div className="flex flex-col" style={{ gap: 10 }} data-testid="auc-results">
+      {all && <Confetti />}
+      <Card tone="gold" style={{ textAlign: 'center', padding: '14px 10px' }}>
+        {all ? (
+          <div data-testid="auc-winner" style={{ animation: 'aucPop .5s ease-out' }}>
+            <div style={{ fontSize: 44, animation: 'aucSpin 3s ease-in-out infinite' }}>🏆</div>
+            <p className="font-display font-black" style={{ fontSize: 20, margin: 0, color: C.gold }}>{fin.draw ? `🤝 ფრე! ${winnerNames.join(' & ')}` : iWon ? 'შენ მოიგე! 🎉' : `${winnerNames.join(' & ')} ${winnerNames.length > 1 ? 'იგებენ' : 'იგებს'}!`}</p>
+            <p className="font-mono" style={{ fontSize: 11.5, color: C.mute, margin: '4px 0 0' }}>{room.settings.people ? '🗳 ხალხმა გადაწყვიტა' : room.settings.reveal === 'places' ? 'ყველაზე ძლიერი გუნდი აიწყო 💪 ძალის ციფრები საიდუმლოა 🤫' : 'ყველაზე ძლიერი გუნდი აიწყო 💪'}</p>
+          </div>
+        ) : (
+          <div><div style={{ fontSize: 40, animation: 'aucSpin .5s ease-in-out infinite' }}>🥁</div><p className="font-display font-black" style={{ fontSize: 17, margin: 0, color: C.gold }}>ადგილები…</p></div>
+        )}
+      </Card>
+      {all
+        ? <GameResults title="მაფიის აუქციონი" accent={ACCENT} mine={meId} isHost={isHost} spectator={spectator} onRematch={onRematch} onExit={onExit} shareTitle="აუქციონის შედეგი · voidmafia.one" highlights={highlights}
+          rows={fin.teams.map(t => { const pl = room.players.find(x => x.userId === t.captain); return { userId: t.captain, name: t.captainName, avatar: pl?.avatar, avatarUrl: pl?.avatarUrl, frame: pl?.frame, place: t.place, extra: `დახარჯა ${t.spent}₾` }; })} more={cards} />
+        : cards}
     </div>
   );
 }
@@ -783,10 +786,8 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
         {voiceBar}
         <div className="flex-1 min-h-0 overflow-y-auto">
           <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 16px', gap: 12 }}>
-            <Results room={room} meId={meId} />
+            <Results room={room} meId={meId} isHost={isHost && !amSpectator} spectator={amSpectator} onRematch={() => { void rematch(); }} onExit={() => setExit(true)} />
             {!amSpectator && <EmoteDock onShout={shout} />}
-            {amSpectator || !isHost ? <p className="font-mono text-center" style={{ fontSize: 12.5, color: C.mute, margin: 0 }}>ჰოსტი დაიწყებს ახალ აუქციონს…</p> : <BigButton tone="sun" onClick={() => { void rematch(); }}>💰 ახალი აუქციონი</BigButton>}
-            <BigButton tone="ghost" onClick={() => setExit(true)}>გასვლა</BigButton>
             <div style={{ height: 50 }} />
           </div>
         </div>

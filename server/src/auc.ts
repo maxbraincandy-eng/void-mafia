@@ -14,6 +14,7 @@ import {
   kickFromTable, transferHost, nudge, startMatch, advance, bid, passBid, vetoBid, stealPlayer, setSettings, rematch, abortMatch, castVote, endVote, allyPropose, allyAnswer, giftTo, takeTimeout, say, muteUser, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches,
   stateFor, tableOf, ENGINE, type AucMatch,
 } from './services/aucService.js';
+import { kingRecord } from './services/kingStats.js';
 import { recordMatch, getBoard, importPool, loadPool, poolCount, removeFromPool, setStrength, addToPool, marketFor, getMarket } from './services/aucStats.js';
 import { isOwner } from './services/testBots.js';
 import { clampStrength } from './services/aucCore.js';
@@ -28,7 +29,7 @@ type Ack = (r: unknown) => void;
 const ROOM = (id: string) => `auc:${id}`;
 const userId = (s: AppSocket): string => s.data.profileId ?? s.id;
 
-setMatchRecorder(r => { void recordMatch(r).catch(e => console.warn('[auc] a match could not be kept:', (e as Error)?.message ?? e)); });
+setMatchRecorder(r => { void kingRecord('auc', r); void recordMatch(r).catch(e => console.warn('[auc] a match could not be kept:', (e as Error)?.message ?? e)); });
 
 function unpack<T extends object>(a: unknown, b: unknown): [T, Ack] {
   if (typeof a === 'function') return [{} as T, a as Ack];

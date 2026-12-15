@@ -12,7 +12,7 @@ export const DROP_WAIT_SEC = 15;
 const lastAt = new WeakMap<object, Map<string, number>>();
 
 /** The reaction to broadcast, or why not: 'bad' (not on the list), 'slow', 'hidden' (an unseen watcher), null (not at this table). */
-export function reactSay(m: Table, userId: string, e: unknown, now: number = Date.now()): { u: string; e: string; at: number } | 'bad' | 'slow' | 'hidden' | null {
+export function reactSay(m: Table, userId: string, e: unknown, now: number = Date.now()): { u: string; e: string; name: string; at: number } | 'bad' | 'slow' | 'hidden' | null {
   const player = m.players.find(p => p.userId === userId);
   const watcher = m.spectators.find(s => s.userId === userId);
   if (!player && !watcher) return null;
@@ -22,7 +22,7 @@ export function reactSay(m: Table, userId: string, e: unknown, now: number = Dat
   const last = g.get(userId);
   if (last !== undefined && now - last < REACT_GAP_MS) return 'slow';
   g.set(userId, now);
-  return { u: userId, e, at: now };
+  return { u: userId, e, name: (player ?? watcher)!.nickname, at: now };
 }
 
 /**

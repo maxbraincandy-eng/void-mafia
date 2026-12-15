@@ -12,11 +12,19 @@
  * NAT traversal (mobile data ↔ WiFi) is handled by the LiveKit server's
  * ICE/TURN — no app-side TURN config needed.
  */
-import {
-  Room, RoomEvent, Track, ConnectionState, VideoQuality,
-  type RemoteTrack, type RemoteTrackPublication, type RemoteParticipant,
-} from 'livekit-client';
-import { roomOptionsFor } from '@/lib/livekitRoomOptions';
+// livekit-client is ~1 MB: it is loaded the first time a voice room is joined, not with the app (see loadLk).
+import type * as LK from 'livekit-client';
+type Room = LK.Room; type ConnectionState = LK.ConnectionState;
+type RemoteTrack = LK.RemoteTrack; type RemoteTrackPublication = LK.RemoteTrackPublication; type RemoteParticipant = LK.RemoteParticipant;
+let RoomCls!: typeof LK.Room, RoomEvent!: typeof LK.RoomEvent, Track!: typeof LK.Track, ConnectionState!: typeof LK.ConnectionState, VideoQuality!: typeof LK.VideoQuality;
+let roomOptionsFor!: typeof import('@/lib/livekitRoomOptions').roomOptionsFor;
+let lkLoad: Promise<void> | null = null;
+function loadLk(): Promise<void> {
+  return lkLoad ??= Promise.all([import('livekit-client'), import('@/lib/livekitRoomOptions')]).then(([m, o]) => {
+    RoomCls = m.Room; RoomEvent = m.RoomEvent; Track = m.Track; ConnectionState = m.ConnectionState; VideoQuality = m.VideoQuality;
+    roomOptionsFor = o.roomOptionsFor;
+  }).catch(e => { lkLoad = null; throw e; });
+}
 import { emitWithAck } from '@/lib/socket';
 import { tNow } from '@/store/langStore';
 import { applyVoiceMask, resetVoiceMask, type VoiceMaskPreset } from '@/lib/voiceMask';
@@ -367,7 +375,9 @@ export async function joinLiveKitVoice(identity: string, roomId: string, opts: J
     const { token, url } = await fetchToken(identity, roomId, alive);
     if (seq !== joinSeq) return; // a newer join/leave superseded us
 
-    const r = new Room(roomOptionsFor(roomId));
+    await loadLk();
+    if (seq !== joinSeq) return;
+    const r = new RoomCls(roomOptionsFor(roomId));
     wireRoom(r);
     await r.connect(url, token);
     if (seq !== joinSeq) { r.disconnect(); return; }

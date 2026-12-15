@@ -47,6 +47,7 @@ import { coalesceEmit, isListEvent } from './lib/emitCoalesce.js';
 import { registerGamesLive } from './gamesLive.js';
 import { registerTrustHandlers, handleTrustDisconnect } from './trust.js';
 import { registerLkHandlers, handleLkDisconnect } from './lk.js';
+import { registerKingHandlers } from './services/kingStats.js';
 import { registerGuessHandlers, handleGuessDisconnect } from './guess.js';
 import { registerP2PVoice } from './p2pVoice.js';
 import { registerVoiceDiag } from './voiceDiag.js';
@@ -8887,6 +8888,7 @@ export function attachSocketHandlers(io: AppServer): void {
     registerTrustHandlers(io, socket);
     registerGamesLive(io, socket);
     registerLkHandlers(io, socket);
+    registerKingHandlers(socket);
     registerGuessHandlers(io, socket);
     registerP2PVoice(io, socket);
     registerVoiceDiag(io, socket);
