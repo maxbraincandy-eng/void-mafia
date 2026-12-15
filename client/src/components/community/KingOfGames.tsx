@@ -48,7 +48,7 @@ function KingModal({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     let live = true;
     emitWithAck<{ scope: string }, Res>('king:board', { scope })
-      .then(r => { if (!live) return; if (r?.ok && r.data) { setData(d => ({ ...d, [scope]: r.data })); setErr(null); } else setErr(r?.error ?? 'ვერ ჩაიტვირთა'); })
+      .then(r => { if (!live) return; if (r?.ok && r.data) { setData(d => ({ ...d, [scope]: r.data })); setErr(null); if (scope === 'season') meCache = { at: Date.now(), me: r.data.me }; } else setErr(r?.error ?? 'ვერ ჩაიტვირთა'); })
       .catch(() => { if (live) setErr('კავშირი არ არის'); });
     return () => { live = false; };
   }, [scope]);
@@ -83,18 +83,32 @@ function KingModal({ onClose }: { onClose: () => void }) {
     </div>, document.body);
 }
 
+/** My row of the season board, cached for a minute so the slim hub row can show "ჩემი ადგილი" without a request per visit. */
+let meCache: { at: number; me: KingRow | null } | null = null;
+
 export function KingOfGamesCard() {
   const [open, setOpen] = useState(false);
+  const [me, setMe] = useState<KingRow | null>(meCache?.me ?? null);
+  useEffect(() => {
+    if (meCache && Date.now() - meCache.at < 60_000) return;
+    let live = true;
+    emitWithAck<{ scope: string }, Res>('king:board', { scope: 'season' })
+      .then(r => { if (r?.ok && r.data) { meCache = { at: Date.now(), me: r.data.me }; if (live) setMe(r.data.me); } })
+      .catch(() => { /* a nicety */ });
+    return () => { live = false; };
+  }, [open]);
   return (
     <>
-      <button onClick={() => setOpen(true)} data-testid="king-card" className="w-full flex items-center gap-3 rounded-2xl text-left active:scale-[0.98] transition-all"
-        style={{ padding: '12px 14px', background: 'linear-gradient(135deg, rgba(255,210,74,0.18), rgba(124,58,237,0.14))', border: '1px solid rgba(255,210,74,0.45)' }}>
-        <span style={{ fontSize: 28 }}>👑</span>
+      <button onClick={() => setOpen(true)} data-testid="king-card" className="w-full min-w-0 flex items-center rounded-2xl text-left active:scale-[0.98] transition-transform"
+        style={{ height: 56, gap: 12, padding: '0 14px', background: 'linear-gradient(110deg, rgba(255,210,74,0.2), rgba(124,58,237,0.14))', border: '1px solid rgba(255,210,74,0.42)' }}>
+        <span aria-hidden style={{ fontSize: 24, lineHeight: 1 }}>👑</span>
         <span className="flex-1 min-w-0">
-          <span className="block font-display font-black text-white" style={{ fontSize: 14 }}>თამაშების მეფე</span>
-          <span className="block font-mono text-white/55" style={{ fontSize: 10.5 }}>ერთი თვიური რეიტინგი ყველა თამაშში · პრიზი 500 მონეტა</span>
+          <span className="block font-display font-black text-white truncate" style={{ fontSize: 14, lineHeight: 1.2 }}>თამაშების მეფე</span>
+          <span className="block font-mono truncate" style={{ fontSize: 10.5, lineHeight: 1.3, color: me ? GOLD : 'rgba(255,255,255,0.55)' }}>
+            {me ? `ჩემი ადგილი #${me.rank} · ${me.points} ქულა` : 'თვიური რეიტინგი · 500 მონეტა'}
+          </span>
         </span>
-        <span className="text-white/40">›</span>
+        <span aria-hidden style={{ color: 'rgba(255,210,74,0.7)', fontSize: 20, lineHeight: 1 }}>›</span>
       </button>
       {open && <KingModal onClose={() => setOpen(false)} />}
     </>

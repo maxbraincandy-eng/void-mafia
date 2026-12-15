@@ -2,7 +2,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { emitWithAck } from '@/lib/socket';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 
 const AristocracyTest = lazy(() => import('@/components/quiz/AristocracyTest').then(m => ({ default: m.AristocracyTest })));
 const DilemmasHub = lazy(() => import('@/components/dilemmas/DilemmasHub').then(m => ({ default: m.DilemmasHub })));
@@ -170,23 +170,64 @@ const LIVE_PREFIXES: Record<string, string[]> = {
   blackout: ['blackout'], deathrun: ['deathrun'], mafia: ['mafia'],
 };
 
-/** How many people are at each game right now; refreshed every 10 s while the hub is on screen. */
-function useGamesLive(): (id: string) => number {
-  const [people, setPeople] = useState<Record<string, number>>({});
+interface LiveNow { loaded: boolean; people: (id: string) => number; tables: (id: string) => number }
+
+/** How many people / open tables are at each game right now; refreshed every 10 s while the hub is on screen. */
+function useGamesLive(): LiveNow {
+  const [data, setData] = useState<{ people: Record<string, number>; tables: Record<string, number> }>({ people: {}, tables: {} });
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     let alive = true;
     const load = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      emitWithAck<undefined, { ok: boolean; data?: { people: Record<string, number> } }>('games:live')
-        .then(r => { if (alive && r?.ok && r.data) setPeople(r.data.people); })
-        .catch(() => { /* the numbers are a nicety */ });
+      emitWithAck<undefined, { ok: boolean; data?: { people: Record<string, number>; tables?: Record<string, number> } }>('games:live')
+        .then(r => { if (alive && r?.ok && r.data) setData({ people: r.data.people, tables: r.data.tables ?? {} }); })
+        .catch(() => { /* the numbers are a nicety */ })
+        .finally(() => { if (alive) setLoaded(true); });
     };
     load();
     const iv = window.setInterval(load, 10_000);
     return () => { alive = false; window.clearInterval(iv); };
   }, []);
-  return (id: string) => (LIVE_PREFIXES[id] ?? []).reduce((n, p) => n + (people[p] ?? 0), 0);
+  const sum = (m: Record<string, number>, id: string) => (LIVE_PREFIXES[id] ?? []).reduce((n, p) => n + (m[p] ?? 0), 0);
+  return { loaded, people: id => sum(data.people, id), tables: id => sum(data.tables, id) };
 }
+
+/** Last time a finger / pointer touched the page: the live list does not re-sort under it for 1.5 s. */
+const touchedAt = { t: 0 };
+function useTouchClock() {
+  useEffect(() => {
+    const mark = () => { touchedAt.t = Date.now(); };
+    const evs = ['pointerdown', 'touchstart', 'touchmove', 'wheel'] as const;
+    evs.forEach(e => window.addEventListener(e, mark, { passive: true }));
+    return () => evs.forEach(e => window.removeEventListener(e, mark));
+  }, []);
+}
+
+/**
+ * The live games in a STABLE order: re-sorted (people desc) only when the set of live games changes or a
+ * count moves by 2 or more since the last sort, and never while somebody is touching the page. In between,
+ * the order is kept and only the numbers update.
+ */
+function useStableLiveOrder(items: { id: string; n: number }[]): { id: string; n: number }[] {
+  const ref = useRef<{ order: string[]; counts: Record<string, number> }>({ order: [], counts: {} });
+  const cur = new Map(items.map(i => [i.id, i.n]));
+  const st = ref.current;
+  const setChanged = cur.size !== st.order.length || st.order.some(id => !cur.has(id));
+  const bigChange = st.order.some(id => Math.abs((cur.get(id) ?? 0) - (st.counts[id] ?? 0)) >= 2);
+  const touching = Date.now() - touchedAt.t < 1500;
+  if (st.order.length === 0 || (!touching && (setChanged || bigChange))) {
+    const sorted = [...items].sort((x, y) => y.n - x.n);
+    st.order = sorted.map(i => i.id);
+    st.counts = Object.fromEntries(sorted.map(i => [i.id, i.n]));
+  } else if (setChanged) {
+    st.order = [...st.order.filter(id => cur.has(id)), ...items.filter(i => !st.order.includes(i.id)).map(i => i.id)];
+  }
+  return st.order.map(id => ({ id, n: cur.get(id) ?? 0 }));
+}
+
+const SEC_KEY = 'vm-games-sections';
+function loadSecs(): Record<string, boolean> { try { const v = JSON.parse(localStorage.getItem(SEC_KEY) ?? '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } }
 
 export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () => void; onOpenBackrooms?: () => void }) {
   const t = useT();
@@ -308,7 +349,16 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   const [query, setQuery] = useState('');
   // გართობა is open on arrival: a hub whose every drawer is shut shows the
   // visitor nothing but three headers.
-  const [openSection, setOpenSection] = useState<SectionId | null>('fun');
+  const [secs, setSecs] = useState<Record<string, boolean>>(() => loadSecs());
+  const isOpen = (id: SectionId) => secs[id] ?? id === 'fun';
+  const toggleSec = (id: SectionId) => setSecs(m => {
+    const next = { ...m, [id]: !(m[id] ?? id === 'fun') };
+    try { localStorage.setItem(SEC_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+    return next;
+  });
+  const [searchOpen, setSearchOpen] = useState(false);
+  const reduce = !!useReducedMotion();
+  useTouchClock();
   const [sheet, setSheet] = useState<string | null>(null); // open match-game launcher
   const [recent, setRecent] = useState<string[]>(() => loadRecent());
   const recordRecent = useCallback((id: string) => setRecent(pushRecent(id)), []);
@@ -547,7 +597,10 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   const q = query.trim().toLowerCase();
   const matchesQ = (d: GameDef) => !q || d.title.toLowerCase().includes(q) || d.keywords.toLowerCase().includes(q) || d.sub.toLowerCase().includes(q);
   const liveCount = (d: GameDef) => d.kind === 'match' ? (MATCH[d.id]?.list.length ?? 0) : 0;
-  const playingNow = useGamesLive();
+  const live = useGamesLive();
+  const atAlias = useAliasStore(x => !!x.match), atLies = useLiesStore(x => !!x.match), atDraw = useDrawStore(x => !!x.match),
+    atCn = useCodenamesStore(x => !!x.match), atSpy = useSpyfallStore(x => !!x.match), atWww = useWWWStore(x => !!x.match);
+  const myTable: Record<string, boolean> = { alias: atAlias, lies: atLies, draw: atDraw, codenames: atCn, spyfall: atSpy, www: atWww };
 
   /** The party games that can be put aside while their table is kept: back to the table, if this person is at one. */
   // @returnToTable
@@ -570,117 +623,111 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     else setSheet(d.id);
   };
 
-  const Tile = ({ d }: { d: GameDef }) => {
-    const live = liveCount(d);
-    const at = playingNow(d.id);
-    return (
-      <button onClick={() => openGame(d)}
-        className="relative flex flex-col justify-between rounded-2xl p-3 text-left overflow-hidden transition-all active:scale-[0.97]"
-        style={{ minHeight: 118, background: at > 0 ? 'linear-gradient(160deg, rgba(60,10,22,0.85), rgba(12,10,24,0.78))' : 'rgba(12,10,24,0.72)', border: at > 0 ? '1px solid rgba(255,77,109,0.75)' : `1px solid ${d.accent}40`, boxShadow: at > 0 ? '0 0 0 1px rgba(255,77,109,0.18), 0 4px 22px rgba(255,45,85,0.28)' : `0 4px 18px ${d.accent}12` }}>
-        {at > 0 && (
-          <span className="absolute flex items-center gap-1" style={{ top: 8, left: 8, fontFamily: 'monospace', fontSize: 9, letterSpacing: 1, color: '#fff', background: 'rgba(255,45,85,0.9)', borderRadius: 6, padding: '2px 6px' }}>
-            <span style={{ width: 6, height: 6, borderRadius: 3, background: '#fff', animation: 'vmLivePulse 1.2s ease-in-out infinite' }} />LIVE
-          </span>
-        )}
-        {NEW_GAMES.has(d.id) && <span style={{ position: 'absolute', top: 8, right: 8, fontFamily: 'monospace', fontSize: 8, letterSpacing: 1, color: '#fff', background: 'rgba(124,58,237,0.9)', borderRadius: 6, padding: '2px 6px' }}>NEW</span>}
-        <div className="w-11 h-11 rounded-xl flex items-center justify-center mb-2" style={{ background: `${d.accent}1f` }}>
-          <GameArt d={d} size={34} />
-        </div>
-        <div className="min-w-0">
-          {/* Two lines, not truncate: Georgian sets wider than Latin, so real
-              titles like "ფილოსოფიური ცნობიერება" lost their second half. */}
-          <p className="font-display font-bold text-white text-[13px] leading-tight"
-            style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{d.title}</p>
-          <p className="font-mono text-[10px] text-white/35 leading-tight mt-0.5 truncate">{d.sub}</p>
-          {at > 0 && <p className="font-mono text-[10px] mt-1 font-bold" style={{ color: '#ff6b85' }}>👥 {at} თამაშობს</p>}
-          {live > 0 && <p className="font-mono text-[9px] mt-1" style={{ color: '#7fe0a0' }}>🔴 {live} ღია</p>}
-        </div>
-      </button>
-    );
-  };
-
-  const Grid = ({ items }: { items: GameDef[] }) => (
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">{items.map(d => <Tile key={d.id} d={d} />)}</div>
+  const liveItems = useStableLiveOrder(defs.map(d => ({ id: d.id, n: Math.max(live.people(d.id), myTable[d.id] ? 1 : 0) })).filter(i => i.n > 0));
+  const liveDefs = liveItems.map(i => ({ d: byId(i.id)!, n: i.n })).filter(x => x.d);
+  const flat = SECTIONS.flatMap(sectionGames);
+  const quick = [...recent.map(byId).filter(Boolean) as GameDef[], ...flat.filter(d => NEW_GAMES.has(d.id) && !recent.includes(d.id))].slice(0, 12);
+  const tileOf = (d: GameDef) => (
+    <GameTile key={d.id} d={d} at={live.people(d.id)} open={liveCount(d)} isNew={NEW_GAMES.has(d.id)} onOpen={() => openGame(d)} />
   );
+  const grid = (items: GameDef[]) => <div className="vm-gh-grid">{items.map(tileOf)}</div>;
+  const iconBtn = { width: 56, height: 56, flexShrink: 0, borderRadius: 16, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(255,255,255,0.7)' } as const;
 
   return (
-    <div className="space-y-4">
-      <style>{'@keyframes vmLivePulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(1.5)}}'}</style>
+    <div className="vm-gh" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 116px)' }}>
+      <style>{GH_CSS}</style>
 
-      <KingOfGamesCard />
-
-      {/* Search + refresh */}
-      <div className="flex gap-2 items-center">
-        <div className="flex-1 flex items-center gap-2 px-3 py-2 rounded-xl" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)' }}>
-          <span className="text-white/30 text-sm">🔍</span>
-          <input value={query} onChange={e => setQuery(e.target.value)} placeholder="მოძებნე თამაში…"
-            className="flex-1 bg-transparent font-mono text-sm text-white placeholder-white/25 outline-none" />
-          {query && <button onClick={() => setQuery('')} className="text-white/40 text-sm">✕</button>}
-        </div>
-        <button onClick={handleRefresh} title="Refresh"
-          className="w-10 h-10 flex-shrink-0 flex items-center justify-center rounded-xl font-mono text-sm transition-all active:scale-95"
-          style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.5)' }}>↻</button>
+      {/* Header row: the slim 👑 card, and search as an icon that opens an inline field. */}
+      <div className="flex items-center" style={{ gap: 8 }}>
+        {searchOpen ? (
+          <>
+            <div className="flex-1 min-w-0 flex items-center" style={{ height: 56, gap: 8, padding: '0 14px', borderRadius: 16, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(124,156,255,0.5)' }}>
+              <span aria-hidden className="text-white/40" style={{ fontSize: 15 }}>🔍</span>
+              <input autoFocus data-testid="games-search" value={query} onChange={e => setQuery(e.target.value)} placeholder="მოძებნე თამაში…"
+                className="flex-1 min-w-0 bg-transparent font-mono text-white placeholder-white/30 outline-none" style={{ fontSize: 14 }} />
+              {query && <button onClick={() => setQuery('')} aria-label="გასუფთავება" className="text-white/50" style={{ width: 32, height: 44 }}>✕</button>}
+            </div>
+            <button onClick={() => { setSearchOpen(false); setQuery(''); }} aria-label="ძიების დახურვა" className="font-mono" style={{ ...iconBtn, fontSize: 12 }}>დახ.</button>
+          </>
+        ) : (
+          <>
+            <div className="flex-1 min-w-0"><KingOfGamesCard /></div>
+            <button onClick={() => setSearchOpen(true)} aria-label="ძიება" data-testid="games-search-btn" className="flex items-center justify-center active:scale-95 transition-transform" style={iconBtn}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+            </button>
+          </>
+        )}
       </div>
 
-      {/* Recently played */}
-      {!q && recent.length > 0 && (
-        <div>
-          <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-white/30 mb-2">🕹 ბოლოს ნათამაშები</p>
-          <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1" style={{ scrollbarWidth: 'none' }}>
-            {recent.map(id => byId(id)).filter(Boolean).map(d => (
-              <button key={d!.id} onClick={() => openGame(d!)}
-                className="flex-shrink-0 flex flex-col items-center gap-1.5 w-[68px]" >
-                <div className="w-14 h-14 rounded-2xl flex items-center justify-center" style={{ background: `${d!.accent}1f`, border: `1px solid ${d!.accent}40` }}>
-                  <GameArt d={d!} size={38} />
-                </div>
-                <span className="font-mono text-[9px] text-white/50 text-center leading-tight truncate w-full">{d!.title}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Searching cuts across every section — the point of a search box is not
-          to care which drawer a thing lives in. */}
       {q ? (
         (() => {
-          const items = defs.filter(matchesQ);
+          const items = defs.filter(matchesQ).sort((x, y) => live.people(y.id) - live.people(x.id));
           return items.length
-            ? <Grid items={items} />
-            : <p className="text-center font-mono text-[12px] text-white/30 py-10">ვერაფერი მოიძებნა „{query}"</p>;
+            ? <div><SecLabel text={`შედეგი · ${items.length}`} />{grid(items)}</div>
+            : <p className="text-center font-mono text-[12px] text-white/35" style={{ padding: '40px 0' }}>ვერაფერი მოიძებნა „{query}"</p>;
         })()
       ) : (
-        <div className="space-y-3">
-          {/* გართობა and გონება side by side, as headers you tap; სივრცეები is
-              the short one and sits full width beneath them. */}
-          <div className="grid grid-cols-2 gap-2.5">
-            {SECTIONS.filter(sec => sec.id !== 'spaces').map(sec => (
-              <SectionHeader
-                key={sec.id}
-                sec={sec}
-                count={sectionGames(sec).length}
-                open={openSection === sec.id}
-                onToggle={() => setOpenSection(openSection === sec.id ? null : sec.id)}
-              />
-            ))}
-          </div>
-          {SECTIONS.filter(sec => sec.id !== 'spaces').map(sec => (
-            openSection === sec.id ? <Grid key={sec.id} items={sectionGames(sec)} /> : null
-          ))}
-
-          {SECTIONS.filter(sec => sec.id === 'spaces').map(sec => (
-            <div key={sec.id} className="space-y-3">
-              <SectionHeader
-                sec={sec}
-                count={sectionGames(sec).length}
-                open={openSection === sec.id}
-                onToggle={() => setOpenSection(openSection === sec.id ? null : sec.id)}
-                wide
-              />
-              {openSection === sec.id && <Grid items={sectionGames(sec)} />}
+        <>
+          {/* 1 — who is playing right now */}
+          <section data-testid="games-live">
+            <div className="flex items-center" style={{ gap: 8, marginBottom: 8 }}>
+              <SecLabel text="ახლა ცოცხალია" dot count={liveDefs.length || undefined} accent="#ff4d6d" grow />
+              <button onClick={handleRefresh} aria-label="განახლება" className="flex items-center justify-center text-white/45 active:scale-90 transition-transform" style={{ width: 44, height: 44, marginRight: -8 }}>↻</button>
             </div>
-          ))}
-        </div>
+            {!live.loaded && liveDefs.length === 0 ? (
+              <div className="vm-gh-live-grid">{[0, 1].map(i => <div key={i} className="vm-gh-skel" style={{ height: 84, borderRadius: 18 }} />)}</div>
+            ) : liveDefs.length === 0 ? (
+              <p className="font-mono text-center text-white/45" style={{ fontSize: 12.5, margin: 0, padding: '14px 12px', borderRadius: 16, border: '1px dashed rgba(255,255,255,0.12)' }}>ახლა ცოცხალი მაგიდა არ არის — იყავი პირველი 🎲</p>
+            ) : (
+              <div className="vm-gh-live-grid">
+                {liveDefs.map(({ d, n }) => (
+                  <LiveTile key={d.id} wide={liveDefs.length === 1} d={d} n={n} tables={live.tables(d.id)} mine={!!myTable[d.id]} reduce={reduce}
+                    onOpen={() => openGame(d)} onReturn={() => returnToTable(d.id)} />
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* 2 — last played + newly added, one scroller */}
+          {quick.length > 0 && (
+            <section>
+              <SecLabel text="🕹 ბოლოს ნათამაშები · ახალი" />
+              <div className="vm-gh-rail">
+                {quick.map(d => (
+                  <button key={d.id} onClick={() => openGame(d)} className="vm-gh-chip active:scale-95 transition-transform">
+                    <span className="relative flex items-center justify-center" style={{ width: 48, height: 48, borderRadius: 14, background: `${d.accent}1f`, border: `1px solid ${d.accent}44` }}>
+                      <GameArt d={d} size={34} />
+                      {NEW_GAMES.has(d.id) && <span aria-label="ახალი" style={{ position: 'absolute', top: -3, right: -3, width: 9, height: 9, borderRadius: 5, background: '#a855f7', boxShadow: '0 0 0 2px #0c0a18, 0 0 8px #a855f7' }} />}
+                    </span>
+                    <span className="font-display font-semibold text-white/75 text-center" style={{ fontSize: 10.5, lineHeight: 1.2, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', width: '100%' }}>{d.title}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* 3 — the catalogue, by category */}
+          <div className="flex flex-col" style={{ gap: 12 }}>
+            {SECTIONS.map(sec => {
+              const items = sectionGames(sec);
+              const open = isOpen(sec.id);
+              const liveIn = items.filter(d => live.people(d.id) > 0).length;
+              return (
+                <section key={sec.id}>
+                  <SectionHeader sec={sec} count={items.length} liveIn={liveIn} open={open} onToggle={() => toggleSec(sec.id)} />
+                  <AnimatePresence initial={false}>
+                    {open && (
+                      <motion.div key="body" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: reduce ? 0 : 0.22, ease: 'easeOut' }} style={{ overflow: 'hidden' }}>
+                        <div style={{ paddingTop: 8 }}>{grid(items)}</div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </section>
+              );
+            })}
+          </div>
+        </>
       )}
 
       {/* ── Centered launcher modal for match games ───────────────────── */}
@@ -743,57 +790,89 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   );
 }
 
-/**
- * A section header that is also its own switch.
- *
- * The lit edge and the chevron both turn with the open state, so the thing you
- * pressed visibly is the thing that opened — with two of these side by side and
- * one grid appearing below them, that feedback is the only way to tell which
- * one you are looking at.
- */
-function SectionHeader({ sec, count, open, onToggle, wide }: {
-  sec: SectionDef; count: number; open: boolean; onToggle: () => void; wide?: boolean;
-}) {
+// ── Hub building blocks ──────────────────────────────────────────────────────
+// Spacing scale: 8 / 12 / 16. Everything is a real <button> that contains the game's title.
+const GH_CSS = `
+@keyframes vmLivePulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(1.5)}}
+@keyframes vmGhShimmer{0%{background-position:-200% 0}100%{background-position:200% 0}}
+.vm-gh{display:flex;flex-direction:column;gap:16px;padding-left:16px;padding-right:16px}
+.vm-gh-dot{display:inline-block;width:6px;height:6px;border-radius:3px;background:#ff4d6d;flex-shrink:0;animation:vmLivePulse 1.2s ease-in-out infinite}
+.vm-gh-grid{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.vm-gh-live-grid{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(156px,1fr))}
+.vm-gh-wide{grid-column:1/-1}
+.vm-gh-skel{background:linear-gradient(100deg,rgba(255,255,255,.04) 30%,rgba(255,255,255,.10) 50%,rgba(255,255,255,.04) 70%);background-size:200% 100%;animation:vmGhShimmer 1.4s linear infinite}
+.vm-gh-rail{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding-left:16px;scrollbar-width:none;margin:0 -16px;padding:4px 16px 8px;-webkit-overflow-scrolling:touch}
+.vm-gh-rail::-webkit-scrollbar{display:none}
+.vm-gh-chip{flex:0 0 76px;min-height:44px;scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 4px;border-radius:16px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07)}
+@media (prefers-reduced-motion:reduce){.vm-gh-skel{animation:none}.vm-gh *{animation-duration:0s!important;transition-duration:0s!important}}
+@media (min-width:1024px){.vm-gh-wide{grid-column:auto}.vm-gh-rail{scroll-padding-left:0}.vm-gh-grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}.vm-gh-live-grid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}.vm-gh-rail{margin:0;padding-inline:0}}
+`;
+
+function SecLabel({ text, count, accent = '#9aa3ff', grow, dot }: { text: string; count?: number; accent?: string; grow?: boolean; dot?: boolean }) {
   return (
-    <button
-      onClick={() => { haptic('selection'); onToggle(); }}
-      className={`w-full flex items-center rounded-2xl transition-all active:scale-[0.98] ${wide ? 'gap-3 px-3.5 py-2.5' : 'gap-2.5 px-3 py-3'}`}
-      style={{
-        background: open
-          ? `linear-gradient(150deg, ${sec.accent}22, rgba(255,255,255,0.02))`
-          : 'rgba(255,255,255,0.03)',
-        border: `1px solid ${open ? `${sec.accent}66` : 'rgba(255,255,255,0.07)'}`,
-        boxShadow: open ? `0 6px 20px ${sec.accent}1f` : 'none',
-      }}
-    >
-      <span
-        className="flex-shrink-0 flex items-center justify-center rounded-xl"
-        style={{
-          width: wide ? 30 : 34, height: wide ? 30 : 34, fontSize: wide ? 15 : 17,
-          background: `${sec.accent}${open ? '26' : '14'}`,
-          border: `1px solid ${sec.accent}${open ? '4d' : '26'}`,
-        }}
-      >{sec.emoji}</span>
-      <span className="min-w-0 flex-1 text-left">
-        <span className="block font-display font-bold leading-tight truncate"
-          style={{ fontSize: wide ? 13.5 : 14, color: open ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.6)' }}>
-          {sec.title}
-        </span>
-        <span className="block font-mono text-[10px] leading-none mt-1"
-          style={{ color: open ? `${sec.accent}cc` : 'rgba(255,255,255,0.25)' }}>
-          {count} თამაში
-        </span>
+    <div className="flex items-center" style={{ gap: 8, marginBottom: grow ? 0 : 8, flex: grow ? 1 : undefined, minWidth: 0 }}>
+      {dot && <span className="vm-gh-dot" />}
+      <span className="font-display font-bold truncate" style={{ fontSize: 13, letterSpacing: 0.2, background: `linear-gradient(90deg, #fff, ${accent})`, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>{text}</span>
+      {count != null && <span className="font-mono font-bold" style={{ fontSize: 10.5, padding: '2px 8px', borderRadius: 999, color: accent, background: `${accent}22` }}>{count}</span>}
+      <span aria-hidden className="flex-1" style={{ height: 1, background: `linear-gradient(90deg, ${accent}44, transparent)` }} />
+    </div>
+  );
+}
+
+/** A compact catalogue tile: 40 px icon, title, one line of subtitle; a red dot + number when people are at it. */
+function GameTile({ d, at, open, isNew, onOpen }: { d: GameDef; at: number; open: number; isNew: boolean; onOpen: () => void }) {
+  return (
+    <button onClick={onOpen} className="relative flex items-center text-left active:scale-[0.97] transition-transform min-w-0"
+      style={{ minHeight: 64, gap: 12, padding: '10px 12px', borderRadius: 16, background: at > 0 ? 'linear-gradient(135deg, rgba(70,12,28,0.7), rgba(12,10,24,0.75))' : 'rgba(12,10,24,0.72)', border: `1px solid ${at > 0 ? 'rgba(255,77,109,0.55)' : `${d.accent}33`}` }}>
+      <span className="relative flex-shrink-0 flex items-center justify-center" style={{ width: 40, height: 40, borderRadius: 12, background: `${d.accent}1f` }}><GameArt d={d} size={30} />{isNew && <span aria-label="ახალი" className="absolute" style={{ top: -3, right: -3, width: 8, height: 8, borderRadius: 4, background: '#a855f7', boxShadow: '0 0 0 2px #0c0a18, 0 0 6px #a855f7' }} />}</span>
+      <span className="flex-1 min-w-0">
+        <span className="block font-display font-bold text-white" style={{ fontSize: 12.5, lineHeight: 1.2, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' }}>{d.title}</span>
+        {at > 0
+          ? <span className="flex items-center font-mono font-bold" style={{ gap: 5, fontSize: 10, marginTop: 2, color: '#ff6b85' }}><span className="vm-gh-dot" />{at} თამაშობს</span>
+          : open > 0
+          ? <span className="block font-mono truncate" style={{ fontSize: 10, marginTop: 2, color: '#7fe0a0' }}>● {open} ღია</span>
+          : <span className="block font-mono truncate text-white/35" style={{ fontSize: 10, marginTop: 2 }}>{d.sub}</span>}
       </span>
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-        strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"
-        className="flex-shrink-0"
-        style={{
-          color: open ? sec.accent : 'rgba(255,255,255,0.25)',
-          transform: open ? 'rotate(180deg)' : 'none',
-          transition: 'transform 180ms ease, color 180ms ease',
-        }}>
-        <path d="M6 9l6 6 6-6" />
-      </svg>
+    </button>
+  );
+}
+
+/** A big tile for a game people are at right now. The wrapper is a div so the "back to my table" chip is not a button inside a button. */
+function LiveTile({ d, n, tables, mine, reduce, wide, onOpen, onReturn }: { wide: boolean; d: GameDef; n: number; tables: number; mine: boolean; reduce: boolean; onOpen: () => void; onReturn: () => void }) {
+  return (
+    <motion.div layout={!reduce} transition={{ type: 'spring', stiffness: 380, damping: 34 }}
+      className={`flex flex-col overflow-hidden${wide ? ' vm-gh-wide' : ''}`}
+      style={{ borderRadius: 18, background: 'linear-gradient(150deg, rgba(76,12,30,0.9), rgba(14,10,26,0.88))', border: '1px solid rgba(255,77,109,0.7)', boxShadow: '0 0 0 1px rgba(255,77,109,0.14), 0 6px 24px rgba(255,45,85,0.18)' }}>
+      <button onClick={onOpen} className="relative flex items-center text-left active:scale-[0.98] transition-transform min-w-0" style={{ minHeight: 84, gap: 12, padding: '12px 12px' }}>
+        <span className="flex-shrink-0 flex items-center justify-center" style={{ width: 52, height: 52, borderRadius: 16, background: `${d.accent}26`, border: `1px solid ${d.accent}55` }}><GameArt d={d} size={38} /></span>
+        <span className="flex-1 min-w-0">
+          <span className="flex items-center font-mono font-bold" style={{ gap: 5, fontSize: 9, letterSpacing: 1, color: '#ff8da1', marginBottom: 3 }}>
+            <span className="vm-gh-dot" />LIVE
+          </span>
+          <span className="block font-display font-bold text-white" style={{ fontSize: 14, lineHeight: 1.2, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{d.title}</span>
+          <span className="block font-mono font-bold truncate" style={{ fontSize: 11, marginTop: 3, color: '#ff8da1' }}>👥 {n}{tables > 0 ? ` · ${tables} მაგიდა` : ''}</span>
+        </span>
+      </button>
+      {mine && (
+        <button onClick={onReturn} data-testid={`return-${d.id}`} className="font-display font-bold active:scale-[0.98] transition-transform"
+          style={{ minHeight: 44, margin: '0 8px 8px', borderRadius: 12, fontSize: 12.5, color: '#2a0a12', background: 'linear-gradient(90deg, #ff8da1, #ffb36b)' }}>↩ დაბრუნება მაგიდასთან</button>
+      )}
+    </motion.div>
+  );
+}
+
+/** A category header that is also its own switch: gradient edge in the category colour, count pill, how many of its games are live. */
+function SectionHeader({ sec, count, liveIn, open, onToggle }: { sec: SectionDef; count: number; liveIn: number; open: boolean; onToggle: () => void }) {
+  return (
+    <button onClick={() => { haptic('selection'); onToggle(); }} aria-expanded={open}
+      className="w-full flex items-center active:scale-[0.99] transition-transform"
+      style={{ minHeight: 48, gap: 12, padding: '0 12px', borderRadius: 16, background: `linear-gradient(100deg, ${sec.accent}${open ? '2e' : '16'}, rgba(255,255,255,0.02) 70%)`, border: `1px solid ${sec.accent}${open ? '66' : '2e'}` }}>
+      <span aria-hidden className="flex-shrink-0 flex items-center justify-center" style={{ width: 32, height: 32, borderRadius: 10, fontSize: 16, background: `${sec.accent}22` }}>{sec.emoji}</span>
+      <span className="flex-1 min-w-0 text-left font-display font-bold truncate" style={{ fontSize: 14, color: open ? '#fff' : 'rgba(255,255,255,0.75)' }}>{sec.title}</span>
+      {liveIn > 0 && <span className="flex items-center font-mono font-bold" style={{ gap: 4, fontSize: 10.5, color: '#ff6b85' }}><span className="vm-gh-dot" />{liveIn}</span>}
+      <span className="font-mono font-bold" style={{ fontSize: 10.5, padding: '2px 8px', borderRadius: 999, color: sec.accent, background: `${sec.accent}22` }}>{count}</span>
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0"
+        style={{ color: open ? sec.accent : 'rgba(255,255,255,0.3)', transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 180ms ease' }}><path d="M6 9l6 6 6-6" /></svg>
     </button>
   );
 }
