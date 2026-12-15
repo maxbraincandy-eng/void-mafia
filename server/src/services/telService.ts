@@ -526,3 +526,6 @@ export function emote(matchId: string, userId: string, e: unknown, now: number =
 export const telVoiceRoom = (matchId: string): string => `tel_${matchId}`;
 export const telVoiceRights = voiceRights('tel', id => matches.get(id) ?? null);
 export function _reset(): void { matches.clear(); playerMatch.clear(); }
+
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export const allMatches = () => [...matches.values()];

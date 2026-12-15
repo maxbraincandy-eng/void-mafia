@@ -7,6 +7,8 @@ import { getPlayer } from '../services/playerService.js';
 import { lightAvatar } from './avatarUrl.js';
 import { canDo, logKick } from '../services/moderationService.js';
 import type { Who, Seat, Table } from '../services/tableKit.js';
+import { chatSay, chatMute, chatHistory } from '../services/tableChat.js';
+import { terminateToLobby, returnToLobby, sweepFinished, type LobbyOps } from '../services/tableLobby.js';
 
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 type AppServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
@@ -49,6 +51,21 @@ export interface TableAdapter<M extends Table> {
   leaveOther(io: AppServer, socket: AppSocket, keepMatchId?: string): void;
   /** What a new watcher is sent at once besides the state (a drawing so far). */
   onWatch?(socket: AppSocket, m: M): void;
+  /** How the game goes back to its lobby: `<prefix>:terminate`, `:to_lobby` and the return after a while. */
+  lobby?: LobbyOps<any>;
+  /** No shared chat (the game's own talk is enough). */
+  noChat?: boolean;
+}
+
+const sweeping = new Set<string>();
+/** Every few seconds: tables that have been over for a while go back to the lobby, for everybody at them. */
+function startSweeper<M extends Table>(io: AppServer, a: TableAdapter<M>): void {
+  if (!a.lobby || sweeping.has(a.prefix)) return;
+  sweeping.add(a.prefix);
+  const since = new Map<string, number>();
+  setInterval(() => {
+    try { for (const r of sweepFinished(a.lobby!, since)) a.settle(io, r.id, a.getMatch(r.id)); } catch { /* the next pass tries again */ }
+  }, 5000).unref?.();
 }
 
 const userId = (s: AppSocket): string => s.data.profileId ?? s.id;
@@ -122,5 +139,64 @@ export function registerTableExtras<M extends Table>(io: AppServer, socket: AppS
     if (r === 'cooldown') return cb(err('cooldown'));
     socketForUser(io, r.to.userId, r.to.socketId)?.emit(`${a.prefix}:nudged` as any, { from: r.from });
     cb(ok(null));
+  });
+
+  registerTableLobbyChat(io, socket, a);
+}
+
+/** What the lobby and chat events need of a game: it can be a game that does not use the rest of the kit (alias). */
+export type LobbyChatAdapter<M extends Table> = Pick<TableAdapter<M>, 'prefix' | 'room' | 'getMatch' | 'settle' | 'lobby' | 'noChat'>;
+
+/** `<prefix>:terminate`, `:to_lobby` (and the return after a while), `:tchat`, `:tchat_hist`, `:tchat_mute`. */
+export function registerTableLobbyChat<M extends Table>(io: AppServer, socket: AppSocket, a: LobbyChatAdapter<M>): void {
+  const uid = () => userId(socket);
+  const on = (event: string, handler: (data: any, cb: (r: any) => void) => void) =>
+    socket.on(`${a.prefix}:${event}` as any, (data: any, cb: unknown) => {
+      const [payload, ack] = typeof data === 'function' ? [{}, data] : [data ?? {}, cb];
+      const reply = typeof ack === 'function' ? (ack as (r: any) => void) : () => {};
+      try { handler(payload, reply); } catch (e: any) { reply(err(e?.message ?? 'error')); }
+    });
+  if (a.lobby) startSweeper(io, a as unknown as TableAdapter<M>);
+
+  /** ⛔ The host ends the game that is going on: everybody is back in the lobby, seats and host kept. */
+  if (a.lobby) {
+    const lobby = a.lobby;
+    on('terminate', (data: { matchId?: string }, cb) => {
+      const id = String(data?.matchId);
+      const r = terminateToLobby(lobby, id, uid());
+      if (!r) return cb(err('Cannot end the game'));
+      io.to(a.room(id)).emit(`${a.prefix}:notice` as any, { id, text: 'ჰოსტმა თამაში დაასრულა — ყველა ლობიში ბრუნდება.' });
+      a.settle(io, id, a.getMatch(id));
+      cb(ok(null));
+    });
+    /** After a game, anybody at the table brings everybody back to the lobby. */
+    on('to_lobby', (data: { matchId?: string }, cb) => {
+      const id = String(data?.matchId);
+      const r = returnToLobby(lobby, id, uid());
+      if (!r) return cb(err('Cannot return to the lobby'));
+      a.settle(io, id, a.getMatch(id));
+      cb(ok(null));
+    });
+  }
+
+  if (a.noChat) return;
+  /** 💬 Players and visible watchers write; the last lines are kept for whoever comes later. */
+  on('tchat', (data: { matchId?: string; text?: string }, cb) => {
+    const m = a.getMatch(String(data?.matchId));
+    if (!m) return cb(err('Match not found'));
+    const r = chatSay(m, uid(), data?.text);
+    if (r === null) return cb(err('Cannot write'));
+    if (typeof r === 'string') return cb(err(r));
+    io.to(a.room(m.id)).emit(`${a.prefix}:tchat` as any, { id: m.id, ...r });
+    cb(ok(null));
+  });
+  on('tchat_hist', (data: { matchId?: string }, cb) => {
+    const m = a.getMatch(String(data?.matchId));
+    cb(m && (m.players.some(p => p.userId === uid()) || m.spectators.some(s => s.userId === uid())) ? ok(chatHistory(m)) : err('Match not found'));
+  });
+  /** 🔇 The host or staff silences somebody. */
+  on('tchat_mute', (data: { matchId?: string; targetUserId?: string; on?: boolean }, cb) => {
+    const m = a.getMatch(String(data?.matchId));
+    cb(m && chatMute(m, uid(), String(data?.targetUserId), data?.on !== false) ? ok(null) : err('Cannot silence them'));
   });
 }

@@ -662,3 +662,6 @@ export const spyfallVoiceRoom = (matchId: string): string => `spyfall_${matchId}
  * up in the room. Null for a room that is not a ჯაშუში one, so the token route can leave every other game alone.
  */
 export const spyfallVoiceRights = voiceRights('spyfall', id => matches.get(id) ?? null);
+
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export const allMatches = () => [...matches.values()];

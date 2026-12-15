@@ -18,7 +18,9 @@ import {
   createMatch, getMatch, getMatchByCode, listMatches, joinMatch, leaveMatch,
   startMatch, beginVoting, castVote, forceFinishRound, nextRound, rematch,
   disconnectSocket, resumeForUser, getSafeState, recipients, MIN_PLAYERS,
+  allMatches,
 } from './services/whoSaidService.js';
+import { registerTableLobbyChat } from './lib/tableSockets.js';
 import { READ_SECONDS, VOTE_SECONDS } from './services/whoSaidPhrases.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { trackCompletion, ADAPTERS } from './services/gameProgressService.js';
@@ -168,6 +170,11 @@ export function registerWhoSaidHandlers(io: AppServer, socket: AppSocket): void 
       schedulePhase(io, m.id);
       cb(ok(getSafeState(m, uid())));
     } catch (e: any) { cb(err(e?.message ?? 'ვერ მოხერხდა.')); }
+  });
+
+  registerTableLobbyChat<any>(io, socket, {
+    prefix: 'ws', room: ROOM, getMatch, noChat: true, settle: (_io, id, m) => { if (m) broadcastState(io, id); broadcastList(io); },
+    lobby: { all: allMatches, get: getMatch, over: 'finished', lobby: 'waiting', rematch: (id: string, by: string) => { const m = rematch(id, by); if (m) clearPhase(id); return m; } },
   });
 
   socket.on('ws:rematch' as any, (data: any, cb: any) => {

@@ -819,6 +819,16 @@ export function startMatch(matchId: string, hostId: string): WWWMatch | null {
   return m;
 }
 
+/** After a game (or ended by the host): the same table, the same teams, back in the lobby with the score gone. */
+export function rematch(matchId: string, byUserId: string): WWWMatch | null {
+  const m = matches.get(matchId);
+  if (!m || m.hostId !== byUserId || m.status !== 'finished') return null;
+  m.status = 'waiting'; m.questions = []; m.currentQuestionIndex = 0; m.answers = {}; m.timerEndsAt = null;
+  m.dissolved = false; m.endReason = null;
+  for (const id of Object.keys(m.scores)) m.scores[id] = 0;
+  return m;
+}
+
 export function advanceToDiscussion(matchId: string, hostId: string): WWWMatch | null {
   const m = matches.get(matchId);
   if (!m || m.hostId !== hostId || m.status !== 'question') return null;
@@ -979,3 +989,6 @@ export function wwwVoiceRights(room: string, identity: string): { canPublish: bo
 
 /** Tests only: forget every table. */
 export function _resetForTests(): void { matches.clear(); userMatch.clear(); }
+
+/** Every table, for the sweeper that brings finished games back to the lobby. */
+export const allMatches = () => [...matches.values()];

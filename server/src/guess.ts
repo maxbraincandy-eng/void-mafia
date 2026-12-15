@@ -12,8 +12,7 @@ import {
 import {
   setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch,
   kickFromTable, transferHost, nudge, startMatch, advance, setSettings, chooseTeam, shuffleTeams, startTurn, mark, lastName, rematch, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches,
-  stateFor, tableOf, ENGINE, type GuessMatch,
-} from './services/guessService.js';
+  stateFor, tableOf, ENGINE, type GuessMatch, allMatches } from './services/guessService.js';
 import { recordMatch, getBoard } from './services/guessStats.js';
 import { loadPool } from './services/aucStats.js';
 import { emitToPlayers } from './lib/liveSocket.js';
@@ -92,6 +91,7 @@ export function registerGuessHandlers(io: AppServer, socket: AppSocket): void {
   const STALE = 'თამაში განახლდა — გადატვირთე აპი და თავიდან სცადე.';
 
   registerTableExtras<GuessMatch>(io, socket, {
+    lobby: { all: allMatches, get: getMatch, over: 'results', lobby: 'lobby', rematch: rematch },
     prefix: 'guess', label: 'გამოიცანი მოთამაშე', room: ROOM, getMatch, getMatchByCode, spectate: spectateMatch, kick: kickFromTable, transferHost, nudge,
     listWatchable, stateFor, broadcast: broadcastState, settle, leaveOther: leaveOtherTable, onWatch: () => {},
   });

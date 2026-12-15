@@ -16,8 +16,7 @@ import {
 import {
   setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch,
   kickFromTable, transferHost, nudge, startMatch, advance, applyInput, pickChar, pickTeam, setMode, setTarget, setArena, addBot, removeBot, rematch, emote,
-  resumeForUser, disconnectSocket, sweepIdle, activeMatches, snapshotOf, stateFor, tableOf, ENGINE, type BxMatch, type TickOut,
-} from './services/bxService.js';
+  resumeForUser, disconnectSocket, sweepIdle, activeMatches, snapshotOf, stateFor, tableOf, ENGINE, type BxMatch, type TickOut, allMatches } from './services/bxService.js';
 import { recordMatch, getBoard } from './services/bxStats.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
@@ -114,6 +113,7 @@ export function registerBxHandlers(io: AppServer, socket: AppSocket): void {
   const STALE = 'თამაში განახლდა — გადატვირთე აპი და თავიდან სცადე.';
 
   registerTableExtras<BxMatch>(io, socket, {
+    lobby: { all: allMatches, get: getMatch, over: 'results', lobby: 'lobby', rematch: rematch },
     prefix: 'bx',
     label: 'ბალისტიქსი',
     room: ROOM,

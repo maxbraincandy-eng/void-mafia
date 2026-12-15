@@ -13,6 +13,7 @@ import {
   advanceToDiscussion, submitAnswer, judgeAnswer, nextQuestion, sendChat, seesChat,
   disconnectSocket, endIfHostGone, resumeForUser, kickFromTable, transferHost, nudge, tableOf, tableView,
   toPublic, autoAdvanceToJudging, HOST_GRACE_MS, type WWWMatch, type WWWTable,
+  allMatches, rematch,
 } from './services/wwwService.js';
 import { voiceJoin, voiceLeave, voiceGetMatchId } from './services/wwwVoiceService.js';
 import { buildIceConfig } from './lib/iceConfig.js';
@@ -140,6 +141,8 @@ const adapter: TableAdapter<WWWTable> = {
   broadcast: (io, id) => { const m = getMatch(id); if (m) broadcast(io, m); },
   settle: (io, id, t) => settle(io, id, t?.match ?? null),
   leaveOther: (io, socket, keep) => leaveOtherTable(io, socket, keep),
+  lobby: { all: allMatches, get: getMatch, over: 'finished', lobby: 'waiting', rematch },
+  noChat: true,
 };
 
 export function registerWWWHandlers(io: AppServer, socket: AppSocket): void {
