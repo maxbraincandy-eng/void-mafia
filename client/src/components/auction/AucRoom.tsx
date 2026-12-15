@@ -664,7 +664,7 @@ function ChatDock({ chat, canModerate, meId, hostId }: { chat: AucChatLine[]; ca
   const [note, setNote] = useState<string | null>(null);
   useTick(1000);
   const now = Date.now();
-  const recent = chat.filter(l => now - l.at < 14000).slice(-4);
+  const recent = chat.filter(l => now - l.at < 10000).slice(-3); // a line shows for 10 s, then it is gone
   const send = async () => {
     const t = text.trim();
     if (!t) return;
@@ -689,10 +689,10 @@ function ChatDock({ chat, canModerate, meId, hostId }: { chat: AucChatLine[]; ca
       <div className="fixed flex items-center" style={{ left: 10, right: 10, bottom: 'calc(env(safe-area-inset-bottom, 0px) + 10px)', gap: 6, zIndex: 746, pointerEvents: 'none', justifyContent: open ? 'stretch' : 'flex-end' }}>
         {open ? (
           <div className="flex items-center flex-1" style={{ gap: 6, pointerEvents: 'auto', maxWidth: 460, margin: '0 auto' }}>
-            <input value={text} onChange={e => setText(e.target.value.slice(0, 90))} onKeyDown={e => { if (e.key === 'Enter') void send(); }} autoFocus placeholder={note ?? 'დაწერე ყველასთვის…'} data-testid="auc-chat-input" maxLength={90}
+            <input value={text} onChange={e => setText(e.target.value.slice(0, 90))} onKeyDown={e => { if (e.key === 'Enter') void send(); }} autoFocus onBlur={e => { const to = e.relatedTarget as HTMLElement | null; if (!text.trim() && !to?.closest?.('[data-testid^="auc-chat-"]')) window.setTimeout(() => setOpen(false), 150); }} placeholder={note ?? 'დაწერე ყველასთვის…'} data-testid="auc-chat-input" maxLength={90}
               style={{ flex: 1, minWidth: 0, height: 42, borderRadius: 21, padding: '0 14px', fontSize: 14, color: '#fff', background: 'rgba(10,31,22,0.96)', border: `1.5px solid ${note ? C.red : C.line}`, outline: 'none' }} />
             <button onClick={() => { void send(); }} disabled={!text.trim()} data-testid="auc-chat-send" aria-label="გაგზავნა" className="font-display font-black" style={{ width: 42, height: 42, borderRadius: 21, color: '#2a1204', background: 'linear-gradient(135deg,#ffd24a,#ff9f1c)', opacity: text.trim() ? 1 : 0.5 }}>➤</button>
-            <button onClick={() => setOpen(false)} aria-label="ჩატის დახურვა" style={{ width: 36, height: 42, color: C.mute, fontSize: 16 }}>✕</button>
+            <button onClick={() => setOpen(false)} aria-label="ჩატის დახურვა" data-testid="auc-chat-close" style={{ height: 42, padding: '0 12px', borderRadius: 21, color: '#fff', fontSize: 12.5, whiteSpace: 'nowrap', background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.3)' }} className="font-display font-bold">▾ დახურვა</button>
           </div>
         ) : (
           <button onClick={() => setOpen(true)} data-testid="auc-chat-open" aria-label="ჩატი" style={{ pointerEvents: 'auto', width: 46, height: 46, borderRadius: 23, fontSize: 20, background: 'rgba(10,31,22,0.94)', border: `1.5px solid ${C.line}`, boxShadow: '0 4px 14px rgba(0,0,0,.4)' }}>💬</button>
