@@ -31,6 +31,8 @@ export interface Seat extends Required<Who> {
   socketId: string;
   nickname: string;
   connected: boolean;
+  /** A bot the host added (userId `bot:<game>:<n>`): always present, never heard, never counted. See tableBots.ts. */
+  bot?: boolean;
 }
 
 /** What the kit needs a game's table to have. A game's own table has a great deal more. */
@@ -118,7 +120,7 @@ export function nextHost<P extends Seat>(players: P[]): string | null {
 export function nudgeTarget<P extends Seat>(m: Table<P>, byUserId: string, targetUserId: string, now: number = Date.now()): { from: string; to: P } | 'cooldown' | null {
   const by = m.players.find(p => p.userId === byUserId);
   const to = m.players.find(p => p.userId === targetUserId);
-  if (!by || !to || by === to) return null;
+  if (!by || !to || by === to || to.bot) return null;
   const key = `${byUserId}>${targetUserId}`;
   if (now - (m.nudgedAt.get(key) ?? 0) < NUDGE_COOLDOWN_MS) return 'cooldown';
   m.nudgedAt.set(key, now);

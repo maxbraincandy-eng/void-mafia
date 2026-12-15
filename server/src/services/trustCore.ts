@@ -107,3 +107,22 @@ export function ranking(tallies: Record<string, Tally>): Array<{ id: string; pla
   });
   return out;
 }
+
+// ── Bots ────────────────────────────────────────────────────────────────────────
+
+/** How a bot plays: believes in people, answers in kind, or takes. */
+export type Persona = 'trusting' | 'tit' | 'treacherous';
+export const PERSONAS: readonly Persona[] = ['trusting', 'tit', 'treacherous'];
+
+/**
+ * A bot's choice. It sees only the round number and what its LAST partner did to it (null before the first round) —
+ * never the choice its partner is making now.
+ */
+export function botChoice(persona: Persona, round: number, rounds: number, lastTheirs: Choice | null, rnd: () => number): Choice {
+  const last = round >= rounds;
+  switch (persona) {
+    case 'trusting': return rnd() < (last ? 0.3 : 0.08) ? 'steal' : 'split';
+    case 'tit': return lastTheirs === 'steal' ? (rnd() < 0.85 ? 'steal' : 'split') : (last && rnd() < 0.3 ? 'steal' : 'split');
+    case 'treacherous': return rnd() < (round === 1 ? 0.5 : 0.85) ? 'steal' : 'split';
+  }
+}

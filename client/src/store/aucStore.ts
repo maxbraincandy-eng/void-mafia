@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { emitWithAck, socket } from '@/lib/socket';
 import { registerMatchResume } from '@/lib/matchResume';
 import { useAuthStore } from '@/store/authStore';
-import { tableActions, bindTableEvents, fetchWatchItems, myTableId, type TableNotice, type Nudge, type TableStore } from '@/store/tableExtras';
+import { tableActions, bindTableEvents, fetchWatchItems, myTableId, type TableNotice, type Nudge, type TableStore, type BotActions } from '@/store/tableExtras';
 import type { AucState, AucListItem, AucWatchItem, AucBoard, AucPoolEntry, AucImportResult, AucSettings, AucChatLine } from '@/types/auc';
 
 /** Must match services/aucService.ts: a phone and a server that disagree must not play together. */
@@ -66,6 +66,8 @@ interface AucStore {
   nudge: TableStore['nudge'];
   kick: TableStore['kick'];
   transferHost: TableStore['transferHost'];
+  addBot: BotActions['addBot'];
+  removeBot: BotActions['removeBot'];
   importPool: (text: string, mode: 'merge' | 'replace') => Promise<AucImportResult | null>;
   poolList: () => Promise<AucPoolEntry[] | null>;
   poolRemove: (name: string) => Promise<number | null>;

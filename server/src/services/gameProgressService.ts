@@ -133,7 +133,7 @@ export const ADAPTERS = {
   lies: {
     game: 'lies',
     playing: m => m.status === 'writing' || m.status === 'guessing' || m.status === 'reveal',
-    completed: m => m.status === 'finished' && m.winnerIds.length > 0,
+    completed: m => m.status === 'finished' && m.winnerIds.length > 0 && !m.players.some(p => p.bot), // a table with a bot is practice
     seats: m => m.players.map(p => ({ userId: p.userId, won: m.winnerIds.includes(p.userId), present: p.connected })),
   } satisfies Adapter<LiesMatch>,
   spyfall: {

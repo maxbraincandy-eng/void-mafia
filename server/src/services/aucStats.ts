@@ -15,6 +15,8 @@ import { lightAvatar } from '../lib/avatarUrl.js';
 import { parsePoolList, clampStrength, poolName, type PoolEntry } from './aucCore.js';
 
 export interface MatchRecord {
+  /** A bot sat at it: practice, not counted. */
+  bots?: boolean;
   at: number;
   players: Array<{ userId: string; nickname: string; won: boolean; beaten: number; spent: number; place: number }>;
   winners: string[];
@@ -38,7 +40,7 @@ export interface Recent { at: number; winners: string[]; mode: string; teams: Ma
 export interface Board { rows: BoardRow[]; me: BoardRow | null; seasonKey: string; recent: Recent[] }
 
 /** A match worth keeping: two captains at least. */
-export const countable = (r: MatchRecord): boolean => r.players.length >= 2 && r.teams.length >= 2;
+export const countable = (r: MatchRecord): boolean => !r.bots && r.players.length >= 2 && r.teams.length >= 2;
 
 export const seasonOf = (now: number = Date.now()): string => new Date(now).toISOString().slice(0, 7);
 

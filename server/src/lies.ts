@@ -10,7 +10,7 @@ import {
   createMatch, getMatch, getMatchByCode, listMatches, joinMatch,
   leaveMatch, startMatch, submitBluff, clearRejected, submitGuess,
   forcePhaseEnd, nextRound, rematch, disconnectSocket, getSafeState, resumeForUser,
-  spectateMatch, leaveSpectator, isSpectator, listWatchable, kickFromTable, transferHost, nudge, tableOf,
+  spectateMatch, leaveSpectator, isSpectator, listWatchable, kickFromTable, transferHost, nudge, addBot, removeBot, botsAct, tableOf,
   type LiesMatch, allMatches } from './services/liesService.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
@@ -38,6 +38,25 @@ function broadcastState(io: AppServer, matchId: string): void {
 }
 function broadcastList(io: AppServer): void { io.emit('lies:list_update' as any, listMatches()); }
 
+/** 🤖 Bots at a table write and pick on a short pause; looked at a few times a second while any such table is in play. */
+const botTimers = new Map<string, Map<string, number>>();
+let botLoop: NodeJS.Timeout | null = null;
+function ensureBotLoop(io: AppServer): void {
+  if (botLoop) return;
+  botLoop = setInterval(() => {
+    let any = false;
+    for (const m of allMatches()) {
+      if (!m.players.some(p => p.bot)) { botTimers.delete(m.id); continue; }
+      if (m.status !== 'writing' && m.status !== 'guessing') continue;
+      any = true;
+      const t = botTimers.get(m.id) ?? new Map<string, number>(); botTimers.set(m.id, t);
+      if (botsAct(m, Date.now(), t)) { broadcastState(io, m.id); syncTimer(io, m.id); }
+    }
+    if (!any && botLoop) { clearInterval(botLoop); botLoop = null; }
+  }, 300);
+  botLoop.unref();
+}
+
 const phaseTimers = new Map<string, NodeJS.Timeout>();
 function clearPhaseTimer(id: string): void { const t = phaseTimers.get(id); if (t) { clearTimeout(t); phaseTimers.delete(id); } }
 
@@ -46,6 +65,7 @@ function syncTimer(io: AppServer, matchId: string): void {
   clearPhaseTimer(matchId);
   const m = getMatch(matchId);
   if (!m || (m.status !== 'writing' && m.status !== 'guessing')) return;
+  if (m.players.some(p => p.bot)) ensureBotLoop(io);
   const token = m.endsAt;
   const t = setTimeout(() => {
     phaseTimers.delete(matchId);
@@ -98,6 +118,7 @@ export function registerLiesHandlers(io: AppServer, socket: AppSocket): void {
     spectate: (id, u, sid, nick, who) => spectateMatch(id, u, sid, nick, who),
     kick: kickFromTable,
     transferHost,
+    bots: { add: addBot, remove: removeBot },
     nudge: (id, by, to) => nudge(id, by, to),
     listWatchable,
     stateFor: getSafeState,

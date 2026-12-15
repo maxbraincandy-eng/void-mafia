@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { socket, emitWithAck } from '@/lib/socket';
 import { registerMatchResume } from '@/lib/matchResume';
 import { useAuthStore } from '@/store/authStore';
-import { tableActions, bindTableEvents, fetchWatchItems, type TableStore, type WatchableStore } from '@/store/tableExtras';
+import { tableActions, bindTableEvents, fetchWatchItems, type TableStore, type WatchableStore, type BotActions } from '@/store/tableExtras';
 import type { LiesPublicState, LiesListItem, LiesBluffResult, LiesWatchItem } from '@/types/lies';
 
 function unwrap<T>(res: any): T { if (!res.ok) throw new Error(res.error ?? 'Unknown error'); return res.data as T; }
@@ -20,7 +20,7 @@ function seat(m: LiesPublicState, set: (p: Partial<LiesStore>) => void, prev: Li
   set({ match: m, minimized: false, isLoading: false });
 }
 
-interface LiesStore extends TableStore, WatchableStore<LiesWatchItem> {
+interface LiesStore extends TableStore, WatchableStore<LiesWatchItem>, BotActions {
   match: LiesPublicState | null;
   matchList: LiesListItem[];
   isLoading: boolean;

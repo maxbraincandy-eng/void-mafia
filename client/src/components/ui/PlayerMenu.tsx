@@ -2,6 +2,7 @@ import { TableName } from '@/components/ui/tableUi';
 import { useState } from 'react';
 import { ReportModal } from '@/components/ui/ReportModal';
 import { haptic } from '@/lib/haptics';
+import { isBotId } from '@/store/tableExtras';
 import type { TableStore } from '@/store/tableExtras';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
@@ -37,10 +38,11 @@ export function PlayerMenu({ target, viewer, actions, tone = 'rgba(77,159,255,0.
   const [busy, setBusy] = useState(false);
   const isMe = target.userId === viewer.id;
   const [reporting, setReporting] = useState(false);
-  const canReport = !isMe && !String(target.userId).startsWith('bot') && !String(target.userId).startsWith('lkbot');
+  const isBot = isBotId(target.userId);
+  const canReport = !isMe && !isBot && !String(target.userId).startsWith('bot') && !String(target.userId).startsWith('lkbot');
 
-  const canWake = viewer.isPlayer && target.isPlayer && !isMe;
-  const canHand = viewer.isHost && (target.canHandOver ?? target.isPlayer) && !isMe;
+  const canWake = viewer.isPlayer && target.isPlayer && !isMe && !isBot;
+  const canHand = viewer.isHost && (target.canHandOver ?? target.isPlayer) && !isMe && !isBot;
   const canKick = viewer.canModerate && !isMe;
 
   const wake = async () => {
@@ -85,7 +87,7 @@ export function PlayerMenu({ target, viewer, actions, tone = 'rgba(77,159,255,0.
               {target.isHost && <CrownIcon size={16} />}
             </p>
             <p className="font-mono text-[11px] text-white/40">
-              {isMe ? 'შენ' : target.isHost ? 'ჰოსტი' : target.isPlayer ? 'მოთამაშე' : 'მაყურებელი'}
+              {isMe ? 'შენ' : isBot ? '🤖 ბოტი' : target.isHost ? 'ჰოსტი' : target.isPlayer ? 'მოთამაშე' : 'მაყურებელი'}
             </p>
           </div>
           <button onClick={onClose} aria-label="დახურვა" className="w-7 h-7 rounded-full flex items-center justify-center text-white/50 text-sm" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>✕</button>
@@ -96,7 +98,7 @@ export function PlayerMenu({ target, viewer, actions, tone = 'rgba(77,159,255,0.
           {canHand && row('👑 ჰოსტის გადაცემა', hand, '#f5c542', 'rgba(245,197,66,0.4)', 'rgba(245,197,66,0.08)')}
           {canKick && row(confirmKick ? '🚫 დაადასტურე გაქიქვა' : '🚫 გაქიქვა', remove, '#ff8ca3', 'rgba(255,93,108,0.45)', confirmKick ? 'rgba(255,45,85,0.22)' : 'rgba(255,93,108,0.08)')}
           {canReport && row('🚩 ჩივილი', () => setReporting(true), '#ffb3bd', 'rgba(255,93,108,0.35)', 'rgba(255,93,108,0.06)')}
-          {row('👤 პროფილი', () => { onClose(); onProfile(target.userId); })}
+          {!isBot && row('👤 პროფილი', () => { onClose(); onProfile(target.userId); })}
         </div>
         {note && <p className="font-mono text-[12px] text-center text-white/60 mt-3">{note}</p>}
       </div>

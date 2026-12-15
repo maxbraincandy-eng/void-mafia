@@ -8,7 +8,7 @@ import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
-import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
+import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName, AddBotButton, BotRemove, BotLine } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
@@ -170,6 +170,7 @@ function Lobby({ room, isHost, amSpectator, copied, setCopied, start, error, cle
       </Card>
       <SettingsPanel room={room} isHost={isHost && !amSpectator} />
       <div className="flex flex-col" style={{ gap: 6 }}>
+        {isHost && !amSpectator && free > 0 && <div className="flex justify-center"><AddBotButton onAdd={() => useAucStore.getState().addBot()} accent={C.gold} testId="auc-add-bot" /></div>}
         {room.players.map(p => (
           <Card key={p.userId} tone={p.userId === room.myUserId ? 'me' : undefined} style={{ padding: '6px 10px', opacity: p.connected ? 1 : 0.5 }}>
             <div className="flex items-center" style={{ gap: 10 }} data-testid={`auc-lobby-${p.nickname}`}>
@@ -177,12 +178,14 @@ function Lobby({ room, isHost, amSpectator, copied, setCopied, start, error, cle
                 <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
                 <p className="font-display font-bold flex-1 truncate" style={{ fontSize: 14.5, margin: 0 }}><TableName userId={p.userId} name={p.nickname} />{p.userId === room.hostId ? ' 👑' : ''}{p.userId === room.myUserId ? <span className="font-mono" style={{ fontSize: 10, color: C.gold }}> · შენ</span> : null}</p>
               </button>
-              {isHost && !amSpectator && p.userId !== room.myUserId && p.connected && (
+              {isHost && !amSpectator && p.bot && <BotRemove onRemove={() => useAucStore.getState().removeBot(p.userId)} testId="auc-remove-bot" />}
+              {isHost && !amSpectator && !p.bot && p.userId !== room.myUserId && p.connected && (
                 <button onClick={() => onHandOver(p)} data-testid={`auc-handover-${p.nickname}`} className="font-display font-bold active:scale-95 transition-transform" style={{ fontSize: 11.5, padding: '5px 9px', borderRadius: 10, color: C.ink, border: `1px solid ${C.line}`, background: 'rgba(255,210,74,.12)' }}>👑 გადაცემა</button>
               )}
             </div>
           </Card>
         ))}
+        <BotLine players={room.players} />
         <p className="font-mono text-center" style={{ fontSize: 11.5, color: C.mute, margin: 0 }}>{room.players.length}/{room.maxPlayers} · მინიმუმ 2 კაპიტანი{isHost ? ' · მოთამაშეზე დაჭერა: ჰოსტის გადაცემა / გაგდება' : ''}</p>
       </div>
       {error && <p className="font-mono text-center" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError} role="alert">{error}</p>}

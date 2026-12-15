@@ -11,7 +11,7 @@ import {
 } from './types/index.js';
 import {
   setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch,
-  kickFromTable, transferHost, nudge, startMatch, advance, bid, passBid, vetoBid, stealPlayer, setSettings, rematch, abortMatch, castVote, endVote, allyPropose, allyAnswer, giftTo, takeTimeout, say, muteUser, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches,
+  kickFromTable, transferHost, nudge, addBot, removeBot, startMatch, advance, bid, passBid, vetoBid, stealPlayer, setSettings, rematch, abortMatch, castVote, endVote, allyPropose, allyAnswer, giftTo, takeTimeout, say, muteUser, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches,
   stateFor, tableOf, ENGINE, type AucMatch,
 } from './services/aucService.js';
 import { kingRecord } from './services/kingStats.js';
@@ -115,7 +115,7 @@ export function registerAucHandlers(io: AppServer, socket: AppSocket): void {
     getMatch,
     getMatchByCode,
     spectate: spectateMatch,
-    kick: kickFromTable,
+    kick: kickFromTable, bots: { add: (id, by) => addBot(id, by), remove: removeBot },
     transferHost,
     nudge,
     listWatchable,

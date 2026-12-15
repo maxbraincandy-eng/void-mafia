@@ -22,6 +22,8 @@ import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
   nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
 } from './tableKit.js';
+import { addBotSeat, removeBotSeat, peopleIn, botDue, isTableBot } from './tableBots.js';
+import { botBid, botVote } from './aucBot.js';
 
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
 
@@ -101,6 +103,9 @@ export interface AucMatch extends Table<AucPlayer> {
   muted: Set<string>;
   sayAt: Map<string, number>;
   saySeq: number;
+  /** When each bot captain will act next, and what it was looking at when it set that. */
+  botAt: Map<string, number>;
+  botSig: Map<string, string>;
 }
 
 let recorder: ((r: MatchRecord) => void) | null = null;
@@ -125,6 +130,8 @@ const code6 = (): string => {
   }
 };
 const humans = (m: Pick<AucMatch, 'players'>): AucPlayer[] => m.players.filter(p => !p.left);
+/** The people (a table with none is over, whatever bots are in it). */
+const real = (m: Pick<AucMatch, 'players'>): AucPlayer[] => peopleIn(m);
 const nameOf = (m: AucMatch, id: string): string => m.players.find(p => p.userId === id)?.nickname ?? '?';
 const lotName = (m: AucMatch, id: string): string => m.lots.get(id)?.name ?? '?';
 
@@ -149,7 +156,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
     id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, settings: { ...startSettings }, mystery: new Set(), fate: {}, news: null, market: new Map(), sales: [],
     captains: [], lots: new Map(), auction: null,
     phase: 'intro', deadline: 0, lastSale: null, nextLotAt: 0, handedOut: [], final: null, vote: null, voteResult: null,
-    createdAt: now, emoteAt: new Map(), idleSince: null, potato: null, allyOffer: null, muted: new Set(), sayAt: new Map(), saySeq: 0,
+    createdAt: now, emoteAt: new Map(), idleSince: null, potato: null, allyOffer: null, muted: new Set(), sayAt: new Map(), saySeq: 0, botAt: new Map(), botSig: new Map(),
     players: [], spectators: [], kicked: new Set(), nudgedAt: new Map(),
   };
   m.players.push(seatOf(hostId, socketId, nickname, who));
@@ -184,7 +191,7 @@ export function joinMatch(matchId: string, userId: string, socketId: string, nic
 
 export function spectateMatch(matchId: string, userId: string, socketId: string, nickname: string, who?: Who): { match: AucMatch; isNew: boolean } | null {
   const m = matches.get(matchId);
-  if (!m || !hasSomeoneIn(humans(m))) return null;
+  if (!m || !hasSomeoneIn(real(m))) return null;
   const r = addWatcher(m, userId, socketId, nickname, who);
   if (!r) return null;
   playerMatch.set(userId, matchId);
@@ -196,7 +203,7 @@ export function leaveSpectator(matchId: string, userId: string): AucMatch | null
   if (!m) return null;
   dropWatcher(m, userId);
   if (playerMatch.get(userId) === matchId) playerMatch.delete(userId);
-  if (humans(m).length === 0 && m.spectators.length === 0) { closeMatch(m); return null; }
+  if (real(m).length === 0 && m.spectators.length === 0) { closeMatch(m); return null; }
   return m;
 }
 
@@ -210,8 +217,8 @@ function removePlayer(m: AucMatch, userId: string): AucMatch | null {
   if (!p) return m;
   if (m.status === 'play') p.left = true;
   else m.players = m.players.filter(x => x.userId !== userId);
-  if (humans(m).length === 0) { closeMatch(m); return null; }
-  if (m.hostId === userId) m.hostId = nextHost(humans(m)) ?? m.hostId;
+  if (real(m).length === 0) { closeMatch(m); return null; }
+  if (m.hostId === userId) m.hostId = nextHost(real(m)) ?? m.hostId;
   return m;
 }
 
@@ -253,7 +260,7 @@ export function disconnectSocket(socketId: string, now: number = Date.now()): st
     if (!p) continue;
     if (m.status === 'play') {
       p.connected = false;
-      if (!humans(m).some(h => h.connected)) m.idleSince = m.idleSince ?? now;
+      if (!real(m).some(h => h.connected)) m.idleSince = m.idleSince ?? now;
       return m.id;
     }
     removePlayer(m, p.userId);
@@ -266,7 +273,7 @@ export function sweepIdle(now: number = Date.now()): string[] {
   const gone: string[] = [];
   for (const m of [...matches.values()]) {
     if (m.status === 'lobby') continue;
-    if (humans(m).some(h => h.connected)) { m.idleSince = null; continue; }
+    if (real(m).some(h => h.connected)) { m.idleSince = null; continue; }
     m.idleSince = m.idleSince ?? now;
     if (now - m.idleSince >= IDLE_CLOSE_MS) { closeMatch(m); gone.push(m.id); }
   }
@@ -275,14 +282,14 @@ export function sweepIdle(now: number = Date.now()): string[] {
 
 // ── Lists ───────────────────────────────────────────────────────────────────────
 
-export interface AucListItem { id: string; code: string; hostName: string; playerCount: number; maxPlayers: number; status: AucStatus }
+export interface AucListItem { id: string; code: string; hostName: string; playerCount: number; bots: number; maxPlayers: number; status: AucStatus }
 export interface AucWatchItem extends AucListItem { spectatorCount: number }
 const listItem = (m: AucMatch): AucListItem => ({
   id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
-  playerCount: humans(m).length, maxPlayers: m.maxPlayers, status: m.status,
+  playerCount: humans(m).length, bots: m.players.filter(p => p.bot).length, maxPlayers: m.maxPlayers, status: m.status,
 });
-export const listMatches = (): AucListItem[] => [...matches.values()].filter(m => m.status === 'lobby' && hasSomeoneIn(humans(m)) && m.players.length < m.maxPlayers).map(listItem);
-export const listWatchable = (): AucWatchItem[] => [...matches.values()].filter(m => hasSomeoneIn(humans(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
+export const listMatches = (): AucListItem[] => [...matches.values()].filter(m => m.status === 'lobby' && hasSomeoneIn(real(m)) && m.players.length < m.maxPlayers).map(listItem);
+export const listWatchable = (): AucWatchItem[] => [...matches.values()].filter(m => hasSomeoneIn(real(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
 
 // ── The lobby and the start ─────────────────────────────────────────────────────
 
@@ -297,6 +304,17 @@ export function startBlock(m: AucMatch): string | null {
 }
 
 /** The host's choices, in the lobby only. */
+export function addBot(matchId: string, byUserId: string, rnd: () => number = rng): Done {
+  const m = matches.get(matchId);
+  if (!m) return no('ოთახი ვერ ვიპოვე.');
+  const r = addBotSeat<AucPlayer>(m, 'lobby', 'auc', byUserId, b => ({ ...b, left: false }), rnd);
+  return typeof r === 'string' ? no(r) : { ok: true, match: m };
+}
+export function removeBot(matchId: string, byUserId: string, botId: string): Done {
+  const m = matches.get(matchId);
+  return m && removeBotSeat(m, 'lobby', byUserId, botId) ? { ok: true, match: m } : no('ბოტი ვერ ვიპოვე.');
+}
+
 export function setSettings(matchId: string, byUserId: string, input: unknown): Done {
   const m = matches.get(matchId);
   if (!m || m.hostId !== byUserId) return no('პარამეტრებს მხოლოდ ჰოსტი ცვლის.');
@@ -335,7 +353,7 @@ export function startMatch(matchId: string, byUserId: string, pool: PoolEntry[],
   m.auction = newAuction(m.captains, ids, shuffle, { coins: s.coins, size: s.teamSize, mode: s.mode, timing: TIMINGS[s.speed], hot });
   // the potato comes up late: a little past the middle of what is left, so it is still there when teams start to fill
   if (m.potato) { const q = m.auction.queue; q.splice(Math.min(q.length, Math.floor(q.length * 0.6)), 0, m.potato); }
-  m.final = null; m.vote = null; m.voteResult = null; m.lastSale = null; m.nextLotAt = 0; m.handedOut = [];
+  m.final = null; m.vote = null; m.voteResult = null; m.lastSale = null; m.nextLotAt = 0; m.handedOut = []; m.botAt = new Map(); m.botSig = new Map();
   m.status = 'play';
   m.phase = 'intro'; m.deadline = now + INTRO_MS;
   return { ok: true, match: m };
@@ -356,9 +374,31 @@ export function advance(m: AucMatch, now: number = Date.now()): TickOut | null {
   return r ?? (cleared ? { changed: true } : null);
 }
 
+/** Bot captains bid, pass and vote after a human-like pause, from what their own screen shows. */
+function botsAct(m: AucMatch, now: number): boolean {
+  let did = false;
+  for (const c of m.captains) {
+    const seat = m.players.find(p => p.userId === c);
+    if (!seat?.bot || seat.left) continue;
+    if (m.phase === 'vote' && m.vote) {
+      if (m.vote.ballots[c] !== undefined || !botDue(m.botAt, c, now, rng)) continue;
+      castVote(m.id, c, botVote(m.vote.candidates, c, rng), now); did = true;
+    } else if (m.phase === 'auction' && m.auction?.lot) {
+      const lot = m.auction.lot, sig = `${lot.id}|${lot.price}|${lot.leader}`;
+      if (m.botSig.get(c) !== sig) { m.botSig.set(c, sig); m.botAt.delete(c); }
+      if (!botDue(m.botAt, c, now, rng)) continue;
+      const v = stateFor(m, c, now), mv = botBid(v, c, rng);
+      if (mv.act === 'bid') did = bid(m.id, c, mv.amount, now).ok || did;
+      else if (mv.act === 'pass') did = passBid(m.id, c).ok || did;
+    }
+  }
+  return did;
+}
+
 function advanceRoom(m: AucMatch, now: number): TickOut | null {
   if (m.status !== 'play' || !m.auction) return null;
   const st = m.auction;
+  if (m.phase === 'vote' && botsAct(m, now)) return { changed: true };
   switch (m.phase) {
     case 'intro':
       if (now < m.deadline) return null;
@@ -366,7 +406,8 @@ function advanceRoom(m: AucMatch, now: number): TickOut | null {
       return nextLot(m, now);
     case 'auction': {
       if (st.lot) {
-        if (now < st.lot.endsAt && !everyonePassed(st, present(m))) return null;
+        const acted = botsAct(m, now) ? { changed: true } : null;
+        if (now < st.lot.endsAt && !everyonePassed(st, present(m))) return acted;
         const r = closeLot(st)!;
         let record = false;
         if (r.sold && r.price > 0 && r.lot !== m.potato) {
@@ -514,7 +555,8 @@ function recordOf(m: AucMatch, now: number): MatchRecord {
   }
   return {
     at: now,
-    players: m.captains.map(c => {
+    bots: m.players.some(p => p.bot),
+    players: m.captains.filter(c => !isTableBot(c)).map(c => {
       const t = fin.teams.find(x => x.captain === c)!;
       return { userId: c, nickname: nameOf(m, c), won: fin.winners.includes(c), beaten: beatenBy(fin.teams, c), spent: t.spent, place: t.place };
     }),
@@ -594,9 +636,9 @@ export function abortMatch(matchId: string, byUserId: string): Done {
 
 function backToLobby(m: AucMatch): Done {
   for (const p of m.players.filter(x => !x.connected || x.left)) if (playerMatch.get(p.userId) === m.id) playerMatch.delete(p.userId);
-  m.players = m.players.filter(p => p.connected && !p.left);
-  if (humans(m).length === 0) { closeMatch(m); return no('ოთახი დაიხურა.'); }
-  if (!m.players.some(p => p.userId === m.hostId)) m.hostId = nextHost(humans(m))!;
+  m.players = m.players.filter(p => p.bot || (p.connected && !p.left));
+  if (real(m).length === 0) { closeMatch(m); return no('ოთახი დაიხურა.'); }
+  if (!m.players.some(p => p.userId === m.hostId)) m.hostId = nextHost(real(m))!;
   m.status = 'lobby'; m.auction = null; m.captains = []; m.lots = new Map(); m.final = null; m.vote = null; m.voteResult = null; m.lastSale = null; m.nextLotAt = 0; m.handedOut = [];
   m.mystery = new Set(); m.fate = {}; m.news = null; m.sales = []; m.market = new Map();
   m.potato = null; m.allyOffer = null;
@@ -751,7 +793,7 @@ export interface AucState {
     teams: Array<{ captain: string; captainName: string; place: number; spent: number; left: number; bonus: number | null; power: number | null; members: Array<{ name: string; price: number; stolen?: boolean; shared?: boolean; fate?: 'up' | 'down'; potato?: 'gold' | 'burnt' }> }>;
     winners: string[];
   };
-  players: Array<{ userId: string; nickname: string; connected: boolean; left: boolean; avatar: string; avatarUrl: string | null; frame: string | null }>;
+  players: Array<{ userId: string; nickname: string; bot: boolean; connected: boolean; left: boolean; avatar: string; avatarUrl: string | null; frame: string | null }>;
   spectators: ReturnType<typeof publicWatchers>;
   startBlock: string | null;
   serverNow: number; engine: number; coins: number; teamSize: number; stealFee: number; giftFee: number; timeoutSecs: number;
@@ -775,7 +817,7 @@ export function stateFor(m: AucMatch, viewerUserId: string, now: number = Date.n
     : [];
   const liveNow = live && !!st;
   const partnerId = st ? partnerOf(st, viewerUserId) : null;
-  const eligible = (ok: (c: string) => boolean) => (liveNow ? m.captains.filter(c => c !== viewerUserId && presentCaptain(m, c) && ok(c)).map(c => ({ id: c, name: nameOf(m, c) })) : []);
+  const eligible = (ok: (c: string) => boolean) => (liveNow ? m.captains.filter(c => c !== viewerUserId && presentCaptain(m, c) && !isTableBot(c) && ok(c)).map(c => ({ id: c, name: nameOf(m, c) })) : []);
   const allyTargets = liveNow && s.ally && !(m.allyOffer && m.allyOffer.lot === lot?.id && now <= m.allyOffer.until) ? eligible(c => canAlly(st!, viewerUserId, c).ok) : [];
   const giftTargets = liveNow && s.gift ? eligible(c => canGift(st!, viewerUserId, c).ok) : [];
   const offer = m.allyOffer && lot && m.allyOffer.lot === lot.id && now <= m.allyOffer.until ? m.allyOffer : null;
@@ -851,7 +893,7 @@ export function stateFor(m: AucMatch, viewerUserId: string, now: number = Date.n
       winners: [...fin.winners],
     } : null,
     players: m.players.filter(p => !(p.left && m.status !== 'play')).map(p => ({
-      userId: p.userId, nickname: p.nickname, connected: p.connected, left: p.left, ...lookOf(p),
+      userId: p.userId, nickname: p.nickname, bot: !!p.bot, connected: p.connected, left: p.left, ...lookOf(p),
     })),
     spectators: publicWatchers(m),
     startBlock: m.status === 'lobby' ? startBlock(m) : null,

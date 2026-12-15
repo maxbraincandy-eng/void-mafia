@@ -7,6 +7,7 @@ import { useStaffLevel, useNameColorStore } from '@/store/nameColorStore';
 import { countAdmins } from '@/lib/countAdmins';
 import { STAFF_GREEN, STAFF_GREEN_GLOW } from '@/constants/cosmetics';
 import type { Nudge, TableNotice as Notice } from '@/store/tableExtras';
+import { isBotId } from '@/store/tableExtras';
 
 /**
  * The pieces of a table that are the same in every table game: the eye with how many are watching and the sheet
@@ -231,4 +232,35 @@ export function TableWatchRow({ hostName, code, playerCount, maxPlayers, live, s
       </button>
     </div>
   );
+}
+
+/**
+ * 🤖 In a lobby: the host seats a bot (while there is room); under the seats it says how many bots are at the table.
+ * `removeBot` goes on a bot's own row (see BotRemove).
+ */
+export function AddBotButton({ onAdd, full, accent = '#4d9fff', testId = 'add-bot' }: { onAdd: () => Promise<boolean>; full?: boolean; accent?: string; testId?: string }) {
+  const [busy, setBusy] = useState(false);
+  if (full) return null;
+  return (
+    <button type="button" data-testid={testId} disabled={busy} onClick={async () => { setBusy(true); try { await onAdd(); } finally { setBusy(false); } }}
+      className="font-display font-bold active:scale-95 transition-transform disabled:opacity-50"
+      style={{ minHeight: 36, padding: '0 12px', borderRadius: 12, fontSize: 12.5, color: accent, background: `${accent}1f`, border: `1px solid ${accent}80` }}>
+      🤖 ბოტის დამატება
+    </button>
+  );
+}
+
+/** ✕ on a bot's row, for the host. */
+export function BotRemove({ onRemove, testId = 'remove-bot' }: { onRemove: () => Promise<boolean>; testId?: string }) {
+  return (
+    <button type="button" data-testid={testId} aria-label="ბოტის მოშორება" onClick={() => { void onRemove(); }}
+      style={{ width: 36, height: 36, borderRadius: 18, fontSize: 14, color: '#ff5d6c', background: 'rgba(255,93,108,.1)', border: '1px solid rgba(255,93,108,.4)' }}>✕</button>
+  );
+}
+
+/** "🤖 2 ბოტი ოთახშია" — shown in a lobby (and on the results) when a table has bots. */
+export function BotLine({ players }: { players: Array<{ userId: string; bot?: boolean }> }) {
+  const n = players.filter(p => p.bot || isBotId(p.userId)).length;
+  if (!n) return null;
+  return <p data-testid="bot-line" className="font-mono text-center" style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>🤖 {n} ბოტი ოთახშია · ამ თამაშის შედეგი არ ითვლება</p>;
 }

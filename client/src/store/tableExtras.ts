@@ -53,7 +53,7 @@ export function myTableId(profileId: string | null | undefined): string {
 }
 
 /** The player menu's actions, for a game whose events start with `prefix`. `matchId` says which table, if any. */
-export function tableActions(prefix: string, matchId: () => string | null): Pick<TableStore, 'nudge' | 'kick' | 'transferHost'> {
+export function tableActions(prefix: string, matchId: () => string | null): Pick<TableStore, 'nudge' | 'kick' | 'transferHost'> & BotActions {
   const ask = async (event: string, userId: string): Promise<{ ok: boolean; error?: string } | null> => {
     const id = matchId();
     if (!id) return null;
@@ -63,8 +63,14 @@ export function tableActions(prefix: string, matchId: () => string | null): Pick
     nudge: async userId => { const r = await ask('nudge', userId); return !r ? 'error' : r.ok ? 'ok' : r.error === 'cooldown' ? 'cooldown' : 'error'; },
     kick: async userId => !!(await ask('kick', userId))?.ok,
     transferHost: async userId => !!(await ask('transfer_host', userId))?.ok,
+    addBot: async () => { const id = matchId(); if (!id) return false; try { return !!(await emitWithAck<any, any>(`${prefix}:bot_add`, { matchId: id }))?.ok; } catch { return false; } },
+    removeBot: async botId => { const id = matchId(); if (!id) return false; try { return !!(await emitWithAck<any, any>(`${prefix}:bot_remove`, { matchId: id, botId }))?.ok; } catch { return false; } },
   };
 }
+
+/** 🤖 The host seats a bot in the lobby, or sends one away (`<prefix>:bot_add`, `:bot_remove`). */
+export interface BotActions { addBot: () => Promise<boolean>; removeBot: (botId: string) => Promise<boolean> }
+export const isBotId = (userId: string | null | undefined): boolean => typeof userId === 'string' && userId.startsWith('bot:');
 
 /** The watch list of a game, or nothing when the server cannot be asked. */
 export async function fetchWatchItems<W extends WatchItem>(prefix: string): Promise<W[] | null> {

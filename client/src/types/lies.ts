@@ -28,7 +28,7 @@ export interface LiesPublicState {
   status: LiesStatus;
   hostId: string;
   maxPlayers: number;
-  players: { userId: string; nickname: string; seat: number; connected: boolean; score: number; done: boolean; avatar: string; avatarUrl: string | null; frame: string | null }[];
+  players: { userId: string; nickname: string; seat: number; bot?: boolean; connected: boolean; score: number; done: boolean; avatar: string; avatarUrl: string | null; frame: string | null }[];
   /** Walked out of a game under way: a dimmed line on the scoreboard, never a winner. */
   departed: LiesDeparted[];
   /** Who is watching — shown to everyone. */

@@ -8,13 +8,14 @@
 
 import { randomBytes } from 'crypto';
 import {
-  type Choice, type Tally, type TrustSettings, ENGINE, DEFAULT_SETTINGS, cleanSettings, potOf, schedule, settle, emptyTally, trustRate, ranking,
+  type Choice, type Persona, PERSONAS, botChoice, type Tally, type TrustSettings, ENGINE, DEFAULT_SETTINGS, cleanSettings, potOf, schedule, settle, emptyTally, trustRate, ranking,
 } from './trustCore.js';
 import type { MatchRecord } from './trustStats.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
   nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
 } from './tableKit.js';
+import { addBotSeat, removeBotSeat, peopleIn, botDue, isTableBot } from './tableBots.js';
 
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
 
@@ -34,7 +35,7 @@ export const EMOTE_GAP_MS = 1200;
 export type TrustStatus = 'lobby' | 'play' | 'results';
 export type TrustPhase = 'intro' | 'talk' | 'choose' | 'reveal' | 'results';
 
-export interface TrustPlayer extends Seat { left: boolean }
+export interface TrustPlayer extends Seat { left: boolean; persona?: Persona }
 
 export interface TrustMatch extends Table<TrustPlayer> {
   id: string;
@@ -59,6 +60,8 @@ export interface TrustMatch extends Table<TrustPlayer> {
   createdAt: number;
   emoteAt: Map<string, number>;
   idleSince: number | null;
+  /** When each bot will choose this round. */
+  botAt: Map<string, number>;
 }
 
 let recorder: ((r: MatchRecord) => void) | null = null;
@@ -78,7 +81,10 @@ const code6 = (): string => {
     if (![...matches.values()].some(m => m.code === c)) return c;
   }
 };
+/** Everybody seated and not gone (bots too). */
 const humans = (m: Pick<TrustMatch, 'players'>): TrustPlayer[] => m.players.filter(p => !p.left);
+/** The people: a table with none is over, whatever bots are in it. */
+const real = (m: Pick<TrustMatch, 'players'>): TrustPlayer[] => peopleIn(m);
 const nameOf = (m: TrustMatch, id: string): string => m.players.find(p => p.userId === id)?.nickname ?? '?';
 
 function seatOf(userId: string, socketId: string, nickname: string, who: Who | undefined): TrustPlayer {
@@ -101,7 +107,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
   const m: TrustMatch = {
     id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, settings: { ...DEFAULT_SETTINGS },
     seats: [], plan: [], round: 0, phase: 'intro', deadline: 0, choices: new Map(), tallies: {}, history: [], final: null,
-    createdAt: now, emoteAt: new Map(), idleSince: null,
+    createdAt: now, emoteAt: new Map(), idleSince: null, botAt: new Map(),
     players: [], spectators: [], kicked: new Set(), nudgedAt: new Map(),
   };
   m.players.push(seatOf(hostId, socketId, nickname, who));
@@ -136,7 +142,7 @@ export function joinMatch(matchId: string, userId: string, socketId: string, nic
 
 export function spectateMatch(matchId: string, userId: string, socketId: string, nickname: string, who?: Who): { match: TrustMatch; isNew: boolean } | null {
   const m = matches.get(matchId);
-  if (!m || !hasSomeoneIn(humans(m))) return null;
+  if (!m || !hasSomeoneIn(real(m))) return null;
   const r = addWatcher(m, userId, socketId, nickname, who);
   if (!r) return null;
   playerMatch.set(userId, matchId);
@@ -148,7 +154,7 @@ export function leaveSpectator(matchId: string, userId: string): TrustMatch | nu
   if (!m) return null;
   dropWatcher(m, userId);
   if (playerMatch.get(userId) === matchId) playerMatch.delete(userId);
-  if (humans(m).length === 0 && m.spectators.length === 0) { closeMatch(m); return null; }
+  if (real(m).length === 0 && m.spectators.length === 0) { closeMatch(m); return null; }
   return m;
 }
 
@@ -162,8 +168,8 @@ function removePlayer(m: TrustMatch, userId: string): TrustMatch | null {
   if (!p) return m;
   if (m.status === 'play') p.left = true;
   else m.players = m.players.filter(x => x.userId !== userId);
-  if (humans(m).length === 0) { closeMatch(m); return null; }
-  if (m.hostId === userId) m.hostId = nextHost(humans(m)) ?? m.hostId;
+  if (real(m).length === 0) { closeMatch(m); return null; }
+  if (m.hostId === userId) m.hostId = nextHost(real(m)) ?? m.hostId;
   return m;
 }
 
@@ -205,7 +211,7 @@ export function disconnectSocket(socketId: string, now: number = Date.now()): st
     if (!p) continue;
     if (m.status === 'play') {
       p.connected = false;
-      if (!humans(m).some(h => h.connected)) m.idleSince = m.idleSince ?? now;
+      if (!real(m).some(h => h.connected)) m.idleSince = m.idleSince ?? now;
       return m.id;
     }
     removePlayer(m, p.userId);
@@ -218,7 +224,7 @@ export function sweepIdle(now: number = Date.now()): string[] {
   const gone: string[] = [];
   for (const m of [...matches.values()]) {
     if (m.status === 'lobby') continue;
-    if (humans(m).some(h => h.connected)) { m.idleSince = null; continue; }
+    if (real(m).some(h => h.connected)) { m.idleSince = null; continue; }
     m.idleSince = m.idleSince ?? now;
     if (now - m.idleSince >= IDLE_CLOSE_MS) { closeMatch(m); gone.push(m.id); }
   }
@@ -227,14 +233,14 @@ export function sweepIdle(now: number = Date.now()): string[] {
 
 // ── Lists ───────────────────────────────────────────────────────────────────────
 
-export interface TrustListItem { id: string; code: string; hostName: string; playerCount: number; maxPlayers: number; status: TrustStatus }
+export interface TrustListItem { id: string; code: string; hostName: string; playerCount: number; bots: number; maxPlayers: number; status: TrustStatus }
 export interface TrustWatchItem extends TrustListItem { spectatorCount: number }
 const listItem = (m: TrustMatch): TrustListItem => ({
   id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
-  playerCount: humans(m).length, maxPlayers: m.maxPlayers, status: m.status,
+  playerCount: humans(m).length, bots: m.players.filter(p => p.bot).length, maxPlayers: m.maxPlayers, status: m.status,
 });
-export const listMatches = (): TrustListItem[] => [...matches.values()].filter(m => m.status === 'lobby' && hasSomeoneIn(humans(m)) && m.players.length < m.maxPlayers).map(listItem);
-export const listWatchable = (): TrustWatchItem[] => [...matches.values()].filter(m => hasSomeoneIn(humans(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
+export const listMatches = (): TrustListItem[] => [...matches.values()].filter(m => m.status === 'lobby' && hasSomeoneIn(real(m)) && m.players.length < m.maxPlayers).map(listItem);
+export const listWatchable = (): TrustWatchItem[] => [...matches.values()].filter(m => hasSomeoneIn(real(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
 
 
 // ── The lobby and the start ─────────────────────────────────────────────────────
@@ -247,6 +253,17 @@ export function startBlock(m: TrustMatch): string | null {
   if (humans(m).length < MIN_PLAYERS) return `მინიმუმ ${MIN_PLAYERS} მოთამაშე უნდა იყოს — მოიწვიე მეგობარი.`;
   if (humans(m).filter(p => p.connected).length < MIN_PLAYERS) return 'ყველა მოთამაშე ხაზზე არ არის.';
   return null;
+}
+
+export function addBot(matchId: string, byUserId: string, rnd: () => number = rng): Done {
+  const m = matches.get(matchId);
+  if (!m) return no('ოთახი ვერ ვიპოვე.');
+  const r = addBotSeat<TrustPlayer>(m, 'lobby', 'trust', byUserId, b => ({ ...b, left: false, persona: PERSONAS[m.players.filter(p => p.bot).length % PERSONAS.length]! }), rnd);
+  return typeof r === 'string' ? no(r) : { ok: true, match: m };
+}
+export function removeBot(matchId: string, byUserId: string, botId: string): Done {
+  const m = matches.get(matchId);
+  return m && removeBotSeat(m, 'lobby', byUserId, botId) ? { ok: true, match: m } : no('ბოტი ვერ ვიპოვე.');
 }
 
 export function setSettings(matchId: string, byUserId: string, input: unknown): Done {
@@ -267,7 +284,7 @@ export function startMatch(matchId: string, byUserId: string, now: number = Date
   m.seats = humans(m).map(p => p.userId);
   m.plan = schedule(shuffle([...m.seats]), m.settings.rounds);
   m.tallies = Object.fromEntries(m.seats.map(id => [id, emptyTally()]));
-  m.history = []; m.final = null; m.choices = new Map(); m.round = 0;
+  m.history = []; m.final = null; m.choices = new Map(); m.round = 0; m.botAt = new Map();
   m.status = 'play'; m.phase = 'intro'; m.deadline = now + INTRO_MS;
   return { ok: true, match: m };
 }
@@ -280,8 +297,23 @@ const present = (m: TrustMatch, id: string): boolean => m.players.some(p => p.us
 /** Everybody who has a choice to make this round has made it (one who has gone, or is offline, is not waited for). */
 const allChosen = (m: TrustMatch): boolean => inRound(m).every(id => m.choices.has(id) || !present(m, id));
 
+/** Bots choose after a human-like pause, during the talk or the last moment. They never see this round's other choices. */
+function botsAct(m: TrustMatch, now: number): boolean {
+  let did = false;
+  for (const p of m.players) {
+    if (!p.bot || p.left || !inRound(m).includes(p.userId) || m.choices.has(p.userId)) continue;
+    if (!botDue(m.botAt, p.userId, now, rng)) continue;
+    const prev = m.history[m.history.length - 1]?.pairs.find(x => x.a === p.userId || x.b === p.userId);
+    const lastTheirs = prev ? (prev.a === p.userId ? prev.cb : prev.ca) : null;
+    m.choices.set(p.userId, botChoice(p.persona ?? 'tit', m.round, m.plan.length, lastTheirs, rng));
+    did = true;
+  }
+  return did;
+}
+
 export function advance(m: TrustMatch, now: number = Date.now()): TickOut | null {
   if (m.status !== 'play') return null;
+  if ((m.phase === 'talk' || m.phase === 'choose') && botsAct(m, now)) { advance(m, now); return { changed: true }; }
   switch (m.phase) {
     case 'intro':
       if (now < m.deadline) return null;
@@ -307,7 +339,7 @@ export function advance(m: TrustMatch, now: number = Date.now()): TickOut | null
 
 function nextRound(m: TrustMatch, now: number): TickOut {
   m.round += 1;
-  m.choices = new Map();
+  m.choices = new Map(); m.botAt = new Map();
   m.phase = 'talk'; m.deadline = now + m.settings.talk * 1000;
   return { changed: true };
 }
@@ -338,11 +370,12 @@ function recordOf(m: TrustMatch, now: number): MatchRecord {
   const fin = m.final!;
   return {
     at: now,
-    players: fin.map(f => {
+    players: fin.filter(f => !isTableBot(f.id)).map(f => {
       const t = m.tallies[f.id]!;
       return { userId: f.id, nickname: nameOf(m, f.id), won: f.place === 1, place: f.place, points: t.points, splits: t.splits, steals: t.steals };
     }),
     winners: fin.filter(f => f.place === 1).map(f => nameOf(m, f.id)),
+    bots: m.players.some(p => p.bot),
     rows: fin.map(f => ({ name: nameOf(m, f.id), place: f.place, points: m.tallies[f.id]!.points, trust: trustRate(m.tallies[f.id]!) })),
   };
 }
@@ -364,9 +397,9 @@ export function rematch(matchId: string, byUserId: string): Done {
   const m = matches.get(matchId);
   if (!m || m.status !== 'results' || m.hostId !== byUserId) return no('ახალი თამაში ვერ დაიწყება.');
   for (const p of m.players.filter(x => !x.connected || x.left)) if (playerMatch.get(p.userId) === m.id) playerMatch.delete(p.userId);
-  m.players = m.players.filter(p => p.connected && !p.left);
-  if (humans(m).length === 0) { closeMatch(m); return no('ოთახი დაიხურა.'); }
-  if (!m.players.some(p => p.userId === m.hostId)) m.hostId = nextHost(humans(m))!;
+  m.players = m.players.filter(p => p.bot || (p.connected && !p.left));
+  if (real(m).length === 0) { closeMatch(m); return no('ოთახი დაიხურა.'); }
+  if (!m.players.some(p => p.userId === m.hostId)) m.hostId = nextHost(real(m))!;
   m.status = 'lobby'; m.seats = []; m.plan = []; m.round = 0; m.phase = 'intro'; m.choices = new Map(); m.tallies = {}; m.history = []; m.final = null;
   return { ok: true, match: m };
 }
@@ -391,7 +424,7 @@ export interface TrustState {
   table: TrustRow[];
   me: { playing: boolean; partner: string | null; partnerName: string | null; choice: Choice | null; partnerDone: boolean; resting: boolean };
   final: null | { places: Array<TrustRow & { place: number }>; winners: string[] };
-  players: Array<{ userId: string; nickname: string; connected: boolean; left: boolean; avatar: string; avatarUrl: string | null; frame: string | null }>;
+  players: Array<{ userId: string; nickname: string; bot: boolean; connected: boolean; left: boolean; avatar: string; avatarUrl: string | null; frame: string | null }>;
   spectators: ReturnType<typeof publicWatchers>;
   startBlock: string | null;
   serverNow: number; engine: number;
@@ -428,7 +461,7 @@ export function stateFor(m: TrustMatch, viewerUserId: string, now: number = Date
       resting: !!plan && plan.rest === viewerUserId,
     },
     final: ended && m.final ? { places: m.final.map(f => ({ ...row(f.id), place: f.place })), winners: m.final.filter(f => f.place === 1).map(f => f.id) } : null,
-    players: m.players.filter(p => !(p.left && m.status !== 'play')).map(p => ({ userId: p.userId, nickname: p.nickname, connected: p.connected, left: p.left, ...lookOf(p) })),
+    players: m.players.filter(p => !(p.left && m.status !== 'play')).map(p => ({ userId: p.userId, nickname: p.nickname, bot: !!p.bot, connected: p.connected, left: p.left, ...lookOf(p) })),
     spectators: publicWatchers(m),
     startBlock: m.status === 'lobby' ? startBlock(m) : null,
     serverNow: now, engine: ENGINE, ...viewerFlags(m, viewerUserId), myUserId: viewerUserId,

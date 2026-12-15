@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { emitWithAck, socket } from '@/lib/socket';
 import { registerMatchResume } from '@/lib/matchResume';
 import { useAuthStore } from '@/store/authStore';
-import { tableActions, bindTableEvents, fetchWatchItems, myTableId, type TableNotice, type Nudge, type TableStore } from '@/store/tableExtras';
+import { tableActions, bindTableEvents, fetchWatchItems, myTableId, type TableNotice, type Nudge, type TableStore, type BotActions } from '@/store/tableExtras';
 import type { TrustState, TrustListItem, TrustWatchItem, TrustBoard, TrustSettings, Choice } from '@/types/trust';
 
 /** Must match services/trustService.ts: a phone and a server that disagree must not play together. */
@@ -51,6 +51,8 @@ interface TrustStore {
   nudge: TableStore['nudge'];
   kick: TableStore['kick'];
   transferHost: TableStore['transferHost'];
+  addBot: BotActions['addBot'];
+  removeBot: BotActions['removeBot'];
   board: () => Promise<TrustBoard | null>;
 }
 

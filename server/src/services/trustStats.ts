@@ -12,6 +12,8 @@ export interface MatchRecord {
   at: number;
   players: Array<{ userId: string; nickname: string; won: boolean; place: number; points: number; splits: number; steals: number }>;
   winners: string[];
+  /** A bot sat at it: it is not counted. */
+  bots?: boolean;
   rows: Array<{ name: string; place: number; points: number; trust: number | null }>;
 }
 
@@ -21,7 +23,7 @@ export interface BoardRow extends Totals { rank: number; userId: string; usernam
 export interface Recent { at: number; winners: string[]; rows: MatchRecord['rows'] }
 export interface Board { rows: BoardRow[]; me: BoardRow | null; seasonKey: string; recent: Recent[]; saints: BoardRow[]; snakes: BoardRow[] }
 
-export const countable = (r: MatchRecord): boolean => r.players.length >= 2;
+export const countable = (r: MatchRecord): boolean => !r.bots && r.players.filter(p => !p.userId.startsWith('bot:')).length >= 2;
 export const seasonOf = (now: number = Date.now()): string => new Date(now).toISOString().slice(0, 7);
 
 let ready: Promise<void> | null = null;

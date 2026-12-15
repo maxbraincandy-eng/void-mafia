@@ -18,7 +18,7 @@ export interface TrustState {
   table: TrustRow[];
   me: { playing: boolean; partner: string | null; partnerName: string | null; choice: Choice | null; partnerDone: boolean; resting: boolean };
   final: null | { places: Array<TrustRow & { place: number }>; winners: string[] };
-  players: Array<{ userId: string; nickname: string; connected: boolean; left: boolean; avatar: string; avatarUrl: string | null; frame: string | null }>;
+  players: Array<{ userId: string; nickname: string; bot?: boolean; connected: boolean; left: boolean; avatar: string; avatarUrl: string | null; frame: string | null }>;
   spectators: Array<{ userId: string; nickname: string; avatar: string; avatarUrl: string | null; frame: string | null }>;
   startBlock: string | null;
   serverNow: number; engine: number;

@@ -56,6 +56,8 @@ export interface TableAdapter<M extends Table> {
   lobby?: LobbyOps<any>;
   /** No shared chat (the game's own talk is enough). */
   noChat?: boolean;
+  /** Host-only 🤖: `<prefix>:bot_add` / `:bot_remove`, for a game that seats bots (see services/tableBots.ts). */
+  bots?: { add(id: string, byUserId: string): { ok: boolean; error?: string }; remove(id: string, byUserId: string, botId: string): { ok: boolean; error?: string } };
 }
 
 const drops = new DropNotices();
@@ -121,10 +123,24 @@ export function registerTableExtras<M extends Table>(io: AppServer, socket: AppS
     gone?.emit(`${a.prefix}:kicked` as any, { by: asHost ? 'host' : 'staff' });
     gone?.leave(a.room(matchId));
     // Staff acting on a table they do not run leave a trace in the moderation log, like a kick anywhere else.
-    if (!asHost) void logKick(uid(), actorName, res.target.userId, res.target.nickname, matchId, `${a.label} — removed from the table`).catch(() => {});
+    if (!asHost && !res.target.bot) void logKick(uid(), actorName, res.target.userId, res.target.nickname, matchId, `${a.label} — removed from the table`).catch(() => {});
     a.settle(io, matchId, res.match);
     cb(ok(null));
   });
+
+  if (a.bots) {
+    const bots = a.bots;
+    on('bot_add', (data: { matchId?: string }, cb) => {
+      const id = String(data?.matchId); const r = bots.add(id, uid());
+      if (!r.ok) return cb(err(r.error ?? 'error'));
+      a.settle(io, id, a.getMatch(id)); cb(ok(null));
+    });
+    on('bot_remove', (data: { matchId?: string; botId?: string }, cb) => {
+      const id = String(data?.matchId); const r = bots.remove(id, uid(), String(data?.botId ?? ''));
+      if (!r.ok) return cb(err(r.error ?? 'error'));
+      a.settle(io, id, a.getMatch(id)); cb(ok(null));
+    });
+  }
 
   /** The host hands the table to another player. The open list shows the new host's name from then on. */
   on('transfer_host', (data: { matchId?: string; targetUserId?: string }, cb) => {
