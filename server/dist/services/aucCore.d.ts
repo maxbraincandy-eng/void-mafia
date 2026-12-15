@@ -59,6 +59,8 @@ export interface AucSettings {
     gift: boolean;
     /** ⏱ Each captain may add ten seconds to a lot's clock, once. */
     timeout: boolean;
+    /** 🗳 "ხალხი გადაწყვეტს": the strengths count for nothing — the players vote for the team that won. */
+    people: boolean;
 }
 /** What a new room starts with: the way the host usually plays it. The host can change anything in the lobby. */
 export declare const DEFAULT_SETTINGS: AucSettings;
@@ -294,5 +296,11 @@ export declare function teamResults(st: AuctionState, strengthOf: (lot: string) 
 export declare function beatenBy(teams: TeamResult[], captain: string): number;
 /** A short name for the settings, for the list of the last matches. */
 export declare function settingsLabel(s: AucSettings): string;
+/** The votes of a round: how many each candidate got (ballots for anybody else are ignored), the leaders, and whether it is a tie. */
+export declare function tallyVotes(candidates: string[], ballots: Record<string, string>): {
+    counts: Record<string, number>;
+    leaders: string[];
+    total: number;
+};
 export {};
 //# sourceMappingURL=aucCore.d.ts.map

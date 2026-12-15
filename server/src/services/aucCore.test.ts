@@ -264,7 +264,7 @@ test('strengths may have a decimal (7,4 and 7.4), tenths add up exactly, and the
 test('a new room starts the way the host usually plays: a scarce market, a few boxes, hot lots, every twist but fate and the potato', () => {
   assert.deepEqual(DEFAULT_SETTINGS, {
     mode: 'open', market: 'scarce', extra: 2, mystery: 'few', coins: 20, teamSize: 3, speed: 'normal', reveal: 'all',
-    steal: true, veto: true, leftover: true, fate: false, potato: false, hot: 'some', ally: true, gift: true, timeout: true,
+    steal: true, veto: true, leftover: true, fate: false, potato: false, hot: 'some', ally: true, gift: true, timeout: true, people: false,
   });
   assert.deepEqual(cleanSettings({}), DEFAULT_SETTINGS);
   assert.equal(PLAIN_SETTINGS.steal, false);

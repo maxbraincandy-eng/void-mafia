@@ -1,14 +1,14 @@
 /** მაფიის აუქციონი: what the server sends. Mirrors services/aucService.ts. Nobody's strength, and no team's sum, is ever in here. */
 
 export type AucStatus = 'lobby' | 'play' | 'results';
-export type AucPhase = 'intro' | 'auction' | 'handout' | 'reveal' | 'results';
+export type AucPhase = 'intro' | 'auction' | 'handout' | 'reveal' | 'vote' | 'results';
 
 export type AucMode = 'open' | 'sealed';
 export interface AucSettings {
   mode: AucMode; market: 'all' | 'scarce'; extra: 0 | 2 | 4 | 6; mystery: 'none' | 'few' | 'many';
   coins: 10 | 20 | 30; teamSize: 2 | 3 | 4 | 5; speed: 'fast' | 'normal' | 'slow'; reveal: 'places' | 'winner' | 'all';
   steal: boolean; veto: boolean; leftover: boolean; fate: boolean;
-  potato: boolean; hot: 'off' | 'some' | 'many'; ally: boolean; gift: boolean; timeout: boolean;
+  potato: boolean; hot: 'off' | 'some' | 'many'; ally: boolean; gift: boolean; timeout: boolean; people: boolean;
 }
 
 export interface AucTeam { captain: string; captainName: string; coins: number; places: number; size: number; left: boolean; stole: boolean; vetoed: boolean; allied: boolean; gifted: boolean; paused: boolean; members: Array<{ id: string; name: string; price: number; stolen?: boolean; shared?: boolean; gift?: boolean }> }
@@ -33,7 +33,9 @@ export interface AucState {
     canGift: boolean; giftTargets: Array<{ id: string; name: string }>;
     canTimeout: boolean;
   };
+  vote: null | { round: 1 | 2; candidates: string[]; voted: number; total: number; mine: string | null; canVote: boolean };
   final: null | {
+    rounds: Array<{ counts: Record<string, number> }> | null; draw: boolean;
     teams: Array<{ captain: string; captainName: string; place: number; spent: number; left: number; bonus: number | null; power: number | null; members: Array<{ name: string; price: number; stolen?: boolean; shared?: boolean; fate?: 'up' | 'down'; potato?: 'gold' | 'burnt' }> }>;
     winners: string[];
   };

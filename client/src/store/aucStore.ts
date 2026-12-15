@@ -52,6 +52,8 @@ interface AucStore {
   rematch: () => Promise<void>;
   emote: (e: string) => void;
   abort: () => Promise<boolean>;
+  vote: (team: string) => Promise<boolean>;
+  endVote: () => Promise<boolean>;
   ally: (to: string) => Promise<boolean>;
   allyAnswer: (yes: boolean) => Promise<boolean>;
   gift: (to: string) => Promise<boolean>;
@@ -185,6 +187,8 @@ export const useAucStore = create<AucStore>((set, get) => ({
     try { (socket as any).emit('auc:emote', { matchId: room.id, e }); } catch { /* ignore */ }
   },
   abort: async () => callRoom('abort', {}),
+  vote: async team => callRoom('vote', { team }),
+  endVote: async () => callRoom('endvote', {}),
   ally: async to => callRoom('ally', { to }),
   allyAnswer: async yes => callRoom('ally_answer', { yes }),
   gift: async to => callRoom('gift', { to }),

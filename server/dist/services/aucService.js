@@ -9,7 +9,7 @@
  * and cannot bid.
  */
 import { randomBytes } from 'crypto';
-import { ENGINE, DEFAULT_SETTINGS, TIMINGS, STEAL_FEE, newAuction, openNextLot, placeBid, pass as passLot, closeLot, handOutUnsold, canBid, canStillBid, minBidOf, openPlaces, everyonePassed, teamResults, beatenBy, clampStrength, cleanSettings, lotCount, mysteryCount, veto as vetoLot, steal as stealLot, canSteal, stealCost, settingsLabel, maxBidFor, partnerOf, canAlly, formAlly, canGift, gift as giftLot, extendLot, GIFT_FEE, TIMEOUT_MS, } from './aucCore.js';
+import { ENGINE, DEFAULT_SETTINGS, TIMINGS, STEAL_FEE, newAuction, openNextLot, placeBid, pass as passLot, closeLot, handOutUnsold, canBid, canStillBid, minBidOf, openPlaces, everyonePassed, teamResults, beatenBy, clampStrength, cleanSettings, lotCount, mysteryCount, veto as vetoLot, steal as stealLot, canSteal, stealCost, settingsLabel, maxBidFor, partnerOf, canAlly, formAlly, canGift, gift as giftLot, extendLot, GIFT_FEE, TIMEOUT_MS, tallyVotes, } from './aucCore.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
 export const MAX_PLAYERS = 12;
@@ -20,6 +20,9 @@ export const SOLD_GAP_MS = 2200;
 export const HANDOUT_MS = 3000;
 /** The drum roll before the places. */
 export const REVEAL_MS = 4000;
+/** 🗳 How long the players have to vote, and for the run-off between teams that tied. */
+export const VOTE_MS = 45000;
+export const RUNOFF_MS = 20000;
 export const IDLE_CLOSE_MS = 60000;
 const GC_MS = 3 * 60 * 60 * 1000;
 export const EMOTES = ['😂', '🔥', '👏', '😱', '💰', '👑', '🤯', '🤝'];
@@ -75,7 +78,7 @@ export function createMatch(hostId, socketId, nickname, who, now = Date.now()) {
     const m = {
         id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, settings: { ...startSettings }, mystery: new Set(), fate: {}, news: null, market: new Map(), sales: [],
         captains: [], lots: new Map(), auction: null,
-        phase: 'intro', deadline: 0, lastSale: null, nextLotAt: 0, handedOut: [], final: null,
+        phase: 'intro', deadline: 0, lastSale: null, nextLotAt: 0, handedOut: [], final: null, vote: null, voteResult: null,
         createdAt: now, emoteAt: new Map(), idleSince: null, potato: null, allyOffer: null, muted: new Set(), sayAt: new Map(), saySeq: 0,
         players: [], spectators: [], kicked: new Set(), nudgedAt: new Map(),
     };
@@ -306,6 +309,8 @@ export function startMatch(matchId, byUserId, pool, now = Date.now(), market = n
         q.splice(Math.min(q.length, Math.floor(q.length * 0.6)), 0, m.potato);
     }
     m.final = null;
+    m.vote = null;
+    m.voteResult = null;
     m.lastSale = null;
     m.nextLotAt = 0;
     m.handedOut = [];
@@ -363,14 +368,15 @@ function advanceRoom(m, now) {
         case 'handout':
             if (now < m.deadline)
                 return null;
-            rollFate(m);
-            m.phase = 'reveal';
-            m.deadline = now + REVEAL_MS;
-            return { changed: true };
+            return toEnd(m, now);
         case 'reveal':
             if (now < m.deadline)
                 return null;
             return finish(m, now);
+        case 'vote':
+            if (now < m.deadline && !allVoted(m))
+                return null;
+            return closeVote(m, now);
         default:
             return null;
     }
@@ -394,10 +400,64 @@ function nextLot(m, now) {
         m.deadline = now + HANDOUT_MS;
         return { changed: true };
     }
+    return toEnd(m, now);
+}
+/** The teams are made: the drum roll before the sums — or, when the people decide, straight to the vote. */
+function toEnd(m, now) {
+    if (m.settings.people)
+        return startVote(m, [...m.captains], 1, now);
     rollFate(m);
     m.phase = 'reveal';
     m.deadline = now + REVEAL_MS;
     return { changed: true };
+}
+// ── 🗳 The vote ─────────────────────────────────────────────────────────────────
+function startVote(m, candidates, round, now) {
+    m.fate = {};
+    m.vote = { round, candidates, ballots: {} };
+    m.phase = 'vote';
+    m.deadline = now + (round === 1 ? VOTE_MS : RUNOFF_MS);
+    return { changed: true };
+}
+/** Everybody who sits at the table (spectators never) has put in a ballot. */
+const allVoted = (m) => !!m.vote && present(m).every(c => m.vote.ballots[c] !== undefined);
+/** Counts the round: the most votes wins; a tie goes to one run-off between the tied teams, and a second tie is a draw. No votes at all is a draw. */
+function closeVote(m, now) {
+    const v = m.vote;
+    const t = tallyVotes(v.candidates, v.ballots);
+    const rounds = [...(m.voteResult?.rounds ?? []), { candidates: [...v.candidates], counts: t.counts }];
+    if (t.leaders.length > 1 && t.total > 0 && v.round === 1) {
+        m.voteResult = { rounds, draw: false };
+        return startVote(m, t.leaders, 2, now);
+    }
+    m.voteResult = { rounds, draw: t.leaders.length > 1 };
+    m.vote = null;
+    return finish(m, now, t.leaders);
+}
+/** 🗳 A player's vote for a team (a captain's id); it can be changed until the vote closes. Spectators cannot vote. */
+export function castVote(matchId, userId, team, now = Date.now()) {
+    const m = matches.get(matchId);
+    if (!m || m.status !== 'play' || m.phase !== 'vote' || !m.vote)
+        return no('ახლა კენჭისყრა არ მიდის.');
+    if (!presentCaptain(m, userId))
+        return no('ხმას მხოლოდ მოთამაშეები აძლევენ.');
+    const t = String(team ?? '');
+    if (!m.vote.candidates.includes(t))
+        return no('ასეთი გუნდი არ არის.');
+    m.vote.ballots[userId] = t;
+    if (allVoted(m))
+        closeVote(m, now);
+    return { ok: true, match: m };
+}
+/** 🗳 The host closes the round now. */
+export function endVote(matchId, byUserId, now = Date.now()) {
+    const m = matches.get(matchId);
+    if (!m || m.status !== 'play' || m.phase !== 'vote' || !m.vote)
+        return no('ახლა კენჭისყრა არ მიდის.');
+    if (m.hostId !== byUserId)
+        return no('კენჭისყრას მხოლოდ ჰოსტი ასრულებს.');
+    closeVote(m, now);
+    return { ok: true, match: m };
 }
 /** 🎰 Fate, before the drum roll: in each team, one player at random a point stronger or weaker. */
 function rollFate(m) {
@@ -412,10 +472,10 @@ function rollFate(m) {
         m.fate[id] = rng() < 0.5 ? -1 : 1;
     }
 }
-function finish(m, now) {
+function finish(m, now, byVote) {
     m.status = 'results';
     m.phase = 'results';
-    m.final = teamResults(m.auction, id => m.lots.get(id)?.strength ?? 5, { leftover: m.settings.leftover, fate: m.fate });
+    m.final = byVote ? teamsByVote(m, byVote) : teamResults(m.auction, id => m.lots.get(id)?.strength ?? 5, { leftover: m.settings.leftover, fate: m.fate });
     if (recorder) {
         try {
             recorder(recordOf(m, now));
@@ -423,6 +483,19 @@ function finish(m, now) {
         catch { /* the board is not worth a match */ }
     }
     return { changed: true };
+}
+/** 🗳 No sums: the winners are the leaders of the vote (more than one is a draw); the others place by their votes, the last round counting first. */
+function teamsByVote(m, winners) {
+    const rounds = m.voteResult.rounds;
+    const score = (c) => [...rounds].reverse().map(r => r.counts[c] ?? -1);
+    const teams = m.captains.map(c => {
+        const t = m.auction.teams[c];
+        return { captain: c, members: [...t.members], power: 0, bonus: 0, spent: t.buys.reduce((s, b) => s + b.price, 0), left: t.coinsLeft, place: 0 };
+    });
+    const win = (c) => (winners.includes(c) ? 1 : 0);
+    const sorted = teams.sort((a, b) => win(b.captain) - win(a.captain) || score(b.captain).reduce((d, x, i) => d || x - score(a.captain)[i], 0));
+    sorted.forEach((t, i) => { const p = sorted[i - 1]; t.place = win(t.captain) ? 1 : p && !win(p.captain) && score(p.captain).join() === score(t.captain).join() ? p.place : i + 1; });
+    return { teams: sorted, winners: [...winners] };
 }
 function recordOf(m, now) {
     const st = m.auction;
@@ -534,6 +607,8 @@ function backToLobby(m) {
     m.captains = [];
     m.lots = new Map();
     m.final = null;
+    m.vote = null;
+    m.voteResult = null;
     m.lastSale = null;
     m.nextLotAt = 0;
     m.handedOut = [];
@@ -733,13 +808,18 @@ export function stateFor(m, viewerUserId, now = Date.now()) {
             canGift: giftTargets.length > 0, giftTargets,
             canTimeout: liveNow && s.timeout && !mine.paused && openPlaces(mine) > 0,
         },
+        vote: m.status === 'play' && m.phase === 'vote' && m.vote ? {
+            round: m.vote.round, candidates: [...m.vote.candidates], voted: present(m).filter(c => m.vote.ballots[c] !== undefined).length, total: present(m).length,
+            mine: m.vote.ballots[viewerUserId] ?? null, canVote: presentCaptain(m, viewerUserId),
+        } : null,
         final: fin ? {
+            rounds: m.voteResult ? m.voteResult.rounds.map(r => ({ counts: { ...r.counts } })) : null, draw: !!m.voteResult?.draw,
             teams: fin.teams.map(t => ({
                 captain: t.captain, captainName: nameOf(m, t.captain), place: t.place, spent: t.spent, left: t.left,
-                bonus: s.leftover ? t.bonus : null, power: showPower(t.place) ? t.power : null,
+                bonus: s.leftover && !s.people ? t.bonus : null, power: !s.people && showPower(t.place) ? t.power : null,
                 members: st.teams[t.captain].buys.map(b => ({
                     name: lotName(m, b.lot), price: b.price, ...(b.stolen ? { stolen: true } : {}), ...(b.shared ? { shared: true } : {}),
-                    ...(b.lot === m.potato ? { potato: (m.lots.get(b.lot)?.strength ?? 5) >= 5 ? 'gold' : 'burnt' } : {}),
+                    ...(b.lot === m.potato && !s.people ? { potato: (m.lots.get(b.lot)?.strength ?? 5) >= 5 ? 'gold' : 'burnt' } : {}),
                     ...(m.fate[b.lot] ? { fate: m.fate[b.lot] > 0 ? 'up' : 'down' } : {}),
                 })),
             })),

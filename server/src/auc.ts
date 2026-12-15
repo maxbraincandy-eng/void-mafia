@@ -11,7 +11,7 @@ import {
 } from './types/index.js';
 import {
   setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch,
-  kickFromTable, transferHost, nudge, startMatch, advance, bid, passBid, vetoBid, stealPlayer, setSettings, rematch, abortMatch, allyPropose, allyAnswer, giftTo, takeTimeout, say, muteUser, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches,
+  kickFromTable, transferHost, nudge, startMatch, advance, bid, passBid, vetoBid, stealPlayer, setSettings, rematch, abortMatch, castVote, endVote, allyPropose, allyAnswer, giftTo, takeTimeout, say, muteUser, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches,
   stateFor, tableOf, ENGINE, type AucMatch,
 } from './services/aucService.js';
 import { recordMatch, getBoard, importPool, loadPool, poolCount, removeFromPool, setStrength, addToPool, marketFor, getMarket } from './services/aucStats.js';
@@ -224,6 +224,24 @@ export function registerAucHandlers(io: AppServer, socket: AppSocket): void {
     const m = getMatch(id);
     if (m) advance(m);
     broadcastState(io, id);
+    ack(ok(null));
+  });
+
+  /** 🗳 A player's vote for a team (a captain's id); the host can close the vote early. Both answer with the state at once. */
+  on('vote', (d, ack) => {
+    const id = String(d.matchId ?? '');
+    const r = castVote(id, uid(), d.team);
+    if (!r.ok) return ack(err(r.error));
+    broadcastState(io, id);
+    if (r.match.status !== 'play') broadcastList(io);
+    ack(ok(null));
+  });
+  on('endvote', (d, ack) => {
+    const id = String(d.matchId ?? '');
+    const r = endVote(id, uid());
+    if (!r.ok) return ack(err(r.error));
+    broadcastState(io, id);
+    if (r.match.status !== 'play') broadcastList(io);
     ack(ok(null));
   });
 

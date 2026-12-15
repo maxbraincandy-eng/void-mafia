@@ -64,17 +64,19 @@ export interface AucSettings {
   gift: boolean;
   /** ⏱ Each captain may add ten seconds to a lot's clock, once. */
   timeout: boolean;
+  /** 🗳 "ხალხი გადაწყვეტს": the strengths count for nothing — the players vote for the team that won. */
+  people: boolean;
 }
 
 /** What a new room starts with: the way the host usually plays it. The host can change anything in the lobby. */
 export const DEFAULT_SETTINGS: AucSettings = {
   mode: 'open', market: 'scarce', extra: 2, mystery: 'few', coins: 20, teamSize: 3, speed: 'normal', reveal: 'all',
-  steal: true, veto: true, leftover: true, fate: false, potato: false, hot: 'some', ally: true, gift: true, timeout: true,
+  steal: true, veto: true, leftover: true, fate: false, potato: false, hot: 'some', ally: true, gift: true, timeout: true, people: false,
 };
 /** Every twist off, and the plain rules: for tests, and for anybody who wants the game as it first was. */
 export const PLAIN_SETTINGS: AucSettings = {
   mode: 'open', market: 'all', extra: 2, mystery: 'none', coins: 20, teamSize: 3, speed: 'normal', reveal: 'places',
-  steal: false, veto: false, leftover: false, fate: false, potato: false, hot: 'off', ally: false, gift: false, timeout: false,
+  steal: false, veto: false, leftover: false, fate: false, potato: false, hot: 'off', ally: false, gift: false, timeout: false, people: false,
 };
 
 const pick = <T>(v: unknown, allowed: readonly T[], d: T): T => (allowed as readonly unknown[]).includes(v) ? v as T : d;
@@ -94,7 +96,7 @@ export function cleanSettings(input: unknown, base: AucSettings = DEFAULT_SETTIN
     speed: pick(has('speed') ? i.speed : base.speed, ['fast', 'normal', 'slow'] as const, base.speed),
     reveal: pick(has('reveal') ? i.reveal : base.reveal, ['places', 'winner', 'all'] as const, base.reveal),
     steal: b('steal'), veto: b('veto'), leftover: b('leftover'), fate: b('fate'),
-    potato: b('potato'), hot: pick(has('hot') ? i.hot : base.hot, ['off', 'some', 'many'] as const, base.hot), ally: b('ally'), gift: b('gift'), timeout: b('timeout'),
+    potato: b('potato'), hot: pick(has('hot') ? i.hot : base.hot, ['off', 'some', 'many'] as const, base.hot), ally: b('ally'), gift: b('gift'), timeout: b('timeout'), people: b('people'),
   };
 }
 
@@ -558,7 +560,19 @@ export function settingsLabel(s: AucSettings): string {
   if (s.market === 'scarce') parts.push('🎲 მწირი');
   if (s.mystery !== 'none') parts.push('🎁 ყუთები');
   if (s.coins !== 20 || s.teamSize !== 3) parts.push(`${s.coins}🪙 · ${s.teamSize} კაცი`);
+  if (s.people) parts.push('🗳 ხალხი გადაწყვეტს');
   const tw = [s.steal && '🦹', s.veto && '🚫', s.leftover && '💰', s.fate && '🎰'].filter(Boolean).join('');
   if (tw) parts.push(tw);
   return parts.join(' · ');
+}
+
+// ── 🗳 The people decide ────────────────────────────────────────────────────────
+
+/** The votes of a round: how many each candidate got (ballots for anybody else are ignored), the leaders, and whether it is a tie. */
+export function tallyVotes(candidates: string[], ballots: Record<string, string>): { counts: Record<string, number>; leaders: string[]; total: number } {
+  const counts: Record<string, number> = Object.fromEntries(candidates.map(c => [c, 0]));
+  let total = 0;
+  for (const c of Object.values(ballots)) if (c in counts) { counts[c]!++; total++; }
+  const top = Math.max(0, ...Object.values(counts));
+  return { counts, leaders: top === 0 ? [...candidates] : candidates.filter(c => counts[c] === top), total };
 }

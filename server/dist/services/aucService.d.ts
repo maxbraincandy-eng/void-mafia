@@ -20,6 +20,9 @@ export declare const SOLD_GAP_MS = 2200;
 export declare const HANDOUT_MS = 3000;
 /** The drum roll before the places. */
 export declare const REVEAL_MS = 4000;
+/** 🗳 How long the players have to vote, and for the run-off between teams that tied. */
+export declare const VOTE_MS = 45000;
+export declare const RUNOFF_MS = 20000;
 export declare const IDLE_CLOSE_MS = 60000;
 export declare const EMOTES: readonly ["😂", "🔥", "👏", "😱", "💰", "👑", "🤯", "🤝"];
 export declare const EMOTE_GAP_MS = 1200;
@@ -31,7 +34,7 @@ export declare const ALLY_OFFER_MS = 10000;
 export declare const SAY_MAX = 90;
 export declare const SAY_GAP_MS = 2500;
 export type AucStatus = 'lobby' | 'play' | 'results';
-export type AucPhase = 'intro' | 'auction' | 'handout' | 'reveal' | 'results';
+export type AucPhase = 'intro' | 'auction' | 'handout' | 'reveal' | 'vote' | 'results';
 export interface AucPlayer extends Seat {
     left: boolean;
 }
@@ -94,6 +97,20 @@ export interface AucMatch extends Table<AucPlayer> {
     final: {
         teams: TeamResult[];
         winners: string[];
+    } | null;
+    /** 🗳 The vote going on (round 1, or the run-off between the tied teams); the ballots are secret until it closes. */
+    vote: {
+        round: 1 | 2;
+        candidates: string[];
+        ballots: Record<string, string>;
+    } | null;
+    /** 🗳 After the end: each round's count, and whether the winners are a draw. */
+    voteResult: {
+        rounds: Array<{
+            candidates: string[];
+            counts: Record<string, number>;
+        }>;
+        draw: boolean;
     } | null;
     createdAt: number;
     emoteAt: Map<string, number>;
@@ -177,6 +194,10 @@ export interface TickOut {
 }
 /** Moves the room on by the clock. Null when nothing happened. */
 export declare function advance(m: AucMatch, now?: number): TickOut | null;
+/** 🗳 A player's vote for a team (a captain's id); it can be changed until the vote closes. Spectators cannot vote. */
+export declare function castVote(matchId: string, userId: string, team: unknown, now?: number): Done;
+/** 🗳 The host closes the round now. */
+export declare function endVote(matchId: string, byUserId: string, now?: number): Done;
 /** A captain's bid on the lot in front. */
 export declare function bid(matchId: string, userId: string, amount: unknown, now?: number): Done;
 /** 🚫 A captain's veto (once a match, if the host turned it on): the lot in front is taken off the table. */
@@ -343,8 +364,22 @@ export interface AucState {
         }>;
         canTimeout: boolean;
     };
+    /** 🗳 While the people vote: how many have, and this viewer's own ballot (never anybody else's). */
+    vote: null | {
+        round: 1 | 2;
+        candidates: string[];
+        voted: number;
+        total: number;
+        mine: string | null;
+        canVote: boolean;
+    };
     /** After the end: the places, and the sums only as far as the host allowed. */
     final: null | {
+        /** 🗳 When the people decided: the count of each round, and whether it is a draw. */
+        rounds: Array<{
+            counts: Record<string, number>;
+        }> | null;
+        draw: boolean;
         teams: Array<{
             captain: string;
             captainName: string;

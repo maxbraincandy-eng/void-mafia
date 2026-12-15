@@ -15,7 +15,7 @@ import {
   newAuction, openNextLot, placeBid, pass as passLot, closeLot, handOutUnsold, canBid, canStillBid, maxBid, minBidOf,
   openPlaces, everyonePassed, teamResults, beatenBy, clampStrength, cleanSettings, lotCount, mysteryCount, veto as vetoLot,
   steal as stealLot, canSteal, stealCost, settingsLabel, maxBidFor, partnerOf, canAlly, formAlly, canGift, gift as giftLot, extendLot,
-  GIFT_FEE, TIMEOUT_MS,
+  GIFT_FEE, TIMEOUT_MS, tallyVotes,
 } from './aucCore.js';
 import type { MatchRecord, MarketStat } from './aucStats.js';
 import {
@@ -33,6 +33,9 @@ export const SOLD_GAP_MS = 2_200;
 export const HANDOUT_MS = 3_000;
 /** The drum roll before the places. */
 export const REVEAL_MS = 4_000;
+/** 🗳 How long the players have to vote, and for the run-off between teams that tied. */
+export const VOTE_MS = 45_000;
+export const RUNOFF_MS = 20_000;
 export const IDLE_CLOSE_MS = 60_000;
 const GC_MS = 3 * 60 * 60 * 1000;
 export const EMOTES = ['😂', '🔥', '👏', '😱', '💰', '👑', '🤯', '🤝'] as const;
@@ -46,7 +49,7 @@ export const SAY_MAX = 90;
 export const SAY_GAP_MS = 2500;
 
 export type AucStatus = 'lobby' | 'play' | 'results';
-export type AucPhase = 'intro' | 'auction' | 'handout' | 'reveal' | 'results';
+export type AucPhase = 'intro' | 'auction' | 'handout' | 'reveal' | 'vote' | 'results';
 
 export interface AucPlayer extends Seat { left: boolean }
 
@@ -83,6 +86,10 @@ export interface AucMatch extends Table<AucPlayer> {
   nextLotAt: number;
   handedOut: Array<{ lot: string; captain: string }>;
   final: { teams: TeamResult[]; winners: string[] } | null;
+  /** 🗳 The vote going on (round 1, or the run-off between the tied teams); the ballots are secret until it closes. */
+  vote: { round: 1 | 2; candidates: string[]; ballots: Record<string, string> } | null;
+  /** 🗳 After the end: each round's count, and whether the winners are a draw. */
+  voteResult: { rounds: Array<{ candidates: string[]; counts: Record<string, number> }>; draw: boolean } | null;
   createdAt: number;
   emoteAt: Map<string, number>;
   idleSince: number | null;
@@ -141,7 +148,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
   const m: AucMatch = {
     id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, settings: { ...startSettings }, mystery: new Set(), fate: {}, news: null, market: new Map(), sales: [],
     captains: [], lots: new Map(), auction: null,
-    phase: 'intro', deadline: 0, lastSale: null, nextLotAt: 0, handedOut: [], final: null,
+    phase: 'intro', deadline: 0, lastSale: null, nextLotAt: 0, handedOut: [], final: null, vote: null, voteResult: null,
     createdAt: now, emoteAt: new Map(), idleSince: null, potato: null, allyOffer: null, muted: new Set(), sayAt: new Map(), saySeq: 0,
     players: [], spectators: [], kicked: new Set(), nudgedAt: new Map(),
   };
@@ -328,7 +335,7 @@ export function startMatch(matchId: string, byUserId: string, pool: PoolEntry[],
   m.auction = newAuction(m.captains, ids, shuffle, { coins: s.coins, size: s.teamSize, mode: s.mode, timing: TIMINGS[s.speed], hot });
   // the potato comes up late: a little past the middle of what is left, so it is still there when teams start to fill
   if (m.potato) { const q = m.auction.queue; q.splice(Math.min(q.length, Math.floor(q.length * 0.6)), 0, m.potato); }
-  m.final = null; m.lastSale = null; m.nextLotAt = 0; m.handedOut = [];
+  m.final = null; m.vote = null; m.voteResult = null; m.lastSale = null; m.nextLotAt = 0; m.handedOut = [];
   m.status = 'play';
   m.phase = 'intro'; m.deadline = now + INTRO_MS;
   return { ok: true, match: m };
@@ -380,12 +387,13 @@ function advanceRoom(m: AucMatch, now: number): TickOut | null {
     }
     case 'handout':
       if (now < m.deadline) return null;
-      rollFate(m);
-      m.phase = 'reveal'; m.deadline = now + REVEAL_MS;
-      return { changed: true };
+      return toEnd(m, now);
     case 'reveal':
       if (now < m.deadline) return null;
       return finish(m, now);
+    case 'vote':
+      if (now < m.deadline && !allVoted(m)) return null;
+      return closeVote(m, now);
     default:
       return null;
   }
@@ -404,9 +412,61 @@ function nextLot(m: AucMatch, now: number): TickOut {
     m.phase = 'handout'; m.deadline = now + HANDOUT_MS;
     return { changed: true };
   }
+  return toEnd(m, now);
+}
+
+/** The teams are made: the drum roll before the sums — or, when the people decide, straight to the vote. */
+function toEnd(m: AucMatch, now: number): TickOut {
+  if (m.settings.people) return startVote(m, [...m.captains], 1, now);
   rollFate(m);
   m.phase = 'reveal'; m.deadline = now + REVEAL_MS;
   return { changed: true };
+}
+
+// ── 🗳 The vote ─────────────────────────────────────────────────────────────────
+
+function startVote(m: AucMatch, candidates: string[], round: 1 | 2, now: number): TickOut {
+  m.fate = {};
+  m.vote = { round, candidates, ballots: {} };
+  m.phase = 'vote'; m.deadline = now + (round === 1 ? VOTE_MS : RUNOFF_MS);
+  return { changed: true };
+}
+/** Everybody who sits at the table (spectators never) has put in a ballot. */
+const allVoted = (m: AucMatch): boolean => !!m.vote && present(m).every(c => m.vote!.ballots[c] !== undefined);
+
+/** Counts the round: the most votes wins; a tie goes to one run-off between the tied teams, and a second tie is a draw. No votes at all is a draw. */
+function closeVote(m: AucMatch, now: number): TickOut {
+  const v = m.vote!;
+  const t = tallyVotes(v.candidates, v.ballots);
+  const rounds = [...(m.voteResult?.rounds ?? []), { candidates: [...v.candidates], counts: t.counts }];
+  if (t.leaders.length > 1 && t.total > 0 && v.round === 1) {
+    m.voteResult = { rounds, draw: false };
+    return startVote(m, t.leaders, 2, now);
+  }
+  m.voteResult = { rounds, draw: t.leaders.length > 1 };
+  m.vote = null;
+  return finish(m, now, t.leaders);
+}
+
+/** 🗳 A player's vote for a team (a captain's id); it can be changed until the vote closes. Spectators cannot vote. */
+export function castVote(matchId: string, userId: string, team: unknown, now: number = Date.now()): Done {
+  const m = matches.get(matchId);
+  if (!m || m.status !== 'play' || m.phase !== 'vote' || !m.vote) return no('ახლა კენჭისყრა არ მიდის.');
+  if (!presentCaptain(m, userId)) return no('ხმას მხოლოდ მოთამაშეები აძლევენ.');
+  const t = String(team ?? '');
+  if (!m.vote.candidates.includes(t)) return no('ასეთი გუნდი არ არის.');
+  m.vote.ballots[userId] = t;
+  if (allVoted(m)) closeVote(m, now);
+  return { ok: true, match: m };
+}
+
+/** 🗳 The host closes the round now. */
+export function endVote(matchId: string, byUserId: string, now: number = Date.now()): Done {
+  const m = matches.get(matchId);
+  if (!m || m.status !== 'play' || m.phase !== 'vote' || !m.vote) return no('ახლა კენჭისყრა არ მიდის.');
+  if (m.hostId !== byUserId) return no('კენჭისყრას მხოლოდ ჰოსტი ასრულებს.');
+  closeVote(m, now);
+  return { ok: true, match: m };
 }
 
 /** 🎰 Fate, before the drum roll: in each team, one player at random a point stronger or weaker. */
@@ -421,14 +481,28 @@ function rollFate(m: AucMatch): void {
   }
 }
 
-function finish(m: AucMatch, now: number): TickOut {
+function finish(m: AucMatch, now: number, byVote?: string[]): TickOut {
   m.status = 'results';
   m.phase = 'results';
-  m.final = teamResults(m.auction!, id => m.lots.get(id)?.strength ?? 5, { leftover: m.settings.leftover, fate: m.fate });
+  m.final = byVote ? teamsByVote(m, byVote) : teamResults(m.auction!, id => m.lots.get(id)?.strength ?? 5, { leftover: m.settings.leftover, fate: m.fate });
   if (recorder) {
     try { recorder(recordOf(m, now)); } catch { /* the board is not worth a match */ }
   }
   return { changed: true };
+}
+
+/** 🗳 No sums: the winners are the leaders of the vote (more than one is a draw); the others place by their votes, the last round counting first. */
+function teamsByVote(m: AucMatch, winners: string[]): { teams: TeamResult[]; winners: string[] } {
+  const rounds = m.voteResult!.rounds;
+  const score = (c: string) => [...rounds].reverse().map(r => r.counts[c] ?? -1);
+  const teams: TeamResult[] = m.captains.map(c => {
+    const t = m.auction!.teams[c]!;
+    return { captain: c, members: [...t.members], power: 0, bonus: 0, spent: t.buys.reduce((s, b) => s + b.price, 0), left: t.coinsLeft, place: 0 };
+  });
+  const win = (c: string) => (winners.includes(c) ? 1 : 0);
+  const sorted = teams.sort((a, b) => win(b.captain) - win(a.captain) || score(b.captain).reduce((d, x, i) => d || x - score(a.captain)[i]!, 0));
+  sorted.forEach((t, i) => { const p = sorted[i - 1]; t.place = win(t.captain) ? 1 : p && !win(p.captain) && score(p.captain).join() === score(t.captain).join() ? p.place : i + 1; });
+  return { teams: sorted, winners: [...winners] };
 }
 
 function recordOf(m: AucMatch, now: number): MatchRecord {
@@ -523,7 +597,7 @@ function backToLobby(m: AucMatch): Done {
   m.players = m.players.filter(p => p.connected && !p.left);
   if (humans(m).length === 0) { closeMatch(m); return no('ოთახი დაიხურა.'); }
   if (!m.players.some(p => p.userId === m.hostId)) m.hostId = nextHost(humans(m))!;
-  m.status = 'lobby'; m.auction = null; m.captains = []; m.lots = new Map(); m.final = null; m.lastSale = null; m.nextLotAt = 0; m.handedOut = [];
+  m.status = 'lobby'; m.auction = null; m.captains = []; m.lots = new Map(); m.final = null; m.vote = null; m.voteResult = null; m.lastSale = null; m.nextLotAt = 0; m.handedOut = [];
   m.mystery = new Set(); m.fate = {}; m.news = null; m.sales = []; m.market = new Map();
   m.potato = null; m.allyOffer = null;
   m.phase = 'intro';
@@ -668,8 +742,12 @@ export interface AucState {
     canGift: boolean; giftTargets: Array<{ id: string; name: string }>;
     canTimeout: boolean;
   };
+  /** 🗳 While the people vote: how many have, and this viewer's own ballot (never anybody else's). */
+  vote: null | { round: 1 | 2; candidates: string[]; voted: number; total: number; mine: string | null; canVote: boolean };
   /** After the end: the places, and the sums only as far as the host allowed. */
   final: null | {
+    /** 🗳 When the people decided: the count of each round, and whether it is a draw. */
+    rounds: Array<{ counts: Record<string, number> }> | null; draw: boolean;
     teams: Array<{ captain: string; captainName: string; place: number; spent: number; left: number; bonus: number | null; power: number | null; members: Array<{ name: string; price: number; stolen?: boolean; shared?: boolean; fate?: 'up' | 'down'; potato?: 'gold' | 'burnt' }> }>;
     winners: string[];
   };
@@ -755,13 +833,18 @@ export function stateFor(m: AucMatch, viewerUserId: string, now: number = Date.n
       canGift: giftTargets.length > 0, giftTargets,
       canTimeout: liveNow && s.timeout && !mine!.paused && openPlaces(mine!) > 0,
     },
+    vote: m.status === 'play' && m.phase === 'vote' && m.vote ? {
+      round: m.vote.round, candidates: [...m.vote.candidates], voted: present(m).filter(c => m.vote!.ballots[c] !== undefined).length, total: present(m).length,
+      mine: m.vote.ballots[viewerUserId] ?? null, canVote: presentCaptain(m, viewerUserId),
+    } : null,
     final: fin ? {
+      rounds: m.voteResult ? m.voteResult.rounds.map(r => ({ counts: { ...r.counts } })) : null, draw: !!m.voteResult?.draw,
       teams: fin.teams.map(t => ({
         captain: t.captain, captainName: nameOf(m, t.captain), place: t.place, spent: t.spent, left: t.left,
-        bonus: s.leftover ? t.bonus : null, power: showPower(t.place) ? t.power : null,
+        bonus: s.leftover && !s.people ? t.bonus : null, power: !s.people && showPower(t.place) ? t.power : null,
         members: st!.teams[t.captain]!.buys.map(b => ({
           name: lotName(m, b.lot), price: b.price, ...(b.stolen ? { stolen: true } : {}), ...(b.shared ? { shared: true } : {}),
-          ...(b.lot === m.potato ? { potato: (m.lots.get(b.lot)?.strength ?? 5) >= 5 ? 'gold' as const : 'burnt' as const } : {}),
+          ...(b.lot === m.potato && !s.people ? { potato: (m.lots.get(b.lot)?.strength ?? 5) >= 5 ? 'gold' as const : 'burnt' as const } : {}),
           ...(m.fate[b.lot] ? { fate: m.fate[b.lot]! > 0 ? 'up' as const : 'down' as const } : {}),
         })),
       })),

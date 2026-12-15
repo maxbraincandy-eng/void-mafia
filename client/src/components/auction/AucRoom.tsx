@@ -104,7 +104,7 @@ const SETTING_ROWS: Array<{ key: keyof AucSettings; title: string; hint?: string
   { key: 'hot', title: 'ცხელი ლოტები 🔥', opts: [{ v: 'off', label: 'არა' }, { v: 'some', label: 'ზოგი' }, { v: 'many', label: 'ბევრი' }], hint: 'ცხელ ლოტზე ბიდი მინიმუმ +2-ით იზრდება და საათი ორჯერ უფრო სწრაფად გადის.' },
   { key: 'reveal', title: 'ბოლოს ჩანს', opts: [{ v: 'places', label: 'მხოლოდ ადგილები' }, { v: 'winner', label: 'გამარჯვებულის ჯამი' }, { v: 'all', label: 'ყველა ჯამი' }] },
 ];
-const TWISTS: Array<{ key: 'steal' | 'veto' | 'leftover' | 'fate' | 'potato' | 'ally' | 'gift' | 'timeout'; label: string; hint: string }> = [
+const TWISTS: Array<{ key: 'steal' | 'veto' | 'leftover' | 'fate' | 'potato' | 'ally' | 'gift' | 'timeout' | 'people'; label: string; hint: string }> = [
   { key: 'steal', label: '🦹 ქურდობა', hint: 'ერთხელ: სხვისი ნაყიდი მოთამაშე წაართვი (მისი ფასი + 3 ქოინი; მას თანხა უბრუნდება).' },
   { key: 'veto', label: '🚫 ვეტო', hint: 'ერთხელ: ლოტი მოხსენი, რომ ვერავინ იყიდოს.' },
   { key: 'leftover', label: '💰 ნაშთი ითვლება', hint: 'ყოველი 5 დაუხარჯავი ქოინი = +1 ძალა.' },
@@ -113,6 +113,7 @@ const TWISTS: Array<{ key: 'steal' | 'veto' | 'leftover' | 'fate' | 'potato' | '
   { key: 'ally', label: '🤝 ალიანსი', hint: 'ერთხელ: ორი კაპიტანი ერთ ლოტს ერთად ყიდულობს — ფასი ნახევრდება და მოთამაშე ორივე გუნდში ითვლება (მხოლოდ ღია ბიდებში).' },
   { key: 'gift', label: '🎁 საჩუქარი', hint: 'ერთხელ: სანამ ლოტზე ვინმე ბიდავს, 3 ქოინით აჩუქე სხვა კაპიტანს — ის უფასოდ მიიღებს (და ადგილი დაეკავება!).' },
   { key: 'timeout', label: '⏱ ტაიმაუტი', hint: 'ერთხელ: ლოტის საათს 10 წამი დაამატე, რომ დაფიქრდე.' },
+  { key: 'people', label: '🗳 ხალხი გადაწყვეტს', hint: 'ძალები არ ითვლება — მოთამაშეები ხმას აძლევენ, რომელმა გუნდმა მოიგო.' },
 ];
 
 /** The host's choices before the start: the others see them, only the host can change them. */
@@ -466,6 +467,49 @@ function Auction({ room, stateAt, canPlay, meId }: { room: AucState; stateAt: nu
   );
 }
 
+/** 🗳 The people decide: a card for each team, one tap to vote for it (the ballots are secret until the vote closes). */
+function Vote({ room, stateAt, meId, isHost }: { room: AucState; stateAt: number; meId: string; isHost: boolean }) {
+  const v = room.vote;
+  const left = useLeft(room.left, stateAt);
+  const [busy, setBusy] = useState(false);
+  if (!v) return null;
+  const pick = async (id: string) => { if (busy || !v.canVote) return; setBusy(true); try { await useAucStore.getState().vote(id); } finally { setBusy(false); } };
+  const face = (id: string) => room.players.find(p => p.userId === id);
+  return (
+    <div className="flex flex-col" style={{ padding: '10px 12px', gap: 8 }} data-testid="auc-vote">
+      <div className="text-center">
+        <p className="font-display font-black" style={{ fontSize: 19, margin: 0, color: C.gold }}>{v.round === 2 ? '🔁 ფრეა! გადამწყვეტი ტური' : '🗳 ვინ მოიგო?'}</p>
+        <p className="font-mono" style={{ fontSize: 11.5, color: C.mute, margin: '3px 0 0' }}>{v.canVote ? 'აირჩიე გუნდი — შეგიძლია შეცვალო, სანამ ხმის მიცემა არ დაიხურება.' : 'შენ მაყურებელი ხარ — ხმას მოთამაშეები აძლევენ.'}</p>
+        <p className="font-mono" style={{ fontSize: 12, margin: '4px 0 0' }} data-testid="auc-vote-count">{v.voted}/{v.total} გასცა ხმა · <b style={{ color: C.gold }}>{fmtSecs(left)}</b></p>
+        <div style={{ marginTop: 6 }}><TimeBar left={left} total={v.round === 2 ? 20_000 : 45_000} /></div>
+      </div>
+      {v.candidates.map(id => {
+        const t = room.teams.find(x => x.captain === id);
+        if (!t) return null;
+        const f = face(id);
+        const mine = v.mine === id;
+        return (
+          <button key={id} onClick={() => { void pick(id); }} disabled={!v.canVote || busy} data-testid={`auc-vote-team-${id}`} aria-pressed={mine}
+            className="text-left active:scale-[.98] transition-transform" style={{ borderRadius: 16, padding: 0, background: 'none', opacity: v.canVote ? 1 : 0.8 }}>
+            <Card tone={mine ? 'gold' : t.captain === meId ? 'me' : undefined} style={{ padding: '8px 10px', border: mine ? `2px solid ${C.gold}` : undefined }}>
+              <div className="flex items-center" style={{ gap: 8 }}>
+                {f && <PlayerAvatar name={f.nickname} avatar={f.avatar} avatarUrl={f.avatarUrl} frame={f.frame} size={32} />}
+                <span className="font-display font-bold truncate" style={{ fontSize: 14.5 }}>👑 <TableName userId={t.captain} name={t.captainName} />{t.captain === meId ? ' · შენი გუნდი' : ''}</span>
+                <span className="flex-1" />
+                <span className="font-display font-black" style={{ fontSize: 13, color: mine ? C.gold : C.mute }}>{mine ? '✓ შენი ხმა' : 'ხმა'}</span>
+              </div>
+              <div className="flex flex-wrap" style={{ gap: 4, marginTop: 6 }}>
+                {t.members.map(m => <span key={m.id} className="font-mono" style={{ fontSize: 11, padding: '3px 8px', borderRadius: 10, background: 'rgba(255,210,74,.14)', border: '1px solid rgba(255,210,74,.35)' }}>{m.name}</span>)}
+              </div>
+            </Card>
+          </button>
+        );
+      })}
+      {isHost && <BigButton tone="ghost" small onClick={() => { void useAucStore.getState().endVote(); }}>⏹ კენჭისყრის დასრულება</BigButton>}
+    </div>
+  );
+}
+
 function Reveal({ room, meId }: { room: AucState; meId: string }) {
   return (
     <div className="flex flex-col items-center text-center" style={{ padding: '16px 12px', gap: 12 }} data-testid="auc-reveal">
@@ -503,8 +547,8 @@ function Results({ room, meId }: { room: AucState; meId: string }) {
         {all ? (
           <div data-testid="auc-winner" style={{ animation: 'aucPop .5s ease-out' }}>
             <div style={{ fontSize: 44, animation: 'aucSpin 3s ease-in-out infinite' }}>🏆</div>
-            <p className="font-display font-black" style={{ fontSize: 20, margin: 0, color: C.gold }}>{iWon ? 'შენ მოიგე! 🎉' : `${winnerNames.join(' & ')} ${winnerNames.length > 1 ? 'იგებენ' : 'იგებს'}!`}</p>
-            <p className="font-mono" style={{ fontSize: 11.5, color: C.mute, margin: '4px 0 0' }}>{room.settings.reveal === 'places' ? 'ყველაზე ძლიერი გუნდი აიწყო 💪 ძალის ციფრები საიდუმლოა 🤫' : 'ყველაზე ძლიერი გუნდი აიწყო 💪'}</p>
+            <p className="font-display font-black" style={{ fontSize: 20, margin: 0, color: C.gold }}>{fin.draw ? `🤝 ფრე! ${winnerNames.join(' & ')}` : iWon ? 'შენ მოიგე! 🎉' : `${winnerNames.join(' & ')} ${winnerNames.length > 1 ? 'იგებენ' : 'იგებს'}!`}</p>
+            <p className="font-mono" style={{ fontSize: 11.5, color: C.mute, margin: '4px 0 0' }}>{room.settings.people ? '🗳 ხალხმა გადაწყვიტა' : room.settings.reveal === 'places' ? 'ყველაზე ძლიერი გუნდი აიწყო 💪 ძალის ციფრები საიდუმლოა 🤫' : 'ყველაზე ძლიერი გუნდი აიწყო 💪'}</p>
           </div>
         ) : (
           <div><div style={{ fontSize: 40, animation: 'aucSpin .5s ease-in-out infinite' }}>🥁</div><p className="font-display font-black" style={{ fontSize: 17, margin: 0, color: C.gold }}>ადგილები…</p></div>
@@ -519,6 +563,7 @@ function Results({ room, meId }: { room: AucState; meId: string }) {
               <span className="font-display font-bold truncate" style={{ fontSize: 15 }}><TableName userId={t.captain} name={t.captainName} />{t.captain === meId ? ' · შენ' : ''}</span>
               <span className="flex-1" />
               <span className="font-mono" style={{ fontSize: 11, color: C.mute }}>დახარჯა {t.spent}₾</span>
+              {fin.rounds && <span className="font-display font-black" style={{ fontSize: 16, color: C.gold, marginLeft: 6 }} data-testid={`auc-votes-${t.captain}`}>{fin.rounds.map(r => r.counts[t.captain]).filter(x => x !== undefined).join(' → ')} 🗳</span>}
               {t.power !== null && <span className="font-display font-black" style={{ fontSize: 18, color: C.gold, marginLeft: 6 }} data-testid={`auc-power-${t.place}`}>{t.power}💪</span>}
             </div>
             {t.bonus !== null && t.bonus > 0 && <p className="font-mono" style={{ fontSize: 10.5, color: C.gold, margin: '2px 0 0', paddingLeft: 38 }}>💰 ნაშთი {t.left}₾ → +{t.bonus} ძალა</p>}
@@ -749,7 +794,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     );
   }
 
-  const title = room.phase === 'intro' ? 'კაპიტნები' : room.phase === 'auction' ? 'აუქციონი' : room.phase === 'handout' ? 'ნაწილდება' : 'ძალა ითვლება';
+  const title = room.phase === 'intro' ? 'კაპიტნები' : room.phase === 'auction' ? 'აუქციონი' : room.phase === 'handout' ? 'ნაწილდება' : room.phase === 'vote' ? 'ხმის მიცემა' : 'ძალა ითვლება';
   return withExit(
     <div className="flex flex-col h-full min-h-0" data-testid="auc-round">
       <div className="flex items-center flex-shrink-0 flex-wrap" style={{ gap: 8, padding: 'calc(env(safe-area-inset-top, 0px) + 8px) 12px 4px' }}>
@@ -778,6 +823,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
           </div>
         )}
         {room.phase === 'reveal' && <Reveal room={room} meId={meId} />}
+        {room.phase === 'vote' && <Vote room={room} stateAt={stateAt} meId={meId} isHost={isHost} />}
         {canPlay && <div style={{ padding: '0 12px 16px' }}><EmoteDock onShout={shout} /></div>}
         <div style={{ height: 64 }} />
       </div>
