@@ -46,6 +46,7 @@ import { setWatchHidden, isWatchHidden } from './lib/stealth.js';
 import { coalesceEmit, isListEvent } from './lib/emitCoalesce.js';
 import { registerGamesLive } from './gamesLive.js';
 import { registerTrustHandlers, handleTrustDisconnect } from './trust.js';
+import { registerOneHandlers, handleOneDisconnect } from './one.js';
 import { registerLkHandlers, handleLkDisconnect } from './lk.js';
 import { registerKingHandlers } from './services/kingStats.js';
 import { registerGuessHandlers, handleGuessDisconnect } from './guess.js';
@@ -1388,6 +1389,7 @@ const INVITABLE_GAMES: Record<string, { name: string; emoji: string }> = {
   tel:       { name: 'გატეხილი ტელეფონი',      emoji: '📞' },
   auc:       { name: 'მაფიის აუქციონი',         emoji: '💰' },
   trust:     { name: 'ნდობა თუ ღალატი',          emoji: '🤝' },
+  one:       { name: 'ერთი ღამე',                emoji: '🌙' },
   guess:     { name: 'გამოიცანი მოთამაშე',       emoji: '🕵️' },
 };
 
@@ -8886,6 +8888,7 @@ export function attachSocketHandlers(io: AppServer): void {
     registerTelHandlers(io, socket);
     registerAucHandlers(io, socket);
     registerTrustHandlers(io, socket);
+    registerOneHandlers(io, socket);
     registerGamesLive(io, socket);
     registerLkHandlers(io, socket);
     registerKingHandlers(socket);
@@ -10212,6 +10215,7 @@ export function attachSocketHandlers(io: AppServer): void {
       handleTelDisconnect(io, socket.id);
       handleAucDisconnect(io, socket.id);
       handleTrustDisconnect(io, socket.id);
+      handleOneDisconnect(io, socket.id);
       handleLkDisconnect(io, socket.id);
       handleGuessDisconnect(io, socket.id);
       handleSenseiCoopDisconnect(io, socket.id);

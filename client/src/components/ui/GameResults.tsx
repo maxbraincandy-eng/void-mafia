@@ -19,11 +19,13 @@ export interface GameResultsProps {
   spectator?: boolean; testId?: string;
   /** Tapping a person (profile menu). */
   onPick?: (userId: string) => void;
+  /** The host's "again" button, if the game calls it something of its own. */
+  rematchLabel?: string;
 }
 const MEDAL = ['🥇', '🥈', '🥉'];
 const RETURN_SECS = 30;
 
-export function GameResults({ title, accent, rows, highlights, mine, isHost, onRematch, onLobby, onExit, shareTitle, children, more, spectator, testId = 'game-results', onPick }: GameResultsProps) {
+export function GameResults({ title, accent, rows, highlights, mine, isHost, onRematch, onLobby, onExit, shareTitle, children, more, spectator, testId = 'game-results', onPick, rematchLabel }: GameResultsProps) {
   const [left, setLeft] = useState(RETURN_SECS);
   const [note, setNote] = useState<string | null>(null);
   useEffect(() => { const t = window.setInterval(() => setLeft(s => Math.max(0, s - 1)), 1000); return () => window.clearInterval(t); }, []);
@@ -86,7 +88,7 @@ export function GameResults({ title, accent, rows, highlights, mine, isHost, onR
       {children}
       <div className="flex flex-col" style={{ gap: 8 }}>
         {!spectator && (isHost
-          ? onRematch && <button onClick={onRematch} data-testid="results-rematch" className="font-display font-black active:scale-95 transition-transform" style={btn(`linear-gradient(135deg, ${accent}, ${accent}aa)`, accent)}>🎲 კიდევ ერთხელ</button>
+          ? onRematch && <button onClick={onRematch} data-testid="results-rematch" className="font-display font-black active:scale-95 transition-transform" style={btn(`linear-gradient(135deg, ${accent}, ${accent}aa)`, accent)}>{rematchLabel ?? '🎲 კიდევ ერთხელ'}</button>
           : onRematch ? <p className="font-mono text-center" style={{ fontSize: 12.5, margin: 0, color: 'rgba(255,255,255,.6)' }}>ჰოსტი იწყებს…</p> : null)}
         <button onClick={() => { void share(); }} data-testid="results-share" className="font-display font-bold active:scale-95 transition-transform" style={btn('rgba(255,255,255,.1)', 'rgba(255,255,255,.3)')}>📤 გააზიარე შედეგი{note ? ` · ${note}` : ''}</button>
         {!spectator && onLobby && <button onClick={onLobby} data-testid="results-lobby" className="font-display font-bold active:scale-95 transition-transform" style={btn('rgba(255,255,255,.06)', 'rgba(255,255,255,.2)')}>↩ ლობიში დაბრუნება{left > 0 ? <span className="font-mono" style={{ fontSize: 11, opacity: 0.55 }}> · {left}წმ</span> : ''}</button>}

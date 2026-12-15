@@ -207,6 +207,8 @@ export function registerTableLobbyChat<M extends Table>(io: AppServer, socket: A
     cb(ok(null));
   });
 
+  // Every table game adds a `disconnecting` listener of its own; there are more than node's default ten.
+  if (socket.getMaxListeners() < 40) socket.setMaxListeners(40);
   /** 📡 A seated player dropped: the table is told once, and told when he is back (or the wait is over). */
   socket.on('disconnecting', () => {
     const base = a.room('');

@@ -1,3 +1,4 @@
+import { GUIDE as ONE_GUIDE } from '@/components/one/oneStrings';
 /** The first-time "როგორ ვთამაშობთ" cards of every table game: one place, short lines. Keys are the games' event prefixes. */
 export interface GuideCard { icon: string; text: string }
 export interface GameGuideData { title: string; cards: GuideCard[] }
@@ -84,6 +85,7 @@ export const GAME_GUIDES: Record<string, GameGuideData> = {
     { icon: '✅', text: '✓ სწორი = +1, → გამოტოვება = −1.' },
     { icon: '⏱', text: 'დრო რომ ამოიწურება, ბოლო სახელი ყველასთვისაა — ვინც პირველი იტყვის.' },
   ] },
+  one: { title: ONE_GUIDE.title, cards: ONE_GUIDE.cards },
   trust: { title: 'ნდობა თუ ღალატი', cards: [
     { icon: '🗣', text: 'წყვილდებით და ჯერ ხმით ილაპარაკებთ — დაარწმუნეთ ერთმანეთი.' },
     { icon: '🤝', text: 'მერე ფარულად ირჩევ: გაყოფა 🤝 თუ მოპარვა 🗡.' },

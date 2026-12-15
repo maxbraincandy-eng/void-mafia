@@ -14,7 +14,7 @@ type AnySocket = Socket<any, any, any, any>;
 
 /** The prefixes of the games' socket rooms (see each game's ROOM helper). */
 export const GAME_ROOM_PREFIXES = [
-  'alias', 'auc', 'blackout', 'bx', 'ck', 'cn', 'deathrun', 'draw', 'gal', 'guess', 'ice', 'jk', 'lies', 'lk', 'ld',
+  'alias', 'auc', 'blackout', 'bx', 'ck', 'cn', 'deathrun', 'draw', 'gal', 'guess', 'ice', 'jk', 'lies', 'lk', 'ld', 'one',
   'sensei', 'spyfall', 'xm', 'tel', 'toko', 'trust', 'uno', 'wp', 'whosaid', 'www', 'yavela',
 ] as const;
 
@@ -30,7 +30,7 @@ export const GAME_TITLES: Record<string, { title: string; emoji: string }> = {
   jk: { title: 'ჯოკერი', emoji: '🃏' }, lies: { title: 'ტყუილების ოსტატი', emoji: '🎭' }, lk: { title: 'ლუდო', emoji: '🎲' },
   ld: { title: 'ლუდო', emoji: '🎲' }, sensei: { title: 'სენსეის კუჭები', emoji: '🥟' }, spyfall: { title: 'ჯაშუში', emoji: '🕵️' },
   xm: { title: 'მაფია ჰოსტით', emoji: '🎬' }, tel: { title: 'გატეხილი ტელეფონი', emoji: '📞' }, toko: { title: 'თოკო და ქაშაყუნები', emoji: '🎣' },
-  trust: { title: 'ნდობა თუ ღალატი', emoji: '🤝' }, uno: { title: 'UNO', emoji: '🎴' }, wp: { title: 'ერთად ყურება', emoji: '📺' },
+  trust: { title: 'ნდობა თუ ღალატი', emoji: '🤝' }, one: { title: 'ერთი ღამე', emoji: '🌙' }, uno: { title: 'UNO', emoji: '🎴' }, wp: { title: 'ერთად ყურება', emoji: '📺' },
   whosaid: { title: 'ვინ თქვა?', emoji: '💬' }, www: { title: 'ვინ იქნება მილიონერი', emoji: '❓' }, yavela: { title: 'ყაველას თავგადასავალი', emoji: '🏆' },
 };
 

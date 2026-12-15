@@ -77,27 +77,35 @@ test('no section lists a game twice', () => {
 test('the games added most recently are reachable', () => {
   // Named rather than left to the sweep above, because these are the ones that
   // shipped invisible and the regression would otherwise be a silent one.
-  for (const id of ['word', 'whosaid', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk']) {
+  for (const id of ['word', 'whosaid', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk', 'one']) {
     assert.ok(CATALOGUE.includes(id), `${id} is not in the catalogue`);
     assert.ok(SECTION.includes(id), `${id} is in the catalogue but in no section`);
   }
 });
 
-test('დაასწარი სკიტლსებს is the first thing in the hub', () => {
-  // Asked for by name: the top of the first section, which is open when the tab is. If another game is
-  // ever put above it on purpose, this is the line to change.
-  assert.equal(SECTION[0], 'skittles');
+test('ერთი ღამე is the first thing in the hub (and the first of the NEW ones)', () => {
+  // Asked for by name: the top of the first section, which is open when the tab is. The "new" rail takes
+  // the games in this order, so it leads there too. If another game is ever put above it, change this line.
+  assert.equal(SECTION[0], 'one');
+  assert.ok(CATALOGUE.includes('one'));
+  assert.ok(SECTION.indexOf('one') < SECTION.indexOf('checkers'));
+  const newGames = /const NEW_GAMES = new Set\(\[([^\]]*)\]/.exec(src)?.[1] ?? '';
+  assert.ok(/'one'/.test(newGames), 'it carries the NEW badge');
+});
+
+test('დაასწარი სკიტლსებს follows it, and the other games keep their order', () => {
+  assert.equal(SECTION[1], 'skittles');
   assert.ok(SECTION.indexOf('skittles') < SECTION.indexOf('checkers'));
 });
 
 test('ყაველას თავგადასავალი sits right beside it, second in the hub', () => {
-  assert.equal(SECTION[1], 'yavela');
+  assert.equal(SECTION[2], 'yavela');
   assert.ok(SECTION.indexOf('yavela') < SECTION.indexOf('checkers'));
 });
 
 test('სენსეის კუჭები comes third, right after the other two', () => {
   // Asked for in this order: დაასწარი სკიტლსებს, then ყაველას თავგადასავალი, and then this one.
-  assert.equal(SECTION[2], 'sensei');
+  assert.equal(SECTION[3], 'sensei');
   assert.ok(SECTION.indexOf('sensei') < SECTION.indexOf('checkers'));
 });
 
