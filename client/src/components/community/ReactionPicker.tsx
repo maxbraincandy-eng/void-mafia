@@ -15,11 +15,13 @@ interface Props {
   onReact: (emoji: string) => void;
   disabled?: boolean;
   compact?: boolean;
+  /** Post action-row mode: tap = quick reaction (or undo it), hold = the picker; the count opens the reactor list. */
+  quick?: boolean;
 }
 
 interface ReactorRow { emoji: string; username: string; avatar_url: string | null; player_id: string }
 
-export function ReactionPicker({ postId, commentId, myReaction, reactions, onReact, disabled, compact }: Props) {
+export function ReactionPicker({ postId, commentId, myReaction, reactions, onReact, disabled, compact, quick }: Props) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [showWho, setShowWho] = useState(false);
@@ -29,6 +31,7 @@ export function ReactionPicker({ postId, commentId, myReaction, reactions, onRea
   const btnRef = useRef<HTMLButtonElement>(null);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longFired = useRef(false);
+  const moved = useRef(false);
 
   const total = Object.values(reactions).reduce((a, b) => a + b, 0);
   const topReactions = Object.entries(reactions)
@@ -47,8 +50,27 @@ export function ReactionPicker({ postId, commentId, myReaction, reactions, onRea
     });
   }, [postId, commentId]);
 
+  const showReactors = () => {
+    if (btnRef.current) {
+      const rect = btnRef.current.getBoundingClientRect();
+      const above = rect.top > window.innerHeight / 2;
+      setPopoverPos({ x: Math.max(8, Math.min(rect.left, window.innerWidth - 276)), y: above ? rect.top - 8 : rect.bottom + 8, above });
+    }
+    setShowWho(true);
+    fetchReactors();
+  };
+
   const onPressStart = () => {
     longFired.current = false;
+    moved.current = false;
+    if (quick) {
+      longPressTimer.current = setTimeout(() => {
+        longFired.current = true;
+        navigator.vibrate?.(15);
+        setOpen(true);
+      }, 450);
+      return;
+    }
     longPressTimer.current = setTimeout(() => {
       longFired.current = true;
       setOpen(false);
@@ -76,6 +98,13 @@ export function ReactionPicker({ postId, commentId, myReaction, reactions, onRea
 
   const onPressEnd = () => {
     onPressCancel();
+    if (quick) {
+      if (!longFired.current && !moved.current && !disabled) {
+        if (open) setOpen(false);
+        else { navigator.vibrate?.(8); onReact(myReaction ?? '❤️'); }
+      }
+      return;
+    }
     if (!longFired.current) setOpen(o => !o);
   };
 
@@ -90,7 +119,7 @@ export function ReactionPicker({ postId, commentId, myReaction, reactions, onRea
 
   return (
     <>
-      <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+      <div style={{ position: 'relative', display: quick ? 'flex' : 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 0 }}>
         <button
           ref={btnRef}
           disabled={disabled}
@@ -100,7 +129,15 @@ export function ReactionPicker({ postId, commentId, myReaction, reactions, onRea
           onTouchStart={(e) => { e.preventDefault(); onPressStart(); }}
           onTouchEnd={(e) => { e.preventDefault(); onPressEnd(); }}
           onTouchCancel={onPressCancel}
-          style={{
+          onTouchMove={() => { moved.current = true; onPressCancel(); }}
+          onContextMenu={e => e.preventDefault()}
+          aria-label="რეაქცია"
+          style={quick ? {
+            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, height: 40, width: '100%',
+            borderRadius: 12, border: 'none', background: 'transparent', cursor: 'pointer',
+            color: myReaction ? '#c084fc' : 'rgba(255,255,255,0.5)',
+            WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none', touchAction: 'manipulation',
+          } : {
             display: 'flex', alignItems: 'center', gap: compact ? 2 : 4, padding: compact ? '2px 4px' : '4px 8px',
             borderRadius: 20,
             border: compact ? 'none' : myReaction ? '1px solid rgba(155,0,255,0.4)' : '1px solid rgba(255,255,255,0.08)',
@@ -109,10 +146,22 @@ export function ReactionPicker({ postId, commentId, myReaction, reactions, onRea
             WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none',
           }}
         >
+          {quick ? (
+            myReaction
+              ? <span style={{ fontSize: 19, lineHeight: 1 }}>{myReaction}</span>
+              : <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z" /></svg>
+          ) : (
           <span style={{ fontSize: compact ? 12 : 14 }}>
             {topReactions.length > 0 ? topReactions.join('') : '🤍'}
           </span>
-          {total > 0 && (
+          )}
+          {quick ? (total > 0 && (
+            <span
+              role="button" aria-label={t.commB.reactions}
+              onMouseDown={e => e.stopPropagation()} onTouchStart={e => e.stopPropagation()} onTouchEnd={e => e.stopPropagation()}
+              onClick={e => { e.stopPropagation(); showReactors(); }}
+              style={{ fontSize: 13, fontFamily: 'monospace', padding: '6px 2px' }}>{total}</span>
+          )) : total > 0 && (
             <span style={{ fontSize: compact ? 10 : 11, fontFamily: 'monospace', color: myReaction ? '#c084fc' : 'rgba(255,255,255,0.4)' }}>
               {total}
             </span>
@@ -120,6 +169,7 @@ export function ReactionPicker({ postId, commentId, myReaction, reactions, onRea
         </button>
 
         {/* Emoji picker */}
+        {open && quick && <div style={{ position: 'fixed', inset: 0, zIndex: 99 }} onClick={() => setOpen(false)} onTouchEnd={() => setOpen(false)} />}
         <AnimatePresence>
           {open && (
             <motion.div

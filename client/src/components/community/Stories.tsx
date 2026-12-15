@@ -850,10 +850,10 @@ export function StoriesStrip({ onOpenProfile }: { onOpenProfile: (id: string) =>
   const groupSeen = (g: StoryGroup) => g.stories.every(s => seen.has(s.id));
 
   return (
-    <div className="flex gap-3 overflow-x-auto pb-1 -mx-1 px-1 scrollbar-none">
+    <div className="flex gap-2.5 overflow-x-auto -mx-4 px-4 scrollbar-none">
       {/* Add own story — file picker fires inside this direct tap */}
       <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickFile} />
-      <button onClick={() => fileRef.current?.click()} className="flex flex-col items-center gap-1 flex-shrink-0" style={{ width: 60 }}>
+      <button onClick={() => fileRef.current?.click()} className="flex flex-col items-center gap-0.5 flex-shrink-0" style={{ width: 60 }}>
         <div style={{ position: 'relative', width: 56, height: 56, borderRadius: '50%', padding: 2, border: '1.5px dashed rgba(255,255,255,0.18)' }}>
           {profile && <Avatar avatar={profile.avatar} avatarUrl={profile.avatarUrl ?? null} size={50} />}
           <span style={{ position: 'absolute', bottom: -2, right: -2, width: 20, height: 20, borderRadius: '50%', background: '#9b00ff', color: '#fff', fontSize: 14, lineHeight: '18px', textAlign: 'center', border: '2px solid #06040f' }}>{picking ? '…' : '+'}</span>
@@ -865,7 +865,7 @@ export function StoriesStrip({ onOpenProfile }: { onOpenProfile: (id: string) =>
         const fresh = !groupSeen(g);
         const mine = g.authorId === profile?.id;
         return (
-          <button key={g.authorId} onClick={() => openStory(i)} className="flex flex-col items-center gap-1 flex-shrink-0" style={{ width: 60 }}>
+          <button key={g.authorId} onClick={() => openStory(i)} className="flex flex-col items-center gap-0.5 flex-shrink-0" style={{ width: 60 }}>
             <div style={{ position: 'relative', width: 56, height: 56, borderRadius: '50%', padding: 2, background: fresh ? 'linear-gradient(135deg,#9b00ff,#00e5ff,#ff00cc)' : 'rgba(255,255,255,0.12)' }}>
               <div style={{ width: '100%', height: '100%', borderRadius: '50%', padding: 2, background: '#06040f' }}>
                 <Avatar avatar={g.avatar} avatarUrl={g.avatarUrl} size={48} />

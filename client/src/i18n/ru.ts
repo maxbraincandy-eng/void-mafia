@@ -30,7 +30,7 @@ const ru = {
   nav: {
     rooms: 'Мафия',
     games: 'Игры',
-    community: 'Сообщество',
+    community: 'Voidgram',
     clans: 'Кланы',
     leaderboard: 'Топ',
     worlds: '3D Space',
@@ -1508,7 +1508,7 @@ const ru = {
     "host": "Хост",
     "statistics": "Статистика",
     "mafiaProfile": "Мафия",
-    "communityProfile": "Сообщество",
+    "communityProfile": "Voidgram",
     "sendGift": "Отправить подарок",
     "warning": "Внимание!",
     "kick": "Кикнуть",
@@ -1830,7 +1830,7 @@ const ru = {
     messages: { label: 'Сообщения', desc: 'Личные сообщения' },
   },
   community: {
-    header: 'Центр сообщества',
+    header: 'Voidgram',
     tagline: 'Социальное пространство для сообщества Void Mafia — отдельно от игровых комнат.',
     tabs: {
       lounges: 'Лаунджи',

@@ -91,7 +91,7 @@ type TabDef = { id: NavTab; label: string } & (
   | { kind: 'svg'; renderIcon: (active: boolean, color: string) => React.ReactElement }
 );
 
-// ქომუნითი · თამაშები · მაფია · 3D სივრცე · პროფილი · მეტი
+// ვოიდგრამი · თამაშები · მაფია · 3D სივრცე · პროფილი · მეტი
 //
 // One size for all six, and one weight.
 //
@@ -107,7 +107,7 @@ type TabDef = { id: NavTab; label: string } & (
 // "you are here" and the grey is everything else, so the state lives in the
 // artwork rather than in an opacity this file invents.
 const LEFT_TABS: TabDef[] = [
-  { id: 'community', kind: 'art', src: communityMark, idle: communityIdle, label: 'კომუნითი' },
+  { id: 'community', kind: 'art', src: communityMark, idle: communityIdle, label: 'ვოიდგრამი' },
   { id: 'games',     kind: 'art', src: gamesMark,     idle: gamesIdle,     label: 'თამაშები' },
   // The hat is the emoji, not a drawn glyph. The flat lavender fedora read as
   // an anonymous shape at 32px; 🎩 is the one mark here people recognise
@@ -137,11 +137,11 @@ const ICON = 32;
 
 // ── NavItem ─────────────────────────────────────────────────────────────────
 // Georgian glyphs are wider than Latin/Cyrillic, so long labels
-// (კომუნითი / თამაშები / პროფილი) need a touch less size and no
+// (ვოიდგრამი / თამაშები / პროფილი) need a touch less size and no
 // letter-spacing; keep the roomier style for en/ru.
-function labelStyle(ka: boolean): React.CSSProperties {
+function labelStyle(ka: boolean, long = false): React.CSSProperties {
   return ka
-    ? { fontSize: 'clamp(8px, 2.35vw, 9.5px)', fontWeight: 600, letterSpacing: 0, display: 'block', paddingInline: 3 }
+    ? { fontSize: long ? 'clamp(7.5px, 2.05vw, 9px)' : 'clamp(8px, 2.35vw, 9.5px)', fontWeight: 600, letterSpacing: 0, display: 'block', paddingInline: long ? 1 : 3 }
     : { fontSize: 'clamp(8.5px, 2.6vw, 10.5px)', fontWeight: 600, letterSpacing: '0.02em', display: 'block', paddingInline: 3 };
 }
 
@@ -198,7 +198,7 @@ function NavItem({ tab, active, color, onPress, label, ka }: { tab: TabDef; acti
 
       <span
         className="font-mono leading-none text-center w-full overflow-hidden whitespace-nowrap"
-        style={{ ...labelStyle(ka), textOverflow: 'ellipsis' }}
+        style={{ ...labelStyle(ka, label.length > 8), textOverflow: 'ellipsis' }}
       >
         {label}
       </span>

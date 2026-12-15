@@ -1,4 +1,4 @@
-import { ModQuickTopButton } from '@/components/modquick/ModQuickTopButton';
+import { useModQuickStore } from '@/store/modQuickStore';
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -27,6 +27,16 @@ import { NewYearLayer } from '@/components/game/NewYearLayer';
 
 type CommunityTab = 'feed' | 'voice' | 'people' | 'games' | 'debates' | 'activity' | 'events' | 'leaderboard';
 
+const ICON_BTN = 'w-11 h-11 rounded-full flex items-center justify-center transition-all active:scale-90';
+const ICON_STYLE: React.CSSProperties = { color: 'rgba(225,205,255,0.85)' };
+function Badge({ n }: { n: number }) {
+  if (n <= 0) return null;
+  return (
+    <span className="absolute top-0.5 right-0.5 min-w-[17px] h-[17px] rounded-full bg-neon-pink text-[11px] font-bold text-white flex items-center justify-center px-1 leading-none"
+      style={{ boxShadow: '0 0 8px rgba(255,0,204,0.6)', border: '1.5px solid rgba(8,4,22,0.9)' }}>{n > 9 ? '9+' : n}</span>
+  );
+}
+
 export function CommunityPage() {
   const t = useT();
   const profile = useAuthStore(s => s.profile);
@@ -38,6 +48,8 @@ export function CommunityPage() {
   const [showModeration, setShowModeration] = useState(false);
   const [showAdminPanel, setShowAdminPanel] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
+  const [showMore, setShowMore] = useState(false);
+  const openReports = useModQuickStore(s => s.counts?.openReports ?? 0);
   const [viewProfileId, setViewProfileId] = useState<string | null>(null);  // quick popup
   const [fullProfileId, setFullProfileId] = useState<string | null>(null); // full-page profile
   const [viewPostId, setViewPostId] = useState<string | null>(null); // post detail modal
@@ -79,6 +91,15 @@ export function CommunityPage() {
     { id: 'activity',    label: t.community.tabs.activity, icon: '🔥' },
   ];
 
+  const moreItems: { icon: string; label: string; badge?: string; run: () => void }[] = [
+    ...(profile ? [{ icon: '👤', label: t.commB.myProfile, run: () => setFullProfileId(profile.id) }] : []),
+    ...(isAdminOrAbove ? [{ icon: '⚙️', label: 'პარამეტრები', run: () => setShowAdminPanel(true) }] : []),
+    ...(isMod ? [
+      { icon: '🛡', label: 'მოდ. პანელი', badge: openReports > 0 ? (openReports > 99 ? '99+' : String(openReports)) : undefined, run: () => useModQuickStore.getState().openPanel() },
+      { icon: '⚖️', label: 'მოდერაცია', run: () => setShowModeration(true) },
+    ] : []),
+  ];
+
   const renderTabs = (compact: boolean) => (
     <div className="flex gap-1.5 overflow-x-auto scrollbar-none" style={{ overflowX: 'auto' }}>
       {TABS.map(tb => {
@@ -87,7 +108,7 @@ export function CommunityPage() {
           <button
             key={tb.id}
             onClick={() => selectTab(tb.id)}
-            className={`flex items-center gap-1.5 rounded-full font-mono uppercase tracking-wider whitespace-nowrap transition-all flex-shrink-0 active:scale-95 ${compact ? 'px-3 py-1.5 text-[11px]' : 'px-3.5 py-2 text-[12px]'}`}
+            className={`flex items-center gap-1.5 rounded-full font-mono uppercase tracking-wider whitespace-nowrap transition-all flex-shrink-0 active:scale-95 ${compact ? 'px-3 h-8 text-[11px]' : 'px-3.5 h-10 text-[12px]'}`}
             style={{
               background: active ? 'var(--vm-tab-active-bg)' : 'var(--vm-tab-inactive-bg)',
               border: `1px solid ${active ? 'var(--vm-tab-active-border)' : 'var(--vm-tab-inactive-border)'}`,
@@ -108,100 +129,55 @@ export function CommunityPage() {
       <div className="absolute top-0 right-0 w-80 h-80 rounded-full blur-[120px] pointer-events-none" style={{ background: 'var(--vm-orb-1)' }} />
       <div className="absolute bottom-0 left-0 w-64 h-64 rounded-full blur-[100px] pointer-events-none" style={{ background: 'var(--vm-orb-2)' }} />
 
-      <div className="relative z-10 vm-page px-4 pt-8">
-        {/* Header */}
-        <div className="mb-5 flex items-start justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <h1
-              className="font-display font-bold tracking-wide leading-tight"
-              style={{
-                fontSize: 'clamp(17px, 4.6vw, 22px)',
-                background: 'var(--vm-community-gradient)',
-                WebkitBackgroundClip: 'text',
-                WebkitTextFillColor: 'transparent',
-                backgroundClip: 'text',
-              }}
-            >
+      <div className="relative z-10 vm-page px-4" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
+        {/* Header: one slim row. Name left; search, messages, notifications and a "more" menu right. */}
+        <div className="flex items-center justify-between gap-2" style={{ height: 52 }}>
+          <h1 className="min-w-0 flex items-center gap-1.5 font-display font-bold tracking-wide leading-none whitespace-nowrap" style={{ fontSize: 'clamp(19px, 5.4vw, 24px)' }}>
+            <span className="truncate" style={{ background: 'var(--vm-community-gradient)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>
               {t.community.header}
-            </h1>
-            {isMafiaNewYear() && <span aria-hidden className="leading-none" data-testid="ny-title" style={{ fontSize: 18, marginLeft: 6, filter: 'drop-shadow(0 0 6px rgba(52,224,207,0.7))' }}>🎄🎅</span>}
-            <p className="font-mono text-[12px] text-white/35 mt-0.5 truncate">{t.community.tagline}</p>
-          </div>
-          <div className="flex items-center gap-1.5 flex-shrink-0">
-            <button
-              onClick={() => setShowSearch(true)}
-              className="w-8 h-8 rounded-full flex items-center justify-center text-sm transition-all active:scale-90"
-              style={{ background: 'var(--vm-btn-icon-bg)', border: '1px solid var(--vm-btn-icon-border)' }}
-            >
-              🔍
+            </span>
+            {isMafiaNewYear() && <span aria-hidden className="flex-shrink-0" data-testid="ny-title" style={{ fontSize: 16, filter: 'drop-shadow(0 0 6px rgba(52,224,207,0.7))' }}>🎄</span>}
+          </h1>
+          <div className="flex items-center gap-0.5 flex-shrink-0">
+            <button onClick={() => setShowSearch(true)} aria-label="ძიება" className={ICON_BTN} style={ICON_STYLE}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
             </button>
-            <button
-              onClick={openDmList}
-              className="relative w-10 h-10 rounded-full flex items-center justify-center transition-all active:scale-90"
-              style={{
-                background: unreadDmCount > 0
-                  ? 'linear-gradient(135deg, rgba(155,0,255,0.28), rgba(0,229,255,0.18))'
-                  : 'linear-gradient(135deg, rgba(155,0,255,0.14), rgba(0,229,255,0.08))',
-                border: unreadDmCount > 0 ? '1px solid rgba(200,130,255,0.55)' : '1px solid rgba(155,0,255,0.3)',
-                boxShadow: unreadDmCount > 0 ? '0 0 14px rgba(155,0,255,0.35)' : '0 0 8px rgba(155,0,255,0.12)',
-              }}
-              title="Direct Messages"
-            >
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" style={{ color: unreadDmCount > 0 ? 'rgba(230,200,255,0.95)' : 'rgba(210,170,255,0.75)' }}>
+            <button onClick={openDmList} aria-label="მესიჯები" title="Direct Messages" className={`relative ${ICON_BTN}`} style={{ ...ICON_STYLE, color: unreadDmCount > 0 ? '#e6c8ff' : ICON_STYLE.color }}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-                <circle cx="8.5" cy="11.5" r="0.5" fill="currentColor" />
-                <circle cx="12" cy="11.5" r="0.5" fill="currentColor" />
-                <circle cx="15.5" cy="11.5" r="0.5" fill="currentColor" />
               </svg>
-              {unreadDmCount > 0 && (
-                <span
-                  className="absolute -top-1 -right-1 min-w-[17px] h-[17px] rounded-full bg-neon-pink text-[11px] font-bold text-white flex items-center justify-center px-1 leading-none animate-pulse"
-                  style={{ boxShadow: '0 0 10px rgba(255,0,204,0.8)', border: '1.5px solid rgba(8,4,22,0.9)' }}
-                >
-                  {unreadDmCount > 9 ? '9+' : unreadDmCount}
-                </span>
-              )}
+              <Badge n={unreadDmCount} />
             </button>
-            <ModQuickTopButton />
-            {isMod && (
-              <button
-                onClick={() => setShowModeration(true)}
-                className="w-8 h-8 rounded-full flex items-center justify-center text-sm transition-all active:scale-90"
-                style={{ background: 'var(--vm-btn-icon-bg)', border: '1px solid var(--vm-btn-icon-border)' }}
-              >
-                🛡
-              </button>
-            )}
-            {isAdminOrAbove && (
-              <button
-                onClick={() => setShowAdminPanel(true)}
-                className="w-8 h-8 rounded-full flex items-center justify-center text-sm transition-all active:scale-90"
-                style={{ background: 'rgba(255,200,0,0.1)', border: '1px solid rgba(255,200,0,0.3)' }}
-                title="Admin Panel"
-              >
-                ⚙
-              </button>
-            )}
-            <button
-              onClick={() => setShowNotifications(true)}
-              className="relative w-8 h-8 rounded-full flex items-center justify-center text-sm transition-all active:scale-90"
-              style={{ background: 'var(--vm-notif-bg)', border: '1px solid var(--vm-notif-border)' }}
-            >
-              🔔
-              {unreadCount > 0 && (
-                <span
-                  className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-neon-pink text-[12px] font-bold text-white flex items-center justify-center"
-                  style={{ boxShadow: '0 0 8px rgba(255,0,204,0.6)' }}
-                >
-                  {unreadCount > 9 ? '9+' : unreadCount}
-                </span>
-              )}
+            <button onClick={() => setShowNotifications(true)} aria-label="შეტყობინებები" className={`relative ${ICON_BTN}`} style={ICON_STYLE}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></svg>
+              <Badge n={unreadCount} />
             </button>
+            <div className="relative">
+              <button onClick={() => setShowMore(v => !v)} aria-label="მეტი" aria-expanded={showMore} data-testid="vg-more" className={`relative ${ICON_BTN}`} style={ICON_STYLE}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+                {isMod && openReports > 0 && <span className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full" style={{ background: '#ff4d6d', border: '1.5px solid #0a0716' }} />}
+              </button>
+              {showMore && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setShowMore(false)} />
+                  <div role="menu" className="absolute right-0 top-full mt-1 z-50 w-56 rounded-2xl p-1.5" style={{ background: 'rgba(14,8,30,0.98)', border: '1px solid rgba(155,0,255,0.28)', boxShadow: '0 14px 40px rgba(0,0,0,0.65)' }}>
+                    {moreItems.map(it => (
+                      <button key={it.label} role="menuitem" onClick={() => { setShowMore(false); it.run(); }}
+                        className="w-full min-h-[44px] flex items-center gap-3 px-3 rounded-xl text-left text-[13px] text-white/85 active:bg-white/10 hover:bg-white/5">
+                        <span className="w-5 text-center text-base">{it.icon}</span>
+                        <span className="flex-1">{it.label}</span>
+                        {it.badge ? <span className="min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-bold text-white flex items-center justify-center" style={{ background: '#ff4d6d' }}>{it.badge}</span> : null}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
 
         {/* Tab bar */}
-        <div className="pb-1 mb-5 -mx-1 px-1">
+        <div className="mb-2 -mx-1 px-1">
           {renderTabs(false)}
         </div>
 

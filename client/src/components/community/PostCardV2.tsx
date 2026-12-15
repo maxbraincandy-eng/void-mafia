@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, memo } from 'react';
 import { mentionsToPlain } from '@/utils/mentions';
 import { preparePlayback } from '@/lib/voiceCapture';
 import { copyText } from '@/lib/clipboard';
@@ -419,17 +419,25 @@ function renderContent(content: string, hashtags: string[], onHashtag: (tag: str
 }
 
 
-export function PostCardV2({
-  post: initialPost, onOpenProfile,
+export const PostCardV2 = memo(function PostCardV2({
+  post: initialPost, onOpenProfile, lazy,
 }: {
   post: CommunityPostV2;
   onOpenProfile: (playerId: string) => void;
+  /** Below the fold in a long list: the browser may skip rendering it until it nears the viewport. */
+  lazy?: boolean;
 }) {
   const t = useT();
   // Subscribe directly so like/save/comment updates show instantly without relying on parent re-render
   const post = useCommunityStore(s => s.feedV2Posts.find(p => p.id === initialPost.id) ?? initialPost);
   const profile = useAuthStore(s => s.profile);
-  const { toggleReaction, deletePost, toggleSave, setActiveHashtag, editPost } = useCommunityStore();
+  // Actions are stable store functions: picking them one by one keeps this card
+  // from re-rendering on every unrelated store change.
+  const toggleReaction = useCommunityStore(s => s.toggleReaction);
+  const deletePost = useCommunityStore(s => s.deletePost);
+  const toggleSave = useCommunityStore(s => s.toggleSave);
+  const setActiveHashtag = useCommunityStore(s => s.setActiveHashtag);
+  const editPost = useCommunityStore(s => s.editPost);
   const isMrMax = post.authorBadges?.includes('owner');
   // The official account's posts (and any post carrying a kind) get the frame, the bar and the ring.
   const isOfficial = Boolean(post.official);
@@ -477,7 +485,7 @@ export function PostCardV2({
   const boostActive = boostedUntil != null && boostedUntil > Date.now();
   const lastImgTapRef = useRef(0);
   const heartIdRef = useRef(0);
-  const { votePoll } = useCommunityStore();
+  const votePoll = useCommunityStore(s => s.votePoll);
 
   async function handleVote(optionId: string) {
     setPollVoting(true);
@@ -530,8 +538,8 @@ export function PostCardV2({
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      className="rounded-2xl border px-4 py-4 space-y-3.5 shadow-[0_8px_28px_rgba(0,0,0,0.16)]"
-      style={isOfficial ? { borderColor: cardBorder, background: cardBg, ...OFFICIAL_CARD } : { borderColor: cardBorder, background: cardBg }}
+      className="rounded-2xl border px-3.5 pt-3.5 pb-1.5 space-y-3 shadow-[0_8px_28px_rgba(0,0,0,0.16)]"
+      style={{ ...(isOfficial ? { borderColor: cardBorder, background: cardBg, ...OFFICIAL_CARD } : { borderColor: cardBorder, background: cardBg }), ...(lazy && !showModMenu ? { contentVisibility: 'auto', containIntrinsicSize: 'auto 320px' } : null) }}
       data-official={isOfficial ? '1' : undefined}
     >
       {isOfficial && <OfficialBar kind={post.newsKind} />}
@@ -551,85 +559,57 @@ export function PostCardV2({
         </div>
       )}
 
-      {/* Author row */}
-      <div className="flex items-start justify-between gap-2">
-        <button onClick={() => onOpenProfile(post.authorId)} className="flex items-center gap-2 min-w-0 active:scale-95 transition-transform">
-          <OfficialRing active={isOfficial} size={36}>
-            <Avatar avatar={post.authorAvatar} avatarUrl={post.authorAvatarUrl} size={36} userId={post.authorId || undefined} />
+      {/* Author row: avatar, name + badges, time — all on one line; the ⋯ menu holds the rest. */}
+      <div className="flex items-center justify-between gap-2">
+        <button onClick={() => onOpenProfile(post.authorId)} className="flex items-center gap-2.5 min-w-0 active:scale-[0.98] transition-transform">
+          <OfficialRing active={isOfficial} size={38}>
+            <Avatar avatar={post.authorAvatar} avatarUrl={post.authorAvatarUrl} size={38} userId={post.authorId || undefined} />
           </OfficialRing>
-          <div className="text-left min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {isMrMax ? (
-                <MrMaxGlow><p className="font-mono text-xs text-yellow-300 font-bold truncate">{post.authorName}</p></MrMaxGlow>
-              ) : (
-                // PlayerName draws the badge itself; it is suppressed here so the
-                // two branches share ONE badge in one position — otherwise a
-                // verified non-Mr-Max author would get two.
-                <PlayerName profileId={post.authorId} name={post.authorName} verified={false} className="font-mono text-xs text-white/80 truncate" />
-              )}
-              {isOfficial && !isMrMax && <OfficialMark />}
-              {authorTier && <VerifiedBadge size={13} tone={authorTier === 'owner' ? 'owner' : 'staff'} />}
-              {post.authorBadges?.length > 0 && <BadgeRow badges={post.authorBadges} />}
-            </div>
-            <p className="font-mono text-[12px] text-white/30">
-              {timeAgo(post.createdAt)}
-              {post.editedAt && <span className="text-white/20"> · (შესწორებულია)</span>}
-            </p>
+          <div className="flex items-center gap-1.5 min-w-0 text-left">
+            {isMrMax ? (
+              <MrMaxGlow><span className="font-mono text-[13px] text-yellow-300 font-bold truncate block">{post.authorName}</span></MrMaxGlow>
+            ) : (
+              // PlayerName draws the badge itself; it is suppressed here so the
+              // two branches share ONE badge in one position.
+              <PlayerName profileId={post.authorId} name={post.authorName} verified={false} className="font-mono text-[13px] font-semibold text-white/90 truncate" />
+            )}
+            {isOfficial && !isMrMax && <OfficialMark />}
+            {authorTier && <VerifiedBadge size={13} tone={authorTier === 'owner' ? 'owner' : 'staff'} />}
+            {post.authorBadges?.length > 0 && <BadgeRow badges={post.authorBadges} />}
+            <span className="font-mono text-[11.5px] text-white/35 whitespace-nowrap flex-shrink-0">
+              · {timeAgo(post.createdAt)}{post.editedAt && <span className="text-white/25" title="შესწორებულია"> · შესწ.</span>}
+            </span>
           </div>
         </button>
-        <div className="flex items-center gap-1 flex-shrink-0">
-          {(isMod || isOwn) && (
-            <div className="relative">
-              {copied && (
-                <span className="font-mono text-[10px] mr-1" style={{ color: 'rgba(74,222,128,0.9)' }}>დაკოპირდა</span>
-              )}
-              <button onClick={() => setShowModMenu(v => !v)} className="font-mono text-[11px] text-white/25 hover:text-white/50 px-1 transition-colors">⋯</button>
-              {showModMenu && (
-                <div className="absolute right-0 top-full mt-1 z-10 rounded-xl border border-white/10 bg-black/90 backdrop-blur-xl p-2 space-y-1 min-w-[140px]">
-                  {/* Copy comes first and belongs to everyone: quoting someone
-                      is the most common thing people want from a post. */}
-                  {post.content?.trim() && (
-                    <button
-                      onClick={async () => {
-                        setCopied(await copyText(mentionsToPlain(post.content)));
-                        setShowModMenu(false);
-                        setTimeout(() => setCopied(false), 2000);
-                      }}
-                      className="w-full text-left px-2 py-1 rounded-lg font-mono text-[11px] text-white/60 hover:text-white hover:bg-white/5 transition-colors">
-                      📋 ტექსტის კოპირება
-                    </button>
-                  )}
-                  {isOwn && (
-                    <>
-                      {/* Post Boost — only when you actually hold one, and not
-                          while this post is already riding a boost. */}
-                      {boosts > 0 && !boostActive && (
-                        <button onClick={() => { void boostThisPost(); setShowModMenu(false); }} disabled={boosting}
-                          className="w-full text-left px-2 py-1 rounded-lg font-mono text-[11px] transition-colors disabled:opacity-40"
-                          style={{ color: 'rgba(34,211,238,0.8)' }}>
-                          🚀 აწევა ({boosts})
-                        </button>
-                      )}
-                      <button onClick={() => { setEditDraft(post.content); setEditing(true); setShowModMenu(false); }}
-                        className="w-full text-left px-2 py-1 rounded-lg font-mono text-[11px] text-white/60 hover:text-white hover:bg-white/5 transition-colors">
-                        ✏️ რედაქტირება
-                      </button>
-                      <button onClick={() => { deletePost(post.id); setShowModMenu(false); }}
-                        className="w-full text-left px-2 py-1 rounded-lg font-mono text-[11px] text-red-400/70 hover:text-red-400 hover:bg-red-400/10 transition-colors">
-                        {t.community.feed.delete}
-                      </button>
-                    </>
-                  )}
-                  {isMod && (
-                    <>
-                      <button onClick={() => setShowModMenu(false)} className="w-full text-left px-2 py-1 rounded-lg font-mono text-[11px] text-white/50 hover:bg-white/5 transition-colors">{t.community.moderation.pinPost}</button>
-                      <button onClick={() => setShowModMenu(false)} className="w-full text-left px-2 py-1 rounded-lg font-mono text-[11px] text-white/50 hover:bg-white/5 transition-colors">{t.community.moderation.featurePost}</button>
-                      <button onClick={() => setShowModMenu(false)} className="w-full text-left px-2 py-1 rounded-lg font-mono text-[11px] text-red-400/70 hover:text-red-400 hover:bg-red-400/10 transition-colors">{t.community.moderation.hidePost}</button>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
+        <div className="relative flex-shrink-0 -mr-1.5">
+          {copied && <span className="absolute right-full top-1/2 -translate-y-1/2 mr-1 whitespace-nowrap font-mono text-[10px]" style={{ color: 'rgba(74,222,128,0.9)' }}>დაკოპირდა</span>}
+          <button onClick={() => setShowModMenu(v => !v)} aria-label="მეტი" aria-expanded={showModMenu}
+            className="flex h-10 w-10 items-center justify-center rounded-full text-white/40 hover:text-white/70 active:bg-white/10 transition-colors">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" /></svg>
+          </button>
+          {showModMenu && (
+            <>
+              <div className="fixed inset-0 z-20" onClick={() => setShowModMenu(false)} />
+              <div role="menu" className="absolute right-0 top-full z-30 mt-0.5 w-56 rounded-2xl border border-white/10 p-1.5 backdrop-blur-xl" style={{ background: 'rgba(14,8,30,0.98)', boxShadow: '0 14px 36px rgba(0,0,0,0.6)' }}>
+                {([
+                  post.content?.trim() ? { k: 'copy', icon: '📋', label: 'ტექსტის კოპირება', run: async () => { setCopied(await copyText(mentionsToPlain(post.content))); setTimeout(() => setCopied(false), 2000); } } : null,
+                  { k: 'story', icon: '📤', label: 'Story-ზე გაზიარება', run: () => setConfirmShare(true) },
+                  isOwn && boosts > 0 && !boostActive ? { k: 'boost', icon: '🚀', label: `აწევა (${boosts})`, run: () => { void boostThisPost(); } } : null,
+                  isOwn ? { k: 'edit', icon: '✏️', label: 'რედაქტირება', run: () => { setEditDraft(post.content); setEditing(true); } } : null,
+                  isOwn ? { k: 'del', icon: '🗑', label: t.community.feed.delete.replace(/^[^\p{L}]+/u, ''), danger: true, run: () => { deletePost(post.id); } } : null,
+                  isMod ? { k: 'pin', icon: '📌', label: t.community.moderation.pinPost, run: () => {} } : null,
+                  isMod ? { k: 'feat', icon: '⭐', label: t.community.moderation.featurePost, run: () => {} } : null,
+                  isMod ? { k: 'hide', icon: '🙈', label: t.community.moderation.hidePost, danger: true, run: () => {} } : null,
+                  !isOwn ? { k: 'report', icon: '🚩', label: 'რეპორტი', danger: true, run: () => setShowReport(true) } : null,
+                ] as ({ k: string; icon: string; label: string; danger?: boolean; run: () => void } | null)[]).filter(Boolean).map(it => (
+                  <button key={it!.k} role="menuitem" onClick={() => { setShowModMenu(false); void it!.run(); }}
+                    className="flex min-h-[42px] w-full items-center gap-3 rounded-xl px-3 text-left text-[13px] active:bg-white/10 hover:bg-white/5"
+                    style={{ color: it!.danger ? 'rgba(255,120,130,0.9)' : 'rgba(255,255,255,0.82)' }}>
+                    <span className="w-5 text-center text-[15px]">{it!.icon}</span>{it!.label}
+                  </button>
+                ))}
+              </div>
+            </>
           )}
         </div>
       </div>
@@ -651,7 +631,7 @@ export function PostCardV2({
           </div>
         </div>
       ) : (
-        <p className="font-mono text-sm text-white/80 whitespace-pre-wrap leading-relaxed">
+        <p className="font-mono text-[15px] leading-[1.5] text-white/85 whitespace-pre-wrap break-words">
           {renderContent(post.content, post.hashtags ?? [], tag => { setActiveHashtag(tag); setShowModMenu(false); }, name => {
             const n = name.toLowerCase();
             if (n === 'virtual-space') useSocialStore.getState().requestOpenSpace();
@@ -744,51 +724,36 @@ export function PostCardV2({
         </div>
       )}
 
-      {/* Action row */}
-      <div className="flex items-center gap-3 pt-1 flex-wrap">
+      {/* Action row: reactions · comments · save, three equal targets. Tap = quick ❤️, hold = picker. */}
+      <div className="-mx-1 grid grid-cols-3 border-t border-white/[0.06] pt-1">
         <ReactionPicker
+          quick
           postId={post.id}
           myReaction={post.myReaction ?? null}
           reactions={post.reactions ?? (post.likedByMe ? { '❤️': post.likesCount } : {})}
           onReact={(emoji) => toggleReaction(post.id, emoji)}
         />
-
         <button
           onClick={() => setShowComments(v => !v)}
-          className="flex items-center gap-1.5 font-mono text-[11px] text-white/40 hover:text-white/70 transition-colors"
+          aria-label={t.community.feed.comments}
+          aria-expanded={showComments}
+          className="flex h-10 items-center justify-center gap-1.5 rounded-xl font-mono text-[13px] transition-colors active:bg-white/5 active:scale-95"
+          style={{ color: showComments ? '#c4b5fd' : 'rgba(255,255,255,0.5)' }}
         >
-          <span>💬</span>
-          <span>{post.commentsCount}</span>
-          <span className="uppercase tracking-wider">{showComments ? t.community.feed.comments : t.community.feed.comment}</span>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z" /></svg>
+          {post.commentsCount > 0 && <span>{post.commentsCount}</span>}
         </button>
-
         <button
           onClick={() => toggleSave(post.id)}
-          className="flex items-center gap-1.5 font-mono text-[11px] transition-colors active:scale-95"
-          style={{ color: post.savedByMe ? '#00f5ff' : 'rgba(255,255,255,0.4)' }}
+          aria-label={post.savedByMe ? t.community.feed.saved : t.community.feed.save}
+          aria-pressed={!!post.savedByMe}
+          className="flex h-10 items-center justify-center rounded-xl transition-colors active:bg-white/5 active:scale-95"
+          style={{ color: post.savedByMe ? '#00f5ff' : 'rgba(255,255,255,0.5)' }}
         >
-          <span>{post.savedByMe ? '🔖' : '📑'}</span>
-          <span className="uppercase tracking-wider">{post.savedByMe ? t.community.feed.saved : t.community.feed.save}</span>
-        </button>
-
-        <button
-          onClick={() => setConfirmShare(true)}
-          disabled={sharing}
-          className="flex items-center gap-1.5 font-mono text-[11px] transition-colors active:scale-95 disabled:opacity-40"
-          style={{ color: sharedOk ? '#00ff88' : 'rgba(255,255,255,0.4)' }}
-          title="Story-ზე გაზიარება"
-        >
-          <span>{sharing ? '…' : sharedOk ? '✓' : '📤'}</span>
-          <span className="uppercase tracking-wider">{sharedOk ? 'გაზიარდა' : 'Story'}</span>
-        </button>
-
-        <button
-          onClick={() => setShowReport(true)}
-          className="ml-auto font-mono text-[11px] text-white/25 hover:text-white/50 uppercase tracking-wider transition-colors"
-        >
-          რეპორტი
+          <svg width="20" height="20" viewBox="0 0 24 24" fill={post.savedByMe ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" /></svg>
         </button>
       </div>
+      {(sharing || sharedOk) && <p className="text-center font-mono text-[11px]" style={{ color: sharedOk ? '#00ff88' : 'rgba(255,255,255,0.4)' }}>{sharing ? '…' : '✓ გაზიარდა'}</p>}
 
       {showComments && <CommentsSection postId={post.id} onOpenProfile={onOpenProfile} myProfileId={profile?.id} />}
 
@@ -804,4 +769,4 @@ export function PostCardV2({
       </AnimatePresence>
     </motion.div>
   );
-}
+});

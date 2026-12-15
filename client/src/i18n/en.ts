@@ -30,7 +30,7 @@ const en = {
   nav: {
     rooms: 'Mafia',
     games: 'Games',
-    community: 'Community',
+    community: 'Voidgram',
     clans: 'Clans',
     leaderboard: 'Top',
     worlds: '3D Space',
@@ -1508,7 +1508,7 @@ const en = {
     "host": "Host",
     "statistics": "Statistics",
     "mafiaProfile": "Mafia",
-    "communityProfile": "Community",
+    "communityProfile": "Voidgram",
     "sendGift": "Send Gift",
     "warning": "Warning!",
     "kick": "Kick",
@@ -1830,7 +1830,7 @@ const en = {
     messages: { label: 'Messages', desc: 'Direct messages' },
   },
   community: {
-    header: 'Community Hub',
+    header: 'Voidgram',
     tagline: 'A social space for the Void Mafia community — separate from game rooms.',
     tabs: {
       lounges: 'Lounges',
@@ -1926,7 +1926,7 @@ const en = {
       delete: 'Delete',
     },
     feed: {
-      title: '🌌 Community Feed',
+      title: '🌌 Voidgram Feed',
       empty: 'No posts yet. Be the first to share something!',
       composerPh: "What's on your mind?",
       post: 'Post',

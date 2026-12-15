@@ -17,10 +17,9 @@ import { StoriesStrip } from '@/components/community/Stories';
 import { SkeletonPost } from '@/components/ui/Skeleton';
 import { NewsStrip } from '@/components/community/OfficialPost';
 
-export function FeedTabV2({ onOpenProfile, onOpenMyProfile }: { onOpenProfile: (playerId: string) => void; onOpenMyProfile?: () => void }) {
+export function FeedTabV2({ onOpenProfile }: { onOpenProfile: (playerId: string) => void; onOpenMyProfile?: () => void }) {
   const t = useT();
-  const profile = useAuthStore(s => s.profile);
-  const { feedV2Posts, feedV2HasMore, feedCategory, activeHashtag, setFeedCategory, fetchFeedV2, setActiveHashtag } = useCommunityStore();
+    const { feedV2Posts, feedV2HasMore, feedCategory, activeHashtag, setFeedCategory, fetchFeedV2, setActiveHashtag } = useCommunityStore();
 
   // Start loading only if there's no cached data to show — avoids skeleton flash on re-navigation
   const [loading, setLoading] = useState(feedV2Posts.length === 0);
@@ -207,69 +206,14 @@ export function FeedTabV2({ onOpenProfile, onOpenMyProfile }: { onOpenProfile: (
   }, []);
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-5 pb-6">
+    <div className="mx-auto w-full max-w-3xl space-y-3 pb-6">
       <AvatarStatusStyles />
 
-      {/* Main social header: clear hierarchy, with profile kept out of feed filters. */}
-      <header className="flex items-center justify-between gap-3 pt-1">
-        <div className="min-w-0">
-          <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.24em] text-violet-300/70">VOID SOCIAL</p>
-          <h2 className="font-display text-xl font-bold tracking-tight text-white sm:text-2xl">
-            {t.community.feed.title}
-          </h2>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2">
-          {onOpenMyProfile && (
-            <button
-              type="button"
-              onClick={onOpenMyProfile}
-              aria-label={t.commB.myProfile}
-              title={t.commB.myProfile}
-              className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-white/10 bg-white/[0.05] transition-colors hover:border-violet-300/50 hover:bg-white/[0.08] active:scale-95"
-            >
-              {profile?.avatarUrl ? (
-                <img src={profile.avatarUrl} alt="" className="h-full w-full object-cover" />
-              ) : profile?.avatar ? (
-                <span className="text-lg leading-none">{profile.avatar}</span>
-              ) : (
-                <span className="text-sm font-semibold text-white/70">U</span>
-              )}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setShowGoLive(true)}
-            className="flex h-10 items-center gap-2 rounded-full border px-3 text-xs font-semibold transition-all active:scale-95"
-            style={{
-              background: iAmLive ? 'rgba(255,45,85,0.16)' : 'rgba(255,255,255,0.04)',
-              borderColor: iAmLive ? 'rgba(255,75,105,0.55)' : 'rgba(255,255,255,0.10)',
-              color: iAmLive ? '#ff7890' : 'rgba(255,255,255,0.78)',
-              animation: iAmLive ? 'liveRingPulse 1.8s ease-in-out infinite' : undefined,
-            }}
-            title={iAmLive ? 'შენ ეთერში ხარ' : 'პირდაპირი ეთერი'}
-          >
-            <LiveDot size={10} color={iAmLive ? '#ff7890' : '#ff647f'} />
-            <span>{iAmLive ? 'LIVE' : 'Live'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowComposer(true)}
-            aria-label="პოსტის შექმნა"
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-violet-300/25 bg-violet-400/15 text-xl font-light text-violet-100 transition-all hover:bg-violet-400/25 active:scale-95"
-          >
-            +
-          </button>
-        </div>
-      </header>
-
-      {/* Live broadcasts stay visible, but no longer compete with the page title. */}
-      <section className="overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.025] px-3 py-3 sm:px-4">
-        <LiveStrip
-          onWatch={id => useLiveStore.getState().requestWatch(id)}
-          onResume={() => setShowGoLive(true)}
-        />
-      </section>
+      {/* Live broadcasts: renders nothing at all when no one is live. */}
+      <LiveStrip
+        onWatch={id => useLiveStore.getState().requestWatch(id)}
+        onResume={() => setShowGoLive(true)}
+      />
 
       {activeHashtag && (
         <div className="flex items-center gap-2 rounded-xl border border-cyan-300/15 bg-cyan-300/[0.06] px-3 py-2">
@@ -285,47 +229,64 @@ export function FeedTabV2({ onOpenProfile, onOpenMyProfile }: { onOpenProfile: (
         </div>
       )}
 
-      {/* Stories are a primary social action, not another feed filter. */}
-      <section className="overflow-hidden rounded-2xl border border-white/[0.07] bg-[#151720]/80 px-3 py-3 sm:px-4">
-        <StoriesStrip onOpenProfile={onOpenProfile} />
-      </section>
-
-      <section className="overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.025] px-3 py-3 sm:px-4">
-        <FriendsPresenceStrip onOpenProfile={onOpenProfile} />
-      </section>
+      {/* Stories: one slim strip of rings, no frame. */}
+      <StoriesStrip onOpenProfile={onOpenProfile} />
+      <FriendsPresenceStrip onOpenProfile={onOpenProfile} />
 
       {/* The latest official news, pinned above the feed until it is closed (comes back with the next one) */}
       {feedCategory === 'all' && <NewsStrip onOpenAll={() => pickCategory('void_news')} />}
 
-      {/* Compact feed switcher. Profile is a destination, not a feed category. */}
-      <nav
-        aria-label="Feed filters"
-        className="flex items-center gap-1 rounded-xl border border-white/[0.07] bg-[#151720]/90 p-1"
-      >
-        {([
-          { id: 'all' as FeedCategory, label: t.community.feedCategories.all },
-          { id: 'following' as FeedCategory, label: t.community.feedCategories.following },
-          { id: 'void_news' as FeedCategory, label: '📣 სიახლეები' },
-        ]).map(item => {
-          const active = feedCategory === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => pickCategory(item.id)}
-              aria-pressed={active}
-              className="min-h-10 flex-1 rounded-lg px-4 py-2 text-xs font-semibold transition-all active:scale-[0.98]"
-              style={{
-                color: active ? '#fff' : 'rgba(255,255,255,0.48)',
-                background: active ? 'linear-gradient(110deg, rgba(139,92,246,0.25), rgba(99,102,241,0.13))' : 'transparent',
-                boxShadow: active ? 'inset 0 0 0 1px rgba(167,139,250,0.22)' : 'none',
-              }}
-            >
-              {item.label}
-            </button>
-          );
-        })}
-      </nav>
+      {/* One thin segmented filter + the two feed actions (Live, new post). */}
+      <div className="flex items-center gap-2">
+        <nav aria-label="Feed filters" className="flex min-w-0 flex-1 items-center gap-0.5 rounded-xl border border-white/[0.07] bg-[#151720]/90 p-[3px]">
+          {([
+            { id: 'all' as FeedCategory, label: t.community.feedCategories.all },
+            { id: 'following' as FeedCategory, label: t.community.feedCategories.following },
+            { id: 'void_news' as FeedCategory, label: '📣 სიახლეები' },
+          ]).map(item => {
+            const active = feedCategory === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => pickCategory(item.id)}
+                aria-pressed={active}
+                className="h-[30px] min-w-0 flex-1 truncate rounded-[9px] px-1.5 text-[12px] font-semibold whitespace-nowrap transition-all active:scale-[0.98]"
+                style={{
+                  color: active ? '#fff' : 'rgba(255,255,255,0.5)',
+                  background: active ? 'linear-gradient(110deg, rgba(139,92,246,0.3), rgba(99,102,241,0.16))' : 'transparent',
+                  boxShadow: active ? 'inset 0 0 0 1px rgba(167,139,250,0.25)' : 'none',
+                }}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
+        <button
+          type="button"
+          onClick={() => setShowGoLive(true)}
+          aria-label={iAmLive ? 'შენ ეთერში ხარ' : 'პირდაპირი ეთერი'}
+          title={iAmLive ? 'შენ ეთერში ხარ' : 'პირდაპირი ეთერი'}
+          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full border transition-all active:scale-90"
+          style={{
+            background: iAmLive ? 'rgba(255,45,85,0.16)' : 'rgba(255,255,255,0.04)',
+            borderColor: iAmLive ? 'rgba(255,75,105,0.55)' : 'rgba(255,255,255,0.10)',
+            animation: iAmLive ? 'liveRingPulse 1.8s ease-in-out infinite' : undefined,
+          }}
+        >
+          <LiveDot size={11} color={iAmLive ? '#ff7890' : '#ff647f'} />
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowComposer(true)}
+          aria-label="პოსტის შექმნა"
+          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-[22px] font-light leading-none text-white transition-all active:scale-90"
+          style={{ background: 'linear-gradient(135deg, #8b5cf6, #6366f1)', boxShadow: '0 4px 14px rgba(124,92,246,0.4)' }}
+        >
+          +
+        </button>
+      </div>
 
       {loading ? (
         <div className="space-y-3 pt-1">
@@ -349,9 +310,9 @@ export function FeedTabV2({ onOpenProfile, onOpenMyProfile }: { onOpenProfile: (
           <EmptyState text={t.community.feed.empty} />
         </div>
       ) : (
-        <div className="space-y-4">
-          {feedV2Posts.map(post => (
-            <PostCardV2 key={post.id} post={post} onOpenProfile={onOpenProfile} />
+        <div className="space-y-3">
+          {feedV2Posts.map((post, i) => (
+            <PostCardV2 key={post.id} post={post} onOpenProfile={onOpenProfile} lazy={i >= 3} />
           ))}
           <div ref={bottomRef} className="h-4" />
           {loadingMore && <Spinner color="#a78bfa" />}
