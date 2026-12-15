@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { mentionsToPlain } from '@/utils/mentions';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { emitWithAck } from '@/lib/socket';
@@ -440,7 +441,7 @@ function ContentTab({ myModLevel }: { myModLevel: string }) {
               </div>
               {/* content */}
               <div style={{ fontSize: 12, color: WHITE, overflow: 'hidden', maxHeight: 44, lineHeight: 1.5 }}>
-                {(p.content || '').slice(0, 160) || <span style={{ color: MUTED, fontStyle: 'italic' }}>[{p.postType}]</span>}
+                {mentionsToPlain(p.content || '').slice(0, 160) || <span style={{ color: MUTED, fontStyle: 'italic' }}>[{p.postType}]</span>}
               </div>
               {/* stats */}
               <div style={{ display: 'flex', gap: 10, marginTop: 5, fontSize: 11, color: MUTED }}>
@@ -527,7 +528,7 @@ function RecoveryTab() {
                 {item.deleted_by_name && <> by <span style={{ color: WARN }}>{item.deleted_by_name}</span></>}
               </div>
               <div style={{ fontSize: 12, color: WHITE, overflow: 'hidden', maxHeight: 44 }}>
-                {(item.content || item.topic || '(no content)').slice(0, 180)}
+                {mentionsToPlain(item.content || item.topic || '(no content)').slice(0, 180)}
               </div>
             </div>
             <Btn label="↩ Restore" color={GREEN} small onClick={() => restore(item.id)} />

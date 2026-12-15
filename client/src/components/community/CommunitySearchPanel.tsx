@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { mentionsToPlain } from '@/utils/mentions';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useT } from '@/store/langStore';
@@ -204,7 +205,7 @@ export function CommunitySearchPanel({ onClose, onOpenProfile }: Props) {
                           <Avatar avatar={post.authorAvatar} avatarUrl={post.authorAvatarUrl} size={24} />
                           <span className="font-mono text-[12px] text-white/50">{post.authorName}</span>
                         </div>
-                        <p className="font-mono text-xs text-white/70 line-clamp-2">{post.content}</p>
+                        <p className="font-mono text-xs text-white/70 line-clamp-2">{mentionsToPlain(post.content)}</p>
                       </div>
                     ))}
                   </div>

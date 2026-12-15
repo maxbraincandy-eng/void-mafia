@@ -31,8 +31,23 @@ export declare function toggleCommentReaction(commentId: string, playerId: strin
     reactions: Record<string, number>;
     myReaction: string | null;
 }>;
-/** Parse @username mentions and notify each mentioned player (excluding the actor). */
-export declare function notifyMentions(text: string, actorId: string, actorName: string, context: 'post' | 'comment'): Promise<string[]>;
+/**
+ * Notify mentioned players (excluding the actor). Supports `@[Name](id)` tokens and legacy `@name`.
+ * `oldText` (post edit) suppresses re-notifying people already mentioned there.
+ */
+export declare function notifyMentions(text: string, actorId: string, actorName: string, context: 'post' | 'comment', opts?: {
+    postId?: string;
+    oldText?: string;
+    actorAvatarUrl?: string | null;
+    push?: (targetId: string, n: CommunityNotification) => void;
+}): Promise<string[]>;
+/** Light autocomplete search for the @ picker (prefix matches first, then substring). */
+export declare function searchMentionable(viewerId: string, q: string): Promise<Array<{
+    id: string;
+    username: string;
+    avatar: string;
+    avatarUrl: string | null;
+}>>;
 export declare function deleteComment(commentId: string, requesterId: string): Promise<void>;
 export declare function reportPost(postId: string, reporterId: string, reason: string): Promise<void>;
 export declare function listCommunityReports(): Promise<any[]>;

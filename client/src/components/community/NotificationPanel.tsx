@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { mentionsToPlain } from '@/utils/mentions';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { useT } from '@/store/langStore';
@@ -214,7 +215,7 @@ function GroupedNotifRow({
                 </span>
               )}
             </p>
-            <p className="text-[12px] text-white/50 leading-snug mt-0.5 line-clamp-2">{g.body}</p>
+            <p className="text-[12px] text-white/50 leading-snug mt-0.5 line-clamp-2">{mentionsToPlain(g.body)}</p>
           </div>
           {!g.read && (
             <span className="w-2.5 h-2.5 rounded-full mt-1 flex-shrink-0" style={{ background: '#9b00ff', boxShadow: '0 0 6px rgba(155,0,255,0.6)' }} />

@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
+import { mentionsToPlain } from '@/utils/mentions';
+import { useMentions, MentionPicker } from '@/components/community/MentionPicker';
 import { preparePlayback } from '@/lib/voiceCapture';
 import { FX_LABEL, type VoiceFx } from '@/lib/voiceFx';
 import { createPortal } from 'react-dom';
@@ -36,6 +38,8 @@ function PostLightbox({
   const [comments, setComments] = useState<CommunityComment[]>([]);
   const [commentsLoaded, setCommentsLoaded] = useState(false);
   const [commentText, setCommentText] = useState('');
+  const commentRef = useRef<HTMLInputElement>(null);
+  const commentMentions = useMentions(commentRef, commentText, setCommentText, true);
   const [posting, setPosting] = useState(false);
   const [pollVoting, setPollVoting] = useState(false);
 
@@ -159,7 +163,7 @@ function PostLightbox({
                 className="text-white/80 leading-relaxed mb-3 whitespace-pre-wrap"
                 style={{ fontSize: 15, lineHeight: '1.5' }}
               >
-                {post.content}
+                {mentionsToPlain(post.content)}
               </p>
             )}
 
@@ -228,7 +232,7 @@ function PostLightbox({
                   </div>
                   <div className="flex-1 min-w-0">
                     <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.65)', fontWeight: 600, marginRight: 6 }}>{c.authorName}</span>
-                    <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.75)', lineHeight: '1.4', wordBreak: 'break-word' }}>{c.content}</span>
+                    <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.75)', lineHeight: '1.4', wordBreak: 'break-word' }}>{mentionsToPlain(c.content)}</span>
                     <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.25)', marginTop: 2, fontFamily: 'monospace' }}>{timeAgo(c.createdAt)}</p>
                   </div>
                 </div>
@@ -238,14 +242,18 @@ function PostLightbox({
             {/* Comment input */}
             {isLoggedIn && (
               <div className="flex gap-2 pb-3">
+                <div className="relative flex-1 min-w-0 flex">
                 <input
+                  ref={commentRef}
                   value={commentText}
                   onChange={e => setCommentText(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleComment(); } }}
                   placeholder={t.commA.addCommentPh}
-                  className="flex-1 rounded-xl px-3 py-2.5 text-white outline-none border border-white/8 focus:border-white/20 transition-colors placeholder-white/20"
+                  className="flex-1 min-w-0 rounded-xl px-3 py-2.5 text-white outline-none border border-white/8 focus:border-white/20 transition-colors placeholder-white/20"
                   style={{ background: '#0a0715', fontSize: 13 }}
                 />
+                <MentionPicker m={commentMentions} />
+                </div>
                 <button
                   onClick={handleComment}
                   disabled={!commentText.trim() || posting}
@@ -315,7 +323,7 @@ function PostTextCard({ post: initialPost, readMoreLabel, onExpand }: {
             className={isLong ? 'line-clamp-3' : ''}
             style={{ fontSize: 16, lineHeight: '1.45', color: 'rgba(255,255,255,0.82)' }}
           >
-            {post.content}
+            {mentionsToPlain(post.content)}
           </p>
         )}
 

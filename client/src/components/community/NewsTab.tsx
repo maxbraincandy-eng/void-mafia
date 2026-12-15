@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { mentionsToPlain } from '@/utils/mentions';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuthStore } from '@/store/authStore';
 import { useCommunityStore } from '@/store/communityStore';
@@ -64,7 +65,7 @@ function NewsCard({ post, canManage, onDelete }: {
       </div>
 
       <h3 className="font-display font-bold text-white text-base leading-snug">{post.title}</h3>
-      <p className="font-mono text-xs text-white/60 whitespace-pre-wrap leading-relaxed">{post.content}</p>
+      <p className="font-mono text-xs text-white/60 whitespace-pre-wrap leading-relaxed">{mentionsToPlain(post.content)}</p>
 
       <div className="flex items-center gap-2 pt-1">
         <span className="font-mono text-[12px] text-white/35">{post.authorName}</span>

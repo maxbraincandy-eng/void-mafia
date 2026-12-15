@@ -2,7 +2,8 @@
  * Shared visual primitives for the Community Hub.
  * Purple/cyan neon theme — visually distinct from Mafia game-room red/danger styling.
  */
-import { ReactNode, useEffect } from 'react';
+import { ReactNode, useEffect, useRef } from 'react';
+import { useMentions, MentionPicker } from '@/components/community/MentionPicker';
 import { useLiveStore } from '@/store/liveStore';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
@@ -237,17 +238,22 @@ export function AvatarStatusStyles() {
 }
 
 export function TextInput({
-  value, onChange, placeholder, maxLength, accent = 'purple',
+  value, onChange, placeholder, maxLength, accent = 'purple', mentions = false,
 }: {
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
   maxLength?: number;
   accent?: Accent;
+  /** Enable @-mention autocomplete (community posts/comments only). */
+  mentions?: boolean;
 }) {
   const c = ACCENT_COLORS[accent];
-  return (
+  const ref = useRef<HTMLInputElement>(null);
+  const m = useMentions(ref, value, onChange, mentions);
+  const field = (
     <input
+      ref={ref}
       className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 font-mono text-sm text-white outline-none transition-colors"
       style={{ ['--tw-ring-color' as any]: c.solid }}
       placeholder={placeholder}
@@ -258,10 +264,11 @@ export function TextInput({
       onBlur={e => { e.currentTarget.style.borderColor = 'rgba(255,255,255,0.1)'; }}
     />
   );
+  return mentions ? <div className="relative w-full">{field}<MentionPicker m={m} /></div> : field;
 }
 
 export function TextArea({
-  value, onChange, placeholder, maxLength, rows = 3, accent = 'purple',
+  value, onChange, placeholder, maxLength, rows = 3, accent = 'purple', mentions = false,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -269,10 +276,15 @@ export function TextArea({
   maxLength?: number;
   rows?: number;
   accent?: Accent;
+  /** Enable @-mention autocomplete (community posts/comments only). */
+  mentions?: boolean;
 }) {
   const c = ACCENT_COLORS[accent];
-  return (
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const m = useMentions(ref, value, onChange, mentions);
+  const field = (
     <textarea
+      ref={ref}
       className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 font-mono text-sm text-white outline-none resize-none transition-colors"
       placeholder={placeholder}
       maxLength={maxLength}
@@ -283,6 +295,7 @@ export function TextArea({
       onBlur={e => { e.currentTarget.style.borderColor = 'rgba(255,255,255,0.1)'; }}
     />
   );
+  return mentions ? <div className="relative w-full">{field}<MentionPicker m={m} /></div> : field;
 }
 
 export function timeAgo(ms: number): string {

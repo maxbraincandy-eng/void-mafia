@@ -1,4 +1,6 @@
 import { lightPostMedia, lightStoryImage } from '../lib/mediaUrl.js';
+import { extractMentionIds, extractLegacyNames, mentionsToPlain, MAX_MENTIONS } from './mentionCore.js';
+import { likeEscape } from './modQuickCore.js';
 import { sql } from '../db.js';
 import { generateId } from '../utils/helpers.js';
 import {
@@ -323,21 +325,60 @@ export async function toggleCommentReaction(commentId: string, playerId: string,
   return { added, authorId: comment.author_id, reactions, myReaction };
 }
 
-/** Parse @username mentions and notify each mentioned player (excluding the actor). */
+/**
+ * Notify mentioned players (excluding the actor). Supports `@[Name](id)` tokens and legacy `@name`.
+ * `oldText` (post edit) suppresses re-notifying people already mentioned there.
+ */
 export async function notifyMentions(
   text: string, actorId: string, actorName: string, context: 'post' | 'comment',
+  opts?: { postId?: string; oldText?: string; actorAvatarUrl?: string | null; push?: (targetId: string, n: CommunityNotification) => void },
 ): Promise<string[]> {
-  const usernames = [...new Set([...text.matchAll(/@([a-zA-Z0-9_.Ⴀ-ჿ-]{2,24})/g)].map(m => m[1]!))].slice(0, 8);
-  if (!usernames.length) return [];
+  const ids = extractMentionIds(text);
+  const names = extractLegacyNames(text);
+  if (!ids.length && !names.length) return [];
+  const targets = new Set<string>();
+  if (ids.length) {
+    const rows = await sql`SELECT id FROM players WHERE id IN ${sql(ids)}` as any[];
+    for (const r of rows) targets.add(r.id);
+  }
+  for (const uname of names) {
+    const [p] = await sql`SELECT id FROM players WHERE LOWER(username) = ${uname} LIMIT 1` as any[];
+    if (p) targets.add(p.id);
+  }
+  targets.delete(actorId);
+  const already = new Set<string>();
+  if (opts?.oldText) {
+    for (const id of extractMentionIds(opts.oldText)) already.add(id);
+    const oldNames = extractLegacyNames(opts.oldText);
+    if (oldNames.length) {
+      const rows = await sql`SELECT id FROM players WHERE LOWER(username) IN ${sql(oldNames)}` as any[];
+      for (const r of rows) already.add(r.id);
+    }
+  }
+  const where = context === 'post' ? 'პოსტში' : 'კომენტარში';
   const notified: string[] = [];
-  for (const uname of usernames) {
-    const [p] = await sql`SELECT id FROM players WHERE LOWER(username) = ${uname.toLowerCase()} LIMIT 1` as any[];
-    if (!p || p.id === actorId) continue;
-    const where = context === 'post' ? 'პოსტში' : 'კომენტარში';
-    await createNotification(p.id, 'mention', `@${actorName} მოგიხსენია`, `${actorName}-მა მოგიხსენია ${where}: ${text.slice(0, 80)}`, null);
-    notified.push(p.id);
+  for (const tid of [...targets].slice(0, MAX_MENTIONS)) {
+    if (already.has(tid)) continue;
+    const n = await createNotification(tid, 'mention', `@${actorName} მოგიხსენია`,
+      `${actorName}-მა მოგიხსენია ${where}: ${mentionsToPlain(text).slice(0, 80)}`, null,
+      { actorId, actorAvatarUrl: opts?.actorAvatarUrl ?? null, postId: opts?.postId });
+    opts?.push?.(tid, n);
+    notified.push(tid);
   }
   return notified;
+}
+
+/** Light autocomplete search for the @ picker (prefix matches first, then substring). */
+export async function searchMentionable(viewerId: string, q: string): Promise<Array<{ id: string; username: string; avatar: string; avatarUrl: string | null }>> {
+  const like = likeEscape(q.trim().slice(0, 40).toLowerCase());
+  if (!like) return [];
+  const rows = await sql`
+    SELECT id, username, avatar, avatar_url FROM players
+    WHERE id <> ${viewerId} AND LOWER(username) LIKE ${'%' + like + '%'}
+    ORDER BY (LOWER(username) LIKE ${like + '%'}) DESC, username ASC
+    LIMIT 8
+  ` as any[];
+  return rows.map(r => ({ id: r.id, username: r.username, avatar: r.avatar, avatarUrl: r.avatar_url ?? null }));
 }
 
 export async function deleteComment(commentId: string, requesterId: string): Promise<void> {

@@ -2131,6 +2131,14 @@ export interface ClientToServerEvents {
     'community:search': (data: {
         query: string;
     }, cb: (r: Res<CommunitySearchResult>) => void) => void;
+    'community:mention_search': (data: {
+        q: string;
+    }, cb: (r: Res<Array<{
+        id: string;
+        username: string;
+        avatar: string;
+        avatarUrl: string | null;
+    }>>) => void) => void;
     'community:online_members': (cb: (r: Res<Array<{
         playerId: string;
         username: string;

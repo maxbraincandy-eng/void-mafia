@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { mentionsToPlain } from '@/utils/mentions';
 import { preparePlayback } from '@/lib/voiceCapture';
 import { copyText } from '@/lib/clipboard';
 import { FX_LABEL, type VoiceFx } from '@/lib/voiceFx';
@@ -104,7 +105,7 @@ async function renderPostToStoryImage(post: CommunityPostV2): Promise<string> {
   }
 
   // Wrapped post text
-  const text = (post.content ?? '').trim();
+  const text = mentionsToPlain(post.content ?? '').trim();
   if (text) {
     ctx.fillStyle = 'rgba(255,255,255,0.92)';
     ctx.font = '34px sans-serif';
@@ -298,7 +299,7 @@ function CommentsSection({ postId, onOpenProfile, myProfileId }: { postId: strin
           GIF
         </button>
         <div className="flex-1">
-          <TextInput value={draft} onChange={setDraft} placeholder={replyTo ? `პასუხი ${replyTo.authorName}-ს…` : t.community.feed.commentPh} maxLength={myLimits.commentChars} />
+          <TextInput value={draft} onChange={setDraft} placeholder={replyTo ? `პასუხი ${replyTo.authorName}-ს…` : t.community.feed.commentPh} maxLength={myLimits.commentChars} mentions />
         </div>
         <PillButton onClick={() => send()} disabled={!draft.trim() || sending}>
           {t.community.feed.send}
@@ -357,7 +358,7 @@ const IQ_MENTIONS = ['voidiq', 'void-iq', 'iqtest', 'iq-test', 'iq', 'ვოი�
 const IQ_LINK_RE = /^(void[\s-]?iq|iq[\s-]?test)$/i;
 
 function renderContent(content: string, hashtags: string[], onHashtag: (tag: string) => void, onMention: (name: string) => void) {
-  const parts = content.split(/(#[\wႠ-ჿ]+|@[\wႠ-ჿ-]+|https?:\/\/[^\s]+|void[\s-]?iq|iq[\s-]?test)/gi);
+  const parts = content.split(/(@\[[^\]]{1,40}\]\([^)\s]{1,64}\)|#[\wႠ-ჿ]+|@[\wႠ-ჿ-]+|https?:\/\/[^\s]+|void[\s-]?iq|iq[\s-]?test)/gi);
   return parts.map((part, i) => {
     if (part && IQ_LINK_RE.test(part)) {
       return (
@@ -365,6 +366,15 @@ function renderContent(content: string, hashtags: string[], onHashtag: (tag: str
           className="font-mono text-xs font-bold transition-colors"
           style={{ color: '#4d9fff', textShadow: '0 0 8px rgba(77,159,255,0.55)' }}>
           {part}
+        </button>
+      );
+    }
+    const tok = /^@\[([^\]]{1,40})\]\(([^)\s]{1,64})\)$/.exec(part ?? '');
+    if (tok) {
+      return (
+        <button key={i} data-testid="mention-link" onClick={() => useSocialStore.getState().openProfile(tok[2]!)}
+          className="font-mono text-xs transition-colors" style={{ color: '#c084fc', fontWeight: 600 }}>
+          @{tok[1]}
         </button>
       );
     }
@@ -581,7 +591,7 @@ export function PostCardV2({
                   {post.content?.trim() && (
                     <button
                       onClick={async () => {
-                        setCopied(await copyText(post.content));
+                        setCopied(await copyText(mentionsToPlain(post.content)));
                         setShowModMenu(false);
                         setTimeout(() => setCopied(false), 2000);
                       }}

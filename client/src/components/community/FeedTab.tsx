@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { mentionsToPlain } from '@/utils/mentions';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useT } from '@/store/langStore';
 import { useAuthStore } from '@/store/authStore';
@@ -50,7 +51,7 @@ function CommentsSection({ postId }: { postId: string }) {
               <Avatar avatar={c.authorAvatar} avatarUrl={null} size={24} />
               <div className="min-w-0 flex-1">
                 <p className="font-mono text-[12px] text-white/40">{c.authorName} <span className="text-white/20">· {timeAgo(c.createdAt)}</span></p>
-                <p className="font-mono text-xs text-white/70 break-words">{c.content}</p>
+                <p className="font-mono text-xs text-white/70 break-words">{mentionsToPlain(c.content)}</p>
               </div>
             </div>
           ))}
@@ -58,7 +59,7 @@ function CommentsSection({ postId }: { postId: string }) {
       )}
       <div className="flex items-center gap-2">
         <div className="flex-1">
-          <TextInput value={draft} onChange={setDraft} placeholder={t.community.feed.commentPh} maxLength={500} accent="purple" />
+          <TextInput value={draft} onChange={setDraft} placeholder={t.community.feed.commentPh} maxLength={500} accent="purple" mentions />
         </div>
         <PillButton onClick={handleSend} disabled={!draft.trim() || sending} accent="purple">
           {t.community.feed.send}
@@ -150,7 +151,7 @@ function PostCard({
         )}
       </div>
 
-      <p className="font-mono text-sm text-white/80 whitespace-pre-wrap leading-relaxed">{post.content}</p>
+      <p className="font-mono text-sm text-white/80 whitespace-pre-wrap leading-relaxed">{mentionsToPlain(post.content)}</p>
       {post.imageUrl && (
         <img src={post.imageUrl} alt="" className="w-full rounded-xl border border-white/10 object-cover max-h-80" />
       )}

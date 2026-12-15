@@ -333,7 +333,7 @@ export function PostComposerV2({ onClose }: { onClose: () => void }) {
               <Avatar avatar={profile?.avatar ?? '?'} avatarUrl={profile?.avatarUrl ?? null} size={36} />
             )}
             <div className="flex-1 min-w-0">
-              <TextArea value={content} onChange={setContent} placeholder={t.community.feed.composerPh} maxLength={limits.postChars} rows={3} />
+              <TextArea value={content} onChange={setContent} placeholder={t.community.feed.composerPh} maxLength={limits.postChars} rows={3} mentions={!isAnonymous} />
             </div>
           </div>
         )}
@@ -469,7 +469,7 @@ export function PostComposerV2({ onClose }: { onClose: () => void }) {
                   <Avatar avatar={profile?.avatar ?? '?'} avatarUrl={profile?.avatarUrl ?? null} size={36} />
                 )}
                 <div className="flex-1 min-w-0">
-                  <TextArea value={content} onChange={setContent} placeholder="Add a caption… (optional)" maxLength={500} rows={2} />
+                  <TextArea value={content} onChange={setContent} placeholder="Add a caption… (optional)" maxLength={500} rows={2} mentions={!isAnonymous} />
                 </div>
               </div>
             </div>

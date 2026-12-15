@@ -1,4 +1,5 @@
 import { Server, Socket } from 'socket.io';
+import { mentionsToPlain } from './services/mentionCore.js';
 import { z } from 'zod';
 import { randomUUID } from 'crypto';
 import {
@@ -242,7 +243,7 @@ import {
   listRecommends, createRecommend, deleteRecommend,
   listThoughts, createThought, deleteThought,
   listFeed, createPost, deletePost, toggleLike, getComments, addComment, deleteComment, reportPost,
-  toggleCommentLike, toggleCommentReaction, editPost, notifyMentions,
+  toggleCommentLike, toggleCommentReaction, editPost, notifyMentions, searchMentionable,
   listCommunityReports, resolveCommunityReport,
   follow, unfollow, getCommunityProfile, getFollowerIds,
   listEvents, createEvent, joinEvent, leaveEvent,
@@ -7451,7 +7452,7 @@ export function attachSocketHandlers(io: AppServer): void {
           try {
             const me = await getPlayer(profileId);
             const myName = me?.username ?? 'ვიღაც';
-            const preview = (content ?? '').trim().slice(0, 80) || '🎞 GIF';
+            const preview = mentionsToPlain(content ?? '').trim().slice(0, 80) || '🎞 GIF';
             const notifiedIds = new Set<string>([profileId]);
             const pushLive = (targetId: string, notif: any) => {
               const s = findSocketByProfile(io, targetId);
@@ -7471,13 +7472,7 @@ export function attachSocketHandlers(io: AppServer): void {
               const n = await createNotification(post.author_id, 'comment', `💬 ${myName}-მა დააკომენტარა შენს პოსტს`, preview, null, { actorId: profileId, actorAvatarUrl: me?.avatarUrl ?? null, postId });
               pushLive(post.author_id, n);
             }
-            const mentioned = await notifyMentions(content ?? '', profileId, myName, 'comment');
-            for (const mid of mentioned) {
-              if (!notifiedIds.has(mid)) {
-                const s = findSocketByProfile(io, mid);
-                if (s) s.emit('community:notifications_refresh' as any, {});
-              }
-            }
+            await notifyMentions(content ?? '', profileId, myName, 'comment', { postId, actorAvatarUrl: me?.avatarUrl ?? null, push: pushLive });
           } catch { /* notifications are best-effort */ }
         })();
 
@@ -7538,11 +7533,17 @@ export function attachSocketHandlers(io: AppServer): void {
         const profileId = socket.data.profileId;
         if (!profileId) throw new Error('Not authenticated.');
         await requireNotCommunityBanned(profileId);
+        const [oldRow] = await sql`SELECT content, is_anonymous FROM community_posts WHERE id = ${postId}` as any[];
         const post = await editPost(postId, profileId, content);
         io.emit('community:post_updated' as any, post);
-        // Mentions added in the edit also notify.
-        const me = await getPlayer(profileId);
-        notifyMentions(content ?? '', profileId, me?.username ?? 'ვიღაც', 'post').catch(() => {});
+        // Mentions added in the edit also notify (not for anonymous posts; not for people already mentioned).
+        if (!oldRow?.is_anonymous) {
+          const me = await getPlayer(profileId);
+          notifyMentions(content ?? '', profileId, me?.username ?? 'ვიღაც', 'post', {
+            postId, oldText: oldRow?.content ?? '', actorAvatarUrl: me?.avatarUrl ?? null,
+            push: (tid, n) => { const sk = findSocketByProfile(io, tid); if (sk) sk.emit('community:notification', n); },
+          }).catch(() => {});
+        }
         cb(ok(post));
       } catch (e: any) { cb(err(e.message)); }
     });
@@ -7987,11 +7988,14 @@ export function attachSocketHandlers(io: AppServer): void {
         if (!data.content?.trim() && data.postType === 'text') { cb(err('Content required.')); return; }
         const post = await createPostV2(profileId, data);
         io.emit('community:post_new', post as any);
-        recordActivity(profileId, 'posted', post.id, { postType: data.postType, preview: data.content?.slice(0, 80) ?? '' }).catch(() => {});
+        recordActivity(profileId, 'posted', post.id, { postType: data.postType, preview: mentionsToPlain(data.content ?? '').slice(0, 80) }).catch(() => {});
         // @mention notifications (skip for anonymous posts — don't leak the author).
         if (!(data as any).isAnonymous) {
           getPlayer(profileId).then(me =>
-            notifyMentions(data.content ?? '', profileId, me?.username ?? 'ვიღაც', 'post')
+            notifyMentions(data.content ?? '', profileId, me?.username ?? 'ვიღაც', 'post', {
+              postId: post.id, actorAvatarUrl: me?.avatarUrl ?? null,
+              push: (tid, n) => { const sk = findSocketByProfile(io, tid); if (sk) sk.emit('community:notification', n); },
+            })
           ).catch(() => {});
         }
         cb(ok(post));
@@ -8114,6 +8118,18 @@ export function attachSocketHandlers(io: AppServer): void {
         if (!data.query?.trim()) { cb(ok({ posts: [], people: [], hashtags: [], lounges: [], clans: [] })); return; }
         const results = await searchCommunity(data.query, profileId);
         cb(ok(results));
+      } catch (e: any) { cb(err(e.message)); }
+    });
+
+    const mentionSearchAt = new Map<string, number>();
+    socket.on('community:mention_search', async (data: any, cb: any) => {
+      try {
+        const profileId = socket.data.profileId;
+        if (!profileId) { cb(err('Not authenticated.')); return; }
+        const now = Date.now();
+        if (now - (mentionSearchAt.get(profileId) ?? 0) < 150) { cb(ok([])); return; }
+        mentionSearchAt.set(profileId, now);
+        cb(ok(await searchMentionable(profileId, String(data?.q ?? ''))));
       } catch (e: any) { cb(err(e.message)); }
     });
 

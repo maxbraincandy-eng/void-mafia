@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { mentionsToPlain } from '@/utils/mentions';
 import { AnimatePresence, motion } from 'framer-motion';
 import { emitWithAck } from '@/lib/socket';
 import { socket } from '@/lib/socket';
@@ -256,7 +257,7 @@ function UserPostsList({ authorId }: { authorId: string }) {
     <div className="space-y-2">
       {posts.map(p => (
         <div key={p.id} className="rounded-xl border border-white/8 bg-white/3 px-3 py-2.5">
-          {p.content && <p className="text-white/80 text-[13px] leading-snug whitespace-pre-wrap break-words">{p.content}</p>}
+          {p.content && <p className="text-white/80 text-[13px] leading-snug whitespace-pre-wrap break-words">{mentionsToPlain(p.content)}</p>}
           {(p.imageUrl || p.gifUrl) && (
             <img src={(p.imageUrl ?? p.gifUrl)!} alt="" className="mt-2 rounded-lg w-full max-h-48 object-cover" />
           )}
