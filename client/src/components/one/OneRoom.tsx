@@ -9,7 +9,7 @@ import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
-import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
+import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName, AddBotButton, BotRemove, BotLine } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { toLobbyTable } from '@/store/tableChat';
@@ -71,7 +71,7 @@ function PeopleSheet({ room, onPick, onClose }: { room: OneState; onPick: (p: On
         </div>
         <div className="flex flex-col" style={{ gap: 6 }}>
           {room.players.map(p => (
-            <button key={p.userId} onClick={() => { onClose(); onPick(p); }} data-testid={`one-person-${p.nickname}`} className="flex items-center text-left" style={{ gap: 10, padding: '6px 10px', borderRadius: 14, background: 'rgba(255,255,255,.06)', opacity: p.connected && !p.left ? 1 : 0.5 }}>
+            <button key={p.userId} onClick={() => { onClose(); if (!p.bot) onPick(p); }} data-testid={`one-person-${p.nickname}`} className="flex items-center text-left" style={{ gap: 10, padding: '6px 10px', borderRadius: 14, background: 'rgba(255,255,255,.06)', opacity: p.connected && !p.left ? 1 : 0.5 }}>
               <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
               <span className="font-display font-bold flex-1 truncate" style={{ fontSize: 14, color: '#fff' }}><TableName userId={p.userId} name={p.nickname} />{p.userId === room.hostId ? ' 👑' : ''}{p.userId === room.myUserId ? S.you : ''}</span>
             </button>
@@ -172,14 +172,19 @@ function Lobby({ room, isHost, amSpectator, start, error, clearError, onPick }: 
       <p className="font-display text-center" style={{ fontSize: 13, lineHeight: 1.5, margin: 0, color: '#fff' }}>{S.tagline}</p>
       <Settings room={room} isHost={isHost && !amSpectator} />
       <div className="flex flex-col" style={{ gap: 6 }}>
+        {isHost && !amSpectator && free > 0 && <div className="flex justify-center"><AddBotButton onAdd={() => useOneStore.getState().addBot()} accent={ACCENT} testId="one-add-bot" /></div>}
         {room.players.map(p => (
           <Card key={p.userId} tone={p.userId === room.myUserId ? 'me' : undefined} style={{ padding: '6px 10px', opacity: p.connected ? 1 : 0.5 }}>
-            <div role="button" onClick={() => onPick(p)} data-testid={`one-seat-${p.nickname}`} className="flex items-center" style={{ gap: 10, cursor: 'pointer' }}>
+            <div className="flex items-center" style={{ gap: 8 }}>
+            <div role="button" onClick={() => { if (!p.bot) onPick(p); }} data-testid={`one-seat-${p.nickname}`} className="flex items-center flex-1 min-w-0" style={{ gap: 10, cursor: p.bot ? 'default' : 'pointer' }}>
               <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
               <p className="font-display font-bold flex-1 truncate" style={{ fontSize: 14.5, margin: 0 }}><TableName userId={p.userId} name={p.nickname} />{p.userId === room.hostId ? ' 👑' : ''}{p.userId === room.myUserId ? <span className="font-mono" style={{ fontSize: 11, color: C.mute }}>{S.you}</span> : null}</p>
             </div>
+            {isHost && !amSpectator && p.bot && <BotRemove onRemove={() => useOneStore.getState().removeBot(p.userId)} testId="one-remove-bot" />}
+            </div>
           </Card>
         ))}
+        <BotLine players={room.players} />
         <p className="font-mono text-center" style={{ fontSize: 11.5, color: C.mute, margin: 0 }}>{S.playersCount(room.players.length, room.maxPlayers)}</p>
       </div>
       {error && <p className="font-mono text-center" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError} role="alert">{error}</p>}

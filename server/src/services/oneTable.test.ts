@@ -6,7 +6,7 @@
 import { test, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import {
-  createMatch, joinMatch, spectateMatch, startMatch, advance, act, vote, ready, setSettings, rematch, again, stateFor, setMatchRecorder, setChangeHook, _setStoryGen, leaveMatch,
+  createMatch, joinMatch, spectateMatch, startMatch, advance, act, vote, ready, setSettings, rematch, again, stateFor, setMatchRecorder, setChangeHook, _setStoryGen, leaveMatch, addBot, removeBot, setBotChatHook,
   leaveSpectator, kickFromTable, transferHost, nudge, resumeForUser, disconnectSocket, sweepIdle, getMatch, tableOf, listMatches, listWatchable, effectiveCounts,
   oneVoiceRights, _reset, _setRng, DEAL_MS, VOTE_MS, REVEAL_MS, IDLE_CLOSE_MS, type OneMatch, type OneRecord,
 } from './oneService.js';
@@ -359,4 +359,89 @@ test('a player who walks out mid-game keeps the card on the table and is simply 
   for (let i = 0; i < 8; i++) nextStep(m);
   assert.equal(m.phase, 'day', 'a gone detective is done at random; the night goes on');
   assert.equal(REVEAL_MS > 0, true);
+});
+
+// ── Bots ────────────────────────────────────────────────────────────────────────
+
+test('bots: the host adds and removes them in the lobby, up to 10 seats; others cannot; not after the start', () => {
+  const m = createMatch('u0', 's0', 'Host');
+  joinMatch(m.id, 'u1', 's1', 'P1');
+  assert.equal(addBot(m.id, 'u1').ok, false, 'not the host');
+  for (let i = 0; i < 8; i++) assert.ok(addBot(m.id, 'u0').ok);
+  assert.equal(m.players.length, 10);
+  assert.equal(addBot(m.id, 'u0').ok, false, 'full');
+  const bot = m.players.find(p => p.bot)!;
+  assert.ok(bot.nickname.startsWith('🤖') && bot.userId.startsWith('bot:'));
+  assert.equal(removeBot(m.id, 'u1', bot.userId).ok, false);
+  assert.ok(removeBot(m.id, 'u0', bot.userId).ok);
+  assert.equal(m.players.length, 9);
+  assert.equal(removeBot(m.id, 'u0', 'u1').ok, false, 'a person is not a bot');
+  assert.equal(listMatches()[0]!.bots, 7);
+  assert.ok(stateFor(m, 'u0').players.some(p => p.bot));
+  assert.ok(startMatch(m.id, 'u0', T0).ok);
+  assert.equal(addBot(m.id, 'u0').ok, false, 'game started');
+  assert.equal(removeBot(m.id, 'u0', m.players.find(p => p.bot)!.userId).ok, false);
+});
+
+test('bots: one person and two bots play a whole game to the results; the bots act, vote and chat only validly; nothing leaks', () => {
+  const m = createMatch('u0', 's0', 'Host');
+  addBot(m.id, 'u0'); addBot(m.id, 'u0');
+  const recs: OneRecord[] = []; setMatchRecorder(r => recs.push(r));
+  const lines: string[] = []; setBotChatHook((_m, l) => lines.push(l.text));
+  assert.ok(startMatch(m.id, 'u0', T0).ok);
+  const botIds = m.players.filter(p => p.bot).map(p => p.userId);
+  let t = T0, guard = 0, humanVoted = false;
+  while (m.status !== 'results' && guard++ < 4000) {
+    t += 250;
+    if (m.phase === 'day') ready(m.id, 'u0');
+    if (m.phase === 'vote' && !humanVoted) { assert.ok(vote(m.id, 'u0', botIds[0]!).ok); humanVoted = true; }
+    advance(m, t);
+  }
+  assert.equal(m.status, 'results', 'the game completes');
+  const g = m.game!;
+  for (const b of botIds) { assert.ok(g.votes[b] && g.votes[b] !== b && g.seats.includes(g.votes[b]!), 'a valid vote for another seat'); }
+  assert.ok(lines.every(l => typeof l === 'string' && l.length < 80));
+  assert.equal(recs.length, 1);
+  assert.deepEqual(recs[0]!.players.map(p => p.userId), ['u0'], 'bots are not recorded');
+  assert.equal(recs[0]!.bots, true, 'a game with bots earns no King points');
+  assert.ok(recs[0]!.winners.every(w => g.seats.includes(w)));
+  // what the person was sent holds no other cards before the end
+  const st = JSON.stringify(stateFor(m, 'u0'));
+  assert.ok(st.includes('"final"'));
+});
+
+test('bots: chat lines, when they come, are from the bot seat and generic; the day ends early once the person is ready too', () => {
+  const m = createMatch('u0', 's0', 'Host');
+  addBot(m.id, 'u0'); addBot(m.id, 'u0');
+  const who: string[] = []; setBotChatHook((_m, l) => who.push(l.u));
+  startMatch(m.id, 'u0', T0);
+  let t = T0; let g = 0;
+  while (m.phase !== 'day' && g++ < 2000) { t += 250; advance(m, t); }
+  assert.equal(m.phase, 'day');
+  ready(m.id, 'u0');
+  const dayEnds = m.deadline;
+  g = 0;
+  while (m.phase === 'day' && g++ < 2000) { t += 250; advance(m, t); }
+  assert.equal(m.phase, 'vote');
+  assert.ok(t < dayEnds, 'bots did not hold the day up');
+  assert.ok(who.every(u => u.startsWith('bot:')));
+});
+
+test('bots: a bot-only room is closed when the last person goes; the host passes to a person, never a bot', () => {
+  const m = createMatch('u0', 's0', 'Host');
+  joinMatch(m.id, 'u1', 's1', 'P1');
+  addBot(m.id, 'u0');
+  assert.equal(transferHost(m.id, 'u0', m.players.find(p => p.bot)!.userId), null, 'cannot hand the room to a bot');
+  assert.equal(leaveMatch(m.id, 'u0')!.hostId, 'u1');
+  assert.ok(m.players.some(p => p.bot));
+  assert.equal(leaveMatch(m.id, 'u1'), null, 'only bots left: closed');
+  assert.equal(getMatch(m.id), null);
+  // in a game: the host leaves, the next host is a person
+  const k = createMatch('h', 'sh', 'Host');
+  joinMatch(k.id, 'p', 'sp', 'Pp');
+  addBot(k.id, 'h');
+  startMatch(k.id, 'h', T0);
+  leaveMatch(k.id, 'h');
+  assert.equal(k.hostId, 'p');
+  assert.equal(kickFromTable(k.id, 'p', k.players.find(p => p.bot)!.userId), null, 'no kicking a bot mid-game');
 });

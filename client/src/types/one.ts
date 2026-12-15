@@ -44,7 +44,7 @@ export interface OneState {
   phase: OnePhase; left: number;
   step: number; stepRole: OneStep | null; steps: number;
   roles: RoleCounts; rolesIssue: string | null; preset: RoleCounts; aiAvailable: boolean;
-  players: Array<{ userId: string; nickname: string; connected: boolean; left: boolean; avatar: string; avatarUrl: string | null; frame: string | null; voted: boolean; ready: boolean }>;
+  players: Array<{ userId: string; nickname: string; bot?: boolean; connected: boolean; left: boolean; avatar: string; avatarUrl: string | null; frame: string | null; voted: boolean; ready: boolean }>;
   me: { playing: boolean; notes: Array<{ s: number; i: OneInfo }>; act: { kind: OneAct; done: boolean } | null; vote: string | null; ready: boolean };
   reveal: null | { votes: Array<{ from: string; to: string }>; counts: Record<string, number>; dead: Array<{ id: string; role: OneRole; hunterOf: string | null }>; none: boolean };
   final: OneFinal | null;
@@ -54,5 +54,5 @@ export interface OneState {
   amSpectator: boolean; canModerate: boolean; myUserId: string;
 }
 
-export interface OneListItem { id: string; code: string; hostName: string; playerCount: number; maxPlayers: number; status: OneStatus }
+export interface OneListItem { id: string; code: string; hostName: string; playerCount: number; bots?: number; maxPlayers: number; status: OneStatus }
 export interface OneWatchItem extends OneListItem { spectatorCount: number }

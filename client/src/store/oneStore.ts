@@ -3,7 +3,7 @@ import { emitWithAck } from '@/lib/socket';
 import { socket } from '@/lib/socket';
 import { registerMatchResume } from '@/lib/matchResume';
 import { useAuthStore } from '@/store/authStore';
-import { tableActions, bindTableEvents, fetchWatchItems, myTableId, type TableNotice, type Nudge, type TableStore } from '@/store/tableExtras';
+import { tableActions, bindTableEvents, fetchWatchItems, myTableId, type TableNotice, type Nudge, type TableStore, type BotActions } from '@/store/tableExtras';
 import type { OneState, OneListItem, OneWatchItem, OneSettings } from '@/types/one';
 
 /** Must match services/oneCore.ts: a phone and a server that disagree must not play together. */
@@ -49,6 +49,8 @@ interface OneStore {
   nudge: TableStore['nudge'];
   kick: TableStore['kick'];
   transferHost: TableStore['transferHost'];
+  addBot: BotActions['addBot'];
+  removeBot: BotActions['removeBot'];
 }
 
 function seat(d: OneState, prev: OneState | null): Partial<OneStore> {

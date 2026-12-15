@@ -14,6 +14,8 @@ import {
   cleanAction, autoAction, doAction, snapshot, resolveVote, judge, seatRoles, midRoles, roleAt, fastMode,
 } from './oneCore.js';
 import { E } from './oneStrings.js';
+import { addBotSeat, removeBotSeat, isTableBot, withoutBots } from './tableBots.js';
+import { chatSay, type ChatLine } from './tableChat.js';
 import { aiAvailable, generateStory, type StoryInput } from './oneAi.js';
 import { ROLE_NAME } from './oneStrings.js';
 import {
@@ -48,6 +50,8 @@ interface Game {
   chron: Chron[];
   votes: Record<string, string>;
   ready: Set<string>;
+  /** Bots: when each one's next move is due in this phase (cleared when the phase or step changes), and what it has already done. */
+  botKey: string; botAt: Map<string, number>; botDone: Set<string>;
   outcome: VoteOutcome | null;
   verdict: Verdict | null;
   endRoles: Record<string, Role> | null;
@@ -63,9 +67,11 @@ export interface OneMatch extends Table<OnePlayer> {
   createdAt: number; idleSince: number | null;
 }
 
-export interface OneRecord { at: number; players: Array<{ userId: string; nickname: string; won: boolean }>; winners: string[] }
+export interface OneRecord { at: number; bots?: boolean; players: Array<{ userId: string; nickname: string; won: boolean }>; winners: string[] }
 let recorder: ((r: OneRecord) => void) | null = null;
 export function setMatchRecorder(fn: ((r: OneRecord) => void) | null): void { recorder = fn; }
+let botChatHook: ((m: OneMatch, line: ChatLine) => void) | null = null;
+export function setBotChatHook(fn: ((m: OneMatch, line: ChatLine) => void) | null): void { botChatHook = fn; }
 let changeHook: ((m: OneMatch) => void) | null = null;
 export function setChangeHook(fn: ((m: OneMatch) => void) | null): void { changeHook = fn; }
 let storyGen: (i: StoryInput) => Promise<string | null> = i => generateStory(i);
@@ -89,8 +95,10 @@ const code6 = (): string => {
     if (![...matches.values()].some(m => m.code === c)) return c;
   }
 };
+/** Everyone seated (bots too): they are dealt cards, vote and win like anyone. */
 const humans = (m: Pick<OneMatch, 'players'>): OnePlayer[] => m.players.filter(p => !p.left);
-const real = humans;
+/** The people: no bots. A room with none is over, the host is one of them, and only they keep it alive. */
+const real = (m: Pick<OneMatch, 'players'>): OnePlayer[] => m.players.filter(p => !p.left && !p.bot);
 const nameOf = (m: OneMatch, id: string): string => m.game?.names[id] ?? m.players.find(p => p.userId === id)?.nickname ?? '?';
 const seatOf = (userId: string, socketId: string, nickname: string, who: Who | undefined): OnePlayer =>
   ({ userId, socketId, nickname: nickname.trim().slice(0, 24) || 'Player', connected: true, ...person(who), left: false });
@@ -178,13 +186,13 @@ export function kickFromTable(matchId: string, byUserId: string, targetUserId: s
   const m = matches.get(matchId);
   if (!m) return null;
   const target = kickTarget(m, byUserId, targetUserId);
-  if (!target) return null;
+  if (!target || (target.bot && m.status !== 'lobby')) return null;
   const wasPlayer = m.players.some(p => p.userId === targetUserId);
   return { match: wasPlayer ? removePlayer(m, targetUserId) : leaveSpectator(matchId, targetUserId), target };
 }
 export function transferHost(matchId: string, byUserId: string, targetUserId: string): OneMatch | null {
   const m = matches.get(matchId);
-  return m && handOver(m, byUserId, targetUserId) ? m : null;
+  return m && !m.players.some(p => p.bot && p.userId === targetUserId) && handOver(m, byUserId, targetUserId) ? m : null;
 }
 export function nudge(matchId: string, byUserId: string, targetUserId: string, now: number = Date.now()): { from: string; to: OnePlayer } | 'cooldown' | null {
   const m = matches.get(matchId);
@@ -231,11 +239,11 @@ export function sweepIdle(now: number = Date.now()): string[] {
 
 // ── Lists ───────────────────────────────────────────────────────────────────────
 
-export interface OneListItem { id: string; code: string; hostName: string; playerCount: number; maxPlayers: number; status: OneStatus }
+export interface OneListItem { id: string; code: string; hostName: string; playerCount: number; bots: number; maxPlayers: number; status: OneStatus }
 export interface OneWatchItem extends OneListItem { spectatorCount: number }
 const listItem = (m: OneMatch): OneListItem => ({
   id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
-  playerCount: humans(m).length, maxPlayers: m.maxPlayers, status: m.status,
+  playerCount: humans(m).length, bots: m.players.filter(p => p.bot).length, maxPlayers: m.maxPlayers, status: m.status,
 });
 export const listMatches = (): OneListItem[] => [...matches.values()].filter(m => m.status === 'lobby' && hasSomeoneIn(real(m)) && m.players.length < m.maxPlayers).map(listItem);
 export const listWatchable = (): OneWatchItem[] => [...matches.values()].filter(m => hasSomeoneIn(real(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
@@ -287,7 +295,7 @@ function beginGame(m: OneMatch, now: number): void {
   m.game = {
     no: m.gameNo, seats, names: Object.fromEntries(humans(m).map(p => [p.userId, p.nickname])), counts, start, mid0: midRoles(board), board,
     notes: Object.fromEntries(seats.map(s => [s, [{ s: -1, i: { k: 'start' as const, role: start[s]! } }]])),
-    stepApplied: false, chron: [], votes: {}, ready: new Set(), outcome: null, verdict: null, endRoles: null, endMid: null,
+    stepApplied: false, chron: [], votes: {}, ready: new Set(), botKey: '', botAt: new Map(), botDone: new Set(), outcome: null, verdict: null, endRoles: null, endMid: null,
   };
   m.story = 'off'; m.storyText = null;
   m.status = 'play'; m.phase = 'deal'; m.step = -1; m.deadline = now + timing.deal;
@@ -345,7 +353,7 @@ export function advance(m: OneMatch, now: number = Date.now()): TickOut | null {
       enterStep(m, 0, now);
       return { changed: true };
     case 'night':
-      if (now < m.deadline) return null;
+      if (now < m.deadline) return botsAct(m, now) ? { changed: true } : null;
       closeStep(m);
       if (m.step + 1 < NIGHT_ORDER.length) enterStep(m, m.step + 1, now);
       else { m.phase = 'day'; m.step = -1; m.deadline = now + m.settings.day * 1000; g.ready = new Set(); }
@@ -353,14 +361,14 @@ export function advance(m: OneMatch, now: number = Date.now()): TickOut | null {
     case 'day': {
       const who = humans(m).filter(p => p.connected);
       if (now >= m.deadline || (who.length > 0 && who.every(p => g.ready.has(p.userId)))) return openVote(m, now);
-      return null;
+      return botsAct(m, now) ? { changed: true } : null;
     }
     case 'vote': {
       if (now >= m.deadline) return reveal(m, now);
       const voters = humans(m).filter(p => p.connected);
       const allIn = voters.length > 0 && voters.every(p => g.votes[p.userId]);
       if (allIn && m.deadline > now + timing.lock) { m.deadline = now + timing.lock; return { changed: true }; }
-      return null;
+      return botsAct(m, now) ? { changed: true } : null;
     }
     case 'reveal':
       if (now < m.deadline) return null;
@@ -384,10 +392,84 @@ function finish(m: OneMatch, now: number): TickOut {
   const g = m.game!;
   m.status = 'results'; m.phase = 'results';
   if (recorder) {
-    try { recorder({ at: now, players: g.seats.map(s => ({ userId: s, nickname: g.names[s]!, won: !!g.verdict!.won[s] })), winners: g.verdict!.winners }); } catch { /* the board is not worth a game */ }
+    try { recorder({ at: now, bots: g.seats.some(isTableBot), players: withoutBots(g.seats.map(s => ({ userId: s, nickname: g.names[s]!, won: !!g.verdict!.won[s] }))), winners: g.verdict!.winners }); } catch { /* the board is not worth a game */ }
   }
   if (m.settings.ai && aiAvailable()) requestStory(m);
   return { changed: true };
+}
+
+// ── Bots (the host seats them in the lobby; they play from the same public facts a player has) ──
+
+const BOT_LINES = ['ჰმ, ძნელია გასაგები.', 'ვის რა აქვს სათქმელი?', 'ცოტა დაბნეული ვარ ამ ღამით 🤔', 'მოდი ყველამ ჩვენი ვერსია თქვას.', 'არ ვიცი, ვის ვენდო...', 'ჯერ ვუსმენ.', 'ვინმე ძალიან ჩუმადაა 👀'];
+
+export function addBot(matchId: string, byUserId: string): Done {
+  const m = matches.get(matchId);
+  if (!m) return no(E.noRoom);
+  const r = addBotSeat<OnePlayer>(m, 'lobby', 'one', byUserId, b => ({ ...b, left: false }), rng);
+  return typeof r === 'string' ? no(r) : { ok: true, match: m };
+}
+export function removeBot(matchId: string, byUserId: string, botId: string): Done {
+  const m = matches.get(matchId);
+  return m && removeBotSeat(m, 'lobby', byUserId, botId) ? { ok: true, match: m } : no('ბოტი ვერ ვიპოვე.');
+}
+
+/** True the first time `key` is due: its moment is picked (between `min` and `max` ms from first asked) and kept until the phase changes. */
+function botWhen(g: Game, key: string, now: number, min: number, max: number): boolean {
+  if (g.botDone.has(key)) return false;
+  const at = g.botAt.get(key);
+  if (at === undefined) { g.botAt.set(key, now + min + Math.floor(rng() * Math.max(1, max - min))); return false; }
+  if (now < at) return false;
+  g.botDone.add(key);
+  return true;
+}
+
+/** A bot's night choice: always valid, random (the intriguer swaps two others). */
+function botNightAction(step: Step, actor: string, board: Board): NightAction | null {
+  if (step === 'intriguer') {
+    const others = Object.keys(board.cards).filter(s => s !== actor);
+    if (others.length < 2) return null;
+    const a = others.splice(Math.floor(rng() * others.length), 1)[0]!;
+    return { kind: 'intriguer', a, b: others[Math.floor(rng() * others.length)]! };
+  }
+  if (step === 'detective' && rng() < 0.3) { const a = Math.floor(rng() * 3), b = (a + 1 + Math.floor(rng() * 2)) % 3; return { kind: 'detective', mid: [a, b] }; }
+  return autoAction(step, actor, board, rng);
+}
+
+function botsAct(m: OneMatch, now: number): boolean {
+  const g = m.game;
+  if (!g) return false;
+  const bots = g.seats.filter(id => m.players.some(p => p.userId === id && p.bot && !p.left));
+  if (bots.length === 0) return false;
+  const key = `${m.phase}:${m.step}`;
+  if (g.botKey !== key) { g.botKey = key; g.botAt = new Map(); g.botDone = new Set(); }
+  let did = false;
+  for (const id of bots) {
+    if (m.phase === 'night') {
+      const step = NIGHT_ORDER[m.step]!;
+      if (!actionStep(g.start, step) || g.stepApplied || actorsOf(g.start, step)[0] !== id) continue;
+      if (!botWhen(g, `act:${id}`, now, 300, Math.max(400, stepMs(m) * 0.6))) continue;
+      const a = botNightAction(step, id, g.board);
+      const r = doAction(g.board, step, id, a);
+      mergeInfo(g, r.info, m.step); pushChron(g, r.chron); g.stepApplied = true; did = true;
+    } else if (m.phase === 'day') {
+      const dayMs = m.settings.day * 1000;
+      for (const i of [0, 1]) {
+        // 0–2 short lines, each only sometimes; never anything about a card.
+        if (!g.botAt.has(`say${i}:${id}`) && rng() < 0.45) g.botDone.add(`say${i}:${id}`);
+        if (botWhen(g, `say${i}:${id}`, now, 2000 + i * 5000, Math.max(3000, dayMs * 0.5))) {
+          const line = chatSay(m, id, BOT_LINES[Math.floor(rng() * BOT_LINES.length)], now);
+          if (line && typeof line !== 'string') botChatHook?.(m, line);
+        }
+      }
+      if (!g.ready.has(id) && botWhen(g, `ready:${id}`, now, 2500, Math.max(3500, Math.min(20_000, dayMs * 0.6)))) { g.ready.add(id); did = true; }
+    } else if (m.phase === 'vote') {
+      if (g.votes[id] || !botWhen(g, `vote:${id}`, now, 800, Math.max(1200, Math.min(6000, timing.vote * 0.4)))) continue;
+      const others = g.seats.filter(s => s !== id);
+      if (others.length === 0) continue;
+      g.votes[id] = others[Math.floor(rng() * others.length)]!; did = true;
+    }
+  }
+  return did;
 }
 
 // ── The story (optional, and never waited for) ──────────────────────────────────
@@ -513,7 +595,7 @@ export interface OneState {
   rolesIssue: string | null;
   preset: RoleCounts;
   aiAvailable: boolean;
-  players: Array<{ userId: string; nickname: string; connected: boolean; left: boolean; avatar: string; avatarUrl: string | null; frame: string | null; voted: boolean; ready: boolean }>;
+  players: Array<{ userId: string; nickname: string; bot: boolean; connected: boolean; left: boolean; avatar: string; avatarUrl: string | null; frame: string | null; voted: boolean; ready: boolean }>;
   me: {
     playing: boolean;
     /** What this player was told, in order (the starting card first). Only his own. */
@@ -554,7 +636,7 @@ export function stateFor(m: OneMatch, viewerUserId: string, now: number = Date.n
     roles: counts, rolesIssue: m.status === 'lobby' ? rolesBlock(counts, humans(m).length) : null, preset: presetFor(humans(m).length),
     aiAvailable: aiAvailable(),
     players: m.players.filter(p => !(p.left && m.status !== 'play')).map(p => ({
-      userId: p.userId, nickname: p.nickname, connected: p.connected, left: p.left, ...lookOf(p),
+      userId: p.userId, nickname: p.nickname, bot: !!p.bot, connected: p.connected, left: p.left, ...lookOf(p),
       voted: m.phase === 'vote' && !!g?.votes[p.userId], ready: m.phase === 'day' && !!g?.ready.has(p.userId),
     })),
     me: {

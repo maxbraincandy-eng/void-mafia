@@ -11,7 +11,7 @@ import {
 import {
   setMatchRecorder, setChangeHook, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch,
   kickFromTable, transferHost, nudge, startMatch, advance, act, ready, vote, setSettings, rematch, again, resumeForUser, disconnectSocket, sweepIdle, activeMatches,
-  stateFor, tableOf, ENGINE, type OneMatch, allMatches } from './services/oneService.js';
+  stateFor, tableOf, ENGINE, addBot, removeBot, setBotChatHook, type OneMatch, allMatches } from './services/oneService.js';
 import { E } from './services/oneStrings.js';
 import { kingRecord } from './services/kingStats.js';
 import { emitToPlayers } from './lib/liveSocket.js';
@@ -88,10 +88,11 @@ export function registerOneHandlers(io: AppServer, socket: AppSocket): void {
   const uid = () => userId(socket);
   const engineOk = (d: { engine?: unknown }) => d.engine === undefined || d.engine === ENGINE;
   setChangeHook(m => broadcastState(io, m.id));
+  setBotChatHook((m, line) => io.to(ROOM(m.id)).emit('one:tchat' as any, { id: m.id, ...line }));
 
   registerTableExtras<OneMatch>(io, socket, {
     lobby: { all: allMatches, get: getMatch, over: 'results', lobby: 'lobby', rematch },
-    prefix: 'one', label: 'ერთი ღამე', room: ROOM, getMatch, getMatchByCode, spectate: spectateMatch, kick: kickFromTable, transferHost, nudge,
+    prefix: 'one', bots: { add: addBot, remove: removeBot }, label: 'ერთი ღამე', room: ROOM, getMatch, getMatchByCode, spectate: spectateMatch, kick: kickFromTable, transferHost, nudge,
     listWatchable, stateFor, broadcast: broadcastState, settle, leaveOther: leaveOtherTable, onWatch: () => {},
   });
 
