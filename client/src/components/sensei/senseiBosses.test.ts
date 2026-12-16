@@ -9,11 +9,11 @@ import { strict as assert } from 'assert';
 
 import { buildLevel } from './senseiLevels.js';
 import { createGame, stepGame, takeEvents, respawn, STEP, DOOR_SHUT_EVERY, PLAYER_W, type Game } from './senseiEngine.js';
-import { bossBox, LEGENDARY_ID, DYNAMIC_ID, SOUP_SLOTS } from './senseiBosses.js';
+import { bossBox, bossRemoteHp, NAZ_GIRL, NAZ_WOLF, LEGENDARY_ID, DYNAMIC_ID, SOUP_SLOTS } from './senseiBosses.js';
 import { TS, noInput, type BossId, type GameEvent, type Input } from './senseiTypes.js';
 
-const WORLD: Record<BossId, number> = { soup: 2, guardian: 3, dough: 4, chef: 5 };
-const HP: Record<BossId, number> = { soup: 5, guardian: 4, dough: 6, chef: 12 };
+const WORLD: Record<BossId, number> = { soup: 2, guardian: 3, dough: 4, chef: 5, naz: 7 };
+const HP: Record<BossId, number> = { soup: 5, guardian: 4, dough: 6, chef: 12, naz: 8 };
 
 /** A fight, begun: he has walked in, the boss has seen him, and nothing has happened since. */
 function begin(id: BossId, total = 170): Game {
@@ -350,7 +350,7 @@ test('a door that is shut says so when he comes to it — once, then it keeps qu
 });
 
 test('the door of every arena says who keeps it', () => {
-  for (const id of ['soup', 'guardian', 'dough', 'chef'] as const) {
+  for (const id of ['soup', 'guardian', 'dough', 'chef', 'naz'] as const) {
     const g = begin(id);
     const ex = g.level.exit!;
     g.player.x = ex.x * TS; g.player.y = (ex.y + 1) * TS - g.player.h;
@@ -426,12 +426,146 @@ test('soup: a person who only runs and jumps can cross the lake, beat the monste
   assert.equal(g.exitOpen, true);
 });
 
-test('the other three arenas: once the boss is down the door is a walk away', () => {
-  for (const id of ['guardian', 'dough', 'chef'] as const) {
+test('the other arenas: once the boss is down the door is a walk away', () => {
+  for (const id of ['guardian', 'dough', 'chef', 'naz'] as const) {
     const g = createGame(buildLevel(WORLD[id], 3), { baseTotal: 170 });
     g.boss!.alive = false; g.boss!.harmless = true; g.exitOpen = true;
     const inp = noInput(); inp.right = true;
     for (let i = 0; i < 30 / STEP && g.status === 'play'; i++) { g.player.invuln = 99; stepGame(g, inp); }
     assert.equal(g.status, 'done', `${id}: he could not walk to the door (stopped at ${Math.round(g.player.x)})`);
   }
+});
+
+// ── Naz, and the wolf ──────────────────────────────────────────────────────────
+
+/** Hit her once, whatever she is doing, the way a head from above does. */
+function hitNaz(g: Game): void {
+  const b = g.boss!;
+  // where she began, clear of every platform, so that the jump lands on her and not on a ledge
+  b.x = b.x1 - 7 * TS - b.w;
+  b.state = 'tired'; b.t = 0; b.vulnerable = true; b.invuln = 0; b.harmless = true;
+  const box = bossBox(b)!, p = g.player;
+  p.x = box.x + box.w / 2 - p.w / 2; p.y = box.y - 40; p.vx = 0; p.vy = 80; p.onGround = false; p.jumping = false;
+  const hp = b.hp;
+  for (let i = 0; i < 300 && b.hp === hp; i++) { p.invuln = 99; b.state = 'tired'; b.t = 0; stepGame(g, noInput()); }
+  assert.equal(b.hp, hp - 1, 'the jump did not land');
+}
+
+test('naz begins as a girl who throws her shoes and runs across the hall — and each of them is a warning first', () => {
+  const g = begin('naz');
+  const b = g.boss!;
+  assert.equal(b.w, NAZ_GIRL.w); assert.equal(b.h, NAZ_GIRL.h);
+  const states: string[] = [], kinds = new Set<string>();
+  let longestWind = 0;
+  for (let i = 0; i < 25 / STEP; i++) {
+    stepGod(g, () => park(g, 'naz'));
+    if (states[states.length - 1] !== b.state) states.push(b.state);
+    for (const s of g.shots) kinds.add(s.kind);
+    if (b.state === 'dashwind') longestWind = Math.max(longestWind, b.t);
+    assert.equal(b.phase, 1);
+  }
+  assert.ok(kinds.has('shoe'), 'she threw nothing');
+  for (let i = 1; i < states.length; i++) if (states[i] === 'dash') assert.equal(states[i - 1], 'dashwind', 'she ran without a warning');
+  assert.ok(states.includes('tired'), 'she never tired');
+  assert.ok(longestWind >= 0.8, `the warning before a dash lasts only ${longestWind.toFixed(2)} s`);
+  assert.ok(g.shots.every(s => s.kind !== 'howl'), 'the girl howled');
+});
+
+test('she can be hurt only when she is tired, and then she cannot hurt anyone', () => {
+  const g = begin('naz');
+  const b = g.boss!;
+  const seen = new Set<string>();
+  for (let i = 0; i < 70 / STEP && b.alive; i++) {
+    stepGod(g, () => strike(g, 'naz'));
+    if (b.vulnerable) { seen.add(b.state); assert.ok(b.harmless, `${b.state}: she is open and dangerous at once`); }
+    if (b.state === 'transform') assert.ok(!b.vulnerable && b.harmless, 'she can be hurt while she turns');
+  }
+  for (const st of seen) assert.ok(['tired', 'dazed', 'hoarse'].includes(st), `${st} is not a moment to hit her`);
+  assert.ok(seen.size > 0);
+});
+
+test('at half her strength she shouts, turns into a wolf — bigger, lower, safe while she turns — and does not turn back', () => {
+  const g = begin('naz');
+  const b = g.boss!;
+  for (let i = 0; i < 4; i++) { hitNaz(g); g.player.invuln = 99; for (let k = 0; k < 90 && b.invuln > 0; k++) stepGod(g, () => park(g, 'naz')); }
+  assert.equal(b.hp, 4, 'four hits take half');
+  assert.equal(b.phase, 2);
+  assert.equal(b.state, 'transform');
+  const evs = takeEvents(g);
+  assert.equal(evs.filter(e => e.type === 'bossPhase' && e.phase === 2).length, 1);
+  assert.ok(evs.some(e => e.type === 'bossShout' && e.boss === 'naz'), 'no scream');
+  // while she turns: still a girl until the middle, harmless, and nothing can land on her
+  assert.ok(b.harmless && !b.vulnerable);
+  let wolfAt = -1;
+  for (let i = 0; i < 2.3 / STEP; i++) {
+    stepGod(g, () => park(g, 'naz'));
+    if (b.state === 'transform') { assert.ok(!b.vulnerable); if (wolfAt < 0 && b.w === NAZ_WOLF.w) wolfAt = b.t; }
+    assert.equal(b.y + b.h, b.floorY, 'she is not standing on the floor');
+  }
+  assert.ok(wolfAt >= 0.85 && wolfAt <= 1.0, `she turned at ${wolfAt.toFixed(2)} s`);
+  assert.equal(b.h, NAZ_WOLF.h);
+  assert.notEqual(b.state, 'transform');
+  assert.equal(b.phase, 2);
+  // inside the walls still
+  assert.ok(b.x >= b.x0 + 2 * TS - 1 && b.x + b.w <= b.x1 - 2 * TS + 1);
+});
+
+test('the wolf pounces, howls and runs — with a warning each — and is open to a jump after every one of them', () => {
+  const g = begin('naz');
+  const b = g.boss!;
+  b.hp = 4; b.phase = 2; b.w = NAZ_WOLF.w; b.h = NAZ_WOLF.h; b.y = b.floorY - b.h; b.state = 'idle'; b.t = 0;
+  const states: string[] = [], kinds = new Set<string>();
+  let shouts = 0, windMin = 9, crouchMin = 9;
+  for (let i = 0; i < 50 / STEP; i++) {
+    stepGod(g, () => park(g, 'naz'));
+    if (states[states.length - 1] !== b.state) { states.push(b.state); }
+    for (const s of g.shots) kinds.add(s.kind);
+    shouts += takeEvents(g).filter(e => e.type === 'bossShout').length;
+    if (b.state === 'dashwind') windMin = Math.min(windMin, 0.65 - b.t);
+    if (b.state === 'crouch') crouchMin = Math.min(crouchMin, 0.65 - b.t);
+  }
+  for (const want of ['crouch', 'air', 'dazed', 'howl', 'hoarse', 'dashwind', 'dash', 'tired']) assert.ok(states.includes(want), `the wolf never ${want}ed (${states.join(' ')})`);
+  assert.ok(kinds.has('howl') && kinds.has('wave'), `shots: ${[...kinds].join(' ')}`);
+  assert.ok(shouts >= 2, 'the howl is silent');
+  for (let i = 1; i < states.length; i++) {
+    if (states[i] === 'dash') assert.equal(states[i - 1], 'dashwind');
+    if (states[i] === 'air') assert.equal(states[i - 1], 'crouch');
+    if (states[i] === 'dazed') assert.equal(states[i - 1], 'air');
+    if (states[i] === 'hoarse') assert.equal(states[i - 1], 'howl');
+  }
+});
+
+test('the wolf stays inside the hall and never leaves the floor except in a pounce', () => {
+  const g = begin('naz');
+  const b = g.boss!;
+  b.hp = 4; b.phase = 2; b.w = NAZ_WOLF.w; b.h = NAZ_WOLF.h; b.y = b.floorY - b.h; b.state = 'idle'; b.t = 0;
+  for (let i = 0; i < 60 / STEP; i++) {
+    stepGod(g, () => park(g, 'naz'));
+    assert.ok(b.x >= b.x0 && b.x + b.w <= b.x1, `she is out of the hall at ${Math.round(b.x)}`);
+    if (b.state !== 'air') assert.ok(Math.abs(b.y + b.h - b.floorY) < 1, `${b.state}: she floats`);
+    assert.ok(b.y + b.h <= b.floorY + 1, 'she is under the floor');
+  }
+});
+
+test('the whole fight is winnable: eight jumps on her head, and it ends with the door open and a reward', () => {
+  const g = begin('naz');
+  const f = fightToTheEnd(g, 'naz', 300);
+  assert.ok(!g.boss!.alive, `still alive after ${f.seconds.toFixed(0)} s: hp ${g.boss!.hp}`);
+  assert.equal(count(f.events, 'bossHit'), 8);
+  assert.equal(count(f.events, 'bossPhase'), 1);
+  assert.equal(count(f.events, 'bossDie'), 1);
+  assert.ok(f.events.findIndex(e => e.type === 'bossShout') < f.events.findIndex(e => e.type === 'bossDie'));
+  assert.ok(f.states.includes('transform') && f.states.includes('crouch') && f.states.includes('throw'));
+  assert.equal(g.exitOpen, true);
+  assert.ok(g.items.filter(i => i.from === 'loot').length >= 3, 'no reward');
+  assert.ok(f.seconds < 120, `a fight that takes ${f.seconds.toFixed(0)} s is too long for a phone`);
+});
+
+test('a boss hurt by the other player drops here too, and her turning is not skipped', () => {
+  const g = begin('naz');
+  stepGod(g, () => park(g, 'naz'));
+  bossRemoteHp(g, 3);
+  assert.equal(g.boss!.hp, 3);
+  assert.equal(g.boss!.phase, 2);
+  assert.ok(['transform', 'idle', 'recover'].includes(g.boss!.state));
 });

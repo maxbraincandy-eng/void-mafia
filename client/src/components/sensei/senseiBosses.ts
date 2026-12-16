@@ -62,7 +62,12 @@ const SIZE: Record<BossId, { w: number; h: number; hp: number }> = {
   guardian: { w: 72, h: 56, hp: 4 },
   dough: { w: 80, h: 68, hp: 6 },
   chef: { w: 64, h: 72, hp: 12 },
+  naz: { w: 34, h: 60, hp: 8 },
 };
+
+/** Naz has two bodies: the girl she begins as, and the wolf she turns into at half her strength. */
+export const NAZ_GIRL = { w: 34, h: 60 };
+export const NAZ_WOLF = { w: 78, h: 44 };
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const emit = (g: Game, e: GameEvent) => { g.events.push(e); };
@@ -89,6 +94,7 @@ export function makeBoss(level: Level): Boss {
     case 'guardian': b.x = x1 - 7 * TS - s.w; b.y = floorY - s.h; break;
     case 'dough': b.x = x1 - 6 * TS - s.w; b.y = floorY - s.h; break;
     case 'chef': b.x = (x0 + x1) / 2 - s.w / 2; b.y = floorY - 195; break;
+    case 'naz': b.x = x1 - 7 * TS - s.w; b.y = floorY - s.h; break;
   }
   return b;
 }
@@ -112,6 +118,7 @@ function phaseFor(b: Boss): number {
     case 'soup': case 'guardian': return b.hp <= 2 ? 2 : 1;
     case 'dough': return b.hp <= 3 ? 2 : 1;
     case 'chef': return b.hp <= 4 ? 3 : b.hp <= 8 ? 2 : 1;
+    case 'naz': return b.hp <= b.maxHp / 2 ? 2 : 1;
   }
 }
 
@@ -403,6 +410,129 @@ function chefAI(g: Game, b: Boss, dt: number): void {
   }
 }
 
+// ── Naz, and the wolf she turns into ───────────────────────────────────────────
+
+/**
+ * She begins as a girl in black with a pink bow ("ironic"), who throws her shoes and dashes across the
+ * hall, and stops at the wall to fix her lipstick: that is when she can be jumped on. At half strength
+ * she screams that she is a goth, turns into a wolf, and keeps the same three habits, bigger: a pounce,
+ * a dash and a howl whose shock waves go along the floor. Every one of them is a warning first, and
+ * every one of them ends with her tired.
+ */
+function nazAI(g: Game, b: Boss, dt: number): void {
+  const p = g.player;
+  const px = p.x + p.w / 2, cx = b.x + b.w / 2;
+  const wolf = b.phase >= 2;
+  const face: 1 | -1 = px < cx ? -1 : 1;
+  const lo = b.x0 + 2 * TS, hi = b.x1 - 2 * TS - b.w;
+  const floor = b.floorY - b.h;
+  b.vulnerable = false; b.harmless = false;
+  switch (b.state) {
+    case 'wait': b.y = floor; set(b, 'idle'); break;
+    case 'idle': {
+      b.y = floor; b.dir = face;
+      // she comes into the picture quickly, then keeps her distance from his boots: no closer than a couple of jumps
+      const dist = Math.abs(px - cx);
+      if (dist > 150) b.x = clamp(b.x + face * (dist > 340 ? (wolf ? 260 : 200) : (wolf ? 120 : 55)) * dt, lo, hi);
+      // and nothing is thrown, or run, or pounced until she is where he can see it
+      if (b.t >= (wolf ? 0.7 : 1.0) && dist < 380) {
+        const seq = wolf ? ['crouch', 'dashwind', 'howl', 'crouch', 'howl', 'dashwind'] : ['throw', 'dashwind', 'throw', 'dashwind'];
+        const next = seq[b.n % seq.length]!;
+        b.n++;
+        set(b, next);
+        b.spawnT = 0.3;
+      }
+      break;
+    }
+    case 'throw': {
+      b.y = floor; b.dir = face;
+      if (b.t >= 0.5 && b.k < 3) {
+        b.spawnT -= dt;
+        if (b.spawnT <= 0) {
+          b.spawnT = 0.32;
+          const sx = b.x + b.w / 2 - 8, sy = b.y + 10;
+          addShot(g, { x: sx, y: sy, w: 16, h: 12, vx: clamp((px - sx) * 0.9 + (b.k - 1) * 70, -270, 270), vy: -300, g: 600, life: 4, kind: 'shoe' });
+          emit(g, { type: 'shot', x: sx, y: sy });
+          b.k++;
+        }
+      }
+      if (b.k >= 3 && b.t >= 1.7) set(b, 'idle');
+      break;
+    }
+    case 'dashwind': {
+      b.y = floor;
+      if (b.t < (wolf ? 0.35 : 0.45)) b.dir = face;
+      if (b.t >= (wolf ? 0.65 : 0.85)) set(b, 'dash');
+      break;
+    }
+    case 'dash': {
+      b.y = floor;
+      b.x += b.dir * (wolf ? 420 : 300) * dt;
+      if (b.x <= lo || b.x >= hi) {
+        b.x = clamp(b.x, lo, hi);
+        emit(g, { type: 'quake', x: b.x + b.w / 2, y: b.floorY });
+        set(b, 'tired');
+      }
+      break;
+    }
+    case 'crouch': {
+      b.y = floor;
+      if (b.t < 0.3) { b.dir = face; b.tx = px; }
+      if (b.t >= 0.65) {
+        const air = 0.8;
+        b.vx = clamp((b.tx - cx) / air, -320, 320);
+        b.vy = -KING_G * air / 2;
+        set(b, 'air');
+      }
+      break;
+    }
+    case 'air': {
+      b.vy += KING_G * dt;
+      b.x = clamp(b.x + b.vx * dt, lo, hi);
+      b.y += b.vy * dt;
+      if (b.vy > 0 && b.y >= floor) {
+        b.y = floor; b.vx = 0; b.vy = 0;
+        emit(g, { type: 'quake', x: b.x + b.w / 2, y: b.floorY });
+        for (const d of [-1, 1]) addShot(g, { x: b.x + b.w / 2 + d * 36 - 13, y: b.floorY - 16, w: 26, h: 16, vx: d * 200, life: 3.2, kind: 'wave' });
+        set(b, 'dazed');
+      }
+      break;
+    }
+    case 'howl': {
+      b.y = floor; b.dir = face;
+      if (b.k === 0 && b.t >= 0.7) {
+        b.k = 1;
+        emit(g, { type: 'bossShout', boss: 'naz', x: b.x + b.w / 2, y: b.y });
+        for (const d of [-1, 1]) addShot(g, { x: b.x + b.w / 2 + d * 40 - 15, y: b.floorY - 22, w: 30, h: 22, vx: d * 170, life: 4.2, kind: 'howl' });
+      }
+      if (b.k === 1 && b.t >= 1.3) {
+        b.k = 2;
+        for (const d of [-1, 1]) addShot(g, { x: b.x + b.w / 2 + d * 40 - 15, y: b.floorY - 22, w: 30, h: 22, vx: d * 250, life: 3.2, kind: 'howl' });
+      }
+      if (b.t >= 1.6) set(b, 'hoarse');
+      break;
+    }
+    case 'transform': {
+      b.harmless = true;
+      // she goes dark at the middle of it, and comes out a wolf, standing where the girl stood
+      if (b.k === 0 && b.t >= 0.9) {
+        b.k = 1;
+        const mid = b.x + b.w / 2;
+        b.w = NAZ_WOLF.w; b.h = NAZ_WOLF.h;
+        b.x = clamp(mid - b.w / 2, b.x0 + 2 * TS, b.x1 - 2 * TS - b.w);
+      }
+      b.y = b.floorY - b.h;
+      if (b.t >= 1.9) set(b, 'idle');
+      break;
+    }
+    case 'tired': b.y = floor; b.vulnerable = true; b.harmless = true; if (b.t >= (wolf ? 2.0 : 2.6)) set(b, 'idle'); break;
+    case 'dazed': b.y = floor; b.vulnerable = true; b.harmless = true; if (b.t >= 1.6) set(b, 'idle'); break;
+    case 'hoarse': b.y = floor; b.vulnerable = true; b.harmless = true; if (b.t >= 1.3) set(b, 'idle'); break;
+    case 'recover': b.y = floor; b.harmless = true; if (b.t >= 0.5) set(b, 'idle'); break;
+    default: set(b, 'idle');
+  }
+}
+
 // ── Stepping ───────────────────────────────────────────────────────────────────
 
 export function updateBoss(g: Game, dt: number): void {
@@ -421,6 +551,7 @@ export function updateBoss(g: Game, dt: number): void {
     case 'guardian': guardianAI(g, b, dt); break;
     case 'dough': doughAI(g, b, dt); break;
     case 'chef': chefAI(g, b, dt); break;
+    case 'naz': nazAI(g, b, dt); break;
   }
 }
 
@@ -478,12 +609,17 @@ function damage(g: Game, b: Boss): void {
   emit(g, { type: 'bossHit', boss: b.id, x: b.x + b.w / 2, y: b.y + b.h / 2, hp: b.hp });
   if (b.hp <= 0) { kill(g, b); return; }
   const ph = phaseFor(b);
-  if (ph > b.phase) { b.phase = ph; emit(g, { type: 'bossPhase', boss: b.id, phase: ph }); }
+  const turned = ph > b.phase;
+  if (turned) { b.phase = ph; emit(g, { type: 'bossPhase', boss: b.id, phase: ph }); }
   switch (b.id) {
     case 'soup': set(b, 'sink'); break;
     case 'guardian': set(b, 'recover'); break;
     case 'dough': set(b, 'idle', -0.4); break;
     case 'chef': set(b, 'rise'); break;
+    case 'naz':
+      if (turned) { set(b, 'transform'); b.vulnerable = false; b.harmless = true; emit(g, { type: 'bossShout', boss: 'naz', x: b.x + b.w / 2, y: b.y }); }
+      else { set(b, 'recover'); b.vulnerable = false; b.harmless = true; }
+      break;
   }
 }
 

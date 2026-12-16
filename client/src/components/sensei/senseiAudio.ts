@@ -17,6 +17,9 @@ const TUNES: Record<ThemeId | 'boss', { root: number; scale: number[]; bpm: numb
   temple: { root: 220, scale: [0, 2, 3, 7, 8], bpm: 100, lead: [0, -1, 2, 3, -1, 4, 3, -1, 2, -1, 1, 2, 0, -1, -1, -1], bass: [0, -1, 0, -1, 3, -1, 2, -1], wave: 'triangle' },
   underground: { root: 130.8, scale: [0, 1, 4, 5, 7], bpm: 116, lead: [0, -1, 1, -1, 2, 1, -1, 0, 3, -1, 2, -1, 1, -1, 0, -1], bass: [0, 0, -1, 0, 1, 1, -1, 1], wave: 'sawtooth' },
   castle: { root: 196, scale: [0, 2, 3, 5, 7], bpm: 144, lead: [0, 2, 3, 2, 4, 2, 3, 2, 0, 2, 3, 4, 5, 4, 3, 2], bass: [0, 0, 2, 0, 3, 3, 2, 2], wave: 'square' },
+  carnival: { root: 293.7, scale: [0, 2, 4, 7, 9], bpm: 150, lead: [4, 2, 4, 5, 4, 2, 0, -1, 2, 4, 5, 7, 5, 4, 2, -1], bass: [0, -1, 2, -1, 0, -1, 3, -1], wave: 'square' },
+  lagoon: { root: 261.6, scale: [0, 2, 4, 7, 9], bpm: 118, lead: [0, -1, 2, 4, -1, 2, 4, -1, 5, -1, 4, 2, 0, -1, 2, -1], bass: [0, -1, -1, 2, 0, -1, -1, 3], wave: 'triangle' },
+  moonlit: { root: 207.7, scale: [0, 2, 3, 7, 8], bpm: 112, lead: [0, -1, -1, 3, 2, -1, 0, -1, 4, -1, 3, 2, 1, -1, 0, -1], bass: [0, 0, -1, 0, 3, 3, -1, 2], wave: 'sawtooth' },
   boss: { root: 174.6, scale: [0, 1, 3, 6, 7], bpm: 156, lead: [0, 0, 2, 0, 3, 0, 2, 0, 4, 4, 3, 2, 1, 2, 3, 2], bass: [0, 0, 0, 0, 1, 1, 2, 2], wave: 'sawtooth' },
 };
 
@@ -125,6 +128,12 @@ export class SenseiAudio {
       case 'bossHit': this.noise(0.22, 0.25, 900, 'bandpass', 180); this.tone(420, 0.24, 'sine', 0.22, 60); break;
       case 'bossPhase': for (let i = 0; i < 3; i++) this.tone(300, 0.16, 'sawtooth', 0.1, 640, i * 0.17); break;
       case 'bossDie': this.noise(1.0, 0.3, 2400, 'lowpass', 90); this.tone(70, 0.9, 'sine', 0.35, 28); this.notes([523, 659, 784, 1047, 1319, 1568], 0.1, 0.25, 'triangle', 0.12, 0.7); break;
+      // a howl: a rising wail, a long fall, and breath in it
+      case 'bossShout':
+        this.tone(240, 0.5, 'sawtooth', 0.11, 760); this.tone(480, 0.5, 'sine', 0.09, 1500, 0.02);
+        this.tone(780, 0.9, 'sine', 0.13, 340, 0.45); this.tone(390, 0.9, 'sawtooth', 0.06, 170, 0.45);
+        this.noise(1.1, 0.07, 1100, 'bandpass', 500, 0.2); this.tone(70, 0.5, 'sine', 0.24, 40);
+        break;
       case 'shot': this.noise(0.08, 0.1, 2200, 'bandpass', 700); break;
       case 'quake': this.noise(0.6, 0.28, 220, 'lowpass', 60); this.tone(48, 0.6, 'sine', 0.3, 30); break;
       case 'die': this.tone(440, 0.55, 'square', 0.1, 95); this.tone(330, 0.55, 'square', 0.08, 70, 0.28); this.noise(0.1, 0.1, 1000); break;

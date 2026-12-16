@@ -12,7 +12,8 @@ import { RoomPill, SENSEI_TONE } from '@/components/ui/RoomDoor';
 import * as T from './senseiText';
 import { createGame, advance, takeEvents, respawn, respawnCoop, hurt, abilitiesFor, MAX_ENERGY, type Game } from './senseiEngine';
 import { noInput, TS, type Input, type GameEvent, type Abilities, type BossId, type Role } from './senseiTypes';
-import { buildLevel, levelAt, levelIndex, LEVEL_COUNT } from './senseiLevels';
+import { buildLevel, levelAt, levelIndex, LEVEL_COUNT, TOTAL_LEVELS, WORLD_COUNT } from './senseiLevels';
+import { levelMenu, continueIndex as furthestIndex, showsEnding, nextIndex, progress, type StageInfo } from './senseiMenu';
 import { makeCamera, updateCamera, drawFrame, addFx, eventFx, updateFx, type Fx } from './senseiWorld';
 import { LEGENDARY_ID } from './senseiBosses';
 import { SenseiAudio } from './senseiAudio';
@@ -37,7 +38,7 @@ type Line = T.Line;
 
 interface Dialogue { lines: Line[]; i: number; after: 'none' | 'ending' }
 interface Result {
-  index: number; kuchebi: number; total: number; gold: number; secrets: number; secretTotal: number; time: number; capKept: boolean; fresh: string[]; ending: boolean; best: number;
+  index: number; kuchebi: number; total: number; gold: number; secrets: number; secretTotal: number; time: number; capKept: boolean; fresh: string[]; ending: boolean; best: number; replay: boolean;
 }
 interface Toast { id: number; title: string; text: string; tone: 'ach' | 'ability' | 'info' }
 interface Hud {
@@ -48,7 +49,7 @@ interface Hud {
   /** At the door, waiting for the other. */
   waiting: boolean;
 }
-interface Ui { screen: Screen; phase: Phase; paused: boolean; dialogue: Dialogue | null; death: string; result: Result | null; coopDone: CoopResult | null }
+interface Ui { screen: Screen; phase: Phase; paused: boolean; dialogue: Dialogue | null; death: string; result: Result | null; coopDone: CoopResult | null; picker: boolean }
 
 /** What a phone keeps about the level it is playing with somebody else. */
 interface CoopRun {
@@ -119,10 +120,12 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
   const edit = useCallback((fn: (s: Save) => void) => { fn(saveRef.current); storeSave(saveRef.current); bump(); }, []);
   const save = saveRef.current;
 
-  const [ui, setUi] = useState<Ui>({ screen: 'title', phase: 'playing', paused: false, dialogue: null, death: '', result: null, coopDone: null });
+  const [ui, setUi] = useState<Ui>({ screen: 'title', phase: 'playing', paused: false, dialogue: null, death: '', result: null, coopDone: null, picker: false });
   const uiRef = useRef(ui);
   const patch = useCallback((p: Partial<Ui>) => { uiRef.current = { ...uiRef.current, ...p }; setUi(uiRef.current); }, []);
   const [hud, setHud] = useState<Hud>(EMPTY_HUD);
+  /** Something a boss is shouting across the whole screen, in big shaking letters. */
+  const [shout, setShout] = useState<{ id: number; text: string } | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [size, setSize] = useState({ w: window.innerWidth, h: window.innerHeight });
   const touch = useMemo(isTouch, []);
@@ -235,10 +238,11 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
     let dialogue: Dialogue | null = null;
     const lines: Line[] = [];
     if (index === 0 && !saveRef.current.seenOpening) lines.push(...T.OPENING);
-    if (stage === 1 && !saveRef.current.seenWorlds.includes(world)) lines.push(...T.WORLD_INTRO[world - 1]!);
+    if (stage === 1 && !saveRef.current.seenWorlds.includes(world)) lines.push(...T.ALL_WORLD_INTRO[world - 1]!);
     if (lines.length) dialogue = { lines, i: 0, after: 'none' };
     edit(s => { if (index === 0) s.seenOpening = true; if (stage === 1 && !s.seenWorlds.includes(world)) s.seenWorlds.push(world); });
-    patch({ screen: 'play', phase: 'playing', paused: false, dialogue, death: '', result: null, coopDone: null });
+    patch({ screen: 'play', phase: 'playing', paused: false, dialogue, death: '', result: null, coopDone: null, picker: false });
+    setShout(null);
     setHud({ ...EMPTY_HUD, abilities: L.g.abilities, tag: `${world}-${stage}`, name: lvl.name });
   }, [L, edit, patch]);
 
@@ -247,13 +251,16 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
     const index = levelIndex(l.world, l.stage);
     const legendary = g.taken.has(LEGENDARY_ID);
     const prev = saveRef.current.records[l.id]?.kuchebi ?? 0;
+    // the story's ending is for the first time its last boss falls; played again, the door leads on
+    const replay = !!saveRef.current.records[l.id];
+    const ending = showsEnding(index, replay);
     edit(s => applyResult(s, index, { kuchebi: g.kuchebi, gold: g.gold, secrets: g.secrets, time: L.runTime, capKept: g.noCapLost, boss: l.boss, legendary }));
     const fresh = award(0);
     patch({
       phase: 'done',
       result: {
         index, kuchebi: g.kuchebi, total: l.kuchiTotal, gold: g.gold, secrets: g.secrets, secretTotal: l.secretTotal, time: L.runTime, capKept: g.noCapLost,
-        fresh, ending: l.boss === 'chef', best: Math.max(prev, g.kuchebi),
+        fresh, ending, best: Math.max(prev, g.kuchebi), replay,
       },
     });
   }, [L, edit, award, patch]);
@@ -262,7 +269,7 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
     L.g = null; L.theme = 'village'; L.coop = null; L.watch = null;
     setWatchHud(null); L.watchHudSig = '';
     if (audio.current.musicOn) audio.current.startMusic('village');
-    patch({ screen: 'title', phase: 'playing', paused: false, dialogue: null, result: null, coopDone: null });
+    patch({ screen: 'title', phase: 'playing', paused: false, dialogue: null, result: null, coopDone: null, picker: false });
   }, [L, patch]);
 
   // ── Two together ──
@@ -407,6 +414,7 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
   const goBack = useCallback(() => {
     const s = uiRef.current;
     if (s.dialogue) return;
+    if (s.picker) { patch({ picker: false }); return; }
     if (s.screen === 'title') onClose();
     // somebody watching has nothing to pause: back is the door
     else if (s.screen === 'play' && L.watch) setExitOpen(o => !o);
@@ -457,6 +465,12 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
           if (!L.coop) patch({ dialogue: { lines: T.BOSS_DIALOGUE[boss].intro, i: 0, after: 'none' } });
           break;
         }
+        case 'bossShout': {
+          // the howl has a sound of its own; what she shouts as she turns is written across the screen
+          const b = g.boss;
+          if (b && b.id === 'naz' && b.state === 'transform') { setShout({ id: L.toastId++, text: T.SHOUTS.naz[1]! }); L.cam.shake = 1; }
+          break;
+        }
         case 'bossDie':
           toast(T.UI.doorOpen, T.UI.doorOpenHint, 'ability');
           if (L.coop) award(0); else { L.outroAt = L.t + 1.8; L.outroBoss = e.boss; }
@@ -473,7 +487,9 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
             // nobody waits: a line, and he is back on his feet at the last flag
             toast(pick(g.role === 'yavela' ? T.COOP.deaths : [...(T.DEATHS[e.cause] ?? []), ...T.DEATHS.any]), T.COOP.respawn);
           } else {
-            const pool = [...(T.DEATHS[e.cause] ?? []), ...T.DEATHS.any];
+            // in the bright worlds nothing is allowed to be serious
+            const jokes = g.level.world > WORLD_COUNT ? T.FUN_DEATHS : T.DEATHS;
+            const pool = [...(jokes[e.cause] ?? []), ...jokes.any];
             patch({ death: pick(pool) });
           }
           award(liveKuchebi(g));
@@ -618,7 +634,7 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
             atDoor: w.ghosts[role].done || !!w.tallies[role], paused: w.ghosts[role].paused,
             gone: !!rm && rm.players.some(p => p.role === role && !p.connected),
           });
-          const b = g.boss && g.boss.started && g.boss.alive ? { name: T.BOSSES[g.boss.id].hpLabel, hp: g.boss.hp, max: g.boss.maxHp } : null;
+          const b = g.boss && g.boss.started && g.boss.alive ? { name: g.boss.id === 'naz' && g.boss.phase >= 2 ? T.NAZ_WOLF : T.BOSSES[g.boss.id].hpLabel, hp: g.boss.hp, max: g.boss.maxHp } : null;
           const h: WatchHudState = { follow: w.follow, rows: { sensei: row('sensei'), yavela: row('yavela') }, boss: b };
           const sig = JSON.stringify(h);
           if (sig !== L.watchHudSig) { L.watchHudSig = sig; setWatchHud(h); }
@@ -662,7 +678,7 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
         if (now - L.hudAt > 100) {
           L.hudAt = now;
           const near = g.signs.find(sg => Math.abs(g.player.x + 10 - (sg.x + 16)) < 70 && Math.abs(g.player.y - sg.y) < 90);
-          const b = g.boss && g.boss.started && g.boss.alive ? { name: T.BOSSES[g.boss.id].hpLabel, hp: g.boss.hp, max: g.boss.maxHp } : null;
+          const b = g.boss && g.boss.started && g.boss.alive ? { name: g.boss.id === 'naz' && g.boss.phase >= 2 ? T.NAZ_WOLF : T.BOSSES[g.boss.id].hpLabel, hp: g.boss.hp, max: g.boss.maxHp } : null;
           const co = L.coop;
           const rm = useSenseiCoopStore.getState().room;
           const partner = co && g.partner
@@ -717,10 +733,13 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
     const r = uiRef.current.result;
     if (!r) return;
     if (r.ending) { patch({ screen: 'play', dialogue: { lines: T.ENDING, i: 0, after: 'ending' }, result: null }); return; }
-    startLevel(Math.min(LEVEL_COUNT - 1, r.index + 1));
+    const next = nextIndex(r.index);
+    // after the very last there is nothing to go on to: the menu of levels, to play any of them again
+    if (next === null) { toTitle(); patch({ screen: 'worlds' }); return; }
+    startLevel(next);
   };
   const hasFlag = !!g && g.snapshot.x > 0;
-  const continueIndex = Math.min(save.unlocked, LEVEL_COUNT - 1);
+  const continueIndex = furthestIndex(save);
   const fresh = save.total === 0 && save.unlocked === 0 && Object.keys(save.records).length === 0;
 
   const root: CSSProperties = { background: `radial-gradient(900px 520px at 80% -10%, ${C.bg2} 0, transparent 60%), ${C.bg}`, color: C.ink, touchAction: 'manipulation' };
@@ -780,13 +799,13 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
       )}
       {ui.screen === 'credits' && <CreditsScreen onBack={toTitle} />}
 
-      {playing && ui.dialogue && <TalkView d={ui.dialogue} onNext={advanceTalk} onSkip={() => { patch({ dialogue: null }); if (ui.dialogue?.after === 'ending') patch({ screen: 'credits' }); }} />}
+      {playing && ui.dialogue && <TalkView d={ui.dialogue} onShout={() => { audio.current.play({ type: 'bossShout', boss: 'naz', x: 0, y: 0 }); L.cam.shake = Math.max(L.cam.shake, 0.8); }} onNext={advanceTalk} onSkip={() => { patch({ dialogue: null }); if (ui.dialogue?.after === 'ending') patch({ screen: 'credits' }); }} />}
       {playing && ui.paused && !ui.dialogue && ui.phase === 'playing' && (L.coop
         ? <CoopPause sound={soundOn} music={musicOn} onSound={() => edit(s => { s.sound = !soundOn; })} onMusic={() => edit(s => { s.music = !musicOn; })}
             onResume={() => patch({ paused: false })} onDoor={() => useGameDock.getState().setMinimized(true)} onLeave={() => { void leaveCoop(); }} />
         : <PauseView sound={soundOn} music={musicOn} onSound={() => edit(s => { s.sound = !soundOn; })} onMusic={() => edit(s => { s.music = !musicOn; })}
-            onResume={() => patch({ paused: false })} onRestart={() => startLevel(L.index)} onMenu={() => { patch({ paused: false }); toTitle(); patch({ screen: 'worlds' }); }} />)}
-      {playing && ui.phase === 'dead' && !ui.dialogue && <DeadView message={ui.death} hasFlag={hasFlag} onFlag={restartFromFlag} onRestart={() => startLevel(L.index)} onMenu={() => { toTitle(); patch({ screen: 'worlds' }); }} />}
+            onResume={() => patch({ paused: false })} onRestart={() => startLevel(L.index)} onLevels={() => patch({ picker: true })} onMenu={() => { patch({ paused: false }); toTitle(); }} />)}
+      {playing && ui.phase === 'dead' && !ui.dialogue && <DeadView message={ui.death} hasFlag={hasFlag} onFlag={restartFromFlag} onRestart={() => startLevel(L.index)} onLevels={() => patch({ picker: true })} onMenu={() => { toTitle(); }} />}
       {playing && ui.phase === 'done' && ui.coopDone && L.coop && (
         <CoopDone r={ui.coopDone} role={L.coop.role} partnerRole={L.coop.partnerRole} isHost={room?.hostId === meId}
           onNext={() => { void useSenseiCoopStore.getState().start(Math.min(LEVEL_COUNT - 1, ui.coopDone!.index + 1)); }}
@@ -795,11 +814,19 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
       {playing && ui.phase === 'done' && ui.coopDone && L.watch && (
         <CoopDone r={ui.coopDone} role="sensei" partnerRole="yavela" isHost={false} watching onNext={() => {}} onLobby={() => {}} onDoor={() => setExitOpen(true)} />
       )}
-      {playing && ui.phase === 'done' && ui.result && !ui.dialogue && <DoneView r={ui.result} last={ui.result.index >= LEVEL_COUNT - 1} onNext={startNext} onRetry={() => startLevel(L.index)} onMenu={() => { toTitle(); patch({ screen: 'worlds' }); }} />}
+      {playing && ui.phase === 'done' && ui.result && !ui.dialogue && <DoneView r={ui.result} last={ui.result.index >= TOTAL_LEVELS - 1} onNext={startNext} onRetry={() => startLevel(L.index)} onLevels={() => patch({ picker: true })} onMenu={() => { toTitle(); patch({ screen: 'worlds' }); }} />}
+
+      {/* the menu of levels, over a pause, a defeat or a victory: back goes back to it, a level starts at once */}
+      {playing && ui.picker && !L.coop && !L.watch && (
+        <div style={{ position: 'absolute', inset: 0, zIndex: 40, background: 'rgba(18,6,4,0.98)' }}>
+          <WorldsScreen save={save} w={size.w} current={L.index} onBack={() => patch({ picker: false })} onPlay={startLevel} />
+        </div>
+      )}
+      {shout && <RageText key={shout.id} text={shout.text} height={stageH} onDone={() => setShout(null)} />}
 
       {exitOpen && room && <RoomExit watching={watching} onClose={() => setExitOpen(false)} onLeave={() => { setExitOpen(false); void leaveCoop(); }} />}
 
-      <style>{'@keyframes senseiPop{from{transform:translateY(-8px) scale(.94);opacity:0}to{transform:none;opacity:1}}@keyframes senseiBlink{50%{opacity:.35}}.sensei-root,.sensei-root *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}'}</style>
+      <style>{'@keyframes senseiPop{from{transform:translateY(-8px) scale(.94);opacity:0}to{transform:none;opacity:1}}@keyframes senseiBlink{50%{opacity:.35}}@keyframes senseiRage{from{transform:translate(-4px,-3px) rotate(-6deg) scale(1)}to{transform:translate(4px,3px) rotate(6deg) scale(1.14)}}@keyframes senseiRageBox{from{transform:translate(-1.5px,1px)}to{transform:translate(1.5px,-1px)}}@keyframes senseiRageFade{0%{opacity:0;transform:scale(.6)}12%{opacity:1;transform:scale(1.08)}20%{transform:scale(1)}80%{opacity:1}100%{opacity:0}}.sensei-root,.sensei-root *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}'}</style>
     </div>
     {hidden && room && (
       <RoomPill icon="🥟" status={watching ? T.COOP.pillWatching : room.status === 'lobby' ? T.COOP.pillLobby : ui.phase === 'done' ? T.COOP.pillDone : T.COOP.pillPaused} tone={SENSEI_TONE} label={T.COOP.pillBack}
@@ -950,8 +977,11 @@ function TouchControls({ abilities, portrait, stageH, height, width, onInput }: 
 
 // ── Talking ────────────────────────────────────────────────────────────────────
 
-function TalkView({ d, onNext, onSkip }: { d: Dialogue; onNext: () => void; onSkip: () => void }) {
+function TalkView({ d, onNext, onSkip, onShout }: { d: Dialogue; onNext: () => void; onSkip: () => void; onShout: () => void }) {
   const line = d.lines[d.i]!;
+  const loud = !!line.shout;
+  useEffect(() => { if (loud) onShout(); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [d.i, loud]);
   const last = d.i + 1 >= d.lines.length;
   return (
     <div role="dialog" aria-label={line.who} onPointerDown={onNext} style={{ position: 'absolute', inset: 0, zIndex: 20, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', padding: 14, background: 'rgba(10,4,2,0.38)', cursor: 'pointer' }}>
@@ -965,7 +995,7 @@ function TalkView({ d, onNext, onSkip }: { d: Dialogue; onNext: () => void; onSk
                 <YavelaIcon size={52} />
               </div>
             )}
-            <div style={{ flex: 1, minWidth: 0 }}>{line.text}</div>
+            <div style={loud ? { flex: 1, minWidth: 0, fontSize: 21, fontWeight: 900, color: '#c4152b', textTransform: 'none', animation: 'senseiRageBox .12s linear infinite', textShadow: '0 2px 0 rgba(0,0,0,.18)' } : { flex: 1, minWidth: 0 }}>{line.text}</div>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
             <button type="button" onPointerDown={e => e.stopPropagation()} onClick={onSkip} style={{ background: 'none', border: 'none', color: '#8a6a4a', fontSize: 12.5, fontWeight: 800, cursor: 'pointer', padding: '6px 4px' }}>{T.UI.skip}</button>
@@ -978,6 +1008,28 @@ function TalkView({ d, onNext, onSkip }: { d: Dialogue; onNext: () => void; onSk
 }
 
 // ── Menus ──────────────────────────────────────────────────────────────────────
+
+/**
+ * A shout across the whole screen: every letter on its own, big, red and shaking, and gone after two seconds.
+ * It does not take touches (the game goes on under it).
+ */
+function RageText({ text, height, onDone }: { text: string; height: number; onDone: () => void }) {
+  useEffect(() => { const id = window.setTimeout(onDone, 2300); return () => window.clearTimeout(id); }, [onDone]);
+  const letters = Array.from(text);
+  return (
+    <div role="alert" aria-label={text} style={{ position: 'absolute', left: 0, right: 0, top: 0, height, zIndex: 25, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', padding: '0 4vw', animation: 'senseiRageFade 2.3s ease-out forwards' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '0 2px', maxWidth: 'min(94vw, 760px)' }}>
+        {letters.map((ch, i) => (
+          <span key={i} aria-hidden style={{
+            display: 'inline-block', fontSize: 'clamp(30px, min(9.5vw, 15vh), 72px)', fontWeight: 900, lineHeight: 1.05, color: i % 3 === 0 ? '#ff2d4a' : i % 3 === 1 ? '#ff6a1a' : '#e0102a',
+            WebkitTextStroke: '3px #1a0708', paintOrder: 'stroke fill', textShadow: '0 5px 0 #1a0708, 0 0 24px rgba(255,40,60,.7)',
+            animation: `senseiRage ${0.09 + (i % 4) * 0.02}s linear infinite alternate`, animationDelay: `${(i % 5) * 0.013}s`, whiteSpace: 'pre',
+          }}>{ch}</span>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function Scrim({ children, onBack, title, wide }: { children: ReactNode; onBack: () => void; title: string; wide?: boolean }) {
   return (
@@ -1013,7 +1065,7 @@ function TitleScreen({ w, h, fresh, total, onPlay, onCoop, onWorlds, onAch, onSe
           <Pic kind="pair" size={34} />{T.COOP.button}
         </Btn>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-          <Btn tone="quiet" onClick={onWorlds}>{T.UI.worlds}</Btn>
+          <Btn tone="quiet" onClick={onWorlds}>{T.UI.levelSelect}</Btn>
           <Btn tone="quiet" onClick={onAch}>{T.UI.achievements}</Btn>
           <Btn tone="quiet" onClick={onHelp}>{T.UI.help}</Btn>
           <Btn tone="quiet" onClick={onSettings}>{T.UI.settings} {sound ? '' : '·'}</Btn>
@@ -1024,42 +1076,61 @@ function TitleScreen({ w, h, fresh, total, onPlay, onCoop, onWorlds, onAch, onSe
   );
 }
 
-function WorldsScreen({ save, w, onBack, onPlay }: { save: Save; w: number; onBack: () => void; onPlay: (index: number) => void }) {
+/** The menu of levels: every world, three stages each; finished ones ticked, unreached ones locked, and any open one starts when it is touched. */
+function WorldsScreen({ save, w, current, onBack, onPlay }: { save: Save; w: number; current?: number; onBack: () => void; onPlay: (index: number) => void }) {
+  const menu = levelMenu(save);
+  const prog = progress(save);
+  const roomy = w > 560;
   return (
-    <Scrim title={T.UI.worlds} onBack={onBack} wide>
+    <Scrim title={T.UI.levelSelect} onBack={onBack} wide>
+      <div style={{ fontSize: 12.5, color: C.mute, margin: '-6px 2px 10px', lineHeight: 1.4 }}>
+        {T.UI.levelSelectHint} <b style={{ color: C.green }}>✓ {prog.done} / {prog.total}</b>
+      </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {T.WORLDS.map((world, wi) => (
-          <Panel key={world.name} style={{ padding: 14 }}>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 12, fontWeight: 900, color: C.gold }}>{T.UI.world} {wi + 1}</span>
-              <span style={{ fontSize: 17, fontWeight: 900 }}>{world.name}</span>
-            </div>
-            <div style={{ fontSize: 12.5, color: C.mute, margin: '2px 0 10px' }}>{world.subtitle}</div>
-            <div style={{ display: 'grid', gridTemplateColumns: w > 600 ? 'repeat(3, 1fr)' : '1fr', gap: 8 }}>
-              {world.stages.map((st, si) => {
-                const index = wi * 3 + si;
-                const locked = index > save.unlocked;
-                const rec = save.records[`${wi + 1}-${si + 1}`];
-                const total = buildLevel(wi + 1, si + 1).kuchiTotal;
-                const boss = buildLevel(wi + 1, si + 1).boss;
-                return (
-                  <button key={st.name} type="button" disabled={locked} onClick={() => onPlay(index)}
-                    style={{ textAlign: 'left', padding: '10px 12px', borderRadius: 14, border: `1px solid ${locked ? C.line : 'rgba(255,201,74,0.5)'}`, background: locked ? 'rgba(255,255,255,0.04)' : 'rgba(255,236,200,0.1)', color: C.ink, cursor: locked ? 'default' : 'pointer', opacity: locked ? 0.5 : 1, minHeight: 64, touchAction: 'manipulation' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, alignItems: 'center' }}>
-                      <span style={{ fontSize: 12, fontWeight: 900, color: C.gold }}>{wi + 1}-{si + 1}{boss ? ` · ${T.UI.boss}` : ''}</span>
-                      <span style={{ fontSize: 11, color: C.mute }}>{locked ? `🔒 ${T.UI.locked}` : rec ? `${rec.kuchebi}/${total}` : ''}</span>
-                    </div>
-                    <div style={{ fontSize: 14.5, fontWeight: 800, marginTop: 2 }}>{st.name}</div>
-                    <div style={{ fontSize: 11.5, color: C.mute, marginTop: 2, lineHeight: 1.3 }}>{st.blurb}</div>
-                    {rec?.capKept && <div style={{ marginTop: 4, fontSize: 11, color: C.green, fontWeight: 800 }}>✓ {T.UI.capOn}</div>}
-                  </button>
-                );
-              })}
-            </div>
-          </Panel>
-        ))}
+        {menu.map(wd => {
+          const text = T.ALL_WORLDS[wd.world - 1]!;
+          const sealed = wd.playable === 0;
+          return (
+            <Panel key={wd.world} style={{ padding: 12, opacity: sealed ? 0.62 : 1, borderColor: wd.bonus ? 'rgba(255,140,200,0.55)' : undefined }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+                <span style={{ fontSize: 12, fontWeight: 900, whiteSpace: 'nowrap', color: wd.bonus ? '#ff9ac8' : C.gold }}>{wd.bonus ? T.UI.bonusWorld : T.UI.world} {wd.world}</span>
+                <span style={{ fontSize: 16, fontWeight: 900, minWidth: 0, flex: 1, lineHeight: 1.2 }}>{text.name}</span>
+                <span style={{ fontSize: 12, fontWeight: 900, whiteSpace: 'nowrap', color: wd.done === 3 ? C.green : C.mute }}>{sealed ? '🔒' : `${wd.done === 3 ? '✓ ' : ''}${wd.done}/3`}</span>
+              </div>
+              <div style={{ fontSize: 12, color: C.mute, margin: '2px 0 9px', lineHeight: 1.35 }}>{sealed && wd.bonus ? T.UI.bonusLocked : text.subtitle}</div>
+              <div style={{ display: 'grid', gridTemplateColumns: roomy ? 'repeat(3, 1fr)' : 'repeat(3, minmax(0, 1fr))', gap: 7 }}>
+                {wd.stages.map(st => <StageTile key={st.id} st={st} name={text.stages[st.stage - 1]!.name} here={st.index === current} onPlay={onPlay} />)}
+              </div>
+            </Panel>
+          );
+        })}
       </div>
     </Scrim>
+  );
+}
+
+function StageTile({ st, name, here, onPlay }: { st: StageInfo; name: string; here: boolean; onPlay: (index: number) => void }) {
+  const locked = st.status === 'locked', done = st.status === 'done';
+  const total = buildLevel(st.world, st.stage).kuchiTotal;
+  const rec = st.record;
+  return (
+    <button type="button" disabled={locked} data-stage={st.id} data-status={st.status} aria-label={`${st.id} ${name}`} onClick={() => onPlay(st.index)}
+      style={{
+        textAlign: 'left', padding: '8px 9px', borderRadius: 13, minHeight: 92, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0,
+        border: `${here ? 2 : 1}px solid ${locked ? C.line : done ? 'rgba(130,220,120,0.65)' : 'rgba(255,201,74,0.6)'}`,
+        background: locked ? 'rgba(255,255,255,0.04)' : done ? 'rgba(120,200,110,0.13)' : 'rgba(255,236,200,0.11)',
+        color: C.ink, cursor: locked ? 'default' : 'pointer', opacity: locked ? 0.55 : 1,
+      }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+        <span style={{ fontSize: 13, fontWeight: 900, color: st.bonus ? '#ff9ac8' : C.gold }}>{st.id}</span>
+        <span style={{ fontSize: 14, fontWeight: 900, color: done ? C.green : C.mute }}>{locked ? '🔒' : done ? '✓' : '▶'}</span>
+      </div>
+      <div style={{ fontSize: 12.5, fontWeight: 800, lineHeight: 1.22, overflowWrap: 'anywhere' }}>{name}</div>
+      {st.boss && <div style={{ fontSize: 10.5, fontWeight: 900, color: '#ff8f7a' }}>{T.UI.boss}</div>}
+      <div style={{ marginTop: 'auto', fontSize: 10.5, color: C.mute, lineHeight: 1.3 }}>
+        {locked ? T.UI.needPrevious : rec ? <>{rec.kuchebi}/{total} · {formatTime(rec.time)}{rec.capKept && <span style={{ color: C.green, fontWeight: 800 }}> · ✓ {T.UI.capOn}</span>}</> : ''}
+      </div>
+    </button>
   );
 }
 
@@ -1169,13 +1240,14 @@ function Veil({ children }: { children: ReactNode }) {
   return <div style={{ position: 'absolute', inset: 0, zIndex: 16, background: 'rgba(14,5,3,0.66)', display: 'flex', padding: 16, overflowY: 'auto', touchAction: 'pan-y' }}><div style={{ margin: 'auto', width: '100%', display: 'flex', justifyContent: 'center' }}>{children}</div></div>;
 }
 
-function PauseView({ sound, music, onSound, onMusic, onResume, onRestart, onMenu }: { sound: boolean; music: boolean; onSound: () => void; onMusic: () => void; onResume: () => void; onRestart: () => void; onMenu: () => void }) {
+function PauseView({ sound, music, onSound, onMusic, onResume, onRestart, onLevels, onMenu }: { sound: boolean; music: boolean; onSound: () => void; onMusic: () => void; onResume: () => void; onRestart: () => void; onLevels: () => void; onMenu: () => void }) {
   return (
     <Veil>
       <Panel style={{ width: 'min(100%, 380px)', display: 'flex', flexDirection: 'column', gap: 10, textAlign: 'center' }}>
         <div style={{ fontSize: 24, fontWeight: 900, color: C.gold }}>{T.UI.pause}</div>
         <Btn big onClick={onResume}>{T.UI.resume}</Btn>
         <Btn tone="quiet" onClick={onRestart}>{T.UI.restart}</Btn>
+        <Btn tone="quiet" onClick={onLevels}>{T.UI.levelSelect}</Btn>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
           <Btn tone="quiet" onClick={onSound}>{T.UI.sound}: {sound ? T.UI.on : T.UI.off}</Btn>
           <Btn tone="quiet" onClick={onMusic}>{T.UI.music}: {music ? T.UI.on : T.UI.off}</Btn>
@@ -1186,7 +1258,7 @@ function PauseView({ sound, music, onSound, onMusic, onResume, onRestart, onMenu
   );
 }
 
-function DeadView({ message, hasFlag, onFlag, onRestart, onMenu }: { message: string; hasFlag: boolean; onFlag: () => void; onRestart: () => void; onMenu: () => void }) {
+function DeadView({ message, hasFlag, onFlag, onRestart, onLevels, onMenu }: { message: string; hasFlag: boolean; onFlag: () => void; onRestart: () => void; onLevels: () => void; onMenu: () => void }) {
   return (
     <Veil>
       <Panel style={{ width: 'min(100%, 400px)', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -1194,13 +1266,13 @@ function DeadView({ message, hasFlag, onFlag, onRestart, onMenu }: { message: st
         <div style={{ fontSize: 17, fontWeight: 800, lineHeight: 1.45 }}>{message}</div>
         <Btn big onClick={onFlag}>{hasFlag ? T.UI.fromCheckpoint : T.UI.retry}</Btn>
         {hasFlag && <Btn tone="quiet" onClick={onRestart}>{T.UI.restart}</Btn>}
-        <Btn tone="quiet" onClick={onMenu}>{T.UI.menu}</Btn>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}><Btn tone="quiet" onClick={onLevels}>{T.UI.levelSelect}</Btn><Btn tone="quiet" onClick={onMenu}>{T.UI.menu}</Btn></div>
       </Panel>
     </Veil>
   );
 }
 
-function DoneView({ r, last, onNext, onRetry, onMenu }: { r: Result; last: boolean; onNext: () => void; onRetry: () => void; onMenu: () => void }) {
+function DoneView({ r, last, onNext, onRetry, onLevels, onMenu }: { r: Result; last: boolean; onNext: () => void; onRetry: () => void; onLevels: () => void; onMenu: () => void }) {
   const { world, stage } = levelAt(r.index);
   const stat = (label: string, value: string, good = false) => (
     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '7px 0', borderBottom: `1px solid ${C.line}`, fontSize: 14.5, fontWeight: 700 }}>
@@ -1213,7 +1285,7 @@ function DoneView({ r, last, onNext, onRetry, onMenu }: { r: Result; last: boole
         <div style={{ textAlign: 'center' }}>
           <Pic kind="duo" size={92} style={{ margin: '0 auto' }} />
           <div style={{ fontSize: 24, fontWeight: 900, color: C.gold }}>{r.ending ? T.UI.worldDone : T.UI.levelDone}</div>
-          <div style={{ fontSize: 13, color: C.mute }}>{world}-{stage} · {T.WORLDS[world - 1]!.stages[stage - 1]!.name}</div>
+          <div style={{ fontSize: 13, color: C.mute }}>{world}-{stage} · {T.ALL_WORLDS[world - 1]!.stages[stage - 1]!.name}</div>
         </div>
         <div>
           {stat(T.COUNTER, `${r.kuchebi} / ${r.total}`)}
@@ -1221,13 +1293,15 @@ function DoneView({ r, last, onNext, onRetry, onMenu }: { r: Result; last: boole
           {stat(T.UI.time, formatTime(r.time))}
           {stat(T.UI.cap, r.capKept ? T.UI.capOn : T.UI.hatless, r.capKept)}
           {r.best > r.kuchebi && stat(T.UI.best, String(r.best))}
+          {r.replay && <div style={{ padding: '6px 0', fontSize: 11.5, color: C.mute, lineHeight: 1.35 }}>{T.UI.replayNote}</div>}
         </div>
         {r.fresh.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             {r.fresh.map(id => { const a = T.ACHIEVEMENTS.find(x => x.id === id); return a ? <Chip key={id}>★ {a.name}</Chip> : null; })}
           </div>
         )}
-        <Btn big onClick={onNext}>{last || r.ending ? T.UI.next : T.UI.nextLevel}</Btn>
+        <Btn big onClick={onNext}>{r.ending ? T.UI.next : last ? T.UI.levelSelect : T.UI.nextLevel}</Btn>
+        <Btn tone="quiet" onClick={onLevels}>{T.UI.levelSelect}</Btn>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}><Btn tone="quiet" onClick={onRetry}>{T.UI.retry}</Btn><Btn tone="quiet" onClick={onMenu}>{T.UI.menu}</Btn></div>
       </Panel>
     </Veil>

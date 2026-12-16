@@ -12,6 +12,7 @@
 import type { Player, Enemy, CapEntity, Item, Body, Game } from './senseiEngine.js';
 import type { Boss } from './senseiBosses.js';
 import type { Role } from './senseiTypes.js';
+import { drawToko, drawFish, type Pose } from '../toko/tokoDraw.js';
 
 export const INK = '#2a1a14';
 const TAU = Math.PI * 2;
@@ -449,9 +450,11 @@ const LOOKS: Look[] = [
   { body: '#c9904f', belly: '#e0b176', accent: '#8a5a2a', eye: '#fff' },       // a clay pot
   { body: '#d8a867', belly: '#ecca95', accent: '#a35a3a', eye: '#fff7c8' },    // a worm of dough
   { body: '#4d4a68', belly: '#6c6990', accent: '#b13a3a', eye: '#ffe27a' },    // a dark ladle
+  { body: '#ff8fc4', belly: '#ffd0e6', accent: '#d9498f', eye: '#fff' },       // cotton candy, at the fair
+  { body: '#5fb0d8', belly: '#d8f1fb', accent: '#2f7fa8', eye: '#fff' },       // a herring-blue jelly, in the lagoon
 ];
 const look = (e: Enemy) => LOOKS[e.skin % LOOKS.length]!;
-const HOP = ['#d9382f', '#9ec7ff', '#f29a3a', '#d9b86a', '#8a6ad0'];
+const HOP = ['#d9382f', '#9ec7ff', '#f29a3a', '#d9b86a', '#8a6ad0', '#ff6fb0', '#4fc8c0'];
 
 function angryEyes(c: Ctx, y: number, gap: number, r: number, eye: string, look2: number): void {
   for (const s of [-1, 1]) {
@@ -539,22 +542,70 @@ export function drawEnemy(c: Ctx, e: Enemy, t: number, g: Game): void {
     case 'shooter': {
       c.scale(toward, 1);
       const winding = e.shootT < 0.7;
-      ell(c, -5, -1, 4.8, 2.6); paint(c, '#3b3b46', 1.6); ell(c, 5, -1, 4.8, 2.6); paint(c, '#3b3b46', 1.6);
-      rrect(c, -10, -20, 20, 19, 8); paint(c, '#f4f1e8', 2);
-      rrect(c, -7, -13, 14, 12, 4); paint(c, '#c94a3a', 1.4);
-      ell(c, 0, -23, 8, 7.5); paint(c, '#f2c79c', 2);
-      // the tall hat
-      rrect(c, -7, -35, 14, 9, 3); paint(c, '#ffffff', 1.8);
-      ell(c, -4, -36.5, 4.2, 3.4); paint(c, '#ffffff', 1.5); ell(c, 4, -36.5, 4.2, 3.4); paint(c, '#ffffff', 1.5); ell(c, 0, -38.5, 4.4, 3.5); paint(c, '#ffffff', 1.5);
-      angryEyes(c, -24, 3.3, 1.9, '#fff', 1);
-      // the tomato in the hand, held up before it is thrown
-      const ty = winding ? -34 : -12;
-      c.save(); c.translate(11, ty - 4 - (winding ? Math.sin(t * 20) * 1.5 : 0));
-      ell(c, 0, 0, 5, 4.8); paint(c, '#e0392e', 1.6);
-      c.beginPath(); c.moveTo(-2.5, -3.5); c.lineTo(0, -6); c.lineTo(2.5, -3.5); c.closePath(); paint(c, '#3f9b3a', 1.2);
-      c.restore();
+      if (e.skin === 6) drawTokoThrower(c, winding, t);
+      else drawMazana(c, winding, t, false);
       break;
     }
+  }
+  c.restore();
+}
+
+/**
+ * The cook who throws the tomatoes (facing right, feet at the origin). With `friendly` she is standing by the way,
+ * smiling, with the tomato held out to show; otherwise she is cross, and the tomato goes up before it is thrown.
+ */
+function drawMazana(c: Ctx, winding: boolean, t: number, friendly: boolean): void {
+  ell(c, -5, -1, 4.8, 2.6); paint(c, '#3b3b46', 1.6); ell(c, 5, -1, 4.8, 2.6); paint(c, '#3b3b46', 1.6);
+  rrect(c, -10, -20, 20, 19, 8); paint(c, '#f4f1e8', 2);
+  rrect(c, -7, -13, 14, 12, 4); paint(c, '#c94a3a', 1.4);
+  ell(c, 0, -23, 8, 7.5); paint(c, '#f2c79c', 2);
+  // the tall hat
+  rrect(c, -7, -35, 14, 9, 3); paint(c, '#ffffff', 1.8);
+  ell(c, -4, -36.5, 4.2, 3.4); paint(c, '#ffffff', 1.5); ell(c, 4, -36.5, 4.2, 3.4); paint(c, '#ffffff', 1.5); ell(c, 0, -38.5, 4.4, 3.5); paint(c, '#ffffff', 1.5);
+  if (friendly) {
+    // two happy arcs for eyes, and a grin
+    c.strokeStyle = INK; c.lineWidth = 1.6; c.lineCap = 'round';
+    for (const sx of [-3.3, 3.3]) { c.beginPath(); c.arc(sx, -23.6, 1.9, Math.PI + 0.3, TAU - 0.3); c.stroke(); }
+    c.beginPath(); c.arc(0, -21.4, 3.4, 0.25, Math.PI - 0.25); c.stroke();
+    ell(c, -5.4, -21.6, 1.7, 1.1); c.fillStyle = 'rgba(255,120,120,.55)'; c.fill(); ell(c, 5.4, -21.6, 1.7, 1.1); c.fill();
+  } else angryEyes(c, -24, 3.3, 1.9, '#fff', 1);
+  // the tomato in the hand, held up before it is thrown (or held out, to a friend)
+  const ty = friendly ? -18 - Math.abs(Math.sin(t * 3)) * 2 : winding ? -34 : -12;
+  c.save(); c.translate(11, ty - 4 - (winding ? Math.sin(t * 20) * 1.5 : 0));
+  ell(c, 0, 0, 5, 4.8); paint(c, '#e0392e', 1.6);
+  c.beginPath(); c.moveTo(-2.5, -3.5); c.lineTo(0, -6); c.lineTo(2.5, -3.5); c.closePath(); paint(c, '#3f9b3a', 1.2);
+  c.restore();
+}
+
+const TOKO_POSE: Pose = { lean: 0.02, rodA: -0.62, bend: 0.08, handF: [15, -61], handB: [9, -58], mouth: 0, eyes: 'open', sweat: false, hop: 0, shake: 0, braced: false };
+
+/** Toko with a herring in his hand (facing right): he throws it, and a moment before, it is up over his head. */
+function drawTokoThrower(c: Ctx, winding: boolean, t: number): void {
+  c.save();
+  drawToko(c, 0, 0, 44, { ...TOKO_POSE, rodA: winding ? -1.15 : -0.62, eyes: winding ? 'wide' : 'open', mouth: winding ? 0.7 : 0.1, hop: winding ? Math.abs(Math.sin(t * 22)) * 1.5 : 0, handF: winding ? [16, -84] : [15, -61], handB: winding ? [10, -80] : [9, -58] }, t);
+  c.restore();
+  // the herring, in the other hand
+  c.save(); c.translate(winding ? 8 : 12, winding ? -40 - Math.sin(t * 20) * 1.5 : -17); c.rotate(winding ? -0.5 : 0.2);
+  drawFish(c, 'common', 0, 0, 1, 0.32, t, winding ? 'hooked' : 'swim');
+  c.restore();
+}
+
+/**
+ * A friend standing by the way: `who` 0 is Toko with his rod (and a herring jumping near him), 1 is Mazana, smiling.
+ * `x`, `y` are the top left of the tile he stands on, and `near` is true when somebody is close enough to be spoken to.
+ */
+export function drawNpc(c: Ctx, x: number, y: number, who: number, near: boolean, t: number): void {
+  c.save();
+  c.translate(x + 16, y + 32);
+  if (who === 0) {
+    drawToko(c, 0, 0, 58, { ...TOKO_POSE, lean: 0.02 + Math.sin(t * 1.5) * 0.015, rodA: -0.7 + Math.sin(t * 1.4) * 0.05, eyes: near ? 'happy' : 'open', mouth: near ? 0.5 + 0.5 * Math.abs(Math.sin(t * 13)) : 0, hop: near ? Math.abs(Math.sin(t * 5)) * 2 : 0 }, t);
+    // a herring, hopping out of the bucket beside him
+    rrect(c, -34, -10, 15, 10, 3); paint(c, '#8a8f9c', 1.6);
+    const k = (t * 0.8) % 1, hop = Math.sin(k * Math.PI);
+    if (k < 0.6) { c.save(); c.translate(-26, -10 - hop * 14); c.rotate(-0.6 + k * 2); drawFish(c, 'shiny', 0, 0, 1, 0.3, t, 'hooked'); c.restore(); }
+  } else {
+    c.scale(1.45, 1.45);
+    drawMazana(c, false, t, true);
   }
   c.restore();
 }
@@ -592,6 +643,7 @@ export function drawBoss(c: Ctx, b: Boss, t: number, g: Game): void {
     case 'guardian': drawGuardian(c, b, t); break;
     case 'dough': drawKing(c, b, t, face); break;
     case 'chef': drawChef(c, b, t, face); break;
+    case 'naz': drawNaz(c, b, t, face); break;
   }
   c.restore();
 }
@@ -780,4 +832,188 @@ function drawChef(c: Ctx, b: Boss, t: number, face: number): void {
   if (b.hurtT > 0) { rrect(c, -17, -52, 34, 42, 12); c.fillStyle = 'rgba(255,255,255,.5)'; c.fill(); ell(c, 0, -63, 14, 13.5); c.fill(); }
   c.restore();
   if (tired) dizzyStars(c, cx, b.y - 8, t, 26);
+}
+
+// ── Naz: a girl in black with a bow, and a wolf with the same bow ─────────────────
+
+const HAIR = '#f4d35a', HAIR_D = '#d9ab2a', PALE = '#fbe6d6', BLACK = '#23202c', PLUM = '#6a2c70', BOW = '#ff7ab8', WOLF = '#8e95a6', WOLF_D = '#5d6475', WOLF_L = '#cdd3df';
+
+function drawNaz(c: Ctx, b: Boss, t: number, face: number): void {
+  const morphing = b.state === 'transform';
+  // the transformation: the girl goes dark and shakes (to 0.9 s), then the wolf comes out of a flash
+  if (morphing && b.t < 0.9) { drawNazGirl(c, b, t, face); return; }
+  if (b.phase >= 2) drawNazWolf(c, b, t, face);
+  else drawNazGirl(c, b, t, face);
+}
+
+/** Black lightning round a thing that is changing, and a glow of the colour of the night she keeps. */
+function nazAura(c: Ctx, cx: number, cy: number, r: number, t: number, k: number): void {
+  const gr = c.createRadialGradient(cx, cy, r * 0.15, cx, cy, r);
+  gr.addColorStop(0, `rgba(190,110,255,${0.55 * k})`); gr.addColorStop(1, 'rgba(120,40,200,0)');
+  c.fillStyle = gr; c.beginPath(); c.arc(cx, cy, r, 0, TAU); c.fill();
+  c.strokeStyle = `rgba(235,200,255,${0.8 * k})`; c.lineWidth = 2; c.lineCap = 'round';
+  for (let i = 0; i < 6; i++) {
+    const a = t * 7 + i * (TAU / 6), r0 = r * 0.35, r1 = r * (0.7 + 0.2 * Math.sin(t * 20 + i));
+    c.beginPath(); c.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); c.lineTo(cx + Math.cos(a + 0.2) * (r0 + r1) / 2, cy + Math.sin(a + 0.2) * (r0 + r1) / 2); c.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); c.stroke();
+  }
+}
+
+function drawNazGirl(c: Ctx, b: Boss, t: number, face: number): void {
+  const cx = b.x + b.w / 2, by = b.y + b.h;
+  const st = b.state;
+  const dashing = st === 'dash', winding = st === 'dashwind';
+  const tired = st === 'tired' || st === 'recover';
+  const throwing = st === 'throw';
+  const morph = st === 'transform' ? Math.min(1, b.t / 0.9) : 0;
+  // a target line on the floor while she gets ready to run
+  if (winding) {
+    const k = Math.min(1, b.t / 0.85);
+    c.save(); c.globalAlpha = 0.25 + k * 0.4; c.fillStyle = '#c64ae0';
+    const len = 300; c.fillRect(face > 0 ? cx : cx - len, b.floorY - 4, len, 4); c.restore();
+  }
+  c.save();
+  c.translate(cx + (morph ? Math.sin(t * 70) * 3 * morph : 0), by);
+  if (morph) nazAura(c, 0, -30, 70, t, morph);
+  if (b.vulnerable) weakGlow(c, 0, -30, 52, t);
+  if (dashing) { c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 2.4; for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(-face * (24 + i * 8), -12 - i * 12); c.lineTo(-face * (60 + i * 14), -12 - i * 12); c.stroke(); } }
+  c.scale(face, 1);
+  const lean = dashing ? 0.32 : winding ? -0.12 : 0;
+  const stepT = dashing ? t * 26 : st === 'idle' ? t * 7 : 0;
+  const sw = Math.sin(stepT);
+  // legs: striped stockings and boots with soles as thick as a bar of soap
+  for (const [side, ph] of [[-1, sw], [1, -sw]] as const) {
+    const lx = side * 5 + ph * (dashing ? 7 : 3), top = -20, foot = -5 - Math.max(0, -ph) * (dashing ? 5 : 2);
+    limb(c, side * 4, top, lx, foot, 5, '#efe9f7');
+    c.strokeStyle = PLUM; c.lineWidth = 1.7; for (let i = 0; i < 3; i++) { const yy = top + 4 + i * 4; c.beginPath(); c.moveTo(side * 4 - 2.4 + (lx - side * 4) * (i + 1) / 4, yy); c.lineTo(side * 4 + 2.4 + (lx - side * 4) * (i + 1) / 4, yy); c.stroke(); }
+    rrect(c, lx - 5.5, foot - 1, 12.5, 7.5, 2.5); paint(c, BLACK, 1.6);
+    c.fillStyle = '#d8d3e6'; c.fillRect(lx - 5.2, foot + 5, 12, 2);
+  }
+  c.save(); c.translate(0, -20); c.rotate(lean * face * face); c.translate(0, 20);
+  // the skirt with its frills, a bodice, a choker with a spike
+  c.beginPath(); c.moveTo(-8, -38); c.lineTo(8, -38); c.quadraticCurveTo(15, -22, 15, -17); for (let i = 0; i < 5; i++) c.quadraticCurveTo(15 - i * 6 - 1.5, -12, 15 - (i + 1) * 6, -17); c.quadraticCurveTo(-15, -22, -8, -38); c.closePath(); paint(c, BLACK, 2);
+  c.strokeStyle = '#9b6bd0'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(-13, -19); c.lineTo(13, -19); c.stroke();
+  rrect(c, -8.5, -50, 17, 16, 6); paint(c, '#2f2a3d', 2);
+  c.strokeStyle = '#8f7bb0'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, -48); c.lineTo(0, -37); c.stroke();
+  for (const yy of [-46, -42]) { c.beginPath(); c.moveTo(-3, yy); c.lineTo(3, yy + 2); c.moveTo(3, yy); c.lineTo(-3, yy + 2); c.stroke(); }
+  // arms: one on the hip, one with a shoe (or, when she is tired, with the little mirror she fixes herself in)
+  limb(c, -7, -47, -12, -38, 3.6, PALE); limb(c, -12, -38, -7, -30, 3.4, PALE);
+  const raise = throwing ? -1 + Math.min(1, b.t / 0.5) * 0.4 : 0;
+  const ax = 8 + (throwing ? 6 : 0), ay = -47;
+  const hx = throwing ? 14 : tired ? 12 : 12 + (dashing ? -14 : 0), hy = throwing ? -64 + Math.sin(t * 16) * 2 : tired ? -56 : -34 + (dashing ? -6 : 0) + raise;
+  limb(c, ax - 1, ay, hx, hy, 3.6, PALE);
+  ell(c, hx, hy, 2.5, 2.5); paint(c, PALE, 1.3);
+  c.strokeStyle = '#b9b9c9'; c.lineWidth = 1.4; c.beginPath(); c.arc(ax + 2.5, ay + 6, 1.3, 0, TAU); c.stroke();      // the spiked bracelet
+  if (throwing && b.k < 3) { // the shoe, about to go
+    c.save(); c.translate(hx + 1, hy - 5); c.rotate(-0.4 + Math.sin(t * 16) * 0.2);
+    rrect(c, -5, -3, 10, 6, 2); paint(c, '#d94aa0', 1.4); c.beginPath(); c.moveTo(-5, 3); c.lineTo(-7, 8); c.lineTo(-4, 8); c.closePath(); paint(c, '#d94aa0', 1.2); c.restore();
+  }
+  if (tired) { // a mirror, and lipstick, and the face she makes in it
+    c.save(); c.translate(hx + 5, hy - 3); c.rotate(-0.3); ell(c, 0, 0, 5.2, 6.4); paint(c, '#dff3ff', 1.5);
+    c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(-2, -4, 1.6, 5); c.restore();
+  }
+  // neck, head, and the hair: long, blonde, parted, and in the way of everything
+  limb(c, 0, -50, 0, -54, 4, PALE);
+  ell(c, 0, -63, 11.6, 12.2); paint(c, PALE, 2);
+  c.beginPath(); c.moveTo(-12.5, -61); c.quadraticCurveTo(-15, -82, 0, -80); c.quadraticCurveTo(15, -82, 12.5, -61);
+  c.lineTo(11, -50); c.quadraticCurveTo(12.5, -47, 8, -44); c.lineTo(8.6, -58); c.quadraticCurveTo(2, -66, -6, -73);
+  c.quadraticCurveTo(-8.5, -62, -8.6, -58); c.lineTo(-8, -44); c.quadraticCurveTo(-12.5, -47, -11, -50); c.closePath(); paint(c, HAIR, 2);
+  c.strokeStyle = HAIR_D; c.lineWidth = 1.2; for (const [x0, y0, x1, y1] of [[-9, -74, -11, -52], [-5, -76, -8, -47], [10, -73, 10.5, -50]] as const) { c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); }
+  // the bow: pink, and — she says — ironic
+  const bx = -8, by2 = -78;
+  c.beginPath(); c.moveTo(bx, by2); c.lineTo(bx - 8, by2 - 5); c.lineTo(bx - 8, by2 + 5); c.closePath(); paint(c, BOW, 1.5);
+  c.beginPath(); c.moveTo(bx, by2); c.lineTo(bx + 8, by2 - 5); c.lineTo(bx + 8, by2 + 5); c.closePath(); paint(c, BOW, 1.5);
+  ell(c, bx, by2, 2.7, 2.7); paint(c, '#ff4fa0', 1.3);
+  // the face: eyeliner like two black wings, a plum mouth, a crescent on the cheek
+  const ex = 4.4;
+  for (const sx of [-1, 1]) {
+    if (tired) { c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); c.moveTo(sx * ex - 2.4, -66.6); c.lineTo(sx * ex + 2.4, -62); c.moveTo(sx * ex + 2.4, -66.6); c.lineTo(sx * ex - 2.4, -62); c.stroke(); continue; }
+    ell(c, sx * ex, -64, 3, 3.5); paint(c, '#fff', 1.2);
+    c.fillStyle = '#6a3fa8'; c.beginPath(); c.arc(sx * ex + face * 0.8 * face, -63.6, 1.8, 0, TAU); c.fill();
+    c.fillStyle = INK; c.beginPath(); c.arc(sx * ex + 0.8, -63.6, 0.9, 0, TAU); c.fill();
+    c.strokeStyle = INK; c.lineWidth = 1.8; c.beginPath(); c.moveTo(sx * ex - 3.4, -62.4); c.lineTo(sx * ex + sx * 5.2, -66.4); c.moveTo(sx * ex - 3, -67.4); c.lineTo(sx * ex + 3, -67); c.stroke();
+  }
+  const open = throwing || st === 'transform' || st === 'dashwind';
+  if (open) { ell(c, 0, -56.4, 3, 2.8); paint(c, '#5a1648', 1.3); }
+  else { c.strokeStyle = PLUM; c.lineWidth = 2.4; c.lineCap = 'round'; c.beginPath(); c.moveTo(-3.2, -56.8); c.quadraticCurveTo(0, -55 + (tired ? 2 : 0), 3.2, -56.8); c.stroke(); }
+  c.strokeStyle = '#8f7bb0'; c.lineWidth = 1.2; c.beginPath(); c.arc(-9.5, -61, 2.2, -1.2, 1.2); c.stroke();
+  c.restore();
+  if (b.hurtT > 0) { c.globalAlpha = 0.5; c.fillStyle = '#fff'; ell(c, 0, -63, 11.6, 12.2); c.fill(); rrect(c, -8.5, -50, 17, 16, 6); c.fill(); c.globalAlpha = 1; }
+  c.restore();
+  if (tired) dizzyStars(c, cx, b.y - 8, t, 22);
+}
+
+function drawNazWolf(c: Ctx, b: Boss, t: number, face: number): void {
+  const cx = b.x + b.w / 2, by = b.y + b.h;
+  const st = b.state;
+  const crouch = st === 'crouch' ? Math.min(1, b.t / 0.65) : 0;
+  const air = st === 'air';
+  const dash = st === 'dash', windup = st === 'dashwind';
+  const howl = st === 'howl';
+  const tired = st === 'tired' || st === 'dazed' || st === 'hoarse' || st === 'recover';
+  const emerge = st === 'transform' ? Math.max(0, Math.min(1, (b.t - 0.9) / 0.5)) : 1;
+  if (windup) {
+    const k = Math.min(1, b.t / 0.65);
+    c.save(); c.globalAlpha = 0.25 + k * 0.45; c.fillStyle = '#ffd23a';
+    const len = 340; c.fillRect(face > 0 ? cx : cx - len, b.floorY - 4, len, 4); c.restore();
+  }
+  c.save();
+  c.translate(cx, by);
+  if (st === 'transform') { c.globalAlpha = emerge; nazAura(c, 0, -22, 100 * (1.2 - emerge * 0.4), t, 1 - emerge * 0.7); }
+  if (b.vulnerable) weakGlow(c, 0, -22, 62, t);
+  if (dash) { c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 2.6; for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(-face * (44 + i * 8), -8 - i * 9); c.lineTo(-face * (92 + i * 14), -8 - i * 9); c.stroke(); } }
+  c.scale(face, 1);
+  const run = dash ? t * 30 : st === 'idle' ? t * 11 : 0;
+  const sq = 1 - crouch * 0.25;
+  const stretch = air || dash ? 1.1 : 1;
+  c.scale(stretch, sq * (air ? 0.92 : 1));
+  // the tail: a great brush, up when she is cross, wagging when she is tired
+  c.save(); c.translate(-30, -26); c.rotate(-0.5 + Math.sin(t * (tired ? 9 : 4)) * 0.3 - crouch * 0.4 - (dash ? 0.5 : 0));
+  c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(-16, -14, -30, -6); c.quadraticCurveTo(-18, 4, 0, 6); c.closePath(); paint(c, WOLF, 2);
+  c.beginPath(); c.moveTo(-24, -7); c.quadraticCurveTo(-32, -5, -30, -6); c.quadraticCurveTo(-26, 1, -20, 3); c.closePath(); paint(c, WOLF_L, 1.2); c.restore();
+  // legs, back pair behind the body and front pair in front of it
+  const legs: Array<[number, number, number]> = [[-20, 0, 0], [-10, 0.5, 1], [14, 0.25, 0], [24, 0.75, 1]];
+  for (const [lx, ph, front] of legs) {
+    const sw = Math.sin(run + ph * TAU) * (dash ? 9 : 5);
+    const reach = air ? 7 * (front ? 1 : -1) : sw;
+    limb(c, lx, -16, lx + reach, -3, 6, front ? WOLF : WOLF_D);
+    ell(c, lx + reach + 2, -2, 5, 2.8); paint(c, front ? WOLF : WOLF_D, 1.5);
+  }
+  // body and belly
+  ell(c, 0, -22, 31, 14); paint(c, WOLF, 2.2);
+  ell(c, 2, -15, 23, 6); c.fillStyle = WOLF_L; c.globalAlpha *= 0.6; c.fill(); c.globalAlpha = emerge;
+  // the mane: fur in points, and a lock of blonde that did not change
+  c.beginPath(); for (let i = 0; i < 6; i++) { c.lineTo(8 + i * 3.4, -34 - (i % 2) * 5); c.lineTo(10 + i * 3.4, -30); } c.lineTo(28, -24); c.lineTo(8, -24); c.closePath(); paint(c, WOLF_D, 1.5);
+  // head: long snout, ears, a yellow eye that means it
+  c.save(); c.translate(31, howl ? -42 : -28 + (windup ? 2 : 0) + Math.sin(t * 3) * 0.7); c.rotate(howl ? -0.95 : windup ? 0.2 : -0.1);
+  ell(c, 0, 0, 13, 11); paint(c, WOLF, 2);
+  c.beginPath(); c.moveTo(6, -4); c.lineTo(26, 0); c.lineTo(24, 6 + (howl || st === 'crouch' ? 3 : 0)); c.lineTo(6, 8); c.closePath(); paint(c, WOLF_L, 2);
+  ell(c, 26, 1, 3, 2.4); paint(c, '#1f1f28', 1);
+  if (howl || windup || dash || st === 'crouch') { // the mouth open, and the teeth
+    c.beginPath(); c.moveTo(8, 6); c.lineTo(25, 5 + (howl ? 8 : 4)); c.lineTo(22, 10 + (howl ? 8 : 4)); c.lineTo(8, 10); c.closePath(); paint(c, '#7a1d3a', 1.3);
+    c.fillStyle = '#fff'; for (const x of [12, 17, 22]) { c.beginPath(); c.moveTo(x, 5.6); c.lineTo(x + 2, 5.6); c.lineTo(x + 1, 9); c.closePath(); c.fill(); }
+  }
+  if (tired) { ell(c, 18, 11, 2.6, 4.4); paint(c, '#ff7a98', 1.2); }
+  for (const [ex, ey, sc] of [[8, -4, 1]] as const) {
+    if (tired) { c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); c.moveTo(ex - 3, ey - 3); c.lineTo(ex + 3, ey + 3); c.moveTo(ex + 3, ey - 3); c.lineTo(ex - 3, ey + 3); c.stroke(); }
+    else {
+      ell(c, ex, ey, 4.6 * sc, 3.7 * sc); paint(c, windup || dash ? '#fff2a0' : '#ffd23a', 1.4);
+      c.fillStyle = INK; c.beginPath(); c.ellipse(ex + 1, ey, 1, 3.2, 0, 0, TAU); c.fill();
+      c.strokeStyle = INK; c.lineWidth = 2.2; c.beginPath(); c.moveTo(ex - 6, ey - 6); c.lineTo(ex + 5, ey - 2.2); c.stroke();
+    }
+  }
+  // ears
+  c.beginPath(); c.moveTo(-6, -8); c.lineTo(-4, -22); c.lineTo(5, -9); c.closePath(); paint(c, WOLF_D, 1.6);
+  c.beginPath(); c.moveTo(-3, -9); c.lineTo(-3, -17); c.lineTo(2, -10); c.closePath(); c.fillStyle = '#e59ab0'; c.fill();
+  // and the bow, which is still on, and still ironic
+  c.save(); c.translate(-9, -12); c.rotate(-0.3);
+  c.beginPath(); c.moveTo(0, 0); c.lineTo(-7, -5); c.lineTo(-7, 5); c.closePath(); paint(c, BOW, 1.4);
+  c.beginPath(); c.moveTo(0, 0); c.lineTo(7, -5); c.lineTo(7, 5); c.closePath(); paint(c, BOW, 1.4);
+  ell(c, 0, 0, 2.4, 2.4); paint(c, '#ff4fa0', 1.2); c.restore();
+  c.restore();
+  if (b.hurtT > 0) { c.globalAlpha = 0.5; c.fillStyle = '#fff'; ell(c, 0, -22, 31, 14); c.fill(); c.globalAlpha = emerge; }
+  c.restore();
+  if (howl && b.t > 0.6) { // rings of sound
+    for (let i = 0; i < 3; i++) { const k = ((t * 1.6 + i / 3) % 1); c.save(); c.globalAlpha = (1 - k) * 0.7; c.strokeStyle = '#e6c2ff'; c.lineWidth = 3; c.beginPath(); c.arc(cx + face * 24, by - 52, 10 + k * 56, 0, TAU); c.stroke(); c.restore(); }
+  }
+  if (tired) dizzyStars(c, cx, b.y - 8, t, 30);
 }

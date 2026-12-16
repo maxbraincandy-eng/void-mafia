@@ -106,7 +106,7 @@ export interface Item { id: number; gold: boolean; x: number; y: number; taken: 
 export interface Body { x: number; y: number; vx: number; vy: number; life: number; skin: number; rot: number; vr: number }
 export interface Shot {
   x: number; y: number; w: number; h: number; vx: number; vy: number; g: number; life: number;
-  kind: 'tomato' | 'dough' | 'soup' | 'pin' | 'flame' | 'crumb' | 'rain' | 'wave';
+  kind: 'tomato' | 'dough' | 'soup' | 'pin' | 'flame' | 'crumb' | 'rain' | 'wave' | 'herring' | 'shoe' | 'howl';
   hurts: boolean;
   /** A warning first: while this counts down the thing is only drawn, not moved, and it hurts no one. */
   delay?: number;
@@ -116,7 +116,11 @@ export interface Spring { x: number; y: number; t: number }
 export interface Checkpoint { id: number; x: number; y: number; hit: boolean }
 export interface Zone { id: number; x: number; y: number; w: number; h: number; found: boolean }
 export interface CapEntity { x: number; y: number; vx: number; vy: number; t: number; rot: number; onGround: boolean; away: number }
-export interface Sign { x: number; y: number; text: string }
+/** A board with a word on it, or (with `npc`: 0 Toko, 1 Mazana) a friend who says it. */
+export interface Sign { x: number; y: number; text: string; npc?: number }
+
+/** What goes along the floor and is jumped, rather than flying and splashing on whatever it meets. */
+const along = (k: Shot['kind']) => k === 'wave' || k === 'flame' || k === 'howl';
 
 /**
  * The other player, in a level played by two: a picture of where he was last heard to be. He is eased
@@ -260,6 +264,7 @@ function populate(g: Game): void {
         break;
       }
       case 'sign': g.signs.push({ x: s.x * TS, y: s.y * TS, text: s.text ?? '' }); break;
+      case 'npc': g.signs.push({ x: s.x * TS, y: s.y * TS, text: s.text ?? '', npc: s.skin ?? 0 }); break;
       default: break;
     }
   }
@@ -517,7 +522,7 @@ function updateEnemy(g: Game, e: Enemy, dt: number): void {
       if (e.shootT <= 0 && near) {
         e.shootT = 2.2;
         const dx = (p.x + p.w / 2) - (e.x + e.w / 2);
-        g.shots.push({ x: e.x + e.w / 2 - 5, y: e.y, w: 10, h: 10, vx: Math.max(-170, Math.min(170, dx * 0.7)), vy: -330, g: 700, life: 4, kind: 'tomato', hurts: true });
+        g.shots.push({ x: e.x + e.w / 2 - 5, y: e.y, w: 10, h: 10, vx: Math.max(-170, Math.min(170, dx * 0.7)), vy: -330, g: 700, life: 4, kind: e.skin === 6 ? 'herring' : 'tomato', hurts: true });
         emit(g, { type: 'shot', x: e.x, y: e.y });
       }
       break;
@@ -673,7 +678,7 @@ function interactions(g: Game, dt: number): void {
     s.life -= dt;
     s.vy += s.g * dt;
     s.x += s.vx * dt; s.y += s.vy * dt;
-    if (s.kind !== 'wave' && s.kind !== 'flame') {
+    if (!along(s.kind)) {
       // Whatever flies splashes on a wall, a floor or the top of a platform it is falling onto.
       const tt = tileAt(g, Math.floor((s.x + s.w / 2) / TS), Math.floor((s.y + s.h) / TS));
       if (isSolidTile(tt) || (tt === Tile.ONEWAY && s.vy > 0)) s.life = 0;
@@ -681,7 +686,7 @@ function interactions(g: Game, dt: number): void {
     if (s.hurts && s.life > 0 && overlap(p, s)) {
       if (p.spinT > 0 || p.dashT > 0) { s.life = 0; continue; }
       hurt(g, 'enemy', s.vx >= 0 ? 1 : -1);
-      if (s.kind !== 'wave' && s.kind !== 'flame') s.life = 0;
+      if (!along(s.kind)) s.life = 0;
     }
   }
   g.shots = g.shots.filter(s => s.life > 0 && s.y < (g.level.h + 2) * TS && s.x > -4 * TS && s.x < (g.level.w + 4) * TS);

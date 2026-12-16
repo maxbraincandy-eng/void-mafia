@@ -12,12 +12,25 @@
  * the test file checks that table against the real engine, so the two cannot drift apart.
  */
 
-import { Tile, LEVEL_H, THEMES, rnd, type Level, type Spawn, type SpawnType, type BossId, type EnemyKind } from './senseiTypes.js';
-import { WORLDS, HELP, EASTER, SHOP_SIGN } from './senseiText.js';
+import { Tile, LEVEL_H, THEMES, BONUS_THEMES, rnd, type Level, type Spawn, type SpawnType, type BossId, type EnemyKind, type ThemeId } from './senseiTypes.js';
+import { ALL_WORLDS, HELP, EASTER, SHOP_SIGN, NPC_LINES } from './senseiText.js';
 
+/** The story: five worlds. The server's rooms for two know only these, and so does the ending. */
 export const WORLD_COUNT = 5;
 export const STAGE_COUNT = 3;
 export const LEVEL_COUNT = WORLD_COUNT * STAGE_COUNT;
+/** Two more, bright ones, that open when the story is over: the fair and the lagoon. */
+export const BONUS_WORLD_COUNT = 2;
+export const TOTAL_WORLDS = WORLD_COUNT + BONUS_WORLD_COUNT;
+/** Every level there is, story and bonus: 21. */
+export const TOTAL_LEVELS = TOTAL_WORLDS * STAGE_COUNT;
+
+/** Which theme a level is painted in. The lagoon's last stage is the same shore by night. */
+export function themeOf(world: number, stage: number): ThemeId {
+  if (world <= WORLD_COUNT) return THEMES[world - 1]!;
+  if (world === TOTAL_WORLDS && stage === STAGE_COUNT) return 'moonlit';
+  return BONUS_THEMES[world - WORLD_COUNT - 1]!;
+}
 
 export const levelId = (world: number, stage: number) => `${world}-${stage}`;
 /** 0 for 1-1 … 14 for 5-3. */
@@ -25,13 +38,13 @@ export const levelIndex = (world: number, stage: number) => (world - 1) * STAGE_
 export const levelAt = (index: number) => ({ world: Math.floor(index / STAGE_COUNT) + 1, stage: (index % STAGE_COUNT) + 1 });
 
 /** Which boss waits at the end of a world (the first world has none: it ends in a feast). */
-export const BOSS_OF_WORLD: Record<number, BossId | undefined> = { 2: 'soup', 3: 'guardian', 4: 'dough', 5: 'chef' };
+export const BOSS_OF_WORLD: Record<number, BossId | undefined> = { 2: 'soup', 3: 'guardian', 4: 'dough', 5: 'chef', 7: 'naz' };
 
 const H = LEVEL_H;
 const BASE = 13;
 
 type Foe = EnemyKind;
-type Seg = 'run' | 'foeRun' | 'gap' | 'step' | 'spikes' | 'soup' | 'platforms' | 'crumble' | 'mover' | 'blocks' | 'spring' | 'nook' | 'stairs';
+type Seg = 'run' | 'foeRun' | 'gap' | 'step' | 'spikes' | 'soup' | 'platforms' | 'crumble' | 'mover' | 'blocks' | 'spring' | 'nook' | 'stairs' | 'shape' | 'bouncy' | 'chat';
 
 // ── The builder ────────────────────────────────────────────────────────────────
 
@@ -180,10 +193,12 @@ class Builder {
   }
 
   /** A spring that throws a man onto a ledge five tiles up, where there is gold and a hidden place. */
-  springBonus(): void {
+  springBonus(friend?: 'mazana' | 'toko'): void {
     const x0 = this.x, gy = this.gy;
     this.run(10, { kuchi: 0 });
     this.add('spring', x0 + 1, gy - 1);
+    // a friend stands by it: Toko with his rod, who says he will throw you to the sky with it
+    if (friend) this.add('npc', x0 + 2, gy - 1, { skin: friend === 'toko' ? 0 : 1, text: NPC_LINES[friend][0]! });
     for (let i = 4; i <= 7; i++) this.set(x0 + i, gy - 5, Tile.ONEWAY);
     this.add('gold', x0 + 5, gy - 6);
     this.add('kuchi', x0 + 4, gy - 6);
@@ -204,6 +219,43 @@ class Builder {
     this.add('secret', x0 + 2, gy - 1, { w: 5, h: 1 });
     this.add('sign', x0 + 3, gy - 1, { text: EASTER.secretRoom });
     this.x += 10;
+  }
+
+  // ── the bright worlds ──
+
+  /** What a friend by the way says: they take turns through the lines they have. */
+  private npcN = 0;
+  npc(who: 'mazana' | 'toko', x: number, y: number): void {
+    const lines = NPC_LINES[who];
+    this.add('npc', x, y, { skin: who === 'toko' ? 0 : 1, text: lines[this.npcN++ % lines.length] });
+  }
+
+  /** A floor with a picture hung over it in kuchebi: a heart with a gold one in it, a smile, or a wave. */
+  shape(kind: 'heart' | 'smile' | 'wave'): void {
+    const x0 = this.x, gy = this.gy;
+    this.run(10, { kuchi: 0 });
+    const rows: Record<typeof kind, number[][]> = {
+      // row 3 (highest), row 2, row 1 (lowest) — columns from the left
+      heart: [[1, 2, 4, 5], [0, 1, 2, 3, 4, 5, 6], [2, 3, 4]],
+      smile: [[1, 5], [0, 6], [1, 2, 3, 4, 5]],
+      wave: [[0, 4, 8], [1, 3, 5, 7], [2, 6]],
+    };
+    const pic = rows[kind];
+    for (let r = 0; r < 3; r++) for (const col of pic[r]!) {
+      const gold = kind === 'heart' && r === 1 && col === 3;
+      this.add(gold ? 'gold' : 'kuchi', x0 + 1 + col, gy - (3 - r));
+    }
+  }
+
+  /** Three springs in a row on one floor, and over each a little platform with something on it: bouncing is the point. */
+  bouncy(): void {
+    const x0 = this.x, gy = this.gy;
+    this.run(15, { kuchi: 0 });
+    for (const sx of [1, 6, 11]) this.add('spring', x0 + sx, gy - 1);
+    for (const [a, z] of [[2, 4], [7, 9], [12, 14]] as const) {
+      for (let x = a; x <= z; x++) this.set(x0 + x, gy - 5, Tile.ONEWAY);
+      this.add('kuchi', x0 + a, gy - 6); this.add('kuchi', x0 + a + 1, gy - 6); this.add('kuchi', x0 + z, gy - 6);
+    }
   }
 
   /** Up (or down) in steps two tiles high. */
@@ -238,6 +290,8 @@ interface Cfg {
   signs: string[];
   /** Feast: lots of thieves around a table. */
   feast?: boolean;
+  /** A friend who stands at the start and by the way (the bright worlds): Mazana in the kitchen, Toko on the pier. */
+  friend?: 'mazana' | 'toko';
 }
 
 const times = (n: number, seg: Seg): Seg[] => Array.from({ length: n }, () => seg);
@@ -281,13 +335,33 @@ const CONFIG: Array<Array<Cfg | null>> = [
   ],
 ];
 
+
+/** The bright worlds. Easier on the feet than the last of the story, and busier to look at. */
+const BONUS_CONFIG: Array<Array<Cfg | null>> = [
+  [
+    { length: 105, gapMax: 2, foes: ['shooter', 'shooter', 'walker', 'shooter', 'hopper'], dens: 0.8, flagEvery: 28, signs: [], friend: 'mazana',
+      must: ['chat', 'spring', 'bouncy', 'shape', 'soup', 'soup', 'crumble', 'platforms', 'gap'], bag: [['run', 2], ['shape', 1], ['gap', 1], ['soup', 1], ['blocks', 1]] },
+    { length: 100, gapMax: 2, foes: ['walker', 'hopper', 'flyer'], dens: 0.85, flagEvery: 28, signs: [], friend: 'mazana',
+      must: ['shape', 'shape', 'bouncy', 'spring', 'blocks', 'platforms', 'crumble', 'mover', 'gap'], bag: [['run', 2], ['shape', 1], ['gap', 1], ['step', 1], ['blocks', 1]] },
+    { length: 105, gapMax: 3, foes: ['hopper', 'flyer', 'thief', 'walker'], dens: 0.8, flagEvery: 28, signs: [], friend: 'mazana',
+      must: ['bouncy', 'shape', 'nook', 'mover', 'platforms', 'crumble', 'spikes', 'soup', 'gap'], bag: [['run', 2], ['shape', 1], ['gap', 1], ['platforms', 1], ['crumble', 1]] },
+  ],
+  [
+    { length: 110, gapMax: 3, foes: ['shooter', 'shooter', 'walker', 'flyer'], dens: 0.8, flagEvery: 28, signs: [], friend: 'toko',
+      must: ['chat', 'spring', 'bouncy', 'shape', 'platforms', 'mover', 'soup', 'gap'], bag: [['run', 2], ['gap', 1], ['soup', 1], ['shape', 1], ['step', 1]] },
+    { length: 115, gapMax: 3, foes: ['hopper', 'flyer', 'walker', 'shooter'], dens: 0.75, flagEvery: 28, signs: [], friend: 'toko',
+      must: ['shape', 'mover', 'platforms', 'platforms', 'crumble', 'bouncy', 'spring', 'soup', 'nook'], bag: [['run', 2], ['platforms', 1], ['soup', 1], ['crumble', 1], ['shape', 1]] },
+    null,
+  ],
+];
+
 /** About how many tiles a piece takes, to know when a plan is long enough. */
-const SPAN: Record<Seg, number> = { run: 6.5, foeRun: 8, gap: 9, step: 6, spikes: 9, soup: 9, platforms: 20, crumble: 12, mover: 16, blocks: 10, spring: 15, nook: 16, stairs: 30 };
+const SPAN: Record<Seg, number> = { run: 6.5, foeRun: 8, gap: 9, step: 6, spikes: 9, soup: 9, platforms: 20, crumble: 12, mover: 16, blocks: 10, spring: 15, nook: 16, stairs: 30, shape: 12, bouncy: 18, chat: 10 };
 
 // ── Assembling a level from pieces ─────────────────────────────────────────────
 
 function generated(world: number, stage: number): Level {
-  const cfg = CONFIG[world - 1]![stage - 1]!;
+  const cfg = (world <= WORLD_COUNT ? CONFIG[world - 1] : BONUS_CONFIG[world - WORLD_COUNT - 1])![stage - 1]!;
   const b = new Builder(cfg.length + 140, `sensei-${world}-${stage}`, world - 1, cfg.dens);
 
   // The plan: what must be there, somebody to stomp at least every forty tiles, and the bag for the rest, all shuffled.
@@ -303,8 +377,11 @@ function generated(world: number, stage: number): Level {
   // He begins on a calm stretch, with the first signs on it.
   b.run(6);
   for (const text of cfg.signs) b.run(b.ri(6, 8), { sign: text });
+  // a friend is there at the start, to say something silly
+  if (cfg.friend) { const x0 = b.x; b.run(8, { kuchi: 0 }); b.npc(cfg.friend, x0 + 3, b.gy - 1); }
 
-  const hard = levelIndex(world, stage) / (LEVEL_COUNT - 1);
+  // the bright worlds are about halfway to the hardest of the story, no more
+  const hard = world > WORLD_COUNT ? 0.45 : levelIndex(world, stage) / (LEVEL_COUNT - 1);
   const air = cfg.foes.filter(f => f === 'flyer' || f === 'thief');
   const HAZARDS: Seg[] = ['gap', 'spikes', 'soup', 'platforms', 'crumble', 'mover'];
   for (const seg of plan) {
@@ -325,7 +402,10 @@ function generated(world: number, stage: number): Level {
       case 'crumble': b.run(2); b.crumble(b.ri(4, 7)); b.run(3); break;
       case 'mover': b.run(2); b.mover(b.ri(4, 6)); b.run(3); break;
       case 'blocks': b.blocks(b.ri(2, 4), b.chance(0.6) || cfg.feast === true); break;
-      case 'spring': b.run(2); b.springBonus(); b.run(2); break;
+      case 'spring': b.run(2); b.springBonus(cfg.friend); b.run(2); break;
+      case 'shape': b.run(2); b.shape(b.pick<'heart' | 'smile' | 'wave'>([['heart', 1], ['smile', 1], ['wave', 1]])); b.run(2); break;
+      case 'bouncy': b.run(2); b.bouncy(); b.run(2); break;
+      case 'chat': { const x0 = b.x; b.run(8, { kuchi: 0.4 }); if (cfg.friend) b.npc(cfg.friend, x0 + 3, b.gy - 1); break; }
       case 'nook': b.run(3); b.nook(); b.run(3); break;
       case 'stairs': {
         // Up a flight, along the top (with someone on it), and down again.
@@ -352,7 +432,7 @@ function generated(world: number, stage: number): Level {
   // The very first stage begins at the door of his shop. Added last, so that nothing else in the level moves a number.
   if (world === 1 && stage === 1) b.add('shop', 0, BASE - 1, { w: 7, h: 4, text: SHOP_SIGN });
 
-  const text = WORLDS[world - 1]!.stages[stage - 1]!;
+  const text = ALL_WORLDS[world - 1]!.stages[stage - 1]!;
   return finish(b, world, stage, text.name, { x: 2, y: BASE - 1 }, exit, null, null);
 }
 
@@ -367,7 +447,7 @@ function finish(b: Builder, world: number, stage: number, name: string, start: {
   for (const s of b.spawns) { if (s.type === 'kuchi') total += 1; else if (s.type === 'gold') total += 10; }
   if (boss) total += boss === 'chef' ? 55 : 30;
   return {
-    id: levelId(world, stage), world, stage, name, theme: THEMES[world - 1]!, w, h: H, tiles, start, exit, spawns: b.spawns, boss, arena, hidden,
+    id: levelId(world, stage), world, stage, name, theme: themeOf(world, stage), w, h: H, tiles, start, exit, spawns: b.spawns, boss, arena, hidden,
     kuchiTotal: total, secretTotal: b.spawns.filter(s => s.type === 'secret').length,
   };
 }
@@ -376,8 +456,8 @@ function finish(b: Builder, world: number, stage: number, name: string, start: {
 
 function arena(world: number, boss: BossId): Level {
   const stage = 3;
-  const name = WORLDS[world - 1]!.stages[2]!.name;
-  const w = boss === 'soup' ? 44 : boss === 'chef' ? 44 : 36;
+  const name = ALL_WORLDS[world - 1]!.stages[2]!.name;
+  const w = boss === 'soup' ? 44 : boss === 'chef' ? 44 : boss === 'naz' ? 38 : 36;
   const b = new Builder(w + 4, `sensei-${world}-3`, world - 1, 0);
   const row = (y: number, x0: number, x1: number, t: number) => { for (let x = x0; x <= x1; x++) b.set(x, y, t); };
 
@@ -394,7 +474,8 @@ function arena(world: number, boss: BossId): Level {
     for (let y = 0; y < BASE; y++) for (const x of [0, 1, w - 2, w - 1]) b.set(x, y, Tile.SOLID);
     const plats: Array<[number, number, number]> = boss === 'guardian' ? [[8, 11, 11], [22, 25, 11]]
       : boss === 'dough' ? [[5, 8, 11], [13, 17, 11], [21, 25, 11]]
-        : [[6, 10, 11], [17, 26, 11], [33, 37, 11], [12, 15, 9], [28, 31, 9]];
+        : boss === 'naz' ? [[4, 8, 11], [14, 19, 11], [24, 27, 11], [10, 12, 9], [21, 23, 9]]
+          : [[6, 10, 11], [17, 26, 11], [33, 37, 11], [12, 15, 9], [28, 31, 9]];
     for (const [a, z, y] of plats) { row(y, a, z, Tile.ONEWAY); for (let x = a; x <= z; x += 2) b.add('kuchi', x, y - 1); }
     for (const x of [4, 5, w - 8, w - 7]) b.add('kuchi', x, BASE - 1);
   }
@@ -418,11 +499,22 @@ export function buildLevel(world: number, stage: number): Level {
   return l;
 }
 
+/** The fifteen of the story. */
 export function allLevels(): Level[] {
   const out: Level[] = [];
   for (let w = 1; w <= WORLD_COUNT; w++) for (let s = 1; s <= STAGE_COUNT; s++) out.push(buildLevel(w, s));
   return out;
 }
+
+/** The six bright ones after it. */
+export function bonusLevels(): Level[] {
+  const out: Level[] = [];
+  for (let w = WORLD_COUNT + 1; w <= TOTAL_WORLDS; w++) for (let s = 1; s <= STAGE_COUNT; s++) out.push(buildLevel(w, s));
+  return out;
+}
+
+/** All twenty-one, in the order they are played. */
+export const everyLevel = (): Level[] => [...allLevels(), ...bonusLevels()];
 
 // ── Proving they can be crossed ────────────────────────────────────────────────
 

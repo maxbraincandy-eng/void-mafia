@@ -20,10 +20,13 @@ export const Tile = {
 } as const;
 export type TileId = typeof Tile[keyof typeof Tile];
 
-export type ThemeId = 'village' | 'mountains' | 'temple' | 'underground' | 'castle';
+export type ThemeId = 'village' | 'mountains' | 'temple' | 'underground' | 'castle' | 'carnival' | 'lagoon' | 'moonlit';
+/** The five worlds of the story. */
 export const THEMES: ThemeId[] = ['village', 'mountains', 'temple', 'underground', 'castle'];
+/** The two bright worlds after it: the fair, and the lagoon (its last stage is by moonlight, see `buildLevel`). */
+export const BONUS_THEMES: ThemeId[] = ['carnival', 'lagoon'];
 
-export type BossId = 'soup' | 'guardian' | 'dough' | 'chef';
+export type BossId = 'soup' | 'guardian' | 'dough' | 'chef' | 'naz';
 
 /**
  * Who a phone is playing. Sensei eats the kuchebi; Yavela, in a level played by two, takes the medals.
@@ -34,6 +37,8 @@ export type Role = 'sensei' | 'yavela';
 export type SpawnType =
   | 'kuchi' | 'gold' | 'walker' | 'hopper' | 'flyer' | 'thief' | 'shooter'
   | 'checkpoint' | 'secret' | 'spring' | 'mover' | 'sign' | 'body'
+  /** A friend standing by the way (skin 0: Toko, skin 1: Mazana): scenery that says something when he comes near, like a sign. */
+  | 'npc'
   /** Scenery only: a shop front the stage begins at. It is drawn, and nothing in the game can touch it. */
   | 'shop';
 
@@ -125,6 +130,8 @@ export type GameEvent =
   | { type: 'bossHit'; boss: BossId; x: number; y: number; hp: number }
   | { type: 'bossPhase'; boss: BossId; phase: number }
   | { type: 'bossDie'; boss: BossId; x: number; y: number }
+  /** A boss shouts something that has to be seen across the screen (see `SHOUTS` in senseiText.ts). */
+  | { type: 'bossShout'; boss: BossId; x: number; y: number }
   | { type: 'shot'; x: number; y: number }
   | { type: 'quake'; x: number; y: number }
   | { type: 'die'; cause: Cause }

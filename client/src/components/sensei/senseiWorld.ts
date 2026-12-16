@@ -8,9 +8,10 @@
 
 import { TS, Tile, type ThemeId, type GameEvent, type Spawn } from './senseiTypes.js';
 import { tileAt, type Game, type Shot, type Ghost } from './senseiEngine.js';
-import { drawItem, drawBody, drawEnemy, drawBoss, drawSensei, drawCap, drawStarPin, drawCapShape, drawKhinkali, INK } from './senseiDraw.js';
+import { drawItem, drawBody, drawEnemy, drawBoss, drawSensei, drawCap, drawStarPin, drawCapShape, drawKhinkali, drawNpc, INK } from './senseiDraw.js';
+import { drawFish } from '../toko/tokoDraw.js';
 import { bossBox } from './senseiBosses.js';
-import { CHOMP, CHEF_NAME } from './senseiText.js';
+import { CHOMP, CHEF_NAME, TOKO_NAME } from './senseiText.js';
 import { figureSvg } from '../yavela/yavelaArt.js';
 
 type Ctx = CanvasRenderingContext2D;
@@ -26,6 +27,10 @@ const PAL: Record<ThemeId, Pal> = {
   temple: { sky: ['#f19a55', '#f7c58a', '#fde9c0'], top: '#e7c685', top2: '#f4dca9', fill: '#c39b5d', fill2: '#a9813f', mortar: '#7d5a2a', bricks: true, far: '#d9a56a', mid: '#b98348', near: '#8f5f2f', glow: '#fff0b5' },
   underground: { sky: ['#241528', '#43283a', '#6a3f44'], top: '#c98b53', top2: '#e2a76c', fill: '#8b5630', fill2: '#704325', mortar: '#4a2a14', bricks: false, far: '#4d2f3c', mid: '#6b4240', near: '#8a5a3c', glow: '#ffcf5a' },
   castle: { sky: ['#2a1f49', '#5b3064', '#c4585b'], top: '#7169a0', top2: '#9088bb', fill: '#4b4568', fill2: '#3b3654', mortar: '#2a2540', bricks: true, far: '#3b2d5c', mid: '#2e2347', near: '#221a38', glow: '#ffd29a' },
+  // the bright ones: pink icing, sand and boards, and a night with a purple floor
+  carnival: { sky: ['#4cc3ff', '#a8e6ff', '#fff0b8'], top: '#ff7fb6', top2: '#ffc4de', fill: '#b6579e', fill2: '#9d4488', mortar: '#7a2f69', bricks: false, far: '#ffb4d6', mid: '#ffd05a', near: '#ff5c9e', glow: '#fff3a0' },
+  lagoon: { sky: ['#35b4ee', '#8fe3f2', '#fff2c0'], top: '#ffd978', top2: '#ffeab0', fill: '#d9a35f', fill2: '#c18a47', mortar: '#8f6430', bricks: false, far: '#7fd0e8', mid: '#37a9d6', near: '#ffb347', glow: '#fffbd0' },
+  moonlit: { sky: ['#140a33', '#32195f', '#8a3b86'], top: '#9b73e0', top2: '#c1a2f5', fill: '#3b2d5f', fill2: '#2f2450', mortar: '#1e1638', bricks: true, far: '#2a1850', mid: '#3d2370', near: '#ff6ad5', glow: '#fff4cf' },
 };
 
 // ── The ground, painted once ───────────────────────────────────────────────────
@@ -137,19 +142,28 @@ function backdrop(c: Ctx, theme: ThemeId, W: number, H: number, camX: number, ca
   const lift = Math.max(0, base - H * 0.1);
 
   // a sun, a moon, a glow
-  if (theme === 'village' || theme === 'mountains' || theme === 'temple') {
+  if (theme === 'village' || theme === 'mountains' || theme === 'temple' || theme === 'carnival' || theme === 'lagoon') {
     const sx = W * 0.78, sy = H * 0.2;
     const gr = c.createRadialGradient(sx, sy, 4, sx, sy, 120 * u);
     gr.addColorStop(0, P.glow); gr.addColorStop(0.25, 'rgba(255,245,200,.5)'); gr.addColorStop(1, 'rgba(255,245,200,0)');
     c.fillStyle = gr; c.fillRect(0, 0, W, H);
     c.fillStyle = theme === 'mountains' ? '#fffdf2' : '#fff7c4'; c.beginPath(); c.arc(sx, sy, 26 * u, 0, TAU); c.fill();
+  } else if (theme === 'moonlit') {
+    // a great round moon over the water, and stars that blink
+    const sx = W * 0.72, sy = H * 0.24;
+    for (let i = 0; i < 34; i++) { const x = (i * 211 + 37) % 997 / 997 * W, y = (i * 131 + 11) % 541 / 541 * H * 0.6; c.fillStyle = `rgba(255,255,255,${0.35 + 0.5 * Math.abs(Math.sin(t * 1.7 + i))})`; c.fillRect(x, y, 2 * u + (i % 3), 2 * u + (i % 3)); }
+    const gr = c.createRadialGradient(sx, sy, 10, sx, sy, 200 * u);
+    gr.addColorStop(0, 'rgba(255,244,207,.55)'); gr.addColorStop(1, 'rgba(255,244,207,0)');
+    c.fillStyle = gr; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#fff4cf'; c.beginPath(); c.arc(sx, sy, 58 * u, 0, TAU); c.fill();
+    c.fillStyle = 'rgba(216,196,150,.55)'; for (const [dx, dy, r] of [[-18, -10, 11], [14, 12, 15], [-4, 26, 8]] as const) { c.beginPath(); c.arc(sx + dx * u, sy + dy * u, r * u, 0, TAU); c.fill(); }
   } else if (theme === 'castle') {
     const sx = W * 0.2, sy = H * 0.18;
     c.fillStyle = 'rgba(255,230,200,.9)'; c.beginPath(); c.arc(sx, sy, 30 * u, 0, TAU); c.fill();
     c.fillStyle = P.sky[0]; c.beginPath(); c.arc(sx + 12 * u, sy - 5 * u, 26 * u, 0, TAU); c.fill();
   }
 
-  if (theme === 'village' || theme === 'mountains') {
+  if (theme === 'village' || theme === 'mountains' || theme === 'carnival' || theme === 'lagoon') {
     // clouds, drifting
     c.fillStyle = 'rgba(255,255,255,.85)';
     layer(c, W, camX + t * 14, 0.06, 520 * u, x0 => {
@@ -183,6 +197,41 @@ function backdrop(c: Ctx, theme: ThemeId, W: number, H: number, camX: number, ca
         c.fillStyle = P.far;
         for (const [dx, w, h] of [[40, 50, 120], [150, 36, 80], [260, 64, 150], [380, 40, 100], [470, 56, 130]] as const) {
           const px = x0 + dx * u; c.beginPath(); c.moveTo(px - w * u / 2, 0); c.lineTo(px, h * u); c.lineTo(px + w * u / 2, 0); c.closePath(); c.fill();
+        }
+      });
+      break;
+    case 'carnival':
+      layer(c, W, camX, 0.1, 640 * u, x0 => {
+        // striped tents: a body, a roof of red and white wedges, a flag
+        for (const [dx, w, h] of [[90, 120, 80], [330, 150, 110], [560, 100, 70]] as const) {
+          const px = x0 + dx * u, tw = w * u, th = h * u;
+          c.fillStyle = P.far; c.fillRect(px - tw / 2, base - th, tw, th);
+          const n = 6;
+          for (let i = 0; i < n; i++) { c.fillStyle = i % 2 ? '#ffffff' : '#ff6f9c'; c.beginPath(); c.moveTo(px - tw / 2 + tw * i / n, base - th); c.lineTo(px - tw / 2 + tw * (i + 1) / n, base - th); c.lineTo(px, base - th - 44 * u); c.closePath(); c.fill(); }
+          c.fillStyle = '#ffd23a'; c.fillRect(px - 1.5 * u, base - th - 62 * u, 3 * u, 20 * u);
+          c.fillStyle = '#4ad0a0'; c.beginPath(); c.moveTo(px + 1.5 * u, base - th - 62 * u); c.lineTo(px + 16 * u, base - th - 56 * u); c.lineTo(px + 1.5 * u, base - th - 50 * u); c.closePath(); c.fill();
+        }
+      });
+      break;
+    case 'lagoon':
+      layer(c, W, camX, 0.1, 640 * u, x0 => {
+        // the sea out to the edge of the sky, a lighthouse and two sails
+        c.fillStyle = P.far; c.fillRect(x0 - 10, base - 54 * u, 660 * u, 54 * u);
+        c.fillStyle = '#fff'; c.fillRect(x0 + 440 * u, base - 130 * u, 18 * u, 80 * u);
+        c.fillStyle = '#ff5c6c'; for (const k of [0, 2]) c.fillRect(x0 + 440 * u, base - 130 * u + k * 16 * u, 18 * u, 8 * u);
+        c.beginPath(); c.moveTo(x0 + 436 * u, base - 130 * u); c.lineTo(x0 + 449 * u, base - 148 * u); c.lineTo(x0 + 462 * u, base - 130 * u); c.closePath(); c.fillStyle = '#ffd23a'; c.fill();
+        for (const dx of [120, 300]) {
+          const bob = Math.sin(t * 1.4 + dx) * 2 * u, px = x0 + dx * u;
+          c.fillStyle = '#fff'; c.beginPath(); c.moveTo(px, base - 80 * u + bob); c.lineTo(px + 26 * u, base - 36 * u + bob); c.lineTo(px, base - 36 * u + bob); c.closePath(); c.fill();
+          c.fillStyle = '#ff8a3a'; c.fillRect(px - 14 * u, base - 36 * u + bob, 38 * u, 7 * u);
+        }
+      });
+      break;
+    case 'moonlit':
+      layer(c, W, camX, 0.1, 640 * u, x0 => {
+        c.fillStyle = P.far;
+        for (const [dx, w, h] of [[40, 70, 120], [170, 56, 90], [300, 80, 150], [430, 60, 100], [560, 76, 130]] as const) {
+          const px = x0 + dx * u; c.beginPath(); c.moveTo(px - w * u / 2, base); c.lineTo(px - 4 * u, base - h * u); c.lineTo(px, base - (h + 20) * u); c.lineTo(px + 4 * u, base - h * u); c.lineTo(px + w * u / 2, base); c.closePath(); c.fill();
         }
       });
       break;
@@ -240,6 +289,41 @@ function backdrop(c: Ctx, theme: ThemeId, W: number, H: number, camX: number, ca
         }
       });
       break;
+    case 'carnival':
+      layer(c, W, camX, 0.28, 420 * u, x0 => {
+        // a string of flags between two poles, and balloons that bob
+        c.strokeStyle = '#7a4a2a'; c.lineWidth = 3 * u; c.beginPath(); c.moveTo(x0, base); c.lineTo(x0, base - 120 * u); c.moveTo(x0 + 420 * u, base); c.lineTo(x0 + 420 * u, base - 120 * u); c.stroke();
+        const colors = ['#ff5c6c', '#ffd23a', '#4ad0a0', '#4aa8ff', '#c98bff'];
+        c.strokeStyle = '#444'; c.lineWidth = 1.5 * u; c.beginPath(); c.moveTo(x0, base - 120 * u); c.quadraticCurveTo(x0 + 210 * u, base - 70 * u, x0 + 420 * u, base - 120 * u); c.stroke();
+        for (let i = 1; i < 14; i++) { const k = i / 14, fx = x0 + 420 * u * k, fy = (1 - 4 * (k - 0.5) * (k - 0.5)) * 25 * u + (base - 120 * u) + 0 ; c.fillStyle = colors[i % 5]!; c.beginPath(); c.moveTo(fx - 7 * u, fy); c.lineTo(fx + 7 * u, fy); c.lineTo(fx, fy + 16 * u); c.closePath(); c.fill(); }
+        for (const [dx, col] of [[90, '#ff5c9e'], [250, '#4aa8ff'], [350, '#ffd23a']] as const) {
+          const bx = x0 + dx * u, by = base - (60 + Math.sin(t * 1.3 + dx) * 6) * u;
+          c.strokeStyle = '#555'; c.lineWidth = 1.2 * u; c.beginPath(); c.moveTo(bx, by + 14 * u); c.lineTo(bx - 3 * u, base - 8 * u); c.stroke();
+          c.fillStyle = col; c.beginPath(); c.ellipse(bx, by, 11 * u, 14 * u, 0, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.ellipse(bx - 4 * u, by - 5 * u, 3 * u, 5 * u, 0.4, 0, TAU); c.fill();
+        }
+      });
+      break;
+    case 'lagoon':
+      layer(c, W, camX, 0.28, 360 * u, x0 => {
+        // pier posts in the water, with the waves lapping at them, and a palm
+        for (const dx of [40, 130, 220, 310]) { c.fillStyle = '#8a5a30'; c.fillRect(x0 + dx * u, base - 40 * u, 7 * u, 40 * u); }
+        c.fillStyle = P.mid; c.globalAlpha = 0.85;
+        c.beginPath(); c.moveTo(x0, base); for (let x = 0; x <= 360; x += 12) c.lineTo(x0 + x * u, base - (16 + Math.sin(t * 2 + x * 0.05) * 3) * u); c.lineTo(x0 + 360 * u, base); c.closePath(); c.fill(); c.globalAlpha = 1;
+        const px = x0 + 270 * u;
+        c.strokeStyle = '#7a5226'; c.lineWidth = 5 * u; c.beginPath(); c.moveTo(px, base); c.quadraticCurveTo(px + 10 * u, base - 50 * u, px + 4 * u, base - 90 * u); c.stroke();
+        c.fillStyle = '#3fae5a'; for (const a of [-2.6, -2.0, -1.2, -0.5]) { c.save(); c.translate(px + 4 * u, base - 90 * u); c.rotate(a + Math.sin(t * 1.5) * 0.04); c.beginPath(); c.ellipse(24 * u, 0, 26 * u, 6 * u, 0, 0, TAU); c.fill(); c.restore(); }
+      });
+      break;
+    case 'moonlit':
+      layer(c, W, camX, 0.28, 480 * u, x0 => {
+        // a club on the shore: windows lit pink and blue, a sign that hums, and a search-light that sweeps
+        c.fillStyle = P.mid; c.fillRect(x0 + 40 * u, base - 110 * u, 200 * u, 110 * u);
+        for (let i = 0; i < 6; i++) { c.fillStyle = ['#ff6ad5', '#6ad0ff', '#ffd86a'][(i + Math.floor(t * 1.2)) % 3]!; c.globalAlpha = 0.85; c.fillRect(x0 + (60 + i * 30) * u, base - 80 * u, 18 * u, 26 * u); }
+        c.globalAlpha = 1; c.fillStyle = '#ff6ad5'; c.fillRect(x0 + 90 * u, base - 130 * u, 100 * u, 12 * u);
+        const ang = Math.sin(t * 0.8) * 0.5;
+        c.fillStyle = 'rgba(200,170,255,.22)'; c.beginPath(); c.moveTo(x0 + 330 * u, base); c.lineTo(x0 + (330 + Math.sin(ang) * 260 - 40) * u, base - 280 * u); c.lineTo(x0 + (330 + Math.sin(ang) * 260 + 40) * u, base - 280 * u); c.closePath(); c.fill();
+      });
+      break;
     case 'castle':
       layer(c, W, camX, 0.28, 320 * u, x0 => {
         c.fillStyle = P.mid; c.fillRect(x0, base - 70 * u, 320 * u, 70 * u);
@@ -257,6 +341,37 @@ function backdrop(c: Ctx, theme: ThemeId, W: number, H: number, camX: number, ca
         c.fillStyle = P.near;
         for (const [dx, r] of [[30, 20], [90, 14], [200, 24]] as const) { c.beginPath(); c.arc(x0 + dx * u, base + 6 * u, r * u, Math.PI, TAU); c.fill(); }
         c.strokeStyle = '#7a5226'; c.lineWidth = 3 * u; c.beginPath(); c.moveTo(x0 + 120 * u, base); c.lineTo(x0 + 120 * u, base - 26 * u); c.moveTo(x0 + 150 * u, base); c.lineTo(x0 + 150 * u, base - 26 * u); c.moveTo(x0 + 112 * u, base - 18 * u); c.lineTo(x0 + 158 * u, base - 18 * u); c.stroke();
+      });
+      break;
+    case 'carnival':
+      layer(c, W, camX, 0.5, 300 * u, x0 => {
+        // lollipops, pinned into the ground
+        for (const [dx, col] of [[50, '#ff5c9e'], [160, '#4aa8ff'], [250, '#ffd23a']] as const) {
+          const px = x0 + dx * u;
+          c.strokeStyle = '#f4f4f4'; c.lineWidth = 3 * u; c.beginPath(); c.moveTo(px, base + 4 * u); c.lineTo(px, base - 34 * u); c.stroke();
+          c.fillStyle = col; c.beginPath(); c.arc(px, base - 44 * u, 12 * u, 0, TAU); c.fill();
+          c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 2 * u; c.beginPath(); c.arc(px, base - 44 * u, 7 * u, 0, 4.6); c.stroke();
+        }
+      });
+      break;
+    case 'lagoon':
+      layer(c, W, camX, 0.5, 300 * u, x0 => {
+        // a herring that jumps out of the water now and then, and reeds
+        const k = ((t * 0.5 + x0 * 0.001) % 1 + 1) % 1;
+        if (k < 0.5) { const hx = x0 + (60 + k * 120) * u, hy = base - Math.sin(k * 2 * Math.PI) * 54 * u; c.save(); c.translate(hx, hy); drawFish(c, 'shiny', 0, 0, 1, 0.3 * u, t, 'hooked'); c.restore(); }
+        c.strokeStyle = '#3f9b5a'; c.lineWidth = 2.5 * u; for (const dx of [200, 212, 224]) { c.beginPath(); c.moveTo(x0 + dx * u, base + 4 * u); c.quadraticCurveTo(x0 + (dx + 4) * u, base - 20 * u, x0 + (dx + 2 + Math.sin(t * 2 + dx) * 3) * u, base - 34 * u); c.stroke(); }
+      });
+      break;
+    case 'moonlit':
+      layer(c, W, camX, 0.5, 300 * u, x0 => {
+        // candles in the sand, and a bat or two
+        for (const dx of [70, 230]) {
+          const px = x0 + dx * u, f = Math.sin(t * 12 + dx) * 1.6 * u;
+          c.fillStyle = '#f0e8ff'; c.fillRect(px - 3 * u, base - 18 * u, 6 * u, 18 * u);
+          c.fillStyle = '#ffb347'; c.beginPath(); c.moveTo(px - 3 * u, base - 18 * u); c.quadraticCurveTo(px + f, base - 32 * u, px + 3 * u, base - 18 * u); c.closePath(); c.fill();
+        }
+        const bx = x0 + (150 + Math.sin(t * 0.7) * 60) * u, by = base - (120 + Math.sin(t * 1.9) * 12) * u, fl = Math.sin(t * 14) * 5 * u;
+        c.fillStyle = '#120a28'; c.beginPath(); c.moveTo(bx - 14 * u, by + fl); c.quadraticCurveTo(bx - 6 * u, by - 4 * u, bx, by + 2 * u); c.quadraticCurveTo(bx + 6 * u, by - 4 * u, bx + 14 * u, by + fl); c.quadraticCurveTo(bx + 6 * u, by + 6 * u, bx, by + 8 * u); c.quadraticCurveTo(bx - 6 * u, by + 6 * u, bx - 14 * u, by + fl); c.closePath(); c.fill();
       });
       break;
     case 'castle':
@@ -281,6 +396,22 @@ function backdrop(c: Ctx, theme: ThemeId, W: number, H: number, camX: number, ca
       });
       break;
     default: break;
+  }
+
+  // confetti at the fair, sparkles on the water, and fireflies in the dark: something is always falling
+  if (theme === 'carnival' || theme === 'lagoon' || theme === 'moonlit') {
+    const colors = theme === 'moonlit' ? ['#ff6ad5', '#8ad0ff', '#ffe27a'] : ['#ff5c6c', '#ffd23a', '#4ad0a0', '#4aa8ff', '#c98bff', '#ff8ac4'];
+    const n = theme === 'carnival' ? 36 : 16;
+    for (let i = 0; i < n; i++) {
+      const sp = 28 + (i % 5) * 9;
+      const x = (((i * 97.3 + Math.sin(t * 0.8 + i) * 18 - camX * 0.18) % W) + W) % W;
+      const y = (((t * sp + i * 53.7) % (H + 20)) + H + 20) % (H + 20) - 10;
+      c.save(); c.translate(x, y); c.rotate(t * (1.5 + (i % 4)) + i);
+      c.fillStyle = colors[i % colors.length]!; c.globalAlpha = theme === 'moonlit' ? 0.6 : 0.9;
+      if (theme === 'lagoon') { c.beginPath(); c.arc(0, 0, (1.4 + (i % 3)) * u, 0, TAU); c.fillStyle = 'rgba(255,255,255,.7)'; c.fill(); }
+      else c.fillRect(-2.2 * u, -1.2 * u, 4.4 * u, 2.4 * u);
+      c.restore();
+    }
   }
 }
 
@@ -368,6 +499,11 @@ export function eventFx(list: Fx[], e: GameEvent, cam: Camera, r: () => number):
     case 'bossHit': burst(e.x, e.y, 14, ['#ffe46a', '#fff', '#ff9a5a'], 190, 'star', 6); addFx(list, { k: 'ring', x: e.x, y: e.y, life: 0.45, max: 0.45, size: 60, color: '#fff2a0' }); cam.shake = 0.5; break;
     case 'bossDie': burst(e.x, e.y, 30, ['#ffe46a', '#fff', '#ff9a5a', '#ff6a5a'], 260, 'star', 7); cam.shake = 1; break;
     case 'bossPhase': addFx(list, { k: 'ring', x: cam.x + cam.w / cam.scale / 2, y: cam.y + cam.h / cam.scale / 2, life: 0.5, max: 0.5, size: 120, color: '#ff6a5a' }); cam.shake = 0.6; break;
+    case 'bossShout':
+      cam.shake = Math.max(cam.shake, 0.9);
+      burst(e.x, e.y, 18, ['#c98bff', '#ff6ad5', '#fff'], 220, 'star', 6);
+      addFx(list, { k: 'ring', x: e.x, y: e.y, life: 0.7, max: 0.7, size: 140, color: '#c98bff' });
+      break;
     case 'quake': cam.shake = Math.max(cam.shake, 0.55); puff(e.x - 30, e.y, 6, -1); puff(e.x + 30, e.y, 6, 1); break;
     case 'die': cam.shake = 0.5; break;
     default: break;
@@ -680,12 +816,28 @@ function drawShot(c: Ctx, s: Shot, t: number, floorY: number): void {
       c.beginPath(); c.moveTo(-s.w / 2, 0); c.quadraticCurveTo(-s.w / 2 - 4, -s.h * 0.6, -3 + f, -s.h); c.quadraticCurveTo(0, -s.h * 0.7, 3 - f, -s.h * 0.95); c.quadraticCurveTo(s.w / 2 + 4, -s.h * 0.6, s.w / 2, 0); c.closePath();
       const gr = c.createLinearGradient(0, 0, 0, -s.h); gr.addColorStop(0, '#ffe46a'); gr.addColorStop(0.5, '#ff8a2a'); gr.addColorStop(1, '#d83a3a'); c.fillStyle = gr; c.fill(); c.lineWidth = 2; c.strokeStyle = INK; c.stroke(); break;
     }
+    case 'herring': c.rotate(Math.atan2(s.vy, Math.abs(s.vx)) * (s.vx >= 0 ? 1 : -1)); drawFish(c, 'common', 0, 0, s.vx >= 0 ? 1 : -1, 0.28, t, 'hooked'); break;
+    case 'shoe': c.rotate(t * 11); rrect2(c, -6, -3.5, 12, 7, 2.5, '#d94aa0'); c.fillStyle = '#d94aa0'; c.beginPath(); c.moveTo(-6, 3.5); c.lineTo(-8, 9); c.lineTo(-4.5, 9); c.closePath(); c.fill(); c.strokeStyle = INK; c.lineWidth = 1.5; c.stroke(); break;
+    case 'howl': {
+      // a crescent of sound, going along the floor: a dark core, a pale edge
+      c.scale(s.vx >= 0 ? 1 : -1, 1);
+      const pulse = 1 + Math.sin(t * 20) * 0.06;
+      c.beginPath(); c.moveTo(-s.w / 2, s.h / 2); c.quadraticCurveTo(s.w / 2 + 4, s.h / 2 - 2, s.w / 2 + 2, -s.h / 2 * pulse); c.quadraticCurveTo(-2, -2, -s.w / 2, s.h / 2); c.closePath();
+      c.fillStyle = '#9b4fd8'; c.fill(); c.lineWidth = 2; c.strokeStyle = INK; c.stroke();
+      c.strokeStyle = '#f0d8ff'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(-s.w / 4, s.h / 2 - 3); c.quadraticCurveTo(s.w / 3, s.h / 2 - 4, s.w / 2 - 2, -s.h / 4); c.stroke();
+      break;
+    }
     case 'wave': {
       c.beginPath(); c.moveTo(-s.w / 2, s.h / 2); for (let i = 0; i < 4; i++) c.lineTo(-s.w / 2 + (i + 0.5) * s.w / 4, -s.h / 2 + (i % 2) * 3); c.lineTo(s.w / 2, s.h / 2); c.closePath();
       c.fillStyle = '#ffe9b0'; c.fill(); c.lineWidth = 2; c.strokeStyle = INK; c.stroke(); break;
     }
   }
   c.restore();
+}
+
+function rrect2(c: Ctx, x: number, y: number, w: number, h: number, r: number, fill: string): void {
+  c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+  c.fillStyle = fill; c.fill(); c.lineWidth = 1.5; c.strokeStyle = INK; c.stroke();
 }
 
 function ell2(c: Ctx, x: number, y: number, rx: number, ry: number, color: string): void { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, TAU); c.fillStyle = color; c.fill(); }
@@ -716,6 +868,9 @@ export function drawFrame(c: Ctx, g: Game, cam: Camera, fx: Fx[], t: number, vw:
   // below the level there is only more of whatever it is made of
   if (cam.y + viewH > L.h * TS) { c.fillStyle = PAL[theme].fill2; c.fillRect(cam.x - 10, L.h * TS, viewW + 20, viewH); }
 
+  // the soup is orange in the story, and in the bright worlds it is the sea, or a compote: it kills just the same
+  const SC = theme === 'lagoon' || theme === 'moonlit' ? { top: '#5fd0f0', mid: '#2aa5d8', low: '#1b7fc0', line: '#e0f8ff' }
+    : theme === 'carnival' ? { top: '#ff8ac4', mid: '#f0589e', low: '#c93a82', line: '#ffe0f0' } : { top: '#f6b04a', mid: '#e8932c', low: '#d97a1c', line: '#ffe9b0' };
   const soupTop: number[] = [];
   for (let ty = y0; ty <= y1; ty++) {
     for (let tx = x0; tx <= x1; tx++) {
@@ -761,7 +916,12 @@ export function drawFrame(c: Ctx, g: Game, cam: Camera, fx: Fx[], t: number, vw:
   for (const sh of shopsOf(L)) { if (sh.x * TS + (sh.w ?? 7) * TS > cam.x && sh.x * TS < cam.x + viewW) drawShop(c, sh, g, t, font); }
 
   // signs, flags, springs, platforms, the door
-  for (const s of g.signs) { if (s.x + TS > cam.x && s.x < cam.x + viewW) drawSign(c, s.x, s.y, Math.abs(g.player.x + 10 - (s.x + 16)) < 60, t); }
+  for (const s of g.signs) {
+    if (!(s.x + TS > cam.x && s.x < cam.x + viewW)) continue;
+    const near = Math.abs(g.player.x + 10 - (s.x + 16)) < 60;
+    if (s.npc === undefined) drawSign(c, s.x, s.y, near, t);
+    else { drawNpc(c, s.x, s.y, s.npc, near, t); nameTag(c, s.x + 16, s.y + TS - 68, s.npc === 0 ? TOKO_NAME : CHEF_NAME, font); }
+  }
   for (const f of g.checkpoints) if (f.x + TS > cam.x - 30 && f.x < cam.x + viewW + 30) drawFlag(c, f.x, f.y, f.hit, t);
   for (const s of g.springs) drawSpring(c, s.x, s.y, s.t / 0.3);
   for (const m of g.movers) drawMover(c, m, t);
@@ -777,7 +937,7 @@ export function drawFrame(c: Ctx, g: Game, cam: Camera, fx: Fx[], t: number, vw:
     if (e.x + 40 > cam.x && e.x < cam.x + viewW + 40) {
       drawEnemy(c, e, t, g);
       // the cook who throws the tomatoes has his name over his tall hat
-      if (e.kind === 'shooter' && e.state !== 'dying') nameTag(c, e.x + e.w / 2, e.y + e.h - 52, CHEF_NAME, font);
+      if (e.kind === 'shooter' && e.state !== 'dying') nameTag(c, e.x + e.w / 2, e.y + e.h - (e.skin === 6 ? 58 : 52), e.skin === 6 ? TOKO_NAME : CHEF_NAME, font);
     }
   }
   if (g.boss && g.boss.id !== 'soup') drawBoss(c, g.boss, t, g);
@@ -794,11 +954,11 @@ export function drawFrame(c: Ctx, g: Game, cam: Camera, fx: Fx[], t: number, vw:
     const px = tx * TS, py = ty * TS;
     const isTop = above !== Tile.SOUP;
     const gr = c.createLinearGradient(0, py, 0, py + TS);
-    gr.addColorStop(0, isTop ? '#f6b04a' : '#e8932c'); gr.addColorStop(1, '#d97a1c');
+    gr.addColorStop(0, isTop ? SC.top : SC.mid); gr.addColorStop(1, SC.low);
     c.fillStyle = gr; c.globalAlpha = 0.96;
     if (isTop) {
       c.beginPath(); c.moveTo(px, py + 5 + surf(px)); for (let sx = 0; sx <= TS; sx += 8) c.lineTo(px + sx, py + 5 + surf(px + sx)); c.lineTo(px + TS, py + TS + 1); c.lineTo(px, py + TS + 1); c.closePath(); c.fill();
-      c.globalAlpha = 1; c.strokeStyle = '#ffe9b0'; c.lineWidth = 2; c.beginPath(); c.moveTo(px, py + 5 + surf(px)); for (let sx = 0; sx <= TS; sx += 8) c.lineTo(px + sx, py + 5 + surf(px + sx)); c.stroke();
+      c.globalAlpha = 1; c.strokeStyle = SC.line; c.lineWidth = 2; c.beginPath(); c.moveTo(px, py + 5 + surf(px)); for (let sx = 0; sx <= TS; sx += 8) c.lineTo(px + sx, py + 5 + surf(px + sx)); c.stroke();
       const ph = (t * 0.9 + tx * 0.37) % 1;
       c.fillStyle = 'rgba(255,240,190,.85)'; c.beginPath(); c.arc(px + 10 + (tx % 3) * 6, py + 6 - ph * 4, 2 + ph * 2, 0, TAU); c.fill();
     } else { c.fillRect(px, py, TS + 0.5, TS + 0.5); c.globalAlpha = 1; }

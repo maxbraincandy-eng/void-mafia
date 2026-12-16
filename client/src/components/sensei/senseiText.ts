@@ -25,6 +25,16 @@ export const UI = {
   play: 'თამაშის დაწყება',
   continue: 'გაგრძელება',
   worlds: 'სამყაროები',
+  levelSelect: 'დონეების არჩევა',
+  levelSelectHint: 'აირჩიე ნებისმიერი გახსნილი დონე და თავიდან ითამაშე — პროგრესი არ დაიკარგება.',
+  finished: 'გავლილია',
+  replay: 'თავიდან თამაში',
+  bonusWorld: 'ბონუს სამყარო',
+  bonusLocked: 'ბონუს სამყაროები ბოლო ბოსის შემდეგ იხსნება',
+  needPrevious: 'ჯერ წინა დონე გაიარე',
+  bestOf: 'საუკეთესო',
+  cleared: 'გავლილია დონე',
+  replayNote: 'განმეორება: ახალი კუჭები ითვლება მხოლოდ რეკორდის გადაჭარბებისას',
   achievements: 'მიღწევები',
   settings: 'პარამეტრები',
   help: 'როგორ ვითამაშოთ',
@@ -86,11 +96,12 @@ export const UI = {
 };
 
 /** What he says at a door that will not open: the one who keeps it is still standing. */
-export const DOOR_SHUT: Record<'soup' | 'guardian' | 'dough' | 'chef' | 'any', string> = {
+export const DOOR_SHUT: Record<'soup' | 'guardian' | 'dough' | 'chef' | 'naz' | 'any', string> = {
   soup: 'კარი დაკეტილია! ჯერ ურჩხულს თავზე უნდა დავახტე — როცა ამოვა და ციმციმებს.',
   guardian: 'კარი დაკეტილია! მცველს თავზე უნდა დავახტე — როცა თავბრუ დაეხვევა.',
   dough: 'კარი დაკეტილია! ცომის მეფეს თავზე უნდა დავახტე — როცა დაიღლება და ციმციმებს.',
   chef: 'კარი დაკეტილია! შეფ-მზარეულს თავზე უნდა დავახტე — როცა დაიღლება.',
+  naz: 'კარი დაკეტილია! ნაზს თავზე უნდა დავახტე — როცა გაჩერდება და ლაქს ისწორებს.',
   any: 'კარი ჯერ დაკეტილია.',
 };
 
@@ -187,16 +198,22 @@ export const SHOP_SIGN = 'ყაველას მაღაზია';
 
 /** The cook who throws tomatoes — every one of them — and what is written over his head. */
 export const CHEF_NAME = 'მზარეული მაზანა';
+/** The herring-fisher with the red pimple on his forehead, from his own game, standing on a pier in this one. */
+export const TOKO_NAME = 'თოკო';
+/** What she is called once she has become a wolf (and what the bar over her says then). */
+export const NAZ_WOLF = 'ნაზი — ვოლკი';
 
 export interface BossText { name: string; title: string; hpLabel: string }
-export const BOSSES: Record<'soup' | 'guardian' | 'dough' | 'chef', BossText> = {
+export const BOSSES: Record<'soup' | 'guardian' | 'dough' | 'chef' | 'naz', BossText> = {
   soup: { name: 'წვნიანი ურჩხული', title: 'ცომის მთების ტბის ბატონი', hpLabel: 'ურჩხულის წვნიანი' },
   guardian: { name: 'ხინკლის მცველი', title: 'ტაძრის დარაჯი', hpLabel: 'მცველის ფარი' },
   dough: { name: 'ცომის მეფე', title: 'მიწისქვეშა სამეფოს მმართველი', hpLabel: 'მეფის გვირგვინი' },
   chef: { name: 'უზენაესი ხინკლის შეფ-მზარეული', title: 'ლეგენდარული ციხის უფროსი', hpLabel: 'შეფის ქუდი' },
+  naz: { name: 'ნაზი', title: 'გოუთი, რომელსაც შიგნით მგელი ჰყავს', hpLabel: 'ნაზი' },
 };
 
-export interface Line { who: string; text: string }
+/** `shout`: said at the top of the lungs — it is shown big and red, and the screen shakes. */
+export interface Line { who: string; text: string; shout?: boolean }
 
 export const OPENING: Line[] = [
   { who: NARRATOR, text: 'ეს სენსეია.' },
@@ -239,7 +256,7 @@ export const WORLD_INTRO: Line[][] = [
 ];
 
 export interface BossDialogue { intro: Line[]; outro: Line[] }
-export const BOSS_DIALOGUE: Record<'soup' | 'guardian' | 'dough' | 'chef', BossDialogue> = {
+export const BOSS_DIALOGUE: Record<'soup' | 'guardian' | 'dough' | 'chef' | 'naz', BossDialogue> = {
   soup: {
     intro: [
       { who: BOSSES.soup.name, text: 'ბრუუუუ! ეს ტბა ჩემია! ეს წვნიანიც ჩემია!' },
@@ -286,6 +303,23 @@ export const BOSS_DIALOGUE: Record<'soup' | 'guardian' | 'dough' | 'chef', BossD
     outro: [
       { who: BOSSES.chef.name, text: 'შეუძლებელია… ხინკალი მთლიანად არ შეგიჭამია და მაინც გაიმარჯვე!' },
       { who: SENSEI, text: 'ეს ხინკლის საიდუმლო იყო? უბრალოდ უნდა გცოდნოდა, რომ ყველაზე გემრიელი ნაწილი — კუჭია.' },
+    ],
+  },
+  naz: {
+    intro: [
+      { who: NARRATOR, text: 'ლაგუნის ბოლოს მთვარიანი სანაპიროა. იქ ერთი ქერა გოგო ზის და მთვარეს ისე უყურებს, თითქოს მთვარე მას ევალება.' },
+      { who: BOSSES.naz.name, text: 'ოჰ, მობრძანდი? აქ სიჩუმეც კი ჩემზე უფრო ხმამაღლა არ ლაპარაკობს.' },
+      { who: SENSEI, text: 'მე კუჭებს ვეძებ. შენ ვინ ხარ?' },
+      { who: BOSSES.naz.name, text: 'მე ნაზი ვარ. ეს ღამე ჩემია, შავი მუსიკა ჩემია, ეს ბნელი ტალღებიც ჩემია. მე გოუთი ვარ!!!', shout: true },
+      { who: SENSEI, text: 'გოუთი? მაგრამ თმაზე ვარდისფერი ბანტი გაქვს.' },
+      { who: BOSSES.naz.name, text: 'ეს ბანტი მხოლოდ ირონიულია! გესმის?! ირონიულია!' },
+      { who: NARRATOR, text: 'ნაზის დამარცხების გარეშე კარი არ გაიღება. თავზე დახტი, როცა დარბაზში გაჩერდება და ლაქს ისწორებს. ნახევარ გზაზე ისიც შეიცვლება — მზად იყავი.' },
+    ],
+    outro: [
+      { who: BOSSES.naz.name, text: 'მგლის ბეწვი ზაფხულში ცხელია… ახლა ამას ვიგებ. მაგრამ გოუთი მაინც ვარ!', shout: true },
+      { who: SENSEI, text: 'რა თქმა უნდა. ვინ დაიჯერებდა, რომ ბანტით გოუთი არ იქნებოდა.' },
+      { who: TOKO_NAME, text: 'ქაშაყი ვერ დავიჭირე, მაგრამ მგელი დავინახე! ორივე ერთად ხომ არ ეთვლება?' },
+      { who: BOSSES.naz.name, text: 'მგელი არა, ვოლკი! და ვარდისფერი ბანტიც ისევ ირონიულია.' },
     ],
   },
 };
@@ -501,6 +535,8 @@ export const ACHIEVEMENTS: AchievementText[] = [
   { id: 'cap5', name: 'ქუდზე ხუთი დაჭერა', desc: 'სათაურის ეკრანზე ხუთჯერ დაეჭი ქუდს.' },
   { id: 'konami', name: 'ძველი კოდი', desc: 'შეიყვანე ძველი ცნობილი კოდი.' },
   { id: 'abilities', name: 'სრული ძალა', desc: 'გახსენი ყველა უნარი.' },
+  { id: 'wolf', name: 'მგლის მძებნელი', desc: 'დაამარცხე ნაზი — გოუთი, რომელიც ბრძოლის შუაში მგლად იქცა.' },
+  { id: 'bonus', name: 'მხიარული დასასრული', desc: 'გაიარე ორივე ბონუს სამყარო: ბაზრობა და ლაგუნა.' },
   { id: 'together', name: 'ორნი ერთად', desc: 'გაიარე დონე სხვა მოთამაშესთან ერთად — სენსეი კუჭებს ჭამს, ყაველა მედლებს იღებს.' },
 ];
 
@@ -549,4 +585,115 @@ export const EASTER = {
   yavelaSecret: 'ყაველას საიდუმლო: ხინკალი მთლიანად ჭამა მართლა უფრო გემრიელია, მაგრამ ამას სენსეისთვის არ ეტყვი.',
   secretRoom: 'საიდუმლო ოთახი! აქ ყაველამ კუჭები დამალა.',
   gold: 'ოქროს კუჭი! ათ კუჭს უდრის და ყაველასაც ეამაყება.',
+};
+
+// ── The bright worlds: the fair, and the lagoon ─────────────────────────────────
+
+/** The two worlds that open after the story ends. They are all joke and no menace, and the last of them has a boss who is not who she says. */
+export const BONUS_WORLDS: WorldText[] = [
+  {
+    name: 'მხიარული ბაზრობა',
+    subtitle: 'კონფეტი ცვივა, ბუშტები დაფრინავს და ყველა სამზარეულოში ვიღაც პომიდორს ისვრის',
+    stages: [
+      { name: 'მაზანას მხიარული სამზარეულო', blurb: 'აქ ყველა კერძს სიცილით ამზადებენ. პომიდორს კი — ზუსტი დამიზნებით.' },
+      { name: 'კონფეტის გორაკები', blurb: 'გორაკებზე ბატუტებია, კუჭები კი გულებად და ღიმილებად ჩაუწყვიათ.' },
+      { name: 'ბუშტების ბაზარი', blurb: 'ბუშტებზე ახტი, კონფეტში იხარებ და ბატუტიდან ბატუტზე გადადიხარ.' },
+    ],
+  },
+  {
+    name: 'ქაშაყის ლაგუნა',
+    subtitle: 'ტალღები ბრჭყვიალებს, ქაშაყები ხტიან, სანაპიროს ბოლოს კი ვიღაც ღამით ყეფს',
+    stages: [
+      { name: 'თოკოს ნავმისადგომი', blurb: 'თოკო ანკესით ზის და ქაშაყს ელოდება. ზოგჯერ ქაშაყი თვითონ მოფრინდება.' },
+      { name: 'ქაშაყების რბოლა', blurb: 'ტივები, ბუშტები და მხიარული ტალღები. ზედ დახტი, ოღონდ ქუდი არ დაასველო.' },
+      { name: 'მთვარიანი სანაპირო', blurb: 'ნაზი ყველას მძიმე მუსიკით ხვდება. მთვარე კი ამ დროს რაღაცას გეგმავს.' },
+    ],
+  },
+];
+
+/** Every world, in the order they are played. */
+export const ALL_WORLDS: WorldText[] = [...WORLDS, ...BONUS_WORLDS];
+
+export const BONUS_INTRO: Line[][] = [
+  [
+    { who: NARRATOR, text: 'ლეგენდარული კუჭი შეჭმულია, მაგრამ სოფელმა მაინც დღესასწაული მოაწყო: ბაზრობა, ბუშტები და კონფეტი.' },
+    { who: SENSEI, text: 'ბაზრობაზე კუჭები ძვირია?' },
+    { who: YAVELA, text: 'არა, აქ ფასს სიცილით იხდიან. და პომიდორით.' },
+    { who: NARRATOR, text: 'სამზარეულოს კართან მზარეული მაზანა დგას. დღეს კარგ ხასიათზეა, მაგრამ პომიდორს მაინც ისვრის.' },
+  ],
+  [
+    { who: NARRATOR, text: 'ბაზრობის მერე ზღვაა: მზე, ტალღები და ბევრი ქაშაყი.' },
+    { who: SENSEI, text: 'ქაშაყი? ისიც ხინკალივით დახვეწილია?' },
+    { who: TOKO_NAME, text: 'ქაშაყი — ქაშაყია! მე თოკო ვარ და ქაშაყზე ყველაფერი ვიცი. თითქმის.' },
+    { who: NARRATOR, text: 'შორს, მთვარიან სანაპიროზე ვიღაც ღრმა და ბნელ მუსიკას უსმენს. ბანტით.' },
+  ],
+];
+
+/** Every opening a world has, 1 to 7. */
+export const ALL_WORLD_INTRO: Line[][] = [...WORLD_INTRO, ...BONUS_INTRO];
+
+/** What the friends by the way say as he comes near. `mazana` and `toko` are who they are. */
+export const NPC_LINES: Record<'mazana' | 'toko', string[]> = {
+  mazana: [
+    'მაზანა: დღეს სუფრა დიდია! პომიდორიც ბევრია — და ყველას საკუთარი მიმართულება აქვს.',
+    'მაზანა: მე პომიდორს კი არ ვისვრი, ვაგემოვნებ… შორიდან. ძალიან შორიდან.',
+    'მაზანა: ფრთხილად, კერძი ბრაზდება! მე კი არა. კერძი.',
+    'მაზანა: ხინკლის კუჭზე ხუმრობა არ შეიძლება. პომიდორზე — ძალიან კი.',
+  ],
+  toko: [
+    'თოკო: ქაშაყი დღეს არ იკბინება, ამიტომ ახტომაში ვვარჯიშობ. ბატუტზე დადექი — ცაში აგაგდებ!',
+    'თოკო: ქაშაყი ხომ არ გინახავს? ფრთხილად, ზოგი ჰაერშიც დაფრინავს!',
+    'თოკო: შუბლზე ეს წითელი რაღაც კვანძია. ნუ ეკითხები, არ ვიცი.',
+    'თოკო: ზღვაში ქაშაყი ბევრია, ნავმისადგომზე კი ადგილი — ცოტა. ფრთხილად გადახტი.',
+  ],
+};
+
+/** What is shouted across the screen: Naz, as the fight begins and as she turns. */
+export const SHOUTS: Record<'naz', string[]> = {
+  naz: ['მე გოუთი ვარ!!!', 'მე გოუთი ვარ!!! აუუუუუუ!'],
+};
+
+/** The same ways to die, for the bright worlds, where nothing is allowed to be serious. */
+export const FUN_DEATHS: Record<DeathCause | 'any', string[]> = {
+  any: [
+    'კონფეტი თვალში მოხვდა და სენსეიმ სიცილით დაკარგა წონასწორობა.',
+    'ბაზრობაზე ყველა იცინის. სენსეიც იცინოდა — სანამ არ დაეცა.',
+    'ეს მხიარული დონეა. სენსეისთვის მხოლოდ დროებით.',
+    'ბუშტი გასკდა, ხასიათი — არა. სენსეი კი გასკდა.',
+    'ყველაზე მხიარული დაცემა: სიცილით დაიწყო და სიცილითვე გაგრძელდა.',
+  ],
+  enemy: [
+    'პომიდორი ისე ზუსტად მოხვდა, თითქოს სენსეის საკუთარი ხინკალი ყოფილიყო.',
+    'ქაშაყი ისე ეშმაკურად გამოფრინდა, რომ სენსეიმ ტაში დაუკრა — და დაეცა.',
+    'სენსეიმ თქვა: „არ მეშინია!“ და მაშინვე პომიდორი მიიღო.',
+  ],
+  hatless: [
+    'უქუდოდ ბაზრობაზე ვინ გაიცნობს? თვითონაც ვერ გაიცნო.',
+    'დიზელის ქუდი ბუშტებს გაჰყვა, სენსეიც — უკან.',
+  ],
+  spikes: [
+    'ჩანგლები ბაზრობაზეც ჩანგლებია. სენსეიმ იმედი ამაოდ ჰქონდა.',
+    'ჩანგალზე დაჯდომა ჭეშმარიტი ბაზრობის სეირია. სენსეიმ სეირი ვერ დააფასა.',
+  ],
+  soup: [
+    'კომპოტს ეგონა, წვნიანი იყო. სენსეიმ ორივე გემო გაიგო.',
+    'წვნიანში ბუშტებივით ბუყბუყებდა — მაგრამ ზემოთ უკვე ვეღარ ამოვიდა.',
+  ],
+  pit: [
+    'ბატუტზე ზუსტად ვერ დაეცა. სიმაღლე ხომ კარგი იყო, სადაც ჩავარდა — ღრმა.',
+    'ბუშტზე ახტა და თვითონაც ბუშტივით გაქრა.',
+  ],
+  boss: [
+    'ნაზმა ისე დაიყვირა, რომ სენსეის ქუდმაც კი ყური დაიცვა.',
+    'ვოლკმა ისე დაიყეფა, რომ სენსეიმ ტაში დაუკრა — და დაეცა.',
+    'ბოსი გოუთია, ცოტა ბრაზიანიც. სენსეი კი უბრალოდ მშიერი.',
+  ],
+  thief: [
+    'ქურდმა კუჭები წაიღო და კონფეტიც გაუყო. სენსეის კი არაფერი.',
+    'მტრედმა ბაზრობის ბილეთები წაიღო. კუჭებს ბონუსად.',
+  ],
+  falling: [
+    'გაქანდა, ბუშტივით გაბერილა და კონფეტივით დაეცა.',
+    'ზედმეტი სიხარულია. ხინკალს ისიც არ უყვარს.',
+  ],
 };

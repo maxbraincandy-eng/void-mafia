@@ -7,10 +7,10 @@
 import { test } from 'node:test';
 import { strict as assert } from 'assert';
 
-import { allLevels, buildLevel, analyzeLevel, maxJump, levelId, LEVEL_COUNT, WORLD_COUNT, STAGE_COUNT, BOSS_OF_WORLD } from './senseiLevels.js';
+import { allLevels, bonusLevels, everyLevel, themeOf, buildLevel, analyzeLevel, maxJump, levelId, LEVEL_COUNT, TOTAL_LEVELS, TOTAL_WORLDS, WORLD_COUNT, STAGE_COUNT, BOSS_OF_WORLD } from './senseiLevels.js';
 import { createGame, stepGame, tileAt, STEP, PLAYER_W, type Game } from './senseiEngine.js';
 import { SOUP_SLOTS } from './senseiBosses.js';
-import { WORLDS, SHOP_SIGN } from './senseiText.js';
+import { WORLDS, ALL_WORLDS, SHOP_SIGN, NPC_LINES } from './senseiText.js';
 import { TS, Tile, THEMES, noInput, type Input, type Level } from './senseiTypes.js';
 
 const I = (o: Partial<Input> = {}): Input => ({ ...noInput(), ...o });
@@ -32,7 +32,7 @@ test('five worlds of three, named as the text names them, each in the look of it
 test('the last stage of worlds two to five is a boss, and the four bosses are all different', () => {
   const bosses = levels.filter(l => l.boss).map(l => l.boss);
   assert.deepEqual(bosses, ['soup', 'guardian', 'dough', 'chef']);
-  assert.deepEqual(Object.values(BOSS_OF_WORLD), ['soup', 'guardian', 'dough', 'chef']);
+  assert.deepEqual(Object.values(BOSS_OF_WORLD), ['soup', 'guardian', 'dough', 'chef', 'naz'], 'the four of the story, and Naz at the end of the lagoon');
   for (const l of levels.filter(l => l.boss)) assert.ok(l.arena && l.arena.x1 === l.w, `${l.id}: no arena`);
   assert.equal(buildLevel(1, 3).boss, null, 'the first world ends in a feast, not a fight');
 });
@@ -256,4 +256,103 @@ test('a runner who only runs right and jumps at edges, walls, forks and soup, lo
     }
     assert.equal(g.status, 'done', `${l.id} ${l.name}: ${g.status}${g.cause ? ' (' + g.cause + ')' : ''} at x=${(g.player.x / TS).toFixed(1)} y=${(g.player.y / TS).toFixed(1)} after ${(n / 120).toFixed(1)} s`);
   }
+});
+
+// ── The bright worlds ──────────────────────────────────────────────────────────
+
+const bonus = bonusLevels();
+
+test('two bright worlds of three stages come after the fifteen, named as the text names them', () => {
+  assert.equal(TOTAL_WORLDS, 7);
+  assert.equal(TOTAL_LEVELS, 21);
+  assert.equal(bonus.length, 6);
+  assert.equal(everyLevel().length, TOTAL_LEVELS);
+  assert.equal(LEVEL_COUNT, 15, 'the story, and the rooms for two, stay fifteen');
+  bonus.forEach((l, i) => {
+    const w = Math.floor(i / 3) + WORLD_COUNT, s = i % 3;
+    assert.equal(l.id, levelId(w + 1, s + 1));
+    assert.equal(l.world, w + 1); assert.equal(l.stage, s + 1);
+    assert.equal(l.name, ALL_WORLDS[w]!.stages[s]!.name);
+    assert.equal(l.theme, themeOf(l.world, l.stage));
+    assert.equal(l.tiles.length, l.w * l.h);
+  });
+  assert.deepEqual(bonus.map(l => l.theme), ['carnival', 'carnival', 'carnival', 'lagoon', 'lagoon', 'moonlit']);
+  // all the names are different, from each other and from the fifteen
+  assert.equal(new Set(everyLevel().map(l => l.name)).size, TOTAL_LEVELS);
+});
+
+test('every one of the six new stages can be crossed, door and flags and every kuchi included', () => {
+  for (const l of bonus) {
+    const a = analyzeLevel(l);
+    assert.deepEqual(a.problems, [], `${l.id} ${l.name}: ${a.problems.slice(0, 6).join(' | ')}`);
+    assert.ok(a.reached > 20, `${l.id}: only ${a.reached} places reached`);
+    assert.ok(l.start && l.exit, `${l.id} has no start or door`);
+  }
+});
+
+test('the last stage of the lagoon is the arena of Naz, and nothing else in the bright worlds has a boss', () => {
+  assert.deepEqual(bonus.filter(l => l.boss).map(l => [l.id, l.boss]), [['7-3', 'naz']]);
+  const l = buildLevel(7, 3);
+  assert.ok(l.arena && l.arena.x0 === 0 && l.arena.x1 === l.w);
+  assert.equal(l.theme, 'moonlit', 'a wolf wants a moon');
+  assert.equal(buildLevel(7, 2).theme, 'lagoon');
+  // a hall with walls at both ends, a floor all the way, and places to stand above it
+  for (let y = 0; y < 13; y++) { assert.equal(l.tiles[y * l.w], Tile.SOLID); assert.equal(l.tiles[y * l.w + l.w - 1], Tile.SOLID); }
+  for (let x = 0; x < l.w; x++) assert.equal(l.tiles[13 * l.w + x], Tile.SOLID, `a hole in the floor at ${x}`);
+  assert.ok(l.tiles.some(t => t === Tile.ONEWAY));
+  assert.equal(l.tiles.includes(Tile.SOUP) || l.tiles.includes(Tile.SPIKES), false, 'a boss hall with something that kills in it');
+});
+
+test('Mazana is in the kitchen and Toko on the pier: friends who talk, and enemies who throw', () => {
+  const npcs = (l: Level) => l.spawns.filter(s => s.type === 'npc');
+  const kitchen = buildLevel(6, 1), pier = buildLevel(7, 1);
+  assert.ok(npcs(kitchen).length >= 2 && npcs(kitchen).every(n => n.skin === 1), 'Mazana is not in her kitchen');
+  assert.ok(npcs(pier).length >= 2 && npcs(pier).every(n => n.skin === 0), 'Toko is not on his pier');
+  for (const n of [...npcs(kitchen), ...npcs(pier)]) assert.ok(n.text && n.text.length > 10, 'a friend with nothing to say');
+  assert.ok(NPC_LINES.mazana.length >= 3 && NPC_LINES.toko.length >= 3);
+  // she throws tomatoes (shooters of the kitchen), and he throws herrings (shooters of the lagoon)
+  assert.ok(kitchen.spawns.filter(s => s.type === 'shooter').length >= 2, 'too few tomatoes');
+  assert.ok(pier.spawns.filter(s => s.type === 'shooter' && s.skin === 6).length >= 2, 'too few herrings');
+  // Toko is by a spring: he says he will throw you to the sky with it
+  const springs = pier.spawns.filter(s => s.type === 'spring');
+  assert.ok(springs.some(sp => npcs(pier).some(n => Math.abs(n.x - sp.x) <= 2 && n.y === sp.y)), 'Toko is not by his spring');
+  // and a friend is where he can be seen, on the floor, never in a wall
+  for (const l of [kitchen, pier]) for (const n of npcs(l)) assert.ok(l.tiles[(n.y + 1) * l.w + n.x] === Tile.SOLID, `${l.id}: a friend floats at ${n.x},${n.y}`);
+});
+
+test('the bright worlds are full of bounce pads and pictures made of kuchebi, and every picture is within reach', () => {
+  for (const l of bonus.filter(l => !l.boss)) {
+    const springs = l.spawns.filter(s => s.type === 'spring').length;
+    assert.ok(springs >= 3, `${l.id}: only ${springs} springs`);
+  }
+  // a heart has a gold kuchi in it, and the shapes hang within three tiles above a floor somebody can walk on
+  let golds = 0;
+  for (const l of bonus.filter(l => !l.boss)) for (const s of l.spawns) if (s.type === 'gold') golds++;
+  assert.ok(golds >= 3, 'no hearts with gold in them');
+  for (const l of bonus) assert.equal(analyzeLevel(l).problems.filter(p => /out of reach|inside a wall/.test(p)).length, 0, `${l.id}: a kuchi that cannot be eaten`);
+});
+
+test('the bright worlds are no harder than the last of the story: no longer, and nothing it does not already have', () => {
+  const hardest = Math.max(...allLevels().filter(l => !l.boss).map(l => l.w));
+  const count = (l: Level, t: number) => { let n = 0; for (const v of l.tiles) if (v === t) n++; return n; };
+  const worst = (t: number) => Math.max(...allLevels().filter(l => !l.boss).map(l => count(l, t)));
+  for (const l of bonus.filter(l => !l.boss)) {
+    assert.ok(l.w <= hardest, `${l.id} is ${l.w} tiles long`);
+    assert.ok(count(l, Tile.SOUP) <= worst(Tile.SOUP), `${l.id}: more soup than any stage of the story`);
+    assert.ok(count(l, Tile.SPIKES) <= worst(Tile.SPIKES), `${l.id}: more forks than any stage of the story`);
+    const foes = l.spawns.filter(s => ['walker', 'hopper', 'flyer', 'thief', 'shooter'].includes(s.type)).length;
+    assert.ok(foes <= 40, `${l.id}: ${foes} creatures`);
+    // one of the little checkpoints at least every sixty tiles, so that a fall costs little
+    const flags = l.spawns.filter(s => s.type === 'checkpoint').map(s => s.x).sort((a, b) => a - b);
+    let last = 0;
+    for (const f of [...flags, l.w]) { assert.ok(f - last <= 62, `${l.id}: ${f - last} tiles between flags`); last = f; }
+  }
+});
+
+test('building a bright level twice gives the same level, and the story is untouched by them', () => {
+  const sig = (l: Level) => JSON.stringify([l.w, [...l.tiles].join(''), l.spawns, l.hidden, l.start, l.exit]);
+  assert.equal(sig(buildLevel(6, 2)), sig(buildLevel(6, 2)));
+  assert.notEqual(sig(buildLevel(6, 1)), sig(buildLevel(7, 1)));
+  // the fifteen of the story keep their shape: a first-stage length that the earlier tests were written against
+  assert.ok(buildLevel(1, 1).w > 70 && buildLevel(5, 2).w > 190);
 });
