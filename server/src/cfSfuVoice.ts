@@ -26,13 +26,22 @@
  * join's `published` entries also carry the publisher's sid; phones compare sids, never identities (two phones may share one).
  * Server → room: cf:peer {room,sid,identity,publish,joined}, cf:published {room,sid,identity,sessionId,trackName}, cf:left {room,sid,identity}.
  * A hidden member (an owner/admin watching unseen) is never announced and never appears in `peers`.
+ *
+ * THE TRANSPORT BELONGS TO THE ROOM (voiceRoomMode.ts): cf:join for a room that is not (any more) on the SFU answers
+ * {ok:false, fallback:true, error:'room-p2p', mode, epoch} and the phone joins that room phone-to-phone WITH everybody else. A failure of
+ * Cloudflare that the SERVER sees (create session, push) after its retries is counted as trouble of that member — a publisher's moves the
+ * whole room — and the reply then already says where the room is now. Replies of cf:join / failures carry `mode` and `epoch`.
+ *   cf:trouble {kind}   → {ok, mode, epoch}   a member reports trouble (stalled track, rebuilt connection…): see voiceRoomMode.noteTrouble
+ *   cf:join may carry `v: 2` ("I understand voice:mode"); members without it are sent cf:rebuild when their room moves to phone-to-phone,
+ *   so an older build rejoins, is told `room-p2p`, and ends up with the others.
  */
 import type { Server, Socket } from 'socket.io';
 import { gameVoiceRights, isPrivateRoom, voiceMode } from './routes/livekitRoutes.js';
 import { getRoom } from './services/roomService.js';
 import { factionVoiceRoom } from './services/voiceService.js';
 import { isInvisible, isWatchHidden } from './lib/stealth.js';
-import { cfCreateSession, cfPushTrack, cfPullTracks, cfRenegotiate, cfCloseTracks, CfSfuError } from './services/cfSfuService.js';
+import { cfCreateSession, cfPushTrack, cfPullTracks, cfRenegotiate, cfCloseTracks, CfSfuError, cfIsAmbiguous, type CfTracksResponse } from './services/cfSfuService.js';
+import { roomMode, noteTrouble, noteJoinAttempt, registerVoiceMemberSource, onRoomDemoted, makeLimiter, type RoomModeInfo } from './voiceRoomMode.js';
 
 type AnySocket = Socket<any, any, any, any>;
 type AnyServer = Server<any, any, any, any>;
@@ -45,6 +54,8 @@ interface Member {
   announced?: boolean; announceTimer?: ReturnType<typeof setTimeout>; announcedAt?: number;
   /** the phone's page id (from cf:join): a newer join of the same page replaces this membership */
   cid?: string; lastRebuildAt?: number;
+  /** the phone understands `voice:mode` (cf:join said `v: 2`); the others are nudged with cf:rebuild when their room moves to phone-to-phone */
+  v2?: boolean;
   /** pulls and unpulls of one member run one after the other (Cloudflare: one SDP exchange at a time per session) */
   q: Promise<unknown>;
   /** `${sessionId}/${trackName}` → mid on our pull session */
@@ -125,6 +136,26 @@ export function refreshCfHidden(io: AnyServer, pid: string): void {
   }
 }
 
+/** Who is in a room on the SFU (for voiceRoomMode.ts: which rooms are empty, how many speak, who has trouble). */
+export function cfRoomMembers(room: string): Array<{ sid: string; publish: boolean; hidden: boolean; who: string }> {
+  return [...(rooms.get(room)?.entries() ?? [])].map(([sid, m]) => ({ sid, publish: m.publish, hidden: m.hidden, who: m.cid ?? m.pid }));
+}
+registerVoiceMemberSource('cf', { rooms: () => [...rooms.keys()], members: cfRoomMembers });
+
+// A room that moved to phone-to-phone: members of builds that do not know `voice:mode` are told to rebuild; they rejoin, hear `room-p2p`, and follow.
+onRoomDemoted((io, room) => {
+  for (const [sid, m] of rooms.get(room) ?? []) if (!m.v2) io.to(sid).emit('cf:rebuild', { room, reason: 'room-p2p' });
+});
+
+/** What a phone is told when the SFU did not work for it: where the room is now (the whole room may just have been moved). */
+function failReply(room: string): Record<string, unknown> {
+  const m: RoomModeInfo = roomMode(room);
+  return m.mode === 'cfsfu'
+    ? { ok: false, error: 'sfu error', fallback: true, mode: m.mode, epoch: m.epoch }
+    : { ok: false, error: 'room-p2p', fallback: true, mode: m.mode, epoch: m.epoch };
+}
+const troubleKindOf = (e: unknown, base: string): string => (e instanceof CfSfuError && e.timedOut ? `${base}-timeout` : `${base}-api`);
+
 export interface CfOptions { privateRoomFor?: (socket: AnySocket) => string | null }
 function factionRoomOf(socket: AnySocket): string | null {
   const roomId = socket.data?.roomId as string | undefined, playerId = socket.data?.playerId as string | undefined;
@@ -150,13 +181,24 @@ export function registerCfSfuVoice(io: AnyServer, socket: AnySocket, opts: CfOpt
       if (game?.canListen === false) return reply({ ok: false, error: 'This room is not open.' });
       if (game) publish = game.canPublish;
     }
+    const v2 = Number((data as any)?.v) >= 2;
+    noteJoinAttempt(socket.id, room, publish, cid ?? (typeof socket.data?.profileId === 'string' ? socket.data.profileId as string : identity));   // so a phone whose join fails may still ask for the room to be moved (voice:demote); `who` = the key its membership will carry
     leave(io, socket.id);
+    // the room's transport is the SERVER's decision: a room that is (now) phone-to-phone is joined that way, by everybody
+    const rm = roomMode(room, { create: true });
+    if (rm.mode !== 'cfsfu') return reply({ ok: false, error: 'room-p2p', fallback: true, mode: rm.mode, epoch: rm.epoch });
     if (cid) evictSameClient(io, cid, socket.id);
     if ((rooms.get(room)?.size ?? 0) >= MAX_IN_ROOM) return reply({ ok: false, error: 'ხმოვანი ოთახი სავსეა.' });
     let pullSession: string;
     try { pullSession = await cfCreateSession(); }
-    catch (e) { log('create session', e); return reply({ ok: false, error: 'sfu error', fallback: true }); }
+    catch (e) {
+      log('create session', e);
+      noteTrouble(io, room, socket.id, troubleKindOf(e, 'join'), publish);   // after its retries: a publisher's failure moves the whole room
+      return reply(failReply(room));
+    }
     if (!socket.connected && socket.connected !== undefined) return;   // gone while we waited
+    const rm2 = roomMode(room);   // the room may have been moved while Cloudflare was answering
+    if (rm2.mode !== 'cfsfu') return reply({ ok: false, error: 'room-p2p', fallback: true, mode: rm2.mode, epoch: rm2.epoch });
     const members = rooms.get(room) ?? new Map<string, Member>();
     if (members.size >= MAX_IN_ROOM) return reply({ ok: false, error: 'ხმოვანი ოთახი სავსეა.' });
     leave(io, socket.id);   // a second join racing this one
@@ -165,11 +207,11 @@ export function registerCfSfuVoice(io: AnyServer, socket: AnySocket, opts: CfOpt
     const hidden = isHiddenWatcher(pid, publish);
     const peers = [...members.entries()].filter(([, m]) => !m.hidden).map(([sid, m]) => ({ sid, identity: m.identity, publish: m.publish, mask: m.mask ?? '', ...(m.micOn === undefined ? {} : { mic: m.micOn }) }));
     const published = [...members.entries()].filter(([, m]) => !m.hidden && m.pushMid && m.announced).map(([sid, m]) => ({ identity: m.identity, sid, sessionId: m.pushSession!, trackName: TRACK }));
-    members.set(socket.id, { identity, publish, hidden, pid, cid, pullSession, pulled: new Map(), q: Promise.resolve() });
+    members.set(socket.id, { identity, publish, hidden, pid, cid, v2, pullSession, pulled: new Map(), q: Promise.resolve() });
     rooms.set(room, members);
     roomOf.set(socket.id, room);
     if (!hidden) for (const other of visibleOthers(members, socket.id)) io.to(other).emit('cf:peer', { room, sid: socket.id, identity, publish, joined: true });
-    reply({ ok: true, sid: socket.id, publish, hidden, peers, published });
+    reply({ ok: true, sid: socket.id, publish, hidden, peers, published, mode: rm2.mode, epoch: rm2.epoch });
   });
 
   /** Tell the others to pull this member's track (once). */
@@ -193,11 +235,26 @@ export function registerCfSfuVoice(io: AnyServer, socket: AnySocket, opts: CfOpt
     if (me.pushSession) return reply({ ok: false, error: 'already publishing' });
     const mid = String(data?.mid ?? '');
     if (!sdpOk(data?.sdp) || !/^[A-Za-z0-9_\-]{1,16}$/.test(mid)) return reply({ ok: false, error: 'bad offer' });
+    const t0 = Date.now();
     try {
       me.pushSession = '';   // claim the slot while Cloudflare answers (a double tap must not publish twice)
-      const sessionId = await cfCreateSession();
-      me.pushSession = sessionId;
-      const j = await cfPushTrack(sessionId, data.sdp as string, mid, TRACK);
+      let sessionId = '';
+      let j!: CfTracksResponse;
+      for (let tryNo = 0; ; tryNo++) {
+        sessionId = await cfCreateSession();
+        me.pushSession = sessionId;
+        try { j = await cfPushTrack(sessionId, data.sdp as string, mid, TRACK); break; }
+        catch (e) {
+          // No clear answer (a timeout, a plain 500): the request may have been carried out, so it is not repeated on that session —
+          // a FRESH session gets the offer once more (nothing can then be published twice).
+          if (tryNo === 0 && cfIsAmbiguous(e) && Date.now() - t0 < 9000 && roomOf.get(socket.id) === room) {
+            log('push (again on a fresh session)', e);
+            void cfCloseTracks(sessionId, [mid]).catch(() => {});   // best effort: if the first request WAS carried out, do not leave its track behind
+            continue;
+          }
+          throw e;
+        }
+      }
       me.pushMid = mid;
       if (roomOf.get(socket.id) !== room) { void cfCloseTracks(sessionId, [mid]).catch(() => {}); return reply({ ok: false, error: 'left' }); }
       me.announceTimer = setTimeout(announce, ANNOUNCE_AFTER_MS);   // normally the phone says cf:pushed first
@@ -206,7 +263,8 @@ export function registerCfSfuVoice(io: AnyServer, socket: AnySocket, opts: CfOpt
     } catch (e) {
       me.pushSession = undefined; me.pushMid = undefined; me.announced = false; me.announcedAt = undefined;
       log('push', e);
-      reply({ ok: false, error: 'sfu error', fallback: true });
+      noteTrouble(io, room, socket.id, troubleKindOf(e, 'push'), true);   // a publisher that cannot publish: the room moves to phone-to-phone
+      reply(failReply(room));
     }
   });
 
@@ -248,9 +306,14 @@ export function registerCfSfuVoice(io: AnyServer, socket: AnySocket, opts: CfOpt
         pm.lastRebuildAt = now;
         console.warn('[cfsfu] a listener could not pull a published track: asking the publisher to rebuild its push');
         io.to(psid).emit('cf:rebuild', { room: ctx0.room, reason: 'track-missing' });
+        noteTrouble(io, ctx0.room, psid, 'track-missing', pm.publish && !pm.hidden);   // the publisher's push is the one in trouble
       }
       reply({ ok: true, sdp: j.sessionDescription?.sdp ?? null, requiresImmediateRenegotiation: j.requiresImmediateRenegotiation === true, tracks });
-    } catch (e) { log('pull', e); reply({ ok: false, error: 'sfu error', fallback: true, ...(sessionGone(e) ? { reset: true } : {}) }); }
+    } catch (e) {
+      log('pull', e);
+      if (!sessionGone(e)) noteTrouble(io, ctx0.room, socket.id, 'pull-api', me.publish && !me.hidden);   // an expired session is the normal self-heal, not trouble
+      reply({ ok: false, error: 'sfu error', fallback: true, ...(sessionGone(e) ? { reset: true } : {}) });
+    }
   };
 
   socket.on('cf:renegotiate', async (data: { sdp?: unknown }, cb?: (r: unknown) => void) => {
@@ -259,7 +322,23 @@ export function registerCfSfuVoice(io: AnyServer, socket: AnySocket, opts: CfOpt
     const ctx = mine();
     if (!ctx || !sdpOk(data?.sdp)) return reply({ ok: false, error: 'bad answer' });
     try { await cfRenegotiate(ctx.me.pullSession, data!.sdp as string); reply({ ok: true }); }
-    catch (e) { log('renegotiate', e); reply({ ok: false, error: 'sfu error', fallback: true, ...(sessionGone(e) ? { reset: true } : {}) }); }
+    catch (e) {
+      log('renegotiate', e);
+      if (!sessionGone(e)) noteTrouble(io, ctx.room, socket.id, 'reneg-api', ctx.me.publish && !ctx.me.hidden);
+      reply({ ok: false, error: 'sfu error', fallback: true, ...(sessionGone(e) ? { reset: true } : {}) });
+    }
+  });
+
+  /** A phone reports trouble with the SFU (a track that stopped, a connection it had to rebuild…): counted per room, see voiceRoomMode.noteTrouble. */
+  const troubleLimit = makeLimiter(10, 10_000);
+  socket.on('cf:trouble', (data: { kind?: unknown }, cb?: (r: unknown) => void) => {
+    const reply = typeof cb === 'function' ? cb : () => {};
+    const ctx = mine();
+    if (!ctx) return reply({ ok: false, error: 'not in a room' });
+    if (!troubleLimit()) return reply({ ok: false, error: 'rate' });
+    noteTrouble(io, ctx.room, socket.id, String(data?.kind ?? ''), ctx.me.publish && !ctx.me.hidden);
+    const m = roomMode(ctx.room);
+    reply({ ok: true, mode: m.mode, epoch: m.epoch });
   });
 
   /** The phone threw its pull connection away (failed, stalled, or Cloudflare closed the session): a fresh Cloudflare pull session for it. */
@@ -279,7 +358,11 @@ export function registerCfSfuVoice(io: AnyServer, socket: AnySocket, opts: CfOpt
         console.warn(`[cfsfu] pull session recreated (${why})`);
         if (mids.length) void cfCloseTracks(old, mids).catch(() => {});   // best effort: the old session is usually dead already
         reply({ ok: true });
-      } catch (e) { log('recreate pull session', e); reply({ ok: false, error: 'sfu error', fallback: true }); }
+      } catch (e) {
+        log('recreate pull session', e);
+        noteTrouble(io, room, socket.id, 'resetpull-api', me.publish && !me.hidden);
+        reply({ ok: false, error: 'sfu error', fallback: true });
+      }
     });
   });
 

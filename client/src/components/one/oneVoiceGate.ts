@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { setLiveKitForceMuted, setLiveKitMic, setRoomListenMuted } from '@/services/livekitVoice';
+import { micWasOn } from '@/lib/micTurn';
 import type { OneState } from '@/types/one';
 import { S } from './oneStrings';
 
 /** Voices are for the day's discussion, the lobby and the results: the deal, the night, the vote, its reveal and the expulsion are silent. Mirrors the server's voiceOpen. */
 export const voiceIsClosed = (room: Pick<OneState, 'status' | 'phase'> | null): boolean => !!room && room.status === 'play' && room.phase !== 'day';
 
-interface Voice { connected: boolean; micEnabled: boolean; forceMuted: boolean; dead: boolean }
+interface Voice { connected: boolean; micEnabled: boolean; micNeedsTap?: boolean; forceMuted: boolean; dead: boolean }
 
 /**
  * The client half of "nobody is heard outside the day" (the server half: oneVoiceRights, and the p2p relay that asks again for every packet):
@@ -43,7 +44,7 @@ export function useOneVoiceGate(closed: boolean, v: Voice): { rejoin: boolean } 
     if (!v.connected) return;
     if (closed) {
       pendingOff.current = false;
-      if (!lockedByUs.current) { wasOn.current = v.micEnabled; lockedByUs.current = true; }
+      if (!lockedByUs.current) { wasOn.current = micWasOn(v); lockedByUs.current = true; }
       if (!v.forceMuted) void setLiveKitForceMuted(true, S.voiceClosed).catch(() => {});
     } else if (lockedByUs.current) {
       lockedByUs.current = false;

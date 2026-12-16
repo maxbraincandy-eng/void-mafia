@@ -9,7 +9,8 @@
  */
 import { Router } from 'express';
 import { createAccessToken, isLiveKitEnabled } from '../services/livekitService.js';
-import { cfSfuConfigured } from '../services/cfSfuService.js';
+import { voiceMode } from '../services/voiceModeConfig.js';
+import { voiceOverview } from '../voiceRoomMode.js';
 import { aliasVoiceRights } from '../services/aliasService.js';
 import { senseiVoiceRights } from '../services/senseiCoopService.js';
 import { yavelaVoiceRights } from '../services/yavelaService.js';
@@ -47,13 +48,10 @@ export function gameVoiceRights(room: string, identity: string): { canPublish: b
 /**
  * How the voice travels. LiveKit only when it is asked for (VOICE_MODE=livekit) and configured; otherwise the phones
  * talk to each other directly (p2pVoice.ts), which costs nothing. The LiveKit Cloud project ran out of minutes, so
- * phone to phone is the default until a server of our own takes its place.
+ * phone to phone is the default until a server of our own takes its place. (Defined in services/voiceModeConfig.ts; kept
+ * exported from here because it always was.)
  */
-export function voiceMode(): 'livekit' | 'cfsfu' | 'p2p' {
-  // Cloudflare Realtime SFU (cfSfuVoice.ts): only when asked for AND both CF_SFU_* settings are there; else nothing changes.
-  if (process.env.VOICE_MODE === 'cfsfu') return cfSfuConfigured() ? 'cfsfu' : 'p2p';
-  return process.env.VOICE_MODE === 'livekit' && isLiveKitEnabled() ? 'livekit' : 'p2p';
-}
+export { voiceMode };
 
 import { createHash } from 'crypto';
 import { summary as voiceSummary } from '../voiceDiag.js';
@@ -133,7 +131,8 @@ export function createLiveKitRouter(): Router {
     const key = String(req.query.key ?? '');
     const ok = key.length > 0 && key.length < 200 && createHash('sha256').update(key).digest('hex') === (process.env.VOICE_DIAG_KEY_SHA256 ?? DIAG_KEY_SHA256);
     if (!ok || Date.now() > DIAG_KEY_UNTIL && !process.env.VOICE_DIAG_KEY_SHA256) { res.status(404).end(); return; }
-    try { await voiceIceServers(); res.set('Cache-Control', 'no-store').json({ ok: true, turn: { ...turnState, keyIdSet: Boolean(process.env.CF_TURN_KEY_ID), tokenSet: Boolean(process.env.CF_TURN_API_TOKEN) }, ...(await voiceSummary(Math.min(24 * 14, Math.max(1, Number(req.query.hours) || 24)))) }); }
+    // `voiceRooms`: which voice rooms are on which transport right now, why, and how the Cloudflare API is doing (voiceRoomMode.ts) — kinds and counts only
+    try { await voiceIceServers(); res.set('Cache-Control', 'no-store').json({ ok: true, turn: { ...turnState, keyIdSet: Boolean(process.env.CF_TURN_KEY_ID), tokenSet: Boolean(process.env.CF_TURN_API_TOKEN) }, voiceRooms: voiceOverview(), ...(await voiceSummary(Math.min(24 * 14, Math.max(1, Number(req.query.hours) || 24)))) }); }
     catch (e: any) { res.status(500).json({ ok: false, error: e?.message }); }
   });
 

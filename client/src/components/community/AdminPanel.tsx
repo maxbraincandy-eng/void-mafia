@@ -3,10 +3,10 @@ import { mentionsToPlain } from '@/utils/mentions';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { emitWithAck } from '@/lib/socket';
-import { BroadcastTab, AccountTab } from './AdminOpsTabs';
+import { BroadcastTab, AccountTab, VoiceRoomsTab } from './AdminOpsTabs';
 
 interface Res<T> { ok: boolean; data: T; error?: string }
-type Tab = 'overview' | 'users' | 'reports' | 'content' | 'recovery' | 'audit' | 'badges' | 'voice' | 'testaccts' | 'send' | 'account';
+type Tab = 'overview' | 'users' | 'reports' | 'content' | 'recovery' | 'audit' | 'badges' | 'voice' | 'voicerooms' | 'testaccts' | 'send' | 'account';
 
 interface AdminPanelProps {
   onClose: () => void;
@@ -965,6 +965,7 @@ const TABS: { id: Tab; label: string; icon: string; minLevel?: string }[] = [
   { id: 'content',  label: 'Content',  icon: '📋' },
   { id: 'badges',   label: 'Badges',   icon: '🏅' },
   { id: 'voice',    label: 'Voice',    icon: '🎙', minLevel: 'owner' },
+  { id: 'voicerooms', label: 'ხმა',     icon: '🎙', minLevel: 'owner' },
   { id: 'testaccts', label: 'Tests',   icon: '🧪', minLevel: 'owner' },
   { id: 'audit',    label: 'Audit',    icon: '🔍', minLevel: 'admin' },
   { id: 'recovery', label: 'Recovery', icon: '🔄', minLevel: 'owner' },
@@ -1076,6 +1077,7 @@ export default function AdminPanel({ onClose, myModLevel }: AdminPanelProps) {
               {tab === 'content'  && <ContentTab myModLevel={myModLevel} />}
               {tab === 'badges'   && <BadgesTab />}
               {tab === 'voice'    && <VoiceTab />}
+              {tab === 'voicerooms' && <VoiceRoomsTab />}
               {tab === 'testaccts' && <TestAccountsTab />}
               {tab === 'audit'    && <AuditTab />}
               {tab === 'recovery' && <RecoveryTab />}

@@ -41,7 +41,15 @@ async function loadIce(): Promise<void> {
 /** A switch for trying the fallback: with it set, no direct line can come up, and everything goes through the server. */
 const forceRelay = (): boolean => { try { return localStorage.getItem('voice.forceRelay') === '1'; } catch { return false; } };
 
+/**
+ * The server says this room travels through the Cloudflare SFU (server/src/voiceRoomMode.ts) and this phone must join it THAT way: a phone
+ * that joined phone-to-phone alone would be in another server room, deaf to everybody. Thrown by p2pJoin; the voice layer follows it.
+ */
+export class P2PRedirectError extends Error { constructor(public to: 'cfsfu', public epoch: number) { super(`p2p:redirect:${to}`); } }
+
 export interface P2PHooks {
+  /** The server moved this room to the SFU while the phone was (re)joining phone-to-phone (after a server restart): go there. */
+  onRedirect?: (to: 'cfsfu', epoch: number) => void;
   /** Something about the connection changed (status, how many are there, an error). */
   onState: (p: { status?: 'connecting' | 'connected' | 'disconnected'; participants?: number; error?: string | null; audioBlocked?: boolean }) => void;
   /** Who is talking right now (identities), measured a few times a second. */
@@ -382,16 +390,42 @@ function bind(): void {
     if (!deaf(identityOf(m.from) ?? m.from)) relayPlay(m.from, m.d);
   });
   // the socket came back with a new id: the voice room has forgotten us — go in again
-  socket.on('connect', () => { if (roomName && hooks) { const r = roomName, id = myIdentity, h = hooks, pub = !!localStream || wantPublish; void p2pLeave(true).then(() => p2pJoin(id, r, pub, h)); } });
+  socket.on('connect', () => {
+    if (!roomName || !hooks) return;
+    void rejoin(roomName, myIdentity, !!localStream || wantPublish, hooks);
+  });
+}
+
+/** Back in the room after the socket came back. A failed join is tried again (1, 2, 4, 8 s) — it used to be given up silently, leaving the phone without voice until it left the room. */
+async function rejoin(r: string, id: string, pub: boolean, h: P2PHooks): Promise<void> {
+  await p2pLeave(true);
+  for (let i = 0; i < 5; i++) {
+    try { await p2pJoin(id, r, pub, h); return; }
+    catch (e) {
+      if (e instanceof P2PRedirectError) { h.onRedirect?.(e.to, e.epoch); return; }
+      if (intentRoom !== r || !socket.connected && i >= 3) return;   // the player left (or joined another room) meanwhile
+      await new Promise(res => setTimeout(res, 1000 * 2 ** i));
+      if (intentRoom !== r) return;
+    }
+  }
 }
 
 let wantPublish = false;
+/** The room the player wants voice in (set by a join, forgotten by a real leave): what `rejoin` keeps trying for. */
+let intentRoom: string | null = null;
 
+/** Calls in flight share ONE request (two concurrent getUserMedia would leave one microphone open and forgotten). */
+let micPending: Promise<MediaStream | null> | null = null;
 /** The microphone, once (a tap may be needed on iOS); null when it cannot be had. */
-async function getMic(): Promise<MediaStream | null> {
-  if (localStream) return localStream;
+function getMic(): Promise<MediaStream | null> {
+  if (localStream) return Promise.resolve(localStream);
+  return micPending ??= acquireMic().finally(() => { micPending = null; });
+}
+async function acquireMic(): Promise<MediaStream | null> {
   try {
-    localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    if (localStream) { s.getTracks().forEach(t => t.stop()); return localStream; }   // somebody handed one over meanwhile
+    localStream = s;
     localAnalyser = analyserFor(localStream);
     relaySetStream(localStream);
     const t = myTrack();
@@ -405,13 +439,15 @@ async function getMic(): Promise<MediaStream | null> {
 export async function p2pJoin(identity: string, room: string, publish: boolean, h: P2PHooks): Promise<{ publish: boolean }> {
   bind();
   const my = ++seq;
+  intentRoom = room;
   roomName = room; myIdentity = identity; hooks = h; wantPublish = publish;
   h.onState({ status: 'connecting', error: null });
   const res: any = await new Promise(resolve => {
     const t = setTimeout(() => resolve({ ok: false, error: 'timeout' }), 8000);
-    socket.emit('p2p:join' as any, { room, identity, publish }, (r: unknown) => { clearTimeout(t); resolve(r); });
+    socket.emit('p2p:join' as any, { room, identity, publish, v: 2 }, (r: unknown) => { clearTimeout(t); resolve(r); });   // v:2 = "I follow a redirect to the SFU"
   });
   if (my !== seq) return { publish: false };
+  if (res?.redirect === 'cfsfu') { roomName = null; throw new P2PRedirectError('cfsfu', Number(res.epoch) || 0); }   // the room is on the SFU: not joined here, and not an error
   if (!res?.ok) { roomName = null; h.onState({ status: 'disconnected', error: res?.error === 'timeout' ? 'ხმოვანთან კავშირი ვერ დამყარდა' : (res?.error ?? '') }); throw new Error(res?.error ?? 'join failed'); }
   mySid = res.sid;
   wantPublish = !!res.publish;
@@ -439,6 +475,37 @@ export async function p2pSetMic(on: boolean): Promise<boolean> {
   const raw = localStream?.getAudioTracks()[0];
   if (raw) raw.enabled = on;
   return on;
+}
+
+/** Take the microphone now and keep it closed (a tap is when the phone allows it), so a later unmute needs no gesture. */
+export async function p2pWarmMic(): Promise<boolean> {
+  if (!wantPublish) return false;
+  return !!(await getMic());
+}
+export const p2pHasMic = (): boolean => !!localStream;
+/** Can this phone speak in the room it is in (false: it only listens)? */
+export const p2pPublishing = (): boolean => roomName !== null && wantPublish;
+
+/**
+ * Hand the live microphone over to the other kind of voice (cf ↔ p2p) when the room moves: a phone may not give the page a microphone again
+ * without a tap (an iPhone after a reload), and the move is made by a server message, not by a finger. Tracks stay open; the voice mask
+ * belongs to the old line and is built again by the new one.
+ */
+export function p2pTakeMic(): { stream: MediaStream; micOn: boolean } | null {
+  if (!localStream) return null;
+  const out = { stream: localStream, micOn };
+  localStream = null; localAnalyser = null; micOn = false;
+  void dropMask();
+  relaySetStream(null);
+  return out;
+}
+export function p2pAdoptMic(m: { stream: MediaStream; micOn: boolean } | null): void {
+  if (!m || localStream) return;
+  if (m.stream.getAudioTracks().every(t => t.readyState === 'ended')) return;   // a stale one: the join asks the phone for a new microphone
+  localStream = m.stream;
+  localAnalyser = analyserFor(m.stream);
+  const raw = m.stream.getAudioTracks()[0];
+  if (raw) raw.enabled = micOn;   // closed until the voice layer opens it
 }
 
 /** 🎭 Puts the voice mask on the microphone (or takes it off). Before the microphone exists it only remembers. */
@@ -471,16 +538,19 @@ async function dropMask(): Promise<void> {
   if (p) await p.destroy().catch(() => {});
 }
 
-/** 📷 The camera on or off. Returns the picture to show in one's own tile (null when it is off). */
-export async function p2pSetCamera(on: boolean, facing?: 'user' | 'environment'): Promise<MediaStream | null> {
+/** What the camera is asked for (small: in a mesh every phone sends its picture to every other). */
+export const CAMERA_CONSTRAINTS = (facing?: 'user' | 'environment'): MediaStreamConstraints => ({
+  video: { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15, max: 20 }, facingMode: facing ?? 'user' },
+});
+
+/** 📷 The camera on or off. Returns the picture to show in one's own tile (null when it is off). `acquired`: a camera stream the caller already took (inside the tap). */
+export async function p2pSetCamera(on: boolean, facing?: 'user' | 'environment', acquired?: MediaStream | null): Promise<MediaStream | null> {
   if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
   if (!on) {
     peers.forEach(p => { void p.pc.getSenders()[1]?.replaceTrack(null).catch(() => {}); send(p.sid, { t: 'cam', on: false }); });
     return null;
   }
-  camStream = await navigator.mediaDevices.getUserMedia({
-    video: { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15, max: 20 }, facingMode: facing ?? 'user' },
-  });
+  camStream = acquired ?? await navigator.mediaDevices.getUserMedia(CAMERA_CONSTRAINTS(facing));
   const t = camTrack();
   peers.forEach(p => {
     const sender = p.pc.getSenders()[1];
@@ -501,6 +571,7 @@ export async function p2pStartAudio(): Promise<boolean> {
 
 export async function p2pLeave(keepMic = false): Promise<void> {
   seq++;
+  if (!keepMic) intentRoom = null;
   if (roomName) socket.emit('p2p:leave' as any);
   roomName = null;
   [...peers.keys()].forEach(closePeer);

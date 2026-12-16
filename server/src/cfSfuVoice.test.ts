@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerCfSfuVoice, refreshCfHidden, _cfRooms } from './cfSfuVoice.js';
 import { voiceMode } from './routes/livekitRoutes.js';
-import { _setCfFetch } from './services/cfSfuService.js';
+import { _setCfFetch, _cfTune, _cfTuneReset } from './services/cfSfuService.js';
+import { _resetCfApiHealth } from './services/cfApiHealth.js';
+import { _resetVoiceRoomMode, roomMode } from './voiceRoomMode.js';
 import { setWatchHidden } from './lib/stealth.js';
 
 type Handler = (data: any, cb?: (r: any) => void) => void;
@@ -11,6 +13,7 @@ interface Call { method: string; url: string; auth: string | null; body: any }
 
 function setup(env: Record<string, string | undefined> = { VOICE_MODE: 'cfsfu', CF_SFU_APP_ID: 'app1', CF_SFU_APP_SECRET: 'SECRET-xyz' }) {
   for (const k of ['VOICE_MODE', 'CF_SFU_APP_ID', 'CF_SFU_APP_SECRET']) { if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; }
+  _cfTune({ backoffMs: 1, retryAfterCapMs: 5 });   // Cloudflare retries (services/cfSfuService.ts) without real waiting
   const calls: Call[] = [];
   let n = 0, fail = false;
   let hook: ((url: string, body: any) => Response | undefined) | null = null;
@@ -41,7 +44,7 @@ function setup(env: Record<string, string | undefined> = { VOICE_MODE: 'cfsfu', 
   };
   return { calls, emitted, mk, fail: (v: boolean) => { fail = v; }, hook: (f: typeof hook) => { hook = f; } };
 }
-const clear = () => { _cfRooms().clear(); _setCfFetch(null); for (const k of ['VOICE_MODE', 'CF_SFU_APP_ID', 'CF_SFU_APP_SECRET']) delete process.env[k]; };
+const clear = () => { _cfRooms().clear(); _setCfFetch(null); _cfTuneReset(); _resetCfApiHealth(); _resetVoiceRoomMode(); for (const k of ['VOICE_MODE', 'CF_SFU_APP_ID', 'CF_SFU_APP_SECRET']) delete process.env[k]; };
 
 test('mode is cfsfu only with VOICE_MODE=cfsfu and both settings; otherwise p2p', () => {
   const sv = { ...process.env };
@@ -122,18 +125,26 @@ test('a listen-only member cannot push; a hidden watcher is not announced and no
   } finally { setWatchHidden('pw', false); clear(); }
 });
 
-test('a Cloudflare failure gives fallback (join and push)', async () => {
+test('a Cloudflare failure gives fallback (join and push); a publisher\'s failure moves the WHOLE room to p2p, and the answer says so', async () => {
   const t = setup();
   try {
     const a = t.mk('sa', 'pa');
     t.fail(true);
     const r = await a.ask('cf:join', { room: 'r3', identity: 'pa', publish: true });
     assert.equal(r.ok, false); assert.equal(r.fallback, true);
+    assert.equal(r.error, 'room-p2p'); assert.equal(r.mode, 'p2p'); assert.ok(r.epoch >= 2);   // the retries ran (3 tries), then the room was moved
+    assert.equal(t.calls.filter(c => c.url.endsWith('/sessions/new')).length, 3);
     t.fail(false);
-    assert.equal((await a.ask('cf:join', { room: 'r3', identity: 'pa', publish: true })).ok, true);
+    // sticky: even with Cloudflare healthy again, the room stays phone-to-phone until it is empty for a minute
+    const again = await a.ask('cf:join', { room: 'r3', identity: 'pa', publish: true });
+    assert.equal(again.ok, false); assert.equal(again.error, 'room-p2p');
+    // a push failure of a member that joined fine: same, and no secret in the answer
+    const b = t.mk('sb', 'pb');
+    assert.equal((await b.ask('cf:join', { room: 'r3b', identity: 'pb', publish: true })).ok, true);
     t.fail(true);
-    const p = await a.ask('cf:push', { sdp: SDP, mid: '0' });
-    assert.equal(p.ok, false); assert.equal(p.fallback, true);
+    const p = await b.ask('cf:push', { sdp: SDP, mid: '0' });
+    assert.equal(p.ok, false); assert.equal(p.fallback, true); assert.equal(p.mode, 'p2p');
+    assert.equal(roomMode('r3b').mode, 'p2p');
     assert.ok(!JSON.stringify(p).includes('SECRET'));
   } finally { clear(); }
 });

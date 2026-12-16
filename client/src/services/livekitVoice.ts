@@ -25,22 +25,41 @@ function loadLk(): Promise<void> {
     roomOptionsFor = o.roomOptionsFor;
   }).catch(e => { lkLoad = null; throw e; });
 }
-import { emitWithAck } from '@/lib/socket';
+import { emitWithAck, socket } from '@/lib/socket';
 import { tNow } from '@/store/langStore';
 import { voiceHeadcount } from '@/lib/voiceCount';
-import type { VoiceLink } from '@/lib/cfSfuHelpers';
+import { backoffMs, type VoiceLink } from '@/lib/cfSfuHelpers';
 import { applyVoiceMask, resetVoiceMask, type VoiceMaskPreset } from '@/lib/voiceMask';
 import { prepareCapture, prepareAmbient, setCaptureLive } from '@/lib/voiceCapture';
 import { setNativeVoiceActive } from '@/lib/nativeVoice';
 import type { Disguise } from '@/lib/voiceDisguise';
-import { p2pSetListenMuted, p2pSetListenOnly, p2pSetMaskTag, p2pJoin, p2pLeave, p2pSetMic, p2pStartAudio, p2pActive, p2pApplyMask, p2pSetCamera } from '@/services/p2pVoice';
-import { cfSetListenMuted, cfSetListenOnly, cfJoin, cfLeave, cfActive, cfSetMic, cfStartAudio, cfApplyMask, cfSetMaskTag, cfReportFallback, CfFallbackError } from '@/services/cfSfuVoice';
+import {
+  p2pSetListenMuted, p2pSetListenOnly, p2pSetMaskTag, p2pJoin, p2pLeave, p2pSetMic, p2pStartAudio, p2pActive, p2pApplyMask, p2pSetCamera,
+  p2pWarmMic, p2pHasMic, p2pPublishing, p2pTakeMic, p2pAdoptMic, P2PRedirectError, CAMERA_CONSTRAINTS,
+} from '@/services/p2pVoice';
+import {
+  cfSetListenMuted, cfSetListenOnly, cfJoin, cfLeave, cfActive, cfSetMic, cfStartAudio, cfApplyMask, cfSetMaskTag, cfSupported,
+  cfWarmMic, cfHasMic, cfPublishing, cfTakeMic, cfAdoptMic, CfFallbackError,
+} from '@/services/cfSfuVoice';
+import { prefetchIceServers } from '@/services/voiceIce';
+import { parseRoomModeAck, pickTransport, shouldApplyMode, ROOM_MODE_ASK_MS, DEMOTE_WAIT_MS, MAX_HOPS, kindOf, type Transport, type RoomModeAck } from '@/lib/voiceTransport';
+import { tapAction, shouldResumeMic, needsTapState, noTapState } from '@/lib/micTurn';
 
 /** Either kind of phone-side voice (p2p mesh or Cloudflare SFU) is running: the two answer to the same calls below. */
 const meshOn = (): boolean => p2pActive() || cfActive();
 const mSetMic = (on: boolean): Promise<boolean> => (cfActive() ? cfSetMic(on) : p2pSetMic(on));
 const mStartAudio = (): Promise<boolean> => (cfActive() ? cfStartAudio() : p2pStartAudio());
 const mApplyMask = (preset: VoiceMaskPreset | null): Promise<void> => (cfActive() ? cfApplyMask(preset) : p2pApplyMask(preset));
+const mWarmMic = (): Promise<boolean> => (cfActive() ? cfWarmMic() : p2pWarmMic());
+const mHasMic = (): boolean => (cfActive() ? cfHasMic() : p2pHasMic());
+const mPublishing = (): boolean => (cfActive() ? cfPublishing() : p2pPublishing());
+type LiveMic = { stream: MediaStream; micOn: boolean };
+/** The live microphone, taken out of whichever line holds it, to be given to the next line (a phone may not give it again without a tap). */
+const takeMic = (): LiveMic | null => cfTakeMic() ?? p2pTakeMic();
+const giveMic = (to: 'cfsfu' | 'p2p', m: LiveMic | null): void => { if (to === 'p2p') p2pAdoptMic(m); else cfAdoptMic(m); };
+const dropMic = (m: LiveMic | null): void => { try { m?.stream.getTracks().forEach(t => t.stop()); } catch { /* gone */ } };
+const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+const vdbg = (...a: unknown[]): void => { try { console.info('[voice]', ...a); } catch { /* no console */ } };
 
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? '';
@@ -64,6 +83,13 @@ export interface LiveKitVoiceState {
   /** Browser blocked remote audio autoplay (mobile) — needs a tap to unlock. */
   audioBlocked: boolean;
   /**
+   * The microphone SHOULD be on (the player joined, or it is his turn) but the phone would not open it without a tap (iOS after a reload):
+   * the voice bar shows a big pulsing "tap" button, and the next tap anywhere opens it.
+   */
+  micNeedsTap: boolean;
+  /** Why it waits for a tap: his turn has begun ('turn'), or he has just joined ('join'). */
+  micTapWhy: 'turn' | 'join' | null;
+  /**
    * How the voice line is doing, for the little dot in the voice bar (only the Cloudflare/p2p paths report anything but 'ok'):
    * 'reconnecting' = it is mending itself, 'p2p' = the SFU was given up and the room goes phone to phone, 'failed' = joining did not work (retry button).
    */
@@ -74,7 +100,7 @@ export interface LiveKitVoiceState {
 }
 
 const INITIAL: LiveKitVoiceState = {
-  status: 'disconnected', room: null, micEnabled: false, dead: false, forceMuted: false, forceMuteReason: null, cameraOn: false, participants: 0, audioBlocked: false, link: 'ok', rev: 0, error: null,
+  status: 'disconnected', room: null, micEnabled: false, dead: false, forceMuted: false, forceMuteReason: null, cameraOn: false, participants: 0, audioBlocked: false, micNeedsTap: false, micTapWhy: null, link: 'ok', rev: 0, error: null,
 };
 
 // ── Module-level singleton ─────────────────────────────────────────────
@@ -367,22 +393,32 @@ export async function startLiveKitAudio(): Promise<void> {
   catch { /* still blocked — user can retry */ }
 }
 
-// Cache the server's LiveKit-enabled flag so the UI can mount the voice path
-// from runtime config alone (just the 3 LIVEKIT_* env vars — no client rebuild).
+// What /livekit/status said, kept ONLY as the fallback for a join whose `voice:room_mode` got no answer (see askRoomMode) and for the "voice is on" flag
+// of the UI. It is looked at again after 5 minutes (a tab that stays open for days), and a failed look is never remembered.
+const MODE_TTL_MS = 5 * 60_000;
 let _enabledCache: boolean | null = null;
-/** How voice travels, as the server says: through LiveKit, or phone to phone (services/p2pVoice.ts). */
-let _mode: 'livekit' | 'p2p' | 'cfsfu' = 'livekit';
+/** How voice travels, as the server last said: through LiveKit, the Cloudflare SFU, or phone to phone (services/p2pVoice.ts). Phone to phone is what an unknown server is assumed to do: a room on the SFU redirects it. */
+let _mode: Transport = 'p2p';
+let _modeAt = 0;
 /** Synchronous cached enabled flag (null until the first probe resolves). */
 export function getLiveKitEnabledCached(): boolean | null { return _enabledCache; }
-export async function fetchLiveKitEnabled(): Promise<boolean> {
-  if (_enabledCache !== null) return _enabledCache;
+async function loadStatus(): Promise<boolean> {
   try {
     const res = await fetch(`${SERVER_URL}/livekit/status?v=2`);
     const json = await res.json();
     _enabledCache = !!json?.enabled;
     _mode = json?.mode === 'p2p' ? 'p2p' : json?.mode === 'cfsfu' ? 'cfsfu' : 'livekit';
-  } catch { _enabledCache = false; }
-  return _enabledCache;
+    _modeAt = Date.now();
+    return _enabledCache;
+  } catch {
+    // A failed look is NOT remembered: it used to cache "voice is off" for as long as the page stayed open, so a phone that opened the app in a bad
+    // moment (a redeploy, a weak signal) never got voice in any game until it was reloaded. The server always says voice is on.
+    return _enabledCache ?? true;
+  }
+}
+export async function fetchLiveKitEnabled(): Promise<boolean> {
+  if (_enabledCache !== null) { if (Date.now() - _modeAt >= MODE_TTL_MS) void loadStatus(); return _enabledCache; }
+  return loadStatus();
 }
 
 async function fetchToken(identity: string, roomId: string, canPublish: boolean): Promise<{ token: string; url: string }> {
@@ -409,14 +445,31 @@ async function fetchToken(identity: string, roomId: string, canPublish: boolean)
 export interface JoinVoiceOpts {
   /** false → join muted & listen-only (player already dead). */
   alive?: boolean;
+  /** false → do not switch the microphone on after joining (a transport switch of a player who had it off, or locked by the game). Default true. */
+  startMic?: boolean;
 }
 
 /**
- * Join the LiveKit room for `roomId` as `identity`. Idempotent for the same
- * room; switching rooms leaves the previous one first. livekit-client handles
- * auto-reconnect internally.
+ * Join the voice room `roomId` as `identity`. Idempotent for the same room; switching rooms leaves the previous one first.
+ *
+ * HOW the room travels is the SERVER's word, asked at EVERY join (`voice:room_mode`, see askRoomMode): the Cloudflare SFU, phone to phone, or LiveKit.
+ * What this page cached from /livekit/status when it loaded is only the fallback for a question that got no answer. And the transport of a ROOM never
+ * changes for one phone alone: when the SFU cannot be used by a speaker, the server moves the whole room and tells everybody (`voice:mode`, see
+ * switchTransport) — a phone that went phone-to-phone by itself would be in another server room, deaf to the others and unheard by them.
  */
 let lastJoin: { identity: string; roomId: string; opts: JoinVoiceOpts } | null = null;
+/** Bumped by every NEW intent (a join, a real leave): a transport hand-over or a join that was started under an older one gives up when it sees the change. */
+let intentGen = 0;
+/** The single transport hand-over that is running (cf → p2p), so the server's broadcast, a rejoin's answer and a failed line do not each start one. */
+let switching: Promise<void> | null = null;
+/** What the server last said about the room this phone is in (the epoch makes late or repeated `voice:mode` messages harmless). */
+let roomKnown: { room: string; mode: Transport; epoch: number } | null = null;
+/** The player wants his microphone on whenever he may have it (false once he switched it off himself). */
+let micIntent = true;
+/** The line was locked (force-muted) while the microphone was wanted but not open: lifting the lock must open it, whatever the gate remembered. */
+let lockOwed = false;
+
+const rememberRoomMode = (roomId: string, mode: Transport, epoch: number): void => { if (roomId) roomKnown = { room: roomId, mode, epoch }; };
 
 /** The red "თავიდან ცდა" button: run the last join again from scratch (keeps the dead / force-muted state). */
 export async function retryLiveKitVoice(): Promise<void> {
@@ -430,17 +483,63 @@ export async function retryLiveKitVoice(): Promise<void> {
   if (forceMuted && meshOn()) await setLiveKitForceMuted(true, forceMuteReason);
 }
 
+/** Ask the server how this room travels (cheap: no Cloudflare call). Null when there is no answer within 2 s — an older server, or a bad line. */
+function askRoomMode(roomId: string): Promise<RoomModeAck | null> {
+  return new Promise(resolve => {
+    let done = false;
+    const finish = (v: RoomModeAck | null) => { if (!done) { done = true; clearTimeout(t); socket.off('connect', go); resolve(v); } };
+    const t = setTimeout(() => finish(null), ROOM_MODE_ASK_MS);
+    const go = () => { try { socket.emit('voice:room_mode' as any, { room: roomId }, (r: unknown) => finish(parseRoomModeAck(r))); } catch { finish(null); } };
+    if (socket.connected) go(); else socket.once('connect', go);   // right after a page load the socket may still be connecting
+  });
+}
+
+/**
+ * The SFU cannot be used by this phone and it speaks: ask the server to move the WHOLE room to phone-to-phone, never to go there alone.
+ * 'p2p': the room is p2p (join it). 'cfsfu': the server did not move it (keep trying the SFU). 'unknown': no word at all — an older server or no
+ * line — then this phone goes p2p after DEMOTE_WAIT_MS, as the old build always did.
+ */
+async function requestDemote(roomId: string, why: string): Promise<'p2p' | 'cfsfu' | 'unknown'> {
+  const ack = await new Promise<{ ok?: boolean; mode?: string; epoch?: number } | null>(resolve => {
+    const t = setTimeout(() => resolve(null), DEMOTE_WAIT_MS);
+    try { socket.emit('voice:demote' as any, { room: roomId, why: kindOf(why) }, (r: any) => { clearTimeout(t); resolve(r ?? null); }); }
+    catch { clearTimeout(t); resolve(null); }
+  });
+  if (ack?.ok && (ack.mode === 'p2p' || ack.mode === 'cfsfu')) {
+    rememberRoomMode(roomId, ack.mode, Number(ack.epoch) || 0);
+    return ack.mode;
+  }
+  // Refused (not in the room any more, rate limit) or not answered: the room's own answer is the truth, so a lost packet never sends a phone off alone
+  const a = await askRoomMode(roomId);
+  if (a?.mode === 'p2p' || a?.mode === 'cfsfu') { rememberRoomMode(roomId, a.mode, a.epoch); return a.mode; }
+  return 'unknown';
+}
+
 export async function joinLiveKitVoice(identity: string, roomId: string, opts: JoinVoiceOpts = {}): Promise<void> {
   if (currentRoomId === roomId && room && room.state !== ConnectionState.Disconnected) {
     return; // already in this room
   }
   if (currentRoomId === roomId && meshOn()) return;
   lastJoin = { identity, roomId, opts };
-  await leaveLiveKitVoice({ switching: true });
-  await fetchLiveKitEnabled();
-  if (_mode === 'cfsfu') return joinCf(identity, roomId, opts);
-  if (_mode === 'p2p') return joinP2P(identity, roomId, opts);
+  const gen = ++intentGen;
+  micIntent = opts.startMic !== false; lockOwed = false;
+  bindGlue();
+  prefetchIceServers();   // the SFU connections want STUN + TURN: have the list ready when the join gets there
+  await teardown({ switching: true });
+  if (gen !== intentGen) return;
+  const [, ack] = await Promise.all([fetchLiveKitEnabled(), askRoomMode(roomId)]);
+  if (gen !== intentGen) return;
+  const pick = pickTransport({ ack, cached: _mode, cfOk: cfSupported() });
+  rememberRoomMode(roomId, pick.transport, pick.epoch);
+  vdbg('join', pick.transport, 'epoch', pick.epoch, pick.source === 'server' ? '(server)' : '(cached: no answer)');
+  if (pick.needsDemote) { await requestDemote(roomId, 'unsupported'); if (gen !== intentGen) return; }   // this browser cannot do the SFU: the room moves, with everybody
+  if (pick.transport === 'cfsfu') return joinCf(identity, roomId, opts);
+  if (pick.transport === 'p2p') return joinP2P(identity, roomId, opts);
+  return joinLiveKit(identity, roomId, opts);
+}
 
+/** The LiveKit way (VOICE_MODE=livekit on the server). */
+async function joinLiveKit(identity: string, roomId: string, opts: JoinVoiceOpts): Promise<void> {
   const seq = ++joinSeq;
   const alive = opts.alive !== false;
   currentRoomId = roomId;
@@ -508,86 +607,188 @@ function meshHooks() {
     onSpeaking: (who: Set<string>) => { speakingIdentities = who; bumpRev(); },
     onVideo: (id: string, stream: MediaStream | null) => { if (stream) remoteVideo.set(id, stream); else remoteVideo.delete(id); bumpRev(); },
     onMask: (id: string, tag: string | null) => setRemoteMask(id, tag),
+    /** After a server restart the room may be on the SFU again: a phone that was phone-to-phone goes there with the others. */
+    onRedirect: (_to: 'cfsfu', epoch: number) => { if (currentRoomId) rememberRoomMode(currentRoomId, 'cfsfu', epoch); void switchTransport('cfsfu', 'redirect'); },
   };
 }
 
 let cfIdentity = '';
+function cfHooks() {
+  return {
+    ...meshHooks(),
+    /** The SFU does not work for this SPEAKER (its line kept failing): the server is asked to move the whole room — this phone never goes alone. */
+    onFallback: (why: string) => { void roomToP2P(why); },
+    onRoomMode: (m: { mode: Transport; epoch: number }) => { if (currentRoomId) rememberRoomMode(currentRoomId, m.mode, m.epoch); },
+    onRoomMoved: () => { void switchTransport('p2p', 'room-p2p'); },
+  };
+}
+
+/** Switch the microphone on after a join, for a speaker who wants it; if the phone will not open it without a tap, show the "tap" button. */
+async function openMicAfterJoin(publish: boolean, alive: boolean, opts: JoinVoiceOpts): Promise<void> {
+  void mApplyMask(desired());   // a mask asked for before the microphone existed is remembered by the line and put on when it opens
+  if (!publish || !alive) return;
+  if (opts.startMic === false) return;
+  if (state.forceMuted) { lockOwed = micIntent; return; }   // the game has the line locked: the microphone is opened when the lock is lifted (or by the first tap)
+  try {
+    prepareCapture();
+    await mSetMic(true);
+    if (state.forceMuted || state.dead) { await mSetMic(false).catch(() => {}); return; }   // a lock came while it was opening
+    setCaptureLive(true); micLive = true;
+    patch({ micEnabled: true, ...noTapState });
+  } catch { patch({ ...needsTapState('join'), error: null }); }
+}
+
 /**
- * Voice through the Cloudflare SFU (services/cfSfuVoice.ts). Anything wrong when joining (API error, unsupported browser)
- * and this very session goes phone to phone instead — the player only notices nothing. Camera is not carried by the SFU.
+ * Voice through the Cloudflare SFU (services/cfSfuVoice.ts). Anything wrong when joining (API error, a connection that does not come up) and the
+ * SPEAKER asks the server to move the WHOLE room to phone-to-phone (never goes there alone); a phone that only listens keeps trying the SFU.
+ * Camera is not carried by the SFU.
  */
-async function joinCf(identity: string, roomId: string, opts: JoinVoiceOpts): Promise<void> {
+async function joinCf(identity: string, roomId: string, opts: JoinVoiceOpts, hops = MAX_HOPS): Promise<void> {
   const seq = ++joinSeq;
   const alive = opts.alive !== false;
   currentRoomId = roomId; cfIdentity = identity;
-  patch({ status: 'connecting', room: roomId, dead: !alive, micEnabled: false, error: null });
-  try {
-    const r = await cfJoin(identity, roomId, alive, { ...meshHooks(), onFallback: why => { void cfToP2P(why); } });
-    publishMaskTag();
-    if (seq !== joinSeq) return;
-    setNativeVoiceActive(true);
-    if (r.publish && alive && !state.forceMuted) {
-      try { prepareCapture(); await mSetMic(true); setCaptureLive(true); micLive = true; patch({ micEnabled: true }); void mApplyMask(desired()); }
-      catch { patch({ micEnabled: false, error: null }); armP2PMicGestureRetry(); }
-    }
-  } catch (e: any) {
-    if (seq !== joinSeq) return;
-    if (e instanceof CfFallbackError) {
-      console.warn('[voice] Cloudflare SFU unavailable, using p2p:', e.kind);
+  patch({ status: 'connecting', room: roomId, dead: !alive, micEnabled: false, ...noTapState, error: null });
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const r = await cfJoin(identity, roomId, alive, cfHooks());
+      publishMaskTag();
+      if (seq !== joinSeq) return;
+      if (attempt > 0) patch({ link: 'ok' });   // it took retries (the bar said "reconnecting"): it is joined now
+      setNativeVoiceActive(true);
+      await openMicAfterJoin(r.publish, alive, opts);
+      return;
+    } catch (e: any) {
+      if (seq !== joinSeq) return;
+      if (!(e instanceof CfFallbackError)) { patch({ status: 'disconnected', error: friendlyLiveKitError(e), link: 'failed' }); currentRoomId = null; return; }
+      const mic = cfTakeMic();   // the microphone the failed attempt took stays open for whatever comes next
       await cfLeave(false).catch(() => {});
-      currentRoomId = null;
-      return joinP2P(identity, roomId, opts);
+      if (seq !== joinSeq) { dropMic(mic); return; }
+      // 1. the server says the room is phone-to-phone (it moved, maybe because of this very failure): join it that way, with everybody else
+      if (e.kind === 'room-p2p') { currentRoomId = null; giveMic('p2p', mic); return joinP2P(identity, roomId, opts, hops - 1); }
+      // 2. the SFU does not work for this phone. A speaker asks for the room to be moved (and follows the answer); a listener has no say and keeps trying
+      if (alive || e.kind === 'unsupported') {
+        console.warn('[voice] Cloudflare SFU unusable for this phone, asking the server to move the room:', e.kind);
+        const r = await requestDemote(roomId, e.kind);
+        if (seq !== joinSeq) { dropMic(mic); return; }
+        if (r !== 'cfsfu') { currentRoomId = null; giveMic('p2p', mic); return joinP2P(identity, roomId, opts, hops - 1); }
+      }
+      // 3. still the SFU (a listener, or the server did not move the room): try again, slowly; the room may be moved meanwhile
+      giveMic('cfsfu', mic);
+      patch({ link: 'reconnecting' });
+      await sleep(backoffMs(attempt));
+      if (seq !== joinSeq) return;
+      const a = await askRoomMode(roomId);
+      if (seq !== joinSeq) return;
+      if (a?.mode === 'p2p') { rememberRoomMode(roomId, 'p2p', a.epoch); currentRoomId = null; return joinP2P(identity, roomId, opts, hops - 1); }
     }
-    patch({ status: 'disconnected', error: friendlyLiveKitError(e), link: 'failed' }); currentRoomId = null;
   }
 }
 
-/** The SFU failed in the middle of a session, or a camera is wanted: carry on in the same room the p2p way, keeping mute state. */
-async function cfToP2P(why: string): Promise<void> {
-  const rid = currentRoomId, id = cfIdentity;
-  if (!rid) return;
-  const { dead, forceMuted, forceMuteReason } = state;
-  cfReportFallback(rid, why.replace(/[^a-z-]/gi, '').slice(0, 12) || 'switch');
-  await cfLeave(false).catch(() => {});   // also lets go of the microphone: p2p asks for its own
-  await leaveLiveKitVoice({ switching: true });
-  await joinP2P(id, rid, { alive: !dead });
-  if (state.status === 'disconnected') return;   // joinP2P failed: the bar shows the red retry
-  patch({ link: 'p2p' });   // the blue dot: the SFU was given up for this session
-  if (forceMuted) await setLiveKitForceMuted(true, forceMuteReason);
-}
-
 /** The same join, phone to phone: no token, no LiveKit room — our server only introduces the phones. */
-async function joinP2P(identity: string, roomId: string, opts: JoinVoiceOpts): Promise<void> {
+async function joinP2P(identity: string, roomId: string, opts: JoinVoiceOpts, hops = MAX_HOPS): Promise<void> {
   const seq = ++joinSeq;
   const alive = opts.alive !== false;
   currentRoomId = roomId;
-  patch({ status: 'connecting', room: roomId, dead: !alive, micEnabled: false, error: null });
+  patch({ status: 'connecting', room: roomId, dead: !alive, micEnabled: false, ...noTapState, error: null });
   try {
     const r = await p2pJoin(identity, roomId, alive, meshHooks());
     publishMaskTag();
     if (seq !== joinSeq) return;
     setNativeVoiceActive(true);
-    if (r.publish && alive && !state.forceMuted) {
-      try { prepareCapture(); await mSetMic(true); setCaptureLive(true); micLive = true; patch({ micEnabled: true }); void mApplyMask(desired()); }
-      catch { patch({ micEnabled: false, error: null }); armP2PMicGestureRetry(); }
-    }
+    await openMicAfterJoin(r.publish, alive, opts);
   } catch (e: any) {
-    if (seq === joinSeq) { patch({ status: 'disconnected', error: friendlyLiveKitError(e), link: 'failed' }); currentRoomId = null; }
+    if (seq !== joinSeq) return;
+    // the room is on the SFU (the server says so): it is joined THERE — a phone alone on p2p would be deaf to everybody
+    if (e instanceof P2PRedirectError && hops > 0) { rememberRoomMode(roomId, 'cfsfu', e.epoch); const mic = p2pTakeMic(); currentRoomId = null; giveMic('cfsfu', mic); return joinCf(identity, roomId, opts, hops - 1); }
+    patch({ status: 'disconnected', error: friendlyLiveKitError(e), link: 'failed' }); currentRoomId = null;
   }
 }
 
-function armP2PMicGestureRetry(): void {
-  const retry = () => {
-    document.removeEventListener('touchend', retry);
-    document.removeEventListener('click', retry);
-    if (!meshOn() || state.dead || state.forceMuted || state.micEnabled) return;
-    prepareCapture();
-    mSetMic(true).then(on => patch({ micEnabled: on, error: null })).catch(() => {});
-    void mStartAudio().then(ok => patch({ audioBlocked: !ok }));
-  };
-  document.addEventListener('touchend', retry, { once: true, passive: true });
-  document.addEventListener('click', retry, { once: true });
+/** A speaker's SFU line gave up: ask the server to move the room, then follow its word (or, without one, go p2p after a few seconds). */
+async function roomToP2P(why: string): Promise<void> {
+  const rid = currentRoomId;
+  if (!rid) return;
+  const r = await requestDemote(rid, why);
+  if (rid !== currentRoomId) return;
+  if (r === 'cfsfu') return;   // the server did not move it: the line keeps healing by itself
+  await switchTransport('p2p', why);
 }
+
+/**
+ * Carry on in the SAME room over the other transport (cf → p2p when the server moved the room; p2p → cf after a restart redirected it), keeping what the
+ * player had: dead, the game's mute lock and its reason, his own microphone choice, the mask, the listen-muted state. Not a failure: nothing is reported.
+ * One at a time (a second request while one runs gets the same promise), and given up when the player leaves or joins another room meanwhile.
+ */
+function switchTransport(to: 'p2p' | 'cfsfu', why: string): Promise<void> {
+  if (switching) return switching;
+  const rid = currentRoomId, j = lastJoin;
+  if (!rid || !j || j.roomId !== rid) return Promise.resolve();
+  const on = cfActive() ? 'cfsfu' : p2pActive() ? 'p2p' : null;
+  if (on === to || (on === null && to === 'p2p')) return Promise.resolve();
+  const gen = intentGen;
+  const keep = { dead: state.dead, forceMuted: state.forceMuted, reason: state.forceMuteReason, micWanted: (state.micEnabled || state.micNeedsTap) && micIntent, owed: lockOwed };
+  vdbg('moving this room to', to, '(' + why + ')');
+  const p = (async () => {
+    const mic = takeMic();   // keep the live microphone: a phone may not give a new one without a tap
+    await teardown({ switching: true });
+    if (gen !== intentGen) { dropMic(mic); return; }
+    giveMic(to, mic);
+    const o: JoinVoiceOpts = { ...j.opts, alive: !keep.dead, startMic: keep.micWanted && !keep.forceMuted };
+    rememberRoomMode(rid, to, roomKnown?.room === rid ? roomKnown.epoch : 0);
+    if (to === 'p2p') await joinP2P(j.identity, rid, o); else await joinCf(j.identity, rid, o);
+    if (gen !== intentGen || state.status === 'disconnected') return;
+    if (to === 'p2p') patch({ link: 'p2p' });   // the blue dot: this room goes phone to phone now
+    if (keep.forceMuted) { lockOwed = keep.owed || keep.micWanted; await setLiveKitForceMuted(true, keep.reason); }
+  })().catch(e => { vdbg('switch failed:', e?.message ?? e); }).finally(() => { switching = null; });
+  switching = p;
+  return p;
+}
+
+// ── the server's word about a room, and the taps ────────────────────────────────────────────────
+let glueBound = false;
+let lastTapAt = 0;
+function bindGlue(): void {
+  if (glueBound) return;
+  glueBound = true;
+  // The server moved this room to phone-to-phone: everybody in it follows, at once (a stale or repeated message changes nothing: epochs).
+  socket.on('voice:mode' as any, (m: { room?: unknown; mode?: unknown; epoch?: unknown }) => {
+    const roomId = String(m?.room ?? '');
+    if (!roomId || roomId !== currentRoomId) return;
+    const cur = roomKnown && roomKnown.room === roomId ? { mode: roomKnown.mode, epoch: roomKnown.epoch } : null;
+    if (!shouldApplyMode(cur, { mode: m?.mode, epoch: m?.epoch })) return;
+    rememberRoomMode(roomId, m!.mode as Transport, Number(m!.epoch));
+    if (m!.mode === 'p2p' && cfActive()) void switchTransport('p2p', 'room-mode');
+  });
+  if (typeof document !== 'undefined') {
+    document.addEventListener('touchend', onTap, { passive: true });
+    document.addEventListener('click', onTap);
+  }
+}
+
+/**
+ * A tap anywhere is the one moment the phone lets the page take the microphone (an iPhone after a reload, or when the game had the line locked at
+ * the join): open it when it should be on and is not; or just take it, closed, when the game has the line locked — so the unlock at the speaker's
+ * turn (a server message, not a finger) needs no gesture any more. See lib/micTurn.ts.
+ */
+function onTap(e?: Event): void {
+  if (e && e.isTrusted === false) return;   // only a real finger counts: a script's .click() is no gesture to the phone, so it would only fail (and look like a refusal)
+  const now = Date.now();
+  if (now - lastTapAt < 400 || !meshOn()) return;
+  lastTapAt = now;
+  const act = tapAction({ publishing: mPublishing(), dead: state.dead, forceMuted: state.forceMuted, micEnabled: state.micEnabled, micNeedsTap: state.micNeedsTap, hasStream: mHasMic(), intent: micIntent });
+  if (act === 'open') {
+    prepareCapture();
+    mSetMic(true).then(on => { tapFails = 0; if (on !== micLive) { setCaptureLive(on); micLive = on; } patch({ micEnabled: on, ...noTapState, error: null }); void mApplyMask(desired()); })
+      .catch((err: any) => {
+        // refused although a finger touched the screen: the permission is the problem, not the lack of a tap — say so, and stop pulsing after the second time
+        tapFails++;
+        patch({ micEnabled: false, error: friendlyLiveKitError(err), ...(tapFails >= 2 ? noTapState : {}) });
+      });
+  } else if (act === 'warm') {
+    void mWarmMic().catch(() => {});
+  }
+}
+let tapFails = 0;
 
 /** Map raw browser/LiveKit errors to something a player can act on. */
 function friendlyLiveKitError(e: any): string {
@@ -634,12 +835,13 @@ function armLiveKitMicGestureRetry(r: Room): void {
 export async function setLiveKitMic(enabled: boolean): Promise<void> {
   if (meshOn()) {
     if ((state.dead || state.forceMuted) && enabled) return;
+    micIntent = enabled; lockOwed = false;   // what the player chose: a microphone he switched off stays off through the game's locks
     try {
       if (enabled) prepareCapture();
       const on = await mSetMic(enabled);
       if (on !== micLive) { setCaptureLive(on); micLive = on; }
-      patch({ micEnabled: on, error: null });
-    } catch (e: any) { patch({ micEnabled: false, error: enabled ? friendlyLiveKitError(e) : null }); }
+      patch({ micEnabled: on, ...noTapState, error: null });
+    } catch (e: any) { patch({ micEnabled: false, ...noTapState, error: enabled ? friendlyLiveKitError(e) : null }); }   // (a button press is a gesture: a refusal here is the permission)
     return;
   }
   if (!room) return;
@@ -679,14 +881,28 @@ let _micPermRetry = false;
  * only heard when it's their turn. Dead players stay listen-only regardless.
  */
 export async function setLiveKitForceMuted(muted: boolean, reason?: string | null, opts: { resumeMic?: boolean } = {}): Promise<void> {
-  patch({ forceMuted: muted, forceMuteReason: muted ? (reason ?? null) : null });
+  // The moment the lock comes: was the microphone wanted but not open (it waited for a tap)? Then lifting the lock must open it — whatever the gate
+  // remembered (it saw "off" and used to restore "off": the speaker then talked to nobody for his whole turn).
+  if (muted && !state.forceMuted) lockOwed = state.micNeedsTap || (micIntent && !state.micEnabled);
+  patch({ forceMuted: muted, forceMuteReason: muted ? (reason ?? null) : null, ...(muted ? noTapState : {}) });
   // `resumeMic: false`: the lock is lifted but the mic stays as the player left it (off) — the Azazel game restores what he had.
-  const resume = opts.resumeMic !== false;
+  const resume = shouldResumeMic({ resumeMic: opts.resumeMic, lockHadNeedTap: lockOwed && micIntent, dead: state.dead });
+  if (!muted) lockOwed = false;
   if (meshOn()) {
     if (muted) { await mSetMic(false).catch(() => {}); patch({ micEnabled: false }); }
     else if (!state.dead && resume) {
-      try { prepareCapture(); const on = await mSetMic(true); patch({ micEnabled: on, error: null }); }
-      catch { patch({ micEnabled: false }); armP2PMicGestureRetry(); }
+      try {
+        prepareCapture();
+        const on = await mSetMic(true);
+        if (state.forceMuted) { await mSetMic(false).catch(() => {}); return; }   // locked again while it was opening
+        if (on !== micLive) { setCaptureLive(on); micLive = on; }
+        patch({ micEnabled: on, ...noTapState, error: null });
+        if (on) micIntent = true;
+      } catch {
+        // No gesture (an iPhone: this unlock came from the server, not a finger): the speaker is TOLD — a big pulsing button — and the next tap
+        // anywhere opens it (onTap). It used to arm a one-shot tap handler that a tap during the lock used up, and nothing showed.
+        patch({ ...needsTapState('turn') });
+      }
     }
     return;
   }
@@ -723,13 +939,23 @@ export async function setLiveKitCamera(
   enabled: boolean,
   opts?: { facingMode?: 'user' | 'environment' },
 ): Promise<void> {
+  if (switching) await switching;   // a hand-over to phone-to-phone is running: the camera goes on after it
+  let acquired: MediaStream | null = null;
   if (cfActive()) {
     if (!enabled) { localVideoStream = null; patch({ cameraOn: false, error: null, rev: ++_rev }); return; }
-    await cfToP2P('camera');   // the camera travels on the p2p mesh only
+    // The camera travels on the phone-to-phone mesh only, and a mesh needs EVERYBODY: the server moves the whole room there and tells every phone in it
+    // (voice:demote 'camera'). This phone never goes alone — that would put it in a different room from the others. The picture is taken first, inside
+    // the tap (a phone may refuse the camera once the page has waited for the server).
+    try { acquired = await navigator.mediaDevices.getUserMedia(CAMERA_CONSTRAINTS(opts?.facingMode)); }
+    catch (e: any) { patch({ cameraOn: false, error: friendlyLiveKitError(e), rev: ++_rev }); return; }
+    const rid = currentRoomId;
+    const r = rid ? await requestDemote(rid, 'camera') : 'p2p';
+    if (r === 'cfsfu') { acquired.getTracks().forEach(t => t.stop()); patch({ cameraOn: false, error: 'კამერა ახლა ვერ ჩაირთო — სცადე ცოტა ხანში', rev: ++_rev }); return; }
+    await switchTransport('p2p', 'camera');
   }
   if (meshOn()) {
     try {
-      localVideoStream = await p2pSetCamera(enabled, opts?.facingMode);
+      localVideoStream = await p2pSetCamera(enabled, opts?.facingMode, acquired);
       patch({ cameraOn: enabled, error: null, rev: ++_rev });
     } catch (e: any) {
       localVideoStream = null;
@@ -813,7 +1039,7 @@ export async function toggleLiveKitCamera(): Promise<void> {
  * Pass false to revert (e.g. revive / next game).
  */
 export async function setLiveKitDead(dead: boolean): Promise<void> {
-  patch({ dead });
+  patch({ dead, ...(dead ? noTapState : {}) });
   if (dead && meshOn()) { await mSetMic(false).catch(() => {}); patch({ micEnabled: false }); return; }
   if (dead && room) {
     await room.localParticipant.setMicrophoneEnabled(false);
@@ -830,13 +1056,20 @@ export async function setLiveKitDead(dead: boolean): Promise<void> {
  * would not let the service start again.
  */
 export async function leaveLiveKitVoice(opts: { switching?: boolean } = {}): Promise<void> {
+  intentGen++;   // a new intent: a join or a transport hand-over that was started before it gives up
+  await teardown(opts);
+}
+
+/** The leave itself, without a new intent (a transport hand-over tears down and joins again under the intent it started with). */
+async function teardown(opts: { switching?: boolean } = {}): Promise<void> {
   if (micLive) { setCaptureLive(false); micLive = false; }
   joinSeq++; // cancel any in-flight join
   currentRoomId = null;
   const r = room;
   room = null;
-  if (p2pActive()) await p2pLeave().catch(() => {});
-  if (cfActive()) await cfLeave().catch(() => {});
+  // (also a line that is not "active" but still holds the microphone: after a redirect the phone-to-phone line keeps it for the next one)
+  if (p2pActive() || p2pHasMic()) await p2pLeave().catch(() => {});
+  if (cfActive() || cfHasMic()) await cfLeave().catch(() => {});
   clearMedia();
   // The processor belonged to a track that is about to go away; forget it so
   // the next join attaches a fresh one instead of retuning a dead graph.
@@ -851,3 +1084,17 @@ export async function leaveLiveKitVoice(opts: { switching?: boolean } = {}): Pro
   }
   patch({ ...INITIAL });
 }
+
+/** For a look from the browser's console (and the tests): what the voice layer believes, and the controls the E2E needs. */
+(globalThis as any).__voiceGlue = () => ({
+  state: { ...state }, room: currentRoomId, known: roomKnown, cachedMode: _mode, micIntent, lockOwed, switching: !!switching, intent: intentGen, socket: { connected: socket.connected, id: socket.id ?? null },
+  onCf: cfActive(), onP2p: p2pActive(),
+  /** the game's mute lock, as a server event would apply it */
+  forceMute: (m: boolean, reason = 'test') => setLiveKitForceMuted(m, reason),
+  /** the mic button, and the mafia game's camera button */
+  setMic: (on: boolean) => setLiveKitMic(on),
+  camera: (on: boolean) => setLiveKitCamera(on),
+  /** join / leave any voice room by name (an open room: no game decides who may speak), as a game screen would */
+  join: (identity: string, roomId: string, opts?: JoinVoiceOpts) => joinLiveKitVoice(identity, roomId, opts),
+  leave: () => leaveLiveKitVoice(),
+});

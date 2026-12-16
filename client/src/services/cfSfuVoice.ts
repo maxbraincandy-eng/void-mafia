@@ -17,26 +17,44 @@
  *      pull everything again (`cf:resetpull`);
  *   3. the push connection is down, the socket came back, the phone woke up to dead connections, the microphone ended, or the
  *      server asks (`cf:rebuild`) → leave and join again (`recover`), with backoff 1, 2, 4, 8, 15 s;
- *   4. after MAX_RECOVERY_ATTEMPTS failed rejoins in a row → onFallback (the caller carries on p2p).
+ *   4. after MAX_RECOVERY_ATTEMPTS failed rejoins in a row (a rejoin that is not followed by 20 s of healthy lines counts as failed too) → onFallback: a PUBLISHER
+ *      asks the server to move the whole room to p2p; a phone that only listens keeps trying.
  * The state shown in the voice bar (`link`) follows linkNext() in lib/cfSfuHelpers.ts.
+ *
+ * THE TRANSPORT BELONGS TO THE ROOM (server/src/voiceRoomMode.ts): this file never takes a phone to p2p on its own. When the SFU cannot be used by a
+ * PUBLISHER the caller asks the server to move the whole room (`onFallback` → voice:demote); a phone that only LISTENS keeps trying the SFU (a lone
+ * p2p phone would be in another room, deaf to everybody). The server's reply to cf:join may say the room is p2p (`room-p2p`): CfFallbackError('room-p2p').
+ * What this file tells the server: `cf:trouble {kind}` (stalled track, rebuilt line…), rate limited, counted per room. The SFU connections use the ICE
+ * servers of GET /livekit/ice (STUN + TURN over udp / tcp / tls) with `iceTransportPolicy: 'all'`, so a UDP-blocked network reaches the SFU through the relay.
  */
 import { socket } from '@/lib/socket';
 import { voiceHeadcount } from '@/lib/voiceCount';
 import { VoiceMaskProcessor, type VoiceMaskPreset } from '@/lib/voiceMask';
 import {
-  planPulls, trackKey, tuneOpusSdp, speakingFromLevels, backoffMs, recoveryPlan, firstRecoveryDelayMs, reasonKind, stallStep, timersFrozen,
-  pcVerdict, pullEscalation, linkNext, type CfPub, type RxSample, type VoiceLink, type LinkEvent,
+  planPulls, trackKey, tuneOpusSdp, speakingFromLevels, backoffMs, recoveryPlanFor, firstRecoveryDelayMs, reasonKind, stallStep, timersFrozen,
+  pcVerdict, pullEscalation, linkNext, rejoinJitterMs, countsAsFailedRecovery, isBenignRecover, troubleGate, judgeable, iceGatherDone, stallReport, pullTroubleKind, recoverTroubleKind, PUSH_CONNECT_MS,
+  type CfPub, type RxSample, type VoiceLink, type LinkEvent, type TroubleNote,
 } from '@/lib/cfSfuHelpers';
 import { whoAmI, type P2PHooks } from '@/services/p2pVoice';
+import { getSfuIceServers } from '@/services/voiceIce';
+import { STUN_FALLBACK, kindOf } from '@/lib/voiceTransport';
 
 export interface CfHooks extends Omit<P2PHooks, 'onState'> {
   onState: (p: Parameters<P2PHooks['onState']>[0] & { link?: VoiceLink }) => void;
-  /** The SFU stopped working in the middle of the session: the caller should carry on the p2p way. */
+  /** The SFU could not be used by this PUBLISHER (rejoining kept failing): the caller asks the server to move the whole ROOM to p2p. Never called for a phone that only listens. */
   onFallback?: (why: string) => void;
+  /** The server's word on the room's transport, from a cf:join / cf:push answer: only to be remembered (the caller of a first join acts on the error itself). */
+  onRoomMode?: (m: { mode: 'cfsfu' | 'p2p' | 'livekit'; epoch: number }) => void;
+  /** A REJOIN was answered "this room is phone-to-phone now" (it moved while the line was down): follow it with everybody else. */
+  onRoomMoved?: () => void;
 }
 export class CfFallbackError extends Error { constructor(public kind: string) { super(`cfsfu:${kind}`); } }
 
-const ICE: RTCIceServer[] = [{ urls: 'stun:stun.cloudflare.com:3478' }];
+/** The ICE servers the SFU connections use (STUN + TURN); set before a connection is made (see voiceIce.ts). */
+let iceNow: RTCIceServer[] = STUN_FALLBACK as RTCIceServer[];
+/** `voice.forceRelay` = '1' in localStorage (the same switch phone-to-phone voice has): only the relay is used — a way to try the TURN servers from one phone. */
+const forceRelay = (): boolean => { try { return localStorage.getItem('voice.forceRelay') === '1'; } catch { return false; } };
+const rtcConfig = (): RTCConfiguration => ({ iceServers: iceNow, bundlePolicy: 'max-bundle', iceTransportPolicy: forceRelay() ? 'relay' : 'all' });
 const OPUS_KBPS = 32;
 /** Non-sensitive diagnostics for the console: step names, counts and status kinds only (never SDP bodies or ids' secrets). */
 const dbg = (...a: unknown[]): void => { try { console.info('[cf]', ...a); } catch { /* no console */ } };
@@ -92,6 +110,9 @@ let repulls = 0;
 let pullResets = 0;
 let pullFailStreak = 0;
 let okSince = 0;
+/** a recovery happened and 20 s of everything healthy have not followed yet: the NEXT recovery then counts as a failed attempt */
+let unstable = false;
+const troubleLog: TroubleNote[] = [];
 let lastTick = 0;
 let ticking = false;
 let down: { push: number | null; pull: number | null } = { push: null, pull: null };
@@ -121,14 +142,23 @@ const ask = <T = any>(ev: string, data: unknown, ms = 10000): Promise<T> => new 
   socket.emit(ev as any, data, (r: T) => { clearTimeout(t); resolve(r); });
 });
 
-/** Candidates are gathered before the SDP goes out (the HTTP API has no trickle). */
-function gathered(pc: RTCPeerConnection, ms = 3000): Promise<void> {
+/**
+ * Candidates are gathered before the SDP goes out (the HTTP API has no trickle): until gathering completes, or — with TURN in the list, where one
+ * of the servers may never answer — until a server-reflexive / relay candidate is there and nothing new came for half a second, or 4 s at the most.
+ */
+function gathered(pc: RTCPeerConnection, ms = 4000): Promise<void> {
   if (pc.iceGatheringState === 'complete') return Promise.resolve();
   return new Promise(resolve => {
-    const done = () => { pc.removeEventListener('icegatheringstatechange', on); clearTimeout(t); resolve(); };
+    const types: string[] = [];
+    let last = Date.now();
+    const done = () => { pc.removeEventListener('icegatheringstatechange', on); pc.removeEventListener('icecandidate', onCand); clearTimeout(t); clearInterval(q); resolve(); };
     const on = () => { if (pc.iceGatheringState === 'complete') done(); };
+    const onCand = (e: Event) => { const c = (e as RTCPeerConnectionIceEvent).candidate; if (c) { types.push(c.type ?? (/ typ (\w+)/.exec(c.candidate)?.[1] ?? 'host')); last = Date.now(); } };
     const t = setTimeout(done, ms);
+    const wantRelay = iceNow.some(i => [i.urls].flat().some(u => /^turns?:/i.test(String(u))));
+    const q = setInterval(() => { if (iceGatherDone(types, Date.now() - last, 500, wantRelay)) done(); }, 100);
     pc.addEventListener('icegatheringstatechange', on);
+    pc.addEventListener('icecandidate', onCand);
   });
 }
 
@@ -245,6 +275,37 @@ export async function cfSetMic(on: boolean): Promise<boolean> {
   return on;
 }
 
+/** Take the microphone now and keep it closed (a tap is when a phone allows it), so a later unmute — a server event, not a finger — needs no gesture. */
+export async function cfWarmMic(): Promise<boolean> {
+  if (!wantPublish) return false;
+  return !!(await getMic());
+}
+export const cfHasMic = (): boolean => !!localStream;
+/** Can this phone speak in the room it is in (false: it only listens)? */
+export const cfPublishing = (): boolean => roomName !== null && wantPublish;
+
+/**
+ * Hand the live microphone over to the other kind of voice (cf ↔ p2p) when the room moves: an iPhone may not give the page a microphone again
+ * without a tap, and the move is made by a server message. The tracks stay open; the voice mask belonged to this line and is built again by the next.
+ */
+export function cfTakeMic(): { stream: MediaStream; micOn: boolean } | null {
+  if (!localStream) return null;
+  const out = { stream: localStream, micOn };
+  localStream = null; localAnalyser = null; micOn = false;
+  void dropMask();
+  return out;
+}
+export function cfAdoptMic(m: { stream: MediaStream; micOn: boolean } | null): void {
+  if (!m || localStream) return;
+  const raw = m.stream.getAudioTracks()[0];
+  if (!raw || raw.readyState === 'ended') return;   // a stale one: the join asks the phone for a new microphone
+  localStream = m.stream;
+  raw.addEventListener('ended', () => onMicEnded(raw));
+  const c = audioCtx();
+  if (c) { try { const a = c.createAnalyser(); a.fftSize = 512; c.createMediaStreamSource(m.stream).connect(a); localAnalyser = a; } catch { localAnalyser = null; } }
+  raw.enabled = micOn;   // closed until the voice layer opens it
+}
+
 /** A live (silent) track to push when there is no microphone (yet), so the SFU always has a real stream to forward. */
 function silentTrack(): MediaStreamTrack | null {
   try {
@@ -260,7 +321,7 @@ function silentTrack(): MediaStreamTrack | null {
 
 // ── push (my one track up) ──────────────────────────────────────────────
 async function startPush(): Promise<void> {
-  const pc = new RTCPeerConnection({ iceServers: ICE, bundlePolicy: 'max-bundle' });
+  const pc = new RTCPeerConnection(rtcConfig());
   pushPc = pc;
   pc.onconnectionstatechange = () => { dbg('push pc', pc.connectionState, pc.iceConnectionState); if (pc.connectionState === 'failed' && pushPc === pc) void recover('push'); };
   const tr = pc.addTransceiver('audio', { direction: 'sendonly' });
@@ -275,21 +336,26 @@ async function startPush(): Promise<void> {
   const mid = tr.mid;
   if (!mid || !pc.localDescription) throw new CfFallbackError('push-offer');
   dbg('push: offer ready, mid', mid, 'ice', pc.iceGatheringState);
-  const r = await ask('cf:push', { sdp: pc.localDescription.sdp, mid });
+  const r = await ask('cf:push', { sdp: pc.localDescription.sdp, mid }, 20000);
   dbg('push: answer', r?.ok ? 'ok' : 'failed ' + (r?.error ?? ''));
-  if (!r?.ok || !r.sdp) throw new CfFallbackError('push-' + (r?.error === 'timeout' ? 'timeout' : 'api'));
+  if (!r?.ok || !r.sdp) {
+    if (r?.error === 'room-p2p' || (r?.mode && r.mode !== 'cfsfu')) { if (typeof r.epoch === 'number') hooks?.onRoomMode?.({ mode: r.mode, epoch: r.epoch }); throw new CfFallbackError('room-p2p'); }   // the failure moved the whole room: follow it
+    throw new CfFallbackError('push-' + (r?.error === 'timeout' ? 'timeout' : 'api'));
+  }
   mySessionId = String(r.sessionId ?? '');
   // the ANSWER's fmtp is what the encoder follows: say in-band FEC, mono and the bitrate there too (the offer alone is not enough)
   await pc.setRemoteDescription({ type: 'answer', sdp: tuneOpusSdp(r.sdp, OPUS_KBPS) });
-  // tell the server our media path is up before the others are told to pull us (it announces us after this, or after a timeout)
-  await new Promise<void>(res => {
-    if (pc.connectionState === 'connected') return res();
-    const t = setTimeout(done, 5000);
-    function done() { clearTimeout(t); pc.removeEventListener('connectionstatechange', on); res(); }
-    function on() { if (pc.connectionState === 'connected' || pc.connectionState === 'failed') done(); }
+  // The media path must come up: not "connecting" for ever (a UDP-blocked network with no relay used to sit here, showing "connected", heard by nobody).
+  const up = await new Promise<boolean>(res => {
+    if (pc.connectionState === 'connected') return res(true);
+    const t = setTimeout(() => finish(false), PUSH_CONNECT_MS);
+    function finish(v: boolean) { clearTimeout(t); pc.removeEventListener('connectionstatechange', on); res(v); }
+    function on() { if (pc.connectionState === 'connected') finish(true); else if (pc.connectionState === 'failed' || pc.connectionState === 'closed') finish(false); }
     pc.addEventListener('connectionstatechange', on);
   });
   dbg('push: connection', pc.connectionState);
+  if (!up) throw new CfFallbackError('push-ice');
+  // tell the server our media path is up before the others are told to pull us (it announces us after this, or after a timeout)
   socket.emit('cf:pushed' as any, {});
   try {
     const prm = tr.sender.getParameters();
@@ -325,7 +391,7 @@ function playEl(el: HTMLAudioElement): Promise<boolean> {
 
 function ensurePullPc(): RTCPeerConnection {
   if (pullPc) return pullPc;
-  const pc = new RTCPeerConnection({ iceServers: ICE, bundlePolicy: 'max-bundle' });
+  const pc = new RTCPeerConnection(rtcConfig());
   pullPc = pc;
   pc.onconnectionstatechange = () => { dbg('pull pc', pc.connectionState, pc.iceConnectionState); if (pc.connectionState === 'failed' && pullPc === pc) void repairPull('pcfailed'); };
   pc.ontrack = e => {
@@ -377,7 +443,7 @@ async function pullNow(my: number, ep: number, retry = true): Promise<void> {
   if (!want.length) return;
   dbg('pull: asking for', want.length, 'track(s); already pulled', pulled.size);
   const pc = ensurePullPc();
-  const r = await ask('cf:pull', { tracks: want });
+  const r = await ask('cf:pull', { tracks: want }, 15000);
   if (stale()) return;
   const got = (r?.tracks ?? []) as Array<{ mid: string | null; sessionId: string; trackName: string; errorCode?: string }>;
   dbg('pull: answer', r?.ok ? 'ok' : 'failed ' + (r?.error ?? ''), 'sdp', r?.sdp ? 'yes' : 'no', 'mids', got.filter(t => t.mid).length, 'errors', got.filter(t => t.errorCode).map(t => t.errorCode).join(',') || 'none');
@@ -403,7 +469,7 @@ async function pullNow(my: number, ep: number, retry = true): Promise<void> {
       await pc.setLocalDescription(answer);
       await gathered(pc);
       dbg('pull: answering the SFU offer, transceivers', pc.getTransceivers().length);
-      const rr = await ask('cf:renegotiate', { sdp: pc.localDescription!.sdp });
+      const rr = await ask('cf:renegotiate', { sdp: pc.localDescription!.sdp }, 12000);
       dbg('pull: renegotiate', rr?.ok ? 'ok' : 'failed ' + (rr?.error ?? ''));
       if (!rr?.ok) throw rr?.reset ? resetError('renegotiate') : new Error('renegotiate ' + (rr?.error ?? ''));
       attachLeftovers(pc);
@@ -444,6 +510,7 @@ async function repairPull(why: string): Promise<void> {
   const my = seq;
   dbg('repair pull:', why);
   reportRecover('pull' + why); setLink('trouble'); okSince = 0;
+  { const k = pullTroubleKind(why, pullResets); if (k) reportTrouble(k); }   // (the first rebuild of the pull line, and an expired session, are routine self-healing)
   closePull();
   const r = await ask('cf:resetpull', { why: reasonKind(why) }, 12000);
   repairing = false;
@@ -501,7 +568,9 @@ async function healthTick(): Promise<void> {
       let n = 0;
       if (p.receiver) { try { n = await packetsOf(p.receiver); } catch { return; } }
       if (pulled.get(key) !== p) return;
-      if (p.flowing && peerMic.get(p.pub.sid ?? '') === false) { p.rx = { n: Math.max(n, p.rx?.n ?? 0), since: now }; return; }   // muted: may send nothing
+      // A publisher whose microphone is OFF (the game locked it: Bunker's other speakers, Azazel/Gossip outside the day) may send nothing: never judged,
+      // not even a track that has not delivered a first packet — that case used to re-pull, rebuild the pull line and rejoin, over and over, in every turn.
+      if (!judgeable(peerMic.get(p.pub.sid ?? ''))) { p.rx = { n: Math.max(n, p.rx?.n ?? 0), since: now }; return; }
       const r = stallStep(p.rx ?? { n: 0, since: p.t0 }, n, now);
       p.rx = r.next;
       if (r.flowing && !p.flowing) { p.flowing = true; p.flowSince = now; repulls = 0; dbg('rx ok after', now - p.t0, 'ms, packets', n); }
@@ -513,7 +582,7 @@ async function healthTick(): Promise<void> {
     if (!linesUp) { okSince = 0; return; }
     okSince ||= now;
     if (now - okSince > 2000) setLink('recovered');
-    if (now - okSince > 20_000) { recAttempt = 0; repulls = 0; pullResets = 0; }   // stable: forgive the earlier trouble
+    if (now - okSince > 20_000) { recAttempt = 0; repulls = 0; pullResets = 0; unstable = false; }   // stable: forgive the earlier trouble
   } finally { ticking = false; }
 }
 
@@ -521,6 +590,8 @@ async function healthTick(): Promise<void> {
 function handleStalled(keys: string[]): void {
   const withReceiver = [...pulled.values()].filter(p => p.receiver).length;
   dbg('stalled', keys.length, 'of', withReceiver, 'tracks');
+  const rep = stallReport(repulls, keys.length, withReceiver, pullResets);   // (only what the smaller repairs did not cure is told to the server)
+  if (rep) reportTrouble(rep);
   if (keys.length >= 2 && keys.length >= withReceiver) { void repairPull('stallall'); return; }   // everything at once: it is my pull line, not them
   const act = pullEscalation(repulls, pullResets);
   if (act === 'reset') { void repairPull('stall'); return; }
@@ -548,6 +619,16 @@ function sendReport(why?: string): void {
 /** Told to the server (kinds only) when the SFU could not be used and the phone went p2p. */
 export function cfReportFallback(room: string, kind: string): void {
   socket.emit('voice:report' as any, { room, ...whoAmI(), ctx: 'cfsfu', mic: false, relay: { sent: 0, received: 0, lost: 0 }, pairs: [{ sid: 'cf-fallback', state: 'cf-fallback-' + kind.replace(/[^a-z0-9-]/gi, '').slice(0, 16), direct: false, relayIn: false, lc: null, rc: null, theyHear: null }] });
+}
+/**
+ * Tell the server this phone has trouble with the SFU (a stalled track, a line it had to rebuild): kinds only, rate limited (one per kind per 5 s, 8 a minute).
+ * The server counts them per room — two phones, or a publisher's fatal kind, move the whole room to phone-to-phone (server/src/voiceRoomMode.ts).
+ */
+function reportTrouble(kind: string): void {
+  if (!roomName || !socket.connected) return;
+  const k = kindOf(kind);
+  if (!troubleGate(troubleLog, k, Date.now())) return;
+  socket.emit('cf:trouble' as any, { kind: k });
 }
 /** A recovery happened (`cf-reconnect-<reason>`, kinds only). */
 function reportRecover(why: string): void {
@@ -632,27 +713,38 @@ function onGesture(): void {
 
 /**
  * Start over in the same room (a connection died, the socket came back, the microphone changed…). Many tries, 1, 2, 4, 8, 15 s apart (with
- * jitter); the room name is kept the whole time, so the rest of the app still sees voice as on. Out of tries → the p2p way takes over.
+ * jitter); the room name is kept the whole time, so the rest of the app still sees voice as on.
+ * Out of tries: a PUBLISHER asks (onFallback) for the whole ROOM to be moved to p2p; a phone that only LISTENS never gives up (alone on p2p it would hear nobody).
+ * A rejoin the server answers with "the room is p2p now" is not a failure: the room moved, the caller follows it (onRoomMoved).
  */
 async function recover(why: string): Promise<void> {
   if (!roomName || !hooks || recovering) return;
   const room = roomName, id = myIdentity, h = hooks, pub = wantPublish;
   recovering = true; okSince = 0;
   const gen = ++recGen;
+  // a recovery that was not followed by 20 s of healthy lines did not work: this one is another failed attempt (so a line that "joins" but never carries sound ends in the fallback)
+  if (countsAsFailedRecovery(unstable, why)) recAttempt++;
+  const tk = recoverTroubleKind(why, unstable);
+  unstable = true;
   setLink('trouble');
   reportRecover(why);
+  if (tk) reportTrouble(tk);   // (the first rejoin after a quiet spell is routine; one that did not stick is trouble)
   dbg('recover start:', reasonKind(why));
+  let told = false;
   try {
     while (gen === recGen && roomName === room) {
-      const plan = recoveryPlan(recAttempt);
+      const plan = recoveryPlanFor(recAttempt, pub);
       if (plan.action === 'fallback') {
-        dbg('recover: giving the SFU up');
+        dbg('recover: the SFU does not work for this speaker: asking for the room to be moved');
         cfReportFallback(room, 'recover');
+        reportTrouble('recover-exhausted');
         recovering = false;
-        h.onFallback?.(why);
+        h.onFallback?.('recover-exhausted');
         return;
       }
-      await sleep(plan.delayMs || firstRecoveryDelayMs(why));
+      if (!pub && !told && recAttempt >= 6) { told = true; reportTrouble('recover-exhausted'); }   // a listener cannot move the room alone, but the server counts it
+      // (after a server restart every phone is here at once: 0…800 ms of its own keeps them from arriving together)
+      await sleep((plan.delayMs || firstRecoveryDelayMs(why)) + (why === 'socket' ? rejoinJitterMs() : 0));
       if (gen !== recGen) return;
       if (!socket.connected) {
         if ((socket as any).active === false) socket.connect();
@@ -669,6 +761,8 @@ async function recover(why: string): Promise<void> {
         dbg('recover: joined again, attempt', recAttempt + 1);
         return;   // the health tick marks the link 'recovered' once the lines have been up for a moment
       } catch (e: any) {
+        if (gen !== recGen) return;
+        if (e instanceof CfFallbackError && e.kind === 'room-p2p') { recovering = false; dbg('recover: the room is p2p now: following it'); h.onRoomMoved?.(); return; }
         recAttempt++;
         dbg('recover: attempt failed:', e?.message ?? e);
       }
@@ -682,14 +776,20 @@ export async function cfJoin(identity: string, room: string, publish: boolean, h
   bind();
   const my = ++seq;
   roomName = room; myIdentity = identity; hooks = h; wantPublish = publish;
-  if (!rejoin) { recAttempt = 0; recovering = false; link = 'ok'; repulls = 0; pullResets = 0; }
+  if (!rejoin) { recAttempt = 0; recovering = false; link = 'ok'; repulls = 0; pullResets = 0; unstable = false; troubleLog.length = 0; }
   if (!rejoin) h.onState({ status: 'connecting', error: null });
-  const res: any = await ask('cf:join', { room, identity, publish, cid: CID }, 12000);
-  dbg('join:', res?.ok ? 'ok' : 'failed ' + (res?.error ?? ''), 'peers', res?.peers?.length ?? 0, 'published', res?.published?.length ?? 0);
+  // (the ICE servers are fetched alongside: STUN + TURN for both connections, see voiceIce.ts; `v: 2` = "I understand voice:mode")
+  const [res, ice]: [any, RTCIceServer[]] = await Promise.all([ask('cf:join', { room, identity, publish, cid: CID, v: 2 }, 15000), getSfuIceServers().catch(() => iceNow)]);
+  iceNow = ice;
+  dbg('join:', res?.ok ? 'ok' : 'failed ' + (res?.error ?? ''), 'peers', res?.peers?.length ?? 0, 'published', res?.published?.length ?? 0, 'ice relay', ice.some(i => [i.urls].flat().some(u => /^turns?:/i.test(String(u)))));
   if (my !== seq) return { publish: false };
+  if (res && typeof res.epoch === 'number' && (res.mode === 'cfsfu' || res.mode === 'p2p' || res.mode === 'livekit')) h.onRoomMode?.({ mode: res.mode, epoch: res.epoch });
   if (!res?.ok) {
-    if (rejoin) throw res?.fallback ? new CfFallbackError(res.error === 'timeout' ? 'join-timeout' : 'join-api') : new Error(res?.error ?? 'join failed');   // the room stays ours: recover() tries again
+    // the SERVER decides how a room travels: "p2p" means the room is (now) phone-to-phone and this phone joins it that way — with everybody else
+    const roomP2p = res?.error === 'room-p2p' || (typeof res?.mode === 'string' && res.mode !== 'cfsfu');
+    if (rejoin) throw roomP2p ? new CfFallbackError('room-p2p') : res?.fallback ? new CfFallbackError(res.error === 'timeout' ? 'join-timeout' : 'join-api') : new Error(res?.error ?? 'join failed');   // the room stays ours: recover() tries again
     roomName = null;
+    if (roomP2p) throw new CfFallbackError('room-p2p');
     if (res?.fallback) throw new CfFallbackError(res.error === 'timeout' ? 'join-timeout' : 'join-api');
     h.onState({ status: 'disconnected', error: res?.error ?? '' });
     throw new Error(res?.error ?? 'join failed');
@@ -710,7 +810,7 @@ export async function cfJoin(identity: string, room: string, publish: boolean, h
     if (my === seq) {
       dbg('join: setup failed', e?.message ?? e);
       const kind = e instanceof CfFallbackError ? e.kind : 'setup';
-      if (!rejoin) { await cfLeave(true); cfReportFallback(room, kind); }
+      if (!rejoin) { await cfLeave(true); if (kind !== 'room-p2p') cfReportFallback(room, kind); }
       throw e instanceof CfFallbackError ? e : new CfFallbackError('setup');
     }
     return { publish: false };
@@ -756,7 +856,7 @@ export async function cfLeave(keepMic = false): Promise<void> {
   resetMedia();
   peers.forEach(p => h?.onMask?.(p.identity, null));
   peers.clear();
-  link = 'ok'; audioBlocked = false; recAttempt = 0;
+  link = 'ok'; audioBlocked = false; recAttempt = 0; unstable = false;
   h?.onSpeaking(new Set());
   if (!keepMic) {
     leaveGen++;
@@ -766,3 +866,14 @@ export async function cfLeave(keepMic = false): Promise<void> {
 
 export const cfActive = (): boolean => roomName !== null;
 void mySid;
+
+/** For a look from the browser's console (and the tests): the SFU lines, what is pulled, and what the self-healing has been doing. */
+(globalThis as any).__voiceCf = () => ({
+  room: roomName, me: myIdentity, session: mySessionId, link, publishing: wantPublish, mic: micOn, hasMic: !!localStream,
+  push: pushPc ? { state: pushPc.connectionState, ice: pushPc.iceConnectionState } : null,
+  pull: pullPc ? { state: pullPc.connectionState, ice: pullPc.iceConnectionState } : null,
+  relayInIce: iceNow.some(i => [i.urls].flat().some(u => /^turns?:/i.test(String(u)))),
+  peers: peers.size, published: published.size,
+  pulled: [...pulled.values()].map(p => ({ identity: p.pub.identity, flowing: p.flowing, packets: p.rx?.n ?? 0, publisherMic: peerMic.get(p.pub.sid ?? '') ?? null, muted: p.el?.muted ?? null })),
+  recAttempt, unstable, recovering, repulls, pullResets,
+});

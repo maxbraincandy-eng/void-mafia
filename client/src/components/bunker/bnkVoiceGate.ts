@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { setLiveKitForceMuted, setRoomListenMuted, setRoomListenOnly } from '@/services/livekitVoice';
+import { micWasOn } from '@/lib/micTurn';
 import type { BnkState } from '@/types/bnk';
 import { S } from './bnkStrings';
 import { voiceMode, mayPublish, listenRule } from './bnkVoiceMode';
 
-interface Voice { connected: boolean; micEnabled: boolean; forceMuted: boolean; dead: boolean }
+interface Voice { connected: boolean; micEnabled: boolean; micNeedsTap?: boolean; forceMuted: boolean; dead: boolean }
 
 /**
  * The client half of "only the speaker is heard in a one-person turn" (the server half: bnkVoiceNow, which the p2p relay asks for every packet):
@@ -34,7 +35,7 @@ export function useBnkVoiceGate(room: BnkState | null, meId: string, v: Voice, s
   useEffect(() => {
     if (!v.connected || spectator || !room || !room.me.playing) return;
     if (!mayTalk) {
-      if (!lockedByUs.current) { wasOn.current = v.micEnabled; lockedByUs.current = true; }
+      if (!lockedByUs.current) { wasOn.current = micWasOn(v); lockedByUs.current = true; }
       const reason = mode.kind === 'one' ? S.voiceOther(speakerName) : S.voiceClosed;
       if (!v.forceMuted || mode.kind === 'one') void setLiveKitForceMuted(true, reason).catch(() => {});
     } else if (lockedByUs.current) {

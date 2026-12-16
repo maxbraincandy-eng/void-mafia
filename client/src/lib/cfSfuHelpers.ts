@@ -121,3 +121,76 @@ export function linkNext(cur: VoiceLink, ev: LinkEvent): VoiceLink {
     case 'retry': return 'reconnecting';
   }
 }
+
+// ── a room's transport is the SERVER's word (server/src/voiceRoomMode.ts): what the self-healing does about it ──
+
+/** The push connection must be `connected` this long after its answer was applied; not by then = this phone cannot reach the SFU (a UDP-blocked network): it is a failure, not "connecting" for ever. */
+export const PUSH_CONNECT_MS = 12_000;
+
+/**
+ * Like recoveryPlan, but a phone that only LISTENS (a spectator, a dead player) never gives the SFU up: on its own it must not go phone-to-phone —
+ * it would be alone there, in a different room from everybody — so it keeps trying, 15 s apart at most. The room may be moved meanwhile (voice:mode).
+ */
+export function recoveryPlanFor(failures: number, publisher: boolean, rand: () => number = Math.random): { action: 'retry'; delayMs: number } | { action: 'fallback' } {
+  return recoveryPlan(failures, publisher ? MAX_RECOVERY_ATTEMPTS : Number.POSITIVE_INFINITY, rand);
+}
+
+/** A random 0…800 ms before a phone rejoins after its connection to the server came back: after a restart every phone does it at once. */
+export const rejoinJitterMs = (rand: () => number = Math.random): number => Math.round(800 * rand());
+
+/** Reasons to rebuild that say nothing about the SFU (the phone's own network, microphone or sleep): never reported as trouble, never counted as a failed recovery. */
+export const isBenignRecover = (why: string): boolean => ['socket', 'mic', 'wake', 'wakepush', 'wakepull'].includes(why);
+
+/**
+ * A recovery that was followed by less than 20 s of everything healthy did NOT work; the next one counts as a failed attempt (so a line that "joins" but
+ * never carries sound ends in the p2p fallback instead of an endless rejoin every few seconds).
+ */
+export const countsAsFailedRecovery = (previousStillUnstable: boolean, why: string): boolean => previousStillUnstable && !isBenignRecover(why);
+
+export interface TroubleNote { kind: string; at: number }
+/**
+ * May this report go to the server now? One per kind per 5 s, at most 8 a minute. When it may, it is added to `history` (which is pruned).
+ * The server counts reports per room (see voiceRoomMode.ts), so the phone must not shout.
+ */
+export function troubleGate(history: TroubleNote[], kind: string, now: number, perKindGapMs = 5000, perMinute = 8): boolean {
+  while (history.length && now - history[0]!.at >= 60_000) history.shift();
+  if (history.some(h => h.kind === kind && now - h.at < perKindGapMs)) return false;
+  if (history.length >= perMinute) return false;
+  history.push({ kind, at: now });
+  return true;
+}
+
+/** Should a pulled track be judged stalled at all? Not while its publisher says the microphone is OFF (a muted track may send nothing): that is the game's lock, not a broken line. */
+export const judgeable = (publisherMic: boolean | undefined): boolean => publisherMic !== false;
+
+/**
+ * Enough ICE candidates to send the offer (the HTTP API cannot trickle): as soon as a server-reflexive or relay candidate is there and nothing new came for
+ * `quietMs` — instead of waiting for every STUN/TURN server, one of which may never answer. Host candidates alone are not enough (they are no use behind a NAT).
+ */
+export function iceGatherDone(types: readonly string[], sinceLastMs: number, quietMs = 500, wantRelay = false): boolean {
+  if (!types.some(t => t === 'srflx' || t === 'relay')) return false;
+  // with TURN in the list the relay candidate is what a network that blocks direct UDP needs: when none has come yet, give it three times as long
+  const need = wantRelay && !types.includes('relay') ? quietMs * 3 : quietMs;
+  return sinceLastMs >= need;
+}
+
+/**
+ * What is worth telling the server (it moves a whole ROOM to phone-to-phone when two phones report, see server/src/voiceRoomMode.ts) is trouble that the
+ * smallest repair did NOT cure — a phone's network blips all the time, and one blip must not cost everybody the SFU:
+ *  - stall: the first re-pull of a track is routine; a stall after a re-pull is not. All tracks stalled at once is reported only when the pull line had
+ *    already been rebuilt once (`pullResets` ≥ 1) and it happened again.
+ *  - a pull-line rebuild is reported from the second one on (an expired session never);
+ *  - a rejoin is reported when the previous one did not stick (or the stall escalation ran out of smaller steps); the phone's own network, microphone and sleep never.
+ */
+export function stallReport(repulls: number, stalled: number, tracks: number, pullResets = 0): 'stallall' | 'stall' | null {
+  if (stalled >= 2 && stalled >= tracks) return pullResets >= 1 ? 'stallall' : null;
+  return repulls >= 1 ? 'stall' : null;
+}
+export function pullTroubleKind(why: string, resetsSoFar: number): string | null {
+  if (isBenignRecover(why) || why === 'session') return null;
+  return resetsSoFar >= 2 ? 'pull-' + reasonKind(why) : null;
+}
+export function recoverTroubleKind(why: string, previousStillUnstable: boolean): string | null {
+  if (isBenignRecover(why)) return null;
+  return previousStillUnstable || why === 'stall' ? 'rec-' + reasonKind(why) : null;
+}

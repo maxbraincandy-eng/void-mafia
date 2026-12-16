@@ -20,6 +20,7 @@ import { useUnoStore } from '@/store/unoStore';
 import { FriendRequestOverlay } from '@/components/social/FriendRequestOverlay';
 import { GameInviteOverlay } from '@/components/social/GameInviteOverlay';
 import { SystemAnnounce } from '@/components/ui/SystemAnnounce';
+import { GlobalMicTapPrompt } from '@/components/game/MicTapButton';
 import { FriendActiveToast } from '@/components/social/FriendActiveToast';
 import { ConnectionBar } from '@/components/ui/ConnectionBar';
 import { LiveOverlay } from '@/components/live/LiveOverlay';
@@ -1126,6 +1127,8 @@ export default function App() {
       <HermesGate />
       <NotificationPrompt />
       <CallOverlay />
+      {/* "tap to switch the microphone on": for the games whose own mic strip would otherwise leave a speaker silent without a word (see components/game/MicTapButton.tsx) */}
+      <GlobalMicTapPrompt />
       <AnimatePresence>
         {awaitingMediaPrimer && <MediaPermissionPrimer />}
       </AnimatePresence>

@@ -125,3 +125,88 @@ export function AccountTab({ myModLevel }: { myModLevel: string }) {
     </div>
   );
 }
+
+// ── 🎙 ხმა: which voice rooms travel how (owner only; server/src/voiceRoomMode.ts) ───────────────────────────────
+interface VoiceRoomRow {
+  room: string; transport: 'cfsfu' | 'p2p' | 'livekit'; epoch: number; sinceSec: number; reason: string;
+  cf: number; p2p: number; publishers: number; listeners: number;
+  trouble: Array<{ kind: string; ageSec: number; publisher: boolean }>; troubleCount: number;
+}
+interface VoiceOverviewData {
+  at: number; globalMode: 'cfsfu' | 'p2p' | 'livekit'; p2pPrefixes: string[];
+  breaker: { open: boolean; remainingSec: number; openedAgoSec: number | null; trips: number; windowSamples: number; windowFailures: number; rules: string };
+  cfApi: { samples: number; ok: number; failed: number; successRatePct: number | null };
+  cfRecentFailures: Array<{ status: number; op: string; ageSec: number }>;
+  demotionsToday: number; demotions24h: number;
+  recentDemotions: Array<{ ageSec: number; room: string; reason: string }>;
+  rooms: VoiceRoomRow[];
+}
+const ago = (sec: number) => (sec < 90 ? `${sec} წმ` : sec < 5400 ? `${Math.round(sec / 60)} წთ` : `${Math.round(sec / 3600)} სთ`);
+const TRANSPORT: Record<string, [string, string]> = { cfsfu: ['SFU', GREEN], p2p: ['პირდაპირი', CYAN], livekit: ['LiveKit', ACCENT] };
+const WHY: Record<string, string> = { default: 'ჩვეულებრივი', prefix: 'პრეფიქსი', breaker: 'Cloudflare ვარდნა', camera: 'კამერა', unsupported: 'ბრაუზერი ვერ იტანს', 'legacy-p2p-join': 'ძველი ვერსია', global: 'სერვერის რეჟიმი' };
+const whyLabel = (r: string) => WHY[r] ?? r.replace(/^(trouble|client|multi|flood):?/, m => ({ 'trouble:': 'პრობლემა: ', 'client:': 'ტელეფონმა: ', 'multi:': 'რამდენიმე: ', 'flood:': 'ბევრი: ' } as Record<string, string>)[m] ?? m);
+
+export function VoiceRoomsTab() {
+  const [d, setD] = useState<VoiceOverviewData | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      const r = await emitWithAck<undefined, Res<VoiceOverviewData>>('owner:voice_overview');
+      if (r?.ok) { setD(r.data); setErr(null); } else setErr(r?.error ?? 'ვერ ჩაიტვირთა');
+    } catch { setErr('კავშირი არ არის'); }
+    finally { setBusy(false); }
+  }, []);
+  useEffect(() => { void load(); const t = setInterval(() => { void load(); }, 10_000); return () => clearInterval(t); }, [load]);
+  const chip = (txt: string, c: string, key?: string) => <span key={key ?? txt} style={{ fontSize: 10.5, padding: '2px 7px', borderRadius: 999, border: `1px solid ${c}66`, color: c, background: `${c}18`, whiteSpace: 'nowrap' }}>{txt}</span>;
+  return (
+    <div data-testid="voice-rooms">
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 }}>
+        <span style={{ fontSize: 12, color: MUTED }}>ყოველ 10 წამში განახლდება</span>
+        <B label={busy ? '…' : '↻ განახლება'} onClick={() => { void load(); }} disabled={busy} />
+      </div>
+      {err && <div style={{ color: DANGER, fontSize: 12, marginBottom: 8 }}>{err}</div>}
+      {!d && !err && <div style={{ color: MUTED, fontSize: 12 }}>იტვირთება…</div>}
+      {d && (<>
+        <div style={card}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+            {chip(`რეჟიმი: ${TRANSPORT[d.globalMode]?.[0] ?? d.globalMode}`, TRANSPORT[d.globalMode]?.[1] ?? MUTED)}
+            {chip(d.breaker.open ? `🔌 Cloudflare გამორთულია ${ago(d.breaker.remainingSec)}-ით` : '🔌 Cloudflare ნორმაშია', d.breaker.open ? DANGER : GREEN)}
+            {chip(`API: ${d.cfApi.successRatePct == null ? '—' : d.cfApi.successRatePct + '%'} (${d.cfApi.ok}/${d.cfApi.samples})`, d.cfApi.failed ? '#ffb84d' : GREEN)}
+            {chip(`გადაყვანები დღეს: ${d.demotionsToday} · 24 სთ: ${d.demotions24h}`, d.demotionsToday ? '#ffb84d' : MUTED)}
+            {d.p2pPrefixes.length > 0 && chip(`პრეფიქსები: ${d.p2pPrefixes.join(' ')}`, CYAN)}
+          </div>
+          {d.cfRecentFailures.length > 0 && <div style={{ fontSize: 11, color: MUTED, marginTop: 6 }}>ბოლო შეცდომები: {d.cfRecentFailures.map(f => `${f.op} ${f.status || 'ქსელი'} (${ago(f.ageSec)})`).join(' · ')}</div>}
+        </div>
+        <div style={h}>ახლა ხმაში: {d.rooms.length} ოთახი</div>
+        {d.rooms.length === 0 && <div style={{ color: MUTED, textAlign: 'center', padding: 16, fontSize: 12 }}>ახლა არავინ არის ხმოვან ოთახში</div>}
+        {d.rooms.map(r => {
+          const [label, c] = TRANSPORT[r.transport] ?? [r.transport, MUTED];
+          return (
+            <div key={r.room} style={card} data-testid="voice-room-row" data-transport={r.transport}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <b style={{ fontFamily: 'monospace', fontSize: 12, color: '#fff', wordBreak: 'break-all' }}>{r.room}</b>
+                {chip(`${label} · #${r.epoch}`, c)}
+              </div>
+              <div style={{ fontSize: 11.5, color: '#ddd', margin: '5px 0', lineHeight: 1.6 }}>
+                ხალხი: SFU {r.cf} · პირდაპირი {r.p2p} · მოლაპარაკე {r.publishers} · მსმენელი {r.listeners}<br />
+                {r.sinceSec ? <>ამ რეჟიმშია {ago(r.sinceSec)} · </> : null}მიზეზი: {whyLabel(r.reason)}
+              </div>
+              {r.trouble.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                  {r.trouble.map((t, i) => chip(`${t.kind}${t.publisher ? '' : ' (მსმენელი)'} · ${ago(t.ageSec)}`, '#ffb84d', `${t.kind}${i}`))}
+                  {r.troubleCount > r.trouble.length && chip(`+${r.troubleCount - r.trouble.length}`, MUTED)}
+                </div>
+              )}
+            </div>
+          );
+        })}
+        {d.recentDemotions.length > 0 && (<>
+          <div style={{ ...h, marginTop: 8 }}>ბოლო გადაყვანები პირდაპირზე</div>
+          {d.recentDemotions.map((x, i) => <div key={i} style={{ fontSize: 11.5, color: '#ddd', marginBottom: 3 }}><span style={{ color: MUTED }}>{ago(x.ageSec)} წინ</span> · <span style={{ fontFamily: 'monospace' }}>{x.room}</span> · {whyLabel(x.reason)}</div>)}
+        </>)}
+      </>)}
+    </div>
+  );
+}

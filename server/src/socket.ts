@@ -55,6 +55,7 @@ import { registerGuessHandlers, handleGuessDisconnect } from './guess.js';
 import { registerP2PVoice, refreshP2PHidden } from './p2pVoice.js';
 import { registerCfSfuVoice, refreshCfHidden } from './cfSfuVoice.js';
 import { registerVoiceDiag } from './voiceDiag.js';
+import { registerVoiceRoomMode } from './voiceRoomMode.js';
 import { registerNewsHandlers } from './news.js';
 import { registerCrowdHandlers } from './crowd.js';
 import { registerSenseiCoopHandlers, handleSenseiCoopDisconnect } from './senseiCoop.js';
@@ -2241,7 +2242,8 @@ export function attachSocketHandlers(io: AppServer): void {
       // of a newcomer in a full room is hundreds of messages at once: counted with everything else they used up the 90 a
       // second, and the table saw "Too many requests" and a silent voice bar. The relay has its own credit in p2pVoice.ts;
       // these only keep a flood from one socket within reason, and are dropped silently (no error toast).
-      if (event.startsWith('cf:')) {   // Cloudflare SFU voice (cfSfuVoice.ts): a handful of handshakes per join, own bucket
+      // voice:room_mode / voice:demote (voiceRoomMode.ts) are part of every join: they share the SFU's bucket and have their own per-socket limits
+      if (event.startsWith('cf:') || event === 'voice:room_mode' || event === 'voice:demote') {   // Cloudflare SFU voice (cfSfuVoice.ts): a handful of handshakes per join, own bucket
         if (!rateOk(`${socket.id}:cf`, 120)) return;
         next();
         return;
@@ -8899,6 +8901,7 @@ export function attachSocketHandlers(io: AppServer): void {
     registerGuessHandlers(io, socket);
     registerP2PVoice(io, socket);
     registerCfSfuVoice(io, socket);
+    registerVoiceRoomMode(io, socket);
     registerVoiceDiag(io, socket);
     registerNewsHandlers(io, socket);
     registerCrowdHandlers(io, socket);

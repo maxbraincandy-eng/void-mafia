@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { setLiveKitForceMuted, setLiveKitMic, setRoomListenMuted } from '@/services/livekitVoice';
+import { micWasOn } from '@/lib/micTurn';
 import type { GspState } from '@/types/gsp';
 import { S } from './gspStrings';
 
 /** Voices are for the day's discussion, the lobby and the results; the deal, the night, the morning, the vote, its reveal and the expulsion are silent. Mirrors the server's voiceOpen. */
 export const voiceIsClosed = (room: Pick<GspState, 'status' | 'phase'> | null): boolean => !!room && room.status === 'play' && room.phase !== 'day';
 
-interface Voice { connected: boolean; micEnabled: boolean; forceMuted: boolean; dead: boolean }
+interface Voice { connected: boolean; micEnabled: boolean; micNeedsTap?: boolean; forceMuted: boolean; dead: boolean }
 
 /**
  * The client half of "nobody is heard outside the day, and the ones who heard the rumor are silent" (the server half: gspVoiceRights, and the p2p relay that
@@ -41,7 +42,7 @@ export function useGspVoiceGate(closed: boolean, silenced: boolean, v: Voice): {
     if (!v.connected) return;
     if (blocked) {
       pendingOff.current = false;
-      if (!lockedByUs.current) { wasOn.current = v.micEnabled; lockedByUs.current = true; }
+      if (!lockedByUs.current) { wasOn.current = micWasOn(v); lockedByUs.current = true; }
       if (!v.forceMuted) void setLiveKitForceMuted(true, silenced && !closed ? S.voiceSilenced : S.voiceClosed).catch(() => {});
     } else if (lockedByUs.current) {
       lockedByUs.current = false;

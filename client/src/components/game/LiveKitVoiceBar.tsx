@@ -15,6 +15,7 @@ import { useIncognitoStore } from '@/store/incognitoStore';
 import { VoiceDisguiseButton } from '@/components/game/VoiceDisguiseButton';
 import { DISGUISE_LABEL, type Disguise } from '@/lib/voiceDisguise';
 import { VOICE_LABEL } from '@/constants/perks';
+import { MicTapButton, useRegisterVoiceBar } from '@/components/game/MicTapButton';
 
 /** A small 🔧 that shows what the voice is doing: the microphone's level, and each line — so "it says on but nobody hears" can be seen. */
 function VoiceDebug() {
@@ -57,6 +58,7 @@ export function LiveKitVoiceBar() {
 /** Presentational bar — render with any LiveKit voice binding. */
 export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only' }: { voice: LivekitVoice & { cameraOn?: boolean; toggleCamera?: () => void }; listenOnlyLabel?: string }) {
   const t = useT();
+  useRegisterVoiceBar();   // the bar shows the "tap to switch the microphone on" button itself: the app-wide one stays away while it is here
   const STATUS_LABEL: Record<string, string> = {
     disconnected: t.gamePanels.vDisconnected,
     connecting: t.gamePanels.vConnecting,
@@ -149,6 +151,10 @@ export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only
       )}
       {voice.error && (
         <span style={{ fontFamily: 'monospace', fontSize: 11, color: '#ff6b6b' }}>{voice.error}</span>
+      )}
+      {/* The microphone should be on (it is his turn / he has just joined) but the phone wants a tap first: a big pulsing button, never a silent speaker */}
+      {voice.micNeedsTap && voice.connected && !voice.dead && !voice.forceMuted && (
+        <div style={{ flexBasis: '100%' }}><MicTapButton why={voice.micTapWhy} onTap={voice.unlockAudio} /></div>
       )}
       <VoiceDebug />
     </div>
