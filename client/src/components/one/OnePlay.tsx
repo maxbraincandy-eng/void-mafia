@@ -160,6 +160,16 @@ export function Night({ room, stateAt, canPlay }: { room: OneState; stateAt: num
   const nm = nmOf(room);
   const SIZE = typeof window === 'undefined' ? 268 : Math.min(268, Math.max(190, window.innerHeight - 390));
   useEffect(() => { if (stageB) oneAudio.whisper(); }, [stageB, room.n]);
+  // the orb's hops: a whoosh, a glass ping (its pitch follows the hop) and a thump where it lands — decoration only, like the orb
+  useEffect(() => { if (stageB && left >= 700) oneAudio.hop(hop); }, [hop, stageB]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the exorcist step is on the screen for everybody (whether or not he is alive): a candle lit, the same for all
+  useEffect(() => {
+    if (!room.settings.exorcist) return;
+    const t = window.setTimeout(() => oneAudio.exorcistStep(), 1300);
+    return () => window.clearTimeout(t);
+  }, [room.n, room.settings.exorcist]);
+  // only the exorcist hears this: the shield chime of his own choice
+  useEffect(() => { if (act?.target) oneAudio.protect(); }, [act?.target]);
   const others = al.filter(p => p.userId !== room.myUserId);
   const caption = stageB ? S.nightMoveStep : room.settings.exorcist ? S.nightExStep : S.nightSub;
   return (
@@ -271,6 +281,9 @@ export function Vote({ room, stateAt, meId, canPlay, onNotes }: { room: OneState
   const allIn = here.length > 0 && waiting.length === 0;
   const nm = nmOf(room);
   const can = canPlay && room.me.alive;
+  // a vote cast (anybody's) or changed (mine): a soft stone click
+  const voteKey = `${n}:${room.me.vote ?? ''}`, lastVoteKey = useRef(voteKey);
+  useEffect(() => { if (voteKey !== lastVoteKey.current) { lastVoteKey.current = voteKey; oneAudio.voteClick(); } }, [voteKey]);
   return (
     <div className="flex-1 min-h-0 overflow-y-auto" data-testid="one-vote" data-runoff={runoff ? '1' : '0'}>
       <div className="flex flex-col items-center" style={{ gap: 10, padding: '6px 16px 130px' }}>
@@ -322,7 +335,7 @@ export function Reveal({ room, stateAt, canPlay }: { room: OneState; stateAt: nu
   const r = room.reveal;
   const nm = nmOf(room);
   const byTarget = useMemo(() => (r ? Object.entries(r.counts).sort((a, b) => b[1] - a[1]) : []), [r]);
-  useEffect(() => { oneAudio.pulse(); }, []);
+  useEffect(() => { oneAudio.reveal((r?.votes.length ?? 0) * 0.32 + 0.5); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (!r) return null;
   const T1 = r.votes.length * 0.32 + 0.5;
   const max = Math.max(1, ...Object.values(r.counts));
@@ -398,6 +411,48 @@ export function Expel({ room, stateAt, canPlay }: { room: OneState; stateAt: num
         )}
         <div style={{ animation: `azRise .5s ${(e.over ? T2 + 1 : T2)}s both`, width: '100%', display: 'flex', justifyContent: 'center' }}><ContinueBar room={room} stateAt={stateAt} canPlay={canPlay} /></div>
       </div>
+    </div>
+  );
+}
+
+// ── The dark comes down: everybody is ready to vote (or the day ran out) ───────
+
+/** How long before the end of the day the dark starts to come down. */
+export const DESCENT_LEAD_MS = 2500;
+/**
+ * A dark overlay "descends" (fog, a vignette, a red pulse, a deep toll and a sub-bass drop) for about 2.5 s before the vote:
+ * from the moment everybody is ready (the "ყველა მზადაა" notice) or the last 2.5 s of the day, and it lifts a moment after the vote
+ * screen is there. Taking a "ready" back during the notice lifts it again. It never blocks a tap.
+ */
+export function Descent({ room, stateAt }: { room: OneState; stateAt: number }) {
+  const left = useLeft(room.left, stateAt);
+  const [stage, setStage] = useState<'off' | 'in' | 'out'>('off');
+  const t0 = useRef(0);
+  const prevPhase = useRef(room.phase);
+  const timer = useRef<number | null>(null);
+  const clear = () => { if (timer.current) { window.clearTimeout(timer.current); timer.current = null; } };
+  const trigger = room.phase === 'day' && (room.voteIn !== null || (left > 0 && left <= DESCENT_LEAD_MS));
+  const lift = (after: number) => { clear(); timer.current = window.setTimeout(() => { setStage('out'); timer.current = window.setTimeout(() => { setStage('off'); timer.current = null; }, 800); }, after); };
+  useEffect(() => {
+    const was = prevPhase.current;
+    prevPhase.current = room.phase;
+    if (room.phase === 'day') {
+      if (trigger && stage !== 'in') { clear(); t0.current = Date.now(); setStage('in'); oneAudio.descent(); }
+      else if (!trigger && stage === 'in') lift(0);   // somebody took the "ready" back: the dark goes
+    } else if (room.phase === 'vote' && was === 'day') {
+      if (stage !== 'in') { clear(); t0.current = Date.now(); setStage('in'); oneAudio.descent(); lift(DESCENT_LEAD_MS); }
+      else lift(Math.max(900, DESCENT_LEAD_MS - (Date.now() - t0.current)));
+    } else if (stage === 'in' && room.phase !== 'vote') lift(0);
+  }, [room.phase, trigger]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => clear, []);
+  if (stage === 'off') return null;
+  const dark = stage === 'in';
+  return (
+    <div aria-hidden className="absolute inset-0 pointer-events-none" data-testid="one-descent" data-stage={stage} style={{ zIndex: 58, opacity: dark ? 1 : 0, transition: `opacity ${dark ? 1.1 : 0.8}s ease-in` }}>
+      <div className="absolute inset-0" style={{ background: 'radial-gradient(ellipse at 50% 42%, rgba(8,2,5,.55) 0%, rgba(3,0,2,.93) 62%, #000 100%)' }} />
+      <div className="absolute inset-0" style={{ background: 'radial-gradient(ellipse at 20% 30%, rgba(120,110,120,.30), transparent 55%), radial-gradient(ellipse at 80% 70%, rgba(100,90,110,.26), transparent 55%)', filter: 'blur(14px)', animation: 'azDrift 6s ease-in-out infinite alternate, azFog 1.6s both' }} />
+      <div className="absolute inset-0" style={{ animation: 'azRedPulse 1.1s ease-in-out infinite' }} />
+      <p className="absolute left-0 right-0 text-center font-display font-black" style={{ top: '42%', margin: 0, fontSize: 24, color: '#ffd9d3', textShadow: `0 0 22px ${GLOW}`, animation: 'azRise .9s .3s both' }}>{S.descentTitle}</p>
     </div>
   );
 }

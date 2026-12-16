@@ -173,6 +173,9 @@ export const KEYFRAMES = `
 @keyframes azGlitch{0%,86%,100%{transform:none;text-shadow:0 0 12px rgba(255,42,61,.55)}88%{transform:translateX(-3px) skewX(-6deg);text-shadow:3px 0 #00e5ff,-3px 0 #ff2a3d}91%{transform:translateX(3px) skewX(5deg);text-shadow:-3px 0 #00e5ff,3px 0 #ff2a3d}94%{transform:translateX(-1px);text-shadow:2px 0 #ff2a3d}}
 @keyframes azFlash{0%{opacity:0}12%{opacity:.95}100%{opacity:0}}
 @keyframes azBreath{0%,100%{transform:scale(1)}50%{transform:scale(1.025)}}
+@keyframes azFog{0%{transform:translateY(-8%);opacity:.0}100%{transform:translateY(0);opacity:1}}
+@keyframes azRedPulse{0%,100%{box-shadow:inset 0 0 90px 10px rgba(180,10,30,.25)}50%{box-shadow:inset 0 0 160px 40px rgba(220,20,40,.6)}}
+@keyframes azBlink2{0%,100%{opacity:1}50%{opacity:.25}}
 @keyframes azFade{0%{opacity:0}100%{opacity:1}}
 @keyframes azGlow{0%,100%{box-shadow:0 0 0 0 rgba(255,42,61,0)}50%{box-shadow:0 0 22px 2px rgba(255,42,61,.55)}}
 @media (prefers-reduced-motion: reduce){[data-az] *{animation-duration:.001s!important;animation-iteration-count:1!important}}

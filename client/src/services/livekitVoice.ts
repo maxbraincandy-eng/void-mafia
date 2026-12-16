@@ -33,8 +33,8 @@ import { applyVoiceMask, resetVoiceMask, type VoiceMaskPreset } from '@/lib/voic
 import { prepareCapture, prepareAmbient, setCaptureLive } from '@/lib/voiceCapture';
 import { setNativeVoiceActive } from '@/lib/nativeVoice';
 import type { Disguise } from '@/lib/voiceDisguise';
-import { p2pSetMaskTag, p2pJoin, p2pLeave, p2pSetMic, p2pStartAudio, p2pActive, p2pApplyMask, p2pSetCamera } from '@/services/p2pVoice';
-import { cfJoin, cfLeave, cfActive, cfSetMic, cfStartAudio, cfApplyMask, cfSetMaskTag, cfReportFallback, CfFallbackError } from '@/services/cfSfuVoice';
+import { p2pSetListenMuted, p2pSetMaskTag, p2pJoin, p2pLeave, p2pSetMic, p2pStartAudio, p2pActive, p2pApplyMask, p2pSetCamera } from '@/services/p2pVoice';
+import { cfSetListenMuted, cfJoin, cfLeave, cfActive, cfSetMic, cfStartAudio, cfApplyMask, cfSetMaskTag, cfReportFallback, CfFallbackError } from '@/services/cfSfuVoice';
 
 /** Either kind of phone-side voice (p2p mesh or Cloudflare SFU) is running: the two answer to the same calls below. */
 const meshOn = (): boolean => p2pActive() || cfActive();
@@ -87,6 +87,19 @@ let currentRoomId: string | null = null;
 let joinSeq = 0; // guards against races between rapid join/leave
 const listeners = new Set<(s: LiveKitVoiceState) => void>();
 const audioEls = new Map<string, HTMLAudioElement>();
+/** A game closed this room's voice (the Azazel game outside the day): every received sound is muted, whoever publishes — see setRoomListenMuted. */
+let roomListenMuted = false;
+/**
+ * Mute (or unmute) EVERYTHING received in the current voice room, on every transport (LiveKit, Cloudflare SFU, phone to phone, the relay).
+ * The server cannot take back a track that is already published, so this is what makes a modified client that keeps publishing unheard by
+ * honest ones. Module-level: it survives a re-join, and a game must set it back to false when it ends.
+ */
+export function setRoomListenMuted(muted: boolean): void {
+  roomListenMuted = muted;
+  audioEls.forEach(el => { el.muted = muted; });
+  p2pSetListenMuted(muted); cfSetListenMuted(muted);
+}
+export const isRoomListenMuted = (): boolean => roomListenMuted;
 // Remote camera video, keyed by participant identity (== player id).
 let remoteVideo = new Map<string, MediaStream>();
 let localVideoStream: MediaStream | null = null;
@@ -147,6 +160,7 @@ function attachTrack(track: RemoteTrack, p: RemoteParticipant, sid: string) {
     (el as any).playsInline = true;
     el.style.display = 'none';
     document.body.appendChild(el);
+    el.muted = roomListenMuted;
     audioEls.set(p.identity + ':' + sid, el);
   } else if (track.kind === Track.Kind.Video) {
     // Expose remote camera as a MediaStream for the UI's <video> tiles.
@@ -653,11 +667,13 @@ let _micPermRetry = false;
  * speaking again). Mirrors the Mafia phase voice logic so LiveKit users are
  * only heard when it's their turn. Dead players stay listen-only regardless.
  */
-export async function setLiveKitForceMuted(muted: boolean, reason?: string | null): Promise<void> {
+export async function setLiveKitForceMuted(muted: boolean, reason?: string | null, opts: { resumeMic?: boolean } = {}): Promise<void> {
   patch({ forceMuted: muted, forceMuteReason: muted ? (reason ?? null) : null });
+  // `resumeMic: false`: the lock is lifted but the mic stays as the player left it (off) — the Azazel game restores what he had.
+  const resume = opts.resumeMic !== false;
   if (meshOn()) {
     if (muted) { await mSetMic(false).catch(() => {}); patch({ micEnabled: false }); }
-    else if (!state.dead) {
+    else if (!state.dead && resume) {
       try { prepareCapture(); const on = await mSetMic(true); patch({ micEnabled: on, error: null }); }
       catch { patch({ micEnabled: false }); armP2PMicGestureRetry(); }
     }
@@ -667,7 +683,7 @@ export async function setLiveKitForceMuted(muted: boolean, reason?: string | nul
   if (muted) {
     try { await room.localParticipant.setMicrophoneEnabled(false); } catch { /* already off */ }
     patch({ micEnabled: false });
-  } else if (!state.dead) {
+  } else if (!state.dead && resume) {
     // Turn comes around → go live automatically (matches the game's design).
     try {
       prepareCapture();

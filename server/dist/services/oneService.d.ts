@@ -326,9 +326,12 @@ export declare function stateFor(m: OneMatch, viewerUserId: string, now?: number
 export declare const oneVoiceRoom: (matchId: string) => string;
 /**
  * Who may be HEARD in the room `one_<id>`: the people at the table, but not the expelled while the game is on (they are ghosts:
- * they listen, they never talk to the living) and never a watcher. The client re-joins when somebody is expelled, so the new
- * token is listen-only at once; after the results everybody may talk again.
+ * they listen, they never talk to the living) and never a watcher. And NOBODY while the game is on and it is not the day: the deal,
+ * the night, the vote, its reveal and the expulsion are silent (voices are for the day's discussion, the lobby and the results).
+ * A token (or a p2p join) made in a closed phase is listen-only, so the client re-joins when the day comes; the p2p relay asks again for
+ * every packet (p2pVoice.ts), and every client also mutes what it hears while the phase is closed (client/src/components/one/OneRoom.tsx).
  */
+export declare const voiceOpen: (m: Pick<OneMatch, "status" | "phase">) => boolean;
 export declare const oneVoiceRights: (room: string, identity: string) => {
     canPublish: boolean;
 } | null;

@@ -45,6 +45,9 @@ const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 const CID = (() => { try { return crypto.randomUUID(); } catch { return 'c' + Math.random().toString(36).slice(2) + Date.now().toString(36); } })();
 
 let roomName: string | null = null;
+/** The game closed this room's voice (the Azazel vote): the pulled audio is muted whoever publishes. */
+let listenMuted = false;
+export function cfSetListenMuted(m: boolean): void { listenMuted = m; pulled.forEach(p => { if (p.el) p.el.muted = m; }); }
 let myIdentity = '';
 let mySid = '';
 let hooks: CfHooks | null = null;
@@ -301,7 +304,7 @@ function attach(key: string, tr: RTCRtpTransceiver): void {
   if (!p.el) {
     // loud-speaker routing on phones: an inline, unmuted element at full volume (muting/`controls` would route to the earpiece or stop it)
     const el = document.createElement('audio');
-    el.autoplay = true; el.muted = false; el.volume = 1;
+    el.autoplay = true; el.muted = listenMuted; el.volume = 1;
     (el as any).playsInline = true; el.setAttribute('playsinline', ''); el.setAttribute('webkit-playsinline', '');
     el.style.display = 'none';
     document.body.appendChild(el);

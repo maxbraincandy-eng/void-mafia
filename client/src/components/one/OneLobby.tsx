@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { getAnyVoice, setAnyVoice, hasGeorgianVoice, narrationChosen, rememberNarrationChoice, whenVoices, onVoicesChanged } from '@/lib/oneNarrate';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { TableName, AddBotButton, BotRemove, BotLine } from '@/components/ui/tableUi';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
@@ -52,6 +53,22 @@ function RoleTokens({ room, onRoles }: { room: OneState; onRoles: () => void }) 
   );
 }
 
+/** Per phone, not per room: when this phone has no Georgian voice it may read in any (Russian, English) voice instead — or stay silent. */
+function AnyVoice() {
+  const [any, setAny] = useState(getAnyVoice());
+  const [geo, setGeo] = useState(hasGeorgianVoice());
+  useEffect(() => { void whenVoices().then(() => setGeo(hasGeorgianVoice())); return onVoicesChanged(() => setGeo(hasGeorgianVoice())); }, []);
+  return (
+    <div data-testid="one-anyvoice" data-geo={geo ? '1' : '0'}>
+      <p className="font-display font-bold" style={{ fontSize: 13, color: BONE, margin: '0 0 6px' }}>{S.setAnyVoice}</p>
+      <div className="flex flex-wrap" style={{ gap: 6 }}>
+        {[true, false].map(v => <button key={String(v)} aria-pressed={any === v} data-testid={`one-set-anyvoice-${v}`} onClick={() => { setAnyVoice(v); setAny(v); }} className="font-display font-bold active:scale-95 transition-transform" style={optBtn(any === v, false)}>{v ? S.setNarrateOn : S.setNarrateOff}</button>)}
+      </div>
+      <p className="font-mono" style={{ fontSize: 11, color: geo ? C.mute : C.red, margin: '5px 0 0', lineHeight: 1.45 }}>{geo ? S.setAnyVoiceNote : `${S.noGeoVoice}. ${S.setAnyVoiceNote}`}</p>
+    </div>
+  );
+}
+
 /** Everything but the exorcist, folded away: a one-line summary until the host (or anybody) opens it. */
 function Settings({ room, isHost }: { room: OneState; isHost: boolean }) {
   const [open, setOpen] = useState(false);
@@ -77,7 +94,8 @@ function Settings({ room, isHost }: { room: OneState; isHost: boolean }) {
           <Pick title={S.setDay} test="day" disabled={!isHost} cur={s.day} onPick={v => set({ day: v })} opts={[120, 180, 300, 480].map(v => ({ v, label: S.min(v / 60) }))} />
           <Pick title={S.setNight} test="night" disabled={!isHost} cur={s.night} onPick={v => set({ night: v })} opts={[6, 8, 10].map(v => ({ v, label: S.sec(v) }))} />
           <Pick title={S.setAi} test="ai" disabled={!isHost} cur={s.ai} onPick={v => set({ ai: v })} opts={[{ v: true, label: S.setAiOn }, { v: false, label: S.setAiOff }]} note={room.aiAvailable ? undefined : S.aiMissing} />
-          <Pick title={S.setNarrate} test="narrate" disabled={!isHost} cur={s.narrate} onPick={v => set({ narrate: v })} opts={[{ v: true, label: S.setNarrateOn }, { v: false, label: S.setNarrateOff }]} />
+          <Pick title={S.setNarrate} test="narrate" disabled={!isHost} cur={s.narrate} onPick={v => { rememberNarrationChoice(v); set({ narrate: v }); }} opts={[{ v: true, label: S.setNarrateOn }, { v: false, label: S.setNarrateOff }]} />
+          <AnyVoice />
         </div>
       )}
     </Panel>
@@ -89,6 +107,13 @@ export function Lobby({ room, isHost, amSpectator, start, error, clearError, onP
   const [copied, setCopied] = useState(false);
   const free = room.maxPlayers - room.players.length;
   const canEdit = isHost && !amSpectator;
+  // The spoken narration is ON by default when the host's phone has a Georgian voice — until he chooses himself (his choice is remembered on this phone).
+  useEffect(() => {
+    if (!canEdit || narrationChosen()) return;
+    let live = true;
+    void whenVoices().then(() => { if (live && hasGeorgianVoice() && !narrationChosen()) { rememberNarrationChoice(true); void useOneStore.getState().setSettings({ narrate: true }); } });
+    return () => { live = false; };
+  }, [canEdit]);
   return (
     <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '2px 16px 96px', gap: 12 }}>
       <div>

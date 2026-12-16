@@ -762,14 +762,17 @@ export const oneVoiceRoom = (matchId: string): string => `one_${matchId}`;
 const baseVoiceRights = voiceRights('one', id => matches.get(id) ?? null);
 /**
  * Who may be HEARD in the room `one_<id>`: the people at the table, but not the expelled while the game is on (they are ghosts:
- * they listen, they never talk to the living) and never a watcher. The client re-joins when somebody is expelled, so the new
- * token is listen-only at once; after the results everybody may talk again.
+ * they listen, they never talk to the living) and never a watcher. And NOBODY while the game is on and it is not the day: the deal,
+ * the night, the vote, its reveal and the expulsion are silent (voices are for the day's discussion, the lobby and the results).
+ * A token (or a p2p join) made in a closed phase is listen-only, so the client re-joins when the day comes; the p2p relay asks again for
+ * every packet (p2pVoice.ts), and every client also mutes what it hears while the phase is closed (client/src/components/one/OneRoom.tsx).
  */
+export const voiceOpen = (m: Pick<OneMatch, 'status' | 'phase'>): boolean => m.status !== 'play' || m.phase === 'day';
 export const oneVoiceRights = (room: string, identity: string): { canPublish: boolean } | null => {
   const r = baseVoiceRights(room, identity);
   if (!r || !r.canPublish) return r;
   const m = matches.get(room.slice('one_'.length));
-  return { canPublish: !(m && isGhost(m, identity)) };
+  return { canPublish: !(m && (isGhost(m, identity) || !voiceOpen(m))) };
 };
 export function _reset(): void { matches.clear(); playerMatch.clear(); }
 export const allMatches = () => [...matches.values()];

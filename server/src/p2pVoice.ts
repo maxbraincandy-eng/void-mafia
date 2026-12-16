@@ -113,12 +113,15 @@ export function registerP2PVoice(io: AnyServer, socket: AnySocket, opts: P2POpti
    * 40 ms of speech) to the phones named, if they are in the same room. Dropped, not queued, when the line is busy — an
    * old piece of speech is worth nothing. Only a speaker may send; at most a packet every 20 ms on average.
    */
-  let credit = 40, last = Date.now();
+  let credit = 40, last = Date.now(), rightsAt = 0, rightsOpen = true;
   socket.on('p2p:audio', (data: { to?: unknown; d?: unknown }) => {
     const room = roomOf.get(socket.id);
     const me = room ? rooms.get(room)?.get(socket.id) : undefined;
     if (!room || !me?.publish) return;
     const now = Date.now();
+    // The Azazel game closes its voice room in the middle of a session (only the day is spoken): ask again, at most once a second. Other rooms are untouched.
+    if (room.startsWith('one_') && now - rightsAt > 1000) { rightsAt = now; rightsOpen = gameVoiceRights(room, me.identity)?.canPublish !== false; }
+    if (!rightsOpen) return;
     credit = Math.min(40, credit + (now - last) / 20); last = now;
     if (credit < 1) return;
     const d = data?.d;

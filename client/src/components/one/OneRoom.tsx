@@ -4,7 +4,7 @@ import { TableDock } from '@/components/ui/TableDock';
 import { useAuthStore } from '@/store/authStore';
 import { useOneStore, myId, isWatching } from '@/store/oneStore';
 import { useGameDock } from '@/store/gameDockStore';
-import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
+import { useLiveKitGate, useLivekitRoomJoin, useLivekitState } from '@/hooks/useLivekitVoice';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
@@ -12,14 +12,15 @@ import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { toLobbyTable, loadTableChat } from '@/store/tableChat';
 import { Shell } from '@/components/toko/derbyUi';
-import { narrate, stopNarration } from '@/lib/oneNarrate';
+import { narratePhase, stopNarration, armNarrationUnlock, setNarrationNotice } from '@/lib/oneNarrate';
 import type { OneState, OneSettings } from '@/types/one';
 import { S, ROLE, NARRATE, type RoleKey } from './oneStrings';
 import { C, ACCENT, BONE, GLOW, PAGE_BG, DAY_BG, KEYFRAMES, Mist, Flame, RoleGlyph, fl, useLeft, fmtSecs } from './oneUi';
 import { Lobby } from './OneLobby';
 import { VoiceStrip } from './OneVoice';
 import { oneAudio } from './oneAudio';
-import { Deal, Night, Day, Vote, Reveal, Expel, Morning, StatusChip, RoleChip, NotesBody } from './OnePlay';
+import { useOneVoiceGate, voiceIsClosed } from './oneVoiceGate';
+import { Deal, Night, Day, Vote, Reveal, Expel, Morning, StatusChip, RoleChip, NotesBody, Descent } from './OnePlay';
 import { Results } from './OneResults';
 
 const TONE = toneOf(ACCENT);
@@ -160,6 +161,8 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   const [menuFor, setMenuFor] = useState<MenuTarget | null>(null);
   const [profileId, setProfileId] = useState<string | null>(null);
   const [voice, setVoice] = useState(true);
+  const [music, setMusic] = useState(() => oneAudio.isMusic());
+  const [notice, setNotice] = useState<string | null>(null);
 
   const { enabled: voiceOn } = useLiveKitGate();
   // The mic is switched off at once when somebody becomes a ghost (and back on after the results); the room is also re-joined
@@ -173,7 +176,11 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     const t = window.setTimeout(() => setRejoin(false), 600);
     return () => window.clearTimeout(t);
   }, [listenOnly]);
-  const lk = useLivekitRoomVoice({ roomId: room ? `one_${room.id}` : null, identity: profile?.id ?? null, active: voiceOn && !!room && !rejoin, listenOnly });
+  const lk = useLivekitState();
+  // Nobody is heard outside the day (the server's rights say so too): mic force-muted, everything received muted, the line re-made when the day opens.
+  const closed = voiceIsClosed(room);
+  const gate = useOneVoiceGate(closed, lk);
+  useLivekitRoomJoin({ roomId: room ? `one_${room.id}` : null, identity: profile?.id ?? null, active: voiceOn && !!room && !rejoin && !gate.rejoin, listenOnly });
   // The ghosts' chat is a channel of its own: whoever becomes a ghost (or stops being one) is given the lines of his channel.
   const chatKey = `${ghost ? 'g' : 'l'}:${room?.status ?? ''}`;
   useEffect(() => { if (room?.id) void loadTableChat('one', room.id); }, [chatKey, room?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -184,34 +191,55 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   const leave = async () => { await leaveRoom(); onLeft(); };
   useEffect(() => { oneAudio.setOn(voice); }, [voice]);
 
-  // Sounds (a drone and a heartbeat under the night), buzzes, and the spoken night (only if the host switched it on and this phone has a Georgian voice).
+  // Sounds (ambient drone, heartbeat, tolls, stings), buzzes, and the spoken game (only if the host switched it on and this phone has an allowed voice).
+  useEffect(() => { armNarrationUnlock(); setNarrationNotice(t => { setNotice(t); }); return () => setNarrationNotice(null); }, []);
+  useEffect(() => { if (!notice) return; const t = window.setTimeout(() => setNotice(null), 6000); return () => window.clearTimeout(t); }, [notice]);
   const prev = useRef<string>('');
   const narrateOn = !!room?.settings.narrate && voice;
+  const spokenEnd = useRef(false);
   useEffect(() => {
-    if (!room || room.status !== 'play') { prev.current = ''; oneAudio.droneStop(1); return; }
+    if (!room || room.status !== 'play') { prev.current = ''; oneAudio.ambient(null, room?.status === 'results' ? 2.5 : 1); if (room?.status !== 'results') stopNarration(); return; }
     const k = `${room.id}:${room.phase}:${room.n}:${room.candidates.length}`;
     if (k === prev.current) return;
     prev.current = k;
-    if (room.phase === 'night') { oneAudio.droneStart(); if (narrateOn) narrate(NARRATE.night); } else oneAudio.droneStop(room.phase === 'expel' ? 0.4 : 1.6);
-    if (room.phase === 'deal') { if (narrateOn) narrate(NARRATE.deal); }
-    else if (room.phase === 'day') { setCard(true); if (narrateOn) narrate(NARRATE.day); }
-    else if (room.phase === 'vote') { if (narrateOn) narrate(NARRATE.vote); }
-    else if (room.phase === 'expel' && room.expel && narrateOn) narrate(room.expel.over ? (room.expel.winner === 'citizens' ? NARRATE.citizens : NARRATE.azazel) : room.expel.id ? (room.expel.possessed ? NARRATE.expelPossessed : NARRATE.expelClean) : NARRATE.expelNone);
+    const say = (...lines: string[]) => { if (narrateOn) narratePhase(lines); else stopNarration(); };
+    if (room.phase === 'deal') { spokenEnd.current = false; oneAudio.ambient(null); say(NARRATE.deal); }
+    else if (room.phase === 'night') { oneAudio.nightFall(); oneAudio.ambient('night'); say(NARRATE.night, ...(room.settings.exorcist ? [NARRATE.exorcist] : [])); }
+    else if (room.phase === 'day') { setCard(true); oneAudio.dayStart(); oneAudio.ambient('day'); say(NARRATE.morning, NARRATE.day); }
+    else if (room.phase === 'vote') { oneAudio.voteStart(); oneAudio.ambient('vote'); say(NARRATE.vote); }
+    else if (room.phase === 'reveal') { oneAudio.ambient('vote'); stopNarration(); }
+    else if (room.phase === 'expel') {
+      oneAudio.ambient(null, 0.4);
+      const e = room.expel;
+      if (e?.over) spokenEnd.current = true;
+      if (e) say(e.id ? (e.possessed ? NARRATE.expelPossessed : NARRATE.expelClean) : NARRATE.expelNone, ...(e.over ? [e.winner === 'citizens' ? NARRATE.citizens : NARRATE.azazel] : []));
+    }
   }, [room?.id, room?.phase, room?.n, room?.status, room?.candidates.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => { stopNarration(); oneAudio.droneStop(0.3); }, []);
+  useEffect(() => () => { stopNarration(); oneAudio.ambient(null, 0.3); }, []);
   const leftMs = useLeft(room?.left ?? 0, stateAt);
   const secs = Math.ceil(leftMs / 1000);
-  useEffect(() => { if (room?.phase === 'vote' && secs > 0 && secs <= 5) oneAudio.tick(); }, [secs, room?.phase]);
+  // the last ten seconds of the day and of the vote: a heart that speeds up (not while the "everybody is ready" notice is counting)
+  useEffect(() => {
+    if (!room || room.status !== 'play' || secs < 1 || secs > 10) return;
+    if (room.phase === 'vote' || (room.phase === 'day' && room.voteIn === null)) oneAudio.timerBeat(secs);
+  }, [secs, room?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
   const fin = room?.final;
-  const iWon = !!fin && fin.winners.includes(meId);
-  useEffect(() => { if (fin && room?.me.playing) { if (iWon) oneAudio.win(); else oneAudio.lose(); } }, [!!fin]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!fin || !room?.me.playing) return;
+    oneAudio.end(fin.winner);
+    if (narrateOn && !spokenEnd.current) narratePhase([fin.winner === 'citizens' ? NARRATE.citizens : NARRATE.azazel]);
+  }, [!!fin]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tapSound = (e: React.PointerEvent) => {
+    const t = e.target as HTMLElement | null;
+    if (t?.closest?.('button') && !t.closest('[data-testid^="one-vote-"]')) oneAudio.tap();
+  };
 
   if (!room) return null;
   const isHost = room.hostId === meId;
   const canPlay = !amSpectator && room.me.playing;
 
   const eye = <WatchBadge count={room.spectators.length} ids={[...room.players.map(p => p.userId), ...room.spectators.map(w => w.userId)]} onClick={() => setWatchers(true)} accent={ACCENT} />;
-  const voiceBar = voiceOn ? <VoiceStrip voice={lk} /> : null;
+  const voiceBar = voiceOn ? <VoiceStrip voice={lk} closed={closed ? (room.phase === 'deal' || room.phase === 'night' ? S.voiceClosedNight : S.voiceClosed) : null} /> : null;
   const pickPlayer = (p: { userId: string; nickname: string; avatar: string; avatarUrl: string | null; frame: string | null }) =>
     setMenuFor({ userId: p.userId, nickname: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, isPlayer: true, isHost: p.userId === room.hostId });
   const pickWatcher = (w: Watcher) => { setWatchers(false); setMenuFor({ userId: w.userId, nickname: w.nickname, avatar: w.avatar, avatarUrl: w.avatarUrl, frame: w.frame, isPlayer: false, isHost: false }); };
@@ -243,9 +271,10 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     </>
   );
   const withExit = (screen: JSX.Element) => (
-    <div data-az="1" className="h-full" style={{ background: PAGE_BG }}>
+    <div data-az="1" className="h-full" style={{ background: PAGE_BG }} onPointerDownCapture={tapSound}>
       {screen}
       {layer}
+      {notice && <p className="fixed left-0 right-0 text-center font-mono pointer-events-none" role="status" data-testid="one-narrate-notice" style={{ bottom: 150, zIndex: 800, margin: '0 auto', padding: '8px 14px', maxWidth: 340, fontSize: 12.5, color: BONE, background: 'rgba(14,6,9,.95)', border: `1px solid ${C.line}`, borderRadius: 14 }}>{notice}</p>}
       {exit && <ExitMenu tone={TONE} watching={amSpectator} onClose={() => setExit(false)} onStay={() => { setExit(false); useGameDock.getState().setMinimized(true); }} onLeave={() => { setExit(false); void leave(); }} />}
     </div>
   );
@@ -281,10 +310,12 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     <div className="relative flex flex-col h-full min-h-0" data-testid="one-play" data-phase={room.phase} data-n={room.n} style={{ background: night ? PAGE_BG : DAY_BG }}>
       <Mist strong={night} />
       <PhaseBanner room={room} />
+      <Descent room={room} stateAt={stateAt} />
       <div className="relative flex items-center flex-shrink-0" style={{ gap: 6, padding: 'calc(env(safe-area-inset-top, 0px) + 8px) 12px 2px' }}>
         <DoorButton onClick={() => setExit(true)} style={{ flexShrink: 0, height: 40 }} />
         <span className="flex-1" />
-        <button onClick={() => { setVoice(v => !v); stopNarration(); }} data-testid="one-sound" aria-label="ხმა" aria-pressed={voice} style={{ fontSize: 17, width: 40, height: 40, borderRadius: 20, background: 'rgba(234,223,206,.1)' }}>{voice ? '🔊' : '🔇'}</button>
+        <button onClick={() => { const v = !music; setMusic(v); oneAudio.setMusic(v); }} data-testid="one-music" aria-label={S.musicBtn} aria-pressed={music} style={{ fontSize: 17, width: 40, height: 40, borderRadius: 20, background: 'rgba(234,223,206,.1)', opacity: music && voice ? 1 : 0.4 }}>🎼</button>
+        <button onClick={() => { setVoice(v => !v); stopNarration(); }} data-testid="one-sound" aria-label={S.soundBtn} aria-pressed={voice} style={{ fontSize: 17, width: 40, height: 40, borderRadius: 20, background: 'rgba(234,223,206,.1)' }}>{voice ? '🔊' : '🔇'}</button>
         <button onClick={() => setPeople(true)} data-testid="one-people-btn" aria-label={S.people} style={{ fontSize: 16, width: 40, height: 40, borderRadius: 20, background: 'rgba(234,223,206,.12)' }}>👥</button>
         <button onClick={() => setRoles(true)} data-testid="one-roles-btn" className="font-display font-bold" style={{ height: 40, padding: '0 12px', borderRadius: 20, fontSize: 12.5, color: BONE, background: 'rgba(234,223,206,.12)', border: `1px solid ${C.line}`, whiteSpace: 'nowrap' }}>{S.rolesShort}</button>
         {eye}

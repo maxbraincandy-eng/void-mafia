@@ -3,6 +3,7 @@ import { getAIProvider, isHermesEnabled, initAIProvider } from '../ai/hermesProv
 import { buildHermesSystemPrompt } from '../ai/hermesPrompts.js';
 import { checkRateLimit, incrementUsage, getOrCreateConversation, getRecentMessages, saveMessage, } from '../services/hermesService.js';
 import { getPlayer } from '../services/playerService.js';
+import { aiProviders } from '../services/oneAi.js';
 const VALID_MODES = new Set([
     'philosopher', 'mafia_coach', 'debate_helper', 'recommendations', 'void_oracle', 'general',
 ]);
@@ -21,6 +22,7 @@ export function createHermesRouter() {
                 openaiKey: !!process.env.OPENAI_API_KEY,
                 geminiKey: !!process.env.GEMINI_API_KEY,
                 groqKey: !!process.env.GROQ_API_KEY,
+                oneStoryProviders: aiProviders(), // names only: which providers the Azazel story would try, in order
                 hermesEnabledFlag: process.env.HERMES_ENABLED ?? null,
                 model: process.env.GROQ_MODEL ?? process.env.GEMINI_MODEL ?? process.env.OPENROUTER_MODEL ?? process.env.OPENAI_MODEL ?? null,
             },

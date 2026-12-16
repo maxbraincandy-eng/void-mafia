@@ -3,7 +3,8 @@ import { GameResults } from '@/components/ui/GameResults';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { TableName } from '@/components/ui/tableUi';
 import type { OneState, OneFinal } from '@/types/one';
-import { S, ROLE } from './oneStrings';
+import { S, ROLE, NARRATE } from './oneStrings';
+import { narratePhase, stopNarration } from '@/lib/oneNarrate';
 import { C, ACCENT, BONE, EMBER, GLOW, Candle, Flame, Mist, Orb, Panel, fl, ringPos } from './oneUi';
 import { nmOf } from './OnePlay';
 
@@ -140,14 +141,54 @@ function VotesByDay({ room, fin }: { room: OneState; fin: OneFinal }) {
   );
 }
 
+/** The story's text, letter by letter (at most ~9 s whatever the length; a tap shows it all; reduced motion shows it at once). */
+function useTypewriter(text: string): { shown: string; done: boolean; skip: () => void } {
+  const reduce = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const [n, setN] = useState(reduce ? text.length : 0);
+  useEffect(() => {
+    if (n >= text.length) return;
+    const step = Math.max(1, Math.ceil(text.length / 300));   // 300 ticks of 30 ms = 9 s at most
+    const t = window.setTimeout(() => setN(x => Math.min(text.length, x + step)), 30);
+    return () => window.clearTimeout(t);
+  }, [n, text]);
+  return { shown: text.slice(0, n), done: n >= text.length, skip: () => setN(text.length) };
+}
+
+/** How long the "writing…" spinner is shown before it gives up (the story may still appear when it arrives). */
+export const STORY_WAIT_MS = 12_000;
+
+/** "🕯 ბნელი ამბავი": a spinner while it is being written (up to ~12 s), then the text fades in and types out; nothing at all if there is none. */
 function Story({ fin }: { fin: OneFinal }) {
   const st = fin.story;
+  const [gaveUp, setGaveUp] = useState(false);
+  const [reading, setReading] = useState(false);
+  useEffect(() => {
+    if (st.state !== 'pending') return;
+    const t = window.setTimeout(() => setGaveUp(true), STORY_WAIT_MS);
+    return () => window.clearTimeout(t);
+  }, [st.state]);
+  const text = st.state === 'ready' && st.text ? st.text : '';
+  const tw = useTypewriter(text);
+  useEffect(() => () => { stopNarration(); }, []);
   if (st.state === 'off' || st.state === 'failed') return null;
+  if (st.state === 'pending' && gaveUp) return null;
+  const read = () => { if (reading) { stopNarration(); setReading(false); return; } setReading(true); narratePhase([NARRATE.storyIntro, text]); window.setTimeout(() => setReading(false), 4000 + text.length * 110); };
   return (
-    <div style={{ padding: '12px 14px', borderRadius: 18, background: 'linear-gradient(160deg, rgba(120,10,30,.35), rgba(10,4,6,.7))', border: `1px solid ${EMBER}55` }} data-testid="one-story">
-      <p className="font-display font-black" style={{ fontSize: 14, margin: '0 0 6px', color: EMBER }}>{S.storyTitle}</p>
-      {st.state === 'pending' ? <p className="font-mono" style={{ fontSize: 12.5, margin: 0, color: C.mute, animation: 'azFlicker 1.6s infinite' }}>{S.storyPending}</p>
-        : <><p className="font-display" style={{ fontSize: 13.5, lineHeight: 1.6, margin: 0, color: BONE }}>{st.text}</p><p className="font-mono" style={{ fontSize: 10, margin: '6px 0 0', color: C.mute }}>{S.storyAi}</p></>}
+    <div style={{ padding: '12px 14px', borderRadius: 18, background: 'linear-gradient(160deg, rgba(120,10,30,.35), rgba(10,4,6,.7))', border: `1px solid ${EMBER}55`, animation: 'azFade 1s both' }} data-testid="one-story" data-state={st.state}>
+      <p className="font-display font-black" style={{ fontSize: 15, margin: '0 0 8px', color: EMBER }}>{S.storyTitle}</p>
+      {st.state === 'pending' ? (
+        <p className="font-mono flex items-center" style={{ fontSize: 12.5, margin: 0, color: C.mute, gap: 10 }} data-testid="one-story-pending" role="status">
+          <span aria-hidden style={{ width: 16, height: 16, borderRadius: '50%', border: `2px solid ${EMBER}44`, borderTopColor: EMBER, display: 'inline-block', animation: 'azSpin .9s linear infinite' }} />{S.storyPending}
+        </p>
+      ) : (
+        <>
+          <p className="font-display" onClick={tw.skip} style={{ fontSize: 13.5, lineHeight: 1.7, margin: 0, color: BONE, minHeight: 40 }} data-testid="one-story-text">{tw.shown}<span aria-hidden style={{ opacity: tw.done ? 0 : 0.8 }}>▍</span></p>
+          <div className="flex items-center" style={{ gap: 10, marginTop: 8 }}>
+            <p className="font-mono flex-1" style={{ fontSize: 10, margin: 0, color: C.mute }}>{S.storyAi}</p>
+            <button onClick={read} data-testid="one-story-read" className="font-display font-bold active:scale-95 transition-transform" style={{ minHeight: 40, padding: '0 12px', borderRadius: 12, fontSize: 12.5, color: BONE, background: 'rgba(234,223,206,.1)', border: `1px solid ${C.line}` }}>{reading ? S.storyStop : S.storyRead}</button>
+          </div>
+        </>
+      )}
     </div>
   );
 }

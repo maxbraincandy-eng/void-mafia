@@ -10,7 +10,7 @@ type Voice = ReturnType<typeof useLivekitRoomVoice>;
  * The voice, in one 44 px line (the full bar takes two or three lines on a phone): the state, the number in the room and
  * the mic switch. A tap on "⋯" opens the full bar (the voice mask, the camera, the diagnostics) under it.
  */
-export function VoiceStrip({ voice }: { voice: Voice }) {
+export function VoiceStrip({ voice, closed }: { voice: Voice; closed?: string | null }) {
   const [more, setMore] = useState(false);
   const live = voice.status === 'connected';
   const dot = live ? '#22d36b' : voice.status === 'disconnected' ? 'rgba(255,255,255,.3)' : '#f5c542';
@@ -29,6 +29,7 @@ export function VoiceStrip({ voice }: { voice: Voice }) {
         )}
         <button onClick={() => setMore(m => !m)} aria-expanded={more} aria-label={more ? S.voiceLess : S.voiceMore} data-testid="one-voice-more" style={{ width: 40, height: 40, borderRadius: 12, fontSize: 16, color: C.mute }}>{more ? '▴' : '⋯'}</button>
       </div>
+      {closed && <p className="font-mono text-center" role="status" data-testid="one-voice-closed" style={{ margin: '6px 0 0', padding: '6px 10px', borderRadius: 12, fontSize: 12, color: '#ffd9d3', background: 'rgba(217,43,67,.18)', border: '1px solid rgba(217,43,67,.4)' }}>{closed}</p>}
       {more && <div style={{ marginTop: 6 }}><LiveKitVoiceBarView voice={voice} listenOnlyLabel={S.voiceListen} /></div>}
     </div>
   );

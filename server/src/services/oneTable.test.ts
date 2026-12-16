@@ -17,7 +17,7 @@ import { DEFAULT_SETTINGS, roleCounts } from './oneCore.js';
 import { terminateToLobby, returnToLobby, sweepFinished, RETURN_MS } from './tableLobby.js';
 
 const seeded = (seed: number) => () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x80000000; };
-beforeEach(() => { _reset(); _setStoryGen(null); setChangeHook(null); setMatchRecorder(null); setBotChatHook(null); _setRng(seeded(7)); delete process.env.ANTHROPIC_API_KEY; });
+beforeEach(() => { _reset(); _setStoryGen(null); setChangeHook(null); setMatchRecorder(null); setBotChatHook(null); _setRng(seeded(7)); for (const k of ['ANTHROPIC_API_KEY', 'GROQ_API_KEY', 'GEMINI_API_KEY', 'OPENAI_API_KEY', 'OPENROUTER_API_KEY']) delete process.env[k]; });
 const T0 = 1_800_000_000_000;
 
 function table(n: number): OneMatch {
@@ -446,6 +446,9 @@ test('the AI story: off by default; with the toggle and a key it is asked at the
   assert.equal(m3.story, 'failed'); assert.equal(stateFor(m3, 'u0').final!.story.text, null);
   delete process.env.ANTHROPIC_API_KEY;
   assert.equal(stateFor(m3, 'u0').aiAvailable, false);
+  process.env.GROQ_API_KEY = 'g'; assert.equal(stateFor(m3, 'u0').aiAvailable, true, 'a Groq key alone is enough');
+  delete process.env.GROQ_API_KEY; process.env.OPENAI_API_KEY = 'o'; assert.equal(stateFor(m3, 'u0').aiAvailable, true, 'so is an OpenAI key');
+  delete process.env.OPENAI_API_KEY;
   _reset(); const m4 = play(true);
   assert.equal(m4.story, 'off', 'without a key the toggle does nothing');
 });
@@ -756,13 +759,34 @@ test('voice: the expelled are listen-only while the game goes on (a new token ca
   toDay(m, ['u1']);
   assert.deepEqual(oneVoiceRights(room, 'u3'), { canPublish: true });
   expel(m, 'u3');
+  nextDay(m, ['u1']);
   assert.deepEqual(oneVoiceRights(room, 'u3'), { canPublish: false }, 'expelled: listen only');
-  assert.deepEqual(oneVoiceRights(room, 'u2'), { canPublish: true }, 'the living still speak');
+  assert.deepEqual(oneVoiceRights(room, 'u2'), { canPublish: true }, 'the living still speak, in the day');
   assert.deepEqual(oneVoiceRights(room, 'w1'), { canPublish: false }, 'watchers listen');
   assert.deepEqual(oneVoiceRights(room, 'nobody'), { canPublish: false }, 'a stranger with the id listens');
   assert.equal(oneVoiceRights('trust_' + m.id, 'u3'), null);
   m.status = 'results';
   assert.deepEqual(oneVoiceRights(room, 'u3'), { canPublish: true }, 'after the game the expelled may talk again');
+});
+
+test('voice: nobody may publish except in the day discussion, the lobby and the results (deal, night, vote, reveal, expulsion are silent)', () => {
+  const m = table(5);
+  const room = 'one_' + m.id;
+  const open = (): Record<string, boolean> => Object.fromEntries(['u0', 'u1', 'u2', 'u3', 'u4'].map(u => [u, oneVoiceRights(room, u)!.canPublish]));
+  const everyone = (v: boolean) => ({ u0: v, u1: v, u2: v, u3: v, u4: v });
+  assert.deepEqual(open(), everyone(true), 'the lobby is open');
+  assert.ok(startMatch(m.id, 'u0', T0).ok);
+  assert.equal(m.phase, 'deal'); assert.deepEqual(open(), everyone(false), 'the deal is silent');
+  go(m); assert.equal(m.phase, 'night'); assert.deepEqual(open(), everyone(false), 'the night is silent');
+  go(m); assert.equal(m.phase, 'day'); assert.deepEqual(open(), everyone(true), 'the day is the discussion');
+  go(m); assert.equal(m.phase, 'vote'); assert.deepEqual(open(), everyone(false), 'the vote is silent');
+  const al = alive(m);
+  for (const v of al) assert.ok(vote(m.id, v, al.find(x => x !== v && x !== 'u1') ?? 'u1').ok);
+  go(m); assert.equal(m.phase, 'reveal'); assert.deepEqual(open(), everyone(false), 'the vote reveal is silent');
+  go(m); assert.equal(m.phase, 'expel'); assert.deepEqual(open(), everyone(false), 'the expulsion is silent');
+  assert.deepEqual(oneVoiceRights(room, 'w9'), { canPublish: false });
+  m.status = 'results'; m.phase = 'results';
+  assert.deepEqual(open(), everyone(true), 'the results are open');
 });
 
 // ── The exorcist and the settings ───────────────────────────────────────────────

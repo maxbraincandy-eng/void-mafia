@@ -60,6 +60,15 @@ function reasoningOptions(model: string): Record<string, unknown> {
     : {};
 }
 
+/** Chat models only, best first (shared with services/oneAi.ts, which asks the same API with plain fetch). */
+export function rankGroqModels(all: string[]): string[] {
+  const rank = (id: string) => {
+    const i = PREFERRED.findIndex(p => id.includes(p));
+    return i === -1 ? PREFERRED.length : i;
+  };
+  return all.filter(id => id && !NOT_CHAT.test(id)).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+}
+
 export class GroqProvider implements AIProvider {
   private client: OpenAI;
   private pinned: string | null;
@@ -82,12 +91,7 @@ export class GroqProvider implements AIProvider {
   /** What this key can actually talk to, best first. */
   async listUsable(): Promise<string[]> {
     const res = await this.client.models.list();
-    const ids = res.data.map(m => m.id).filter(id => !NOT_CHAT.test(id));
-    const rank = (id: string) => {
-      const i = PREFERRED.findIndex(p => id.includes(p));
-      return i === -1 ? PREFERRED.length : i;
-    };
-    return ids.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+    return rankGroqModels(res.data.map(m => m.id));
   }
 
   private async resolveModel(force = false): Promise<string> {
