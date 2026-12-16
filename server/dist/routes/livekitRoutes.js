@@ -9,6 +9,7 @@
  */
 import { Router } from 'express';
 import { createAccessToken, isLiveKitEnabled } from '../services/livekitService.js';
+import { cfSfuConfigured } from '../services/cfSfuService.js';
 import { aliasVoiceRights } from '../services/aliasService.js';
 import { senseiVoiceRights } from '../services/senseiCoopService.js';
 import { yavelaVoiceRights } from '../services/yavelaService.js';
@@ -46,6 +47,9 @@ export function gameVoiceRights(room, identity) {
  * phone to phone is the default until a server of our own takes its place.
  */
 export function voiceMode() {
+    // Cloudflare Realtime SFU (cfSfuVoice.ts): only when asked for AND both CF_SFU_* settings are there; else nothing changes.
+    if (process.env.VOICE_MODE === 'cfsfu')
+        return cfSfuConfigured() ? 'cfsfu' : 'p2p';
     return process.env.VOICE_MODE === 'livekit' && isLiveKitEnabled() ? 'livekit' : 'p2p';
 }
 import { createHash } from 'crypto';
@@ -111,9 +115,11 @@ export function isPrivateRoom(room) { return room.includes(':'); }
 export function createLiveKitRouter() {
     const router = Router();
     // ── GET /livekit/status ───────────────────────────────────────────────
-    router.get('/status', (_req, res) => {
+    router.get('/status', (req, res) => {
         // Voice is always on: through LiveKit when it is chosen (VOICE_MODE=livekit) and configured, or else phone to phone.
-        res.json({ ok: true, enabled: true, mode: voiceMode() });
+        // 'cfsfu' is told only to clients that ask for it (?v=2): an older cached build would take any unknown mode for LiveKit.
+        const m = voiceMode();
+        res.json({ ok: true, enabled: true, mode: m === 'cfsfu' && req.query.v !== '2' ? 'p2p' : m });
     });
     // ── GET /livekit/ice ──────────────────────────────────────────────────
     // The relay servers phone-to-phone voice may use when two phones cannot reach each other directly. None are needed

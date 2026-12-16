@@ -33,6 +33,7 @@ import { registerLkHandlers, handleLkDisconnect } from './lk.js';
 import { registerKingHandlers } from './services/kingStats.js';
 import { registerGuessHandlers, handleGuessDisconnect } from './guess.js';
 import { registerP2PVoice, refreshP2PHidden } from './p2pVoice.js';
+import { registerCfSfuVoice, refreshCfHidden } from './cfSfuVoice.js';
 import { registerVoiceDiag } from './voiceDiag.js';
 import { registerNewsHandlers } from './news.js';
 import { registerCrowdHandlers } from './crowd.js';
@@ -2116,6 +2117,12 @@ export function attachSocketHandlers(io) {
             // of a newcomer in a full room is hundreds of messages at once: counted with everything else they used up the 90 a
             // second, and the table saw "Too many requests" and a silent voice bar. The relay has its own credit in p2pVoice.ts;
             // these only keep a flood from one socket within reason, and are dropped silently (no error toast).
+            if (event.startsWith('cf:')) { // Cloudflare SFU voice (cfSfuVoice.ts): a handful of handshakes per join, own bucket
+                if (!rateOk(`${socket.id}:cf`, 120))
+                    return;
+                next();
+                return;
+            }
             if (event === 'p2p:audio' || event === 'p2p:signal') {
                 if (!rateOk(`${socket.id}:${event}`, event === 'p2p:audio' ? 150 : 800))
                     return;
@@ -4638,6 +4645,7 @@ export function attachSocketHandlers(io) {
                     throw new Error('Admins only.');
                 setWatchHidden(pid, !!enabled);
                 refreshP2PHidden(io, pid);
+                refreshCfHidden(io, pid);
                 cb?.(ok({ enabled: !!enabled }));
             }
             catch (e) {
@@ -4653,6 +4661,7 @@ export function attachSocketHandlers(io) {
                     throw new Error('Owner only.');
                 setInvisible(pid, !!enabled);
                 refreshP2PHidden(io, pid);
+                refreshCfHidden(io, pid);
                 broadcastOnlineCount(io); // others' online count drops/rises accordingly
                 await addModLog('broadcast', pid, mod.username, 'system', 'system', null, `Invisible Mode: ${enabled ? 'ON' : 'OFF'}`);
                 cb(ok({ enabled: !!enabled }));
@@ -10158,6 +10167,7 @@ export function attachSocketHandlers(io) {
         registerKingHandlers(socket);
         registerGuessHandlers(io, socket);
         registerP2PVoice(io, socket);
+        registerCfSfuVoice(io, socket);
         registerVoiceDiag(io, socket);
         registerNewsHandlers(io, socket);
         registerCrowdHandlers(io, socket);
@@ -11688,6 +11698,7 @@ export function attachSocketHandlers(io) {
             rateLimits.delete(`${socket.id}:auth`);
             rateLimits.delete(`${socket.id}:p2p:audio`);
             rateLimits.delete(`${socket.id}:p2p:signal`);
+            rateLimits.delete(`${socket.id}:cf`);
             {
                 const pid = socket.data.profileId;
                 if (pid)

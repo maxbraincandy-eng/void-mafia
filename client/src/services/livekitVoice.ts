@@ -33,6 +33,14 @@ import { prepareCapture, prepareAmbient, setCaptureLive } from '@/lib/voiceCaptu
 import { setNativeVoiceActive } from '@/lib/nativeVoice';
 import type { Disguise } from '@/lib/voiceDisguise';
 import { p2pSetMaskTag, p2pJoin, p2pLeave, p2pSetMic, p2pStartAudio, p2pActive, p2pApplyMask, p2pSetCamera } from '@/services/p2pVoice';
+import { cfJoin, cfLeave, cfActive, cfSetMic, cfStartAudio, cfApplyMask, cfSetMaskTag, cfReportFallback, CfFallbackError } from '@/services/cfSfuVoice';
+
+/** Either kind of phone-side voice (p2p mesh or Cloudflare SFU) is running: the two answer to the same calls below. */
+const meshOn = (): boolean => p2pActive() || cfActive();
+const mSetMic = (on: boolean): Promise<boolean> => (cfActive() ? cfSetMic(on) : p2pSetMic(on));
+const mStartAudio = (): Promise<boolean> => (cfActive() ? cfStartAudio() : p2pStartAudio());
+const mApplyMask = (preset: VoiceMaskPreset | null): Promise<void> => (cfActive() ? cfApplyMask(preset) : p2pApplyMask(preset));
+
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL ?? '';
 
@@ -102,6 +110,7 @@ function publishMaskTag(): void {
   const tag = desired() ?? '';
   if (room) { try { void room.localParticipant.setAttributes({ mask: tag }).catch(() => {}); } catch { /* the badge is a nicety */ } }
   if (p2pActive()) p2pSetMaskTag(tag);
+  if (cfActive()) cfSetMaskTag(tag);
 }
 
 function patch(p: Partial<LiveKitVoiceState>) {
@@ -300,7 +309,7 @@ function announceDisguise(): void { disguiseListeners.forEach(l => l(disguiseMas
 export async function setLiveKitVoiceMask(preset: VoiceMaskPreset | null): Promise<void> {
   perkMask = preset;
   await applyVoiceMask(room, desired());
-  if (p2pActive()) await p2pApplyMask(desired());
+  if (meshOn()) await mApplyMask(desired());
   publishMaskTag();
 }
 
@@ -310,7 +319,7 @@ export async function setLiveKitDisguise(preset: Disguise | null): Promise<void>
   disguiseRoom = preset ? currentRoomId : null;
   persistDisguise();
   await applyVoiceMask(room, desired());
-  if (p2pActive()) await p2pApplyMask(desired());
+  if (meshOn()) await mApplyMask(desired());
   publishMaskTag();
 }
 
@@ -321,7 +330,7 @@ export function getLiveKitVoiceMask(): VoiceMaskPreset | null { return desired()
 
 /** Unlock remote audio playback. MUST be called from a user gesture (tap). */
 export async function startLiveKitAudio(): Promise<void> {
-  if (p2pActive()) { const ok = await p2pStartAudio(); patch({ audioBlocked: !ok }); return; }
+  if (meshOn()) { const ok = await mStartAudio(); patch({ audioBlocked: !ok }); return; }
   if (!room) return;
   try { await room.startAudio(); patch({ audioBlocked: !room.canPlaybackAudio }); }
   catch { /* still blocked — user can retry */ }
@@ -331,16 +340,16 @@ export async function startLiveKitAudio(): Promise<void> {
 // from runtime config alone (just the 3 LIVEKIT_* env vars — no client rebuild).
 let _enabledCache: boolean | null = null;
 /** How voice travels, as the server says: through LiveKit, or phone to phone (services/p2pVoice.ts). */
-let _mode: 'livekit' | 'p2p' = 'livekit';
+let _mode: 'livekit' | 'p2p' | 'cfsfu' = 'livekit';
 /** Synchronous cached enabled flag (null until the first probe resolves). */
 export function getLiveKitEnabledCached(): boolean | null { return _enabledCache; }
 export async function fetchLiveKitEnabled(): Promise<boolean> {
   if (_enabledCache !== null) return _enabledCache;
   try {
-    const res = await fetch(`${SERVER_URL}/livekit/status`);
+    const res = await fetch(`${SERVER_URL}/livekit/status?v=2`);
     const json = await res.json();
     _enabledCache = !!json?.enabled;
-    _mode = json?.mode === 'p2p' ? 'p2p' : 'livekit';
+    _mode = json?.mode === 'p2p' ? 'p2p' : json?.mode === 'cfsfu' ? 'cfsfu' : 'livekit';
   } catch { _enabledCache = false; }
   return _enabledCache;
 }
@@ -380,9 +389,10 @@ export async function joinLiveKitVoice(identity: string, roomId: string, opts: J
   if (currentRoomId === roomId && room && room.state !== ConnectionState.Disconnected) {
     return; // already in this room
   }
-  if (currentRoomId === roomId && p2pActive()) return;
+  if (currentRoomId === roomId && meshOn()) return;
   await leaveLiveKitVoice({ switching: true });
   await fetchLiveKitEnabled();
+  if (_mode === 'cfsfu') return joinCf(identity, roomId, opts);
   if (_mode === 'p2p') return joinP2P(identity, roomId, opts);
 
   const seq = ++joinSeq;
@@ -446,6 +456,58 @@ export async function joinLiveKitVoice(identity: string, roomId: string, opts: J
   }
 }
 
+function meshHooks() {
+  return {
+    onState: (p: any) => patch({ ...p, ...(p.error === undefined ? {} : { error: p.error }) } as Partial<LiveKitVoiceState>),
+    onSpeaking: (who: Set<string>) => { speakingIdentities = who; bumpRev(); },
+    onVideo: (id: string, stream: MediaStream | null) => { if (stream) remoteVideo.set(id, stream); else remoteVideo.delete(id); bumpRev(); },
+    onMask: (id: string, tag: string | null) => setRemoteMask(id, tag),
+  };
+}
+
+let cfIdentity = '';
+/**
+ * Voice through the Cloudflare SFU (services/cfSfuVoice.ts). Anything wrong when joining (API error, unsupported browser)
+ * and this very session goes phone to phone instead — the player only notices nothing. Camera is not carried by the SFU.
+ */
+async function joinCf(identity: string, roomId: string, opts: JoinVoiceOpts): Promise<void> {
+  const seq = ++joinSeq;
+  const alive = opts.alive !== false;
+  currentRoomId = roomId; cfIdentity = identity;
+  patch({ status: 'connecting', room: roomId, dead: !alive, micEnabled: false, error: null });
+  try {
+    const r = await cfJoin(identity, roomId, alive, { ...meshHooks(), onFallback: why => { void cfToP2P(why); } });
+    publishMaskTag();
+    if (seq !== joinSeq) return;
+    setNativeVoiceActive(true);
+    if (r.publish && alive && !state.forceMuted) {
+      try { prepareCapture(); await mSetMic(true); setCaptureLive(true); micLive = true; patch({ micEnabled: true }); void mApplyMask(desired()); }
+      catch { patch({ micEnabled: false, error: null }); armP2PMicGestureRetry(); }
+    }
+  } catch (e: any) {
+    if (seq !== joinSeq) return;
+    if (e instanceof CfFallbackError) {
+      console.warn('[voice] Cloudflare SFU unavailable, using p2p:', e.kind);
+      await cfLeave(false).catch(() => {});
+      currentRoomId = null;
+      return joinP2P(identity, roomId, opts);
+    }
+    patch({ status: 'disconnected', error: friendlyLiveKitError(e) }); currentRoomId = null;
+  }
+}
+
+/** The SFU failed in the middle of a session, or a camera is wanted: carry on in the same room the p2p way, keeping mute state. */
+async function cfToP2P(why: string): Promise<void> {
+  const rid = currentRoomId, id = cfIdentity;
+  if (!rid) return;
+  const { dead, forceMuted, forceMuteReason } = state;
+  cfReportFallback(rid, why.replace(/[^a-z]/gi, '').slice(0, 12) || 'switch');
+  await cfLeave(false).catch(() => {});   // also lets go of the microphone: p2p asks for its own
+  await leaveLiveKitVoice({ switching: true });
+  await joinP2P(id, rid, { alive: !dead });
+  if (forceMuted) await setLiveKitForceMuted(true, forceMuteReason);
+}
+
 /** The same join, phone to phone: no token, no LiveKit room — our server only introduces the phones. */
 async function joinP2P(identity: string, roomId: string, opts: JoinVoiceOpts): Promise<void> {
   const seq = ++joinSeq;
@@ -453,17 +515,12 @@ async function joinP2P(identity: string, roomId: string, opts: JoinVoiceOpts): P
   currentRoomId = roomId;
   patch({ status: 'connecting', room: roomId, dead: !alive, micEnabled: false, error: null });
   try {
-    const r = await p2pJoin(identity, roomId, alive, {
-      onState: p => patch({ ...p, ...(p.error === undefined ? {} : { error: p.error }) } as Partial<LiveKitVoiceState>),
-      onSpeaking: who => { speakingIdentities = who; bumpRev(); },
-      onVideo: (id, stream) => { if (stream) remoteVideo.set(id, stream); else remoteVideo.delete(id); bumpRev(); },
-      onMask: (id, tag) => setRemoteMask(id, tag),
-    });
+    const r = await p2pJoin(identity, roomId, alive, meshHooks());
     publishMaskTag();
     if (seq !== joinSeq) return;
     setNativeVoiceActive(true);
     if (r.publish && alive && !state.forceMuted) {
-      try { prepareCapture(); await p2pSetMic(true); setCaptureLive(true); micLive = true; patch({ micEnabled: true }); void p2pApplyMask(desired()); }
+      try { prepareCapture(); await mSetMic(true); setCaptureLive(true); micLive = true; patch({ micEnabled: true }); void mApplyMask(desired()); }
       catch { patch({ micEnabled: false, error: null }); armP2PMicGestureRetry(); }
     }
   } catch (e: any) {
@@ -475,10 +532,10 @@ function armP2PMicGestureRetry(): void {
   const retry = () => {
     document.removeEventListener('touchend', retry);
     document.removeEventListener('click', retry);
-    if (!p2pActive() || state.dead || state.forceMuted || state.micEnabled) return;
+    if (!meshOn() || state.dead || state.forceMuted || state.micEnabled) return;
     prepareCapture();
-    p2pSetMic(true).then(on => patch({ micEnabled: on, error: null })).catch(() => {});
-    void p2pStartAudio().then(ok => patch({ audioBlocked: !ok }));
+    mSetMic(true).then(on => patch({ micEnabled: on, error: null })).catch(() => {});
+    void mStartAudio().then(ok => patch({ audioBlocked: !ok }));
   };
   document.addEventListener('touchend', retry, { once: true, passive: true });
   document.addEventListener('click', retry, { once: true });
@@ -527,11 +584,11 @@ function armLiveKitMicGestureRetry(r: Room): void {
 
 /** Toggle / set the local mic. Ignored while dead or phase-force-muted. */
 export async function setLiveKitMic(enabled: boolean): Promise<void> {
-  if (p2pActive()) {
+  if (meshOn()) {
     if ((state.dead || state.forceMuted) && enabled) return;
     try {
       if (enabled) prepareCapture();
-      const on = await p2pSetMic(enabled);
+      const on = await mSetMic(enabled);
       if (on !== micLive) { setCaptureLive(on); micLive = on; }
       patch({ micEnabled: on, error: null });
     } catch (e: any) { patch({ micEnabled: false, error: enabled ? friendlyLiveKitError(e) : null }); }
@@ -575,10 +632,10 @@ let _micPermRetry = false;
  */
 export async function setLiveKitForceMuted(muted: boolean, reason?: string | null): Promise<void> {
   patch({ forceMuted: muted, forceMuteReason: muted ? (reason ?? null) : null });
-  if (p2pActive()) {
-    if (muted) { await p2pSetMic(false).catch(() => {}); patch({ micEnabled: false }); }
+  if (meshOn()) {
+    if (muted) { await mSetMic(false).catch(() => {}); patch({ micEnabled: false }); }
     else if (!state.dead) {
-      try { prepareCapture(); const on = await p2pSetMic(true); patch({ micEnabled: on, error: null }); }
+      try { prepareCapture(); const on = await mSetMic(true); patch({ micEnabled: on, error: null }); }
       catch { patch({ micEnabled: false }); armP2PMicGestureRetry(); }
     }
     return;
@@ -616,7 +673,11 @@ export async function setLiveKitCamera(
   enabled: boolean,
   opts?: { facingMode?: 'user' | 'environment' },
 ): Promise<void> {
-  if (p2pActive()) {
+  if (cfActive()) {
+    if (!enabled) { localVideoStream = null; patch({ cameraOn: false, error: null, rev: ++_rev }); return; }
+    await cfToP2P('camera');   // the camera travels on the p2p mesh only
+  }
+  if (meshOn()) {
     try {
       localVideoStream = await p2pSetCamera(enabled, opts?.facingMode);
       patch({ cameraOn: enabled, error: null, rev: ++_rev });
@@ -703,7 +764,7 @@ export async function toggleLiveKitCamera(): Promise<void> {
  */
 export async function setLiveKitDead(dead: boolean): Promise<void> {
   patch({ dead });
-  if (dead && p2pActive()) { await p2pSetMic(false).catch(() => {}); patch({ micEnabled: false }); return; }
+  if (dead && meshOn()) { await mSetMic(false).catch(() => {}); patch({ micEnabled: false }); return; }
   if (dead && room) {
     await room.localParticipant.setMicrophoneEnabled(false);
     patch({ micEnabled: false });
@@ -725,6 +786,7 @@ export async function leaveLiveKitVoice(opts: { switching?: boolean } = {}): Pro
   const r = room;
   room = null;
   if (p2pActive()) await p2pLeave().catch(() => {});
+  if (cfActive()) await cfLeave().catch(() => {});
   clearMedia();
   // The processor belonged to a track that is about to go away; forget it so
   // the next join attaches a fresh one instead of retuning a dead graph.

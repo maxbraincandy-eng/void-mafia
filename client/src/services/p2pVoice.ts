@@ -143,7 +143,7 @@ function relayTargets(): string[] {
 }
 
 /** What kind of network, phone and browser this is — kinds only, nothing that names anybody (see server/src/voiceDiag.ts). */
-function whoAmI(): { net: string; os: string; browser: string } {
+export function whoAmI(): { net: string; os: string; browser: string } {
   const ua = navigator.userAgent;
   const c: any = (navigator as any).connection;
   const os = /iPhone|iPad|iPod/.test(ua) ? 'ios' : /Android/.test(ua) ? 'android' : /Windows/.test(ua) ? 'windows' : /Mac OS X/.test(ua) ? 'mac' : /Linux/.test(ua) ? 'linux' : 'other';

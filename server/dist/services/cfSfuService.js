@@ -1,0 +1,103 @@
+/**
+ * Cloudflare Realtime SFU (formerly Calls) — the thin HTTP client. The app secret lives only here (server side) and is
+ * never sent to a client, never logged. https://developers.cloudflare.com/realtime/sfu/https-api/
+ *
+ *   POST /apps/{appId}/sessions/new
+ *   POST /apps/{appId}/sessions/{sid}/tracks/new     (local: SDP offer → answer; remote: → SFU offer)
+ *   PUT  /apps/{appId}/sessions/{sid}/renegotiate    (our answer to the SFU's offer)
+ *   PUT  /apps/{appId}/sessions/{sid}/tracks/close
+ *
+ * Mutations on one session are serialised (the docs: finish one SDP exchange before the next one on that session).
+ */
+const BASE = 'https://rtc.live.cloudflare.com/v1';
+const clean = (v) => (v ?? '').trim().replace(/^["']+|["']+$/g, '').trim();
+export function cfSfuConfigured() {
+    return Boolean(clean(process.env.CF_SFU_APP_ID) && clean(process.env.CF_SFU_APP_SECRET));
+}
+export class CfSfuError extends Error {
+    constructor(message, status, code) {
+        super(message);
+        this.status = status;
+        this.code = code;
+    }
+}
+/** Replaceable in tests. */
+let fetchImpl = (...a) => fetch(...a);
+export function _setCfFetch(f) { fetchImpl = f ?? ((...a) => fetch(...a)); }
+const chains = new Map();
+/** Run `fn` after the previous call for the same key has finished (success or not). */
+function serial(key, fn) {
+    const prev = chains.get(key) ?? Promise.resolve();
+    const next = prev.catch(() => { }).then(fn);
+    const tail = next.catch(() => { });
+    chains.set(key, tail);
+    void tail.then(() => { if (chains.get(key) === tail)
+        chains.delete(key); });
+    return next;
+}
+async function call(method, path, body) {
+    const id = clean(process.env.CF_SFU_APP_ID), secret = clean(process.env.CF_SFU_APP_SECRET);
+    if (!id || !secret)
+        throw new CfSfuError('cf sfu not configured', 503);
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 10000);
+    try {
+        const r = await fetchImpl(`${BASE}/apps/${encodeURIComponent(id)}${path}`, {
+            method, signal: ctl.signal,
+            headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
+            body: body === undefined ? undefined : JSON.stringify(body),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || j?.errorCode)
+            throw new CfSfuError(String(j?.errorDescription ?? `HTTP ${r.status}`).slice(0, 120), r.status, j?.errorCode);
+        return j;
+    }
+    catch (e) {
+        if (e instanceof CfSfuError)
+            throw e;
+        throw new CfSfuError(e?.name === 'AbortError' ? 'timeout' : 'request failed', 0); // never include the request (it carries the secret)
+    }
+    finally {
+        clearTimeout(timer);
+    }
+}
+export async function cfCreateSession() {
+    const j = await call('POST', '/sessions/new');
+    if (!j?.sessionId || typeof j.sessionId !== 'string')
+        throw new CfSfuError('no session id', 502);
+    return j.sessionId;
+}
+/** Publish: our SDP offer plus the track's mid and name; the answer comes back. */
+export function cfPushTrack(sessionId, offerSdp, mid, trackName) {
+    return serial(sessionId, async () => {
+        const j = await call('POST', `/sessions/${encodeURIComponent(sessionId)}/tracks/new`, {
+            sessionDescription: { type: 'offer', sdp: offerSdp },
+            tracks: [{ location: 'local', mid, trackName }],
+        });
+        const bad = j.tracks?.find(t => t.errorCode);
+        if (bad)
+            throw new CfSfuError(String(bad.errorDescription ?? 'track refused').slice(0, 120), 502, bad.errorCode);
+        if (!j.sessionDescription?.sdp)
+            throw new CfSfuError('no answer', 502);
+        return j;
+    });
+}
+/** Subscribe: the SFU answers with an offer of its own that the phone must answer (cfRenegotiate). */
+export function cfPullTracks(sessionId, tracks) {
+    return serial(sessionId, async () => {
+        const j = await call('POST', `/sessions/${encodeURIComponent(sessionId)}/tracks/new`, {
+            tracks: tracks.map(t => ({ location: 'remote', sessionId: t.sessionId, trackName: t.trackName })),
+        });
+        return j;
+    });
+}
+export function cfRenegotiate(sessionId, answerSdp) {
+    return serial(sessionId, async () => { await call('PUT', `/sessions/${encodeURIComponent(sessionId)}/renegotiate`, { sessionDescription: { type: 'answer', sdp: answerSdp } }); });
+}
+/** Stop tracks without an SDP exchange (force): used when somebody leaves. */
+export function cfCloseTracks(sessionId, mids) {
+    if (!mids.length)
+        return Promise.resolve();
+    return serial(sessionId, async () => { await call('PUT', `/sessions/${encodeURIComponent(sessionId)}/tracks/close`, { tracks: mids.map(mid => ({ mid })), force: true }); });
+}
+//# sourceMappingURL=cfSfuService.js.map

@@ -22,7 +22,7 @@ export declare function gameVoiceRights(room: string, identity: string): {
  * talk to each other directly (p2pVoice.ts), which costs nothing. The LiveKit Cloud project ran out of minutes, so
  * phone to phone is the default until a server of our own takes its place.
  */
-export declare function voiceMode(): 'livekit' | 'p2p';
+export declare function voiceMode(): 'livekit' | 'cfsfu' | 'p2p';
 /** What the last attempt to get relay credentials did — kinds only, never the key (read through GET /livekit/diag). */
 export declare const turnState: {
     configured: boolean;
