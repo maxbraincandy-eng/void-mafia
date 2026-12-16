@@ -31,8 +31,10 @@ export const isLevel = (index: number): boolean => Number.isInteger(index) && in
 /** May this one be played? Everything up to the furthest that is open, and anything that has been finished. */
 export function canPlay(save: Save, index: number): boolean {
   if (!isLevel(index)) return false;
-  const { world, stage } = levelAt(index);
-  return index <= save.unlocked || !!save.records[levelId(world, stage)];
+  // Every level is open to pick: progress lives in this browser only, and somebody who had finished the story on another
+  // device (or after the storage was cleared) must not meet a wall of locks. The ✓ marks still show what was finished here.
+  void save;
+  return true;
 }
 
 export function stageStatus(save: Save, index: number): StageStatus {
@@ -80,5 +82,5 @@ export const showsEnding = (index: number, finishedBefore: boolean): boolean => 
 export function progress(save: Save): { done: number; total: number; storyDone: boolean; bonusOpen: boolean } {
   let done = 0;
   for (let i = 0; i < TOTAL_LEVELS; i++) if (stageStatus(save, i) === 'done') done++;
-  return { done, total: TOTAL_LEVELS, storyDone: stageStatus(save, LEVEL_COUNT - 1) === 'done', bonusOpen: canPlay(save, LEVEL_COUNT) };
+  return { done, total: TOTAL_LEVELS, storyDone: stageStatus(save, LEVEL_COUNT - 1) === 'done', bonusOpen: stageStatus(save, LEVEL_COUNT - 1) === 'done' };
 }

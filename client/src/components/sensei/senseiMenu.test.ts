@@ -19,11 +19,11 @@ function played(n: number): Save {
   return s;
 }
 
-test('a new player has the first level open and every other one locked', () => {
+test('a new player has every level open to pick (nothing is locked)', () => {
   const s = freshSave();
   assert.equal(stageStatus(s, 0), 'open');
-  for (let i = 1; i < TOTAL_LEVELS; i++) assert.equal(stageStatus(s, i), 'locked', `level ${i}`);
-  assert.ok(canPlay(s, 0) && !canPlay(s, 1));
+  for (let i = 1; i < TOTAL_LEVELS; i++) assert.equal(stageStatus(s, i), 'open', `level ${i}`);
+  assert.ok(canPlay(s, 0) && canPlay(s, 1));
   assert.equal(continueIndex(s), 0);
   assert.deepEqual(progress(s), { done: 0, total: 21, storyDone: false, bonusOpen: false });
 });
@@ -33,18 +33,15 @@ test('finishing a level opens the next one, and a finished one stays open to be 
   for (let i = 0; i < 4; i++) { assert.equal(stageStatus(s, i), 'done', `level ${i}`); assert.ok(canPlay(s, i)); assert.ok(isReplay(s, i)); }
   assert.equal(stageStatus(s, 4), 'open');
   assert.ok(!isReplay(s, 4));
-  for (let i = 5; i < TOTAL_LEVELS; i++) assert.equal(stageStatus(s, i), 'locked');
+  for (let i = 5; i < TOTAL_LEVELS; i++) assert.equal(stageStatus(s, i), 'open');
   assert.equal(continueIndex(s), 4);
   assert.equal(progress(s).done, 4);
 });
 
-test('a level may be picked if and only if the one before it is finished (or it is the first, or it is done itself)', () => {
+test('every level may be picked, whatever was finished', () => {
   for (const n of [0, 1, 7, 14, 15, 20, 21]) {
     const s = played(n);
-    for (let i = 0; i < TOTAL_LEVELS; i++) {
-      const mayBe = i === 0 || stageStatus(s, i - 1) === 'done' || stageStatus(s, i) === 'done';
-      assert.equal(canPlay(s, i), mayBe, `after ${n} levels, ${i}`);
-    }
+    for (let i = 0; i < TOTAL_LEVELS; i++) assert.equal(canPlay(s, i), true, `after ${n} levels, ${i}`);
   }
 });
 
@@ -55,7 +52,7 @@ test('the menu lists seven worlds of three, the two last of them bright, each wi
   assert.deepEqual(m.map(w => w.bonus), [false, false, false, false, false, true, true]);
   assert.ok(m.every(w => w.stages.length === 3 && w.stages.every((st, i) => st.stage === i + 1 && st.world === w.world)));
   assert.deepEqual(m.map(w => w.done), [3, 3, 0, 0, 0, 0, 0]);
-  assert.deepEqual(m.map(w => w.playable), [3, 3, 1, 0, 0, 0, 0]);
+  assert.deepEqual(m.map(w => w.playable), [3, 3, 3, 3, 3, 3, 3]);
   const first = m[0]!.stages[0]!;
   assert.equal(first.id, '1-1'); assert.equal(first.status, 'done');
   assert.equal(first.record!.kuchebi, 10); assert.equal(first.record!.time, 60);
@@ -65,9 +62,9 @@ test('the menu lists seven worlds of three, the two last of them bright, each wi
   assert.ok(m[5]!.stages.every(st => st.bonus) && m[4]!.stages.every(st => !st.bonus));
 });
 
-test('the bright worlds open when the story is over, and not before', () => {
+test('the bright worlds can be picked at once, and are announced as open once the story is over', () => {
   const almost = played(LEVEL_COUNT - 1);
-  assert.equal(stageStatus(almost, LEVEL_COUNT), 'locked');
+  assert.equal(stageStatus(almost, LEVEL_COUNT), 'open');
   assert.equal(progress(almost).bonusOpen, false);
   const s = played(LEVEL_COUNT);
   assert.equal(stageStatus(s, LEVEL_COUNT), 'open');
