@@ -4,7 +4,7 @@ import { socket } from '@/lib/socket';
 import { fx } from '@/lib/gameFx';
 import { useAuthStore } from '@/store/authStore';
 import { useGiftStore, wireGiftSocket } from '@/store/giftStore';
-import { senderLabel } from '@/lib/giftLogic';
+import { giftAnnouncement, SEALED_RARITY } from '@/lib/giftLogic';
 import { lz } from '@/lib/lz';
 import { GiftBox } from './GiftArt';
 
@@ -31,10 +31,10 @@ function ArrivalToast() {
           initial={{ y: -90, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -90, opacity: 0 }} transition={{ type: 'spring', stiffness: 340, damping: 28 }}
           className="fixed left-1/2 z-[5100] flex items-center gap-3 pl-2 pr-4 py-2 rounded-2xl text-left"
           style={{ top: 'calc(env(safe-area-inset-top, 0px) + 10px)', transform: 'translateX(-50%)', width: 'min(92vw, 380px)', background: 'rgba(20,10,44,0.97)', border: '1px solid rgba(255,200,58,0.45)', boxShadow: '0 10px 36px rgba(0,0,0,0.6), 0 0 22px rgba(255,200,58,0.18)' }}>
-          <GiftBox rarity={arrival.giftRarity} size={46} idle />
+          <GiftBox rarity={SEALED_RARITY} size={46} idle />
           <span className="flex-1 min-w-0">
-            <span className="block font-display font-bold text-white text-[13.5px] leading-tight">შენ მიიღე საჩუქარი 🎁</span>
-            <span className="block font-mono text-[11.5px] text-white/60 truncate">{senderLabel(arrival)} · შეეხე გასახსნელად</span>
+            <span className="block font-display font-bold text-white text-[13.5px] leading-tight truncate">{giftAnnouncement(arrival)}</span>
+            <span className="block font-mono text-[11.5px] text-white/60 truncate">შეეხე გასახსნელად</span>
           </span>
         </motion.button>
       )}

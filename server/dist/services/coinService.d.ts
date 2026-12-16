@@ -57,7 +57,7 @@ export declare function getGiftCatalog(includeInactive?: boolean): Promise<(Gift
 export declare function createGift(createdBy: string, data: {
     name: string;
     description?: string;
-    icon: string;
+    icon?: string;
     imageUrl?: string;
     rarity: string;
     stars: number;

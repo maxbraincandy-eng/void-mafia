@@ -112,7 +112,8 @@ import bcrypt from 'bcryptjs';
 import { sendPushToUser } from './pushService.js';
 import { getOrCreateConversation, listConversations, sendMessage, sendVoiceDm, sendImageDm, getMessages, markRead, getTotalUnread, toggleDmReaction, markViewOnceViewed, deleteConversationForUser, sendCallLog, } from './services/dmService.js';
 import { getCoins, claimDailyReward, grantCoins, deductCoins, refundGift, getTransactions, getAllTransactions, getGiftCatalog, createGift, updateGift, purchaseCosmeticItem, checkProfileCompletionBonus, } from './services/coinService.js';
-import { sendUserGift, getInbox as getGiftInbox, openGift as openUserGift, openAllGifts as openAllUserGifts, getCollection as getGiftCollection, setGiftHidden, getGiftsOf, getUnreadGiftCount, giftLeaderboard, } from './services/giftService.js';
+import { sendUserGift, getInbox as getGiftInbox, openGift as openUserGift, openAllGifts as openAllUserGifts, getCollection as getGiftCollection, setGiftHidden, getGiftsOf, getUnreadGiftCount, giftLeaderboard, getGiftSuggestions, } from './services/giftService.js';
+import { giftPushPayload } from './services/giftCore.js';
 import { PERK_ITEMS, getPerks, buyPerk, setPerkMode, setPerkChoice, resolveSpectatorInvisible, resolveAnon, consumeXpBoost, resolveSpotlightUntil, aliasFor, resolveEntrance, resolveRoomSkin, resolveVoiceMask, consumeSticker, consumePostBoost, POST_BOOST_MS, refundPostBoost, } from './services/perkService.js';
 /** Accepted values for the perks:configure / perks:choose sockets. */
 const TOGGLE_PERKS = ['invisible', 'anon', 'entrance', 'voicemask'];
@@ -7554,7 +7555,8 @@ export function attachSocketHandlers(io) {
                     s.emit('community:notification', r.notification);
             }
             if (!delivered) {
-                sendPushToUser(data.recipientId, { title: `🎁 ${r.gift.senderName}`, body: 'შენ მიიღე საჩუქარი — გახსენი!' }).catch(() => { });
+                // Spoiler-free: never says which gift. An anonymous gift names nobody.
+                sendPushToUser(data.recipientId, giftPushPayload(r.gift.senderName, !!data?.anonymous)).catch(() => { });
             }
             return r;
         };
@@ -7568,10 +7570,24 @@ export function attachSocketHandlers(io) {
                 cb(err(e.message));
             }
         });
+        // "My people": friends, DM contacts, recent co-players and gift recipients, best first.
+        socket.on('gifts:suggest', async (cb) => {
+            try {
+                const profileId = socket.data.profileId;
+                if (!profileId) {
+                    cb(ok([]));
+                    return;
+                }
+                cb(ok(await getGiftSuggestions(profileId)));
+            }
+            catch (e) {
+                cb(err(e.message));
+            }
+        });
         socket.on('gifts:send', async (data, cb) => {
             try {
                 const r = await doSendGift(data);
-                cb(ok({ newBalance: r.newBalance, giftId: r.gift.giftId }));
+                cb(ok({ newBalance: r.newBalance, giftId: r.giftId }));
             }
             catch (e) {
                 cb(err(e.message));

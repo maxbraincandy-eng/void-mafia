@@ -3,6 +3,7 @@ import { strict as assert } from 'assert';
 import {
   clampMessage, senderLabel, isAnonymousToOthers, badgeText, openedOnly, publicDisplay, showcaseOrder, ceremonyOrder,
   stackByType, collectionStats, withHidden, applyOpened, giftDate, rarityRank,
+  giftAnnouncement, giftFormProblem, pickableContacts, isGiftableId, SEALED_RARITY,
 } from './giftLogic.js';
 import type { UserGift } from '../types/index.js';
 
@@ -91,4 +92,27 @@ test('dates read in Georgian: today, yesterday, days ago, then the date', () => 
   assert.equal(giftDate(at(1), now), 'გუშინ');
   assert.equal(giftDate(at(3), now), '3 დღის წინ');
   assert.equal(giftDate(new Date(2026, 4, 1).getTime(), now), '01.05.2026');
+});
+
+test('the arrival line never names a gift; anonymous names nobody', () => {
+  assert.equal(giftAnnouncement(gift({ senderName: 'Alice', senderId: 'a', anonymous: false })), 'შენ მიიღე საჩუქარი 🎁 — Alice');
+  assert.equal(giftAnnouncement(gift({ senderName: 'Alice', senderId: 'a', anonymous: true })), 'ვიღაცამ გამოგიგზავნა საჩუქარი 🎁');
+  const g = gift({ giftName: 'Void Bird', senderName: 'Alice', senderId: 'a' });
+  assert.equal(giftAnnouncement(g).includes('Void Bird'), false);
+  assert.equal(SEALED_RARITY, 'common');
+});
+
+test('pickable contacts: no self, bots or repeats; order kept', () => {
+  const c = (id: string) => ({ id, username: id, avatar: '', avatarUrl: null });
+  assert.deepEqual(pickableContacts([c('a'), c('bot_1'), c('me'), c('b'), c('a'), c('lkbot2')], 'me').map(x => x.id), ['a', 'b']);
+  assert.equal(isGiftableId('', 'me'), false);
+});
+
+test('the gift form: a new gift needs a name and a picture; an old emoji gift may stay without one', () => {
+  const ok = { name: 'Bird', imageUrl: 'data:image/png;base64,AA==', price: 10, legacy: false };
+  assert.equal(giftFormProblem(ok), null);
+  assert.match(giftFormProblem({ ...ok, imageUrl: '' })!, /სურათ/);
+  assert.equal(giftFormProblem({ ...ok, imageUrl: '', legacy: true }), null);
+  assert.match(giftFormProblem({ ...ok, name: '  ' })!, /სახელ/);
+  assert.match(giftFormProblem({ ...ok, price: -1 })!, /ფას/);
 });

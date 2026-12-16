@@ -2,10 +2,11 @@ import { create } from 'zustand';
 import { socket, emitWithAck } from '@/lib/socket';
 import { applyOpened, ceremonyOrder, withHidden } from '@/lib/giftLogic';
 import type { Res, UserGift } from '@/types/index';
+import type { Contact } from '@/lib/giftLogic';
 
 /** Who a gift is being sent to. */
 export interface GiftTarget { id: string; name: string; avatar?: string; avatarUrl?: string | null }
-export type GiftCenterTab = 'new' | 'collection';
+export type GiftCenterTab = 'new' | 'collection' | 'send';
 
 interface GiftState {
   /** Sealed boxes waiting — the number on the red dot. */
@@ -14,6 +15,9 @@ interface GiftState {
   collection: UserGift[];
   inboxLoaded: boolean;
   collectionLoaded: boolean;
+  /** "My people": whom the viewer plays with / writes to, best first. */
+  contacts: Contact[];
+  contactsLoaded: boolean;
   /** Set => the gift market is open, sending to this person. */
   marketTarget: GiftTarget | null;
   centerOpen: boolean;
@@ -32,6 +36,7 @@ interface GiftState {
   refreshUnread: () => Promise<void>;
   loadInbox: () => Promise<void>;
   loadCollection: () => Promise<void>;
+  loadContacts: () => Promise<void>;
   /** Open one box: the server stamps it, the ceremony plays. */
   openOne: (id: string) => Promise<boolean>;
   /** Open every box; the ceremony plays them oldest first. */
@@ -47,6 +52,8 @@ export const useGiftStore = create<GiftState>((set, get) => ({
   collection: [],
   inboxLoaded: false,
   collectionLoaded: false,
+  contacts: [],
+  contactsLoaded: false,
   marketTarget: null,
   centerOpen: false,
   centerTab: 'new',
@@ -60,6 +67,7 @@ export const useGiftStore = create<GiftState>((set, get) => ({
     set({ centerOpen: true, centerTab: tab ?? (get().unread > 0 ? 'new' : 'collection') });
     void get().loadInbox();
     void get().loadCollection();
+    if (tab === 'send') void get().loadContacts();
   },
   closeCenter: () => set({ centerOpen: false }),
 
@@ -82,6 +90,14 @@ export const useGiftStore = create<GiftState>((set, get) => ({
       const r = await emitWithAck<undefined, Res<UserGift[]>>('gifts:collection');
       if (r.ok) set({ collection: r.data, collectionLoaded: true });
     } catch { /* keep what is shown */ }
+  },
+
+  loadContacts: async () => {
+    try {
+      const r = await emitWithAck<undefined, Res<Contact[]>>('gifts:suggest');
+      if (r.ok) set({ contacts: r.data, contactsLoaded: true });
+      else set({ contactsLoaded: true });
+    } catch { set({ contactsLoaded: true }); }
   },
 
   openOne: async (id) => {

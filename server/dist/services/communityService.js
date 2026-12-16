@@ -509,7 +509,9 @@ export async function leaveEvent(eventId, playerId) {
 // ── Notifications ─────────────────────────────────────────────────────────
 function rowToNotification(r) {
     return {
-        id: r.id, type: r.type, title: r.title, body: r.body, link: r.link ?? null,
+        id: r.id, type: r.type, title: r.title,
+        // A gift announcement never says which gift (older rows carried its name: not shown any more).
+        body: r.type === 'gift' ? '' : r.body, link: r.link ?? null,
         read: !!r.read, createdAt: Number(r.created_at),
         actorId: r.actor_id ?? null, actorAvatarUrl: r.actor_avatar_url ?? null, postId: r.post_id ?? null,
     };

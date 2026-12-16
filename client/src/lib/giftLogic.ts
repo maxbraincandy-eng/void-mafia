@@ -88,3 +88,32 @@ export function giftDate(ts: number, now = Date.now()): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}`;
 }
+
+// ── Spoiler-free arrival, and picking a recipient ─────────────────────────
+
+/** The announcement for a gift that is still sealed: who it is from, never what it is. Mirrors the server's text. */
+export function giftAnnouncement(g: Pick<UserGift, 'senderName' | 'senderId' | 'anonymous'>): string {
+  return g.anonymous ? 'ვიღაცამ გამოგიგზავნა საჩუქარი 🎁' : `შენ მიიღე საჩუქარი 🎁 — ${senderLabel(g)}`;
+}
+
+/** Sealed boxes all look the same: a neutral tint, whatever is inside. */
+export const SEALED_RARITY: GiftRarity = 'common';
+
+export interface Contact { id: string; username: string; avatar: string; avatarUrl: string | null }
+
+/** Bots (and the viewer) cannot be sent a gift. */
+export const isGiftableId = (id: string, selfId?: string | null): boolean => !!id && id !== selfId && !/^(bot|lkbot)/i.test(id);
+
+/** A tidy list of people to pick from: no self, no bots, no repeats, in the order given. */
+export function pickableContacts<T extends { id: string }>(list: T[], selfId?: string | null): T[] {
+  const seen = new Set<string>();
+  return list.filter(c => isGiftableId(c.id, selfId) && !seen.has(c.id) && !!seen.add(c.id));
+}
+
+/** A short, Georgian reason a gift cannot be saved yet (null when it can). A new gift needs a picture; an old emoji one does not. */
+export function giftFormProblem(f: { name: string; imageUrl: string; price: number; legacy: boolean }): string | null {
+  if (!f.name.trim()) return 'ჩაწერე საჩუქრის სახელი.';
+  if (!f.imageUrl && !f.legacy) return 'ატვირთე საჩუქრის სურათი (PNG, JPG ან WebP).';
+  if (!Number.isInteger(f.price) || f.price < 0) return 'ფასი უნდა იყოს 0 ან მეტი.';
+  return null;
+}

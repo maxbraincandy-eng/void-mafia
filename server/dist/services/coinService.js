@@ -1,5 +1,6 @@
 import { sql } from '../db.js';
 import { generateId } from '../utils/helpers.js';
+import { isValidGiftImage } from './giftCore.js';
 const DAILY_REWARD_COINS = 50;
 export async function getCoins(playerId) {
     const [row] = await sql `SELECT coins FROM players WHERE id = ${playerId}`;
@@ -231,6 +232,9 @@ export async function getGiftCatalog(includeInactive = false) {
 export async function createGift(createdBy, data) {
     if (!data.name?.trim())
         throw new Error('Gift name required.');
+    // The owner makes image gifts only: a new gift without a picture is refused (old emoji-only ones still display).
+    if (!isValidGiftImage(data.imageUrl))
+        throw new Error('საჩუქრის სურათი აუცილებელია (PNG, JPG ან WebP).');
     if (!Number.isInteger(data.price) || data.price < 0)
         throw new Error('Price must be a non-negative integer.');
     if (data.stars < 1 || data.stars > 5)
@@ -255,6 +259,11 @@ export async function updateGift(giftId, data) {
     const [ex] = await sql `SELECT * FROM gift_catalog WHERE id = ${giftId}`;
     if (!ex)
         throw new Error('Gift not found.');
+    // A picture may be replaced but not taken away (a legacy emoji-only gift may stay as it is).
+    if (data.imageUrl !== undefined && ex.image_url && !isValidGiftImage(data.imageUrl))
+        throw new Error('საჩუქრის სურათი აუცილებელია (PNG, JPG ან WebP).');
+    if (data.imageUrl !== undefined && !ex.image_url && data.imageUrl && !isValidGiftImage(data.imageUrl))
+        throw new Error('სურათი უნდა იყოს PNG, JPG ან WebP.');
     const name = data.name !== undefined ? data.name.trim() : ex.name;
     const description = data.description !== undefined ? data.description : ex.description;
     const icon = data.icon !== undefined ? data.icon : ex.icon;

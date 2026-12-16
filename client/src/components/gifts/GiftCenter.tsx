@@ -2,19 +2,21 @@ import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { fx } from '@/lib/gameFx';
-import { badgeText, giftDate, isAnonymousToOthers, senderLabel } from '@/lib/giftLogic';
-import { useGiftStore } from '@/store/giftStore';
+import { badgeText, giftDate, isAnonymousToOthers, SEALED_RARITY, senderLabel } from '@/lib/giftLogic';
+import { useGiftStore, type GiftCenterTab } from '@/store/giftStore';
 import type { UserGift } from '@/types/index';
 import { GiftBox, MiniAvatar } from './GiftArt';
 import { GiftCollection } from './GiftCollection';
+import { GiftSendTab } from './GiftSendTab';
 import { themeOf } from './giftTheme';
 
 function SealedCard({ gift, onOpen }: { gift: UserGift; onOpen: () => void }) {
-  const th = themeOf(gift.giftRarity);
+  // Every sealed box looks the same: its tint would give the gift away.
+  const th = themeOf(SEALED_RARITY);
   return (
     <div className="relative flex items-center gap-3 p-3 rounded-2xl overflow-hidden gb-sheen" data-testid="gift-sealed"
       style={{ background: `linear-gradient(135deg, ${th.soft}, rgba(255,255,255,0.025))`, border: `1px solid ${th.border}` }}>
-      <GiftBox rarity={gift.giftRarity} size={64} idle halo />
+      <GiftBox rarity={SEALED_RARITY} size={64} idle halo />
       <div className="flex-1 min-w-0">
         <p className="font-display font-bold text-white text-[14px]">დალუქული საჩუქარი</p>
         <div className="flex items-center gap-1.5 mt-1 min-w-0">
@@ -50,13 +52,26 @@ export function GiftCenter() {
     return () => window.removeEventListener('keydown', k);
   }, [close]);
 
-  const setTab = (t: 'new' | 'collection') => useGiftStore.setState({ centerTab: t });
+  const setTab = (t: GiftCenterTab) => { useGiftStore.setState({ centerTab: t }); if (t === 'send') void useGiftStore.getState().loadContacts(); };
   const tabBtn = (id: 'new' | 'collection', label: string, n: number) => (
     <button key={id} onClick={() => setTab(id)} data-testid={`gift-tab-${id}`}
-      className="flex-1 h-10 rounded-xl font-display font-bold text-[13px] flex items-center justify-center gap-1.5 active:scale-95 transition-colors"
+      className="flex-1 h-11 rounded-xl font-display font-bold text-[13px] flex items-center justify-center gap-1.5 active:scale-95 transition-colors"
       style={{ background: tab === id ? 'rgba(255,200,58,0.14)' : 'transparent', border: `1px solid ${tab === id ? 'rgba(255,200,58,0.45)' : 'rgba(255,255,255,0.08)'}`, color: tab === id ? '#ffd873' : 'rgba(255,255,255,0.55)' }}>
       {label}
       {n > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full text-[11px] flex items-center justify-center leading-none" style={{ background: id === 'new' ? '#ff4d6d' : 'rgba(255,255,255,0.14)', color: '#fff' }}>{id === 'new' ? badgeText(n) : n}</span>}
+    </button>
+  );
+  // The way to send is its own, brighter button: it must be the obvious thing to tap.
+  const sendBtn = (
+    <button onClick={() => setTab('send')} data-testid="gift-tab-send" aria-pressed={tab === 'send'}
+      className="flex-[1.2] h-11 rounded-xl font-display font-bold text-[13px] text-white flex items-center justify-center gap-1.5 active:scale-95 transition-all"
+      style={{
+        background: 'linear-gradient(135deg, #ff4fd0 0%, #ff8a3c 100%)',
+        border: `1px solid ${tab === 'send' ? '#ffd0ea' : 'rgba(255,255,255,0.25)'}`,
+        boxShadow: tab === 'send' ? '0 0 0 2px rgba(255,79,208,0.35), 0 6px 22px rgba(255,79,208,0.5)' : '0 4px 16px rgba(255,79,208,0.32)',
+        opacity: tab === 'send' ? 1 : 0.92,
+      }}>
+      🎁 გაგზავნა
     </button>
   );
 
@@ -76,16 +91,19 @@ export function GiftCenter() {
         <div className="flex gap-2 px-4 pb-3 flex-shrink-0">
           {tabBtn('new', 'ახალი', unread)}
           {tabBtn('collection', 'კოლექცია', collectionCount)}
+          {sendBtn}
         </div>
 
         <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-6" style={{ minHeight: 0 }}>
-          {tab === 'new' ? (
+          {tab === 'send' ? <GiftSendTab /> : tab === 'new' ? (
             !inboxLoaded ? <div className="py-12 text-center font-mono text-[12px] text-white/35">იტვირთება…</div>
             : inbox.length === 0 ? (
               <div className="py-14 text-center" data-testid="gift-inbox-empty">
                 <div className="text-5xl opacity-50 mb-2">📭</div>
                 <p className="font-display font-bold text-white/80 text-[14px]">ახალი საჩუქრები არ გაქვს</p>
                 <p className="font-mono text-[12px] text-white/40 mt-1">როცა ვინმე გამოგიგზავნის, აქ დალუქული ყუთი გამოჩნდება</p>
+                <button onClick={() => setTab('send')} className="mt-4 px-5 h-11 rounded-xl font-display font-bold text-[13px] text-white active:scale-95"
+                  style={{ background: 'linear-gradient(135deg, #ff4fd0, #ff8a3c)', boxShadow: '0 4px 16px rgba(255,79,208,0.35)' }}>🎁 გააგზავნე შენ</button>
               </div>
             ) : (
               <div className="space-y-2.5">

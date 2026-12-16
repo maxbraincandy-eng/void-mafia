@@ -1,5 +1,6 @@
 import { sql } from '../db.js';
 import { generateId } from '../utils/helpers.js';
+import { isValidGiftImage } from './giftCore.js';
 
 export type TxType = 'grant' | 'deduct' | 'gift_sent' | 'gift_received' | 'daily_reward' | 'refund';
 
@@ -288,9 +289,11 @@ export async function getGiftCatalog(includeInactive = false): Promise<(GiftCata
 
 export async function createGift(
   createdBy: string,
-  data: { name: string; description?: string; icon: string; imageUrl?: string; rarity: string; stars: number; price: number; seasonalTag?: string | null; limitedEdition?: boolean },
+  data: { name: string; description?: string; icon?: string; imageUrl?: string; rarity: string; stars: number; price: number; seasonalTag?: string | null; limitedEdition?: boolean },
 ): Promise<GiftCatalogItem> {
   if (!data.name?.trim()) throw new Error('Gift name required.');
+  // The owner makes image gifts only: a new gift without a picture is refused (old emoji-only ones still display).
+  if (!isValidGiftImage(data.imageUrl)) throw new Error('საჩუქრის სურათი აუცილებელია (PNG, JPG ან WebP).');
   if (!Number.isInteger(data.price) || data.price < 0) throw new Error('Price must be a non-negative integer.');
   if (data.stars < 1 || data.stars > 5) throw new Error('Stars must be between 1 and 5.');
   const validRarities = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
@@ -316,6 +319,9 @@ export async function updateGift(
 ): Promise<GiftCatalogItem> {
   const [ex] = await sql`SELECT * FROM gift_catalog WHERE id = ${giftId}` as any[];
   if (!ex) throw new Error('Gift not found.');
+  // A picture may be replaced but not taken away (a legacy emoji-only gift may stay as it is).
+  if (data.imageUrl !== undefined && ex.image_url && !isValidGiftImage(data.imageUrl)) throw new Error('საჩუქრის სურათი აუცილებელია (PNG, JPG ან WebP).');
+  if (data.imageUrl !== undefined && !ex.image_url && data.imageUrl && !isValidGiftImage(data.imageUrl)) throw new Error('სურათი უნდა იყოს PNG, JPG ან WebP.');
 
   const name          = data.name           !== undefined ? data.name.trim()              : ex.name;
   const description   = data.description    !== undefined ? data.description              : ex.description;

@@ -61,4 +61,27 @@ export type SendCheck = {
 };
 /** The checks on who is sending to whom, before any money moves. */
 export declare function checkSendParties(senderId: string | null | undefined, recipientId: string | null | undefined): SendCheck;
+export declare const GIFT_NOTE_ANON = "\u10D5\u10D8\u10E6\u10D0\u10EA\u10D0\u10DB \u10D2\u10D0\u10DB\u10DD\u10D2\u10D8\u10D2\u10D6\u10D0\u10D5\u10DC\u10D0 \u10E1\u10D0\u10E9\u10E3\u10E5\u10D0\u10E0\u10D8 \uD83C\uDF81";
+/** The one line that announces a received gift. An anonymous gift does not name its sender. */
+export declare function giftAnnouncement(senderName: string, anonymous: boolean): string;
+/** The push notification for a gift: a fixed title (no sender, no gift) and the announcement as the body. */
+export declare function giftPushPayload(senderName: string, anonymous: boolean): {
+    title: string;
+    body: string;
+};
+export interface ContactSignal {
+    id: string;
+    at: number;
+    weight: number;
+}
+/** Half-life of a contact's relevance: someone played with yesterday outranks a friend added a year ago. */
+export declare const SUGGEST_HALF_LIFE_MS: number;
+/**
+ * Rank people by how recently and how often the viewer dealt with them. Each signal (a shared game, a friendship,
+ * a DM, a gift sent) is worth its weight, halved every two weeks; the sum decides. Bots, the viewer and
+ * repeated ids are dropped. Ties go to the more recent contact.
+ */
+export declare function rankContacts(signals: ContactSignal[], viewerId: string, now: number, limit?: number): string[];
+/** A gift's image must be an uploaded picture (data URL of png/jpeg/webp) or a link/path to one. */
+export declare function isValidGiftImage(url: unknown): boolean;
 //# sourceMappingURL=giftCore.d.ts.map

@@ -3,6 +3,7 @@ import { strict as assert } from 'assert';
 import {
   GIFT_MESSAGE_MAX, GIFT_SEND_PER_MIN, ANON_SENDER, sanitizeGiftMessage, createGiftLimiter,
   canSeeSender, senderFor, isListedFor, checkSendParties,
+  giftAnnouncement, giftPushPayload, rankContacts, isValidGiftImage, GIFT_NOTE_ANON,
 } from './giftCore.js';
 
 test('a gift message is trimmed, folded and capped at 80 characters', () => {
@@ -59,4 +60,37 @@ test('who may send to whom', () => {
   assert.equal(checkSendParties('a', '').ok, false);
   assert.equal(checkSendParties('a', 'bot_3').ok, false);
   assert.equal(checkSendParties('a', 'lkbot_1').ok, false);
+});
+
+test('the announcement never carries a gift: only the sender, or nobody when anonymous', () => {
+  assert.equal(giftAnnouncement('Alice', false), 'შენ მიიღე საჩუქარი 🎁 — Alice');
+  assert.equal(giftAnnouncement('Alice', true), GIFT_NOTE_ANON);
+  assert.equal(GIFT_NOTE_ANON, 'ვიღაცამ გამოგიგზავნა საჩუქარი 🎁');
+  const named = giftPushPayload('Alice', false);
+  assert.equal(named.title, '🎁 საჩუქარი');
+  assert.ok(named.body.includes('Alice'));
+  const anon = giftPushPayload('Alice', true);
+  assert.equal(JSON.stringify(anon).includes('Alice'), false, 'anonymous push names nobody');
+});
+
+test('rankContacts: recent and frequent first; self, bots and repeats dropped; capped', () => {
+  const now = 1_000_000_000_000; const day = 86_400_000;
+  const out = rankContacts([
+    { id: 'old', at: now - 200 * day, weight: 4 },
+    { id: 'recent', at: now - day, weight: 1 },
+    { id: 'often', at: now - 3 * day, weight: 3 }, { id: 'often', at: now - 4 * day, weight: 3 },
+    { id: 'me', at: now, weight: 9 }, { id: 'bot_7', at: now, weight: 9 }, { id: 'lkbot1', at: now, weight: 9 },
+  ], 'me', now);
+  assert.deepEqual(out, ['often', 'recent', 'old']);
+  const many = Array.from({ length: 50 }, (_, i) => ({ id: `u${i}`, at: now - i * day, weight: 1 }));
+  assert.equal(rankContacts(many, 'me', now).length, 30);
+  assert.equal(rankContacts(many, 'me', now)[0], 'u0');
+  assert.deepEqual(rankContacts([], 'me', now), []);
+});
+
+test('a gift image must be a png/jpeg/webp data URL or a link, never empty or an emoji', () => {
+  for (const ok of ['data:image/png;base64,iVBORw0KGgo=', 'data:image/jpeg;base64,/9j/4AAQ', 'data:image/webp;base64,UklGRg==', 'https://x.test/a.png', '/uploads/a.webp'])
+    assert.equal(isValidGiftImage(ok), true, ok);
+  for (const bad of ['', '  ', '🎁', null, undefined, 5, 'data:text/html;base64,AAAA', 'data:image/svg+xml;base64,AAAA', 'javascript:alert(1)'])
+    assert.equal(isValidGiftImage(bad as any), false, String(bad));
 });

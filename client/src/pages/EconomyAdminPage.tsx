@@ -3,13 +3,11 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { emitWithAck, socket } from '@/lib/socket';
 import { useGameStore } from '@/store/gameStore';
 import { useAuthStore } from '@/store/authStore';
+import { GiftAdminForm } from '@/components/gifts/GiftAdminForm';
+import { GiftArt } from '@/components/gifts/GiftArt';
+import { themeOf } from '@/components/gifts/giftTheme';
 import type { GiftCatalogItem, CoinTransaction, PlayerProfilePublic, Res } from '@/types/index';
 
-const RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'] as const;
-const RARITY_COLOR: Record<string, string> = {
-  common: 'text-white/50', uncommon: 'text-neon-cyan', rare: 'text-neon-purple',
-  epic: 'text-neon-pink', legendary: 'text-amber-400',
-};
 const TX_TYPE_LABEL: Record<string, string> = {
   grant: '+ Grant', deduct: '− Deduct', gift_sent: '↑ Sent', gift_received: '↓ Received',
   daily_reward: '☀ Daily', refund: '↩ Refund',
@@ -29,140 +27,6 @@ function Stars({ n, size = 'text-[12px]' }: { n: number; size?: string }) {
   );
 }
 
-// ── Gift Form ─────────────────────────────────────────────────────────────
-
-interface GiftFormProps {
-  initial?: GiftCatalogItem | null;
-  onSave: (data: any) => Promise<void>;
-  onCancel: () => void;
-}
-
-function GiftForm({ initial, onSave, onCancel }: GiftFormProps) {
-  const [name, setName]         = useState(initial?.name ?? '');
-  const [description, setDesc]  = useState(initial?.description ?? '');
-  const [icon, setIcon]         = useState(initial?.icon ?? '🎁');
-  const [imageUrl, setImageUrl] = useState(initial?.imageUrl ?? '');
-  const [rarity, setRarity]     = useState<string>(initial?.rarity ?? 'common');
-  const [stars, setStars]       = useState(initial?.stars ?? 1);
-  const [price, setPrice]       = useState(String(initial?.price ?? 100));
-  const [active, setActive]     = useState(initial?.active ?? true);
-  const [saving, setSaving]     = useState(false);
-  const [error, setError]       = useState<string | null>(null);
-
-  const handleImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) { setError('Only image files are supported.'); return; }
-    if (file.size > 8_000_000) { setError('Image must be under 8MB.'); return; }
-    const reader = new FileReader();
-    reader.onload = ev => setImageUrl(ev.target?.result as string);
-    reader.readAsDataURL(file);
-  };
-
-  const handleSave = async () => {
-    setError(null);
-    setSaving(true);
-    try {
-      await onSave({ name, description, icon, imageUrl, rarity, stars, price: parseInt(price, 10) || 0, active });
-    } catch (e: any) {
-      setError(e.message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div className="rounded-xl border border-white/10 p-4 space-y-3 bg-white/3">
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="font-mono text-[12px] text-white/30 uppercase tracking-widest block mb-1">Name</label>
-          <input value={name} onChange={e => setName(e.target.value)} maxLength={40}
-            className="w-full px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white font-mono text-xs focus:outline-none focus:border-neon-cyan/40" />
-        </div>
-        <div>
-          <label className="font-mono text-[12px] text-white/30 uppercase tracking-widest block mb-1">Icon (emoji)</label>
-          <input value={icon} onChange={e => setIcon(e.target.value)} maxLength={4}
-            className="w-full px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white font-mono text-lg text-center focus:outline-none focus:border-neon-cyan/40" />
-        </div>
-      </div>
-
-      {/* PNG image upload */}
-      <div>
-        <label className="font-mono text-[12px] text-white/30 uppercase tracking-widest block mb-1">
-          Custom Image (PNG/JPG — overrides emoji icon)
-        </label>
-        <div className="flex items-center gap-3">
-          {imageUrl && (
-            <div className="relative w-12 h-12 rounded-lg border border-white/10 overflow-hidden flex-shrink-0">
-              <img src={imageUrl} alt="" className="w-full h-full object-cover" />
-              <button
-                onClick={() => setImageUrl('')}
-                className="absolute top-0 right-0 w-4 h-4 bg-black/70 text-white/60 text-[12px] flex items-center justify-center hover:text-white"
-              >✕</button>
-            </div>
-          )}
-          <label className="flex-1 cursor-pointer px-3 py-2 rounded-lg border border-dashed border-white/15 bg-white/3 text-white/30 font-mono text-[12px] text-center hover:border-neon-cyan/30 hover:text-neon-cyan/60 transition-colors">
-            {imageUrl ? 'Replace image' : '+ Upload image'}
-            <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleImageFile} className="hidden" />
-          </label>
-        </div>
-      </div>
-
-      <div>
-        <label className="font-mono text-[12px] text-white/30 uppercase tracking-widest block mb-1">Description</label>
-        <input value={description} onChange={e => setDesc(e.target.value)} maxLength={120}
-          className="w-full px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white font-mono text-xs focus:outline-none focus:border-neon-cyan/40" />
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="font-mono text-[12px] text-white/30 uppercase tracking-widest block mb-1">Rarity</label>
-          <select value={rarity} onChange={e => setRarity(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg bg-void border border-white/10 text-white font-mono text-xs focus:outline-none">
-            {RARITIES.map(r => <option key={r} value={r}>{r}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="font-mono text-[12px] text-white/30 uppercase tracking-widest block mb-1">Stars (1–5)</label>
-          <input type="number" min={1} max={5} value={stars} onChange={e => setStars(Number(e.target.value))}
-            className="w-full px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white font-mono text-xs focus:outline-none focus:border-neon-cyan/40" />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="font-mono text-[12px] text-white/30 uppercase tracking-widest block mb-1">Price (coins)</label>
-          <input type="number" min={0} value={price} onChange={e => setPrice(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white font-mono text-xs focus:outline-none focus:border-neon-cyan/40" />
-        </div>
-        <div className="flex flex-col justify-end">
-          <label className="flex items-center gap-2 cursor-pointer">
-            <div
-              onClick={() => setActive(a => !a)}
-              className={`w-10 h-5 rounded-full transition-colors relative ${active ? 'bg-neon-green/40' : 'bg-white/10'}`}
-            >
-              <div className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform ${active ? 'translate-x-5' : 'translate-x-0.5'}`} />
-            </div>
-            <span className="font-mono text-[12px] text-white/40 uppercase tracking-widest">Active</span>
-          </label>
-        </div>
-      </div>
-
-      {error && <p className="text-neon-red font-mono text-xs">{error}</p>}
-
-      <div className="flex gap-2 pt-1">
-        <button onClick={onCancel} className="flex-1 py-2 rounded-lg border border-white/10 text-white/40 font-mono text-xs uppercase tracking-widest hover:border-white/20 transition-colors">
-          Cancel
-        </button>
-        <button onClick={handleSave} disabled={saving}
-          className="flex-1 py-2 rounded-lg bg-neon-cyan/10 border border-neon-cyan/30 text-neon-cyan font-mono text-xs uppercase tracking-widest font-bold hover:bg-neon-cyan/20 transition-colors disabled:opacity-40">
-          {saving ? 'Saving...' : initial ? 'Update' : 'Create'}
-        </button>
-      </div>
-    </div>
-  );
-}
-
 // ── Main Page ─────────────────────────────────────────────────────────────
 
 type Tab = 'catalog' | 'grants' | 'transactions';
@@ -173,7 +37,7 @@ export function EconomyAdminPage() {
   const [catalog, setCatalog]   = useState<GiftCatalogItem[]>([]);
   const [txs, setTxs]           = useState<CoinTransaction[]>([]);
   const [loading, setLoading]   = useState(false);
-  const [editing, setEditing]   = useState<GiftCatalogItem | null | 'new'>('new' as any);
+  const [editing, setEditing]   = useState<GiftCatalogItem | null>(null);
   const [showForm, setShowForm] = useState(false);
 
   // Grant/deduct state
@@ -237,27 +101,33 @@ export function EconomyAdminPage() {
   };
 
   const handleGiftSave = async (data: any) => {
-    if (editing && editing !== 'new' && typeof editing === 'object') {
+    if (editing) {
       const res = await emitWithAck<any, Res<GiftCatalogItem>>('owner:gift_update', { giftId: editing.id, ...data });
       if (!res.ok) throw new Error(res.error);
-      addToast('Gift updated.', 'success');
+      addToast('საჩუქარი განახლდა.', 'success');
     } else {
       const res = await emitWithAck<any, Res<GiftCatalogItem>>('owner:gift_create', data);
       if (!res.ok) throw new Error(res.error);
-      addToast('Gift created.', 'success');
+      addToast('საჩუქარი შეიქმნა.', 'success');
     }
     setShowForm(false);
     setEditing(null);
     loadCatalog();
   };
 
+  const toggleActive = async (g: GiftCatalogItem) => {
+    setCatalog(list => list.map(x => (x.id === g.id ? { ...x, active: !g.active } : x)));
+    const res = await emitWithAck<any, Res<GiftCatalogItem>>('owner:gift_update', { giftId: g.id, active: !g.active });
+    if (!res.ok) { addToast(res.error, 'error'); loadCatalog(); }
+  };
+
   // Admins make and edit gifts; moving coins and reading the ledger stay with the owner.
   const isOwnerLevel = useAuthStore(st => st.profile?.moderatorLevel === 'owner');
   const TABS: { id: Tab; label: string; icon: string }[] = [
-    { id: 'catalog',      label: 'Gift Catalog',   icon: '🎁' },
+    { id: 'catalog',      label: 'საჩუქრების კატალოგი', icon: '🎁' },
     ...(isOwnerLevel ? [
-      { id: 'grants' as Tab,       label: 'Coins',          icon: '🪙' },
-      { id: 'transactions' as Tab, label: 'Transactions',   icon: '📋' },
+      { id: 'grants' as Tab,       label: 'მონეტები', icon: '🪙' },
+      { id: 'transactions' as Tab, label: 'ტრანზაქციები', icon: '📋' },
     ] : []),
   ];
 
@@ -267,7 +137,7 @@ export function EconomyAdminPage() {
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -16 }}
-      className="min-h-screen bg-void px-4 pt-6 pb-8"
+      className="min-h-screen bg-void px-4 pt-6 pb-32"
     >
       {/* Header */}
       <div className="mb-5">
@@ -276,13 +146,14 @@ export function EconomyAdminPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 mb-5 rounded-xl p-1 bg-white/3 border border-white/5">
+      <div className="flex gap-1 mb-5 rounded-2xl p-1 bg-white/3 border border-white/5" role="tablist">
         {TABS.map(t => (
-          <button key={t.id} onClick={() => setTab(t.id)}
-            className={`flex-1 py-2 rounded-lg font-mono text-[12px] uppercase tracking-widest transition-all ${
-              tab === t.id ? 'bg-amber-400/15 text-amber-400 border border-amber-400/25' : 'text-white/30 hover:text-white/50'
+          <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} data-testid={`econ-tab-${t.id}`}
+            className={`flex-1 min-w-0 min-h-[52px] py-1.5 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 font-display font-bold text-[11.5px] leading-tight transition-all ${
+              tab === t.id ? 'bg-amber-400/15 text-amber-300 border border-amber-400/30' : 'text-white/40 border border-transparent hover:text-white/60'
             }`}>
-            {t.icon} {t.label}
+            <span className="text-[16px] leading-none">{t.icon}</span>
+            <span className="text-center">{t.label}</span>
           </button>
         ))}
       </div>
@@ -290,23 +161,26 @@ export function EconomyAdminPage() {
       {/* ── Catalog ── */}
       {tab === 'catalog' && (
         <div>
-          <div className="flex items-center justify-between mb-3">
-            <p className="font-mono text-[12px] uppercase tracking-widest text-white/30">
-              {catalog.length} gifts
+          <div className="flex items-center justify-between mb-3 gap-2">
+            <p className="font-display font-bold text-[14px] text-white/70">
+              {catalog.length} საჩუქარი
+              {catalog.some(g => !g.active) && <span className="font-mono font-normal text-[11.5px] text-white/35"> · {catalog.filter(g => !g.active).length} გამორთული</span>}
             </p>
             <button
-              onClick={() => { setEditing('new' as any); setShowForm(true); }}
-              className="px-3 py-1.5 rounded-lg bg-neon-cyan/10 border border-neon-cyan/30 text-neon-cyan font-mono text-[12px] uppercase tracking-widest hover:bg-neon-cyan/20"
+              onClick={() => { setEditing(null); setShowForm(true); }} data-testid="gift-new"
+              className="px-4 h-11 rounded-xl font-display font-bold text-[13px] text-[#2a1800] active:scale-95 transition-transform"
+              style={{ background: 'linear-gradient(135deg,#ffd873,#f2a81d)', boxShadow: '0 4px 16px rgba(255,200,58,0.25)' }}
             >
-              + New Gift
+              + ახალი საჩუქარი
             </button>
           </div>
 
           <AnimatePresence>
             {showForm && (
-              <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="mb-4">
-                <GiftForm
-                  initial={editing !== 'new' && typeof editing === 'object' ? editing : null}
+              <motion.div key={editing?.id ?? 'new'} initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="mb-4"
+                ref={(el: HTMLDivElement | null) => { el?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); }}>
+                <GiftAdminForm
+                  initial={editing}
                   onSave={handleGiftSave}
                   onCancel={() => { setShowForm(false); setEditing(null); }}
                 />
@@ -314,31 +188,37 @@ export function EconomyAdminPage() {
             )}
           </AnimatePresence>
 
-          {loading && <p className="text-white/20 font-mono text-xs text-center py-8">Loading...</p>}
+          {loading && catalog.length === 0 && <p className="text-white/30 font-mono text-xs text-center py-8">იტვირთება…</p>}
 
-          <div className="space-y-2">
-            {catalog.map(g => (
-              <div key={g.id} className="rounded-xl border border-white/6 p-3 flex items-center gap-3"
-                style={{ background: 'rgba(255,255,255,0.02)' }}>
-                {g.imageUrl
-                  ? <img src={g.imageUrl} alt={g.name} className="w-10 h-10 rounded-lg object-cover flex-shrink-0" />
-                  : <span className="text-2xl flex-shrink-0">{g.icon}</span>}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs text-white/80 font-bold">{g.name}</span>
-                    <Stars n={g.stars} />
-                    <span className={`font-mono text-[12px] uppercase ${RARITY_COLOR[g.rarity]}`}>{g.rarity}</span>
-                    {!g.active && <span className="font-mono text-[12px] text-white/25 bg-white/5 px-1.5 rounded">inactive</span>}
+          <div className="space-y-2.5">
+            {catalog.map(g => {
+              const th = themeOf(g.rarity);
+              return (
+                <div key={g.id} data-testid={`gift-card-${g.id}`} className="rounded-2xl p-3 flex items-center gap-3"
+                  style={{ background: 'rgba(255,255,255,0.03)', border: `1px solid ${g.active ? th.border : 'rgba(255,255,255,0.06)'}`, opacity: g.active ? 1 : 0.55 }}>
+                  <GiftArt gift={{ giftIcon: g.icon, giftImageUrl: g.imageUrl, giftName: g.name, giftRarity: g.rarity }} size={60} glow={g.active} />
+                  <div className="flex-1 min-w-0">
+                    <p className="font-display font-bold text-[14px] text-white truncate">{g.name}</p>
+                    <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
+                      <span className="font-mono text-[11px] font-bold flex-shrink-0" style={{ color: th.main }}>{th.label}</span>
+                      <Stars n={g.stars} size="text-[11px] flex-shrink-0" />
+                    </div>
+                    <p className="font-mono text-[12.5px] font-bold text-amber-300 mt-0.5">🪙 {g.price}{!g.active && <span className="ml-2 font-normal text-white/40">· გამორთულია</span>}</p>
                   </div>
-                  <p className="font-mono text-[12px] text-amber-400">{g.price} 🪙</p>
+                  <div className="flex flex-col items-stretch gap-1.5 flex-shrink-0">
+                    <button onClick={() => { setEditing(g); setShowForm(true); }} data-testid={`gift-edit-${g.id}`}
+                      className="px-3 h-9 rounded-lg border border-white/14 text-white/75 font-display font-bold text-[12px] active:scale-95 transition-transform bg-white/4">✏️ შეცვლა</button>
+                    <button onClick={() => void toggleActive(g)} data-testid={`gift-toggle-${g.id}`} role="switch" aria-checked={g.active}
+                      className="px-3 h-9 rounded-lg font-display font-bold text-[12px] active:scale-95 transition-transform"
+                      style={g.active
+                        ? { background: 'rgba(255,90,110,0.10)', border: '1px solid rgba(255,90,110,0.35)', color: '#ff9aa8' }
+                        : { background: 'rgba(80,220,140,0.12)', border: '1px solid rgba(80,220,140,0.4)', color: '#7ff0b4' }}>
+                      {g.active ? 'გამორთვა' : 'ჩართვა'}
+                    </button>
+                  </div>
                 </div>
-                <button
-                  onClick={() => { setEditing(g); setShowForm(true); }}
-                  className="px-2.5 py-1 rounded-lg border border-white/10 text-white/40 font-mono text-[12px] uppercase hover:border-white/20 transition-colors">
-                  Edit
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

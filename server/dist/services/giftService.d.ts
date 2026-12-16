@@ -34,6 +34,8 @@ export declare function _resetGiftLimiter(): void;
 export declare function getUnreadGiftCount(userId: string): Promise<number>;
 export interface SendResult {
     newBalance: number;
+    /** The catalogue gift that was bought (the sealed `gift` below deliberately does not say). */
+    giftId: string;
     /** The gift as the recipient sees it (sealed, real sender). */
     gift: UserGiftDTO;
     /** Their unopened count after this gift. */
@@ -86,4 +88,17 @@ export declare function giftLeaderboard(): Promise<{
     topGifters: any[];
     topRecipients: any[];
 }>;
+/** Test hook. */
+export declare function _resetSuggestionCache(): void;
+export interface GiftSuggestion {
+    id: string;
+    username: string;
+    avatar: string;
+    avatarUrl: string | null;
+}
+/**
+ * The people the viewer has dealt with, best first (top 30, cached for a minute): friends, DM contacts, people
+ * from their recent games, people they already sent gifts to. Blocked pairs (either way) and bots never appear.
+ */
+export declare function getGiftSuggestions(userId: string, now?: number): Promise<GiftSuggestion[]>;
 //# sourceMappingURL=giftService.d.ts.map

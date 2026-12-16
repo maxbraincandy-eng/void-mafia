@@ -12,7 +12,8 @@
 import { sql } from '../db.js';
 import { generateId } from '../utils/helpers.js';
 import {
-  GIFT_INBOX_CAP, checkSendParties, createGiftLimiter, sanitizeGiftMessage, senderFor,
+  GIFT_INBOX_CAP, checkSendParties, createGiftLimiter, giftAnnouncement, rankContacts, sanitizeGiftMessage, senderFor,
+  type ContactSignal,
 } from './giftCore.js';
 import { inspectMessage } from './autoModService.js';
 
@@ -51,10 +52,12 @@ function toDTO(r: any, viewerId: string | null, viewerIsAdmin: boolean): UserGif
     anonymous: !!r.anonymous, toUser: r.to_user, fromUser: r.from_user,
     senderName: r.sender_name ?? '', senderAvatar: r.sender_avatar ?? '', senderAvatarUrl: r.sender_avatar_url ?? null,
   }, viewerId, viewerIsAdmin);
+  // A sealed box is a surprise: nothing about WHICH gift it holds leaves the server until it is opened.
+  const sealed = r.opened_at == null;
   return {
-    id: r.id, giftId: r.gift_id,
-    giftName: r.gift_name ?? '', giftIcon: r.gift_icon ?? '🎁', giftImageUrl: r.gift_img ?? '',
-    giftRarity: r.gift_rarity ?? 'common', giftStars: Number(r.gift_stars ?? 1),
+    id: r.id, giftId: sealed ? '' : r.gift_id,
+    giftName: sealed ? '' : (r.gift_name ?? ''), giftIcon: sealed ? '🎁' : (r.gift_icon ?? '🎁'), giftImageUrl: sealed ? '' : (r.gift_img ?? ''),
+    giftRarity: sealed ? 'common' : (r.gift_rarity ?? 'common'), giftStars: sealed ? 1 : Number(r.gift_stars ?? 1),
     message: r.message ?? '', anonymous: !!r.anonymous,
     createdAt: Number(r.created_at), openedAt: r.opened_at != null ? Number(r.opened_at) : null,
     hidden: !!r.hidden, toUser: r.to_user,
@@ -84,6 +87,8 @@ export async function getUnreadGiftCount(userId: string): Promise<number> {
 
 export interface SendResult {
   newBalance: number;
+  /** The catalogue gift that was bought (the sealed `gift` below deliberately does not say). */
+  giftId: string;
   /** The gift as the recipient sees it (sealed, real sender). */
   gift: UserGiftDTO;
   /** Their unopened count after this gift. */
@@ -167,14 +172,15 @@ export async function sendUserGift(p: {
   try {
     const { createNotification } = await import('./communityService.js');
     const [s] = await sql`SELECT avatar_url FROM players WHERE id = ${senderId}` as any[];
+    // Spoiler-free: no gift name, no image, no id — and an anonymous gift names (and shows) nobody.
     notification = await createNotification(
-      recipientId, 'gift', `შენ მიიღე საჩუქარი 🎁 — ${out.senderName}`,
-      message ? `${out.giftName} · „${message}"` : out.giftName, 'gifts:inbox',
-      { actorId: senderId, actorAvatarUrl: s?.avatar_url ?? null },
+      recipientId, 'gift', giftAnnouncement(out.senderName, anonymous), '', 'gifts:inbox',
+      anonymous ? undefined : { actorId: senderId, actorAvatarUrl: s?.avatar_url ?? null },
     );
   } catch { /* a notification must never undo a gift */ }
 
-  return { newBalance: out.newBalance, gift, recipientUnread, notification };
+  suggestionCache.delete(senderId);
+  return { newBalance: out.newBalance, giftId: p.giftId, gift, recipientUnread, notification };
 }
 
 /** The sealed boxes waiting for someone: theirs alone, newest first. */
@@ -285,4 +291,69 @@ export async function giftLeaderboard(): Promise<{ topGifters: any[]; topRecipie
     ORDER BY "totalReceived" DESC, "giftCount" DESC LIMIT 10
   ` as any[];
   return { topGifters, topRecipients };
+}
+
+// ── "My people": whom to offer first when sending a gift ──────────────────
+
+const SUGGEST_TTL_MS = 60_000;
+const suggestionCache = new Map<string, { at: number; list: GiftSuggestion[] }>();
+/** Test hook. */
+export function _resetSuggestionCache(): void { suggestionCache.clear(); }
+
+export interface GiftSuggestion { id: string; username: string; avatar: string; avatarUrl: string | null }
+
+/**
+ * The people the viewer has dealt with, best first (top 30, cached for a minute): friends, DM contacts, people
+ * from their recent games, people they already sent gifts to. Blocked pairs (either way) and bots never appear.
+ */
+export async function getGiftSuggestions(userId: string, now = Date.now()): Promise<GiftSuggestion[]> {
+  const hit = suggestionCache.get(userId);
+  if (hit && now - hit.at < SUGGEST_TTL_MS) return hit.list;
+
+  const [games, friends, dms, sent] = await Promise.all([
+    sql`
+      SELECT gp2.player_id AS id, gh.ended_at AS at
+      FROM game_players gp1
+      JOIN game_history gh ON gh.id = gp1.game_id
+      JOIN game_players gp2 ON gp2.game_id = gp1.game_id AND gp2.player_id <> ${userId}
+      WHERE gp1.player_id = ${userId}
+      ORDER BY gh.ended_at DESC LIMIT 400` as unknown as Promise<any[]>,
+    sql`
+      SELECT CASE WHEN from_id = ${userId} THEN to_id ELSE from_id END AS id, created_at AS at
+      FROM friendships
+      WHERE status = 'accepted' AND (from_id = ${userId} OR to_id = ${userId})
+      LIMIT 300` as unknown as Promise<any[]>,
+    sql`
+      SELECT CASE WHEN participant1 = ${userId} THEN participant2 ELSE participant1 END AS id, COALESCE(last_message_at, created_at) AS at
+      FROM conversations
+      WHERE participant1 = ${userId} OR participant2 = ${userId}
+      ORDER BY COALESCE(last_message_at, created_at) DESC LIMIT 200` as unknown as Promise<any[]>,
+    sql`
+      SELECT to_user AS id, created_at AS at
+      FROM user_gifts WHERE from_user = ${userId}
+      ORDER BY created_at DESC LIMIT 200` as unknown as Promise<any[]>,
+  ]);
+  const signals: ContactSignal[] = [
+    ...games.map(r => ({ id: r.id, at: Number(r.at), weight: 1 })),
+    ...friends.map(r => ({ id: r.id, at: Number(r.at), weight: 4 })),
+    ...dms.map(r => ({ id: r.id, at: Number(r.at), weight: 3 })),
+    ...sent.map(r => ({ id: r.id, at: Number(r.at), weight: 3 })),
+  ];
+  // A few extra candidates: blocked / deleted ones drop out below.
+  const ids = rankContacts(signals, userId, now, 45);
+  let list: GiftSuggestion[] = [];
+  if (ids.length) {
+    const rows = await sql`
+      SELECT p.id, p.username, p.avatar, p.avatar_url FROM players p
+      WHERE p.id IN ${sql(ids)}
+        AND NOT EXISTS (
+          SELECT 1 FROM friendships f WHERE f.status = 'blocked'
+            AND ((f.from_id = p.id AND f.to_id = ${userId}) OR (f.from_id = ${userId} AND f.to_id = p.id)))
+    ` as any[];
+    const by = new Map(rows.map(r => [r.id as string, r]));
+    list = ids.map(id => by.get(id)).filter(Boolean).slice(0, 30)
+      .map((r: any) => ({ id: r.id, username: r.username ?? '', avatar: r.avatar ?? '', avatarUrl: r.avatar_url ?? null }));
+  }
+  suggestionCache.set(userId, { at: now, list });
+  return list;
 }

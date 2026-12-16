@@ -222,7 +222,8 @@ function GroupedNotifRow({
                 </span>
               )}
             </p>
-            <p className="text-[12px] text-white/50 leading-snug mt-0.5 line-clamp-2">{mentionsToPlain(g.body)}</p>
+            {/* A gift is a surprise: its row says who it is from and nothing about what it is. */}
+            {!isGift && <p className="text-[12px] text-white/50 leading-snug mt-0.5 line-clamp-2">{mentionsToPlain(g.body)}</p>}
           </div>
           {!g.read && (
             <span className="w-2.5 h-2.5 rounded-full mt-1 flex-shrink-0" style={{ background: '#9b00ff', boxShadow: '0 0 6px rgba(155,0,255,0.6)' }} />

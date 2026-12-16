@@ -200,8 +200,9 @@ import {
 } from './services/coinService.js';
 import {
   sendUserGift, getInbox as getGiftInbox, openGift as openUserGift, openAllGifts as openAllUserGifts,
-  getCollection as getGiftCollection, setGiftHidden, getGiftsOf, getUnreadGiftCount, giftLeaderboard,
+  getCollection as getGiftCollection, setGiftHidden, getGiftsOf, getUnreadGiftCount, giftLeaderboard, getGiftSuggestions,
 } from './services/giftService.js';
+import { giftPushPayload } from './services/giftCore.js';
 import {
   PERK_ITEMS, getPerks, buyPerk, setPerkMode, setPerkChoice,
   resolveSpectatorInvisible, resolveAnon, consumeXpBoost, resolveSpotlightUntil, aliasFor,
@@ -6932,7 +6933,8 @@ export function attachSocketHandlers(io: AppServer): void {
         if (r.notification) s.emit('community:notification', r.notification);
       }
       if (!delivered) {
-        sendPushToUser(data.recipientId, { title: `🎁 ${r.gift.senderName}`, body: 'შენ მიიღე საჩუქარი — გახსენი!' }).catch(() => {});
+        // Spoiler-free: never says which gift. An anonymous gift names nobody.
+        sendPushToUser(data.recipientId, giftPushPayload(r.gift.senderName, !!data?.anonymous)).catch(() => {});
       }
       return r;
     };
@@ -6945,10 +6947,19 @@ export function attachSocketHandlers(io: AppServer): void {
       } catch (e: any) { cb(err(e.message)); }
     });
 
+    // "My people": friends, DM contacts, recent co-players and gift recipients, best first.
+    socket.on('gifts:suggest' as any, async (cb: any) => {
+      try {
+        const profileId = socket.data.profileId;
+        if (!profileId) { cb(ok([])); return; }
+        cb(ok(await getGiftSuggestions(profileId)));
+      } catch (e: any) { cb(err(e.message)); }
+    });
+
     socket.on('gifts:send' as any, async (data: any, cb: any) => {
       try {
         const r = await doSendGift(data);
-        cb(ok({ newBalance: r.newBalance, giftId: r.gift.giftId }));
+        cb(ok({ newBalance: r.newBalance, giftId: r.giftId }));
       } catch (e: any) { cb(err(e.message)); }
     });
     // Legacy name, same system.

@@ -193,6 +193,7 @@ test('a send writes the recipient a gift notification (the red dot)', { skip }, 
   const r = await g.sendUserGift({ senderId: A, recipientId: B, giftId: SKULL, message: 'ჰეი' });
   assert.equal(r.notification?.type, 'gift');
   assert.ok(r.notification!.title.includes('Alice'));
+  assert.equal(r.notification!.body, '');
   assert.equal(await community.getUnreadNotificationCount(B), 1);
   await g.sendUserGift({ senderId: A, recipientId: B, giftId: SKULL });
   assert.equal(await community.getUnreadNotificationCount(B), 2);
@@ -240,17 +241,111 @@ test('migration: v2 gifts become opened, visible gifts; runs once and is safe to
 });
 
 test('admins can still make and edit gift types', { skip }, async () => {
-  const made = await coins.createGift(ADMIN, { name: 'ტესტი', icon: '🧪', rarity: 'rare', stars: 3, price: 7 });
+  const IMG = 'data:image/png;base64,iVBORw0KGgo=';
+  const made = await coins.createGift(ADMIN, { name: 'ტესტი', imageUrl: IMG, rarity: 'rare', stars: 3, price: 7 });
   try {
     const updated = await coins.updateGift(made.id, { price: 9, active: true });
     assert.equal(updated.price, 9);
     const r = await g.sendUserGift({ senderId: A, recipientId: B, giftId: made.id });
-    assert.equal(r.gift.giftName, 'ტესტი');
+    assert.equal(r.giftId, made.id);
+    assert.equal(r.gift.giftName, '', 'sealed: the box does not say what it holds');
     assert.equal(r.newBalance, 991);
+    const opened = await g.openGift(B, r.gift.id);
+    assert.equal(opened.gift.giftName, 'ტესტი');
+    assert.equal(opened.gift.giftImageUrl, IMG);
     await coins.updateGift(made.id, { active: false });
     await assert.rejects(g.sendUserGift({ senderId: A, recipientId: B, giftId: made.id }), /მიუწვდომელია|ვერ მოიძებნა/);
   } finally {
     await db.sql`DELETE FROM user_gifts WHERE gift_id = ${made.id}`;
     await db.sql`DELETE FROM gift_catalog WHERE id = ${made.id}`;
+  }
+});
+
+test('a new gift needs a picture (png/jpg/webp); a picture cannot be removed; legacy emoji gifts still edit', { skip }, async () => {
+  const IMG = 'data:image/webp;base64,UklGRg==';
+  await assert.rejects(coins.createGift(ADMIN, { name: 'x', rarity: 'rare', stars: 3, price: 7 }), /სურათი/);
+  await assert.rejects(coins.createGift(ADMIN, { name: 'x', imageUrl: '   ', rarity: 'rare', stars: 3, price: 7 }), /სურათი/);
+  await assert.rejects(coins.createGift(ADMIN, { name: 'x', imageUrl: '🎁', rarity: 'rare', stars: 3, price: 7 }), /სურათი/);
+  await assert.rejects(coins.createGift(ADMIN, { name: 'x', imageUrl: 'data:text/html;base64,AAAA', rarity: 'rare', stars: 3, price: 7 }), /სურათი/);
+  const made = await coins.createGift(ADMIN, { name: 'სურათიანი', imageUrl: IMG, rarity: 'common', stars: 1, price: 5 });
+  try {
+    assert.equal(made.imageUrl, IMG);
+    await assert.rejects(coins.updateGift(made.id, { imageUrl: '' }), /სურათი/, 'cannot strip the picture');
+    assert.equal((await coins.updateGift(made.id, { price: 6 })).imageUrl, IMG, 'other edits keep it');
+    // the seeded emoji-only gift is still editable and still shows
+    const legacy = await coins.updateGift(SKULL, { active: true });
+    assert.equal(legacy.id, SKULL);
+  } finally {
+    await db.sql`DELETE FROM gift_catalog WHERE id = ${made.id}`;
+  }
+});
+
+test('the gift notification (row, push) never says which gift; anonymous names nobody', { skip }, async () => {
+  const named = await g.sendUserGift({ senderId: A, recipientId: B, giftId: CROWN, message: 'ჰეი' });
+  const n = named.notification!;
+  assert.equal(n.title, 'შენ მიიღე საჩუქარი 🎁 — Alice');
+  assert.equal(n.body, '', 'no gift name in the body');
+  const blob = JSON.stringify([n, named.gift]);
+  const [crown] = await db.sql`SELECT name, image_url FROM gift_catalog WHERE id = ${CROWN}` as any[];
+  assert.equal(blob.includes(CROWN), false, 'no gift id in the notification or the sealed box');
+  assert.equal(blob.includes(crown.name), false, 'no gift name');
+  assert.equal(named.gift.giftRarity, 'common', 'rarity is neutral while sealed');
+  assert.equal(named.gift.giftImageUrl, '');
+  // the stored row (and what the bell list reads) says the same
+  const listed = (await community.listNotifications(B)).find(x => x.id === n.id)!;
+  assert.equal(listed.body, '');
+  // an older row that still carries a gift name is read back blank
+  await db.sql`UPDATE community_notifications SET body = 'Void Bird' WHERE id = ${n.id}`;
+  assert.equal((await community.listNotifications(B)).find(x => x.id === n.id)!.body, '');
+  // anonymous: nobody is named, no actor avatar
+  g._resetGiftLimiter();
+  const anon = await g.sendUserGift({ senderId: A, recipientId: C, giftId: SKULL, anonymous: true });
+  assert.equal(anon.notification!.title, 'ვიღაცამ გამოგიგზავნა საჩუქარი 🎁');
+  assert.equal(anon.notification!.actorId, null);
+  assert.equal(JSON.stringify(anon.notification).includes('Alice'), false);
+  // the inbox the recipient pulls is sealed too
+  const inbox = await g.getInbox(B);
+  assert.equal(inbox[0].giftName, '');
+  assert.equal(inbox[0].giftId, '');
+});
+
+test('recipient suggestions: friends, DMs, co-players and gift recipients, best first; no bots, blocked or self', { skip }, async () => {
+  g._resetSuggestionCache();
+  const now = Date.now();
+  const D = 'gf_dave'; const E = 'gf_erin';
+  let n = 50;
+  for (const [id, name] of [[D, 'Dave'], [E, 'Erin']] as const) {
+    await db.sql`INSERT INTO players (id, username, avatar, coins, public_id, joined_at, last_seen_at) VALUES (${id}, ${name}, '🎩', 0, ${9_000_000 + n++}, ${now}, ${now})`;
+  }
+  try {
+    assert.deepEqual(await g.getGiftSuggestions(A, now), [], 'a newcomer has nobody yet');
+    // Bob: accepted friend. Carol: a game together a while ago. Dave: DM yesterday. Erin: DM but blocked.
+    await db.sql`INSERT INTO friendships (id, from_id, to_id, status, created_at) VALUES ('gf_f1', ${A}, ${B}, 'accepted', ${now - 2 * 86400000})`;
+    await db.sql`INSERT INTO friendships (id, from_id, to_id, status, created_at) VALUES ('gf_f3', ${E}, ${A}, 'blocked', ${now})`;
+    await db.sql`INSERT INTO conversations (id, participant1, participant2, last_message_at, created_at) VALUES ('gf_c2', ${A}, ${E}, ${now}, ${now})`;
+    await db.sql`INSERT INTO game_history (id, room_code, started_at, ended_at, winner, day_reached, player_count) VALUES ('gf_g1', 'ZZZZ', ${now - 90 * 86400000}, ${now - 90 * 86400000}, 'town', 3, 3)`;
+    for (const pid of [A, C, 'bot_x']) await db.sql`INSERT INTO game_players (game_id, player_id) VALUES ('gf_g1', ${pid})`;
+    await db.sql`INSERT INTO conversations (id, participant1, participant2, last_message_at, created_at) VALUES ('gf_c1', ${A}, ${D}, ${now - 86400000}, ${now - 86400000})`;
+    assert.deepEqual(await g.getGiftSuggestions(A, now + 1000), [], 'cached for a minute');
+    g._resetSuggestionCache();
+    const list = await g.getGiftSuggestions(A, now);
+    const ids = list.map(x => x.id);
+    assert.ok(ids.includes(B) && ids.includes(C) && ids.includes(D));
+    assert.equal(ids.includes(A), false, 'not yourself');
+    assert.equal(ids.some(i => i.startsWith('bot')), false, 'no bots');
+    assert.equal(ids.includes(E), false, 'a blocked pair is hidden');
+    assert.ok(ids.indexOf(B) < ids.indexOf(C) && ids.indexOf(D) < ids.indexOf(C), 'recent and close beats an old shared game');
+    assert.equal(list[0].username.length > 0, true);
+    // a gift to Carol moves her up and busts the cache
+    g._resetGiftLimiter();
+    await g.sendUserGift({ senderId: A, recipientId: C, giftId: SKULL });
+    const after = (await g.getGiftSuggestions(A)).map(x => x.id);
+    assert.ok(after.indexOf(C) < after.indexOf(D), 'a fresh gift moves its recipient up (and busts the cache)');
+  } finally {
+    await db.sql`DELETE FROM game_players WHERE game_id = 'gf_g1'`;
+    await db.sql`DELETE FROM game_history WHERE id = 'gf_g1'`;
+    await db.sql`DELETE FROM conversations WHERE id IN ('gf_c1', 'gf_c2')`;
+    await db.sql`DELETE FROM friendships WHERE id LIKE 'gf\\_f%'`;
+    await db.sql`DELETE FROM players WHERE id IN (${D}, ${E})`;
   }
 });
