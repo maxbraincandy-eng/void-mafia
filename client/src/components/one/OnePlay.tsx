@@ -158,7 +158,7 @@ export function Night({ room, stateAt, canPlay }: { room: OneState; stateAt: num
   const act = room.me.act;
   const { act: send } = useOneStore.getState();
   const nm = nmOf(room);
-  const SIZE = 268;
+  const SIZE = typeof window === 'undefined' ? 268 : Math.min(268, Math.max(190, window.innerHeight - 390));
   useEffect(() => { if (stageB) oneAudio.whisper(); }, [stageB, room.n]);
   const others = al.filter(p => p.userId !== room.myUserId);
   const caption = stageB ? S.nightMoveStep : room.settings.exorcist ? S.nightExStep : S.nightSub;

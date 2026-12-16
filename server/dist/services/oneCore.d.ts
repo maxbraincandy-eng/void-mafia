@@ -32,6 +32,12 @@
  *  8. Players who left or are offline stay in the game as bodies: they are alive, can be possessed, protected or
  *     expelled, never hold the game up (they have no vote and nobody waits for them), and the exorcist who left
  *     protects a random player.
+ *  9. Talk: the living chat in the lobby, the day, the vote, the reveal, the expulsion and the results; the deal and the night are
+ *     silent for them (atmosphere, and nobody can signal while the demon moves). The expelled and the watchers are "ghosts": while a game is
+ *     on they have a chat of their own that only ghosts see (they may write at night too: no living player can read it), and in the voice
+ *     room the expelled and the watchers only listen (services/oneService.ts: say, audience, history, oneVoiceRights).
+ * 10. The exorcist switch is ON by default and works at every table size (4 players: 1 Azazel + 1 exorcist + 2 citizens). It is a role dealt
+ *     to ONE random seat (a bot too); only he is told, so at a table of 4 an observer sees him in one game out of four.
  */
 export declare const ENGINE = 2;
 export declare const MIN_PLAYERS = 4;

@@ -15,8 +15,13 @@
  *   cf:pull {tracks:[{sessionId,trackName}]} → {ok, sdp|null, requiresImmediateRenegotiation, tracks:[{mid,sessionId,trackName,errorCode?}]}
  *   cf:renegotiate {sdp}                   → {ok}   (the phone's answer to the SFU's offer from cf:pull)
  *   cf:unpull {tracks:[{sessionId,trackName}]} → {ok}
+ *   cf:mic {on}     (relayed to the room as cf:mic {room,sid,identity,on}; join's peers carry `mic` once known)
  *   cf:mask {tag}   (the 🎭 badge; relayed to the room as cf:mask {room,sid,identity,tag})
+ *   cf:resetpull {why}                     → {ok}   (the phone rebuilt its pull connection: a new Cloudflare pull session, nothing pulled on it yet)
  *   cf:leave
+ * cf:join may carry `cid` (a random id of the phone's page): a join from the same `cid` replaces any older membership of it
+ * (the old socket of a phone that changed network is a ghost until its ping times out, and others would pull a dead track).
+ * Server → one member: cf:rebuild {room, reason} (a listener found this member's published track gone at Cloudflare: rebuild the push).
  * cf:pushed {}   (the publisher's media path is up: only now are the others told to pull it; a timer announces anyway)
  * join's `published` entries also carry the publisher's sid; phones compare sids, never identities (two phones may share one).
  * Server → room: cf:peer {room,sid,identity,publish,joined}, cf:published {room,sid,identity,sessionId,trackName}, cf:left {room,sid,identity}.
@@ -36,12 +41,18 @@ interface Member {
     /** the others have been told (cf:published) to pull this member's track */
     announced?: boolean;
     announceTimer?: ReturnType<typeof setTimeout>;
+    announcedAt?: number;
+    /** the phone's page id (from cf:join): a newer join of the same page replaces this membership */
+    cid?: string;
+    lastRebuildAt?: number;
     /** pulls and unpulls of one member run one after the other (Cloudflare: one SDP exchange at a time per session) */
     q: Promise<unknown>;
     /** `${sessionId}/${trackName}` → mid on our pull session */
     pulled: Map<string, string>;
     /** 🎭 the voice-mask preset name the member wears ('' none): only the preset, never who is behind it */
     mask?: string;
+    /** the member's microphone is on (from cf:mic; undefined = never said): listeners judge a silent track only while it is on */
+    micOn?: boolean;
 }
 /** The owner/admin switched stealth on or off after joining: the others hear them arrive or leave (never "hidden"). */
 export declare function refreshCfHidden(io: AnyServer, pid: string): void;

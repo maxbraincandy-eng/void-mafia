@@ -65,7 +65,7 @@ function Settings({ room, isHost }: { room: OneState; isHost: boolean }) {
         <span style={{ fontSize: 18 }}>⚙️</span>
         <span className="flex-1 min-w-0">
           <span className="font-display font-black block" style={{ fontSize: 14, color: BONE }}>{S.setGroup} <span className="font-mono" style={{ fontSize: 11, color: C.mute, fontWeight: 500 }}>· {isHost ? S.setGroupEdit : S.setGroupView}</span></span>
-          <span className="font-mono block truncate" style={{ fontSize: 11.5, color: C.mute }} data-testid="one-settings-summary">{S.setSummary(s.azazels, s.day / 60, s.night, extra)}</span>
+          <span className="font-mono block truncate" style={{ fontSize: 11.5, color: C.mute }} data-testid="one-settings-summary">{S.setSummary(s.azazels, s.day, s.night, extra)}</span>
         </span>
         <span aria-hidden className="font-mono" style={{ fontSize: 16, color: C.mute, transform: open ? 'rotate(180deg)' : undefined, transition: 'transform .2s' }}>▾</span>
       </button>
@@ -100,7 +100,7 @@ export function Lobby({ room, isHost, amSpectator, start, error, clearError, onP
 
       <section className="flex flex-col" style={{ gap: 6 }} aria-label={S.people}>
         <div className="flex items-center" style={{ gap: 8, minHeight: 40 }}>
-          <p className="font-display font-black flex-1" style={{ fontSize: 14, margin: 0, color: BONE }} data-testid="one-players-count">{S.people} <span className="font-mono" style={{ fontSize: 11.5, color: C.mute, fontWeight: 500 }}>· {S.playersCount(room.players.length, room.maxPlayers)}</span></p>
+          <p className="font-display font-black flex-1" style={{ fontSize: 14, margin: 0, color: BONE }} data-testid="one-players-count">{S.people} <span className="font-mono" style={{ fontSize: 11.5, color: C.mute, fontWeight: 500, whiteSpace: 'nowrap' }}>· {S.playersCount(room.players.length, room.maxPlayers)}</span></p>
           {canEdit && free > 0 && <AddBotButton onAdd={() => useOneStore.getState().addBot()} accent={ACCENT} testId="one-add-bot" />}
         </div>
         {room.players.map(p => (

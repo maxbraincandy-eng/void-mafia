@@ -62,7 +62,7 @@ function RolesSheet({ room, onClose }: { room: OneState; onClose: () => void }) 
                   <span aria-hidden className="font-mono" style={{ color: C.mute, fontSize: 14 }}>{on ? '▴' : '▾'}</span>
                 </span>
                 {on && <span className="font-display block" style={{ fontSize: 13, lineHeight: 1.6, color: BONE, marginTop: 8 }}>{m.long}</span>}
-                {on && k === 'exorcist' && <span className="font-mono block" style={{ fontSize: 11.5, lineHeight: 1.5, color: absent ? C.red : m.color, marginTop: 6 }}>{absent ? S.exorcistOut : S.exorcistIn}</span>}
+                {on && k === 'exorcist' && absent && <span className="font-mono block" style={{ fontSize: 11.5, lineHeight: 1.5, color: absent ? C.red : m.color, marginTop: 6 }}>{S.exorcistOut}</span>}
               </button>
             );
           })}
@@ -303,7 +303,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
         {room.phase === 'vote' && <Vote room={room} stateAt={stateAt} meId={meId} canPlay={canPlay} onNotes={() => setNotes(true)} />}
         {room.phase === 'reveal' && <Reveal room={room} stateAt={stateAt} canPlay={canPlay} />}
         {room.phase === 'expel' && <Expel room={room} stateAt={stateAt} canPlay={canPlay} />}
-        {card && canPlay && room.me.alive && room.phase !== 'deal' && room.phase !== 'night' && <Morning room={room} onClose={() => setCard(false)} />}
+        {card && canPlay && room.me.alive && room.phase === 'day' && <Morning room={room} onClose={() => setCard(false)} />}
       </div>
     </div>,
   );

@@ -102,17 +102,19 @@ function RolesBoard({ room, fin, meId }: { room: OneState; fin: OneFinal; meId: 
   const hosted = (id: string): number => fin.demons.reduce((s, d) => s + d.trail.filter(h => h === id).length, 0);
   return (
     <div className="flex flex-col" style={{ gap: 6 }} data-testid="one-roles-board">
-      <p className="font-display font-black text-center" style={{ fontSize: 14, margin: '2px 0 2px', color: BONE }}>{S.rolesBoard}</p>
+      <p className="font-display font-black text-center" style={{ fontSize: 14, margin: '2px 0 0', color: BONE }}>{S.rolesBoard}</p>
+      <p className="font-mono text-center" style={{ fontSize: 11, margin: '0 0 2px', color: C.mute }}>{S.rolesBoardHint}</p>
       {rows.map(p => {
         const won = fin.winners.includes(p.userId), o = fin.out.find(x => x.id === p.userId), h = hosted(p.userId), r = fin.roles[p.userId]!;
         return (
-          <div key={p.userId} className="flex items-center" style={{ gap: 8, padding: '6px 8px', borderRadius: 14, background: p.userId === meId ? 'rgba(217,43,67,.16)' : 'rgba(234,223,206,.05)', border: `1px solid ${won ? EMBER : 'rgba(234,223,206,.1)'}` }} data-testid="one-final-row" data-won={won ? '1' : '0'}>
-            <span style={{ display: 'flex', filter: o ? 'grayscale(.8)' : undefined }}><PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={30} /></span>
+          <div key={p.userId} className="flex items-center" style={{ gap: 10, padding: '8px 10px', borderRadius: 14, background: p.userId === meId ? 'rgba(217,43,67,.16)' : 'rgba(234,223,206,.05)', border: `1px solid ${won ? EMBER : 'rgba(234,223,206,.1)'}` }} data-testid="one-final-row" data-won={won ? '1' : '0'}>
+            <span style={{ display: 'flex', filter: o ? 'grayscale(.8)' : undefined }}><PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} /></span>
             <span className="flex-1 min-w-0">
-              <span className="font-display font-bold block truncate" style={{ fontSize: 13, color: BONE }}>{o ? `${S.deadMark} ` : ''}<TableName userId={p.userId} name={p.nickname} />{won ? ` ${S.winMark}` : ''}</span>
-              <span className="font-mono block" style={{ fontSize: 11.5, color: C.mute }}>{r === 'exorcist' ? <><Flame size={11} /> {S.roleExorcist}</> : `🏠 ${S.roleCitizen}`}{o ? ` · ${o.possessed ? S.wasPossessed : S.wasInnocent}` : ''}</span>
+              <span className="font-display font-bold block truncate" style={{ fontSize: 13.5, color: BONE }}>{o ? `${S.deadMark} ` : ''}<TableName userId={p.userId} name={p.nickname} />{won ? ` ${S.winMark}` : ''}</span>
+              <span className="font-mono block" style={{ fontSize: 11.5, color: r === 'exorcist' ? EMBER : C.mute }}>{r === 'exorcist' ? <><Flame size={11} /> {S.roleExorcist}</> : `🏠 ${S.roleCitizen}`}</span>
+              {o && <span className="font-mono block" style={{ fontSize: 11, color: o.possessed ? '#ff8d96' : C.mute, lineHeight: 1.4 }}>{o.possessed ? S.wasPossessed : S.wasInnocent}</span>}
             </span>
-            <span className="font-mono" style={{ fontSize: 11, color: h ? '#ff8d96' : C.mute, textAlign: 'right' }}>{h ? `😈 ${S.hostedBy(h)}` : S.neverHosted}</span>
+            <span className="font-mono" style={{ fontSize: 12.5, minWidth: 34, color: h ? '#ff8d96' : C.mute, textAlign: 'right' }} data-testid="one-hosted">{h ? S.hostedBy(h) : S.neverHosted}</span>
           </div>
         );
       })}

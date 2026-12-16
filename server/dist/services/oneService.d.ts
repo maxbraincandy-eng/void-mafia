@@ -1,5 +1,5 @@
 import { type Demon, type Winner, type OneSettings, type RoleCounts, ENGINE } from './oneCore.js';
-import { type ChatLine } from './tableChat.js';
+import { chatMute, type ChatLine } from './tableChat.js';
 import { type StoryInput } from './oneAi.js';
 import { type Who, type Seat, type Table, publicWatchers, MAX_SPECTATORS, NUDGE_COOLDOWN_MS } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
@@ -198,6 +198,26 @@ export declare function rematch(matchId: string, byUserId: string): Done;
 /** "ახალი რიტუალი": same room and settings, a new game at once (two Azazels fall back to one when the table is too small now). */
 export declare function again(matchId: string, byUserId: string, now?: number): Done;
 export declare const activeMatches: () => OneMatch[];
+/**
+ * While a game is going on there are TWO channels. The living talk to everybody (lobby, day, vote, reveal, expulsion, results);
+ * the deal and the night are silent for the living: it is the atmosphere and it keeps secrets (a possessed player cannot signal,
+ * nobody can coordinate during the move of the demon). The ghosts — the expelled and the watchers — have a channel of their own
+ * that the living never see (and may write in at night too: nothing they say can reach the living). Outside a game
+ * (lobby, results) everybody sees everything.
+ */
+export declare function isGhost(m: OneMatch, userId: string): boolean;
+/** The living cannot write in the deal and the night. */
+export declare const chatClosed: (m: OneMatch, userId: string) => boolean;
+/** Writes a line (a ghost's is marked `watcher: true` and goes to the ghosts only), or why not: 'night', 'slow', 'muted', 'hidden'; null = not at this table. */
+export declare function say(m: OneMatch, userId: string, text: unknown, now?: number): {
+    line: ChatLine;
+    ghost: boolean;
+} | string | null;
+/** Who sees a line: everybody, or (a ghost's) the ghosts only. */
+export declare function audience(m: OneMatch, ghost: boolean): Seat[];
+/** What a viewer is given when he sits down or comes back: the ghost channel only if he is a ghost. */
+export declare function history(m: OneMatch, viewerUserId: string): ChatLine[];
+export { chatMute };
 export interface OneFinal {
     winner: Winner;
     winners: string[];
@@ -304,6 +324,11 @@ export interface OneState {
 }
 export declare function stateFor(m: OneMatch, viewerUserId: string, now?: number): OneState;
 export declare const oneVoiceRoom: (matchId: string) => string;
+/**
+ * Who may be HEARD in the room `one_<id>`: the people at the table, but not the expelled while the game is on (they are ghosts:
+ * they listen, they never talk to the living) and never a watcher. The client re-joins when somebody is expelled, so the new
+ * token is listen-only at once; after the results everybody may talk again.
+ */
 export declare const oneVoiceRights: (room: string, identity: string) => {
     canPublish: boolean;
 } | null;
