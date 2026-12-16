@@ -84,6 +84,33 @@ export function useHeaderSlot(): { right: number; top: number | null } {
   return pos;
 }
 
+/** The lobby's invite button (text "მოწვევა"): the ❓ stands right beside it, and follows it when the page scrolls. */
+function useInviteSlot(active: boolean): { left: number; top: number } | null {
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  useEffect(() => {
+    if (!active) { setPos(null); return; }
+    const measure = () => {
+      let found: DOMRect | null = null;
+      document.querySelectorAll('button[data-game-invite]').forEach(el => {
+        if (found) return;
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight) found = r;
+      });
+      const r = found as DOMRect | null;
+      setPos(prev => {
+        if (!r) return prev === null ? prev : null;
+        const n = { left: Math.round(r.right + 8), top: Math.round(r.top + (r.height - 28) / 2) };
+        return prev && prev.left === n.left && prev.top === n.top ? prev : n;
+      });
+    };
+    measure();
+    const t = window.setInterval(measure, 250);
+    window.addEventListener('scroll', measure, true); window.addEventListener('resize', measure);
+    return () => { window.clearInterval(t); window.removeEventListener('scroll', measure, true); window.removeEventListener('resize', measure); };
+  }, [active]);
+  return pos;
+}
+
 /**
  * The one element a room adds: the guide opens by itself the first time somebody sits down in a lobby (never for a
  * watcher, never when the game is already going), and "❓" reopens it any time. Never shown again after it is closed.
@@ -92,14 +119,15 @@ export function RoomGuide({ game, accent, spectator, phase }: { game: string; ac
   const [open, setOpen] = useState(() => phase === 'lobby' && !spectator && !hasSeenGuide(game));
   const close = () => { markGuideSeen(game); setOpen(false); };
   const slot = useHeaderSlot();
+  const inv = useInviteSlot(phase === 'lobby' && !open);
   // The game started while it was open: do not stand in the way.
   useEffect(() => { if (open && phase === 'playing') close(); }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!GAME_GUIDES[game]) return null;
   return (
     <>
-      {!open && phase !== 'over' && (
+      {!open && phase === 'lobby' && inv && (
         <button onClick={() => setOpen(true)} aria-label="როგორ ვთამაშობთ" data-testid="guide-open" className="fixed font-display font-black text-white flex items-center justify-center"
-          style={{ right: slot.right, top: slot.top ?? 'calc(env(safe-area-inset-top, 0px) + 14px)', zIndex: 746, width: 28, height: 28, minWidth: 0, minHeight: 0, padding: 0, borderRadius: 14, fontSize: 13, lineHeight: 1, background: 'rgba(14,12,26,0.96)', border: `1.5px solid ${accent ?? '#4d9fff'}80`, boxShadow: '0 2px 8px rgba(0,0,0,.35)' }}>❓</button>
+          style={inv ? { left: inv.left, top: inv.top, zIndex: 746, width: 28, height: 28, minWidth: 0, minHeight: 0, padding: 0, borderRadius: 14, fontSize: 13, lineHeight: 1, background: 'rgba(14,12,26,0.96)', border: `1.5px solid ${accent ?? '#4d9fff'}80`, boxShadow: '0 2px 8px rgba(0,0,0,.35)' } : { right: slot.right, top: slot.top ?? 'calc(env(safe-area-inset-top, 0px) + 14px)', zIndex: 746, width: 28, height: 28, minWidth: 0, minHeight: 0, padding: 0, borderRadius: 14, fontSize: 13, lineHeight: 1, background: 'rgba(14,12,26,0.96)', border: `1.5px solid ${accent ?? '#4d9fff'}80`, boxShadow: '0 2px 8px rgba(0,0,0,.35)' }}>❓</button>
       )}
       {open && <GameGuide game={game} accent={accent} onClose={close} />}
     </>

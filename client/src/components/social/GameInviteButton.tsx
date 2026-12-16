@@ -23,7 +23,7 @@ export function GameInviteButton({ game, code, compact = false }: { game: string
 
   return (
     <>
-      <button onClick={() => setOpen(true)}
+      <button data-game-invite="1" onClick={() => setOpen(true)}
         className="font-mono px-4 py-2 rounded-xl transition-all active:scale-95"
         style={{ fontSize: 12, background: 'rgba(155,0,255,.15)', border: '1px solid rgba(155,0,255,.4)', color: '#c084fc' }}>
         {compact ? '➕' : '➕ მოწვევა'}
