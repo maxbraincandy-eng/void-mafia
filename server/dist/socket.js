@@ -28,6 +28,7 @@ import { coalesceEmit, isListEvent } from './lib/emitCoalesce.js';
 import { registerGamesLive } from './gamesLive.js';
 import { registerTrustHandlers, handleTrustDisconnect } from './trust.js';
 import { registerOneHandlers, handleOneDisconnect } from './one.js';
+import { registerGspHandlers, handleGspDisconnect } from './gsp.js';
 import { registerBnkHandlers, handleBnkDisconnect } from './bnk.js';
 import { registerLkHandlers, handleLkDisconnect } from './lk.js';
 import { registerKingHandlers } from './services/kingStats.js';
@@ -1266,6 +1267,7 @@ const INVITABLE_GAMES = {
     trust: { name: 'ნდობა თუ ღალატი', emoji: '🤝' },
     bnk: { name: 'ბუნკერი', emoji: '☢️' },
     one: { name: 'აზაზელი', emoji: '😈' },
+    gsp: { name: 'ჭორიანი სოფელი', emoji: '🗣️' },
     guess: { name: 'გამოიცანი მოთამაშე', emoji: '🕵️' },
 };
 /**
@@ -10156,6 +10158,7 @@ export function attachSocketHandlers(io) {
         registerAucHandlers(io, socket);
         registerTrustHandlers(io, socket);
         registerOneHandlers(io, socket);
+        registerGspHandlers(io, socket);
         registerBnkHandlers(io, socket);
         registerGamesLive(io, socket);
         registerLkHandlers(io, socket);
@@ -11741,6 +11744,7 @@ export function attachSocketHandlers(io) {
             handleAucDisconnect(io, socket.id);
             handleTrustDisconnect(io, socket.id);
             handleOneDisconnect(io, socket.id);
+            handleGspDisconnect(io, socket.id);
             handleBnkDisconnect(io, socket.id);
             handleLkDisconnect(io, socket.id);
             handleGuessDisconnect(io, socket.id);

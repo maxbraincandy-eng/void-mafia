@@ -104,8 +104,8 @@ export function registerP2PVoice(io, socket, opts = { privateRoomFor: factionRoo
         if (!room || !me?.publish)
             return;
         const now = Date.now();
-        // The Azazel game closes its voice room in the middle of a session (only the day is spoken): ask again, at most once a second. Other rooms are untouched.
-        if (room.startsWith('one_') && now - rightsAt > 1000) {
+        // The Azazel and ჭორიანი სოფელი games close their voice room in the middle of a session (only the day is spoken): ask again, at most once a second. Other rooms are untouched.
+        if ((room.startsWith('one_') || room.startsWith('gsp_')) && now - rightsAt > 1000) {
             rightsAt = now;
             rightsOpen = gameVoiceRights(room, me.identity)?.canPublish !== false;
         }

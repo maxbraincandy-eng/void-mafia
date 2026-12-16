@@ -26,6 +26,8 @@ export interface StoryInput {
     winners: string[];
 }
 export interface AiDeps {
+    system?: string;
+    userIntro?: string;
     fetchImpl?: typeof fetch;
     sleep?: (ms: number) => Promise<void>;
     apiKey?: string;
@@ -39,5 +41,5 @@ export declare function parseStory(raw: string): string | null;
  * The story, or null (no key, errors after the attempts of every provider, or answers that are not valid). Never throws.
  * `deps.keys` (tests) replaces the environment; `deps.apiKey` is the Anthropic key alone (the provider is then the only one).
  */
-export declare function generateStory(input: StoryInput, deps?: AiDeps): Promise<string | null>;
+export declare function generateStory(input: StoryInput | object, deps?: AiDeps): Promise<string | null>;
 //# sourceMappingURL=oneAi.d.ts.map

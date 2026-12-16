@@ -279,7 +279,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
         <span className="flex-1" />
         <button onClick={() => setSound(v => !v)} data-testid="gsp-sound" aria-label={S.soundBtn} aria-pressed={sound} style={{ fontSize: 17, width: 40, height: 40, borderRadius: 20, background: 'rgba(255,255,255,.7)' }}>{sound ? '🔊' : '🔇'}</button>
         <button onClick={() => setPeople(true)} data-testid="gsp-people-btn" aria-label={S.people} style={{ fontSize: 16, width: 40, height: 40, borderRadius: 20, background: 'rgba(255,255,255,.7)' }}>👥</button>
-        <button onClick={() => setRoles(true)} data-testid="gsp-roles-btn" className="font-display font-bold" style={{ height: 40, padding: '0 12px', borderRadius: 20, fontSize: 12.5, color: C.ink, background: 'rgba(255,255,255,.8)', border: `1.5px solid ${C.line}`, whiteSpace: 'nowrap' }}>{S.rolesInGame}</button>
+        <button onClick={() => setRoles(true)} data-testid="gsp-roles-btn" className="font-display font-bold" style={{ height: 40, padding: '0 12px', borderRadius: 20, fontSize: 12.5, color: C.ink, background: 'rgba(255,255,255,.8)', border: `1.5px solid ${C.line}`, whiteSpace: 'nowrap' }}>{S.rolesShort}</button>
         {eye}
       </div>
       <div className="relative text-center flex-shrink-0" style={{ padding: '2px 12px 6px' }}>

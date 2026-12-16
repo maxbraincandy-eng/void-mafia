@@ -67,7 +67,7 @@ async function post(f, url, headers, body, pick) {
     }
 }
 const openAiText = (j) => String(j?.choices?.[0]?.message?.content ?? '');
-const userText = (input) => `${AI.userIntro}\n${JSON.stringify(input)}`;
+const userText = (input, intro = AI.userIntro) => `${intro}\n${JSON.stringify(input)}`;
 /** The same preference the Hermes helper uses for Groq (ai/groqProvider.ts), applied to what the key can reach. */
 async function groqModels(f, key) {
     const pin = process.env.GROQ_MODEL?.trim();
@@ -81,17 +81,17 @@ async function groqModels(f, key) {
     const list = [...(pin ? [pin] : []), ...found.slice(0, 3)];
     return list.length ? [...new Set(list)] : ['llama-3.3-70b-versatile'];
 }
-async function targetOf(id, key, f) {
+async function targetOf(id, key, f, pr) {
     const chat = (json) => (model, input) => JSON.stringify({
         model, max_tokens: 900, temperature: 0.8, ...(json ? { response_format: { type: 'json_object' } } : {}),
-        messages: [{ role: 'system', content: AI.system }, { role: 'user', content: userText(input) }],
+        messages: [{ role: 'system', content: pr.system }, { role: 'user', content: userText(input, pr.intro) }],
     });
     const pin = (v, def) => [...new Set([...(v?.trim() ? [v.trim()] : []), ...def])];
     switch (id) {
         case 'anthropic':
             return {
                 url: 'https://api.anthropic.com/v1/messages', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' }, models: [aiModel()],
-                build: (model, input) => JSON.stringify({ model, max_tokens: 700, system: AI.system, messages: [{ role: 'user', content: userText(input) }] }),
+                build: (model, input) => JSON.stringify({ model, max_tokens: 700, system: pr.system, messages: [{ role: 'user', content: userText(input, pr.intro) }] }),
                 pick: j => (j?.content ?? []).filter(c => c.type === 'text').map(c => c.text ?? '').join(''),
             };
         case 'groq':
@@ -106,7 +106,7 @@ async function targetOf(id, key, f) {
 }
 /** One provider: up to AI_ATTEMPTS calls with exponential backoff; a model the key cannot use moves on to the next model. A story or null. */
 async function askProvider(id, key, input, d) {
-    const t = await targetOf(id, key, d.f);
+    const t = await targetOf(id, key, d.f, d.pr);
     let mi = 0;
     for (let attempt = 0; attempt < AI_ATTEMPTS; attempt++) {
         const r = await post(d.f, t.url, t.headers, t.build(t.models[mi], input), t.pick);
@@ -138,6 +138,7 @@ export async function generateStory(input, deps = {}) {
     const d = {
         f: deps.fetchImpl ?? fetch, sleep: deps.sleep ?? ((ms) => new Promise(r => setTimeout(r, ms))), base: deps.backoffMs ?? AI_BACKOFF_MS,
         log: deps.log ?? ((m) => console.warn(m)),
+        pr: { system: deps.system ?? AI.system, intro: deps.userIntro ?? AI.userIntro },
     };
     for (const id of aiProviders(keys)) {
         try {

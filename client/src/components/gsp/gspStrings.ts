@@ -33,6 +33,7 @@ export const S = {
   // lobby
   people: 'მოთამაშეები', you: ' (შენ)', playersCount: (n: number, max: number) => `${n}/${max}`,
   roleBarTitle: 'როლები ამ თამაშში', rolesInGame: 'როლები თამაშში', rolesHint: 'ვინ რა როლშია — არავინ იცის, მხოლოდ შენ იცი შენი.',
+  rolesShort: 'როლები',
   countOf: (n: number) => `×${n}`, yourRole: 'შენი როლი',
   setGossipers: 'ჭორიკანები', setTwoNote: 'ორი ჭორიკანა მხოლოდ 7 ან მეტ მოთამაშეზეა.',
   setDay: 'დღე (განხილვა)', setNight: 'ღამე', setAi: '🎙 მთხრობელის შეჯამება', setAiOn: 'ჩართული', setAiOff: 'გამორთული',

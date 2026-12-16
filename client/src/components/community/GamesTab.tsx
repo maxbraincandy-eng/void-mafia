@@ -113,7 +113,9 @@ const SECTIONS: SectionDef[] = [
     id: 'fun', title: 'გართობა', emoji: '🎉', accent: '#ff8c26',
     ids: [
       // The newest joke games go first: the top of the hub is the first thing anybody sees.
-      'gsp', 'bnk', 'one', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk',
+      'bnk', 'one', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk',
+      // ჭორიანი სოფელი pairs with ალიასი in its own row, right after ლუდო.
+      'gsp', 'alias',
       // Seasonal: only in the catalogue in October, so the slot is empty otherwise.
       'trickortreat',
       'checkers',
@@ -121,7 +123,7 @@ const SECTIONS: SectionDef[] = [
       'draw', 'spyfall',
       'lies', 'whosaid',
       'codenames', 'poker',
-      'www', 'alias',
+      'www',
       'blackout', 'mergeevo',
       'dumbtest',
     ],
@@ -1064,7 +1066,7 @@ function GameArt({ d, size }: { d: GameDef; size: number }) {
  * carried the badge, which is the same as none of them carrying it. Keep this
  * list short and prune it as things stop being new.
  */
-const NEW_GAMES = new Set(['gsp', 'bnk', 'one', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk', 'noir', 'mergeevo', 'logic', 'poker', 'trickortreat']);
+const NEW_GAMES = new Set(['bnk', 'one', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk', 'gsp', 'noir', 'mergeevo', 'logic', 'poker', 'trickortreat']);
 
 function NumPicker({ label, values, value, onChange, accent }: { label: string; values: number[]; value: number; onChange: (n: number) => void; accent: string }) {
   return (

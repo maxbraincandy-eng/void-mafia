@@ -181,6 +181,9 @@ export function registerTableLobbyChat(io, socket, a) {
         const m = a.getMatch(String(data?.matchId));
         if (!m)
             return cb(err('Match not found'));
+        const why = a.reactGate?.(m, uid());
+        if (why)
+            return cb(err(why));
         const r = reactSay(m, uid(), data?.e);
         if (r === null || typeof r === 'string')
             return cb(err(r ?? 'Cannot react'));
