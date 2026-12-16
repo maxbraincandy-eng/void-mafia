@@ -28,6 +28,7 @@ function loadLk(): Promise<void> {
 import { emitWithAck } from '@/lib/socket';
 import { tNow } from '@/store/langStore';
 import { voiceHeadcount } from '@/lib/voiceCount';
+import type { VoiceLink } from '@/lib/cfSfuHelpers';
 import { applyVoiceMask, resetVoiceMask, type VoiceMaskPreset } from '@/lib/voiceMask';
 import { prepareCapture, prepareAmbient, setCaptureLive } from '@/lib/voiceCapture';
 import { setNativeVoiceActive } from '@/lib/nativeVoice';
@@ -62,13 +63,18 @@ export interface LiveKitVoiceState {
   participants: number;
   /** Browser blocked remote audio autoplay (mobile) — needs a tap to unlock. */
   audioBlocked: boolean;
+  /**
+   * How the voice line is doing, for the little dot in the voice bar (only the Cloudflare/p2p paths report anything but 'ok'):
+   * 'reconnecting' = it is mending itself, 'p2p' = the SFU was given up and the room goes phone to phone, 'failed' = joining did not work (retry button).
+   */
+  link: VoiceLink;
   /** Bumped on any video / active-speaker change so React re-reads the getters. */
   rev: number;
   error: string | null;
 }
 
 const INITIAL: LiveKitVoiceState = {
-  status: 'disconnected', room: null, micEnabled: false, dead: false, forceMuted: false, forceMuteReason: null, cameraOn: false, participants: 0, audioBlocked: false, rev: 0, error: null,
+  status: 'disconnected', room: null, micEnabled: false, dead: false, forceMuted: false, forceMuteReason: null, cameraOn: false, participants: 0, audioBlocked: false, link: 'ok', rev: 0, error: null,
 };
 
 // ── Module-level singleton ─────────────────────────────────────────────
@@ -385,11 +391,26 @@ export interface JoinVoiceOpts {
  * room; switching rooms leaves the previous one first. livekit-client handles
  * auto-reconnect internally.
  */
+let lastJoin: { identity: string; roomId: string; opts: JoinVoiceOpts } | null = null;
+
+/** The red "თავიდან ცდა" button: run the last join again from scratch (keeps the dead / force-muted state). */
+export async function retryLiveKitVoice(): Promise<void> {
+  const j = lastJoin;
+  if (!j) return;
+  const { dead, forceMuted, forceMuteReason } = state;
+  patch({ link: 'reconnecting', error: null });
+  await leaveLiveKitVoice({ switching: true });
+  patch({ link: 'reconnecting', dead });
+  await joinLiveKitVoice(j.identity, j.roomId, { ...j.opts, alive: !dead });
+  if (forceMuted && meshOn()) await setLiveKitForceMuted(true, forceMuteReason);
+}
+
 export async function joinLiveKitVoice(identity: string, roomId: string, opts: JoinVoiceOpts = {}): Promise<void> {
   if (currentRoomId === roomId && room && room.state !== ConnectionState.Disconnected) {
     return; // already in this room
   }
   if (currentRoomId === roomId && meshOn()) return;
+  lastJoin = { identity, roomId, opts };
   await leaveLiveKitVoice({ switching: true });
   await fetchLiveKitEnabled();
   if (_mode === 'cfsfu') return joinCf(identity, roomId, opts);
@@ -492,7 +513,7 @@ async function joinCf(identity: string, roomId: string, opts: JoinVoiceOpts): Pr
       currentRoomId = null;
       return joinP2P(identity, roomId, opts);
     }
-    patch({ status: 'disconnected', error: friendlyLiveKitError(e) }); currentRoomId = null;
+    patch({ status: 'disconnected', error: friendlyLiveKitError(e), link: 'failed' }); currentRoomId = null;
   }
 }
 
@@ -505,6 +526,8 @@ async function cfToP2P(why: string): Promise<void> {
   await cfLeave(false).catch(() => {});   // also lets go of the microphone: p2p asks for its own
   await leaveLiveKitVoice({ switching: true });
   await joinP2P(id, rid, { alive: !dead });
+  if (state.status === 'disconnected') return;   // joinP2P failed: the bar shows the red retry
+  patch({ link: 'p2p' });   // the blue dot: the SFU was given up for this session
   if (forceMuted) await setLiveKitForceMuted(true, forceMuteReason);
 }
 
@@ -524,7 +547,7 @@ async function joinP2P(identity: string, roomId: string, opts: JoinVoiceOpts): P
       catch { patch({ micEnabled: false, error: null }); armP2PMicGestureRetry(); }
     }
   } catch (e: any) {
-    if (seq === joinSeq) { patch({ status: 'disconnected', error: friendlyLiveKitError(e) }); currentRoomId = null; }
+    if (seq === joinSeq) { patch({ status: 'disconnected', error: friendlyLiveKitError(e), link: 'failed' }); currentRoomId = null; }
   }
 }
 

@@ -63,10 +63,16 @@ export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only
     connected: t.gamePanels.vConnected,
     reconnecting: t.gamePanels.vReconnecting,
   };
+  // The line's health (Cloudflare voice mends itself; see services/cfSfuVoice.ts): green ok, amber mending, blue p2p fallback, red failed.
+  const link = voice.link ?? 'ok';
   const dot =
-    voice.status === 'connected' ? '#22d36b'
+    link === 'failed' ? '#ff5a5a'
+    : link === 'reconnecting' ? '#f5c542'
+    : link === 'p2p' && voice.status === 'connected' ? '#4aa3ff'
+    : voice.status === 'connected' ? '#22d36b'
     : voice.status === 'reconnecting' || voice.status === 'connecting' ? '#f5c542'
     : 'rgba(255,255,255,0.3)';
+  const linkLabel = link === 'failed' ? 'ხმა გაწყდა' : link === 'reconnecting' ? 'ხმა ბრუნდება…' : link === 'p2p' && voice.status === 'connected' ? 'ხმა · პირდაპირი' : null;
 
   // Re-read on every change of the mask (mine, from the store) and of the others' (voice.rev).
   useIncognitoStore(st => st.voice);
@@ -76,11 +82,20 @@ export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only
 
   return (
     <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10, padding: '10px 12px', borderRadius: 12, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(155,0,255,0.25)' }}>
-      <span style={{ width: 8, height: 8, borderRadius: '50%', background: dot, flexShrink: 0 }} />
+      <span data-testid="voice-link-dot" data-link={link} style={{ width: 8, height: 8, borderRadius: '50%', background: dot, flexShrink: 0 }} />
       <span style={{ fontFamily: 'monospace', fontSize: 12, color: 'rgba(255,255,255,0.7)' }}>
-        🎧 {STATUS_LABEL[voice.status] ?? voice.status}
-        {voice.connected && ` · ${voice.participants}`}
+        🎧 {linkLabel ?? STATUS_LABEL[voice.status] ?? voice.status}
+        {voice.connected && link !== 'failed' && ` · ${voice.participants}`}
       </span>
+      {link === 'failed' && voice.retry && (
+        <button
+          onClick={voice.retry}
+          data-testid="voice-retry"
+          style={{ fontFamily: 'monospace', fontSize: 13, padding: '6px 12px', borderRadius: 10, border: '1px solid rgba(255,90,90,0.5)', background: 'rgba(255,90,90,0.16)', color: '#ff8a8a' }}
+        >
+          თავიდან ცდა
+        </button>
+      )}
       <div style={{ flex: 1 }} />
       {myMaskLabel && voice.connected && (
         <span data-testid="voice-mask-self" style={{ fontFamily: 'monospace', fontSize: 11.5, color: '#c4b5fd', padding: '3px 8px', borderRadius: 10, background: 'rgba(167,139,250,0.16)', border: '1px solid rgba(167,139,250,0.4)' }}>🎭 ხმა შეცვლილია: {myMaskLabel}</span>

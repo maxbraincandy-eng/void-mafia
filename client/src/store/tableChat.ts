@@ -34,7 +34,7 @@ export async function sayAtTable(prefix: string, matchId: string, text: string):
   try {
     const r = await emitWithAck<any, any>(`${prefix}:tchat`, { matchId, text });
     if (r?.ok) return null;
-    return r?.error === 'slow' ? 'ცოტა ნელა' : r?.error === 'muted' ? 'გაგაჩუმეს' : r?.error === 'hidden' ? 'უჩინარი მაყურებელი ვერ წერს' : 'ვერ გაიგზავნა';
+    return r?.error === 'slow' ? 'ცოტა ნელა' : r?.error === 'muted' ? 'გაგაჩუმეს' : r?.error === 'hidden' ? 'უჩინარი მაყურებელი ვერ წერს' : r?.error === 'night' ? 'ღამით ჩატი დახურულია' : 'ვერ გაიგზავნა';
   } catch { return 'ვერ გაიგზავნა'; }
 }
 

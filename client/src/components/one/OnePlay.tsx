@@ -5,7 +5,7 @@ import { useOneStore } from '@/store/oneStore';
 import type { OneState, OnePlayer } from '@/types/one';
 import { S, ROLE } from './oneStrings';
 import { oneAudio } from './oneAudio';
-import { C, ACCENT, BONE, EMBER, GLOW, Candle, Eyes, Mist, Orb, RiteButton, Sigil, Silhouette, TimeBar, fmtSecs, ringPos, useLeft } from './oneUi';
+import { C, ACCENT, BONE, EMBER, GLOW, Candle, Eyes, Flame, Mist, Orb, RiteButton, Sigil, Silhouette, TimeBar, fl, fmtSecs, ringPos, useLeft } from './oneUi';
 
 /** The length a phase had when it began (the time left the first time this screen saw it): the bar's full width. */
 function useTotal(key: string, left: number): number {
@@ -70,8 +70,13 @@ export function PrivateCard({ possessed, role, title, dim, hint }: { possessed: 
           </div>
         )}
       </div>
-      {role === 'exorcist' && <p className="font-display font-bold text-center" style={{ fontSize: 13, margin: 0, color: EMBER, opacity: dim ? 0.7 : 1 }} data-testid="one-role-line">🕯 {S.youExorcist} — {S.youExorcistSub}</p>}
-      {role === 'citizen' && <p className="font-mono text-center" style={{ fontSize: 12, margin: 0, color: C.mute }} data-testid="one-role-line">{S.youCitizen}</p>}
+      {role === 'exorcist' && (
+        <div className="text-center" style={{ maxWidth: 300, padding: '9px 14px', borderRadius: 16, background: 'rgba(245,199,107,.14)', border: `1.5px solid ${EMBER}`, boxShadow: '0 0 22px rgba(245,199,107,.25)', opacity: dim ? 0.7 : 1, animation: 'azPop .5s .2s both' }} data-testid="one-role-line" data-role="exorcist">
+          <p className="font-display font-black" style={{ fontSize: 17, margin: 0, color: EMBER }}><Flame size={17} /> {S.youExorcist}</p>
+          <p className="font-mono" style={{ fontSize: 11.5, margin: '3px 0 0', color: BONE, lineHeight: 1.45 }}>{S.youExorcistSub} {S.exorcistNightHint}</p>
+        </div>
+      )}
+      {role === 'citizen' && <p className="font-mono text-center" style={{ fontSize: 12, margin: 0, color: C.mute }} data-testid="one-role-line" data-role="citizen">{S.youCitizen}</p>}
       {up && possessed && <div aria-hidden className="fixed inset-0 pointer-events-none" style={{ background: 'radial-gradient(circle, rgba(255,42,61,.7), rgba(120,0,10,.4) 60%, transparent)', animation: 'azFlash 1.1s both', zIndex: 60 }} />}
     </div>
   );
@@ -85,9 +90,17 @@ export function StatusChip({ room, onClick }: { room: OneState; onClick: () => v
   const col = ghost ? C.mute : p ? GLOW : EMBER;
   return (
     <button onClick={ghost ? undefined : onClick} data-testid="one-status" data-possessed={ghost ? 'ghost' : p ? '1' : '0'} className="font-display font-bold"
-      style={{ height: 30, padding: '0 11px', borderRadius: 15, fontSize: 12, color: p && !ghost ? '#ffe3de' : BONE, background: ghost ? 'rgba(234,223,206,.06)' : p ? 'rgba(217,43,67,.28)' : 'rgba(245,199,107,.12)', border: `1px solid ${col}`, boxShadow: p && !ghost ? '0 0 14px rgba(255,42,61,.45)' : undefined, animation: p && !ghost ? 'azGlow 2.4s infinite' : undefined }}>
-      {ghost ? S.myStatusGhost : p ? S.myStatusPossessed : S.myStatusClear}
+      style={{ minHeight: 40, padding: '0 14px', borderRadius: 20, fontSize: 12.5, color: p && !ghost ? '#ffe3de' : BONE, background: ghost ? 'rgba(234,223,206,.06)' : p ? 'rgba(217,43,67,.28)' : 'rgba(245,199,107,.12)', border: `1px solid ${col}`, boxShadow: p && !ghost ? '0 0 14px rgba(255,42,61,.45)' : undefined, animation: p && !ghost ? 'azGlow 2.4s infinite' : undefined }}>
+      {ghost ? S.myStatusGhost : p ? S.myStatusPossessed : fl(S.myStatusClear)}
     </button>
+  );
+}
+
+/** My role, when it is the exorcist: it stays on the screen all game long (the citizen's is plain, and told in the deal). */
+export function RoleChip({ room }: { room: OneState }) {
+  if (!room.me.playing || room.me.role !== 'exorcist') return null;
+  return (
+    <span className="font-display font-bold inline-flex items-center" data-testid="one-role-chip" style={{ minHeight: 40, gap: 6, padding: '0 14px', borderRadius: 20, fontSize: 12.5, color: '#241204', background: EMBER, border: `1px solid ${EMBER}` }}><Flame size={14} color="#7a4a0a" />{S.exorcistBadge}</span>
   );
 }
 
@@ -166,16 +179,17 @@ export function Night({ room, stateAt, canPlay }: { room: OneState; stateAt: num
           <span className="absolute font-display font-black" style={{ left: 0, right: 0, top: '44%', textAlign: 'center', fontSize: 28, color: stageB ? '#ff6b79' : '#5a1620', transition: 'color .6s', textShadow: stageB ? `0 0 14px ${GLOW}` : 'none', pointerEvents: 'none' }}>{Math.ceil(left / 1000)}</span>
         </div>
         <div style={{ width: 230 }}><TimeBar left={left} total={total} hot={stageB} /></div>
+        {canPlay && room.me.alive && <p className="font-mono text-center" style={{ fontSize: 11.5, margin: 0, color: C.mute }} data-testid="one-night-chat-note">{S.nightChatClosed}</p>}
         {canPlay && act && (
           <div className="w-full flex flex-col" style={{ gap: 8, maxWidth: 420, padding: 12, borderRadius: 20, background: 'rgba(14,6,9,.88)', border: `1.5px solid ${EMBER}99`, boxShadow: '0 0 28px rgba(245,199,107,.2)' }} data-testid="one-exorcist">
             {act.open ? (<>
-              <p className="font-display font-bold text-center" style={{ fontSize: 13.5, margin: 0, color: EMBER, lineHeight: 1.4 }}>{S.exYouTurn}<br /><span style={{ color: BONE, fontWeight: 600 }}>{S.exPrompt}</span></p>
+              <p className="font-display font-bold text-center" style={{ fontSize: 13.5, margin: 0, color: EMBER, lineHeight: 1.4 }}>{fl(S.exYouTurn)}<br /><span style={{ color: BONE, fontWeight: 600 }}>{S.exPrompt}</span></p>
               <div className="flex flex-wrap justify-center" style={{ gap: 8 }}>
-                {others.map(p => <Chip key={p.userId} p={p} on={act.target === p.userId} mark={act.target === p.userId ? '🕯' : undefined} onClick={() => { void send({ target: p.userId }); }} testId={`one-protect-${p.userId}`} size={36} />)}
+                {others.map(p => <Chip key={p.userId} p={p} on={act.target === p.userId} mark={act.target === p.userId ? <Flame size={14} /> : undefined} onClick={() => { void send({ target: p.userId }); }} testId={`one-protect-${p.userId}`} size={36} />)}
               </div>
-              <p className="font-mono text-center" style={{ fontSize: 10.5, margin: 0, color: C.mute }}>{act.target ? `${S.exChosen(nm(act.target))} · ${S.exWait}` : `${S.exSelf} ${S.exTimeout}`}</p>
+              <p className="font-mono text-center" style={{ fontSize: 11.5, margin: 0, color: C.mute }}>{act.target ? fl(`${S.exChosen(nm(act.target))} · ${S.exWait}`) : `${S.exSelf} ${S.exTimeout}`}</p>
             </>) : (
-              <p className="font-display font-bold text-center" style={{ fontSize: 13, margin: 0, color: C.mute }} data-testid="one-ex-closed">{S.exClosed}{act.target ? ` · ${S.exChosen(nm(act.target))}` : ''}</p>
+              <p className="font-display font-bold text-center" style={{ fontSize: 13, margin: 0, color: C.mute }} data-testid="one-ex-closed">{S.exClosed}{act.target ? <> · {fl(S.exChosen(nm(act.target)))}</> : ''}</p>
             )}
           </div>
         )}

@@ -24,6 +24,8 @@ export interface DockProps {
   over: boolean;
   /** Chat is the game's own (already has one). */
   noChat?: boolean;
+  /** The chat box's own placeholder (a channel that is not "everybody": the ghosts'). */
+  chatHint?: string;
   /** The accent colour of the game. */
   accent?: string;
   /** It is this player's move (not a watcher): a soft chime when it turns true. */
@@ -37,7 +39,7 @@ export interface DockProps {
 const PANEL = 'rgba(14,12,26,0.96)';
 const all0 = (l: Array<{ n: number; u: string }> | undefined) => (l && l.length ? l[l.length - 1] : undefined);
 
-export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing, over, noChat, accent = '#4d9fff', myTurn, secsLeft, won }: DockProps) {
+export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing, over, noChat, chatHint, accent = '#4d9fff', myTurn, secsLeft, won }: DockProps) {
   const key = `${prefix}:${matchId}`;
   const lines = useTableChat(s => s.lines[key]);
   const [open, setOpen] = useState(false);
@@ -111,7 +113,7 @@ export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing,
       <div className="fixed flex items-center" style={{ left: 10, right: 10, bottom, gap: 6, zIndex: 746, pointerEvents: 'none', justifyContent: open ? 'stretch' : 'space-between' }}>
         {open ? (
           <div className="flex items-center flex-1" style={{ gap: 6, pointerEvents: 'auto', maxWidth: 460, margin: '0 auto' }}>
-            <input value={text} onChange={e => setText(e.target.value.slice(0, 200))} onKeyDown={e => { if (e.key === 'Enter') void send(); }} autoFocus onBlur={e => { const to = e.relatedTarget as HTMLElement | null; if (!text.trim() && !to?.closest?.('[data-testid^="tchat-"]')) window.setTimeout(() => setOpen(false), 150); }} placeholder={note ?? 'დაწერე ყველასთვის…'} data-testid="tchat-input" maxLength={200}
+            <input value={text} onChange={e => setText(e.target.value.slice(0, 200))} onKeyDown={e => { if (e.key === 'Enter') void send(); }} autoFocus onBlur={e => { const to = e.relatedTarget as HTMLElement | null; if (!text.trim() && !to?.closest?.('[data-testid^="tchat-"]')) window.setTimeout(() => setOpen(false), 150); }} placeholder={note ?? chatHint ?? 'დაწერე ყველასთვის…'} data-testid="tchat-input" maxLength={200}
               style={{ flex: 1, minWidth: 0, height: 40, borderRadius: 20, padding: '0 14px', fontSize: 14, color: '#fff', background: PANEL, border: `1.5px solid ${note ? '#ff5d6c' : `${accent}80`}`, outline: 'none' }} />
             <button onClick={() => { void send(); }} disabled={!text.trim()} data-testid="tchat-send" aria-label="გაგზავნა" className="font-display font-black text-white" style={{ width: 40, height: 40, borderRadius: 20, background: accent, opacity: text.trim() ? 1 : 0.5 }}>➤</button>
             <button onClick={() => setOpen(false)} aria-label="ჩატის დახურვა" data-testid="tchat-close" className="flex items-center justify-center font-display font-bold text-white" style={{ height: 40, padding: '0 12px', borderRadius: 20, fontSize: 12.5, background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.3)', whiteSpace: 'nowrap' }}>▾ დახურვა</button>

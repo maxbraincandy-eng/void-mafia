@@ -40,6 +40,19 @@ Untested against the real Cloudflare API when this was written (no credentials a
 
 ## Diagnostics and safeguards (added after the first real test)
 - Publishers are announced (`cf:published`) only after their `cf:pushed` (media path up; a 6 s timer announces anyway). Phones compare socket ids, never identities.
-- Pulls are serialised per phone (client queue + server queue); a phone with no mic still pushes a silent live track; Opus no longer uses DTX.
+- Pulls are serialised per phone (client queue + server queue); a phone with no mic still pushes a silent live track; Opus no longer uses DTX (mono, in-band FEC, 32 kbps; the answer SDP is tuned too, since the encoder follows it).
 - After a pull the phone polls inbound RTP; no packets within ~6 s: pull again once, then fall back to p2p and report `cf-fallback-cf-nopackets`.
 - Client console lines start with `[cf]`; server log lines `[cfsfu] cloudflare ... HTTP <status> errorCode=... errorDescription=...`.
+
+## Self-healing (client/src/services/cfSfuVoice.ts, pure rules in client/src/lib/cfSfuHelpers.ts)
+A 1 s health tick looks at both connections and every pulled track. Smallest repair first:
+1. A pulled track whose `packetsReceived` stops growing for 5 s (6 s if it never started) while its publisher's mic is on (`cf:mic`) is pulled again.
+2. After 3 such re-pulls without success, or when the pull connection is `failed` / `disconnected` for 4 s, the pull connection is thrown away and the server gives it a new Cloudflare pull session (`cf:resetpull`). A pull error that looks like "session gone" (HTTP 404 / "session" in the error) answers `reset:true` and does the same.
+3. Push connection down, socket reconnected, page woken with dead connections (visibilitychange/pageshow/online), microphone track ended, or `cf:rebuild` from the server (a listener could not pull a track published 10+ s ago): leave and join again with backoff 1, 2, 4, 8, 15 s (+-20% jitter). The room is kept meanwhile, so the app still sees voice as on.
+4. After 6 failed rejoins in a row (or 2 pull-connection rebuilds that did not help) the phone goes p2p (`onFallback`). Counters are forgiven after 20 s of everything healthy.
+- ICE restart is not attempted: the Cloudflare HTTP API has no trickle/ICE-restart exchange we could verify, so a broken connection is rebuilt (new session) instead.
+- `cf:join` carries a per-page `cid`; a new join with the same `cid` removes the page's older (ghost) membership at once, so others do not pull a dead track while the old socket times out. Two phones with the same identity have different `cid`s and are not touched.
+- iOS: a paused `<audio>` / suspended AudioContext is resumed on the health tick, on waking, and on the next tap; `audioBlocked` shows the existing "enable sound" button.
+- Voice bar dot (`link`): green ok, amber "ხმა ბრუნდება…", blue p2p fallback, red "ხმა გაწყდა" + "თავიდან ცდა" (re-runs the join).
+- Diagnostics: `voice:report` with a pair `cf-recover` / state `cf-reconnect-<reason>` (socket, push, pull*, stall, repull, rebuild, mic, wakepush, wakepull); the server logs `[cfsfu] pull session recreated (...)`, replaced memberships and rebuild requests (no ids, no secrets).
+- Not testable without real Cloudflare and phones: the "session gone" error shape, whether Chrome/Safari keep sending silence packets for a muted track (we skip judging muted publishers for that reason), iOS interruption behaviour.

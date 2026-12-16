@@ -11,7 +11,7 @@ import {
 import {
   setMatchRecorder, setChangeHook, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch,
   kickFromTable, transferHost, nudge, startMatch, advance, act, ready, vote, setSettings, rematch, again, resumeForUser, disconnectSocket, sweepIdle, activeMatches,
-  stateFor, tableOf, ENGINE, RESULTS_MS, addBot, removeBot, setBotChatHook, type OneMatch, allMatches } from './services/oneService.js';
+  stateFor, tableOf, ENGINE, RESULTS_MS, addBot, removeBot, setBotChatHook, say, audience, history, chatMute, type OneMatch, allMatches } from './services/oneService.js';
 import { E } from './services/oneStrings.js';
 import { kingRecord } from './services/kingStats.js';
 import { emitToPlayers } from './lib/liveSocket.js';
@@ -37,6 +37,11 @@ function broadcastState(io: AppServer, matchId: string): void {
   emitToPlayers(io, [...m.players, ...m.spectators], 'one:state' as any, p => stateFor(m, p.userId), (p, sid) => { p.socketId = sid; p.connected = true; });
 }
 function broadcastList(io: AppServer): void { io.emit('one:list_update' as any, listMatches()); }
+
+/** A line of the table chat goes to everybody, or (a ghost's) to the expelled and the watchers only. */
+function sendLine(io: AppServer, m: OneMatch, line: object, ghost: boolean): void {
+  emitToPlayers(io, audience(m, ghost) as any[], 'one:tchat' as any, () => ({ id: m.id, ...line }));
+}
 
 const LOOP_MS = 250;
 let loop: NodeJS.Timeout | null = null;
@@ -88,12 +93,12 @@ export function registerOneHandlers(io: AppServer, socket: AppSocket): void {
   const uid = () => userId(socket);
   const engineOk = (d: { engine?: unknown }) => d.engine === undefined || d.engine === ENGINE;
   setChangeHook(m => broadcastState(io, m.id));
-  setBotChatHook((m, line) => io.to(ROOM(m.id)).emit('one:tchat' as any, { id: m.id, ...line }));
+  setBotChatHook((m, line) => sendLine(io, m, line, false));
 
   registerTableExtras<OneMatch>(io, socket, {
     lobby: { all: allMatches, get: getMatch, over: 'results', lobby: 'lobby', rematch, returnMs: RESULTS_MS },
     prefix: 'one', bots: { add: addBot, remove: removeBot }, label: 'აზაზელი', room: ROOM, getMatch, getMatchByCode, spectate: spectateMatch, kick: kickFromTable, transferHost, nudge,
-    listWatchable, stateFor, broadcast: broadcastState, settle, leaveOther: leaveOtherTable, onWatch: () => {},
+    listWatchable, stateFor, broadcast: broadcastState, settle, leaveOther: leaveOtherTable, onWatch: () => {}, noChat: true,
   });
 
   const on = (event: string, handler: (data: any, cb: Ack) => void | Promise<void>) =>
@@ -156,6 +161,25 @@ export function registerOneHandlers(io: AppServer, socket: AppSocket): void {
     ensureLoop(io);
     broadcastState(io, m.id);
     ack(ok(stateFor(m, uid())));
+  });
+
+  // The table chat, with two channels while the game is on (see services/oneService.ts): the living, silent at night; the ghosts.
+  on('tchat', (d, ack) => {
+    const m = getMatch(String(d.matchId));
+    if (!m) return ack(err('Match not found'));
+    const r = say(m, uid(), d.text);
+    if (r === null) return ack(err('Cannot write'));
+    if (typeof r === 'string') return ack(err(r));
+    sendLine(io, m, r.line, r.ghost);
+    ack(ok(null));
+  });
+  on('tchat_hist', (d, ack) => {
+    const m = getMatch(String(d.matchId));
+    ack(m && (m.players.some(p => p.userId === uid()) || m.spectators.some(s => s.userId === uid())) ? ok(history(m, uid())) : err('Match not found'));
+  });
+  on('tchat_mute', (d, ack) => {
+    const m = getMatch(String(d.matchId));
+    ack(m && chatMute(m, uid(), String(d.targetUserId), d.on !== false) ? ok(null) : err('Cannot silence them'));
   });
 }
 

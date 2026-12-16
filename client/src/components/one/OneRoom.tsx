@@ -1,66 +1,68 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { RoomGuide } from '@/components/ui/GameGuide';
 import { TableDock } from '@/components/ui/TableDock';
 import { useAuthStore } from '@/store/authStore';
 import { useOneStore, myId, isWatching } from '@/store/oneStore';
 import { useGameDock } from '@/store/gameDockStore';
 import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
-import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
-import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName, AddBotButton, BotRemove, BotLine } from '@/components/ui/tableUi';
+import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
-import { GameInviteButton } from '@/components/social/GameInviteButton';
-import { toLobbyTable } from '@/store/tableChat';
+import { toLobbyTable, loadTableChat } from '@/store/tableChat';
 import { Shell } from '@/components/toko/derbyUi';
 import { narrate, stopNarration } from '@/lib/oneNarrate';
 import type { OneState, OneSettings } from '@/types/one';
 import { S, ROLE, NARRATE, type RoleKey } from './oneStrings';
-import { C, ACCENT, BONE, EMBER, GLOW, PAGE_BG, DAY_BG, KEYFRAMES, Mist, Candle, RiteButton, Panel, SmallLabel, useLeft, fmtSecs } from './oneUi';
+import { C, ACCENT, BONE, GLOW, PAGE_BG, DAY_BG, KEYFRAMES, Mist, Flame, RoleGlyph, fl, useLeft, fmtSecs } from './oneUi';
+import { Lobby } from './OneLobby';
+import { VoiceStrip } from './OneVoice';
 import { oneAudio } from './oneAudio';
-import { Deal, Night, Day, Vote, Reveal, Expel, Morning, StatusChip, NotesBody } from './OnePlay';
+import { Deal, Night, Day, Vote, Reveal, Expel, Morning, StatusChip, RoleChip, NotesBody } from './OnePlay';
 import { Results } from './OneResults';
 
 const TONE = toneOf(ACCENT);
-const optBtn = (on: boolean, disabled: boolean) => ({ padding: '6px 12px', borderRadius: 12, fontSize: 12.5, color: on ? '#fff3ea' : C.ink, background: on ? 'linear-gradient(135deg,#c1243a,#6e0f1d)' : 'rgba(234,223,206,0.07)', border: `1px solid ${on ? GLOW : C.line}`, opacity: disabled && !on ? 0.55 : 1 });
 const sheetBox = { background: 'rgba(14,6,9,.99)', borderRadius: '22px 22px 0 0', padding: '14px 14px 22px', border: `1px solid ${ACCENT}66` } as const;
 
 function SheetHead({ title, onClose }: { title: string; onClose: () => void }) {
   return (
     <div className="flex items-center" style={{ marginBottom: 6 }}>
       <p className="font-display font-black flex-1" style={{ fontSize: 16, margin: 0, color: BONE }}>{title}</p>
-      <button onClick={onClose} aria-label="დახურვა" style={{ fontSize: 18, color: '#fff', padding: 6 }}>✕</button>
+      <button onClick={onClose} aria-label="დახურვა" style={{ fontSize: 18, color: '#fff', width: 40, height: 40, margin: '-6px -6px -6px 0' }}>✕</button>
     </div>
   );
 }
 
-/** "როლები თამაშში": which roles are in the game (never who has what); a tap shows the role's description. */
+/** "როლები თამაშში": which roles are in the game (never who has what), whether the exorcist is in it, and which one is MINE; a tap shows the description. */
 function RolesSheet({ room, onClose }: { room: OneState; onClose: () => void }) {
   const [open, setOpen] = useState<RoleKey | null>(null);
+  const mine = room.me.playing ? room.me.role : null;
   const rows: Array<{ k: RoleKey; label: string; badge: string }> = [
     { k: 'azazel', label: ROLE.azazel.name, badge: S.countOf(room.roles.azazel) },
-    { k: 'exorcist', label: ROLE.exorcist.name, badge: room.roles.exorcist > 0 ? S.setExorcistOn : S.setExorcistOff },
+    { k: 'exorcist', label: ROLE.exorcist.name, badge: room.roles.exorcist > 0 ? S.rolesBadgeIn : S.rolesBadgeOut },
     { k: 'citizen', label: ROLE.citizen.name, badge: S.countOf(room.roles.citizen) },
   ];
   return (
     <div className="fixed inset-0 z-[790] flex items-end justify-center" style={{ background: 'rgba(3,1,3,.75)' }} onClick={onClose} data-testid="one-roles-sheet">
       <div className="w-full overflow-y-auto" style={{ maxWidth: 460, maxHeight: '82%', ...sheetBox }} onClick={e => e.stopPropagation()}>
         <SheetHead title={S.rolesInGame} onClose={onClose} />
-        <p className="font-mono" style={{ fontSize: 11, margin: '0 0 10px', color: C.mute }}>{S.rolesHint}</p>
-        <div className="flex flex-col" style={{ gap: 6 }}>
+        <p className="font-mono" style={{ fontSize: 11.5, margin: '0 0 10px', color: C.mute, lineHeight: 1.5 }}>{S.rolesHint}</p>
+        <div className="flex flex-col" style={{ gap: 8 }}>
           {rows.map(({ k, label, badge }) => {
-            const m = ROLE[k], on = open === k, absent = k === 'exorcist' && room.roles.exorcist === 0;
+            const m = ROLE[k], on = open === k, absent = k === 'exorcist' && room.roles.exorcist === 0, me = mine === k;
             return (
-              <button key={k} onClick={() => setOpen(on ? null : k)} data-testid={`one-role-${k}`} className="text-left" style={{ padding: '8px 10px', borderRadius: 14, opacity: absent ? 0.6 : 1, background: on ? `${m.color}22` : 'rgba(234,223,206,.05)', border: `1px solid ${on ? m.color : 'rgba(234,223,206,.1)'}` }}>
-                <span className="flex items-center" style={{ gap: 10 }}>
-                  <span style={{ fontSize: 24 }}>{m.emoji}</span>
+              <button key={k} onClick={() => setOpen(on ? null : k)} data-testid={`one-role-${k}`} data-absent={absent ? '1' : '0'} aria-expanded={on} className="text-left" style={{ minHeight: 56, padding: '9px 12px', borderRadius: 14, opacity: absent ? 0.65 : 1, background: on ? `${m.color}22` : 'rgba(234,223,206,.05)', border: `1px ${absent ? 'dashed' : 'solid'} ${on || me ? m.color : 'rgba(234,223,206,.14)'}` }}>
+                <span className="flex items-center" style={{ gap: 12 }}>
+                  <span style={{ width: 28, display: 'flex', justifyContent: 'center' }}><RoleGlyph emoji={m.emoji} size={24} /></span>
                   <span className="flex-1 min-w-0">
-                    <span className="font-display font-bold block" style={{ fontSize: 14, color: '#fff' }}>{label} <span className="font-mono" style={{ color: m.color, fontSize: 12 }}>{badge}</span></span>
-                    <span className="font-mono block" style={{ fontSize: 11, color: C.mute }}>{m.short}</span>
+                    <span className="font-display font-bold block" style={{ fontSize: 14.5, color: '#fff' }}>{label} <span className="font-mono" style={{ color: absent ? C.mute : m.color, fontSize: 12.5 }}>{badge}</span>{me && <span className="font-mono" style={{ marginLeft: 6, fontSize: 11, color: '#241204', background: m.color, borderRadius: 8, padding: '1px 7px' }} data-testid="one-role-mine">{S.yourRole}</span>}</span>
+                    <span className="font-mono block" style={{ fontSize: 11.5, color: C.mute, marginTop: 1 }}>{m.short}</span>
                   </span>
+                  <span aria-hidden className="font-mono" style={{ color: C.mute, fontSize: 14 }}>{on ? '▴' : '▾'}</span>
                 </span>
-                {on && <span className="font-display block" style={{ fontSize: 12.5, lineHeight: 1.55, color: BONE, marginTop: 8 }}>{m.long}</span>}
+                {on && <span className="font-display block" style={{ fontSize: 13, lineHeight: 1.6, color: BONE, marginTop: 8 }}>{m.long}</span>}
+                {on && k === 'exorcist' && <span className="font-mono block" style={{ fontSize: 11.5, lineHeight: 1.5, color: absent ? C.red : m.color, marginTop: 6 }}>{absent ? S.exorcistOut : S.exorcistIn}</span>}
               </button>
             );
           })}
@@ -100,78 +102,20 @@ function NotesSheet({ room, onClose }: { room: OneState; onClose: () => void }) 
   );
 }
 
-function Settings({ room, isHost }: { room: OneState; isHost: boolean }) {
-  const { setSettings } = useOneStore.getState();
-  const s = room.settings;
-  const set = (patch: Partial<OneSettings>) => { void setSettings(patch); };
-  const pick = (title: string, test: string, opts: Array<{ v: string | number | boolean; label: string; off?: boolean }>, cur: unknown, onPick: (v: any) => void, note?: string) => (
-    <div>
-      <p className="font-mono" style={{ fontSize: 11, color: C.mute, margin: '0 0 4px' }}>{title}</p>
-      <div className="flex flex-wrap" style={{ gap: 6 }}>
-        {opts.map(o => <button key={String(o.v)} disabled={!isHost || !!o.off} aria-pressed={cur === o.v} data-testid={`one-set-${test}-${o.v}`} onClick={() => onPick(o.v)} className="font-display font-bold active:scale-95 transition-transform" style={optBtn(cur === o.v, !isHost || !!o.off)}>{o.label}</button>)}
-      </div>
-      {note && <p className="font-mono" style={{ fontSize: 10.5, color: C.mute, margin: '4px 0 0' }}>{note}</p>}
-    </div>
-  );
-  const twoOk = room.players.length >= 7;
-  return (
-    <Panel style={{ padding: '10px 12px' }}>
-      <div data-testid="one-settings" className="flex flex-col" style={{ gap: 10 }}>
-        <SmallLabel>{isHost ? S.settingsHost : S.settingsGuest}</SmallLabel>
-        {pick(S.setAzazels, 'azazels', [{ v: 1, label: '1' }, { v: 2, label: '2', off: !twoOk }], s.azazels, v => set({ azazels: v }), !twoOk || s.azazels === 2 ? S.setTwoNote : undefined)}
-        {room.settingsIssue && <p className="font-mono" style={{ fontSize: 11.5, color: C.red, margin: 0 }} data-testid="one-settings-issue">{room.settingsIssue}</p>}
-        {pick(S.setExorcist, 'exorcist', [{ v: true, label: S.setExorcistOn }, { v: false, label: S.setExorcistOff }], s.exorcist, v => set({ exorcist: v }))}
-        {pick(S.setDay, 'day', [120, 180, 300, 480].map(v => ({ v, label: S.min(v / 60) })), s.day, v => set({ day: v }))}
-        {pick(S.setNight, 'night', [6, 8, 10].map(v => ({ v, label: S.sec(v) })), s.night, v => set({ night: v }))}
-        {pick(S.setAi, 'ai', [{ v: true, label: S.setAiOn }, { v: false, label: S.setAiOff }], s.ai, v => set({ ai: v }), room.aiAvailable ? undefined : S.aiMissing)}
-        {pick(S.setNarrate, 'narrate', [{ v: true, label: S.setNarrateOn }, { v: false, label: S.setNarrateOff }], s.narrate, v => set({ narrate: v }))}
-      </div>
-    </Panel>
-  );
-}
-
-function Lobby({ room, isHost, amSpectator, start, error, clearError, onPick, onRoles }: { room: OneState; isHost: boolean; amSpectator: boolean; start: () => void; error: string | null; clearError: () => void; onPick: (p: OneState['players'][number]) => void; onRoles: () => void }) {
-  const [copied, setCopied] = useState(false);
-  const free = room.maxPlayers - room.players.length;
-  return (
-    <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 90px', gap: 12 }}>
-      <button onClick={() => { try { void navigator.clipboard?.writeText(room.code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } }}
-        className="font-mono font-bold mx-auto block" data-testid="one-room-code" style={{ fontSize: 34, letterSpacing: 10, color: BONE, textShadow: `0 0 18px ${GLOW}66` }}>{room.code}</button>
-      <p className="font-mono text-center" style={{ fontSize: 11, color: C.mute, margin: '-6px 0 0' }}>{copied ? S.copied : S.tapCopy}</p>
-      {!amSpectator && free > 0 && <div className="flex justify-center"><GameInviteButton game="one" code={room.code} /></div>}
-      <p className="font-display text-center" style={{ fontSize: 13, lineHeight: 1.55, margin: 0, color: BONE }}>{S.tagline}</p>
-      <button onClick={onRoles} data-testid="one-lobby-roles" className="font-mono text-center" style={{ fontSize: 12, color: EMBER, padding: '8px 10px', borderRadius: 14, border: `1px solid ${EMBER}55`, background: 'rgba(245,199,107,.07)' }}>
-        😈 {ROLE.azazel.name} {S.countOf(room.roles.azazel)} · 🕯 {room.roles.exorcist > 0 ? S.exorcistIn : S.exorcistOut} · 🏠 {ROLE.citizen.name} {S.countOf(room.roles.citizen)}
-      </button>
-      <Settings room={room} isHost={isHost && !amSpectator} />
-      <div className="flex flex-col" style={{ gap: 6 }}>
-        {isHost && !amSpectator && free > 0 && <div className="flex justify-center"><AddBotButton onAdd={() => useOneStore.getState().addBot()} accent={ACCENT} testId="one-add-bot" /></div>}
-        {room.players.map(p => (
-          <Panel key={p.userId} tone={p.userId === room.myUserId ? 'me' : undefined} style={{ padding: '6px 10px', opacity: p.connected ? 1 : 0.5 }}>
-            <div className="flex items-center" style={{ gap: 8 }}>
-              <div role="button" onClick={() => { if (!p.bot) onPick(p); }} data-testid={`one-seat-${p.nickname}`} className="flex items-center flex-1 min-w-0" style={{ gap: 10, cursor: p.bot ? 'default' : 'pointer' }}>
-                <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
-                <p className="font-display font-bold flex-1 truncate" style={{ fontSize: 14.5, margin: 0 }}><TableName userId={p.userId} name={p.nickname} />{p.userId === room.hostId ? ' 👑' : ''}{p.userId === room.myUserId ? <span className="font-mono" style={{ fontSize: 11, color: C.mute }}>{S.you}</span> : null}</p>
-              </div>
-              {isHost && !amSpectator && p.bot && <BotRemove onRemove={() => useOneStore.getState().removeBot(p.userId)} testId="one-remove-bot" />}
-            </div>
-          </Panel>
-        ))}
-        <BotLine players={room.players} />
-        <p className="font-mono text-center" style={{ fontSize: 11.5, color: C.mute, margin: 0 }}>{S.playersCount(room.players.length, room.maxPlayers)}</p>
-      </div>
-      {error && <p className="font-mono text-center" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError} role="alert">{error}</p>}
-      {amSpectator ? <p className="font-mono text-center" style={{ fontSize: 13, color: C.mute }}>{S.hostWaits}</p>
-        : isHost ? <RiteButton onClick={start} disabled={!!room.startBlock} sub={room.startBlock ?? undefined} testId="one-start" style={{ minHeight: 54, fontSize: 17 }}>{S.startBtn}</RiteButton>
-        : <p className="font-mono text-center" style={{ fontSize: 13, color: C.mute }}>{S.waitHost}</p>}
-    </div>
-  );
-}
-
 const phaseLabel = (room: OneState): string => (
   room.phase === 'deal' ? S.phDeal : room.phase === 'night' ? S.nightN(room.n) : room.phase === 'day' ? S.dayN(room.n)
     : room.phase === 'vote' ? (room.candidates.length ? S.phRunoff : S.phVote) : room.phase === 'reveal' ? S.phReveal : S.phExpel);
-const phaseIcon = (p: string): string => (p === 'night' ? '🕯' : p === 'day' ? '☀️' : p === 'vote' || p === 'reveal' ? '🗳' : p === 'expel' ? '⛧' : '😈');
+const phaseIcon = (p: string): ReactNode => (p === 'night' ? <Flame size={15} /> : p === 'day' ? '☀️' : p === 'vote' || p === 'reveal' ? '🗳' : p === 'expel' ? '⛧' : '😈');
+
+/** What a watcher or an expelled player is told, once and short: where he writes and who hears him. */
+function GhostBanner({ ghost }: { ghost: boolean }) {
+  return (
+    <div className="flex items-start" style={{ gap: 8, padding: '8px 12px', borderRadius: 12, background: 'rgba(167,139,250,.1)', border: '1px solid rgba(167,139,250,.35)' }} data-testid="one-ghost-banner" data-ghost={ghost ? '1' : '0'}>
+      <span aria-hidden style={{ fontSize: 15, lineHeight: 1.3 }}>{ghost ? '👻' : '👁'}</span>
+      <p className="font-mono" style={{ fontSize: 11.5, lineHeight: 1.5, margin: 0, color: 'rgba(255,255,255,.78)' }}>{ghost ? S.ghostBannerGhost : S.ghostBannerWatch}</p>
+    </div>
+  );
+}
 
 /** A short banner (2 s) whenever the phase changes: the game never jumps to a new screen without saying so. */
 function PhaseBanner({ room }: { room: OneState }) {
@@ -204,6 +148,9 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   const profile = useAuthStore(s => s.profile);
   const meId = myId();
   const amSpectator = isWatching(room, meId) || !!room?.amSpectator;
+  /** Expelled while the game goes on: a ghost listens and writes in the ghosts' chat only. */
+  const ghost = !!room && room.status === 'play' && room.me.playing && !room.me.alive && !amSpectator;
+  const listenOnly = amSpectator || ghost;
   const [exit, setExit] = useState(false);
   const [watchers, setWatchers] = useState(false);
   const [roles, setRoles] = useState(false);
@@ -215,7 +162,21 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   const [voice, setVoice] = useState(true);
 
   const { enabled: voiceOn } = useLiveKitGate();
-  const lk = useLivekitRoomVoice({ roomId: room ? `one_${room.id}` : null, identity: profile?.id ?? null, active: voiceOn && !!room, listenOnly: amSpectator });
+  // The mic is switched off at once when somebody becomes a ghost (and back on after the results); the room is also re-joined
+  // for a moment so the server issues a new token with the new rights (listen-only), which no client can undo.
+  const [rejoin, setRejoin] = useState(false);
+  const wasListen = useRef(listenOnly);
+  useEffect(() => {
+    if (wasListen.current === listenOnly) return;
+    wasListen.current = listenOnly;
+    setRejoin(true);
+    const t = window.setTimeout(() => setRejoin(false), 600);
+    return () => window.clearTimeout(t);
+  }, [listenOnly]);
+  const lk = useLivekitRoomVoice({ roomId: room ? `one_${room.id}` : null, identity: profile?.id ?? null, active: voiceOn && !!room && !rejoin, listenOnly });
+  // The ghosts' chat is a channel of its own: whoever becomes a ghost (or stops being one) is given the lines of his channel.
+  const chatKey = `${ghost ? 'g' : 'l'}:${room?.status ?? ''}`;
+  useEffect(() => { if (room?.id) void loadTableChat('one', room.id); }, [chatKey, room?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const { wakeToast, watchToast } = useTableToasts({ nudgedBy, watchers: room?.spectators, myUserId: room?.myUserId, active: !!room });
   const status = room?.status;
   useEffect(() => { if (status === 'play' && !amSpectator && useGameDock.getState().minimized) useGameDock.getState().setMinimized(false); }, [status, amSpectator]);
@@ -250,7 +211,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   const canPlay = !amSpectator && room.me.playing;
 
   const eye = <WatchBadge count={room.spectators.length} ids={[...room.players.map(p => p.userId), ...room.spectators.map(w => w.userId)]} onClick={() => setWatchers(true)} accent={ACCENT} />;
-  const voiceBar = voiceOn ? <div style={{ padding: '0 12px 8px' }}><LiveKitVoiceBarView voice={lk} listenOnlyLabel={S.voiceListen} /></div> : null;
+  const voiceBar = voiceOn ? <VoiceStrip voice={lk} /> : null;
   const pickPlayer = (p: { userId: string; nickname: string; avatar: string; avatarUrl: string | null; frame: string | null }) =>
     setMenuFor({ userId: p.userId, nickname: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, isPlayer: true, isHost: p.userId === room.hostId });
   const pickWatcher = (w: Watcher) => { setWatchers(false); setMenuFor({ userId: w.userId, nickname: w.nickname, avatar: w.avatar, avatarUrl: w.avatarUrl, frame: w.frame, isPlayer: false, isHost: false }); };
@@ -259,17 +220,19 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     const text = wakeToast ?? (room.status === 'lobby' ? S.pillLobby(room.players.length, room.maxPlayers) : room.status === 'results' ? S.pillResult : amSpectator ? S.pillWatch : room.phase === 'day' ? `${S.pillDay} ${fmtSecs(leftMs)}` : room.phase === 'vote' ? S.pillVote : S.pillNight);
     return (
       <RoomPill icon="😈" status={text} tone={TONE} label={S.returnPill}
-        mic={voiceOn && !amSpectator ? { on: lk.micEnabled, enabled: lk.connected && !lk.dead && !lk.forceMuted, toggle: lk.toggleMic } : null}
+        mic={voiceOn && !listenOnly ? { on: lk.micEnabled, enabled: lk.connected && !lk.dead && !lk.forceMuted, toggle: lk.toggleMic } : null}
         onReturn={() => useGameDock.getState().setMinimized(false)} />
     );
   }
 
   const playing = room.status === 'play';
+  /** The living are silent in the deal and the night (the server refuses their lines too); ghosts and watchers write in their own channel. */
+  const nightClosed = playing && (room.phase === 'deal' || room.phase === 'night') && !amSpectator && !ghost;
   const layer = (
     <>
       <style>{KEYFRAMES}</style>
       <RoomGuide game="one" accent={ACCENT} spectator={amSpectator} phase={room.status === 'lobby' ? 'lobby' : room.status === 'results' ? 'over' : 'playing'} />
-      <TableDock prefix="one" matchId={room.id} meId={meId} hostId={room.hostId} canModerate={!!room.canModerate} playing={playing} over={room.status === 'results'} accent={ACCENT} noChat={room.phase === 'deal' || room.phase === 'night'} />
+      <TableDock prefix="one" matchId={room.id} meId={meId} hostId={room.hostId} canModerate={!!room.canModerate} playing={playing} over={room.status === 'results'} accent={ACCENT} noChat={nightClosed} chatHint={ghost || amSpectator ? (room.status === 'play' ? S.ghostChatHint : undefined) : undefined} />
       {watchers && <WatchersSheet watchers={room.spectators} myId={meId} onPick={pickWatcher} onClose={() => setWatchers(false)} accent={ACCENT} />}
       <TableToasts wakeToast={wakeToast} watchToast={watchToast} accent={ACCENT} />
       {roles && <RolesSheet room={room} onClose={() => setRoles(false)} />}
@@ -304,7 +267,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
       <Shell title={S.result} sub={S.title} onClose={() => setExit(true)} back="door" right={<>{eye}</>}>
         {voiceBar}
         <div className="flex-1 min-h-0 overflow-y-auto">
-          <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 16px', gap: 12 }}>
+          <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 96px', gap: 12 }}>
             <Results room={room} meId={meId} isHost={isHost && !amSpectator} spectator={amSpectator} onRematch={() => { void again(); }} onLobby={() => { void toLobbyTable('one', room.id); }} onExit={() => setExit(true)} />
           </div>
         </div>
@@ -319,19 +282,19 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
       <Mist strong={night} />
       <PhaseBanner room={room} />
       <div className="relative flex items-center flex-shrink-0" style={{ gap: 6, padding: 'calc(env(safe-area-inset-top, 0px) + 8px) 12px 2px' }}>
-        <DoorButton onClick={() => setExit(true)} style={{ flexShrink: 0 }} />
+        <DoorButton onClick={() => setExit(true)} style={{ flexShrink: 0, height: 40 }} />
         <span className="flex-1" />
-        <button onClick={() => { setVoice(v => !v); stopNarration(); }} data-testid="one-sound" aria-label="ხმა" style={{ fontSize: 16, width: 32, height: 32, borderRadius: 16, background: 'rgba(234,223,206,.1)' }}>{voice ? '🔊' : '🔇'}</button>
-        <button onClick={() => setPeople(true)} data-testid="one-people-btn" aria-label={S.people} style={{ fontSize: 15, width: 32, height: 32, borderRadius: 16, background: 'rgba(234,223,206,.12)' }}>👥</button>
-        <button onClick={() => setRoles(true)} data-testid="one-roles-btn" className="font-display font-bold" style={{ height: 32, padding: '0 10px', borderRadius: 16, fontSize: 12, color: BONE, background: 'rgba(234,223,206,.12)', border: `1px solid ${C.line}` }}>{S.rolesShort}</button>
+        <button onClick={() => { setVoice(v => !v); stopNarration(); }} data-testid="one-sound" aria-label="ხმა" aria-pressed={voice} style={{ fontSize: 17, width: 40, height: 40, borderRadius: 20, background: 'rgba(234,223,206,.1)' }}>{voice ? '🔊' : '🔇'}</button>
+        <button onClick={() => setPeople(true)} data-testid="one-people-btn" aria-label={S.people} style={{ fontSize: 16, width: 40, height: 40, borderRadius: 20, background: 'rgba(234,223,206,.12)' }}>👥</button>
+        <button onClick={() => setRoles(true)} data-testid="one-roles-btn" className="font-display font-bold" style={{ height: 40, padding: '0 12px', borderRadius: 20, fontSize: 12.5, color: BONE, background: 'rgba(234,223,206,.12)', border: `1px solid ${C.line}`, whiteSpace: 'nowrap' }}>{S.rolesShort}</button>
         {eye}
       </div>
-      <div className="relative text-center flex-shrink-0" style={{ padding: '2px 12px 4px' }}>
-        <p className="font-display font-black" style={{ fontSize: 15, margin: 0, color: BONE }} data-testid="one-phase">{phaseIcon(room.phase)} {phaseLabel(room)} <span className="font-mono" style={{ fontSize: 12, color: C.mute }}>· {fmtSecs(leftMs)} წმ · {S.alive(aliveN, room.players.length)}</span></p>
+      <div className="relative text-center flex-shrink-0" style={{ padding: '2px 12px 6px' }}>
+        <p className="font-display font-black" style={{ fontSize: 16, margin: 0, color: BONE, lineHeight: 1.35 }} data-testid="one-phase">{phaseIcon(room.phase)} {phaseLabel(room)} <span className="font-mono" style={{ fontSize: 12, color: C.mute, fontWeight: 500, whiteSpace: 'nowrap' }}>· {fmtSecs(leftMs)} წმ · {S.alive(aliveN, room.players.length)}</span></p>
       </div>
-      {canPlay && room.phase !== 'deal' && <div className="relative flex justify-center flex-shrink-0" style={{ paddingBottom: 6 }}><StatusChip room={room} onClick={() => setCard(true)} /></div>}
+      {canPlay && room.phase !== 'deal' && <div className="relative flex justify-center flex-wrap flex-shrink-0" style={{ gap: 8, padding: '0 12px 6px' }}><RoleChip room={room} /><StatusChip room={room} onClick={() => setCard(true)} /></div>}
       <div className="relative">{voiceBar}</div>
-      {amSpectator && <div className="relative" style={{ padding: '0 12px 6px' }}><SpectatorBanner accent={ACCENT} /></div>}
+      {(amSpectator || ghost) && <div className="relative" style={{ padding: '0 12px 6px' }}><GhostBanner ghost={ghost} /></div>}
       {error && <p className="relative font-mono text-center" style={{ fontSize: 12, color: C.red, margin: '0 12px 4px' }} role="alert" onClick={clearError}>{error}</p>}
       <div className="relative flex-1 min-h-0 flex flex-col">
         {room.phase === 'deal' && <div className="overflow-y-auto"><Deal room={room} stateAt={stateAt} /></div>}

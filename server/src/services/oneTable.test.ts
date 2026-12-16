@@ -9,9 +9,11 @@ import { strict as assert } from 'node:assert';
 import {
   createMatch, joinMatch, spectateMatch, startMatch, advance, act, vote, ready, setSettings, rematch, again, stateFor, setMatchRecorder, setChangeHook, _setStoryGen, leaveMatch, addBot, removeBot, setBotChatHook,
   leaveSpectator, kickFromTable, transferHost, nudge, resumeForUser, disconnectSocket, sweepIdle, getMatch, tableOf, listMatches, listWatchable,
-  oneVoiceRights, _reset, _setRng, DEAL_MS, VOTE_MS, REVEAL_MS, IDLE_CLOSE_MS, type OneMatch, type OneRecord,
+  oneVoiceRights, say, audience, history, isGhost, chatClosed, _reset, _setRng, DEAL_MS, VOTE_MS, REVEAL_MS, IDLE_CLOSE_MS, type OneMatch, type OneRecord,
 } from './oneService.js';
 import { chatSay } from './tableChat.js';
+import { setWatchHidden } from '../lib/stealth.js';
+import { DEFAULT_SETTINGS, roleCounts } from './oneCore.js';
 import { terminateToLobby, returnToLobby, sweepFinished, RETURN_MS } from './tableLobby.js';
 
 const seeded = (seed: number) => () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x80000000; };
@@ -674,4 +676,124 @@ test('bots: a bot-only room is closed when the last person goes; the host passes
   leaveMatch(k.id, 'h');
   assert.equal(k.hostId, 'p0');
   assert.equal(kickFromTable(k.id, 'p0', k.players.find(p => p.bot)!.userId), null, 'no kicking a bot mid-game');
+});
+
+// ── The table chat: the living, the night, the ghosts ───────────────────────────
+
+const got = (r: ReturnType<typeof say>) => { assert.ok(r && typeof r === 'object', `a line was expected, got ${String(r)}`); return r as { line: { text: string; watcher: boolean }; ghost: boolean }; };
+const hearers = (m: OneMatch, ghost: boolean): string[] => audience(m, ghost).map(x => x.userId).sort();
+
+test('chat: everybody writes in the lobby and after the game; the living are silent in the deal and the night, write in the day', () => {
+  const m = table(5);
+  spectateMatch(m.id, 'w1', 'sw1', 'Eye');
+  assert.equal(got(say(m, 'u1', 'ლობი', T0)).ghost, false);
+  assert.deepEqual(hearers(m, false), ['u0', 'u1', 'u2', 'u3', 'u4', 'w1'], 'the lobby is one room');
+  assert.ok(startMatch(m.id, 'u0', T0).ok);
+  assert.equal(m.phase, 'deal');
+  assert.equal(say(m, 'u1', 'ახლა?', T0 + 10_000), 'night', 'the deal is silent for the living');
+  assert.equal(chatClosed(m, 'u1'), true);
+  go(m); assert.equal(m.phase, 'night');
+  assert.equal(say(m, 'u2', 'ღამით', T0 + 20_000), 'night', 'and so is the night');
+  go(m); assert.equal(m.phase, 'day');
+  assert.equal(chatClosed(m, 'u2'), false);
+  const l = got(say(m, 'u2', 'დღისით ვწერ', T0 + 30_000));
+  assert.equal(l.ghost, false); assert.equal(l.line.watcher, false);
+  assert.deepEqual(hearers(m, false), ['u0', 'u1', 'u2', 'u3', 'u4', 'w1'], 'the living are heard by everybody (the watchers too)');
+});
+
+test('chat: a watcher is a ghost while the game is on - his lines reach the ghosts only, the living never see them, and he may write at night', () => {
+  const m = started(5);
+  spectateMatch(m.id, 'w1', 'sw1', 'Eye');
+  assert.equal(isGhost(m, 'w1'), true); assert.equal(isGhost(m, 'u1'), false);
+  assert.equal(chatClosed(m, 'w1'), false, 'the ghosts are not silenced at night: nobody living hears them');
+  go(m); go(m); assert.equal(m.phase, 'day');
+  const l = got(say(m, 'w1', 'მე ვხედავ', T0 + 1000));
+  assert.equal(l.ghost, true); assert.equal(l.line.watcher, true);
+  assert.deepEqual(hearers(m, l.ghost), ['w1'], 'no living player is in the audience');
+  assert.equal(history(m, 'u1').some(x => x.text === 'მე ვხედავ'), false, 'and it is not in the history of a living player');
+  assert.equal(history(m, 'w1').some(x => x.text === 'მე ვხედავ'), true);
+});
+
+test('chat: an expelled player becomes a ghost - he can no longer talk to the living, in chat', () => {
+  const m = started(5, ['u1']);
+  toDay(m, ['u1']);
+  assert.equal(got(say(m, 'u3', 'ცოცხალი', T0 + 1000)).ghost, false);
+  expel(m, 'u3');
+  assert.equal(isGhost(m, 'u3'), true);
+  go(m); assert.equal(m.phase, 'night');
+  assert.equal(chatClosed(m, 'u3'), false, 'the expelled may write at night: in the ghost channel only');
+  assert.equal(chatClosed(m, 'u2'), true);
+  go(m); assert.equal(m.phase, 'day');
+  const ghostLine = got(say(m, 'u3', 'გამომაძევეს', T0 + 100_000));
+  assert.equal(ghostLine.ghost, true); assert.equal(ghostLine.line.watcher, true, 'flagged so the clients show it as a ghost line');
+  spectateMatch(m.id, 'w1', 'sw1', 'Eye');
+  assert.deepEqual(hearers(m, true), ['u3', 'w1'], 'the ghost line goes to the expelled and the watchers only');
+  assert.equal(hearers(m, false).includes('u3') && hearers(m, false).includes('u2'), true, 'a living line goes to everybody');
+  assert.equal(history(m, 'u2').some(x => x.text === 'გამომაძევეს'), false, 'a living player never gets the ghost lines, not even from the history');
+  assert.equal(history(m, 'u2').some(x => x.text === 'ცოცხალი'), true);
+  assert.equal(history(m, 'u3').length, history(m, 'w1').length, 'the ghosts and the watchers read the same thing');
+  assert.equal(history(m, 'u3').some(x => x.text === 'გამომაძევეს'), true);
+});
+
+test('chat: after the game everybody hears everybody again; a hidden (stealth) watcher is still refused by the kit', () => {
+  const m = started(5, ['u1']);
+  spectateMatch(m.id, 'w1', 'sw1', 'Eye');
+  go(m); go(m);
+  got(say(m, 'w1', 'მოჩვენება', T0 + 1000));
+  m.status = 'results';
+  assert.equal(isGhost(m, 'w1'), false);
+  assert.equal(history(m, 'u1').some(x => x.text === 'მოჩვენება'), true, 'the lobby and the results are one room');
+  assert.deepEqual(hearers(m, false).length, 6);
+  spectateMatch(m.id, 'w2', 'sw2', 'Hidden');
+  setWatchHidden('w2', true);
+  try { assert.equal(say(m, 'w2', 'x', T0 + 50_000), 'hidden', 'a hidden admin watcher is refused by the kit'); } finally { setWatchHidden('w2', false); }
+});
+
+test('voice: the expelled are listen-only while the game goes on (a new token cannot publish), then everybody speaks again', () => {
+  const m = started(5, ['u1']);
+  const room = 'one_' + m.id;
+  spectateMatch(m.id, 'w1', 'sw1', 'Eye');
+  toDay(m, ['u1']);
+  assert.deepEqual(oneVoiceRights(room, 'u3'), { canPublish: true });
+  expel(m, 'u3');
+  assert.deepEqual(oneVoiceRights(room, 'u3'), { canPublish: false }, 'expelled: listen only');
+  assert.deepEqual(oneVoiceRights(room, 'u2'), { canPublish: true }, 'the living still speak');
+  assert.deepEqual(oneVoiceRights(room, 'w1'), { canPublish: false }, 'watchers listen');
+  assert.deepEqual(oneVoiceRights(room, 'nobody'), { canPublish: false }, 'a stranger with the id listens');
+  assert.equal(oneVoiceRights('trust_' + m.id, 'u3'), null);
+  m.status = 'results';
+  assert.deepEqual(oneVoiceRights(room, 'u3'), { canPublish: true }, 'after the game the expelled may talk again');
+});
+
+// ── The exorcist and the settings ───────────────────────────────────────────────
+
+test('settings: the exorcist is ON by default, for a table of any size (4 included), and the roles bar says so', () => {
+  assert.equal(DEFAULT_SETTINGS.exorcist, true);
+  assert.deepEqual(roleCounts(DEFAULT_SETTINGS, 4), { azazel: 1, exorcist: 1, citizen: 2 });
+  const m = table(4);
+  assert.equal(m.settings.exorcist, true, 'a new room has it on');
+  assert.deepEqual(stateFor(m, 'u0').roles, { azazel: 1, exorcist: 1, citizen: 2 });
+  assert.ok(setSettings(m.id, 'u0', { exorcist: false }).ok);
+  assert.deepEqual(stateFor(m, 'u1').roles, { azazel: 1, exorcist: 0, citizen: 3 }, 'switched off: the others see it too');
+  assert.ok(setSettings(m.id, 'u0', { exorcist: true }).ok);
+});
+
+test('the exorcist at 4 players: one of the four is dealt the role, is told so, and gets the night step; the others are not', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    _reset(); _setRng(seeded(seed));
+    const m = table(4);
+    assert.ok(startMatch(m.id, 'u0', T0).ok);
+    const g = m.game!;
+    assert.ok(g.exorcistId, 'seed ' + seed + ': an exorcist exists');
+    assert.equal(g.seats.filter(x => g.roles[x] === 'exorcist').length, 1);
+    assert.equal(g.seats.filter(x => g.roles[x] === 'citizen').length, 3);
+    const ex = g.exorcistId!;
+    assert.equal(stateFor(m, ex).me.role, 'exorcist', 'he learns his role in the deal');
+    assert.equal(stateFor(m, ex).me.log[0]?.n, 0);
+    for (const o of g.seats.filter(x => x !== ex)) assert.equal(stateFor(m, o).me.role, 'citizen');
+    assert.equal(stateFor(m, 'u0').roles.exorcist, 1);
+    go(m); assert.equal(m.phase, 'night');
+    assert.deepEqual(stateFor(m, ex).me.act, { open: true, target: null }, 'and the night picker is his');
+    for (const o of g.seats.filter(x => x !== ex)) assert.equal(stateFor(m, o).me.act, null);
+  }
 });

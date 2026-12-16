@@ -62,7 +62,7 @@ function clean(r: any): VoiceReport | null {
     room: KIND(String(r.room ?? '').split('_')[0], 16), net: KIND(r.net), os: KIND(r.os, 12), browser: KIND(r.browser, 12), ctx: KIND(r.ctx, 12), mic: !!r.mic,
     relay: { sent: Number(r.relay?.sent) | 0, received: Number(r.relay?.received) | 0, lost: Number(r.relay?.lost) | 0 },
     pairs: r.pairs.slice(0, 30).map((p: any) => ({
-      sid: String(p?.sid ?? '').slice(0, 40), state: KIND(p?.state, 16), direct: !!p?.direct, relayIn: !!p?.relayIn,
+      sid: String(p?.sid ?? '').slice(0, 40), state: KIND(p?.state, 28), direct: !!p?.direct, relayIn: !!p?.relayIn,
       lc: p?.lc ? KIND(p.lc, 8) : null, rc: p?.rc ? KIND(p.rc, 8) : null, theyHear: typeof p?.theyHear === 'boolean' ? p.theyHear : null,
     })),
   };
@@ -74,7 +74,7 @@ async function record(sid: string, rep: VoiceReport): Promise<void> {
     const other = latest.get(p.sid)?.rep;
     const pairKey = [sid, p.sid].sort().join('|');
     // the lower socket id writes, so each pair is written once, from its own view
-    if (sid > p.sid) continue;
+    if (!p.sid.startsWith('cf-') && sid > p.sid) continue;
     const key = `${p.state}|${p.direct}|${p.relayIn}|${other ? other.net : '?'}|${p.lc}|${p.rc}`;
     const w = written.get(pairKey);
     if (w && w.key === key && now - w.at < 30 * 60_000) continue;
@@ -146,7 +146,9 @@ export function registerVoiceDiag(_io: AnyServer, socket: AnySocket): void {
   let last = 0;
   socket.on('voice:report', (data: unknown) => {
     const now = Date.now();
-    if (now - last < 4000) return;
+    // a recovery note (the SFU phone rebuilt something) is rare and worth keeping: a shorter gap than the periodic report's
+    const urgent = typeof (data as any)?.pairs?.[0]?.sid === 'string' && (data as any).pairs[0].sid === 'cf-recover';
+    if (now - last < (urgent ? 800 : 4000)) return;
     last = now;
     const rep = clean(data);
     if (!rep) return;

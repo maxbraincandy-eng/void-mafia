@@ -59,6 +59,27 @@ export function Candle({ size = 28, lit = true }: { size?: number; lit?: boolean
   );
 }
 
+/** A small candle drawn in SVG: the 🕯 emoji is missing from many phones' fonts (an empty box), so the game never uses it as text. */
+export function Flame({ size = 14, color = EMBER, style }: { size?: number; color?: string; style?: CSSProperties }) {
+  return (
+    <svg width={size * 0.62} height={size} viewBox="0 0 10 16" aria-hidden data-testid="one-flame" style={{ display: 'inline-block', verticalAlign: '-0.16em', flexShrink: 0, ...style }}>
+      <path d="M5 .6c1.900 1.900 2.600 3.100 2.600 4.300a2.600 2.600 0 0 1-5.200 0C2.400 3.700 3.100 2.500 5 .6z" fill={color} />
+      <rect x="1.800" y="7.600" width="6.400" height="7" rx="1" fill="#e9dcc3" />
+      <rect x="1" y="14.200" width="8" height="1.500" rx=".7" fill="#8a6a3a" />
+    </svg>
+  );
+}
+/** A string that may hold 🕯: each one becomes the SVG candle. */
+export function fl(text: string, size = 14): ReactNode {
+  if (!text.includes('🕯')) return text;
+  const parts = text.split('🕯');
+  return <>{parts.map((t, i) => <span key={i}>{i > 0 && <Flame size={size} />}{t}</span>)}</>;
+}
+/** The emoji of a role, with the candle drawn. */
+export function RoleGlyph({ emoji, size = 24 }: { emoji: string; size?: number }) {
+  return emoji === '🕯' ? <Flame size={size} /> : <span style={{ fontSize: size, lineHeight: 1 }}>{emoji}</span>;
+}
+
 /** Drifting mist (pure CSS gradients) and a vignette: the air of every screen. */
 export function Mist({ strong = false }: { strong?: boolean }) {
   const blob = (left: string, top: string, w: number, dur: number, delay: number, col: string): CSSProperties => ({

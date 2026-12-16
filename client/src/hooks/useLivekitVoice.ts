@@ -22,7 +22,7 @@ import {
   joinLiveKitVoice, leaveLiveKitVoice, setLiveKitDead, setLiveKitForceMuted,
   toggleLiveKitMic, setLiveKitMic, subscribeLiveKit, getLiveKitState,
   toggleLiveKitCamera, getLiveKitRemoteVideo, getLiveKitLocalVideo, getLiveKitSpeaking,
-  fetchLiveKitEnabled, getLiveKitEnabledCached, startLiveKitAudio, type LiveKitVoiceState,
+  fetchLiveKitEnabled, getLiveKitEnabledCached, startLiveKitAudio, retryLiveKitVoice, type LiveKitVoiceState,
 } from '@/services/livekitVoice';
 
 const EMPTY_PLAYERS: PlayerPublic[] = [];
@@ -116,6 +116,7 @@ export function useLivekitState() {
   const setMic = useCallback((m: boolean) => { setLiveKitMic(m).catch(() => {}); }, []);
   const leave = useCallback(() => { leaveLiveKitVoice().catch(() => {}); }, []);
   const unlockAudio = useCallback(() => { startLiveKitAudio().catch(() => {}); }, []);
+  const retry = useCallback(() => { retryLiveKitVoice().catch(() => {}); }, []);
 
   return {
     ...state,
@@ -125,6 +126,8 @@ export function useLivekitState() {
     setMic,
     leave,
     unlockAudio,
+    /** Join the voice room again from scratch (the red "retry" button). */
+    retry,
   };
 }
 

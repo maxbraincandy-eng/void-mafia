@@ -14,7 +14,7 @@ import {
 } from './oneCore.js';
 import { E, BOT_LINES } from './oneStrings.js';
 import { addBotSeat, removeBotSeat, isTableBot, withoutBots } from './tableBots.js';
-import { chatSay, type ChatLine } from './tableChat.js';
+import { chatSay, chatHistory, chatMute, type ChatLine } from './tableChat.js';
 import { aiAvailable, generateStory, type StoryInput } from './oneAi.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
@@ -617,6 +617,46 @@ export function again(matchId: string, byUserId: string, now: number = Date.now(
 
 export const activeMatches = (): OneMatch[] => [...matches.values()].filter(m => m.status === 'play');
 
+
+// ── The table chat: the living and the ghost channel ────────────────────────────
+
+/**
+ * While a game is going on there are TWO channels. The living talk to everybody (lobby, day, vote, reveal, expulsion, results);
+ * the deal and the night are silent for the living: it is the atmosphere and it keeps secrets (a possessed player cannot signal,
+ * nobody can coordinate during the move of the demon). The ghosts — the expelled and the watchers — have a channel of their own
+ * that the living never see (and may write in at night too: nothing they say can reach the living). Outside a game
+ * (lobby, results) everybody sees everything.
+ */
+export function isGhost(m: OneMatch, userId: string): boolean {
+  if (m.status !== 'play' || !m.game) return false;
+  if (m.players.some(p => p.userId === userId)) return m.game.seats.includes(userId) && !isAlive(m.game, userId);
+  return m.spectators.some(s => s.userId === userId);
+}
+/** The living cannot write in the deal and the night. */
+export const chatClosed = (m: OneMatch, userId: string): boolean => m.status === 'play' && (m.phase === 'deal' || m.phase === 'night') && !isGhost(m, userId);
+
+/** Writes a line (a ghost's is marked `watcher: true` and goes to the ghosts only), or why not: 'night', 'slow', 'muted', 'hidden'; null = not at this table. */
+export function say(m: OneMatch, userId: string, text: unknown, now: number = Date.now()): { line: ChatLine; ghost: boolean } | string | null {
+  if (chatClosed(m, userId)) return 'night';
+  const ghost = isGhost(m, userId);
+  const r = chatSay(m, userId, text, now);
+  if (r === null || typeof r === 'string') return r;
+  if (ghost) r.watcher = true;
+  return { line: r, ghost };
+}
+/** Who sees a line: everybody, or (a ghost's) the ghosts only. */
+export function audience(m: OneMatch, ghost: boolean): Seat[] {
+  const all: Seat[] = [...m.players, ...m.spectators];
+  return ghost ? all.filter(s => isGhost(m, s.userId)) : all;
+}
+/** What a viewer is given when he sits down or comes back: the ghost channel only if he is a ghost. */
+export function history(m: OneMatch, viewerUserId: string): ChatLine[] {
+  const lines = chatHistory(m);
+  if (m.status !== 'play') return lines;
+  return isGhost(m, viewerUserId) ? lines : lines.filter(l => !l.watcher);
+}
+export { chatMute };
+
 // ── What is sent to the screens ─────────────────────────────────────────────────
 
 export interface OneFinal {
@@ -719,6 +759,17 @@ export function stateFor(m: OneMatch, viewerUserId: string, now: number = Date.n
 }
 
 export const oneVoiceRoom = (matchId: string): string => `one_${matchId}`;
-export const oneVoiceRights = voiceRights('one', id => matches.get(id) ?? null);
+const baseVoiceRights = voiceRights('one', id => matches.get(id) ?? null);
+/**
+ * Who may be HEARD in the room `one_<id>`: the people at the table, but not the expelled while the game is on (they are ghosts:
+ * they listen, they never talk to the living) and never a watcher. The client re-joins when somebody is expelled, so the new
+ * token is listen-only at once; after the results everybody may talk again.
+ */
+export const oneVoiceRights = (room: string, identity: string): { canPublish: boolean } | null => {
+  const r = baseVoiceRights(room, identity);
+  if (!r || !r.canPublish) return r;
+  const m = matches.get(room.slice('one_'.length));
+  return { canPublish: !(m && isGhost(m, identity)) };
+};
 export function _reset(): void { matches.clear(); playerMatch.clear(); }
 export const allMatches = () => [...matches.values()];

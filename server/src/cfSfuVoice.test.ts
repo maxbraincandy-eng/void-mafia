@@ -13,8 +13,11 @@ function setup(env: Record<string, string | undefined> = { VOICE_MODE: 'cfsfu', 
   for (const k of ['VOICE_MODE', 'CF_SFU_APP_ID', 'CF_SFU_APP_SECRET']) { if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; }
   const calls: Call[] = [];
   let n = 0, fail = false;
+  let hook: ((url: string, body: any) => Response | undefined) | null = null;
   _setCfFetch((async (url: any, init: any) => {
     calls.push({ method: init.method, url: String(url), auth: init.headers.Authorization, body: init.body ? JSON.parse(init.body) : undefined });
+    const hooked = hook?.(String(url), init.body ? JSON.parse(init.body) : undefined);
+    if (hooked) return hooked;
     if (fail) return new Response(JSON.stringify({ errorCode: 'X', errorDescription: 'nope' }), { status: 500 });
     const u = String(url);
     let out: any = {};
@@ -34,9 +37,9 @@ function setup(env: Record<string, string | undefined> = { VOICE_MODE: 'cfsfu', 
     const socket: any = { id, data: { profileId: pid }, on: (ev: string, f: Handler) => h.set(ev, f) };
     registerCfSfuVoice(io, socket, { privateRoomFor: () => null });
     const ask = (ev: string, data: any) => new Promise<any>(res => h.get(ev)!(data, res));
-    return { ask, fire: (ev: string) => h.get(ev)!({}) };
+    return { ask, fire: (ev: string, data: any = {}) => h.get(ev)!(data) };
   };
-  return { calls, emitted, mk, fail: (v: boolean) => { fail = v; } };
+  return { calls, emitted, mk, fail: (v: boolean) => { fail = v; }, hook: (f: typeof hook) => { hook = f; } };
 }
 const clear = () => { _cfRooms().clear(); _setCfFetch(null); for (const k of ['VOICE_MODE', 'CF_SFU_APP_ID', 'CF_SFU_APP_SECRET']) delete process.env[k]; };
 
@@ -194,5 +197,167 @@ test('a publisher who leaves before cf:pushed never announces (timer cleared)', 
     assert.equal(t.emitted.filter(e => e.ev === 'cf:published').length, 0);
     a.fire('disconnect');   // the timer is cleared on leave, so nothing fires late
     assert.equal(t.emitted.filter(e => e.ev === 'cf:published').length, 0);
+  } finally { clear(); }
+});
+
+const has = (t: ReturnType<typeof setup>, ev: string, to: string) => t.emitted.some(e => e.ev === ev && e.to === to);
+const closes = (t: ReturnType<typeof setup>) => t.calls.filter(c => c.url.endsWith('/tracks/close'));
+
+test('a duplicate cf:join from the same socket replaces the old membership: one member, old tracks closed, others told', async () => {
+  const t = setup();
+  try {
+    const a = t.mk('sa', 'pa'), b = t.mk('sb', 'pb');
+    await a.ask('cf:join', { room: 'r7', identity: 'pa', publish: true });
+    const p1 = await a.ask('cf:push', { sdp: SDP, mid: '0' }); a.fire('cf:pushed');
+    await b.ask('cf:join', { room: 'r7', identity: 'pb', publish: true });
+    t.emitted.length = 0; t.calls.length = 0;
+    const j2 = await a.ask('cf:join', { room: 'r7', identity: 'pa', publish: true });   // e.g. the phone's recovery
+    assert.equal(j2.ok, true);
+    assert.equal(_cfRooms().get('r7')!.size, 2);
+    // the old push is closed at Cloudflare and b heard the old membership go, then the new one arrive
+    assert.equal(closes(t).filter(c => c.url.includes(`/sessions/${p1.sessionId}/`)).length, 1);
+    assert.ok(t.emitted.some(e => e.to === 'sb' && e.ev === 'cf:left' && e.msg.sid === 'sa'));
+    assert.ok(t.emitted.some(e => e.to === 'sb' && e.ev === 'cf:peer' && e.msg.sid === 'sa' && e.msg.joined === true));
+    // the new membership can publish again (the old "already publishing" claim is gone)
+    const p2 = await a.ask('cf:push', { sdp: SDP, mid: '0' });
+    assert.equal(p2.ok, true); assert.notEqual(p2.sessionId, p1.sessionId);
+  } finally { clear(); }
+});
+
+test('after a network change the new socket (same page id) replaces the ghost of the old one; another phone with the same identity stays', async () => {
+  const t = setup();
+  try {
+    const ghost = t.mk('old', 'pa'), other = t.mk('other', 'pa'), watcher = t.mk('w', 'pw');
+    await ghost.ask('cf:join', { room: 'r8', identity: 'pa', publish: true, cid: 'page-1' });
+    const gp = await ghost.ask('cf:push', { sdp: SDP, mid: '0' }); ghost.fire('cf:pushed');
+    await other.ask('cf:join', { room: 'r8', identity: 'pa', publish: true, cid: 'page-2' });   // a second phone, same identity
+    await watcher.ask('cf:join', { room: 'r8', identity: 'pw', publish: false });
+    t.emitted.length = 0; t.calls.length = 0;
+    const fresh = t.mk('new', 'pa');   // the same page, a new socket id
+    const j = await fresh.ask('cf:join', { room: 'r8', identity: 'pa', publish: true, cid: 'page-1' });
+    assert.equal(j.ok, true);
+    const ids = [..._cfRooms().get('r8')!.keys()].sort();
+    assert.deepEqual(ids, ['new', 'other', 'w']);   // the ghost is gone, the other phone is not
+    assert.ok(!j.peers.some((p: any) => p.sid === 'old'));
+    assert.ok(!j.published.some((p: any) => p.sid === 'old'));
+    await new Promise(r => setTimeout(r, 20));
+    assert.ok(has(t, 'cf:left', 'w') && t.emitted.some(e => e.to === 'w' && e.ev === 'cf:left' && e.msg.sid === 'old'));
+    assert.equal(closes(t).filter(c => c.url.includes(`/sessions/${gp.sessionId}/`)).length, 1);
+    ghost.fire('disconnect');   // the ghost's own timeout later: nothing more happens
+    assert.equal(_cfRooms().get('r8')!.size, 3);
+    // a cid that is not a safe string is ignored (nothing is evicted)
+    const odd = t.mk('odd', 'pa');
+    await odd.ask('cf:join', { room: 'r8', identity: 'pa', publish: true, cid: 'bad id with spaces' });
+    assert.equal(_cfRooms().get('r8')!.size, 4);
+  } finally { clear(); }
+});
+
+test('a socket disconnect removes the member, closes push and pull tracks at Cloudflare, tells the room, and empties the room', async () => {
+  const t = setup();
+  try {
+    const a = t.mk('sa', 'pa'), b = t.mk('sb', 'pb');
+    await a.ask('cf:join', { room: 'r9', identity: 'pa', publish: true });
+    const pa = await a.ask('cf:push', { sdp: SDP, mid: '0' }); a.fire('cf:pushed');
+    await b.ask('cf:join', { room: 'r9', identity: 'pb', publish: true });
+    await b.ask('cf:pull', { tracks: [{ sessionId: pa.sessionId, trackName: 'mic' }] });
+    t.emitted.length = 0; t.calls.length = 0;
+    b.fire('disconnect');
+    await new Promise(r => setTimeout(r, 20));
+    assert.equal(_cfRooms().get('r9')!.size, 1);
+    assert.equal(closes(t).length, 1);   // b's pulled track (b published nothing)
+    assert.ok(t.emitted.some(e => e.to === 'sa' && e.ev === 'cf:peer' && e.msg.joined === false && e.msg.sid === 'sb'));
+    a.fire('disconnect');
+    await new Promise(r => setTimeout(r, 20));
+    assert.equal(_cfRooms().has('r9'), false);
+    assert.equal(closes(t).length, 2);   // a's push
+    b.fire('disconnect');   // twice is harmless
+  } finally { clear(); }
+});
+
+test('cf:resetpull gives the member a new Cloudflare pull session; the same track can be pulled again on it', async () => {
+  const t = setup();
+  try {
+    const a = t.mk('sa', 'pa'), b = t.mk('sb', 'pb');
+    await a.ask('cf:join', { room: 'r10', identity: 'pa', publish: true });
+    const pa = await a.ask('cf:push', { sdp: SDP, mid: '0' }); a.fire('cf:pushed');
+    await b.ask('cf:join', { room: 'r10', identity: 'pb', publish: true });
+    const want = { tracks: [{ sessionId: pa.sessionId, trackName: 'mic' }] };
+    assert.ok((await b.ask('cf:pull', want)).sdp);
+    assert.equal((await b.ask('cf:pull', want)).sdp, null);   // already pulled on this session
+    const oldSession = _cfRooms().get('r10')!.get('sb')!.pullSession;
+    t.calls.length = 0;
+    const r = await b.ask('cf:resetpull', { why: 'stalled!!<x>' });
+    assert.equal(r.ok, true);
+    const me = _cfRooms().get('r10')!.get('sb')!;
+    assert.notEqual(me.pullSession, oldSession); assert.equal(me.pulled.size, 0);
+    assert.ok(t.calls.some(c => c.url.endsWith('/sessions/new')));
+    await new Promise(r => setTimeout(r, 20));
+    assert.ok(t.calls.some(c => c.url.includes(`/sessions/${oldSession}/tracks/close`)));   // best effort on the old one
+    assert.ok((await b.ask('cf:pull', want)).sdp);
+    assert.ok(t.calls.some(c => c.url.includes(`/sessions/${me.pullSession}/tracks/new`)));
+    // not in a room / not publishing a room: a clean error
+    assert.equal((await t.mk('x', 'px').ask('cf:resetpull', {})).ok, false);
+  } finally { clear(); }
+});
+
+test('Cloudflare says the pull session is gone: the phone is told to reset (reset:true); other errors are not', async () => {
+  const t = setup();
+  try {
+    const a = t.mk('sa', 'pa'), b = t.mk('sb', 'pb');
+    await a.ask('cf:join', { room: 'r11', identity: 'pa', publish: true });
+    const pa = await a.ask('cf:push', { sdp: SDP, mid: '0' }); a.fire('cf:pushed');
+    await b.ask('cf:join', { room: 'r11', identity: 'pb', publish: true });
+    const want = { tracks: [{ sessionId: pa.sessionId, trackName: 'mic' }] };
+    t.hook(u => (u.endsWith('/tracks/new') ? new Response(JSON.stringify({ errorCode: 'SESSION_ERROR', errorDescription: 'Session not found' }), { status: 404 }) : undefined));
+    const r = await b.ask('cf:pull', want);
+    assert.equal(r.ok, false); assert.equal(r.reset, true);
+    t.hook(u => (u.endsWith('/tracks/new') ? new Response(JSON.stringify({ errorCode: 'X', errorDescription: 'boom' }), { status: 500 }) : undefined));
+    const r2 = await b.ask('cf:pull', want);
+    assert.equal(r2.ok, false); assert.equal(r2.reset, undefined);
+  } finally { clear(); }
+});
+
+test('a listener who cannot pull a long-published track makes the publisher rebuild (once per window); a fresh publisher is left alone', async () => {
+  const t = setup();
+  const realNow = Date.now;
+  try {
+    const a = t.mk('sa', 'pa'), b = t.mk('sb', 'pb');
+    await a.ask('cf:join', { room: 'r12', identity: 'pa', publish: true });
+    const pa = await a.ask('cf:push', { sdp: SDP, mid: '0' }); a.fire('cf:pushed');
+    await b.ask('cf:join', { room: 'r12', identity: 'pb', publish: true });
+    const want = { tracks: [{ sessionId: pa.sessionId, trackName: 'mic' }] };
+    t.hook(u => (u.endsWith('/tracks/new') ? new Response(JSON.stringify({ requiresImmediateRenegotiation: false, tracks: [{ trackName: 'mic', sessionId: pa.sessionId, errorCode: 'track_not_found' }] }), { status: 200 }) : undefined));
+    await b.ask('cf:pull', want);   // just announced: could be a race, no poke
+    assert.equal(t.emitted.filter(e => e.ev === 'cf:rebuild').length, 0);
+    const t0 = realNow();
+    Date.now = () => t0 + 30_000;
+    await b.ask('cf:pull', want);
+    const pokes = t.emitted.filter(e => e.ev === 'cf:rebuild');
+    assert.equal(pokes.length, 1); assert.equal(pokes[0]!.to, 'sa');
+    await b.ask('cf:pull', want);   // within the window: not again
+    assert.equal(t.emitted.filter(e => e.ev === 'cf:rebuild').length, 1);
+    Date.now = () => t0 + 60_000;
+    await b.ask('cf:pull', want);
+    assert.equal(t.emitted.filter(e => e.ev === 'cf:rebuild').length, 2);
+  } finally { Date.now = realNow; clear(); }
+});
+
+test('cf:mic is remembered and relayed to the others; a late joiner sees it in peers; an unknown member has no mic field', async () => {
+  const t = setup();
+  try {
+    const a = t.mk('sa', 'pa'), b = t.mk('sb', 'pb');
+    await a.ask('cf:join', { room: 'r13', identity: 'pa', publish: true });
+    await b.ask('cf:join', { room: 'r13', identity: 'pb', publish: true });
+    t.emitted.length = 0;
+    a.fire('cf:mic');   // no payload: counts as off
+    a.fire('cf:mic', { on: true });
+    const ev = t.emitted.filter(e => e.ev === 'cf:mic');
+    assert.equal(ev.length, 2);
+    assert.ok(ev.every(e => e.to === 'sb' && e.msg.sid === 'sa'));
+    assert.deepEqual(ev.map(e => e.msg.on), [false, true]);
+    const c = t.mk('sc', 'pc');
+    const jc = await c.ask('cf:join', { room: 'r13', identity: 'pc', publish: false });
+    assert.equal(jc.peers.find((p: any) => p.sid === 'sa').mic, true);
+    assert.equal(jc.peers.find((p: any) => p.sid === 'sb').mic, undefined);
   } finally { clear(); }
 });
