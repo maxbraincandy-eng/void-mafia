@@ -17,7 +17,7 @@ export const GAME_TITLES = {
     jk: { title: 'ჯოკერი', emoji: '🃏' }, lies: { title: 'ტყუილების ოსტატი', emoji: '🎭' }, lk: { title: 'ლუდო', emoji: '🎲' },
     ld: { title: 'ლუდო', emoji: '🎲' }, sensei: { title: 'სენსეის კუჭები', emoji: '🥟' }, spyfall: { title: 'ჯაშუში', emoji: '🕵️' },
     xm: { title: 'მაფია ჰოსტით', emoji: '🎬' }, tel: { title: 'გატეხილი ტელეფონი', emoji: '📞' }, toko: { title: 'თოკო და ქაშაყუნები', emoji: '🎣' },
-    trust: { title: 'ნდობა თუ ღალატი', emoji: '🤝' }, one: { title: 'ერთი ღამე', emoji: '🌙' }, bnk: { title: 'ბუნკერი', emoji: '☢️' }, uno: { title: 'UNO', emoji: '🎴' }, wp: { title: 'ერთად ყურება', emoji: '📺' },
+    trust: { title: 'ნდობა თუ ღალატი', emoji: '🤝' }, one: { title: 'აზაზელი', emoji: '😈' }, bnk: { title: 'ბუნკერი', emoji: '☢️' }, uno: { title: 'UNO', emoji: '🎴' }, wp: { title: 'ერთად ყურება', emoji: '📺' },
     whosaid: { title: 'ვინ თქვა?', emoji: '💬' }, www: { title: 'ვინ იქნება მილიონერი', emoji: '❓' }, yavela: { title: 'ყაველას თავგადასავალი', emoji: '🏆' },
 };
 /** Count the sockets in the rooms `prefix:*`. A socket in two rooms of one game counts once. */

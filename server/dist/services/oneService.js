@@ -1,19 +1,18 @@
 /**
- * ერთი ღამე — the rooms, the clock and what each person is allowed to see.
+ * აზაზელი — the rooms, the clock and what each person is allowed to see.
  *
- * The rules are in oneCore.ts. This file is the table: who sits, the phase and its clock (deal -> night, one fixed-length
- * step after another -> day -> vote -> reveal -> results), and the one rule that matters most: every card and every night
- * action lives HERE only. `stateFor` sends each viewer their own cards and what they have learned, never anybody else's,
- * and the clock of a night step is the same whether or not the role exists, so neither the cards nor the timing give
- * anything away.
+ * The rules are in oneCore.ts. This file is the table: who sits, the phase and its clock (deal -> night -> day -> vote
+ * [-> runoff] -> reveal -> expulsion -> night ... -> results), and the one rule that matters most: where the demons are
+ * lives HERE only. `stateFor` sends each viewer whether HE is possessed, never anybody else's state, until the table
+ * expels somebody (then only "possessed or not" of that person) or the game is over. The night is the same length and
+ * shows the same thing whoever acts, so neither the screens nor the timing give anything away.
  */
 import { randomBytes } from 'crypto';
-import { ENGINE, MIN_PLAYERS, MAX_PLAYERS, nightSteps, DEFAULT_SETTINGS, cleanSettings, presetFor, validateRoles, countCards, deal, rememberDeal, openStep, actionStep, actorsOf, cleanAction, autoAction, doAction, snapshot, resolveVote, judge, seatRoles, midRoles, roleAt, fastMode, } from './oneCore.js';
-import { E } from './oneStrings.js';
+import { ENGINE, MIN_PLAYERS, MAX_PLAYERS, TWO_AZAZEL_MIN, EXORCIST_WINDOW, DEFAULT_SETTINGS, cleanSettings, settingsIssue, roleCounts, pickHosts, cleanProtect, autoProtect, moveDemons, resolveRound, judge, fastMode, } from './oneCore.js';
+import { E, BOT_LINES } from './oneStrings.js';
 import { addBotSeat, removeBotSeat, isTableBot, withoutBots } from './tableBots.js';
 import { chatSay } from './tableChat.js';
 import { aiAvailable, generateStory } from './oneAi.js';
-import { ROLE_NAME } from './oneStrings.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
 export const DEAL_MS = 8000;
@@ -21,14 +20,14 @@ export const VOTE_MS = 45000;
 /** Once everybody has voted: this long to change a mind. */
 export const LOCK_MS = 3000;
 /** Who voted for whom: at least HOLD_MS on the screen, then everybody's "continue" (or this long) moves on. */
-export const REVEAL_MS = 10000;
+export const REVEAL_MS = 12000;
 export const HOLD_MS = 6000;
-/** The dead and the winning side. */
-export const DEATH_MS = 8000;
-export const DEATH_HOLD_MS = 3000;
+/** The expelled one and what was inside. */
+export const EXPEL_MS = 9000;
+export const EXPEL_HOLD_MS = 4000;
 /** Everybody is ready to vote: the vote opens after this notice. */
 export const GRACE_MS = 3000;
-/** A finished game stays on the screen this long (the chronicle and the cards are read here) before everybody goes back to the lobby. */
+/** A finished game stays on the screen this long (the journey and the votes are read here) before everybody goes back to the lobby. */
 export const RESULTS_MS = 180000;
 export const IDLE_CLOSE_MS = 60000;
 const GC_MS = 3 * 60 * 60 * 1000;
@@ -42,15 +41,11 @@ let storyGen = i => generateStory(i);
 export function _setStoryGen(fn) { storyGen = fn ?? (i => generateStory(i)); }
 let rng = Math.random;
 export function _setRng(fn) { rng = fn; }
-const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-} return a; };
 /** Test-only: shorter phases. */
-const timing = { deal: DEAL_MS, vote: VOTE_MS, reveal: REVEAL_MS, lock: LOCK_MS, hold: HOLD_MS, death: DEATH_MS, deathHold: DEATH_HOLD_MS, grace: GRACE_MS };
-export function _setTiming(t) { Object.assign(timing, { deal: DEAL_MS, vote: VOTE_MS, reveal: REVEAL_MS, lock: LOCK_MS, hold: HOLD_MS, death: DEATH_MS, deathHold: DEATH_HOLD_MS, grace: GRACE_MS }, t ?? {}); }
+const timing = { deal: DEAL_MS, vote: VOTE_MS, reveal: REVEAL_MS, lock: LOCK_MS, hold: HOLD_MS, expel: EXPEL_MS, expelHold: EXPEL_HOLD_MS, grace: GRACE_MS };
+export function _setTiming(t) { Object.assign(timing, { deal: DEAL_MS, vote: VOTE_MS, reveal: REVEAL_MS, lock: LOCK_MS, hold: HOLD_MS, expel: EXPEL_MS, expelHold: EXPEL_HOLD_MS, grace: GRACE_MS }, t ?? {}); }
 if (fastMode())
-    _setTiming({ deal: 1500, vote: 6000, reveal: 3500, lock: 800, hold: 1500, death: 2500, deathHold: 800, grace: 800 });
+    _setTiming({ deal: 2800, vote: 6000, reveal: 5500, lock: 800, hold: 1500, expel: 6500, expelHold: 800, grace: 800 });
 const matches = new Map();
 const playerMatch = new Map();
 const code6 = () => {
@@ -81,8 +76,8 @@ export function tableOf(userId) { const id = playerMatch.get(userId); return id 
 export function createMatch(hostId, socketId, nickname, who, now = Date.now()) {
     const id = randomBytes(8).toString('hex');
     const m = {
-        id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, settings: { ...DEFAULT_SETTINGS, roles: {}, ...(fastMode() ? { step: 4, day: 25 } : {}) },
-        phase: 'deal', step: -1, deadline: 0, game: null, gameNo: 0, story: 'off', storyText: null, createdAt: now, idleSince: null,
+        id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, settings: { ...DEFAULT_SETTINGS, ...(fastMode() ? { night: 4, day: 25 } : {}) },
+        phase: 'deal', deadline: 0, game: null, gameNo: 0, story: 'off', storyText: null, createdAt: now, idleSince: null,
         players: [], spectators: [], kicked: new Set(), nudgedAt: new Map(),
     };
     m.players.push(seatOf(hostId, socketId, nickname, who));
@@ -246,27 +241,21 @@ const listItem = (m) => ({
 export const listMatches = () => [...matches.values()].filter(m => m.status === 'lobby' && hasSomeoneIn(real(m)) && m.players.length < m.maxPlayers).map(listItem);
 export const listWatchable = () => [...matches.values()].filter(m => hasSomeoneIn(real(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
 const no = (error) => ({ ok: false, error });
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+} return a; };
 /** The roles that would be dealt to the people at the table now. */
-export const effectiveCounts = (m) => m.settings.rolesMode === 'auto' ? presetFor(humans(m).length) : { ...m.settings.roles };
-export function rolesBlock(counts, n) {
-    const v = validateRoles(counts, n);
-    if (!v)
-        return null;
-    if (v.code === 'cards')
-        return E.cardsCount(v.have, v.need);
-    if (v.code === 'mafia')
-        return E.needMafia;
-    if (v.code === 'brothers')
-        return E.brotherPair;
-    return E.tooMany(ROLE_NAME[v.role], v.max);
-}
+export const effectiveCounts = (m) => roleCounts(m.settings, humans(m).length);
 export function startBlock(m) {
     const n = humans(m).length;
     if (n < MIN_PLAYERS)
         return E.minPlayers(MIN_PLAYERS);
     if (humans(m).filter(p => p.connected).length < n)
         return E.offline;
-    return rolesBlock(effectiveCounts(m), n);
+    if (settingsIssue(m.settings, n))
+        return E.twoAzazels(TWO_AZAZEL_MIN);
+    return null;
 }
 export function setSettings(matchId, byUserId, input) {
     const m = matches.get(matchId);
@@ -274,30 +263,35 @@ export function setSettings(matchId, byUserId, input) {
         return no(E.hostOnlySettings);
     if (m.status !== 'lobby')
         return no(E.started);
-    const before = m.settings;
-    m.settings = cleanSettings(input, m.settings);
-    // Switching to hand-picked roles starts from what the automatic set would have been.
-    if (before.rolesMode === 'auto' && m.settings.rolesMode === 'manual' && countCards(m.settings.roles) === 0)
-        m.settings.roles = presetFor(humans(m).length);
+    const next = cleanSettings(input, m.settings);
+    // Two Azazels are chosen only while the table is big enough (a table that shrinks later is stopped at the start).
+    if (next.azazels === 2 && m.settings.azazels !== 2 && settingsIssue(next, humans(m).length))
+        return no(E.twoAzazels(TWO_AZAZEL_MIN));
+    m.settings = next;
     return { ok: true, match: m };
 }
+const aliveIds = (g) => g.seats.filter(s => !g.out.some(o => o.id === s));
+const isAlive = (g, id) => g.seats.includes(id) && !g.out.some(o => o.id === id);
+const liveDemons = (g) => g.demons.filter(d => d.alive);
+const hostsNow = (g) => liveDemons(g).map(d => d.host);
+const exWindowMs = (m) => Math.round(m.settings.night * 1000 * EXORCIST_WINDOW);
 function beginGame(m, now) {
     const seats = shuffle(humans(m).map(p => p.userId));
-    const counts = effectiveCounts(m);
-    const board = deal(seats, counts, rng);
-    rememberDeal(board);
-    const start = seatRoles(board);
+    const hosts = pickHosts(seats, m.settings.azazels, rng);
+    const exorcistId = m.settings.exorcist ? seats[Math.floor(rng() * seats.length)] : null;
     m.gameNo++;
     m.game = {
-        no: m.gameNo, seats, names: Object.fromEntries(humans(m).map(p => [p.userId, p.nickname])), counts, start, mid0: midRoles(board), board,
-        notes: Object.fromEntries(seats.map(s => [s, [{ s: -1, i: { k: 'start', role: start[s] } }]])),
-        steps: nightSteps(counts), stepApplied: false, chron: [], votes: {}, ready: new Set(), cont: new Set(), readyAt: null, phaseAt: now, botKey: '', botAt: new Map(), botDone: new Set(), outcome: null, verdict: null, endRoles: null, endMid: null,
+        no: m.gameNo, seats, names: Object.fromEntries(humans(m).map(p => [p.userId, p.nickname])),
+        roles: Object.fromEntries(seats.map(s => [s, s === exorcistId ? 'exorcist' : 'citizen'])), exorcistId,
+        demons: hosts.map(h => ({ host: h, alive: true, trail: [h] })), out: [], nights: [], days: [], n: 0,
+        log: Object.fromEntries(seats.map(s => [s, [{ n: 0, possessed: hosts.includes(s) }]])),
+        nightAt: 0, protect: null, round: 'main', votes: {}, votes2: {}, candidates: [], ready: new Set(), cont: new Set(), readyAt: null, phaseAt: now,
+        botKey: '', botAt: new Map(), botDone: new Set(), expel: null, winner: null, winners: [],
     };
     m.story = 'off';
     m.storyText = null;
     m.status = 'play';
     m.phase = 'deal';
-    m.step = -1;
     m.deadline = now + timing.deal;
 }
 export function startMatch(matchId, byUserId, now = Date.now()) {
@@ -315,38 +309,8 @@ export function startMatch(matchId, byUserId, now = Date.now()) {
     return { ok: true, match: m };
 }
 // ── The clock ───────────────────────────────────────────────────────────────────
-const present = (m, id) => m.players.some(p => p.userId === id && !p.left && p.connected);
-const stepMs = (m) => m.settings.step * 1000;
-function pushChron(g, body) { if (body)
-    g.chron.push({ ...body, after: snapshot(g.board) }); }
-function mergeInfo(g, info, step) {
-    var _a;
-    for (const [seat, list] of Object.entries(info))
-        for (const i of list)
-            ((_a = g.notes)[seat] ?? (_a[seat] = [])).push({ s: step, i });
-}
-function enterStep(m, i, now) {
-    const g = m.game;
-    m.phase = 'night';
-    m.step = i;
-    m.deadline = now + stepMs(m);
-    g.stepApplied = false;
-    const r = openStep(g.board, g.start, g.steps[i]);
-    mergeInfo(g, r.info, i);
-    pushChron(g, r.chron);
-}
-/** The step's own choice, if it was not made in time: random, or nothing where that is logical. */
-function closeStep(m) {
-    const g = m.game;
-    const step = g.steps[m.step];
-    if (!actionStep(g.start, step) || g.stepApplied)
-        return;
-    const actor = actorsOf(g.start, step)[0];
-    const r = doAction(g.board, step, actor, autoAction(step, actor, g.board, rng), true);
-    mergeInfo(g, r.info, m.step);
-    pushChron(g, r.chron);
-    g.stepApplied = true;
-}
+/** Everybody who still has a say: alive, here and connected. Nobody waits for the rest. */
+const voters = (m) => { const g = m.game; return humans(m).filter(p => p.connected && isAlive(g, p.userId)); };
 export function advance(m, now = Date.now()) {
     if (m.status !== 'play' || !m.game)
         return null;
@@ -355,25 +319,13 @@ export function advance(m, now = Date.now()) {
         case 'deal':
             if (now < m.deadline)
                 return null;
-            enterStep(m, 0, now);
-            return { changed: true };
+            return startNight(m, now);
         case 'night':
             if (now < m.deadline)
                 return botsAct(m, now) ? { changed: true } : null;
-            closeStep(m);
-            if (m.step + 1 < g.steps.length)
-                enterStep(m, m.step + 1, now);
-            else {
-                m.phase = 'day';
-                m.step = -1;
-                m.deadline = now + m.settings.day * 1000;
-                g.ready = new Set();
-                g.readyAt = null;
-                g.phaseAt = now;
-            }
-            return { changed: true };
+            return endNight(m, now);
         case 'day': {
-            const who = humans(m).filter(p => p.connected);
+            const who = voters(m);
             if (now >= m.deadline)
                 return openVote(m, now);
             // Everybody here is ready: a short notice ("the vote starts in 3…") first, so the day never ends silently.
@@ -394,9 +346,10 @@ export function advance(m, now = Date.now()) {
         }
         case 'vote': {
             if (now >= m.deadline)
-                return reveal(m, now);
-            const voters = humans(m).filter(p => p.connected);
-            const allIn = voters.length > 0 && voters.every(p => g.votes[p.userId]);
+                return closeVote(m, now);
+            const votes = g.round === 'main' ? g.votes : g.votes2;
+            const who = voters(m);
+            const allIn = who.length > 0 && who.every(p => votes[p.userId]);
             if (allIn && m.deadline > now + timing.lock) {
                 m.deadline = now + timing.lock;
                 return { changed: true };
@@ -404,47 +357,126 @@ export function advance(m, now = Date.now()) {
             return botsAct(m, now) ? { changed: true } : null;
         }
         case 'reveal':
-        case 'death': {
-            const who = humans(m).filter(p => p.connected);
-            const hold = m.phase === 'reveal' ? timing.hold : timing.deathHold;
+        case 'expel': {
+            const who = voters(m);
+            const hold = m.phase === 'reveal' ? timing.hold : timing.expelHold;
             const all = who.length > 0 && who.every(p => g.cont.has(p.userId));
             if (now >= m.deadline || (all && now - g.phaseAt >= hold))
-                return m.phase === 'reveal' ? death(m, now) : finish(m, now);
+                return m.phase === 'reveal' ? afterReveal(m, now) : afterExpel(m, now);
             return botsAct(m, now) ? { changed: true } : null;
         }
         default: return null;
     }
 }
-function openVote(m, now) { m.phase = 'vote'; m.deadline = now + timing.vote; m.game.readyAt = null; m.game.phaseAt = now; return { changed: true }; }
-function reveal(m, now) {
+function startNight(m, now) {
     const g = m.game;
-    g.endRoles = seatRoles(g.board);
-    g.endMid = midRoles(g.board);
-    g.outcome = resolveVote(g.votes, g.endRoles);
-    g.verdict = judge(g.endRoles, g.outcome.dead);
+    // Checked here too, so no game can ever start a night that is already decided.
+    const w = judge(aliveIds(g).length, hostsNow(g).length);
+    if (w) {
+        g.winner = w;
+        return finish(m, now);
+    }
+    g.n++;
+    m.phase = 'night';
+    m.deadline = now + m.settings.night * 1000;
+    g.nightAt = now;
+    g.protect = null;
+    g.phaseAt = now;
+    return { changed: true };
+}
+/** The night is over: the exorcist's protection (or a random one), then every demon moves. Everybody is told about himself only. */
+function endNight(m, now) {
+    const g = m.game;
+    const alive = aliveIds(g);
+    let protectedId = null, auto = false;
+    if (g.exorcistId && alive.includes(g.exorcistId)) {
+        protectedId = g.protect && g.protect !== g.exorcistId && alive.includes(g.protect) ? g.protect : null;
+        if (!protectedId) {
+            protectedId = autoProtect(g.exorcistId, alive, rng);
+            auto = true;
+        }
+    }
+    const moves = moveDemons(alive, g.demons, protectedId, rng);
+    for (const mv of moves) {
+        const d = g.demons[mv.demon];
+        d.host = mv.to;
+        d.trail.push(mv.to);
+    }
+    g.nights.push({ n: g.n, protectedId, auto });
+    const hosts = hostsNow(g);
+    for (const s of alive)
+        g.log[s].push({ n: g.n, possessed: hosts.includes(s) });
+    m.phase = 'day';
+    m.deadline = now + m.settings.day * 1000;
+    g.ready = new Set();
+    g.readyAt = null;
+    g.phaseAt = now;
+    g.votes = {};
+    g.votes2 = {};
+    g.candidates = [];
+    g.round = 'main';
+    g.expel = null;
+    return { changed: true };
+}
+function openVote(m, now) { m.phase = 'vote'; m.deadline = now + timing.vote; m.game.readyAt = null; m.game.phaseAt = now; return { changed: true }; }
+function closeVote(m, now) {
+    const g = m.game;
     m.phase = 'reveal';
     m.deadline = now + timing.reveal;
     g.cont = new Set();
     g.phaseAt = now;
     return { changed: true };
 }
-/** After the votes were shown: the dead and the winning side. */
-function death(m, now) {
+/** After the votes were shown: a tie at the top goes to ONE runoff among the tied; otherwise somebody is expelled, or nobody. */
+function afterReveal(m, now) {
     const g = m.game;
-    m.phase = 'death';
-    m.deadline = now + timing.death;
+    const r = resolveRound(g.round === 'main' ? g.votes : g.votes2);
+    if (g.round === 'main' && r.tied.length > 1) {
+        g.round = 'runoff';
+        g.candidates = r.tied;
+        g.votes2 = {};
+        m.phase = 'vote';
+        m.deadline = now + timing.vote;
+        g.phaseAt = now;
+        g.cont = new Set();
+        return { changed: true };
+    }
+    const id = r.expelled;
+    let possessed = null;
+    if (id) {
+        const d = g.demons.find(x => x.alive && x.host === id);
+        possessed = !!d;
+        if (d)
+            d.alive = false;
+        g.out.push({ id, day: g.n, possessed });
+    }
+    const main = resolveRound(g.votes);
+    g.days.push({
+        day: g.n, votes: { ...g.votes }, counts: main.counts,
+        runoff: g.round === 'runoff' ? { candidates: [...g.candidates], votes: { ...g.votes2 }, counts: resolveRound(g.votes2).counts } : null,
+        expelled: id, possessed,
+    });
+    g.expel = { id, possessed };
+    g.winner = judge(aliveIds(g).length, hostsNow(g).length);
+    m.phase = 'expel';
+    m.deadline = now + timing.expel;
     g.cont = new Set();
     g.phaseAt = now;
     return { changed: true };
 }
+function afterExpel(m, now) {
+    const g = m.game;
+    return g.winner ? finish(m, now) : startNight(m, now);
+}
 function finish(m, now) {
     const g = m.game;
+    g.winners = g.winner === 'citizens' ? [...g.seats] : hostsNow(g);
     m.status = 'results';
     m.phase = 'results';
     m.deadline = now + RESULTS_MS;
     if (recorder) {
         try {
-            recorder({ at: now, bots: g.seats.some(isTableBot), players: withoutBots(g.seats.map(s => ({ userId: s, nickname: g.names[s], won: !!g.verdict.won[s] }))), winners: g.verdict.winners });
+            recorder({ at: now, bots: g.seats.some(isTableBot), players: withoutBots(g.seats.map(s => ({ userId: s, nickname: g.names[s], won: g.winners.includes(s) }))), winners: g.winners });
         }
         catch { /* the board is not worth a game */ }
     }
@@ -453,7 +485,6 @@ function finish(m, now) {
     return { changed: true };
 }
 // ── Bots (the host seats them in the lobby; they play from the same public facts a player has) ──
-const BOT_LINES = ['ჰმ, ძნელია გასაგები.', 'ვის რა აქვს სათქმელი?', 'ცოტა დაბნეული ვარ ამ ღამით 🤔', 'მოდი ყველამ ჩვენი ვერსია თქვას.', 'არ ვიცი, ვის ვენდო...', 'ჯერ ვუსმენ.', 'ვინმე ძალიან ჩუმადაა 👀'];
 export function addBot(matchId, byUserId) {
     const m = matches.get(matchId);
     if (!m)
@@ -463,7 +494,7 @@ export function addBot(matchId, byUserId) {
 }
 export function removeBot(matchId, byUserId, botId) {
     const m = matches.get(matchId);
-    return m && removeBotSeat(m, 'lobby', byUserId, botId) ? { ok: true, match: m } : no('ბოტი ვერ ვიპოვე.');
+    return m && removeBotSeat(m, 'lobby', byUserId, botId) ? { ok: true, match: m } : no(E.noBot);
 }
 /** True the first time `key` is due: its moment is picked (between `min` and `max` ms from first asked) and kept until the phase changes. */
 function botWhen(g, key, now, min, max) {
@@ -479,29 +510,14 @@ function botWhen(g, key, now, min, max) {
     g.botDone.add(key);
     return true;
 }
-/** A bot's night choice: always valid, random (the intriguer swaps two others). */
-function botNightAction(step, actor, board) {
-    if (step === 'intriguer') {
-        const others = Object.keys(board.cards).filter(s => s !== actor);
-        if (others.length < 2)
-            return null;
-        const a = others.splice(Math.floor(rng() * others.length), 1)[0];
-        return { kind: 'intriguer', a, b: others[Math.floor(rng() * others.length)] };
-    }
-    if (step === 'detective' && rng() < 0.3) {
-        const a = Math.floor(rng() * 3), b = (a + 1 + Math.floor(rng() * 2)) % 3;
-        return { kind: 'detective', mid: [a, b] };
-    }
-    return autoAction(step, actor, board, rng);
-}
 function botsAct(m, now) {
     const g = m.game;
     if (!g)
         return false;
-    const bots = g.seats.filter(id => m.players.some(p => p.userId === id && p.bot && !p.left));
+    const bots = aliveIds(g).filter(id => m.players.some(p => p.userId === id && p.bot && !p.left));
     if (bots.length === 0)
         return false;
-    const key = `${m.phase}:${m.step}`;
+    const key = `${m.phase}:${g.n}:${g.round}`;
     if (g.botKey !== key) {
         g.botKey = key;
         g.botAt = new Map();
@@ -510,22 +526,21 @@ function botsAct(m, now) {
     let did = false;
     for (const id of bots) {
         if (m.phase === 'night') {
-            const step = g.steps[m.step];
-            if (!actionStep(g.start, step) || g.stepApplied || actorsOf(g.start, step)[0] !== id)
+            // The exorcist bot protects a random other player, always inside his window.
+            if (id !== g.exorcistId || g.protect)
                 continue;
-            if (!botWhen(g, `act:${id}`, now, 300, Math.max(400, stepMs(m) * 0.6)))
+            if (!botWhen(g, `prot:${id}`, now, 300, Math.max(400, exWindowMs(m) * 0.7)))
                 continue;
-            const a = botNightAction(step, id, g.board);
-            const r = doAction(g.board, step, id, a);
-            mergeInfo(g, r.info, m.step);
-            pushChron(g, r.chron);
-            g.stepApplied = true;
-            did = true;
+            const t = autoProtect(id, aliveIds(g), rng);
+            if (t) {
+                g.protect = t;
+                did = true;
+            }
         }
         else if (m.phase === 'day') {
             const dayMs = m.settings.day * 1000;
             for (const i of [0, 1]) {
-                // 0–2 short lines, each only sometimes; never anything about a card.
+                // 0–2 short lines, each only sometimes; never anything about who is possessed.
                 if (!g.botAt.has(`say${i}:${id}`) && rng() < 0.45)
                     g.botDone.add(`say${i}:${id}`);
                 if (botWhen(g, `say${i}:${id}`, now, 2000 + i * 5000, Math.max(3000, dayMs * 0.5))) {
@@ -539,20 +554,21 @@ function botsAct(m, now) {
                 did = true;
             }
         }
-        else if (m.phase === 'reveal' || m.phase === 'death') {
-            const lo = (m.phase === 'reveal' ? timing.hold : timing.deathHold) + 300;
+        else if (m.phase === 'reveal' || m.phase === 'expel') {
+            const lo = (m.phase === 'reveal' ? timing.hold : timing.expelHold) + 300;
             if (!g.cont.has(id) && botWhen(g, `cont:${id}`, now, lo, lo + 2500)) {
                 g.cont.add(id);
                 did = true;
             }
         }
         else if (m.phase === 'vote') {
-            if (g.votes[id] || !botWhen(g, `vote:${id}`, now, 800, Math.max(1200, Math.min(6000, timing.vote * 0.4))))
+            const votes = g.round === 'main' ? g.votes : g.votes2;
+            if (votes[id] || !botWhen(g, `vote:${id}`, now, 800, Math.max(1200, Math.min(6000, timing.vote * 0.4))))
                 continue;
-            const others = g.seats.filter(s => s !== id);
-            if (others.length === 0)
+            const pool = (g.round === 'main' ? aliveIds(g) : g.candidates).filter(s => s !== id);
+            if (pool.length === 0)
                 continue;
-            g.votes[id] = others[Math.floor(rng() * others.length)];
+            votes[id] = pool[Math.floor(rng() * pool.length)];
             did = true;
         }
     }
@@ -561,26 +577,18 @@ function botsAct(m, now) {
 // ── The story (optional, and never waited for) ──────────────────────────────────
 function storyInput(m) {
     const g = m.game;
-    const o = g.outcome;
-    const v = g.verdict;
     const n = (id) => g.names[id] ?? '?';
-    const night = g.chron.map(c => {
-        const base = { ეტაპი: ROLE_NAME[c.k === 'mafia' ? 'mafia' : c.k === 'brother' ? 'brother' : c.k] };
-        switch (c.k) {
-            case 'mafia': return { ...base, მოქმედი: c.by.map(n), ...(c.role ? { შუა_ბარათი: ROLE_NAME[c.role] } : {}) };
-            case 'informant': return { ...base, მოქმედი: n(c.by), ნახა_მაფიოზები: c.saw.map(n) };
-            case 'brother': return { ...base, მოქმედი: c.by.map(n) };
-            case 'detective': return { ...base, მოქმედი: n(c.by), ...(c.player ? { შეხედა: n(c.player) } : { შუა_ბარათებს: c.saw.map(r => ROLE_NAME[r]) }) };
-            case 'pickpocket': return { ...base, მოქმედი: n(c.by), ბარათი_წაართვა: n(c.target), აიღო: ROLE_NAME[c.took], მისცა: ROLE_NAME[c.gave] };
-            case 'intriguer': return c.skipped ? { ...base, მოქმედი: n(c.by), არაფერი_გააკეთა: true } : { ...base, მოქმედი: n(c.by), გაცვალა: [n(c.a), n(c.b)] };
-            case 'drunk': return { ...base, მოქმედი: n(c.by), აიღო_შუადან: ROLE_NAME[c.took], დატოვა_შუაში: ROLE_NAME[c.gave] };
-            case 'insomniac': return { ...base, მოქმედი: n(c.by), ბარათი_შეიცვალა: c.changed };
-        }
-    });
+    const hostNights = (id) => g.demons.flatMap(d => d.trail.map((h, k) => (h === id ? k : -1)).filter(k => k >= 0));
     return {
-        players: g.seats.map(s => ({ name: n(s), start: ROLE_NAME[g.start[s]], final: ROLE_NAME[g.endRoles[s]], dead: o.dead.includes(s), won: !!v.won[s] })),
-        middle: { start: g.mid0.map(r => ROLE_NAME[r]), final: g.endMid.map(r => ROLE_NAME[r]) },
-        night, votes: Object.entries(g.votes).map(([from, to]) => ({ from: n(from), to: n(to) })), winners: v.winners.map(n),
+        players: g.seats.map(s => {
+            const o = g.out.find(x => x.id === s);
+            return { name: n(s), role: g.roles[s] === 'exorcist' ? 'ეგზორცისტი' : 'მოქალაქე', expelledOnDay: o?.day ?? null, wasPossessedWhenExpelled: o ? o.possessed : null, possessedAtNights: hostNights(s) };
+        }),
+        nights: g.nights.map(x => ({ ღამე: x.n, ეგზორცისტმა_დაიცვა: x.protectedId ? n(x.protectedId) : null })),
+        days: g.days.map(d => ({ დღე: d.day, ხმები: Object.entries(d.votes).map(([from, to]) => `${n(from)} → ${n(to)}`), გააძევეს: d.expelled ? n(d.expelled) : null, იყო_შეპყრობილი: d.possessed })),
+        demonTrails: g.demons.map(d => d.trail.map(n)),
+        winner: g.winner === 'citizens' ? 'ხალხმა გაიმარჯვა' : 'აზაზელმა გაიმარჯვა',
+        winners: g.winners.map(n),
     };
 }
 function requestStory(m) {
@@ -603,33 +611,29 @@ function requestStory(m) {
 }
 // ── What a player does ──────────────────────────────────────────────────────────
 const seated = (m, id) => !!m.game && m.game.seats.includes(id) && m.players.some(p => p.userId === id && !p.left);
-/** A night action by the seat whose STARTING card is the role being woken. Applied at once; the step still lasts its whole time. */
-export function act(matchId, userId, raw) {
+const inGame = (m, id) => seated(m, id) && isAlive(m.game, id);
+/** The exorcist's choice (an alive player other than himself), accepted during the first part of the night and changeable until it ends. */
+export function act(matchId, userId, raw, now = Date.now()) {
     const m = matches.get(matchId);
-    if (!m || m.status !== 'play' || m.phase !== 'night' || !m.game || !seated(m, userId))
+    if (!m || m.status !== 'play' || m.phase !== 'night' || !m.game || !inGame(m, userId))
         return no(E.notNow);
     const g = m.game;
-    const step = g.steps[m.step];
-    const kind = actionStep(g.start, step);
-    if (!kind || actorsOf(g.start, step)[0] !== userId)
-        return no(E.notYourStep);
-    if (g.stepApplied)
-        return no(E.alreadyDone);
-    const a = cleanAction(step, userId, raw, g.board);
-    if (!a)
+    if (g.exorcistId !== userId)
+        return no(E.notExorcist);
+    if (now - g.nightAt > exWindowMs(m))
+        return no(E.tooLate);
+    const t = cleanProtect(userId, aliveIds(g), raw && typeof raw === 'object' ? raw.target : raw);
+    if (!t)
         return no(E.badAction);
-    const r = doAction(g.board, step, userId, a);
-    mergeInfo(g, r.info, m.step);
-    pushChron(g, r.chron);
-    g.stepApplied = true;
+    g.protect = t;
     return { ok: true, match: m };
 }
-/** "I am ready to vote" (day: when everybody who is here is, a 3-second notice and the vote opens); "continue" on the vote reveal and the death screen. */
+/** "I am ready to vote" (day: when everybody who is here is, a 3-second notice and the vote opens); "continue" on the vote reveal and the expulsion. */
 export function ready(matchId, userId, on = true) {
     const m = matches.get(matchId);
-    if (!m || m.status !== 'play' || !m.game || !seated(m, userId))
+    if (!m || m.status !== 'play' || !m.game || !inGame(m, userId))
         return no(E.notNow);
-    const set = m.phase === 'day' ? m.game.ready : m.phase === 'reveal' || m.phase === 'death' ? m.game.cont : null;
+    const set = m.phase === 'day' ? m.game.ready : m.phase === 'reveal' || m.phase === 'expel' ? m.game.cont : null;
     if (!set)
         return no(E.notNow);
     if (on)
@@ -638,14 +642,15 @@ export function ready(matchId, userId, on = true) {
         set.delete(userId);
     return { ok: true, match: m };
 }
-/** A secret vote for one other player; it can be changed until the vote closes. */
+/** A secret vote for one other alive player (in a runoff: one of the tied); it can be changed until the vote closes. */
 export function vote(matchId, userId, target) {
     const m = matches.get(matchId);
-    if (!m || m.status !== 'play' || m.phase !== 'vote' || !m.game || !seated(m, userId))
+    if (!m || m.status !== 'play' || m.phase !== 'vote' || !m.game || !inGame(m, userId))
         return no(E.notNow);
-    if (typeof target !== 'string' || target === userId || !m.game.seats.includes(target))
+    const g = m.game;
+    if (typeof target !== 'string' || target === userId || !isAlive(g, target) || (g.round === 'runoff' && !g.candidates.includes(target)))
         return no(E.badVote);
-    m.game.votes[userId] = target;
+    (g.round === 'main' ? g.votes : g.votes2)[userId] = target;
     return { ok: true, match: m };
 }
 /** Back to the lobby: seats and host stay, the game is gone (also what ⛔ and "return" do). */
@@ -665,13 +670,12 @@ export function rematch(matchId, byUserId) {
         m.hostId = nextHost(real(m));
     m.status = 'lobby';
     m.phase = 'deal';
-    m.step = -1;
     m.game = null;
     m.story = 'off';
     m.storyText = null;
     return { ok: true, match: m };
 }
-/** "კიდევ ერთი ღამე": same room, same roles (the automatic set follows the number of people), a new game at once. */
+/** "ახალი რიტუალი": same room and settings, a new game at once (two Azazels fall back to one when the table is too small now). */
 export function again(matchId, byUserId, now = Date.now()) {
     const m = matches.get(matchId);
     if (!m || m.status !== 'results' || m.hostId !== byUserId)
@@ -679,65 +683,56 @@ export function again(matchId, byUserId, now = Date.now()) {
     const r = rematch(matchId, byUserId);
     if (!r.ok)
         return r;
-    // A hand-picked set that no longer fits the number of people goes back to the automatic one.
-    if (m.settings.rolesMode === 'manual' && rolesBlock(m.settings.roles, humans(m).length))
-        m.settings.rolesMode = 'auto';
+    if (settingsIssue(m.settings, humans(m).length))
+        m.settings = { ...m.settings, azazels: 1 };
     return startMatch(matchId, byUserId, now);
 }
 export const activeMatches = () => [...matches.values()].filter(m => m.status === 'play');
-/** Which sides won, for the banner: town, the mafia, the informant alone, the jester. */
-export function sidesOf(v, end) {
-    const out = [];
-    if (v.town)
-        out.push('town');
-    if (v.mafia)
-        out.push('mafia');
-    else if (v.winners.some(id => end[id] === 'informant'))
-        out.push('informant');
-    if (v.winners.some(id => end[id] === 'jester'))
-        out.push('jester');
-    return out;
-}
 export function stateFor(m, viewerUserId, now = Date.now()) {
     const g = m.game;
     const me = !!g && seated(m, viewerUserId);
-    const step = g && m.status === 'play' && m.phase === 'night' ? g.steps[m.step] : null;
-    const ended = m.phase === 'reveal' || m.phase === 'death' || m.status === 'results';
-    let act = null;
-    if (g && me && step) {
-        const kind = actionStep(g.start, step);
-        if (kind && actorsOf(g.start, step)[0] === viewerUserId)
-            act = { kind, done: g.stepApplied };
-    }
-    const n = (id) => g?.names[id] ?? '?';
-    const o = g?.outcome, v = g?.verdict;
-    const revealInfo = ended && g && o && g.endRoles ? {
-        votes: Object.entries(g.votes).map(([from, to]) => ({ from, to })), counts: o.counts,
-        // The votes come first; who died and who won is told on the next screen, so it is not sent before.
-        dead: m.phase === 'reveal' ? [] : o.dead.map(id => ({ id, role: g.endRoles[id], hunterOf: o.shots.find(s => s.target === id)?.hunter ?? null })), none: m.phase !== 'reveal' && o.dead.length === 0,
-        verdict: m.phase === 'reveal' || !v ? null : { sides: sidesOf(v, g.endRoles), winners: v.winners },
-    } : null;
-    const counts = g ? g.counts : effectiveCounts(m);
+    const alive = !!g && me && isAlive(g, viewerUserId);
+    const exOpen = !!g && me && m.phase === 'night' && g.exorcistId === viewerUserId && alive && now - g.nightAt <= exWindowMs(m);
+    const reveal = g && m.status === 'play' && m.phase === 'reveal'
+        ? (() => {
+            const votes = g.round === 'main' ? g.votes : g.votes2;
+            const r = resolveRound(votes);
+            return { round: g.round, votes: Object.entries(votes).map(([from, to]) => ({ from, to })), counts: r.counts, tied: g.round === 'main' ? r.tied : [], candidates: g.round === 'runoff' ? [...g.candidates] : [] };
+        })() : null;
+    const over = !!g?.winner;
     return {
-        id: m.id, code: m.code, status: m.status, hostId: m.hostId, maxPlayers: m.maxPlayers, settings: { ...m.settings, roles: { ...m.settings.roles } }, phase: m.phase,
+        id: m.id, code: m.code, status: m.status, hostId: m.hostId, maxPlayers: m.maxPlayers, settings: { ...m.settings }, phase: m.phase,
         left: m.status === 'play' ? Math.max(0, m.deadline - now) : 0,
         voteIn: g && m.phase === 'day' && g.readyAt !== null ? Math.max(0, g.readyAt + timing.grace - now) : null,
-        step: m.status === 'play' && m.phase === 'night' ? m.step : -1, stepRole: step, steps: nightSteps(g ? g.counts : effectiveCounts(m)).length, stepList: nightSteps(g ? g.counts : effectiveCounts(m)),
-        roles: counts, rolesIssue: m.status === 'lobby' ? rolesBlock(counts, humans(m).length) : null, preset: presetFor(humans(m).length),
+        n: g && m.status !== 'lobby' ? g.n : 0, exWindow: exWindowMs(m),
+        roles: g ? { azazel: g.demons.length, exorcist: g.exorcistId ? 1 : 0, citizen: g.seats.length - g.demons.length - (g.exorcistId ? 1 : 0) } : effectiveCounts(m),
+        settingsIssue: m.status === 'lobby' ? (settingsIssue(m.settings, humans(m).length) ? E.twoAzazels(TWO_AZAZEL_MIN) : null) : null,
         aiAvailable: aiAvailable(),
-        players: m.players.filter(p => !(p.left && m.status !== 'play')).map(p => ({
-            userId: p.userId, nickname: p.nickname, bot: !!p.bot, connected: p.connected, left: p.left, ...lookOf(p),
-            voted: m.phase === 'vote' && !!g?.votes[p.userId], ready: (m.phase === 'day' && !!g?.ready.has(p.userId)) || ((m.phase === 'reveal' || m.phase === 'death') && !!g?.cont.has(p.userId)),
-        })),
+        players: m.players.filter(p => !(p.left && m.status !== 'play')).map(p => {
+            const o = g?.out.find(x => x.id === p.userId) ?? null;
+            return {
+                userId: p.userId, nickname: p.nickname, bot: !!p.bot, connected: p.connected, left: p.left, ...lookOf(p),
+                voted: m.phase === 'vote' && !!g && !!(g.round === 'main' ? g.votes : g.votes2)[p.userId],
+                ready: !!g && ((m.phase === 'day' && g.ready.has(p.userId)) || ((m.phase === 'reveal' || m.phase === 'expel') && g.cont.has(p.userId))),
+                alive: !g || m.status === 'lobby' ? true : !o, out: o ? { day: o.day, possessed: o.possessed } : null,
+            };
+        }),
         me: {
-            playing: me, notes: me && g ? (g.notes[viewerUserId] ?? []).map(x => ({ ...x })) : [], act,
-            vote: me && m.phase === 'vote' ? g.votes[viewerUserId] ?? null : null, ready: me && (m.phase === 'day' ? !!g.ready.has(viewerUserId) : (m.phase === 'reveal' || m.phase === 'death') ? g.cont.has(viewerUserId) : false),
+            playing: me, alive,
+            role: me && g ? g.roles[viewerUserId] ?? null : null,
+            possessed: alive && g ? g.log[viewerUserId]?.at(-1)?.possessed ?? false : null,
+            log: me && g ? (g.log[viewerUserId] ?? []).map(x => ({ ...x })) : [],
+            act: g && me && g.exorcistId === viewerUserId && alive && m.phase === 'night' ? { open: exOpen, target: g.protect } : null,
+            vote: alive && m.phase === 'vote' && g ? (g.round === 'main' ? g.votes : g.votes2)[viewerUserId] ?? null : null,
+            ready: alive && !!g && (m.phase === 'day' ? g.ready.has(viewerUserId) : (m.phase === 'reveal' || m.phase === 'expel') ? g.cont.has(viewerUserId) : false),
         },
-        reveal: revealInfo,
-        final: m.status === 'results' && g && o && v && g.endRoles && g.endMid ? {
-            start: g.start, end: g.endRoles, midStart: g.mid0, midEnd: g.endMid, chron: g.chron,
-            votes: Object.entries(g.votes).map(([from, to]) => ({ from, to })), counts: o.counts, dead: o.dead, shots: o.shots,
-            verdict: { town: v.town, mafia: v.mafia, jester: v.jester, winners: v.winners },
+        reveal,
+        candidates: g && m.phase === 'vote' && g.round === 'runoff' ? [...g.candidates] : [],
+        expel: g && m.phase === 'expel' && g.expel ? { id: g.expel.id, possessed: g.expel.possessed, over, winner: over ? g.winner : null } : null,
+        final: m.status === 'results' && g && g.winner ? {
+            winner: g.winner, winners: g.winners, roles: g.roles,
+            demons: g.demons.map(d => ({ trail: [...d.trail], destroyedDay: d.alive ? null : g.out.find(o => o.id === d.host)?.day ?? null })),
+            nights: g.nights.map(x => ({ ...x })), days: g.days, out: g.out.map(x => ({ ...x })),
             story: { state: m.story, text: m.storyText },
         } : null,
         spectators: publicWatchers(m),
@@ -749,5 +744,4 @@ export const oneVoiceRoom = (matchId) => `one_${matchId}`;
 export const oneVoiceRights = voiceRights('one', id => matches.get(id) ?? null);
 export function _reset() { matches.clear(); playerMatch.clear(); }
 export const allMatches = () => [...matches.values()];
-export { roleAt };
 //# sourceMappingURL=oneService.js.map

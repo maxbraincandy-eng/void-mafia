@@ -85,7 +85,7 @@ export function registerOneHandlers(io, socket) {
     setBotChatHook((m, line) => io.to(ROOM(m.id)).emit('one:tchat', { id: m.id, ...line }));
     registerTableExtras(io, socket, {
         lobby: { all: allMatches, get: getMatch, over: 'results', lobby: 'lobby', rematch, returnMs: RESULTS_MS },
-        prefix: 'one', bots: { add: addBot, remove: removeBot }, label: 'ერთი ღამე', room: ROOM, getMatch, getMatchByCode, spectate: spectateMatch, kick: kickFromTable, transferHost, nudge,
+        prefix: 'one', bots: { add: addBot, remove: removeBot }, label: 'აზაზელი', room: ROOM, getMatch, getMatchByCode, spectate: spectateMatch, kick: kickFromTable, transferHost, nudge,
         listWatchable, stateFor, broadcast: broadcastState, settle, leaveOther: leaveOtherTable, onWatch: () => { },
     });
     const on = (event, handler) => socket.on(`one:${event}`, (a, b) => {
@@ -145,7 +145,7 @@ export function registerOneHandlers(io, socket) {
     };
     on('settings', run((id, d) => setSettings(id, uid(), d.settings)));
     on('start', run(id => startMatch(id, uid()), true));
-    /** A night action: only the seat whose starting card is the woken role is answered, and only "done" goes to the room. */
+    /** The exorcist's choice for the night: only he is answered, and the room is told nothing of it. */
     on('act', run((id, d) => act(id, uid(), d.action)));
     on('ready', run((id, d) => ready(id, uid(), d.on !== false), true));
     on('vote', run((id, d) => vote(id, uid(), d.target), true));

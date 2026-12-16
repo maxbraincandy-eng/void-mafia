@@ -1,8 +1,8 @@
 /**
- * ერთი ღამე — socket handlers and the loop that moves the rooms on by the clock.
+ * აზაზელი — socket handlers and the loop that moves the rooms on by the clock.
  *
  * The rules are in services/oneCore.ts, the room in services/oneService.ts. This file hears a request, asks them, and
- * tells the room: every viewer gets their OWN state (`one:state`), so cards and night actions are never broadcast.
+ * tells the room: every viewer gets their OWN state (`one:state`), so who is possessed is never broadcast.
  */
 import { Server, Socket } from 'socket.io';
 import { ServerToClientEvents, ClientToServerEvents, InterServerEvents, SocketData } from './types/index.js';

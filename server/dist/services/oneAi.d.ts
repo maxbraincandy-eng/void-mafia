@@ -5,20 +5,15 @@ export declare const aiAvailable: () => boolean;
 export interface StoryInput {
     players: Array<{
         name: string;
-        start: string;
-        final: string;
-        dead: boolean;
-        won: boolean;
+        role: string;
+        expelledOnDay: number | null;
+        wasPossessedWhenExpelled: boolean | null;
+        possessedAtNights: number[];
     }>;
-    middle: {
-        start: string[];
-        final: string[];
-    };
-    night: Array<Record<string, unknown>>;
-    votes: Array<{
-        from: string;
-        to: string;
-    }>;
+    nights: Array<Record<string, unknown>>;
+    days: Array<Record<string, unknown>>;
+    demonTrails: string[][];
+    winner: string;
     winners: string[];
 }
 export interface AiDeps {

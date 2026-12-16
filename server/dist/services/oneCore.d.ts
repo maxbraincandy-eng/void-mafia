@@ -1,241 +1,104 @@
 /**
- * ერთი ღამე — the rules, with no table and no sockets: the cards, the night, the vote and who wins.
+ * აზაზელი — the rules, with no table and no sockets: the possession, the night, the vote and who wins.
+ * (The internal prefix is still `one`: files, socket events `one:*` and the room kit are unchanged; only the game is new.)
  *
  * INTERPRETATIONS of the owner's text where it could be read two ways (each is also in the report):
- *  1. A card is an individual object (an index into the deck), so "was my card changed" (the insomniac) is about the
- *     physical card: a swap of two equal roles still counts as changed, and a swap that was swapped back does not.
- *  2. Every night action is done by the seat whose STARTING card is that role, and works on the SEAT's current card
- *     (the pickpocket who was robbed by nobody yet, the drunk who was already swapped by the intriguer, ...). The
- *     steps are strictly in the stated order, so a step only ever sees what the steps before it left.
- *  3. A lone mafioso is a single mafia card among the players; the other card is then in the middle.
- *     Two mafiosi among the players see each other and have no look at the middle.
- *  4. Brothers: with only one brother among the players he is told his brother is in the middle.
- *  5. The detective chooses one other player OR two different middle cards. Timeout: a random other player.
- *     Timeouts: pickpocket - random other player; drunk - random middle card; lone mafioso - random middle card;
- *     intriguer - skipped (nothing happens).
- *  6. Vote: a player who did not vote has no vote (nobody is voted for at random). Most votes dies if that count is
- *     at least 2; all players tied at the top die; no one has more than 1 vote -> nobody dies.
- *  7. Hunter: if the FINAL card of someone who died is the hunter, the one he voted for dies too; this chains (a
- *     hunter who is shot also shoots), and a hunter who did not vote shoots nobody.
- *  8. Winners, by FINAL card (M = mafiosi among the players, D = the dead):
- *       town (all town cards): M exists -> some mafioso is in D;  M is empty -> D is empty.
- *       mafia (mafioso): M exists (he is one) -> no mafioso in D, and the jester is not in D.
- *       informant: M exists -> as the mafia; M is empty -> someone other than him died (and the jester did not).
- *       jester: he is in D.  When the jester died "the mafia loses": the mafiosi and the informant lose, whatever
- *       else is true (this includes the informant who would have won alone). Town still wins only by its own rule.
- *     Several sides can win at once (town and jester; mafia-side and nobody else, ...), and none of town/mafia may win.
- *  9. A dead player's final card is public at the reveal; during the game nobody's card is shown but his own.
+ *  1. Azazel is a demon, not a card: it lives in ONE player at a time (its host). Several demons never share a host.
+ *     The roles are Azazel (x1 or x2), Exorcist (optional) and Citizen. A player who hosts a demon is still a citizen
+ *     (or the exorcist) by role; "possessed" is only a state, and it is secret and private to him.
+ *  2. Nobody dies at night. The only way out is the day vote (an expelled player becomes a ghost: a spectator who still
+ *     sees the table).
+ *  3. The night, in this order: (a) if the exorcist is alive he protects ONE OTHER alive player (a timeout or no choice
+ *     = a random other alive player; he never protects himself; the choice must arrive inside his window, the first
+ *     part of the night); (b) each demon, in a random order, leaves its host and moves to a random alive player who is
+ *     not a CURRENT host of any demon (so the demon always changes body and two demons never share one), not the
+ *     protected player, and not already taken by another demon this night. If nobody is left it stays. It may move
+ *     into the exorcist. The old host is NOT told where it went: he only learns, next morning, that evil is no longer in
+ *     him ("შენში ბოროტება არ არის").
+ *  4. The night lasts exactly `night` seconds whether or not the exorcist exists or is alive, and whatever anyone does,
+ *     so timing tells nothing. The screen of the night is the same for everybody, an exorcist step is shown whenever the
+ *     exorcist is IN the game (alive or not), and the orb that hops between silhouettes on it is decoration only.
+ *  5. Private message, after the deal and every morning, to every alive player and about HIMSELF only: possessed or
+ *     not. Nobody learns anything about anybody else, and the exorcist knows only that he is the exorcist.
+ *  6. The vote: everybody alive votes secretly and at once for one OTHER alive player. The most votes expels, but only
+ *     with at least 2 votes and a plurality. A tie among the top (each with at least 2 votes) -> ONE runoff vote among
+ *     the tied only (everybody alive votes, for a tied candidate other than himself); a tie again, or nobody with 2
+ *     votes -> nobody is expelled. Someone who did not vote has no vote. Expulsion reveals ONLY whether the expelled
+ *     was possessed. A possessed player expelled destroys that demon.
+ *  7. Win: citizens (everybody but the live hosts) when no demon is left. The demons when, after any expulsion (and at
+ *     the start of every night), alive hosts >= alive non-hosts (1 demon: 1 host vs 1 citizen; 2 demons: 2 vs 2, 2 vs 1).
+ *     Citizens are checked first. Winners: a citizen victory is everybody's (the expelled hosts were victims, freed
+ *     with the rest); a demon victory belongs to the hosts alive at the end only.
+ *  8. Players who left or are offline stay in the game as bodies: they are alive, can be possessed, protected or
+ *     expelled, never hold the game up (they have no vote and nobody waits for them), and the exorcist who left
+ *     protects a random player.
  */
-export declare const ENGINE = 1;
-export declare const ROLES: readonly ["mafia", "informant", "brother", "detective", "pickpocket", "intriguer", "drunk", "insomniac", "hunter", "jester", "citizen"];
-export type Role = (typeof ROLES)[number];
-export type Team = 'town' | 'mafia' | 'jester';
-export type RoleCounts = Partial<Record<Role, number>>;
-export declare const MAX_COPIES: Record<Role, number>;
-export declare const TEAM_OF: Record<Role, Team>;
-/** The night, in the order roles are woken. */
-export declare const NIGHT_ORDER: readonly ["mafia", "informant", "brother", "detective", "pickpocket", "intriguer", "drunk", "insomniac"];
-export type Step = (typeof NIGHT_ORDER)[number];
-/**
- * The steps of THIS game's night: exactly the roles that are in the role set (that list is public, so skipping the
- * others leaks nothing), in the stated order. A role in the set keeps its step whether its card is with a player or
- * in the middle, so the length of the night never shows where a card is.
- */
-export declare const nightSteps: (counts: RoleCounts) => Step[];
-export declare const MIN_PLAYERS = 3;
-export declare const MAX_PLAYERS = 10;
-export declare const presetFor: (players: number) => RoleCounts;
-export declare const countCards: (c: RoleCounts) => number;
-export type RoleIssue = {
-    code: 'cards';
-    have: number;
-    need: number;
-} | {
-    code: 'mafia';
-} | {
-    code: 'brothers';
-} | {
-    code: 'max';
-    role: Role;
-    max: number;
-};
-/** Null when this set can be dealt to `players`: players+3 cards, at least one mafioso, brothers in a pair, no role over its copies. */
-export declare function validateRoles(c: RoleCounts, players: number): RoleIssue | null;
-export declare function cleanCounts(input: unknown): RoleCounts;
-export declare const deckOf: (c: RoleCounts) => Role[];
+export declare const ENGINE = 2;
+export declare const MIN_PLAYERS = 4;
+export declare const MAX_PLAYERS = 12;
+export declare const TWO_AZAZEL_MIN = 7;
+export type Role = 'azazel' | 'exorcist' | 'citizen';
 export interface OneSettings {
-    rolesMode: 'auto' | 'manual';
-    roles: RoleCounts;
+    azazels: 1 | 2;
+    exorcist: boolean;
     day: number;
-    step: number;
+    night: number;
     ai: boolean;
     narrate: boolean;
 }
 export declare const DAY_OPTIONS: number[];
-export declare const STEP_OPTIONS: number[];
+export declare const NIGHT_OPTIONS: number[];
 export declare const DEFAULT_SETTINGS: OneSettings;
+/** The exorcist chooses during the first part of the night; the rest is the demon's move. */
+export declare const EXORCIST_WINDOW = 0.62;
 /** Tests and the browser harness may use very short phases (the real game never goes below the options above). */
 export declare const fastMode: () => boolean;
 export declare function cleanSettings(input: unknown, cur: OneSettings): OneSettings;
-/** Cards are individual: a seat holds a card index, the middle holds three, the deck says what each is. */
-export interface Board {
-    deck: Role[];
-    cards: Record<string, number>;
-    mid: number[];
+export type SettingsIssue = {
+    code: 'two';
+    need: number;
+} | null;
+/** Two Azazels need a big enough table. */
+export declare const settingsIssue: (s: OneSettings, players: number) => SettingsIssue;
+export interface RoleCounts {
+    azazel: number;
+    exorcist: number;
+    citizen: number;
 }
-export declare const cloneBoard: (b: Board) => Board;
-export declare const roleAt: (b: Board, seat: string) => Role;
-export declare const midRoles: (b: Board) => Role[];
-export declare const seatRoles: (b: Board) => Record<string, Role>;
-/** Deal a shuffled deck: one card to each seat, three to the middle. */
-export declare function deal(seats: string[], counts: RoleCounts, rnd: () => number): Board;
-export type NightAction = {
-    kind: 'lone';
-    mid: number;
-} | {
-    kind: 'detective';
-    player: string;
-} | {
-    kind: 'detective';
-    mid: [number, number];
-} | {
-    kind: 'pickpocket';
-    target: string;
-} | {
-    kind: 'intriguer';
-    a: string;
-    b: string;
-} | {
-    kind: 'drunk';
-    mid: number;
-};
-/** What a seat learns, privately. */
-export type Info = {
-    k: 'start';
-    role: Role;
-} | {
-    k: 'mafia';
-    mates: string[];
-} | {
-    k: 'lone';
-    idx: number;
-    role: Role;
-} | {
-    k: 'informant';
-    mafia: string[];
-} | {
-    k: 'brother';
-    mates: string[];
-} | {
-    k: 'det-player';
-    id: string;
-    role: Role;
-} | {
-    k: 'det-mid';
-    seen: Array<{
-        idx: number;
-        role: Role;
-    }>;
-} | {
-    k: 'pick';
-    id: string;
-    role: Role;
-} | {
-    k: 'insomnia';
-    role: Role;
-    changed: boolean;
-};
-/** What really happened, for the chronicle (names are ids here). `after` is the table once the step is over. */
-export type ChronBody = {
-    k: 'mafia';
-    by: string[];
-    idx?: number;
-    role?: Role;
-} | {
-    k: 'informant';
-    by: string;
-    saw: string[];
-} | {
-    k: 'brother';
-    by: string[];
-} | {
-    k: 'detective';
-    by: string;
-    player?: string;
-    mid?: number[];
-    saw: Role[];
-    auto?: boolean;
-} | {
-    k: 'pickpocket';
-    by: string;
-    target: string;
-    took: Role;
-    gave: Role;
-    auto?: boolean;
-} | {
-    k: 'intriguer';
-    by: string;
-    a?: string;
-    b?: string;
-    skipped?: boolean;
-} | {
-    k: 'drunk';
-    by: string;
-    idx: number;
-    took: Role;
-    gave: Role;
-    auto?: boolean;
-} | {
-    k: 'insomniac';
-    by: string;
-    role: Role;
-    changed: boolean;
-};
-export type Chron = ChronBody & {
-    after: {
-        seats: Record<string, Role>;
-        mid: Role[];
-    };
-};
-/** The seats whose STARTING card is the step's role. */
-export declare const actorsOf: (start: Record<string, Role>, step: Step) => string[];
-/** The step's own action, if it has one that is chosen (the rest are shown to the seat on its own). */
-export declare function actionStep(start: Record<string, Role>, step: Step): 'lone' | 'detective' | 'pickpocket' | 'intriguer' | 'drunk' | null;
-/** Check a submitted action against the table; returns it cleaned, or null. */
-export declare function cleanAction(step: Step, actor: string, raw: unknown, board: Board): NightAction | null;
-/** What the server does for a seat that did not choose in time ("random, or skipped where that is logical"). */
-export declare function autoAction(step: Step, actor: string, board: Board, rnd: () => number): NightAction | null;
-export interface StepResult {
-    info: Record<string, Info[]>;
-    chron: ChronBody | null;
+export declare const roleCounts: (s: OneSettings, players: number) => RoleCounts;
+export interface Demon {
+    host: string;
+    alive: boolean; /** The host at the start, then after every night. */
+    trail: string[];
+}
+/** `n` distinct random seats. */
+export declare function pickHosts(seats: string[], n: number, rnd: () => number): string[];
+/** The exorcist's choice, checked: an alive player other than himself. */
+export declare function cleanProtect(exorcist: string, alive: string[], raw: unknown): string | null;
+/** What he gets when he did not choose in time: a random other alive player. */
+export declare function autoProtect(exorcist: string, alive: string[], rnd: () => number): string | null;
+export interface Move {
+    demon: number;
+    from: string;
+    to: string;
+    stayed: boolean;
 }
 /**
- * The passive part of a step, done when the step begins: what mafiosi, the informant and brothers are shown, and
- * the insomniac's look (it is the last step, so the cards are as they will stay).
+ * Every live demon leaves its host and enters a random alive player who is not a current host, not the protected one and
+ * not taken by another demon this night; with nobody left it stays. The demons go in a random order. Pure: `demons` is
+ * not changed, the new hosts are in `moves`.
  */
-export declare function openStep(board: Board, start: Record<string, Role>, step: Step): StepResult;
-export declare function rememberDeal(board: Board): void;
-export declare const startCardOf: (board: Board, seat: string) => number;
-/** Do a chosen (or automatic) action by the seat whose starting card is the step's role. Mutates the board. */
-export declare function doAction(board: Board, step: Step, actor: string, a: NightAction | null, auto?: boolean): StepResult;
-export declare const snapshot: (b: Board) => Chron["after"];
-export interface VoteOutcome {
+export declare function moveDemons(alive: string[], demons: Demon[], protectedId: string | null, rnd: () => number): Move[];
+export interface Round {
     counts: Record<string, number>;
+    max: number; /** Everybody on top, when the top has at least 2 votes. */
     top: string[];
-    dead: string[];
-    shots: Array<{
-        hunter: string;
-        target: string;
-    }>;
+    expelled: string | null;
+    tied: string[];
 }
-/** `votes`: voter -> the one he voted for. The most votes dies (at least 2); all tied at the top die; hunters take their vote with them. */
-export declare function resolveVote(votes: Record<string, string>, finalRoles: Record<string, Role>): VoteOutcome;
-export interface Verdict {
-    town: boolean;
-    mafia: boolean;
-    jester: boolean;
-    winners: string[];
-    won: Record<string, boolean>;
-}
-export declare function judge(finalRoles: Record<string, Role>, dead: string[]): Verdict;
+/** `votes`: voter -> the one he voted for (in a runoff only the candidates may be in it). */
+export declare function resolveRound(votes: Record<string, string>): Round;
+export type Winner = 'citizens' | 'azazel';
+/** Null while the game goes on. Citizens first: with no demon left nothing else counts. */
+export declare function judge(aliveCount: number, liveHosts: number): Winner | null;
 //# sourceMappingURL=oneCore.d.ts.map

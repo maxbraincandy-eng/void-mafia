@@ -1,5 +1,5 @@
 /**
- * ერთი ღამე — the optional "ღამის ამბავი": the SERVER asks Claude for a short funny story about the night, at the end of a
+ * აზაზელი — the optional "ამბავი": the SERVER asks Claude for a short spooky story about the game, at the end of a
  * game. The key is only read from the environment here and goes nowhere else; the game never waits for, or depends on, this.
  *
  * The reply must be strict JSON {"story": "..."} and is validated; an API error (429, 5xx, 529 "overloaded", a dropped

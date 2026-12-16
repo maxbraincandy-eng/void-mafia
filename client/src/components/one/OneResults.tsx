@@ -79,7 +79,7 @@ function Journey({ room, fin }: { room: OneState; fin: OneFinal }) {
           );
         })}
         {fin.demons.map((d, i) => { const h = hostAt(d); return <Orb key={i} at={h ? ringPos(idx(h), n, 36) : null} size={18} color={DEMON_COLOR[i] ?? GLOW} />; })}
-        <span className="absolute font-display font-black" style={{ left: 0, right: 0, top: '43%', textAlign: 'center', fontSize: 15, color: '#7a2a34', pointerEvents: 'none' }}>{k === 0 ? '0' : k >= last ? '⛧' : S.journeyNight(k)}</span>
+        <span className="absolute font-display font-black" style={{ left: 0, right: 0, top: '43%', textAlign: 'center', fontSize: 15, color: '#7a2a34', pointerEvents: 'none' }}>{k === 0 ? '' : k >= last ? '⛧' : S.journeyNight(k)}</span>
       </div>
       <div key={k} style={{ minHeight: 84, padding: '10px 12px', borderRadius: 14, background: 'rgba(234,223,206,.06)', animation: 'azRise .45s both' }} data-testid="one-journey-caption">
         {lines.map((l, i) => <p key={i} className="font-display font-bold" style={{ fontSize: 13, margin: i ? '4px 0 0' : 0, color: i === 0 ? BONE : EMBER, lineHeight: 1.4 }}>{l}</p>)}

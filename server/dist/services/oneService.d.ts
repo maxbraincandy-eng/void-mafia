@@ -1,4 +1,4 @@
-import { type Role, type Step, type Board, type Info, type Chron, type RoleCounts, type OneSettings, type VoteOutcome, type Verdict, ENGINE, roleAt } from './oneCore.js';
+import { type Demon, type Winner, type OneSettings, type RoleCounts, ENGINE } from './oneCore.js';
 import { type ChatLine } from './tableChat.js';
 import { type StoryInput } from './oneAi.js';
 import { type Who, type Seat, type Table, publicWatchers, MAX_SPECTATORS, NUDGE_COOLDOWN_MS } from './tableKit.js';
@@ -8,51 +8,81 @@ export declare const VOTE_MS = 45000;
 /** Once everybody has voted: this long to change a mind. */
 export declare const LOCK_MS = 3000;
 /** Who voted for whom: at least HOLD_MS on the screen, then everybody's "continue" (or this long) moves on. */
-export declare const REVEAL_MS = 10000;
+export declare const REVEAL_MS = 12000;
 export declare const HOLD_MS = 6000;
-/** The dead and the winning side. */
-export declare const DEATH_MS = 8000;
-export declare const DEATH_HOLD_MS = 3000;
+/** The expelled one and what was inside. */
+export declare const EXPEL_MS = 9000;
+export declare const EXPEL_HOLD_MS = 4000;
 /** Everybody is ready to vote: the vote opens after this notice. */
 export declare const GRACE_MS = 3000;
-/** A finished game stays on the screen this long (the chronicle and the cards are read here) before everybody goes back to the lobby. */
+/** A finished game stays on the screen this long (the journey and the votes are read here) before everybody goes back to the lobby. */
 export declare const RESULTS_MS = 180000;
 export declare const IDLE_CLOSE_MS = 60000;
 export type OneStatus = 'lobby' | 'play' | 'results';
-export type OnePhase = 'deal' | 'night' | 'day' | 'vote' | 'reveal' | 'death' | 'results';
+export type OnePhase = 'deal' | 'night' | 'day' | 'vote' | 'reveal' | 'expel' | 'results';
 export interface OnePlayer extends Seat {
     left: boolean;
+}
+export interface DayRecord {
+    day: number;
+    votes: Record<string, string>;
+    counts: Record<string, number>;
+    runoff: null | {
+        candidates: string[];
+        votes: Record<string, string>;
+        counts: Record<string, number>;
+    };
+    expelled: string | null;
+    possessed: boolean | null;
+}
+export interface NightRecord {
+    n: number;
+    protectedId: string | null;
+    auto: boolean;
 }
 interface Game {
     no: number;
     seats: string[];
     names: Record<string, string>;
-    counts: RoleCounts;
-    start: Record<string, Role>;
-    mid0: Role[];
-    board: Board;
-    notes: Record<string, Array<{
-        s: number;
-        i: Info;
+    roles: Record<string, 'exorcist' | 'citizen'>;
+    exorcistId: string | null;
+    demons: Demon[];
+    /** The expelled, in order, and whether a demon was in them. */
+    out: Array<{
+        id: string;
+        day: number;
+        possessed: boolean;
+    }>;
+    nights: NightRecord[];
+    days: DayRecord[];
+    /** 1-based number of the current night / day. */
+    n: number;
+    /** What each seat has been told about HIMSELF: n = 0 after the deal, then every morning. */
+    log: Record<string, Array<{
+        n: number;
+        possessed: boolean;
     }>>;
-    /** This game's night: only the roles in the set (see nightSteps). */
-    steps: Step[];
-    stepApplied: boolean;
-    chron: Chron[];
+    nightAt: number;
+    protect: string | null;
+    round: 'main' | 'runoff';
     votes: Record<string, string>;
+    votes2: Record<string, string>;
+    candidates: string[];
     ready: Set<string>;
-    /** "Continue" on the vote reveal and the death screen; when everybody here was ready to vote (the notice started); when the phase began. */
+    /** "Continue" on the vote reveal and the expulsion; when everybody here was ready to vote; when the phase began. */
     cont: Set<string>;
     readyAt: number | null;
     phaseAt: number;
-    /** Bots: when each one's next move is due in this phase (cleared when the phase or step changes), and what it has already done. */
+    /** Bots: when each one's next move is due in this phase (cleared when the phase changes), and what it has already done. */
     botKey: string;
     botAt: Map<string, number>;
     botDone: Set<string>;
-    outcome: VoteOutcome | null;
-    verdict: Verdict | null;
-    endRoles: Record<string, Role> | null;
-    endMid: Role[] | null;
+    expel: null | {
+        id: string | null;
+        possessed: boolean | null;
+    };
+    winner: Winner | null;
+    winners: string[];
 }
 export interface OneMatch extends Table<OnePlayer> {
     id: string;
@@ -62,7 +92,6 @@ export interface OneMatch extends Table<OnePlayer> {
     maxPlayers: number;
     settings: OneSettings;
     phase: OnePhase;
-    step: number;
     deadline: number;
     game: Game | null;
     gameNo: number;
@@ -93,8 +122,8 @@ declare const timing: {
     reveal: number;
     lock: number;
     hold: number;
-    death: number;
-    deathHold: number;
+    expel: number;
+    expelHold: number;
     grace: number;
 };
 export declare function _setTiming(t: Partial<typeof timing> | null): void;
@@ -149,7 +178,6 @@ export type Done<T = OneMatch> = {
 } | Refusal;
 /** The roles that would be dealt to the people at the table now. */
 export declare const effectiveCounts: (m: Pick<OneMatch, "settings" | "players">) => RoleCounts;
-export declare function rolesBlock(counts: RoleCounts, n: number): string | null;
 export declare function startBlock(m: OneMatch): string | null;
 export declare function setSettings(matchId: string, byUserId: string, input: unknown): Done;
 export declare function startMatch(matchId: string, byUserId: string, now?: number): Done;
@@ -159,47 +187,38 @@ export interface TickOut {
 export declare function advance(m: OneMatch, now?: number): TickOut | null;
 export declare function addBot(matchId: string, byUserId: string): Done;
 export declare function removeBot(matchId: string, byUserId: string, botId: string): Done;
-/** A night action by the seat whose STARTING card is the role being woken. Applied at once; the step still lasts its whole time. */
-export declare function act(matchId: string, userId: string, raw: unknown): Done;
-/** "I am ready to vote" (day: when everybody who is here is, a 3-second notice and the vote opens); "continue" on the vote reveal and the death screen. */
+/** The exorcist's choice (an alive player other than himself), accepted during the first part of the night and changeable until it ends. */
+export declare function act(matchId: string, userId: string, raw: unknown, now?: number): Done;
+/** "I am ready to vote" (day: when everybody who is here is, a 3-second notice and the vote opens); "continue" on the vote reveal and the expulsion. */
 export declare function ready(matchId: string, userId: string, on?: boolean): Done;
-/** A secret vote for one other player; it can be changed until the vote closes. */
+/** A secret vote for one other alive player (in a runoff: one of the tied); it can be changed until the vote closes. */
 export declare function vote(matchId: string, userId: string, target: unknown): Done;
 /** Back to the lobby: seats and host stay, the game is gone (also what ⛔ and "return" do). */
 export declare function rematch(matchId: string, byUserId: string): Done;
-/** "კიდევ ერთი ღამე": same room, same roles (the automatic set follows the number of people), a new game at once. */
+/** "ახალი რიტუალი": same room and settings, a new game at once (two Azazels fall back to one when the table is too small now). */
 export declare function again(matchId: string, byUserId: string, now?: number): Done;
 export declare const activeMatches: () => OneMatch[];
-export type ActKind = 'lone' | 'detective' | 'pickpocket' | 'intriguer' | 'drunk';
 export interface OneFinal {
-    start: Record<string, Role>;
-    end: Record<string, Role>;
-    midStart: Role[];
-    midEnd: Role[];
-    chron: Chron[];
-    votes: Array<{
-        from: string;
-        to: string;
+    winner: Winner;
+    winners: string[];
+    roles: Record<string, 'exorcist' | 'citizen'>;
+    /** Each demon's way: its host at the start, then after every night (it stops where the demon was destroyed). */
+    demons: Array<{
+        trail: string[];
+        destroyedDay: number | null;
     }>;
-    counts: Record<string, number>;
-    dead: string[];
-    shots: Array<{
-        hunter: string;
-        target: string;
+    nights: NightRecord[];
+    days: DayRecord[];
+    out: Array<{
+        id: string;
+        day: number;
+        possessed: boolean;
     }>;
-    verdict: {
-        town: boolean;
-        mafia: boolean;
-        jester: boolean;
-        winners: string[];
-    };
     story: {
         state: 'off' | 'pending' | 'ready' | 'failed';
         text: string | null;
     };
 }
-/** Which sides won, for the banner: town, the mafia, the informant alone, the jester. */
-export declare function sidesOf(v: Verdict, end: Record<string, Role>): Array<'town' | 'mafia' | 'informant' | 'jester'>;
 export interface OneState {
     id: string;
     code: string;
@@ -211,16 +230,13 @@ export interface OneState {
     left: number;
     /** Day: everybody is ready, the vote opens in this many ms (null = not yet). */
     voteIn: number | null;
-    /** The wake-up step now (0..7) and whose it is — the same for everybody, whether or not anybody has that role. */
-    step: number;
-    stepRole: Step | null;
-    steps: number;
-    /** The night's steps in order — only the roles in the set, so the same for everybody. */
-    stepList: Step[];
-    /** The roles in the game: how many cards of each (not who has what). */
+    /** The number of the night / day now (0 = the deal). */
+    n: number;
+    /** The first part of the night, in ms, in which the exorcist chooses (the same figure for everybody). */
+    exWindow: number;
+    /** The roles in the game: how many of each (never who). */
     roles: RoleCounts;
-    rolesIssue: string | null;
-    preset: RoleCounts;
+    settingsIssue: string | null;
     aiAvailable: boolean;
     players: Array<{
         userId: string;
@@ -233,38 +249,49 @@ export interface OneState {
         frame: string | null;
         voted: boolean;
         ready: boolean;
+        alive: boolean;
+        out: {
+            day: number;
+            possessed: boolean;
+        } | null;
     }>;
     me: {
         playing: boolean;
-        /** What this player was told, in order (the starting card first). Only his own. */
-        notes: Array<{
-            s: number;
-            i: Info;
+        alive: boolean;
+        role: 'exorcist' | 'citizen' | null;
+        /** Is the evil in ME now (alive players only; changes only in the morning). Nobody else's is ever sent. */
+        possessed: boolean | null;
+        /** What I was told about myself, in order: 0 = after the deal, then each morning. */
+        log: Array<{
+            n: number;
+            possessed: boolean;
         }>;
-        /** The choice he has to make right now, if it is his step. */
+        /** The exorcist's step: whether it can still be chosen, and his choice. */
         act: {
-            kind: ActKind;
-            done: boolean;
+            open: boolean;
+            target: string | null;
         } | null;
         vote: string | null;
         ready: boolean;
     };
+    /** The vote that was just held (who voted whom), from the reveal on. */
     reveal: null | {
+        round: 'main' | 'runoff';
         votes: Array<{
             from: string;
             to: string;
         }>;
         counts: Record<string, number>;
-        dead: Array<{
-            id: string;
-            role: Role;
-            hunterOf: string | null;
-        }>;
-        none: boolean;
-        verdict: {
-            sides: Array<'town' | 'mafia' | 'informant' | 'jester'>;
-            winners: string[];
-        } | null;
+        tied: string[];
+        candidates: string[];
+    };
+    /** The runoff's candidates while it is voted on. */
+    candidates: string[];
+    expel: null | {
+        id: string | null;
+        possessed: boolean | null;
+        over: boolean;
+        winner: Winner | null;
     };
     final: OneFinal | null;
     spectators: ReturnType<typeof publicWatchers>;
@@ -282,5 +309,4 @@ export declare const oneVoiceRights: (room: string, identity: string) => {
 } | null;
 export declare function _reset(): void;
 export declare const allMatches: () => OneMatch[];
-export { roleAt };
 //# sourceMappingURL=oneService.d.ts.map
