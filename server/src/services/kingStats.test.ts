@@ -17,9 +17,9 @@ test('king ties share the average of the occupied places (rounded up)', () => {
 test('king daily cap', () => {
   assert.equal(DAILY_CAP, 800);
   assert.equal(capDaily(0, 12), 12);
-  assert.equal(capDaily(195, 12), 5);
-  assert.equal(capDaily(200, 12), 0);
-  assert.equal(capDaily(250, 12), 0);
+  assert.equal(capDaily(795, 12), 5);
+  assert.equal(capDaily(800, 12), 0);
+  assert.equal(capDaily(850, 12), 0);
 });
 test('king season helpers and prizes', () => {
   assert.equal(seasonOf(Date.UTC(2026, 11, 15)), '2026-12');
