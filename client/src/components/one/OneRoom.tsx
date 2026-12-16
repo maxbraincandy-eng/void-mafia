@@ -206,8 +206,8 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     if (room.phase === 'deal') { spokenEnd.current = false; oneAudio.ambient(null); say(NARRATE.deal); }
     else if (room.phase === 'night') { oneAudio.nightFall(); oneAudio.ambient('night'); say(NARRATE.night, ...(room.settings.exorcist ? [NARRATE.exorcist] : [])); }
     else if (room.phase === 'day') { setCard(true); oneAudio.ambient(null, 0.6); } // the day is for talking: no drone, no cues, no narration
-    else if (room.phase === 'vote') { oneAudio.voteStart(); oneAudio.ambient('vote'); say(NARRATE.vote); }
-    else if (room.phase === 'reveal') { oneAudio.ambient('vote'); stopNarration(); }
+    else if (room.phase === 'vote') { oneAudio.voteStart(); oneAudio.ambient(null, 0.6); say(NARRATE.vote); }
+    else if (room.phase === 'reveal') { oneAudio.ambient(null, 0.6); stopNarration(); }
     else if (room.phase === 'expel') {
       oneAudio.ambient(null, 0.4);
       const e = room.expel;
@@ -221,7 +221,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   // the last ten seconds of the day and of the vote: a heart that speeds up (not while the "everybody is ready" notice is counting)
   useEffect(() => {
     if (!room || room.status !== 'play' || secs < 1 || secs > 10) return;
-    if (room.phase === 'vote') oneAudio.timerBeat(secs);
+    // no heartbeat: only short cues in the vote
   }, [secs, room?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
   const fin = room?.final;
   useEffect(() => {
