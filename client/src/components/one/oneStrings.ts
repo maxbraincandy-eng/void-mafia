@@ -1,25 +1,22 @@
-import type { OneRole, OneStep, OneInfo, OneChron, OneAct } from '@/types/one';
-
 /**
- * ერთი ღამე — EVERY player-facing text of the game's screens, in one file (the server's own sentences — errors, the AI
+ * აზაზელი — EVERY player-facing text of the game's screens, in one file (the server's own sentences — errors, the AI
  * prompt — are in server/src/services/oneStrings.ts; client and server are separate packages). Names of players
  * are never declined (a name may be anything), so a sentence puts them in the nominative, after a colon or a dash.
  */
 
 export const S = {
-  title: 'ერთი ღამე',
-  tagline: 'მხოლოდ ერთი ღამე. როლები იცვლება სიბნელეში. დილით შეიძლება თავადაც არ იცოდე, ვინ ხარ.',
-  hubSub: 'მხოლოდ ერთი ღამე · როლები იცვლება სიბნელეში · 3–10 მოთამაშე, ~10 წუთი',
-  keywords: 'ერთი ღამე მაფია ბარათები როლები ჯიბგირი დეტექტივი ინტრიგანი ღამე ნიღბები one night werewolf სწრაფი მაფია',
-  homeLine: 'ერთი ღამე, ერთი დღე, ერთი კენჭისყრა. იგებს ბოლო ბარათი, არა პირველი!',
-  homeSub: '3–10 მოთამაშე · ხმით · ყურებაც შეიძლება',
-  play: '🌙 თამაში ონლაინ',
-  playSub: 'ოთახი 3–10 მოთამაშემდე · ხმით · ყურებაც შეიძლება',
+  title: 'აზაზელი',
+  tagline: 'ბოროტება ერთ-ერთ თქვენგანშია. ყოველ ღამე ის ახალ სხეულს ირჩევს. იპოვე და გამოდევნე.',
+  hubSub: 'ბოროტება ერთ-ერთშია · ყოველ ღამე სხეულს იცვლის · 4–12 მოთამაშე',
+  keywords: 'აზაზელი ეგზორცისტი დემონი ბოროტება შეპყრობილი რიტუალი ღამე საიდუმლო ჯგუფური თამაში მისტიკა ჰორორი',
+  homeSub: '4–12 მოთამაშე · ხმით · ყურებაც შეიძლება',
+  play: '🕯 თამაში ონლაინ',
+  playSub: 'ოთახი 4–12 მოთამაშემდე · ხმით · ყურებაც შეიძლება',
   how: '📖 როგორ ვთამაშობთ',
   rooms: 'ოთახები', roomsWatchSub: 'უყურე და მოუსმინე',
   playCard: 'თამაში', playCardSub: 'შექმენი ოთახი ან შეუერთდი მეგობრებს',
   watchCard: 'ყურება', watchCardSub: 'უყურე და მოუსმინე — შენი ხმა არავის ესმის',
-  newRoom: '＋ ახალი ოთახი', newRoomSub: '3-დან 10 მოთამაშემდე · ხმით · ყურებაც შეიძლება',
+  newRoom: '＋ ახალი ოთახი', newRoomSub: '4-დან 12 მოთამაშემდე · ხმით · ყურებაც შეიძლება',
   join: 'შესვლა', watch: 'ყურება', codeLabel: 'ოთახის კოდი',
   openRooms: 'ღია ოთახები', noOpenRooms: 'ახლა ღია ოთახი არ არის. შექმენი და მეგობრებს კოდი გაუგზავნე.',
   watchRooms: 'საყურებელი ოთახები', noWatchRooms: 'ახლა საყურებელი ოთახი არ არის.',
@@ -28,189 +25,149 @@ export const S = {
   room: 'ოთახი', roomSub: 'მოიწვიე მეგობრები კოდით', spectating: 'უყურებ და უსმენ', result: 'შედეგი',
   tapCopy: 'დააჭირე — დაკოპირდება', copied: 'დაკოპირდა ✓',
   voiceListen: '🎧 მხოლოდ მოსმენა',
-  hostWaits: 'ჰოსტი დაიწყებს თამაშს…', waitHost: 'ჰოსტს ელოდები…', startBtn: '🌙 თამაშის დაწყება',
-  playersCount: (n: number, max: number) => `${n}/${max} · მინიმუმ 3`,
+  hostWaits: 'ჰოსტი დაიწყებს თამაშს…', waitHost: 'ჰოსტს ელოდები…', startBtn: '🕯 რიტუალის დაწყება',
+  playersCount: (n: number, max: number) => `${n}/${max} · მინიმუმ 4`,
   you: ' · შენ',
   people: 'მოთამაშეები',
   returnPill: 'თამაშთან დაბრუნება',
-  pillLobby: (n: number, max: number) => `ლობი · ${n}/${max}`, pillWatch: '👁 უყურებ', pillNight: '🌙 ღამე', pillDay: '☀️ დღე', pillVote: '🗳 კენჭისყრა', pillResult: 'შედეგი',
+  pillLobby: (n: number, max: number) => `ლობი · ${n}/${max}`, pillWatch: '👁 უყურებ', pillNight: '🕯 ღამე', pillDay: '☀️ დღე', pillVote: '🗳 კენჭისყრა', pillResult: '🏆 შედეგი',
 
   // host settings
-  settings: '⚙️ პარამეტრები', settingsHost: '⚙️ პარამეტრები (შენ ირჩევ)', settingsGuest: '⚙️ ჰოსტის პარამეტრები',
-  setRoles: 'როლები', setAuto: '⚖️ ავტომატური', setManual: '✋ ხელით',
-  setDay: 'დღის განხილვა', setStep: 'ღამის ეტაპი', sec: (n: number) => `${n} წმ`, min: (n: number) => `${n} წთ`,
-  setAi: '📜 „ღამის ამბავი" (AI)', setAiOn: 'ჩართულია', setAiOff: 'გამორთულია',
+  settingsHost: '⚙️ პარამეტრები (შენ ირჩევ)', settingsGuest: '⚙️ ჰოსტის პარამეტრები',
+  setAzazels: 'აზაზელების რაოდენობა', setTwoNote: 'ორი აზაზელი მხოლოდ 7 ან მეტ მოთამაშეზეა.',
+  setExorcist: 'ეგზორცისტი', setExorcistOn: 'არის', setExorcistOff: 'არ არის',
+  setDay: 'დღის განხილვა', setNight: 'ღამის ხანგრძლივობა', sec: (n: number) => `${n} წმ`, min: (n: number) => `${n} წთ`,
+  setAi: '📜 ბნელი ამბავი ბოლოს (AI)', setAiOn: 'ჩართულია', setAiOff: 'გამორთულია',
   aiMissing: 'AI-ს ამბავი ამ სერვერზე ჯერ ჩართული არ არის.',
   setNarrate: '🔊 ხმოვანი თხრობა', setNarrateOn: 'ჩართულია', setNarrateOff: 'გამორთულია',
-  cards: (have: number, need: number) => `ბარათები: ${have} / ${need}`,
-  autoNote: 'ავტომატური ნაკრები ყოველთვის მოიცავს 2 მაფიოზს, დეტექტივს, ჯიბგირს და ინტრიგანს.',
-  rolesInGame: 'როლები თამაშში', rolesBtn: '🎴 როლები თამაშში', rolesShort: '🎴 როლები', rolesHint: 'ვის რა აქვს — არ ჩანს. შეეხე როლს აღწერისთვის.',
-  inMiddle: 'შუაში 3 ბარათია — არავის ეკუთვნის',
+  inTheGame: 'თამაშში იქნებიან',
+  rolesInGame: 'როლები თამაშში', rolesShort: '🕯 როლები', rolesHint: 'აქ ჩანს, რომელი როლებია თამაშში — ვინ ვინ არის, საიდუმლოა.',
   countOf: (n: number) => `×${n}`,
+  exorcistIn: 'ეგზორცისტი თამაშშია', exorcistOut: 'ეგზორცისტი თამაშში არ არის',
 
   // phases
-  phDeal: 'ბარათების დარიგება', phNight: 'ღამე', phDay: 'დღე', phVote: 'კენჭისყრა', phReveal: 'გახსნა', phResults: 'შედეგი',
-  dealTitle: 'შენი ბარათი', dealSub: (n: number) => `დაიმახსოვრე! ${n} წამში დაიმალება`, dealHidden: 'ბარათი დაიმალა', dealSpec: 'ბარათები ნაწილდება…',
-  nightSleep: 'ქალაქს სძინავს…', nightSub: 'თვალები დახუჭე და უსმინე',
-  yourTurn: '🌙 შენი ღამეა', youWake: 'გაიღვიძე',
-  step: (i: number, n: number) => `ეტაპი ${i} / ${n}`,
-  nightNow: 'ღამე', nightStart: '🌙 ღამე დაიწყო', dealBanner: '🎴 ბარათები დარიგდა',
-  dayStart: '☀️ დღე დაიწყო', voteStart: (s: number) => `🗳 კენჭისყრა დაიწყო — ${s} წმ`, revealStart: '🗳 ხმები იხსნება', deathStart: '💀 შედეგი',
-  dayWarn: (s: number) => `⏳ კენჭისყრამდე ${s} წამია!`, allReady: (s: number) => `✓ ყველა მზადაა — კენჭისყრა იწყება ${s}…`,
+  phDeal: 'რიტუალი იწყება', phNight: 'ღამე', phDay: 'დღე', phVote: 'კენჭისყრა', phRunoff: 'მეორე ტური', phReveal: 'ხმები', phExpel: 'გამოძევება',
+  nightN: (n: number) => `ღამე ${n}`, dayN: (n: number) => `დღე ${n}`,
+  nightStart: '🕯 ღამე ჩამოწვა…', dayStart: '☀️ გათენდა', voteStart: (s: number) => `🗳 კენჭისყრა — ${s} წმ`, runoffStart: '⚖️ მეორე ტური', revealStart: '🗳 ხმები იხსნება', expelStart: '⛧ გამოძევება',
+  alive: (a: number, n: number) => `ცოცხალი ${a}/${n}`,
+  dayWarn: (s: number) => `⏳ კენჭისყრამდე ${s} წამია!`, allReady: (s: number) => `✓ ყველა მზადაა — კენჭისყრა იწყება ${s} წამში`,
   allVoted: 'ყველამ მისცა ხმა — ხმები იხსნება…',
   noVoteFrom: 'ხმა არ მიუცია',
-  notVotedYet: 'ჯერ არ უკენჭავთ', noOneWaits: 'ყველა გადაწყვიტა',
-  voteSaved: (name: string) => `✓ შენი ხმა: ${name}`, voteNone: 'აირჩიე ერთი მოთამაშე',
-  continueBtn: 'გაგრძელება ▶', continueOn: '✓ ველოდები სხვებს', continueN: (a: number, b: number) => `გააგრძელა ${a} / ${b}`, autoIn: (s: number) => `ავტომატურად გაგრძელდება ${s} წმ-ში`,
-  deathTitle: 'კენჭისყრის შედეგი', deathLeft: 'მიმდინარე',
-  nightWho: (who: string) => `ღამე: ${who}…`,
-  daySub: 'ილაპარაკეთ, შეადარეთ, იცრუეთ — ბარათებს არავინ უყურებს',
-  readyBtn: '🗳 მზად ვარ კენჭისყრისთვის', readyOn: '✓ მზად ვარ — ველოდები სხვებს', readyN: (a: number, b: number) => `მზად არის ${a} / ${b}`,
-  notesBtn: '📓 რა ვიცი', notesTitle: 'შენი ჩანაწერები', notesNone: 'ჯერ არაფერი',
-  voteTitle: 'ვინ უნდა მოკვდეს?', voteSub: 'ფარული ხმა — სხვა მოთამაშეზე. ორი ხმა მაინც სჭირდება.',
+  notVotedYet: 'ჯერ არ უკენჭავთ',
+  continueBtn: 'გაგრძელება ▶', continueOn: '✓ ველოდები სხვებს', continueN: (a: number, b: number) => `გააგრძელა ${a} / ${b}`, autoIn: (s: number) => `თავისით გაგრძელდება ${s} წამში`,
+
+  // the deal and the morning: the private message about oneself
+  dealTitle: 'რიტუალი იწყება', dealWait: 'სანთლები ინთება… ყველას უთხრეს მხოლოდ საკუთარი თავის შესახებ.',
+  morningTitle: 'დილა', morningHint: 'ეს მხოლოდ შენ იცი',
+  possessed: 'ბოროტება შენშია', possessedSub: 'ის შენ გირჩია. დაიმალე, იცრუე, გადარჩი — ნუ გაგცემენ.',
+  clear: 'შენში ბოროტება არ არის', clearSub: 'ახლა სუფთა ხარ. იპოვე, ვინ არის შეპყრობილი, სანამ ახალ სხეულს ეძებს.',
+  youExorcist: 'შენ ეგზორცისტი ხარ', youExorcistSub: 'ყოველ ღამე ერთ ადამიანს იცავ. საკუთარ თავს ვერა.',
+  youCitizen: 'შენ მოქალაქე ხარ',
+  cardTap: 'დააჭირე — დახურვა',
+  eyesOn: 'ბოროტება შენშია',
+  ghostBanner: 'გამოგდევნეს — უყურებ და უსმენ',
+  myStatus: 'ჩემი მდგომარეობა', myStatusPossessed: '😈 ბოროტება შენშია', myStatusClear: '🕯 ბოროტება არ არის შენში', myStatusGhost: '👻 გამოდევნილი ხარ',
+  logLine: (n: number, p: boolean) => `${n === 0 ? 'რიტუალის დასაწყისი' : `ღამე ${n}`} — ${p ? 'ბოროტება შენში იყო' : 'ბოროტება შენში არ იყო'}`,
+
+  // the night
+  nightCaption: 'ღამე ჩამოწვა… ბოროტება ეძებს ახალ სხეულს…',
+  nightExStep: 'ეგზორცისტი სანთელს ანთებს და ვიღაცას იცავს…',
+  nightMoveStep: 'სული ტოვებს სხეულს და სხვას ეძებს…',
+  nightSub: 'თვალები დახუჭე — ბნელში ვიღაც იცვლის სახლს',
+  exPrompt: 'ვის იცავ ამ ღამეს? მასში აზაზელი ვერ შევა.', exSelf: 'საკუთარ თავს ვერ დაიცავ.',
+  exChosen: (name: string) => `🕯 იცავ: ${name}`, exWait: 'არჩევანის შეცვლა შეგიძლია, სანამ სანთელი არ ჩაქრება',
+  exClosed: 'რიტუალის დრო გავიდა', exTimeout: 'თუ არ აირჩევ, სანთელი შემთხვევით ვინმეს დაიცავს.',
+  exYouTurn: '🕯 შენი სანთელია',
+
+  // the day
+  daySub: 'ილაპარაკეთ ჩატში ან ხმით. ვინ იქცევა უცნაურად? ვინ ცდილობს არ გამოჩნდეს?',
+  readyBtn: '🗳 მზად ვარ კენჭისყრისთვის', readyOn: '✓ მზად ვარ — ველოდები სხვებს', readyN: (a: number, b: number) => `მზადაა ${a} / ${b}`,
+  notesBtn: '📓 ჩანაწერები', notesTitle: 'ჩემი ჩანაწერები', notesNone: 'ჯერ არაფერი', notesPlaceholder: 'ვინ რა თქვა, ვის რა ეპარება… (მხოლოდ შენ ხედავ)',
+  notesOwn: 'რა გითხრეს ბოროტებაზე', notesFree: 'ჩემი ფიქრები',
+
+  // the vote
+  voteTitle: 'ვინ გამოვდევნოთ?', voteSub: 'ფარული ხმა — სხვა მოთამაშეზე. გამოდევნის ორი ხმა მაინც სჭირდება.',
+  runoffTitle: 'მეორე ტური', runoffSub: 'ხმები გაიყო. აირჩიე ერთ-ერთი ფრედ დარჩენილთაგან.',
   voted: '✓ ხმა მიცემულია', change: 'შეგიძლია შეცვალო', votedN: (a: number, b: number) => `ხმა მისცა ${a} / ${b}`,
-  voteSpec: 'მოთამაშეები ფარულად იღებენ გადაწყვეტილებას…',
-  revealTitle: 'ხმები იხსნება…',
-  noDeaths: 'არავინ მოკვდა — არავის ჰქონია ორი ხმა',
-  died: 'მოკვდა', diedHunter: (name: string) => `🏹 მონადირემ თან წაიყვანა: ${name}`,
+  voteSaved: (name: string) => `✓ შენი ხმა: ${name}`, voteNone: 'აირჩიე ერთი მოთამაშე',
+  voteSpec: 'მოთამაშეები ფარულად იღებენ გადაწყვეტილებას…', voteGhost: 'გამოდევნილი ხარ — ხმას ვეღარ აძლევ, მაგრამ უყურებ.',
+  revealTitle: 'ხმები', revealRunoff: 'მეორე ტურის ხმები',
+  tieNote: 'ფრეა! მეორე ტურში მხოლოდ ისინი რჩებიან, ვისაც ყველაზე მეტი ხმა აქვთ.', noMajority: 'ორ ხმას ვერავინ აგროვებს — არავინ გამოიდევნება.',
   votes: (n: number) => `${n} ხმა`,
-  sleepWait: 'მძინარეები ელოდებიან…',
-  actNotYet: 'ეს ეტაპი სხვას ეკუთვნის. თვალები დახუჭული გქონდეს.',
 
-  // actions
-  actLone: 'შენ ერთადერთი მაფიოზი ხარ. ერთ შუა ბარათს შეგიძლია შეხედო:',
-  actDetective: 'შეხედე ერთი მოთამაშის ბარათს ან ორ შუა ბარათს:',
-  actDetPlayer: '👤 მოთამაშე', actDetMid: '🂠 ორი შუა ბარათი', actDetMidPick: 'აირჩიე ორი შუა ბარათი', actConfirm: 'დადასტურება',
-  actPickpocket: 'აირჩიე, ვისი ბარათი გინდა წაიღო. შენ მას დაინახავ და მისი გუნდის წევრი გახდები:',
-  actIntriguer: 'აირჩიე ორი სხვა მოთამაშე — მათი ბარათები გაიცვლება. არც ერთს არ ნახავ:',
-  actIntrigPicked: (n: number) => `არჩეულია ${n} / 2`,
-  actDrunk: 'აირჩიე შუა ბარათი — შენი ბარათი მასთან გაიცვლება. ახალს ვერ ნახავ:',
-  actDone: 'შესრულებულია ✓', actDoneWait: 'ეტაპი დასრულდება დროზე — არ იჩქარო',
-  midCard: (i: number) => `შუა ბარათი №${i + 1}`,
-  timeoutNote: 'თუ დრო გავა, არჩევანი შემთხვევით შესრულდება.',
-
-  // results
-  winTown: 'ქალაქი იმარჯვებს', winMafia: 'მაფია იმარჯვებს', winJester: 'ჯამბაზი იმარჯვებს', winInformant: 'ინფორმატორი მარტო იმარჯვებს', winNobody: 'არავინ იმარჯვებს',
+  // the expulsion
+  expelTitle: 'გამოძევება',
+  expelPossessed: 'ბოროტება გამოდევნილია!', expelPossessedSub: 'ამ სხეულში აზაზელი იყო — ახლა ის განადგურებულია.',
+  expelClean: 'უდანაშაულო იყო', expelCleanSub: 'მასში ბოროტება არ ყოფილა. ის ჯერ კიდევ თქვენშია…',
+  expelNone: 'არავინ გამოიდევნა', expelNoneSub: 'ბოროტება სიბნელეში იცინის. დაეშვება ახალი ღამე.',
+  expelWho: (name: string) => `${name} გამოდევნილია`,
+  overCitizens: 'ბოლო აზაზელიც განადგურდა. ხალხი გადარჩა!', overAzazel: 'ბოროტებას ახლა ხალხზე მეტი სხეული უპყრია…',
   youWon: 'შენ მოიგე! 🎉', youLost: 'ამჯერად არა 😔',
-  start: 'დასაწყისი', final: 'ბოლო ბარათი', middle: 'შუა ბარათები',
-  deadMark: '💀', winMark: '🏆',
-  chronTitle: '📜 ღამის ქრონიკა', chronPlay: '▶ თავიდან', chronPause: '⏸', chronNext: '⏭', chronPrev: '⏮', chronStart: 'ღამე იწყება — ბარათები ასე იყო განაწილებული',
-  chronEnd: 'დილა გათენდა…', chronNothing: 'ამ ღამეს არაფერი მომხდარა',
-  storyTitle: '🌙 ღამის ამბავი', storyPending: 'მთხრობელი წერს ამბავს…', storyAi: 'დაწერა AI-მ',
-  again: '🌙 კიდევ ერთი ღამე', shareTitle: 'ერთი ღამე · voidmafia.online',
-  resultsFoot: 'ყველა ლობიში დაბრუნდება 3 წუთში — ჯერ ქრონიკა ნახე',
+
+  // the results
+  winCitizens: 'ხალხი იმარჯვებს — ბოროტება გამოდევნილია', winAzazel: 'აზაზელი იმარჯვებს',
+  deadMark: '👻', winMark: '🏆',
+  journeyTitle: '🕯 ბოროტების გზა',
+  journeyStart: 'რიტუალის დასაწყისი — აზაზელმა პირველი სხეული აირჩია.', journeyEnd: 'ბოლო',
+  journeyDemon: (i: number, total: number) => (total > 1 ? `აზაზელი ${['I', 'II'][i] ?? i + 1}` : 'აზაზელი'),
+  journeyNight: (n: number) => `ღამე ${n}`,
+  journeyStayed: 'ვერსად წავიდა — დარჩა', journeyMoved: (from: string, to: string) => `${from} → ${to}`,
+  journeyProt: (name: string) => `🕯 ეგზორცისტმა დაიცვა: ${name}`, journeyProtAuto: (name: string) => `🕯 სანთელმა შემთხვევით დაიცვა: ${name}`, journeyNoProt: 'არავინ იყო დაცული',
+  journeyDestroyed: (d: number) => `განადგურდა დღე ${d}-ზე`, journeyAlive: 'ბოლომდე გადარჩა',
+  journeyPlay: '▶ თავიდან', journeyPause: '⏸',
+  rolesBoard: 'ვინ ვინ იყო', hostedBy: (n: number) => `შეპყრობილი იყო: ${n}-ჯერ`, neverHosted: 'ბოროტება არ შეხებია',
+  wasPossessed: 'გამოდევნეს — ბოროტება იყო მასში', wasInnocent: 'გამოდევნეს — უდანაშაულო იყო',
+  roleExorcist: 'ეგზორცისტი', roleCitizen: 'მოქალაქე',
+  votesTitle: '🗳 ხმები დღეების მიხედვით', dayOf: (n: number) => `დღე ${n}`, expelledOn: (name: string, p: boolean) => `${name} — ${p ? 'ბოროტება იყო მასში' : 'უდანაშაულო იყო'}`, noExpel: 'არავინ გამოიდევნა', runoffLabel: 'მეორე ტური',
+  storyTitle: '📜 ბნელი ამბავი', storyPending: 'მთხრობელი წერს ამბავს…', storyAi: 'დაწერა AI-მ',
+  again: '🕯 ახალი რიტუალი', shareTitle: 'აზაზელი · voidmafia.online',
+  resultsFoot: 'ყველა ლობიში დაბრუნდება 3 წუთში — ჯერ გზა ნახე',
   by: (n: string) => `ჰოსტი: ${n}`,
 } as const;
 
-export interface RoleMeta { name: string; plural: string; emoji: string; team: 'town' | 'mafia' | 'jester'; color: string; short: string; long: string }
-const TOWN = '#5eead4', MAFIA = '#fb7185', JESTER = '#fbbf24';
+export const ROLE = {
+  azazel: {
+    name: 'აზაზელი', color: '#ff3b3b', emoji: '😈',
+    short: 'ბოროტი სული — ყოველ ღამე ახალ სხეულშია',
+    long: 'ბოროტი სული, რომელიც ერთ ადამიანში ცხოვრობს. ყოველ ღამე ტოვებს მასპინძელს და სხვა ცოცხალ ადამიანში გადადის — ეგზორცისტის დაცულში ვერ შედის. არავის კლავს: ხალხს მხოლოდ დღის კენჭისყრა აძევებს. მის მასპინძელს ეუბნებიან: „ბოროტება შენშია" — ის კი ცდილობს, არ გამოაჩინონ. აზაზელი იგებს, როცა შეპყრობილი მოთამაშეები ცოცხალ დანარჩენებზე ნაკლები აღარ არიან.',
+  },
+  exorcist: {
+    name: 'ეგზორცისტი', color: '#f5c76b', emoji: '🕯',
+    short: 'ყოველ ღამე ერთ ადამიანს იცავს',
+    long: 'ყოველ ღამე ირჩევს ერთ სხვა ცოცხალ მოთამაშეს — იმ ღამით აზაზელი მასში ვერ გადავა. საკუთარ თავს ვერ იცავს. თუ არ აირჩია, სანთელი შემთხვევით დაიცავს ვინმეს. ვინ არის ეგზორცისტი, საიდუმლოა — თვითონაც კი შეიძლება შეპყრობილი გახდეს.',
+  },
+  citizen: {
+    name: 'მოქალაქე', color: '#e8dccb', emoji: '🏠',
+    short: 'მხოლოდ საკუთარი თავის შესახებ იცის',
+    long: 'ყოველ დილით იგებს მხოლოდ ერთს: შეპყრობილია თუ არა თვითონ. სხვებზე არაფერი იცის. დღისით ეძებს ბოროტებას, ღამით კი მშვიდად სძინავს. იგებს, როცა ყველა აზაზელი გამოდევნილია.',
+  },
+} as const;
+export type RoleKey = keyof typeof ROLE;
 
-export const ROLE: Record<OneRole, RoleMeta> = {
-  mafia: { name: 'მაფიოზი', plural: 'მაფიოზები', emoji: '🎩', team: 'mafia', color: MAFIA, short: 'ღამით ხედავს მეორე მაფიოზს',
-    long: 'ღამით მაფიოზები ერთმანეთს ხედავენ. თუ მოთამაშეებში მხოლოდ ერთი მაფიოზია, მას შეუძლია ერთ შუა ბარათს შეხედოს. იგებს, თუ ბოლოს მაფიოზი არავინ მოკვდა.' },
-  informant: { name: 'ინფორმატორი', plural: 'ინფორმატორი', emoji: '🐀', team: 'mafia', color: MAFIA, short: 'იცნობს მაფიოზებს, მათთვის უცნობია',
-    long: 'ღამით ხედავს, ვინ არის მაფიოზი. მაფიოზებმა მისი არსებობა არ იციან. იგებს მაფიასთან ერთად; თუ მაფიოზი მოთამაშეებში არ არის, მარტო იგებს, როცა სხვა ვინმე მოკვდება.' },
-  brother: { name: 'ძმა', plural: 'ძმები', emoji: '👬', team: 'town', color: TOWN, short: 'ღამით ხედავს მეორე ძმას',
-    long: 'ძმები ღამით ერთმანეთს ცნობენ და ერთმანეთს ენდობიან. ქალაქის მხარეზე არიან.' },
-  detective: { name: 'დეტექტივი', plural: 'დეტექტივი', emoji: '🕵️', team: 'town', color: TOWN, short: 'ერთი ბარათის ან ორი შუა ბარათის ნახვა',
-    long: 'ღამით ერთი მოთამაშის ბარათს ათვალიერებს ან ორ შუა ბარათს უყურებს. ქალაქის მხარეზეა.' },
-  pickpocket: { name: 'ჯიბგირი', plural: 'ჯიბგირი', emoji: '🧤', team: 'town', color: TOWN, short: 'სხვის ბარათს იპარავს და ხედავს',
-    long: 'ღამით თავის ბარათს სხვა მოთამაშის ბარათთან ცვლის და ახალს ხედავს. ახალი ბარათის გუნდში გადადის, მაგრამ მისი ღამის მოქმედებას აღარ ასრულებს.' },
-  intriguer: { name: 'ინტრიგანი', plural: 'ინტრიგანი', emoji: '🎭', team: 'town', color: TOWN, short: 'ორი სხვის ბარათს ცვლის, არ უყურებს',
-    long: 'ღამით ორი სხვა მოთამაშის ბარათს ცვლის ერთმანეთში, ვერც ერთს ვერ ხედავს. ქალაქის მხარეზეა.' },
-  drunk: { name: 'ლოთი', plural: 'ლოთი', emoji: '🍷', team: 'town', color: TOWN, short: 'თავის ბარათს შუასთან ცვლის, ვერ ხედავს',
-    long: 'ღამით თავის ბარათს შუა ბარათთან ცვლის და ახალს ვერ ხედავს. დილით თავადაც არ იცის, ვინ არის.' },
-  insomniac: { name: 'უძილო', plural: 'უძილო', emoji: '👁️', team: 'town', color: TOWN, short: 'ღამის ბოლოს ბარათს ამოწმებს',
-    long: 'ღამის ბოლოს საკუთარ ბარათს უყურებს და იგებს, შეიცვალა თუ არა. ქალაქის მხარეზეა.' },
-  hunter: { name: 'მონადირე', plural: 'მონადირე', emoji: '🏹', team: 'town', color: TOWN, short: 'მოკვდება და თან გაიყოლებს',
-    long: 'თუ კენჭისყრით მოკვდა, მას ისიც მიჰყვება, ვისაც თვითონ მისცა ხმა. ქალაქის მხარეზეა. ღამით არაფერს აკეთებს.' },
-  jester: { name: 'ჯამბაზი', plural: 'ჯამბაზი', emoji: '🤡', team: 'jester', color: JESTER, short: 'იგებს, თუ ის მოკვდება',
-    long: 'არც ქალაქის მხარეზეა, არც მაფიის. იგებს მხოლოდ მაშინ, თუ კენჭისყრით დაიღუპა; მაშინ მაფია წაგებულია.' },
-  citizen: { name: 'მოქალაქე', plural: 'მოქალაქეები', emoji: '🏠', team: 'town', color: TOWN, short: 'ღამით არაფერს აკეთებს',
-    long: 'ღამით არაფერს აკეთებს და მშვიდად სძინავს. ქალაქის მხარეზეა: იგებს, თუ ერთი მაფიოზი მაინც მოკვდა.' },
+/** The spoken night (only if the host switched it on and this phone has a Georgian voice). */
+export const NARRATE = {
+  deal: 'რიტუალი იწყება. ბოროტება ერთ-ერთ თქვენგანშია.',
+  night: 'ღამე ჩამოწვა… ბოროტება ეძებს ახალ სხეულს…',
+  exorcist: 'ეგზორცისტი სანთელს ანთებს და ვიღაცას იცავს…',
+  move: 'სული ტოვებს სხეულს და სხვას ეძებს…',
+  day: 'გათენდა. ზოგს ბოროტება დაუტოვებია, ზოგს არა. ილაპარაკეთ.',
+  vote: 'დროა გადაწყვიტოთ, ვის გამოვდევნით.',
+  expelPossessed: 'ბოროტება გამოდევნილია!',
+  expelClean: 'უდანაშაულო იყო. ბოროტება ჯერ კიდევ თქვენშია.',
+  expelNone: 'არავინ გამოიდევნა. ბოროტება იცინის.',
+  citizens: 'ბოროტება განადგურდა. ხალხი გადარჩა.',
+  azazel: 'აზაზელმა გაიმარჯვა.',
 };
-export const TEAM_LABEL = { town: 'ქალაქი', mafia: 'მაფია', jester: 'ჯამბაზი' } as const;
-export const ROLE_ORDER: OneRole[] = ['mafia', 'informant', 'brother', 'detective', 'pickpocket', 'intriguer', 'drunk', 'insomniac', 'hunter', 'jester', 'citizen'];
-export const MAX_COPIES: Record<OneRole, number> = { mafia: 2, informant: 1, brother: 2, detective: 1, pickpocket: 1, intriguer: 1, drunk: 1, insomniac: 1, hunter: 1, jester: 1, citizen: 3 };
 
-/** What is said aloud (and shown) when each role wakes: the same for everybody, whether the role is in the game or not. */
-export const NARRATE: Record<OneStep, string> = {
-  mafia: 'მაფიოზებო, გაიღვიძეთ. დაინახეთ ერთმანეთი.',
-  informant: 'ინფორმატორო, გაიღვიძე. ნახე, ვინ არიან მაფიოზები.',
-  brother: 'ძმებო, გაიღვიძეთ და ერთმანეთს გაუღიმეთ.',
-  detective: 'დეტექტივო, გაიღვიძე. ვის ბარათს შეხედავ?',
-  pickpocket: 'ჯიბგირო, გაიღვიძე. ვის ბარათს მოიპარავ?',
-  intriguer: 'ინტრიგანო, გაიღვიძე. რომელ ორ ბარათს გაცვლი?',
-  drunk: 'ლოთო, გაიღვიძე. აირჩიე შუა ბარათი.',
-  insomniac: 'უძილოვ, გაიღვიძე. შეხედე შენს ბარათს.',
-};
-export const STEP_HEAD: Record<OneStep, string> = {
-  mafia: 'მაფიოზები იღვიძებენ', informant: 'ინფორმატორი იღვიძებს', brother: 'ძმები იღვიძებენ', detective: 'დეტექტივი იღვიძებს',
-  pickpocket: 'ჯიბგირი იღვიძებს', intriguer: 'ინტრიგანი იღვიძებს', drunk: 'ლოთი იღვიძებს', insomniac: 'უძილო იღვიძებს',
-};
-/** The night header: "ღამე: მაფიოზები გაიღვიძეთ…" */
-export const STEP_WAKE: Record<OneStep, string> = {
-  mafia: 'მაფიოზები გაიღვიძეთ', informant: 'ინფორმატორო, გაიღვიძე', brother: 'ძმებო, გაიღვიძეთ', detective: 'დეტექტივო, გაიღვიძე',
-  pickpocket: 'ჯიბგირო, გაიღვიძე', intriguer: 'ინტრიგანო, გაიღვიძე', drunk: 'ლოთო, გაიღვიძე', insomniac: 'უძილოვ, გაიღვიძე',
-};
-export const NARRATE_NIGHT = 'ქალაქს ჩაეძინა. ყველამ თვალები დახუჭოს.';
-export const NARRATE_DAY = 'დილა გათენდა. ქალაქი იღვიძებს. განიხილეთ.';
-export const NARRATE_VOTE = 'დრო ამოიწურა. ხმა მიეცით.';
-
-const isA = (r: OneRole) => ROLE[r].name + 'ა';
-/** "<name> is now <role>" — the role name takes the verb ending (მაფიოზი → მაფიოზია). */
-const is = isA;
-
-export function noteText(i: OneInfo, nm: (id: string) => string): { icon: string; text: string; role?: OneRole } {
-  switch (i.k) {
-    case 'start': return { icon: '🎴', text: 'შენი საწყისი ბარათი', role: i.role };
-    case 'mafia': return { icon: '🕴️', text: `მეორე მაფიოზი: ${i.mates.map(nm).join(', ')}` };
-    case 'lone': return { icon: '🕴️', text: `${S.midCard(i.idx)}`, role: i.role };
-    case 'informant': return { icon: '🐀', text: i.mafia.length ? `მაფიოზები: ${i.mafia.map(nm).join(', ')}` : 'მოთამაშეებს შორის მაფიოზი არ არის — ორივე ბარათი შუაშია' };
-    case 'brother': return { icon: '👬', text: i.mates.length ? `შენი ძმა: ${i.mates.map(nm).join(', ')}` : 'შენი ძმა შუა ბარათებშია' };
-    case 'det-player': return { icon: '🕵️', text: `${nm(i.id)}:`, role: i.role };
-    case 'det-mid': return { icon: '🕵️', text: i.seen.map(s => `${S.midCard(s.idx)}: ${ROLE[s.role].name}`).join(' · ') };
-    case 'pick': return { icon: '🧤', text: 'მოიპარე ბარათი — ახლა შენ ხარ:', role: i.role };
-    case 'insomnia': return { icon: '👁️', text: i.changed ? 'შენი ბარათი შეიცვალა! ახლა შენ ხარ:' : 'შენი ბარათი არ შეცვლილა. შენ ხარ:', role: i.role };
-  }
-}
-
-/** The chronicle: one step as lines of text (names in the nominative). `after` is the table when the step was over. */
-export function chronLines(c: OneChron, nm: (id: string) => string): { icon: string; head: string; lines: string[] } {
-  const now = (id: string) => `${nm(id)} ახლა ${is(c.after.seats[id]!)}`;
-  switch (c.k) {
-    case 'mafia':
-      return c.by.length > 1
-        ? { icon: '🕴️', head: `მაფიოზები ერთმანეთს ხედავენ: ${c.by.map(nm).join(' და ')}`, lines: [] }
-        : { icon: '🕴️', head: `მარტოხელა მაფიოზი ${nm(c.by[0]!)} შუა ბარათს უყურებს`, lines: [`${S.midCard(c.idx ?? 0)}: ${ROLE[c.role ?? 'citizen'].name}`] };
-    case 'informant': return { icon: '🐀', head: `ინფორმატორი ${nm(c.by)} მაფიოზებს ეძებს`, lines: [c.saw.length ? `ნახა: ${c.saw.map(nm).join(', ')}` : 'მოთამაშეებში მაფიოზი არ იყო'] };
-    case 'brother': return { icon: '👬', head: c.by.length > 1 ? `ძმები ერთმანეთს ცნობენ: ${c.by.map(nm).join(' და ')}` : `ძმა ${nm(c.by[0]!)} მარტოა`, lines: c.by.length > 1 ? [] : ['მეორე ძმა შუა ბარათებშია'] };
-    case 'detective':
-      return c.player
-        ? { icon: '🕵️', head: `დეტექტივი ${nm(c.by)} ათვალიერებს მოთამაშეს: ${nm(c.player)}${c.auto ? ' (შემთხვევით)' : ''}`, lines: [`ბარათი: ${ROLE[c.saw[0]!].name}`] }
-        : { icon: '🕵️', head: `დეტექტივი ${nm(c.by)} ორ შუა ბარათს უყურებს${c.auto ? ' (შემთხვევით)' : ''}`, lines: c.saw.map((r, i) => `${S.midCard(c.mid![i]!)}: ${ROLE[r].name}`) };
-    case 'pickpocket':
-      return { icon: '🧤', head: `ჯიბგირი ${nm(c.by)} ბარათს იპარავს: ${nm(c.target)}${c.auto ? ' (შემთხვევით)' : ''}`, lines: [now(c.by), now(c.target)] };
-    case 'intriguer':
-      return c.skipped
-        ? { icon: '🎭', head: `ინტრიგანი ${nm(c.by)} არაფერს აკეთებს`, lines: [] }
-        : { icon: '🎭', head: `ინტრიგანი ${nm(c.by)} ბარათებს ცვლის: ${nm(c.a!)} ⇄ ${nm(c.b!)}`, lines: [now(c.a!), now(c.b!)] };
-    case 'drunk':
-      return { icon: '🍷', head: `ლოთი ${nm(c.by)} ბარათს ცვლის შუასთან (${S.midCard(c.idx)})${c.auto ? ' (შემთხვევით)' : ''}`, lines: [`${now(c.by)} — თავადაც არ იცის`] };
-    case 'insomniac':
-      return { icon: '👁️', head: `უძილო ${nm(c.by)} თავის ბარათს ამოწმებს`, lines: [c.changed ? `ბარათი შეცვლილი იყო — ახლა ${ROLE[c.role].name}` : 'ბარათი უცვლელი იყო'] };
-  }
-}
-
-export const ACT_PROMPT: Record<OneAct, string> = { lone: S.actLone, detective: S.actDetective, pickpocket: S.actPickpocket, intriguer: S.actIntriguer, drunk: S.actDrunk };
-
+/** The first-time guide cards ("როგორ ვთამაშობთ"), also shown by the hub's guide. */
 export const GUIDE = {
-  title: 'ერთი ღამე',
+  title: 'აზაზელი',
   cards: [
-    { icon: '🎴', text: 'ყველა ფარულად იღებს ბარათს — როლს. 3 ბარათი შუაში რჩება. 8 წამს უყურებ შენსას, მერე იმალება.' },
-    { icon: '🌙', text: 'ღამით როლები რიგრიგობით იღვიძებენ: მაფიოზები, დეტექტივი, ჯიბგირი… ბარათები იცვლება, დილით შეიძლება თავადაც არ იცოდე, ვინ ხარ.' },
-    { icon: '☀️', text: 'დღეს ილაპარაკეთ და ჩატში გაარკვიეთ, ვინ ვინ არის. შეგიძლია იცრუო!' },
-    { icon: '🗳', text: 'ერთი ფარული კენჭისყრა. ვინც მეტ ხმას მიიღებს (მინიმუმ 2), კვდება.' },
-    { icon: '🏆', text: 'იგებს ბოლო ბარათის გუნდი: ქალაქი იგებს, თუ მაფიოზი მოკვდა. ჯამბაზი იგებს, თუ თვითონ მოკვდა.' },
+    { icon: '😈', text: 'ბოროტი სული — აზაზელი — ერთ-ერთ თქვენგანშია. ის არავის კლავს: მხოლოდ ცხოვრობს ვიღაცაში და ყოველ ღამე სხვაში გადადის.' },
+    { icon: '🕯', text: 'ყოველ დილით ყველა ფარულად იგებს მხოლოდ საკუთარ თავზე: „ბოროტება შენშია" ან „შენში ბოროტება არ არის". სხვებზე არავინ იცის არაფერი.' },
+    { icon: '✨', text: 'ეგზორცისტი (თუ თამაშშია) ყოველ ღამე ერთ ადამიანს იცავს — იმ ღამით აზაზელი მასში ვერ შევა. ვინ არის, საიდუმლოა.' },
+    { icon: '🗣', text: 'დღისით ილაპარაკეთ და გაარკვიეთ, ვინ იტყუება. შეპყრობილმა იცრუოს, ხალხმა კი — ამოიცნოს.' },
+    { icon: '🗳', text: 'ფარული კენჭისყრა: ვინც მეტ ხმას მიიღებს (მინიმუმ 2), გამოდევნილია. ფრეზე — ერთი მეორე ტური. გამოდევნისას ჩანს მხოლოდ ერთი რამ: ბოროტება იყო მასში თუ არა.' },
+    { icon: '🏆', text: 'ხალხი იგებს, როცა ყველა აზაზელი გამოდევნილია. აზაზელი იგებს, როცა შეპყრობილები ცოცხალ დანარჩენებზე ნაკლები აღარ არიან.' },
   ],
 };

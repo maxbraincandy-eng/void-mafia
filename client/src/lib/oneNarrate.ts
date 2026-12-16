@@ -1,5 +1,5 @@
 /**
- * ერთი ღამე — the optional spoken narration ("მაფიოზებო, გაიღვიძეთ…"). The browser's own speechSynthesis, with a
+ * აზაზელი — the optional spoken narration ("ღამე ჩამოწვა…"). The browser's own speechSynthesis, with a
  * Georgian voice if the device has one; if it has none (most do not) nothing is said, quietly — the same words are
  * on the screen for everybody anyway.
  */

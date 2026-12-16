@@ -7,7 +7,7 @@ import { tableActions, bindTableEvents, fetchWatchItems, myTableId, type TableNo
 import type { OneState, OneListItem, OneWatchItem, OneSettings } from '@/types/one';
 
 /** Must match services/oneCore.ts: a phone and a server that disagree must not play together. */
-export const ENGINE = 1;
+export const ENGINE = 2;
 
 function unwrap<T>(res: any): T { if (!res?.ok) throw new Error(res?.error ?? 'Unknown error'); return res.data as T; }
 
@@ -37,11 +37,11 @@ interface OneStore {
   leaveRoom: () => Promise<void>;
   start: () => Promise<boolean>;
   setSettings: (patch: Partial<OneSettings>) => Promise<boolean>;
-  /** A night action (only the one whose step it is is answered). */
+  /** The exorcist's protection for the night (only he is answered). */
   act: (action: Record<string, unknown>) => Promise<boolean>;
   ready: (on: boolean) => Promise<boolean>;
   vote: (target: string) => Promise<boolean>;
-  /** "კიდევ ერთი ღამე": the same room and roles, a new game at once. */
+  /** "ახალი რიტუალი": the same room and settings, a new game at once. */
   again: () => Promise<boolean>;
   clearClosed: () => void;
   clearError: () => void;

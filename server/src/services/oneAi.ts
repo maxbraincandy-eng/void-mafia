@@ -1,5 +1,5 @@
 /**
- * ერთი ღამე — the optional "ღამის ამბავი": the SERVER asks Claude for a short funny story about the night, at the end of a
+ * აზაზელი — the optional "ამბავი": the SERVER asks Claude for a short spooky story about the game, at the end of a
  * game. The key is only read from the environment here and goes nowhere else; the game never waits for, or depends on, this.
  *
  * The reply must be strict JSON {"story": "..."} and is validated; an API error (429, 5xx, 529 "overloaded", a dropped
@@ -13,10 +13,11 @@ export const aiModel = (): string => process.env.ONE_NIGHT_AI_MODEL?.trim() || '
 export const aiAvailable = (): boolean => !!process.env.ANTHROPIC_API_KEY?.trim();
 
 export interface StoryInput {
-  players: Array<{ name: string; start: string; final: string; dead: boolean; won: boolean }>;
-  middle: { start: string[]; final: string[] };
-  night: Array<Record<string, unknown>>;
-  votes: Array<{ from: string; to: string }>;
+  players: Array<{ name: string; role: string; expelledOnDay: number | null; wasPossessedWhenExpelled: boolean | null; possessedAtNights: number[] }>;
+  nights: Array<Record<string, unknown>>;
+  days: Array<Record<string, unknown>>;
+  demonTrails: string[][];
+  winner: string;
   winners: string[];
 }
 

@@ -83,7 +83,7 @@ test('the games added most recently are reachable', () => {
   }
 });
 
-test('ბუნკერი is the first thing in the hub (and the first of the NEW ones), ერთი ღამე right after it', () => {
+test('ბუნკერი is the first thing in the hub (and the first of the NEW ones), აზაზელი right after it', () => {
   // Asked for by name: the top of the first section, which is open when the tab is. The "new" rail takes
   // the games in this order, so it leads there too. If another game is ever put above it, change this line.
   assert.equal(SECTION[0], 'bnk');

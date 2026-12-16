@@ -1,21 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { GameResults } from '@/components/ui/GameResults';
+import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { TableName } from '@/components/ui/tableUi';
-import { sfx } from '@/components/auction/aucSound';
-import type { OneState, OneFinal, OneRole } from '@/types/one';
-import { S, ROLE, chronLines } from './oneStrings';
-import { C, ACCENT, MOON, RED, TOWN, RoleCard } from './oneUi';
-import { nmOf, sideLabel } from './OnePlay';
+import type { OneState, OneFinal } from '@/types/one';
+import { S, ROLE } from './oneStrings';
+import { C, ACCENT, BONE, EMBER, GLOW, Candle, Mist, Orb, Panel, ringPos } from './oneUi';
+import { nmOf } from './OnePlay';
 
-type Player = OneState['players'][number];
+const DEMON_COLOR = [GLOW, '#b06cff'];
+const winLabel = (w: OneFinal['winner']): string => (w === 'citizens' ? S.winCitizens : S.winAzazel);
 
-/** The night, replayed: the cards on the table after every step, the ones that changed flip, and a line says what was done. */
-function Chronicle({ room, fin }: { room: OneState; fin: OneFinal }) {
+/** The possession journey, replayed night by night: where each demon was, who was protected, who was already gone. */
+function Journey({ room, fin }: { room: OneState; fin: OneFinal }) {
   const nm = nmOf(room);
-  const steps = fin.chron;
-  const [i, setI] = useState(-1);
+  const people = useMemo(() => room.players.filter(p => p.userId in fin.roles), [room.players, fin.roles]);
+  const n = people.length;
+  const idx = (id: string): number => people.findIndex(p => p.userId === id);
+  const N = fin.nights.length;
+  const last = N + 1;
+  const [k, setK] = useState(0);
   const [playing, setPlaying] = useState(true);
-  // The replay starts when it is on the screen (the verdict and the cards are above it), not behind the reader's back.
   const box = useRef<HTMLDivElement>(null);
   const [seen, setSeen] = useState(typeof IntersectionObserver === 'undefined');
   useEffect(() => {
@@ -27,80 +31,109 @@ function Chronicle({ room, fin }: { room: OneState; fin: OneFinal }) {
   }, [seen]);
   useEffect(() => {
     if (!playing || !seen) return;
-    if (i >= steps.length) { setPlaying(false); return; }
-    const t = window.setTimeout(() => setI(x => x + 1), i === -1 ? 1700 : 3300);
+    if (k >= last) { setPlaying(false); return; }
+    const t = window.setTimeout(() => setK(x => x + 1), k === 0 ? 2200 : 3200);
     return () => window.clearTimeout(t);
-  }, [i, playing, seen, steps.length]);
-  const board = i < 0 ? { seats: fin.start, mid: fin.midStart } : (steps[Math.min(i, steps.length - 1)]?.after ?? { seats: fin.start, mid: fin.midStart });
-  const before = i <= 0 ? { seats: fin.start, mid: fin.midStart } : steps[Math.min(i - 1, steps.length - 1)]!.after;
-  const cur = i >= 0 && i < steps.length ? steps[i]! : null;
-  const text = cur ? chronLines(cur, nm) : null;
-  const actors = new Set<string>(cur ? ('by' in cur ? (Array.isArray(cur.by) ? cur.by : [cur.by]) : []) : []);
-  const targets = new Set<string>(cur ? [(cur as any).target, (cur as any).player, (cur as any).a, (cur as any).b].filter(Boolean) : []);
-  const midIdx = new Set<number>(cur ? [(cur as any).idx, ...((cur as any).mid ?? [])].filter(x => typeof x === 'number') : []);
-  const ids = room.players.map(p => p.userId).filter(id => id in fin.start);
+  }, [k, playing, seen, last]);
+  const outAt = (id: string): boolean => { const o = fin.out.find(x => x.id === id); return !!o && (k >= last || o.day < k); };
+  const hostAt = (d: OneFinal['demons'][number]): string | null => {
+    if (k >= last) return d.destroyedDay === null ? d.trail[d.trail.length - 1]! : null;
+    if (d.destroyedDay !== null && k > d.destroyedDay) return null;
+    return d.trail[Math.min(k, d.trail.length - 1)]!;
+  };
+  const night = k >= 1 && k <= N ? fin.nights[k - 1]! : null;
+  const prot = night?.protectedId ?? null;
+  const lines: string[] = [];
+  if (k === 0) lines.push(S.journeyStart);
+  if (night) {
+    lines.push(prot ? (night.auto ? S.journeyProtAuto(nm(prot)) : S.journeyProt(nm(prot))) : S.journeyNoProt);
+    fin.demons.forEach((d, i) => {
+      if (d.destroyedDay !== null && k > d.destroyedDay) return;
+      const to = d.trail[Math.min(k, d.trail.length - 1)]!, from = d.trail[Math.min(k - 1, d.trail.length - 1)]!;
+      lines.push(`${S.journeyDemon(i, fin.demons.length)}: ${to === from ? S.journeyStayed : S.journeyMoved(nm(from), nm(to))}`);
+    });
+  }
+  if (k >= last) fin.demons.forEach((d, i) => lines.push(`${S.journeyDemon(i, fin.demons.length)}: ${d.destroyedDay !== null ? S.journeyDestroyed(d.destroyedDay) : S.journeyAlive}`));
+  const SIZE = 290;
   return (
-    <div ref={box} className="flex flex-col" style={{ gap: 10, padding: 12, borderRadius: 20, background: 'linear-gradient(180deg, rgba(40,30,100,.55), rgba(14,12,34,.9))', border: `1.5px solid ${ACCENT}66` }} data-testid="one-chronicle">
-      <p className="font-display font-black text-center" style={{ fontSize: 16, margin: 0, color: MOON }}>{S.chronTitle}</p>
-      <div className="flex flex-wrap justify-center" style={{ gap: 8 }}>
-        {ids.map(id => {
-          const role = board.seats[id]!;
-          const changed = before.seats[id] !== role;
-          const ring = actors.has(id) ? ACCENT : targets.has(id) ? MOON : undefined;
+    <div ref={box} className="relative flex flex-col" style={{ gap: 10, padding: 12, borderRadius: 20, background: 'linear-gradient(180deg, rgba(60,8,18,.55), rgba(8,3,5,.92))', border: `1.5px solid ${ACCENT}66`, overflow: 'hidden' }} data-testid="one-journey" data-step={k}>
+      <p className="font-display font-black text-center" style={{ fontSize: 16, margin: 0, color: BONE }}>{S.journeyTitle}</p>
+      <div className="relative mx-auto" style={{ width: SIZE, height: SIZE }}>
+        <svg width={SIZE} height={SIZE} viewBox="0 0 100 100" aria-hidden style={{ position: 'absolute', left: 0, top: 0 }}>
+          <circle cx="50" cy="50" r="46" fill="none" stroke="#5a1620" strokeWidth=".5" />
+          {fin.demons.map((d, i) => {
+            const upto = k >= last ? d.trail.length - 1 : Math.min(k, d.trail.length - 1);
+            const pts = d.trail.slice(0, upto + 1).map(id => ringPos(idx(id), n, 36)).map(p => `${p.x},${p.y}`).join(' ');
+            return <polyline key={i} points={pts} fill="none" stroke={DEMON_COLOR[i] ?? GLOW} strokeWidth=".8" strokeDasharray="2 1.6" strokeLinejoin="round" opacity=".55" />;
+          })}
+        </svg>
+        {people.map((p, i) => {
+          const pos = ringPos(i, n, 36), gone = outAt(p.userId), isProt = prot === p.userId;
           return (
-            <div key={`${id}-${i}`} className="flex flex-col items-center" style={{ width: 66, gap: 3 }}>
-              <RoleCard role={role} size="sm" ring={ring} anim={changed ? 'oneSwap .9s both' : undefined} testId={`one-chron-${id}`} />
-              <span className="font-mono truncate w-full text-center" style={{ fontSize: 10, color: ring ? '#fff' : C.mute }}><TableName userId={id} name={nm(id)} /></span>
+            <div key={p.userId} className="absolute flex flex-col items-center" style={{ left: `${pos.x}%`, top: `${pos.y}%`, transform: 'translate(-50%,-50%)', width: 52, transition: 'opacity .5s, filter .5s', opacity: gone ? 0.4 : 1, filter: gone ? 'grayscale(1)' : undefined }} data-testid={`one-j-${p.userId}`}>
+              <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
+              <span className="font-mono truncate w-full text-center" style={{ fontSize: 9, color: gone ? C.mute : BONE }}><TableName userId={p.userId} name={p.nickname} /></span>
+              {isProt && <span className="absolute" style={{ right: -2, top: -8 }}><Candle size={14} /></span>}
+              {gone && <span className="absolute" style={{ left: -2, top: -4, fontSize: 13 }}>{fin.out.find(o => o.id === p.userId)?.possessed ? '😈' : '👻'}</span>}
             </div>
           );
         })}
+        {fin.demons.map((d, i) => { const h = hostAt(d); return <Orb key={i} at={h ? ringPos(idx(h), n, 36) : null} size={18} color={DEMON_COLOR[i] ?? GLOW} />; })}
+        <span className="absolute font-display font-black" style={{ left: 0, right: 0, top: '43%', textAlign: 'center', fontSize: 15, color: '#7a2a34', pointerEvents: 'none' }}>{k === 0 ? '0' : k >= last ? '⛧' : S.journeyNight(k)}</span>
       </div>
-      <div className="flex items-center justify-center" style={{ gap: 8 }}>
-        <span className="font-mono" style={{ fontSize: 10.5, color: C.mute }}>{S.middle}:</span>
-        {board.mid.map((r, k) => <RoleCard key={`${k}-${i}`} role={r} size="xs" ring={midIdx.has(k) ? MOON : undefined} anim={before.mid[k] !== r ? 'oneSwap .9s both' : undefined} />)}
-      </div>
-      <div key={i} style={{ minHeight: 78, padding: '10px 12px', borderRadius: 14, background: 'rgba(255,255,255,.07)', animation: 'oneRise .45s both' }} data-testid="one-chron-caption">
-        {text ? (<>
-          <p className="font-display font-bold" style={{ fontSize: 13.5, margin: 0, color: '#fff', lineHeight: 1.4 }}>{text.icon} {text.head}</p>
-          {text.lines.map((l, k) => <p key={k} className="font-display font-bold" style={{ fontSize: 13, margin: '4px 0 0', color: MOON }}>→ {l}</p>)}
-        </>) : <p className="font-display font-bold text-center" style={{ fontSize: 13.5, margin: '14px 0 0', color: C.mute }}>{i < 0 ? S.chronStart : steps.length === 0 ? S.chronNothing : S.chronEnd}</p>}
+      <div key={k} style={{ minHeight: 84, padding: '10px 12px', borderRadius: 14, background: 'rgba(234,223,206,.06)', animation: 'azRise .45s both' }} data-testid="one-journey-caption">
+        {lines.map((l, i) => <p key={i} className="font-display font-bold" style={{ fontSize: 13, margin: i ? '4px 0 0' : 0, color: i === 0 ? BONE : EMBER, lineHeight: 1.4 }}>{l}</p>)}
       </div>
       <div className="flex items-center justify-center" style={{ gap: 10 }}>
-        <button onClick={() => { setPlaying(false); setI(x => Math.max(-1, x - 1)); }} aria-label="უკან" className="font-display font-black" style={{ width: 38, height: 34, borderRadius: 12, background: 'rgba(255,255,255,.1)', color: '#fff' }}>{S.chronPrev}</button>
-        <button onClick={() => { if (i >= steps.length) setI(-1); setPlaying(p => !p); }} data-testid="one-chron-play" className="font-display font-black" style={{ minWidth: 70, height: 34, borderRadius: 12, background: ACCENT, color: '#fff' }}>{playing ? S.chronPause : S.chronPlay}</button>
-        <button onClick={() => { setPlaying(false); setI(x => Math.min(steps.length, x + 1)); }} aria-label="წინ" className="font-display font-black" style={{ width: 38, height: 34, borderRadius: 12, background: 'rgba(255,255,255,.1)', color: '#fff' }}>{S.chronNext}</button>
+        <button onClick={() => { setPlaying(false); setK(x => Math.max(0, x - 1)); }} aria-label="უკან" className="font-display font-black" style={{ width: 38, height: 34, borderRadius: 12, background: 'rgba(234,223,206,.1)', color: BONE }}>⏮</button>
+        <button onClick={() => { if (k >= last) setK(0); setPlaying(p => !p); }} data-testid="one-journey-play" className="font-display font-black" style={{ minWidth: 70, height: 34, borderRadius: 12, background: ACCENT, color: '#fff' }}>{playing ? S.journeyPause : S.journeyPlay}</button>
+        <button onClick={() => { setPlaying(false); setK(x => Math.min(last, x + 1)); }} aria-label="წინ" className="font-display font-black" style={{ width: 38, height: 34, borderRadius: 12, background: 'rgba(234,223,206,.1)', color: BONE }}>⏭</button>
       </div>
       <div className="flex justify-center" style={{ gap: 5 }}>
-        {Array.from({ length: steps.length + 1 }, (_, k) => <button key={k} aria-label={`${k}`} onClick={() => { setPlaying(false); setI(k - 1); }} style={{ width: k - 1 === i ? 18 : 7, height: 7, borderRadius: 4, background: k - 1 === i ? MOON : 'rgba(255,255,255,.25)' }} />)}
+        {Array.from({ length: last + 1 }, (_, i) => <button key={i} aria-label={`${i}`} onClick={() => { setPlaying(false); setK(i); }} style={{ width: i === k ? 18 : 7, height: 7, borderRadius: 4, background: i === k ? EMBER : 'rgba(234,223,206,.25)' }} />)}
       </div>
     </div>
   );
 }
 
-/** Every player: the starting card, the final one, dead or alive, winner or not. */
-function CardsBoard({ room, fin, meId }: { room: OneState; fin: OneFinal; meId: string }) {
-  const nm = nmOf(room);
-  const rows = room.players.filter(p => p.userId in fin.start);
+/** Everybody: his role, how many nights the evil lived in him, whether and how he was expelled. */
+function RolesBoard({ room, fin, meId }: { room: OneState; fin: OneFinal; meId: string }) {
+  const rows = room.players.filter(p => p.userId in fin.roles);
+  const hosted = (id: string): number => fin.demons.reduce((s, d) => s + d.trail.filter(h => h === id).length, 0);
   return (
-    <div className="flex flex-col" style={{ gap: 6 }} data-testid="one-cards-board">
-      <div className="flex items-center font-mono" style={{ fontSize: 10.5, color: C.mute, padding: '0 8px', gap: 8 }}><span style={{ flex: 1 }} /><span style={{ width: 62, textAlign: 'center' }}>{S.start}</span><span style={{ width: 20 }} /><span style={{ width: 62, textAlign: 'center' }}>{S.final}</span></div>
+    <div className="flex flex-col" style={{ gap: 6 }} data-testid="one-roles-board">
+      <p className="font-display font-black text-center" style={{ fontSize: 14, margin: '2px 0 2px', color: BONE }}>{S.rolesBoard}</p>
       {rows.map(p => {
-        const dead = fin.dead.includes(p.userId), won = fin.verdict.winners.includes(p.userId);
+        const won = fin.winners.includes(p.userId), o = fin.out.find(x => x.id === p.userId), h = hosted(p.userId), r = fin.roles[p.userId]!;
         return (
-          <div key={p.userId} className="flex items-center" style={{ gap: 8, padding: '6px 8px', borderRadius: 14, background: p.userId === meId ? `${ACCENT}22` : 'rgba(255,255,255,.06)', border: `1px solid ${won ? MOON : 'rgba(255,255,255,.1)'}` }} data-testid="one-final-row" data-won={won ? '1' : '0'}>
-            <span className="font-display font-bold truncate" style={{ flex: 1, fontSize: 13, color: '#fff' }}>{dead ? S.deadMark + ' ' : ''}<TableName userId={p.userId} name={nm(p.userId)} />{won ? ` ${S.winMark}` : ''}</span>
-            <RoleCard role={fin.start[p.userId]!} size="xs" dim />
-            <span style={{ color: C.mute }}>→</span>
-            <RoleCard role={fin.end[p.userId]!} size="xs" ring={won ? MOON : undefined} />
+          <div key={p.userId} className="flex items-center" style={{ gap: 8, padding: '6px 8px', borderRadius: 14, background: p.userId === meId ? 'rgba(217,43,67,.16)' : 'rgba(234,223,206,.05)', border: `1px solid ${won ? EMBER : 'rgba(234,223,206,.1)'}` }} data-testid="one-final-row" data-won={won ? '1' : '0'}>
+            <span style={{ display: 'flex', filter: o ? 'grayscale(.8)' : undefined }}><PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={30} /></span>
+            <span className="flex-1 min-w-0">
+              <span className="font-display font-bold block truncate" style={{ fontSize: 13, color: BONE }}>{o ? `${S.deadMark} ` : ''}<TableName userId={p.userId} name={p.nickname} />{won ? ` ${S.winMark}` : ''}</span>
+              <span className="font-mono block" style={{ fontSize: 10.5, color: C.mute }}>{r === 'exorcist' ? `🕯 ${S.roleExorcist}` : `🏠 ${S.roleCitizen}`}{o ? ` · ${o.possessed ? S.wasPossessed : S.wasInnocent}` : ''}</span>
+            </span>
+            <span className="font-mono" style={{ fontSize: 10.5, color: h ? '#ff8d96' : C.mute, textAlign: 'right' }}>{h ? `😈 ${S.hostedBy(h)}` : S.neverHosted}</span>
           </div>
         );
       })}
-      <div className="flex items-center justify-center" style={{ gap: 8, marginTop: 4 }}>
-        <span className="font-mono" style={{ fontSize: 10.5, color: C.mute }}>{S.middle}:</span>
-        {fin.midStart.map((r, k) => (
-          <span key={k} className="flex items-center" style={{ gap: 3 }}><RoleCard role={r} size="xs" dim /><span style={{ color: C.mute, fontSize: 11 }}>→</span><RoleCard role={fin.midEnd[k]!} size="xs" /></span>
-        ))}
-      </div>
+    </div>
+  );
+}
+
+/** Who voted for whom, day by day (the runoff too). */
+function VotesByDay({ room, fin }: { room: OneState; fin: OneFinal }) {
+  const nm = nmOf(room);
+  const line = (votes: Record<string, string>) => Object.entries(votes).map(([from, to]) => `${nm(from)} → ${nm(to)}`).join(' · ');
+  return (
+    <div className="flex flex-col" style={{ gap: 8 }} data-testid="one-votes-by-day">
+      <p className="font-display font-black text-center" style={{ fontSize: 14, margin: '2px 0 0', color: BONE }}>{S.votesTitle}</p>
+      {fin.days.map(d => (
+        <Panel key={d.day} style={{ padding: '8px 10px' }}>
+          <p className="font-display font-black" style={{ fontSize: 12.5, margin: '0 0 3px', color: EMBER }}>{S.dayOf(d.day)} — {d.expelled ? S.expelledOn(nm(d.expelled), !!d.possessed) : S.noExpel}</p>
+          <p className="font-mono" style={{ fontSize: 10.5, margin: 0, color: C.mute, lineHeight: 1.5 }}>{line(d.votes)}</p>
+          {d.runoff && <p className="font-mono" style={{ fontSize: 10.5, margin: '4px 0 0', color: '#ff8d96', lineHeight: 1.5 }}>⚖️ {S.runoffLabel}: {line(d.runoff.votes)}</p>}
+        </Panel>
+      ))}
     </div>
   );
 }
@@ -109,44 +142,36 @@ function Story({ fin }: { fin: OneFinal }) {
   const st = fin.story;
   if (st.state === 'off' || st.state === 'failed') return null;
   return (
-    <div style={{ padding: '12px 14px', borderRadius: 18, background: 'linear-gradient(160deg, rgba(255,224,138,.14), rgba(40,30,100,.5))', border: `1px solid ${MOON}66` }} data-testid="one-story">
-      <p className="font-display font-black" style={{ fontSize: 14, margin: '0 0 6px', color: MOON }}>{S.storyTitle}</p>
-      {st.state === 'pending' ? <p className="font-mono" style={{ fontSize: 12.5, margin: 0, color: C.mute, animation: 'oneTwinkle 1.6s infinite' }}>{S.storyPending}</p>
-        : <><p className="font-display" style={{ fontSize: 13.5, lineHeight: 1.6, margin: 0, color: '#fff' }}>{st.text}</p><p className="font-mono" style={{ fontSize: 10, margin: '6px 0 0', color: C.mute }}>{S.storyAi}</p></>}
+    <div style={{ padding: '12px 14px', borderRadius: 18, background: 'linear-gradient(160deg, rgba(120,10,30,.35), rgba(10,4,6,.7))', border: `1px solid ${EMBER}55` }} data-testid="one-story">
+      <p className="font-display font-black" style={{ fontSize: 14, margin: '0 0 6px', color: EMBER }}>{S.storyTitle}</p>
+      {st.state === 'pending' ? <p className="font-mono" style={{ fontSize: 12.5, margin: 0, color: C.mute, animation: 'azFlicker 1.6s infinite' }}>{S.storyPending}</p>
+        : <><p className="font-display" style={{ fontSize: 13.5, lineHeight: 1.6, margin: 0, color: BONE }}>{st.text}</p><p className="font-mono" style={{ fontSize: 10, margin: '6px 0 0', color: C.mute }}>{S.storyAi}</p></>}
     </div>
   );
 }
 
-const sidesOf = (fin: OneFinal, end: Record<string, OneRole>): Array<'town' | 'mafia' | 'informant' | 'jester'> => {
-  const v = fin.verdict;
-  const out: Array<'town' | 'mafia' | 'informant' | 'jester'> = [];
-  if (v.town) out.push('town');
-  if (v.mafia) out.push('mafia'); else if (v.winners.some(id => end[id] === 'informant')) out.push('informant');
-  if (v.winners.some(id => end[id] === 'jester')) out.push('jester');
-  return out;
-};
-
 export function Results({ room, meId, isHost, spectator, onRematch, onLobby, onExit }: { room: OneState; meId: string; isHost: boolean; spectator: boolean; onRematch: () => void; onLobby: () => void; onExit: () => void }) {
   const fin = room.final;
-  const iWon = !!fin && fin.verdict.winners.includes(meId);
-  useEffect(() => { if (fin && !spectator) { if (iWon) sfx.fanfare(); else sfx.unsold(); } }, [!!fin]); // eslint-disable-line react-hooks/exhaustive-deps
-  const rows = useMemo(() => (fin ? room.players.filter(p => fin.verdict.winners.includes(p.userId)).map((p: Player) => {
-    const won = fin.verdict.winners.includes(p.userId);
-    return { userId: p.userId, name: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, place: won ? 1 : 2, score: null, extra: `${ROLE[fin.start[p.userId]!].emoji} → ${ROLE[fin.end[p.userId]!].emoji} ${ROLE[fin.end[p.userId]!].name}` };
+  const iWon = !!fin && fin.winners.includes(meId);
+  const rows = useMemo(() => (fin ? room.players.filter(p => p.userId in fin.roles).map(p => {
+    const won = fin.winners.includes(p.userId);
+    return { userId: p.userId, name: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, place: won ? 1 : 2, score: null, extra: `${fin.roles[p.userId] === 'exorcist' ? '🕯' : '🏠'} ${fin.roles[p.userId] === 'exorcist' ? S.roleExorcist : S.roleCitizen}` };
   }) : []), [room.players, fin]);
   if (!fin) return null;
   const playing = room.me.playing;
   return (
-    <div className="flex flex-col" style={{ gap: 12 }} data-testid="one-results">
-      <div className="text-center" style={{ padding: '12px 10px', borderRadius: 18, background: 'linear-gradient(135deg, rgba(255,224,138,.22), rgba(124,92,224,.25))', border: `1.5px solid ${MOON}88` }}>
-        <p className="font-display font-black" style={{ fontSize: 19, margin: 0, color: MOON }} data-testid="one-verdict">{sideLabel(sidesOf(fin, fin.end))}</p>
-        {playing && <p className="font-display font-bold" style={{ fontSize: 14, margin: '4px 0 0', color: iWon ? TOWN : RED }} data-testid="one-iwon">{iWon ? S.youWon : S.youLost}</p>}
+    <div className="relative flex flex-col" style={{ gap: 12 }} data-testid="one-results">
+      <div className="relative text-center overflow-hidden" style={{ padding: '14px 10px', borderRadius: 18, background: fin.winner === 'citizens' ? 'linear-gradient(135deg, rgba(245,199,107,.2), rgba(60,12,20,.6))' : 'linear-gradient(135deg, rgba(160,10,30,.55), rgba(10,2,4,.9))', border: `1.5px solid ${fin.winner === 'citizens' ? EMBER : GLOW}88`, animation: 'azPop .6s both' }}>
+        <Mist />
+        <p className="relative font-display font-black" style={{ fontSize: 19, margin: 0, color: fin.winner === 'citizens' ? EMBER : '#ffd9d3', animation: fin.winner === 'azazel' ? 'azGlitch 3s infinite' : undefined }} data-testid="one-verdict" data-winner={fin.winner}>{winLabel(fin.winner)}</p>
+        {playing && <p className="relative font-display font-bold" style={{ fontSize: 14, margin: '4px 0 0', color: iWon ? C.green : GLOW }} data-testid="one-iwon">{iWon ? S.youWon : S.youLost}</p>}
       </div>
-      <GameResults title={S.title} accent={ACCENT} rows={rows} mine={meId} isHost={isHost} spectator={spectator} onRematch={onRematch} onLobby={onLobby} onExit={onExit} rematchLabel={S.again} shareTitle={S.shareTitle}
-        more={null}>
-        <CardsBoard room={room} fin={fin} meId={meId} />
-        <Chronicle room={room} fin={fin} />
+      <GameResults title={S.title} accent={ACCENT} rows={rows} mine={meId} isHost={isHost} spectator={spectator} onRematch={onRematch} onLobby={onLobby} onExit={onExit} rematchLabel={S.again} shareTitle={S.shareTitle} returnSecs={180} noPodium more={null}>
+        <Journey room={room} fin={fin} />
+        <RolesBoard room={room} fin={fin} meId={meId} />
+        <VotesByDay room={room} fin={fin} />
         <Story fin={fin} />
+        <p className="font-mono text-center" style={{ fontSize: 11, margin: 0, color: C.mute }}>{S.resultsFoot}</p>
       </GameResults>
     </div>
   );

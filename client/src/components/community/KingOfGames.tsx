@@ -10,7 +10,7 @@ interface KingRow { rank: number; userId: string; username: string; avatar: stri
 interface KingBoard { rows: KingRow[]; me: KingRow | null; seasonKey: string; daysLeft: number; prizes: number[]; cap: number }
 type Res = { ok: boolean; data?: KingBoard; error?: string };
 
-const GAME_NAME: Record<string, string> = { lk: 'ლუდო', trust: 'ნდობა', bnk: 'ბუნკერი', one: 'ერთი ღამე', auc: 'აუქციონი', gal: 'გალერეა', tel: 'ტელეფონი', guess: 'გამოიცანი', bx: 'Ballistix' };
+const GAME_NAME: Record<string, string> = { lk: 'ლუდო', trust: 'ნდობა', bnk: 'ბუნკერი', one: 'აზაზელი', auc: 'აუქციონი', gal: 'გალერეა', tel: 'ტელეფონი', guess: 'გამოიცანი', bx: 'Ballistix' };
 const MEDAL = ['🥇', '🥈', '🥉'];
 const GOLD = '#ffd24a';
 

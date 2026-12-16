@@ -1392,7 +1392,7 @@ const INVITABLE_GAMES: Record<string, { name: string; emoji: string }> = {
   auc:       { name: 'მაფიის აუქციონი',         emoji: '💰' },
   trust:     { name: 'ნდობა თუ ღალატი',          emoji: '🤝' },
   bnk:       { name: 'ბუნკერი',                  emoji: '☢️' },
-  one:       { name: 'ერთი ღამე',                emoji: '🌙' },
+  one:       { name: 'აზაზელი',                  emoji: '😈' },
   guess:     { name: 'გამოიცანი მოთამაშე',       emoji: '🕵️' },
 };
 

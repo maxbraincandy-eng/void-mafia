@@ -1,8 +1,8 @@
 /**
- * ერთი ღამე — socket handlers and the loop that moves the rooms on by the clock.
+ * აზაზელი — socket handlers and the loop that moves the rooms on by the clock.
  *
  * The rules are in services/oneCore.ts, the room in services/oneService.ts. This file hears a request, asks them, and
- * tells the room: every viewer gets their OWN state (`one:state`), so cards and night actions are never broadcast.
+ * tells the room: every viewer gets their OWN state (`one:state`), so who is possessed is never broadcast.
  */
 import { Server, Socket } from 'socket.io';
 import {
@@ -92,7 +92,7 @@ export function registerOneHandlers(io: AppServer, socket: AppSocket): void {
 
   registerTableExtras<OneMatch>(io, socket, {
     lobby: { all: allMatches, get: getMatch, over: 'results', lobby: 'lobby', rematch, returnMs: RESULTS_MS },
-    prefix: 'one', bots: { add: addBot, remove: removeBot }, label: 'ერთი ღამე', room: ROOM, getMatch, getMatchByCode, spectate: spectateMatch, kick: kickFromTable, transferHost, nudge,
+    prefix: 'one', bots: { add: addBot, remove: removeBot }, label: 'აზაზელი', room: ROOM, getMatch, getMatchByCode, spectate: spectateMatch, kick: kickFromTable, transferHost, nudge,
     listWatchable, stateFor, broadcast: broadcastState, settle, leaveOther: leaveOtherTable, onWatch: () => {},
   });
 
@@ -142,7 +142,7 @@ export function registerOneHandlers(io: AppServer, socket: AppSocket): void {
   };
   on('settings', run((id, d) => setSettings(id, uid(), d.settings)));
   on('start', run(id => startMatch(id, uid()), true));
-  /** A night action: only the seat whose starting card is the woken role is answered, and only "done" goes to the room. */
+  /** The exorcist's choice for the night: only he is answered, and the room is told nothing of it. */
   on('act', run((id, d) => act(id, uid(), d.action)));
   on('ready', run((id, d) => ready(id, uid(), d.on !== false), true));
   on('vote', run((id, d) => vote(id, uid(), d.target), true));

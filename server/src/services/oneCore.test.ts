@@ -1,246 +1,121 @@
 /**
- * ერთი ღამე — the rules: role sets, the night, the vote, the verdict.
+ * აზაზელი — the rules: settings, where the demons move, the exorcist, the vote and who wins. No table, no sockets.
  *
  *   npx tsx --test src/services/oneCore.test.ts
  */
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import {
-  type Role, type Board, type Step, ROLES, NIGHT_ORDER, nightSteps, STEP_OPTIONS, presetFor, validateRoles, countCards, deal, rememberDeal, openStep, doAction, cleanAction, autoAction, actorsOf, actionStep,
-  roleAt, midRoles, seatRoles, resolveVote, judge, cleanSettings, DEFAULT_SETTINGS, MAX_COPIES, TEAM_OF, snapshot,
+  cleanSettings, DEFAULT_SETTINGS, settingsIssue, roleCounts, pickHosts, cleanProtect, autoProtect, moveDemons, resolveRound, judge,
+  MIN_PLAYERS, MAX_PLAYERS, TWO_AZAZEL_MIN, type Demon,
 } from './oneCore.js';
 
-/** A table with known cards: seat -> role, and the three in the middle. */
-function mk(seats: Record<string, Role>, mid: [Role, Role, Role]): { board: Board; start: Record<string, Role> } {
-  const ids = Object.keys(seats);
-  const deck: Role[] = [...ids.map(s => seats[s]!), ...mid];
-  const board: Board = { deck, cards: Object.fromEntries(ids.map((s, i) => [s, i])), mid: [ids.length, ids.length + 1, ids.length + 2] };
-  rememberDeal(board);
-  return { board, start: { ...seats } };
-}
-const rnd = () => 0.3;
+const seeded = (seed: number) => () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x80000000; };
+const ids = (n: number) => Array.from({ length: n }, (_, i) => `p${i}`);
+const demon = (host: string, alive = true): Demon => ({ host, alive, trail: [host] });
 
-test('presets: every player count 3..10 is dealt players+3 cards, with 2 mafiosi, detective, pickpocket and intriguer', () => {
-  for (let n = 3; n <= 10; n++) {
-    const c = presetFor(n);
-    assert.equal(countCards(c), n + 3, `n=${n}`);
-    assert.equal(validateRoles(c, n), null, `n=${n}`);
-    assert.equal(c.mafia, 2); assert.equal(c.detective, 1); assert.equal(c.pickpocket, 1); assert.equal(c.intriguer, 1);
-    for (const r of ROLES) assert.ok((c[r] ?? 0) <= MAX_COPIES[r]);
+test('settings: 1 or 2 Azazels, the exorcist on/off, day 2/3/5/8 min, night 6/8/10 s (8 by default), the rest is refused', () => {
+  assert.deepEqual([DEFAULT_SETTINGS.azazels, DEFAULT_SETTINGS.exorcist, DEFAULT_SETTINGS.night], [1, true, 8]);
+  let s = cleanSettings({ azazels: 2, exorcist: false, day: 480, night: 10, ai: true, narrate: true }, DEFAULT_SETTINGS);
+  assert.deepEqual(s, { azazels: 2, exorcist: false, day: 480, night: 10, ai: true, narrate: true });
+  s = cleanSettings({ azazels: 3, day: 77, night: 1, exorcist: 'yes' }, DEFAULT_SETTINGS);
+  assert.deepEqual(s, DEFAULT_SETTINGS, 'anything off the list leaves the setting as it was');
+  for (const d of [120, 180, 300, 480]) assert.equal(cleanSettings({ day: d }, DEFAULT_SETTINGS).day, d);
+  for (const n of [6, 8, 10]) assert.equal(cleanSettings({ night: n }, DEFAULT_SETTINGS).night, n);
+  assert.equal(cleanSettings(null, DEFAULT_SETTINGS).day, DEFAULT_SETTINGS.day);
+});
+
+test('two Azazels need at least 7 players; one is always fine; the role counts follow the settings', () => {
+  assert.equal(MIN_PLAYERS, 4); assert.equal(MAX_PLAYERS, 12); assert.equal(TWO_AZAZEL_MIN, 7);
+  const two = { ...DEFAULT_SETTINGS, azazels: 2 as const };
+  for (const n of [4, 5, 6]) assert.deepEqual(settingsIssue(two, n), { code: 'two', need: 7 });
+  for (const n of [7, 9, 12]) assert.equal(settingsIssue(two, n), null);
+  for (const n of [4, 12]) assert.equal(settingsIssue(DEFAULT_SETTINGS, n), null);
+  assert.deepEqual(roleCounts(DEFAULT_SETTINGS, 4), { azazel: 1, exorcist: 1, citizen: 2 });
+  assert.deepEqual(roleCounts({ ...two, exorcist: false }, 8), { azazel: 2, exorcist: 0, citizen: 6 });
+});
+
+test('the first hosts are distinct random players', () => {
+  for (let s = 1; s < 50; s++) {
+    const h = pickHosts(ids(8), 2, seeded(s));
+    assert.equal(new Set(h).size, 2); assert.ok(h.every(x => ids(8).includes(x)));
+  }
+  assert.deepEqual(pickHosts(ids(3), 5, seeded(1)).length, 3, 'never more hosts than players');
+});
+
+test('a demon never moves into its current host, the protected player, a player another demon takes, or into another demon\'s host', () => {
+  for (let s = 1; s < 400; s++) {
+    const n = 7 + (s % 6), alive = ids(n);
+    const hosts = pickHosts(alive, 2, seeded(s));
+    const prot = alive.filter(a => !hosts.includes(a))[s % (n - 2)]!;
+    const moves = moveDemons(alive, hosts.map(h => demon(h)), prot, seeded(s * 7));
+    assert.equal(moves.length, 2);
+    const to = moves.map(m => m.to);
+    assert.equal(new Set(to).size, 2, 'two demons never share a body');
+    for (const m of moves) {
+      assert.ok(!m.stayed);
+      assert.notEqual(m.to, m.from); assert.notEqual(m.to, prot);
+      assert.ok(!hosts.includes(m.to), 'a demon enters a fresh body, never a body that holds a demon');
+      assert.ok(alive.includes(m.to));
+    }
   }
 });
 
-test('role set validation: card count, at least one mafioso, brothers only as a pair, no role over its copies', () => {
-  const ok = presetFor(5);
-  assert.equal(validateRoles(ok, 5), null);
-  assert.deepEqual(validateRoles(ok, 6), { code: 'cards', have: 8, need: 9 });
-  assert.deepEqual(validateRoles({ ...ok, mafia: 0, citizen: 3 }, 5), { code: 'mafia' });
-  assert.deepEqual(validateRoles({ ...ok, brother: 1, citizen: 0 }, 5), { code: 'brothers' });
-  assert.equal(validateRoles({ ...ok, brother: 2, drunk: 0, informant: 0 }, 5), null);
-  assert.equal(validateRoles({ ...ok, hunter: 2, citizen: 0 }, 5)?.code, 'max');
-  assert.equal(validateRoles({ mafia: 1, citizen: 3, detective: 1, pickpocket: 1, intriguer: 1 }, 4), null);
+test('with nobody to move into, the demon stays (all others protected, hosts, or out)', () => {
+  // 3 alive: demon in p0, p1 protected, p2 free -> moves; protect p2 too is impossible, so use 2 alive
+  const m1 = moveDemons(['p0', 'p1'], [demon('p0')], 'p1', seeded(3));
+  assert.deepEqual(m1, [{ demon: 0, from: 'p0', to: 'p0', stayed: true }]);
+  // two demons, three alive: p0 and p1 are hosts, only p2 is free; one demon takes it, the other stays
+  const m2 = moveDemons(['p0', 'p1', 'p2'], [demon('p0'), demon('p1')], null, seeded(5));
+  assert.equal(m2.filter(m => m.stayed).length, 1); assert.equal(m2.filter(m => !m.stayed).length, 1);
+  assert.equal(m2.find(m => !m.stayed)!.to, 'p2');
+  // a destroyed demon does not move
+  const m3 = moveDemons(['p0', 'p1', 'p2', 'p3'], [demon('p0', false), demon('p1')], null, seeded(1));
+  assert.deepEqual(m3.map(m => m.demon), [1]);
 });
 
-test('settings: only the allowed durations (anything else keeps the old value); roles are cleaned', () => {
-  const s = cleanSettings({ day: 180, step: 8, ai: true, narrate: true, rolesMode: 'manual', roles: { mafia: 9, hunter: 1, bogus: 4 } }, DEFAULT_SETTINGS);
-  assert.deepEqual([s.day, s.step, s.ai, s.narrate, s.rolesMode], [180, 8, true, true, 'manual']);
-  assert.deepEqual(s.roles, { mafia: 2, hunter: 1 });
-  assert.equal(cleanSettings({ day: 7, step: 99 }, DEFAULT_SETTINGS).day, 300);
-  assert.equal(cleanSettings({ step: 3 }, DEFAULT_SETTINGS).step, 6);
+test('the exorcist may be possessed: a demon can move into him (every body but the barred ones is possible)', () => {
+  const alive = ids(5), hits = new Set<string>();
+  for (let s = 1; s < 300; s++) for (const m of moveDemons(alive, [demon('p0')], 'p2', seeded(s))) hits.add(m.to);
+  assert.deepEqual([...hits].sort(), ['p1', 'p3', 'p4'], 'p0 is the host and p2 is protected; every other body is reachable, whoever it is');
 });
 
-test('the deal: one card each, three in the middle, nothing lost', () => {
-  const seats = ['a', 'b', 'c', 'd', 'e'];
-  const b = deal(seats, presetFor(5), rnd);
-  assert.equal(b.deck.length, 8);
-  assert.equal(new Set([...Object.values(b.cards), ...b.mid]).size, 8);
-  assert.equal(b.mid.length, 3);
+test('the exorcist protects one OTHER alive player; a timeout picks a random other one, never himself', () => {
+  const alive = ids(5);
+  assert.equal(cleanProtect('p0', alive, 'p3'), 'p3');
+  for (const bad of ['p0', 'ghost', 5, null, undefined, {}]) assert.equal(cleanProtect('p0', alive, bad), null);
+  assert.equal(cleanProtect('p0', ['p0', 'p1'], 'p2'), null, 'not an alive player');
+  const seen = new Set<string>();
+  for (let s = 1; s < 200; s++) { const t = autoProtect('p0', alive, seeded(s))!; assert.notEqual(t, 'p0'); seen.add(t); }
+  assert.equal(seen.size, 4);
+  assert.equal(autoProtect('p0', ['p0'], seeded(1)), null);
 });
 
-test('the night order is fixed', () => {
-  assert.deepEqual([...NIGHT_ORDER], ['mafia', 'informant', 'brother', 'detective', 'pickpocket', 'intriguer', 'drunk', 'insomniac']);
+test('the vote: the most votes with at least 2 is expelled; one vote each is nobody', () => {
+  assert.deepEqual(resolveRound({ a: 'x', b: 'x', c: 'y' }), { counts: { x: 2, y: 1 }, max: 2, top: ['x'], expelled: 'x', tied: [] });
+  const none = resolveRound({ a: 'x', b: 'y', c: 'z' });
+  assert.equal(none.expelled, null); assert.deepEqual(none.tied, []);
+  assert.equal(resolveRound({ a: 'x' }).expelled, null, 'one vote is not enough');
+  assert.equal(resolveRound({}).expelled, null);
+  const all = resolveRound({ a: 'x', b: 'x', c: 'x', d: 'y' });
+  assert.equal(all.expelled, 'x');
 });
 
-test('mafia: two see each other; the informant sees both; brothers see each other; a lone brother sees nobody', () => {
-  const { board, start } = mk({ a: 'mafia', b: 'mafia', c: 'informant', d: 'brother', e: 'brother', f: 'citizen' }, ['citizen', 'citizen', 'hunter']);
-  const m = openStep(board, start, 'mafia');
-  assert.deepEqual(m.info.a, [{ k: 'mafia', mates: ['b'] }]); assert.deepEqual(m.info.b, [{ k: 'mafia', mates: ['a'] }]);
-  assert.equal(actionStep(start, 'mafia'), null);
-  assert.deepEqual(openStep(board, start, 'informant').info.c, [{ k: 'informant', mafia: ['a', 'b'] }]);
-  assert.equal(openStep(board, start, 'informant').info.a, undefined, 'the mafiosi are not told about the informant');
-  assert.deepEqual(openStep(board, start, 'brother').info.d, [{ k: 'brother', mates: ['e'] }]);
-  const one = mk({ a: 'mafia', b: 'brother', c: 'citizen' }, ['brother', 'mafia', 'drunk']);
-  assert.deepEqual(openStep(one.board, one.start, 'brother').info.b, [{ k: 'brother', mates: [] }]);
+test('a tie at the top (each with at least 2) is a runoff among exactly those; a tie of single votes is nobody', () => {
+  const t = resolveRound({ a: 'x', b: 'x', c: 'y', d: 'y', e: 'z' });
+  assert.equal(t.expelled, null); assert.deepEqual(t.tied.sort(), ['x', 'y']);
+  const t3 = resolveRound({ a: 'x', b: 'x', c: 'y', d: 'y', e: 'z', f: 'z' });
+  assert.deepEqual(t3.tied.sort(), ['x', 'y', 'z']);
+  assert.deepEqual(resolveRound({ a: 'x', b: 'y' }).tied, [], 'one vote each: not a runoff');
 });
 
-test('a lone mafioso may look at ONE middle card (and nobody else has that)', () => {
-  const { board, start } = mk({ a: 'mafia', b: 'citizen', c: 'detective' }, ['hunter', 'mafia', 'jester']);
-  assert.equal(actionStep(start, 'mafia'), 'lone');
-  const act = cleanAction('mafia', 'a', { mid: 1 }, board)!;
-  const r = doAction(board, 'mafia', 'a', act);
-  assert.deepEqual(r.info.a, [{ k: 'lone', idx: 1, role: 'mafia' }]);
-  assert.equal(cleanAction('mafia', 'a', { mid: 3 }, board), null);
-  assert.equal(cleanAction('mafia', 'a', {}, board), null);
-});
-
-test('the detective: one other player OR two different middle cards — nothing else', () => {
-  const { board } = mk({ a: 'detective', b: 'mafia', c: 'citizen' }, ['hunter', 'jester', 'drunk']);
-  const p = doAction(board, 'detective', 'a', cleanAction('detective', 'a', { player: 'b' }, board));
-  assert.deepEqual(p.info.a, [{ k: 'det-player', id: 'b', role: 'mafia' }]);
-  const mid = doAction(board, 'detective', 'a', cleanAction('detective', 'a', { mid: [0, 2] }, board));
-  assert.deepEqual(mid.info.a, [{ k: 'det-mid', seen: [{ idx: 0, role: 'hunter' }, { idx: 2, role: 'drunk' }] }]);
-  assert.equal(cleanAction('detective', 'a', { player: 'a' }, board), null, 'not himself');
-  assert.equal(cleanAction('detective', 'a', { mid: [1, 1] }, board), null, 'two different cards');
-  assert.equal(cleanAction('detective', 'a', { player: 'b', mid: [0, 1] }, board)?.kind, 'detective');
-  assert.equal(cleanAction('detective', 'a', { player: 'zzz' }, board), null);
-});
-
-test('the pickpocket takes the card, sees it, and the other player holds his old one', () => {
-  const { board } = mk({ a: 'pickpocket', b: 'mafia', c: 'citizen' }, ['hunter', 'jester', 'drunk']);
-  const r = doAction(board, 'pickpocket', 'a', { kind: 'pickpocket', target: 'b' });
-  assert.deepEqual(r.info.a, [{ k: 'pick', id: 'b', role: 'mafia' }]);
-  assert.equal(roleAt(board, 'a'), 'mafia'); assert.equal(roleAt(board, 'b'), 'pickpocket');
-  assert.deepEqual(r.chron, { k: 'pickpocket', by: 'a', target: 'b', took: 'mafia', gave: 'pickpocket', auto: undefined });
-  assert.equal(cleanAction('pickpocket', 'a', { target: 'a' }, board), null);
-});
-
-test('the intriguer swaps two OTHER players, even the pickpocket with his new card, without looking', () => {
-  const { board, start } = mk({ a: 'pickpocket', b: 'mafia', c: 'intriguer', d: 'citizen' }, ['hunter', 'jester', 'drunk']);
-  doAction(board, 'pickpocket', 'a', { kind: 'pickpocket', target: 'b' }); // a: mafia, b: pickpocket
-  const r = doAction(board, 'intriguer', 'c', cleanAction('intriguer', 'c', { a: 'a', b: 'd' }, board));
-  assert.deepEqual(r.info, {});
-  assert.equal(roleAt(board, 'a'), 'citizen'); assert.equal(roleAt(board, 'd'), 'mafia');
-  assert.equal(cleanAction('intriguer', 'c', { a: 'c', b: 'd' }, board), null, 'not himself');
-  assert.equal(cleanAction('intriguer', 'c', { a: 'a', b: 'a' }, board), null);
-  assert.deepEqual(actorsOf(start, 'intriguer'), ['c']);
-});
-
-test('the drunk swaps with a middle card and does not see it; an action works on the SEAT even if its card was swapped before', () => {
-  const { board, start } = mk({ a: 'drunk', b: 'intriguer', c: 'citizen', d: 'mafia' }, ['hunter', 'jester', 'detective']);
-  doAction(board, 'intriguer', 'b', { kind: 'intriguer', a: 'a', b: 'c' }); // a now holds citizen, c holds drunk
-  assert.deepEqual(actorsOf(start, 'drunk'), ['a'], 'the drunk is the one who STARTED as the drunk');
-  const r = doAction(board, 'drunk', 'a', cleanAction('drunk', 'a', { mid: 0 }, board));
-  assert.deepEqual(r.info, {});
-  assert.equal(roleAt(board, 'a'), 'hunter');
-  assert.deepEqual(midRoles(board), ['citizen', 'jester', 'detective'], 'the card he held (a citizen, after the intriguer) went to the middle');
-  assert.equal(roleAt(board, 'c'), 'drunk', 'the intriguer\'s swap is untouched');
-});
-
-test('the insomniac learns his final card, and whether the card was changed (the card, not the name)', () => {
-  const same = mk({ a: 'insomniac', b: 'citizen', c: 'intriguer', d: 'citizen' }, ['hunter', 'jester', 'detective']);
-  assert.deepEqual(openStep(same.board, same.start, 'insomniac').info.a, [{ k: 'insomnia', role: 'insomniac', changed: false }]);
-  doAction(same.board, 'intriguer', 'c', { kind: 'intriguer', a: 'a', b: 'b' });
-  assert.deepEqual(openStep(same.board, same.start, 'insomniac').info.a, [{ k: 'insomnia', role: 'citizen', changed: true }]);
-  // two equal citizens swapped: the role is the same, but the card is another one
-  const eq = mk({ a: 'insomniac', b: 'citizen', c: 'intriguer', d: 'citizen' }, ['citizen', 'jester', 'detective']);
-  doAction(eq.board, 'intriguer', 'c', { kind: 'intriguer', a: 'a', b: 'b' });
-  doAction(eq.board, 'intriguer', 'c', { kind: 'intriguer', a: 'a', b: 'b' }); // swapped back
-  assert.equal((openStep(eq.board, eq.start, 'insomniac').info.a![0] as any).changed, false);
-});
-
-test('a full night, in order: pickpocket steals a mafioso, the intriguer swaps the thief, the drunk takes the middle, the insomniac sees', () => {
-  const { board, start } = mk({ p: 'pickpocket', m: 'mafia', i: 'intriguer', d: 'drunk', s: 'insomniac', c: 'citizen' }, ['mafia', 'hunter', 'jester']);
-  doAction(board, 'pickpocket', 'p', { kind: 'pickpocket', target: 'm' });         // p: mafia, m: pickpocket
-  doAction(board, 'intriguer', 'i', { kind: 'intriguer', a: 'p', b: 's' });        // p: insomniac, s: mafia
-  doAction(board, 'drunk', 'd', { kind: 'drunk', mid: 0 });                        // d: mafia (mid), mid0: drunk
-  const ins = openStep(board, start, 'insomniac');
-  assert.deepEqual(ins.info.s, [{ k: 'insomnia', role: 'mafia', changed: true }]);
-  assert.deepEqual(seatRoles(board), { p: 'insomniac', m: 'pickpocket', i: 'intriguer', d: 'mafia', s: 'mafia', c: 'citizen' });
-  assert.deepEqual(midRoles(board), ['drunk', 'hunter', 'jester']);
-  assert.equal(snapshot(board).seats.d, 'mafia');
-});
-
-test('timeouts: random for the detective, pickpocket, drunk and the lone mafioso; the intriguer does nothing', () => {
-  const { board } = mk({ a: 'detective', b: 'citizen', c: 'citizen' }, ['hunter', 'jester', 'drunk']);
-  for (const step of ['detective', 'pickpocket', 'mafia', 'drunk'] as Step[]) {
-    const a = autoAction(step, 'a', board, rnd);
-    assert.ok(a, step);
-    assert.ok(cleanAction(step, 'a', a.kind === 'detective' ? a : a, board) !== undefined);
-  }
-  assert.equal(autoAction('intriguer', 'a', board, rnd), null);
-  const skipped = doAction(board, 'intriguer', 'a', null, true);
-  assert.deepEqual(skipped.chron, { k: 'intriguer', by: 'a', skipped: true });
-  const auto = doAction(board, 'pickpocket', 'a', autoAction('pickpocket', 'a', board, rnd), true);
-  assert.equal((auto.chron as any).auto, true);
-});
-
-// ── the vote ────────────────────────────────────────────────────────────────────
-
-const R = (m: Record<string, Role>) => m;
-
-test('vote: the most votes dies when it is at least 2', () => {
-  const o = resolveVote({ a: 'c', b: 'c', c: 'a', d: 'b' }, R({ a: 'citizen', b: 'citizen', c: 'citizen', d: 'citizen' }));
-  assert.deepEqual(o.dead, ['c']); assert.equal(o.counts.c, 2);
-});
-test('vote: a tie at the top kills ALL tied players', () => {
-  const o = resolveVote({ a: 'c', b: 'c', c: 'a', d: 'a', e: 'e1' }, R({ a: 'citizen', b: 'citizen', c: 'citizen', d: 'citizen', e: 'citizen', e1: 'citizen' }));
-  assert.deepEqual([...o.dead].sort(), ['a', 'c']);
-});
-test('vote: nobody has more than one vote -> nobody dies; no votes at all -> nobody dies', () => {
-  assert.deepEqual(resolveVote({ a: 'b', b: 'c', c: 'a' }, R({ a: 'citizen', b: 'citizen', c: 'citizen' })).dead, []);
-  assert.deepEqual(resolveVote({}, R({ a: 'citizen' })).dead, []);
-});
-test('hunter: the one he voted for dies with him — and it chains; a hunter who did not vote shoots nobody', () => {
-  const o = resolveVote({ a: 'h', b: 'h', h: 'x', c: 'a' }, R({ a: 'citizen', b: 'citizen', c: 'citizen', h: 'hunter', x: 'citizen' }));
-  assert.deepEqual(o.dead, ['h', 'x']); assert.deepEqual(o.shots, [{ hunter: 'h', target: 'x' }]);
-  const chain = resolveVote({ a: 'h', b: 'h', h: 'g', g: 'z' }, R({ a: 'citizen', b: 'citizen', h: 'hunter', g: 'hunter', z: 'citizen' }));
-  assert.deepEqual(chain.dead, ['h', 'g', 'z']);
-  const none = resolveVote({ a: 'h', b: 'h' }, R({ a: 'citizen', b: 'citizen', h: 'hunter' }));
-  assert.deepEqual(none.dead, ['h']); assert.deepEqual(none.shots, []);
-  const already = resolveVote({ b: 'h', c: 'h', d: 'a', h: 'a' }, R({ a: 'citizen', b: 'citizen', c: 'citizen', d: 'citizen', h: 'hunter' }));
-  assert.deepEqual([...already.dead].sort(), ['a', 'h']); assert.deepEqual(already.shots, [], 'he shot someone who was already dead');
-});
-test('hunter is by the FINAL card: a hunter who was swapped away is just a citizen', () => {
-  const o = resolveVote({ a: 'h', b: 'h', h: 'x' }, R({ a: 'citizen', b: 'citizen', h: 'citizen', x: 'hunter' }));
-  assert.deepEqual(o.dead, ['h']);
-});
-
-// ── who wins ────────────────────────────────────────────────────────────────────
-
-test('town wins when a mafioso is among the dead, mafia and informant lose', () => {
-  const v = judge({ a: 'mafia', b: 'informant', c: 'citizen', d: 'mafia' }, ['a']);
-  assert.equal(v.town, true); assert.equal(v.mafia, false);
-  assert.deepEqual(v.winners, ['c']);
-});
-test('mafia and informant win together when no mafioso died', () => {
-  const v = judge({ a: 'mafia', b: 'informant', c: 'citizen', d: 'detective' }, ['c']);
-  assert.deepEqual(v.winners.sort(), ['a', 'b']);
-  assert.equal(judge({ a: 'mafia', b: 'informant', c: 'citizen', d: 'detective' }, []).mafia, true, 'nobody died: mafia wins');
-});
-test('no mafioso among the players: town wins only if nobody died', () => {
-  assert.deepEqual(judge({ a: 'citizen', b: 'detective', c: 'citizen' }, []).winners.sort(), ['a', 'b', 'c']);
-  assert.deepEqual(judge({ a: 'citizen', b: 'detective', c: 'citizen' }, ['a']).winners, []);
-});
-test('no mafioso among the players: the informant alone wins when someone else died, not when nobody did', () => {
-  const roles = { a: 'informant', b: 'citizen', c: 'detective' } as Record<string, Role>;
-  assert.deepEqual(judge(roles, ['b']).winners, ['a']);
-  assert.deepEqual(judge(roles, []).winners.sort(), ['b', 'c'], 'nobody died: town');
-  assert.deepEqual(judge(roles, ['a']).winners, [], 'only the informant died: no one wins');
-});
-test('the jester wins only if he died; then the mafia loses, and town wins only if a mafioso also died', () => {
-  const roles = { j: 'jester', m: 'mafia', i: 'informant', c: 'citizen' } as Record<string, Role>;
-  const a = judge(roles, ['j']);
-  assert.deepEqual(a.winners, ['j']); assert.equal(a.town, false); assert.equal(a.mafia, false);
-  const b = judge(roles, ['j', 'm']);
-  assert.deepEqual(b.winners.sort(), ['c', 'j']);
-  assert.deepEqual(judge(roles, ['c']).winners.sort(), ['i', 'm'], 'the jester lives: he does not win');
-  assert.equal(judge({ j: 'jester', a: 'informant', b: 'citizen' }, ['j']).won.a, false, 'the informant alone loses with the dead jester');
-});
-test('several sides can win at once, and a role is a team by its final card', () => {
-  const v = judge({ a: 'jester', b: 'hunter', c: 'mafia', d: 'pickpocket' }, ['a', 'c']);
-  assert.deepEqual(v.winners.sort(), ['a', 'b', 'd']);
-  assert.equal(TEAM_OF.pickpocket, 'town'); assert.equal(TEAM_OF.informant, 'mafia'); assert.equal(TEAM_OF.jester, 'jester');
-});
-
-test('the night steps of a role set are exactly the roles present in it, in the stated order', () => {
-  assert.deepEqual(nightSteps({ mafia: 2, detective: 1, pickpocket: 1, intriguer: 1, citizen: 1 }), ['mafia', 'detective', 'pickpocket', 'intriguer']);
-  assert.deepEqual(nightSteps({ citizen: 3, insomniac: 1, mafia: 1, brother: 2, hunter: 1, jester: 1 }), ['mafia', 'brother', 'insomniac']);
-  for (let n = 3; n <= 10; n++) {
-    const c = presetFor(n);
-    const steps = nightSteps(c);
-    assert.deepEqual(steps, NIGHT_ORDER.filter(r => (c[r] ?? 0) > 0), `preset ${n}`);
-    assert.ok(steps.every(r => (c[r] ?? 0) > 0) && steps.length === new Set(steps).size);
-    for (const r of ['hunter', 'jester', 'citizen'] as const) assert.ok(!(steps as string[]).includes(r), 'roles without a night action have no step');
-  }
-  assert.deepEqual(STEP_OPTIONS, [4, 6, 8, 10]);
+test('who wins: citizens when no demon is left (checked first); the demons when hosts >= non-hosts', () => {
+  assert.equal(judge(5, 0), 'citizens'); assert.equal(judge(2, 0), 'citizens'); assert.equal(judge(1, 0), 'citizens');
+  // one Azazel
+  assert.equal(judge(4, 1), null); assert.equal(judge(3, 1), null); assert.equal(judge(2, 1), 'azazel'); assert.equal(judge(1, 1), 'azazel');
+  // two Azazels
+  assert.equal(judge(7, 2), null); assert.equal(judge(6, 2), null); assert.equal(judge(5, 2), null);
+  assert.equal(judge(4, 2), 'azazel', '2 hosts vs 2 citizens'); assert.equal(judge(3, 2), 'azazel', '2 hosts vs 1 citizen'); assert.equal(judge(2, 2), 'azazel');
+  // one of two destroyed: the remaining demon is judged as a lone one
+  assert.equal(judge(5, 1), null); assert.equal(judge(2, 1), 'azazel');
 });
