@@ -9,7 +9,7 @@ import { VoidGamesIcon } from '@/components/ui/VoidGamesIcon';
 import { VoidLeaderboardIcon } from '@/components/ui/VoidLeaderboardIcon';
 import { PoweredBy } from '@/components/ui/PoweredBy';
 import { FriendsPanel } from '@/components/ui/FriendsPanel';
-import { GiftGallery } from '@/components/ui/GiftGallery';
+import { MyGifts } from '@/components/gifts/ProfileGifts';
 import { ShareCardModal } from '@/components/ui/ShareCardModal';
 import type { ProfileCardData } from '@/components/ui/ProfileCard';
 import { emitWithAck, socket } from '@/lib/socket';
@@ -149,7 +149,6 @@ export function ProfilePage({ onViewReplay }: { onViewReplay?: (gameId: string) 
   const pendingFriendRequests = useGameStore(s => s.pendingFriendRequests);
   const [showCoinsClan, setShowCoinsClan] = useState(false);
   const [showFullProfile, setShowFullProfile] = useState(false);
-  const [showGifts, setShowGifts] = useState(false);
 
   const startEditName = () => {
     setNewName(profile?.username ?? '');
@@ -522,20 +521,10 @@ export function ProfilePage({ onViewReplay }: { onViewReplay?: (gameId: string) 
           </button>
         </motion.div>
 
-        {/* ── Gifts section (collapsed accordion) ───────────────────── */}
-        <div className="glass-panel border border-white/8 rounded-2xl mb-3 overflow-hidden">
-          <button
-            onClick={() => setShowGifts(v => !v)}
-            className="w-full flex items-center justify-between p-4"
-          >
-            <span className="font-mono text-sm font-bold text-white/60">🎁 Gifts</span>
-            <span className="text-white/30 font-mono text-xs">{showGifts ? '▲' : '▼'}</span>
-          </button>
-          {showGifts && (
-            <div className="border-t border-white/8 p-4">
-              {profile && <GiftGallery profileId={profile.id} viewerId={profile.id} />}
-            </div>
-          )}
+        {/* ── Gifts: sealed boxes waiting, and the collection with ✔ toggles for the public display ── */}
+        <div className="glass-panel border border-white/8 rounded-2xl mb-3 p-4">
+          <p className="font-display font-bold text-white/80 text-[15px] mb-3">🎁 გიფთები</p>
+          {profile && <MyGifts />}
         </div>
 
         {/* ── Daily Reward ────────────────────────────────────────────── */}

@@ -771,95 +771,29 @@ export interface GiftCatalogItem {
   updatedAt: number;
 }
 
-export interface GiftTimelineEntry {
+/**
+ * A gift as one viewer may see it (server: giftService UserGiftDTO). `openedAt === null` is a sealed box that only
+ * its recipient ever receives. For an anonymous gift seen by anyone but the recipient or staff, `senderId` is null
+ * and the name is the mask.
+ */
+export interface UserGift {
   id: string;
-  senderId: string;
-  senderPublicId: number | null;
+  giftId: string;
+  giftName: string;
+  giftIcon: string;
+  giftImageUrl: string;
+  giftRarity: GiftRarity;
+  giftStars: number;
+  message: string;
+  anonymous: boolean;
+  createdAt: number;
+  openedAt: number | null;
+  hidden: boolean;
+  toUser: string;
+  senderId: string | null;
   senderName: string;
   senderAvatar: string;
   senderAvatarUrl: string | null;
-  recipientId: string;
-  receiverPublicId: number | null;
-  receiverName: string;
-  receiverAvatar: string;
-  receiverAvatarUrl: string | null;
-  giftId: string;
-  giftName: string;
-  giftIcon: string;
-  giftImageUrl: string;
-  giftRarity: GiftRarity;
-  giftStars: number;
-  coinCost: number;
-  message: string;
-  createdAt: number;
-}
-
-export interface GiftStats {
-  totalReceived: number;
-  totalSent: number;
-  totalSpent: number;
-  uniqueGiftTypesReceived: number;
-  uniqueGiftTypesSent: number;
-  legendaryReceivedCount: number;
-  mostReceivedGiftName: string | null;
-  mostSentGiftName: string | null;
-}
-
-export interface PinnedGiftEntry {
-  giftId: string;
-  giftName: string;
-  giftIcon: string;
-  giftImageUrl: string;
-  giftRarity: GiftRarity;
-  giftStars: number;
-  pinnedAt: number;
-}
-
-export interface GiftReceivedNotification {
-  giftId: string;
-  giftName: string;
-  giftIcon: string;
-  giftImageUrl?: string;
-  giftRarity: GiftRarity;
-  senderName: string;
-  senderAvatar: string;
-  senderAvatarUrl: string | null;
-  message: string;
-}
-
-export interface PlayerGift {
-  id: string;
-  recipientId: string;
-  receiverPublicId: number | null;
-  receiverName: string;
-  senderId: string;
-  senderPublicId: number | null;
-  senderUsername: string;
-  senderAvatar: string;
-  senderAvatarUrl: string | null;
-  giftId: string;
-  giftKey: string;
-  giftName: string;
-  giftIcon: string;
-  giftImageUrl: string;
-  giftRarity: GiftRarity;
-  giftStars: number;
-  coinCost: number;
-  message: string;
-  transactionId: string;
-  createdAt: number;
-}
-
-export interface GiftDetail extends GiftCatalogItem {
-  totalSent: number;
-  senders: Array<{
-    senderId: string;
-    senderUsername: string;
-    senderAvatar: string;
-    senderAvatarUrl: string | null;
-    message: string;
-    sentAt: number;
-  }>;
 }
 
 export interface CoinTransaction {

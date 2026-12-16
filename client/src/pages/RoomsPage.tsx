@@ -1,3 +1,4 @@
+import { useGiftStore } from '@/store/giftStore';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { RoomListItem, Season, ClanPublic, PlayerProfilePublic } from '@/types/index';
@@ -328,6 +329,7 @@ export function RoomsPage({ onOpenClans, onOpenLeaderboard }: { onOpenClans?: ()
     clearJoinError: s.clearError,
   }));
   const username = useAuthStore(s => s.username) ?? '';
+  const unreadGifts = useGiftStore(s => s.unread);
   const { onlineCount, openMoreMenu, openLobbyChat, lobbyChatUnread, openDmList, unreadDmCount } = useSocialStore(s => ({
     onlineCount: s.onlineCount,
     openMoreMenu: s.openMoreMenu,
@@ -510,6 +512,21 @@ export function RoomsPage({ onOpenClans, onOpenLeaderboard }: { onOpenClans?: ()
                   style={{ boxShadow: '0 0 6px rgba(255,0,204,0.6)' }}
                 >
                   {unreadDmCount > 9 ? '9+' : unreadDmCount}
+                </span>
+              )}
+            </button>
+            <button
+              onClick={() => useGiftStore.getState().openCenter()}
+              className="relative w-8 h-8 rounded-full flex items-center justify-center transition-all active:scale-90"
+              style={{ background: 'var(--vm-btn-icon-bg)', border: `1px solid ${unreadGifts > 0 ? 'rgba(255,200,58,0.55)' : 'var(--vm-btn-icon-border)'}` }}
+              title="საჩუქრები" aria-label="საჩუქრები" data-testid="topbar-gifts-home"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: unreadGifts > 0 ? '#ffd873' : 'rgba(255,255,255,0.5)' }}>
+                <rect x="3" y="8" width="18" height="4" rx="1" /><path d="M12 8v13" /><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" /><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5" />
+              </svg>
+              {unreadGifts > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[14px] h-3.5 rounded-full bg-neon-pink text-void text-[9px] font-bold flex items-center justify-center px-0.5 leading-none" style={{ boxShadow: '0 0 6px rgba(255,0,204,0.6)' }}>
+                  {unreadGifts > 9 ? '9+' : unreadGifts}
                 </span>
               )}
             </button>

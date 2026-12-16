@@ -17,7 +17,6 @@ import { RoleInfoModal } from '@/components/ui/RoleInfoModal';
 import { RolesStrip } from '@/components/game/RolesStrip';
 import { RoomMoreMenu } from '@/components/ui/RoomMoreMenu';
 import { PlayerActionMenu } from '@/components/ui/PlayerActionMenu';
-import { SendGiftModal } from '@/components/ui/SendGiftModal';
 import { socket } from '@/lib/socket';
 import type { PlayerPublic } from '@/types/index';
 import { ModPanel } from '@/pages/ModDashboardPage';
@@ -108,7 +107,6 @@ export function LobbyPage() {
   const [playerRoles, setPlayerRoles] = useState<Record<string, { role: string; team: string; won: boolean }>>({});
   const [showInvite, setShowInvite] = useState(false);
   const [lobbyActionTarget, setLobbyActionTarget] = useState<PlayerPublic | null>(null);
-  const [lobbyGiftTarget, setLobbyGiftTarget] = useState<{ profileId: string; name: string; avatar: string; avatarUrl: string | null } | null>(null);
   const t = useT();
   const voice = useVoiceChat();
   useGameSounds();
@@ -1456,25 +1454,10 @@ export function LobbyPage() {
             isHostOrMod={amHost || isMod}
             onClose={() => setLobbyActionTarget(null)}
             onOpenProfile={profileId => { openProfile(profileId); setLobbyActionTarget(null); }}
-            onSendGift={(profileId, name, avatar, avatarUrl) => {
-              setLobbyGiftTarget({ profileId, name, avatar, avatarUrl });
-              setLobbyActionTarget(null);
-            }}
           />
         )}
       </AnimatePresence>
 
-      <AnimatePresence>
-        {lobbyGiftTarget && (
-          <SendGiftModal
-            recipientId={lobbyGiftTarget.profileId}
-            recipientName={lobbyGiftTarget.name}
-            recipientAvatar={lobbyGiftTarget.avatar}
-            recipientAvatarUrl={lobbyGiftTarget.avatarUrl}
-            onClose={() => setLobbyGiftTarget(null)}
-          />
-        )}
-      </AnimatePresence>
     </div>
   );
 }

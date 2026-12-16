@@ -58,7 +58,6 @@ import { TieDefensePanel } from '@/components/game/TieDefensePanel';
 import { DoubleEliminationPanel } from '@/components/game/DoubleEliminationPanel';
 import { PlayerActionMenu } from '@/components/ui/PlayerActionMenu';
 import { AdminsHere } from '@/components/ui/tableUi';
-import { SendGiftModal } from '@/components/ui/SendGiftModal';
 import { RolesPill } from '@/components/game/RolesStrip';
 
 type RightTab = 'events' | 'chat' | 'spectator';
@@ -150,7 +149,6 @@ export function GamePage() {
   const [showPlayersPanel, setShowPlayersPanel] = useState(false);
   const [showModPanel, setShowModPanel] = useState(false);
   const [playerActionTarget, setPlayerActionTarget] = useState<PlayerPublic | null>(null);
-  const [giftTarget, setGiftTarget] = useState<{ profileId: string; name: string; avatar: string; avatarUrl: string | null } | null>(null);
   const isMod = useAuthStore(s => s.profile?.isModerator ?? false);
   const myRoleSkin = useAuthStore(s => s.profile?.cosmetics?.equippedRoleSkin ?? null);
   const myClanId = useAuthStore(s => s.myClanId);
@@ -2337,26 +2335,10 @@ export function GamePage() {
             isHostOrMod={amHost || isMod}
             onClose={() => setPlayerActionTarget(null)}
             onOpenProfile={profileId => { openProfile(profileId); setPlayerActionTarget(null); }}
-            onSendGift={(profileId, name, avatar, avatarUrl) => {
-              setGiftTarget({ profileId, name, avatar, avatarUrl });
-              setPlayerActionTarget(null);
-            }}
           />
         )}
       </AnimatePresence>
 
-      {/* Send gift from action menu */}
-      <AnimatePresence>
-        {giftTarget && (
-          <SendGiftModal
-            recipientId={giftTarget.profileId}
-            recipientName={giftTarget.name}
-            recipientAvatar={giftTarget.avatar}
-            recipientAvatarUrl={giftTarget.avatarUrl}
-            onClose={() => setGiftTarget(null)}
-          />
-        )}
-      </AnimatePresence>
 
       {/* Detective's Notebook */}
       <AnimatePresence>

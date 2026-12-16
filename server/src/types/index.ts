@@ -982,6 +982,10 @@ export interface ServerToClientEvents {
   'system:announce':     (data: { id: string; message: string; style: 'banner' | 'popup' }) => void;
   // Economy
   'coins:updated':       (data: { coins: number }) => void;
+  /** A gift arrived (sealed). `gift` is as the recipient sees it; `unread` is their unopened count. */
+  'gifts:new':           (data: { gift: any; unread: number }) => void;
+  /** The unopened count changed (opened on another device). */
+  'gifts:unread':        (data: { count: number }) => void;
   /** Push the caller's own voice-mask preset (null = unmasked). Self only. */
   'perks:voicemask':     (data: { preset: string | null }) => void;
   /** Entrance perk: play this player's arrival banner for everyone in the room. */
@@ -1276,18 +1280,21 @@ export interface ClientToServerEvents {
   // Economy — coins & gifts
   'coins:balance':          (cb: Cb<{ coins: number }>) => void;
   'coins:daily_reward':     (cb: Cb<{ coins: number; balance: number; alreadyClaimed: boolean }>) => void;
-  'coins:send_gift':        (data: { recipientId: string; giftId: string; message: string }, cb: Cb<{ newBalance: number }>) => void;
+  'coins:send_gift':        (data: { recipientId: string; giftId: string; message?: string; anonymous?: boolean }, cb: Cb<{ newBalance: number }>) => void;
   'coins:transactions':     (data: { profileId?: string }, cb: Cb<any[]>) => void;
+  // Gifts v3
+  'gifts:market':           (cb: Cb<{ catalog: any[]; balance: number; canSend: boolean }>) => void;
+  'gifts:send':             (data: { recipientId: string; giftId: string; message?: string; anonymous?: boolean }, cb: Cb<{ newBalance: number; giftId: string }>) => void;
+  'gifts:inbox':            (cb: Cb<any[]>) => void;
+  'gifts:unread':           (cb: Cb<{ count: number }>) => void;
+  'gifts:open':             (data: { id: string }, cb: Cb<any>) => void;
+  'gifts:open_all':         (cb: Cb<any>) => void;
+  'gifts:collection':       (cb: Cb<any[]>) => void;
+  'gifts:set_hidden':       (data: { id: string; hidden: boolean }, cb: Cb<any>) => void;
+  'gifts:of':               (data: { profileId: string }, cb: Cb<{ gifts: any[]; total: number }>) => void;
   'gifts:catalog':          (cb: Cb<any[]>) => void;
   'gifts:leaderboard':      (cb: Cb<any>) => void;
   'gifts:player_gifts':     (data: { profileId: string }, cb: Cb<any[]>) => void;
-  'gifts:getSent':          (data: { profileId: string }, cb: Cb<any[]>) => void;
-  'gifts:getTimeline':      (data: { profileId: string }, cb: Cb<any[]>) => void;
-  'gifts:getStats':         (data: { profileId: string }, cb: Cb<any>) => void;
-  'gifts:getPinned':        (data: { profileId: string }, cb: Cb<any[]>) => void;
-  'gifts:pin':              (data: { giftId: string }, cb: Cb<{}>) => void;
-  'gifts:unpin':            (data: { giftId: string }, cb: Cb<{}>) => void;
-  'gifts:detail':           (data: { giftId: string; recipientId: string }, cb: Cb<any>) => void;
   // Ranked ELO
   'rating:get_my':          (cb: Cb<{ elo: number; peakElo: number; tier: string; rankedWins: number; rankedLosses: number; isPlaced: boolean; placementGames: number } | null>) => void;
   'rating:leaderboard':     (cb: Cb<any[]>) => void;

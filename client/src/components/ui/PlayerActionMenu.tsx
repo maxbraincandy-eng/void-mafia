@@ -4,16 +4,16 @@ import { socket } from '@/lib/socket';
 import { useGameStore } from '@/store/gameStore';
 import { useLangStore, useT } from '@/store/langStore';
 import type { PlayerPublic } from '@/types/index';
+import { ProfileGifts } from '@/components/gifts/ProfileGifts';
 
 interface Props {
   player: PlayerPublic | null;
   isHostOrMod: boolean;
   onClose: () => void;
   onOpenProfile: (profileId: string) => void;
-  onSendGift: (profileId: string, name: string, avatar: string, avatarUrl: string | null) => void;
 }
 
-export function PlayerActionMenu({ player, isHostOrMod, onClose, onOpenProfile, onSendGift }: Props) {
+export function PlayerActionMenu({ player, isHostOrMod, onClose, onOpenProfile }: Props) {
   const t = useT();
   const addToast = useGameStore(s => s.addToast);
   const lang = useLangStore(s => s.lang);
@@ -50,8 +50,9 @@ export function PlayerActionMenu({ player, isHostOrMod, onClose, onOpenProfile, 
         >
           <div className="absolute inset-0 bg-black/55 backdrop-blur-[4px]" />
           <motion.div
-            className="relative w-[220px]"
+            className="relative w-[292px] max-w-[92vw] overflow-y-auto"
             style={{
+              maxHeight: '86dvh',
               background: 'rgba(6,2,18,0.98)',
               border: '1px solid rgba(155,0,255,0.20)',
               borderRadius: '22px',
@@ -99,22 +100,12 @@ export function PlayerActionMenu({ player, isHostOrMod, onClose, onOpenProfile, 
                 📊 {t.uiMisc.statistics}
               </button>
 
-              {/* Send Gift */}
-              <button
-                onClick={() => {
-                  if (player.profileId) onSendGift(player.profileId, player.name, player.avatar, player.avatarUrl);
-                  onClose();
-                }}
-                className="w-full py-2.5 rounded-[14px] font-mono font-bold text-sm transition-all hover:scale-[1.02] active:scale-[0.97]"
-                style={{
-                  background: 'rgba(255,180,0,0.07)',
-                  border: '1px solid rgba(255,180,0,0.20)',
-                  color: 'rgba(255,200,60,0.88)',
-                  boxShadow: 'inset 0 1px 0 rgba(255,180,0,0.07)',
-                }}
-              >
-                🎁 {t.uiMisc.sendGift}
-              </button>
+              {/* Gifts this player has received and shows — with who they are from — and the way to send one */}
+              {player.profileId && (
+                <div className="pt-2 pb-1 px-0.5">
+                  <ProfileGifts variant="menu" target={{ id: player.profileId, name: player.name, avatar: player.avatar, avatarUrl: player.avatarUrl }} onBeforeSend={onClose} />
+                </div>
+              )}
 
               {/* Host / mod-only actions */}
               {isHostOrMod && (

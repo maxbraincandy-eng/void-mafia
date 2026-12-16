@@ -24,10 +24,11 @@ const PostDetailModal = lz(() => import('@/components/community/PostDetailModal'
 import { useSocialStore } from '@/store/socialStore';
 import { isMafiaNewYear } from '@/lib/newYear';
 import { NewYearLayer } from '@/components/game/NewYearLayer';
+import { useGiftStore } from '@/store/giftStore';
 
 type CommunityTab = 'feed' | 'voice' | 'people' | 'games' | 'debates' | 'activity' | 'events' | 'leaderboard';
 
-const ICON_BTN = 'w-11 h-11 rounded-full flex items-center justify-center transition-all active:scale-90';
+const ICON_BTN = 'w-9 min-[360px]:w-10 min-[420px]:w-11 h-11 rounded-full flex items-center justify-center transition-all active:scale-90';
 const ICON_STYLE: React.CSSProperties = { color: 'rgba(225,205,255,0.85)' };
 function Badge({ n }: { n: number }) {
   if (n <= 0) return null;
@@ -56,6 +57,8 @@ export function CommunityPage() {
   const unreadCount = useCommunityStore(s => s.unreadCount);
   const fetchUnreadCount = useCommunityStore(s => s.fetchUnreadCount);
   const { openDmList, unreadDmCount } = useSocialStore(s => ({ openDmList: s.openDmList, unreadDmCount: s.unreadDmCount }));
+  const unreadGifts = useGiftStore(s => s.unread);
+  const openGiftCenter = useGiftStore(s => s.openCenter);
 
   useEffect(() => {
     if (profile) fetchUnreadCount();
@@ -132,7 +135,7 @@ export function CommunityPage() {
       <div className="relative z-10 vm-page px-4" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
         {/* Header: one slim row. Name left; search, messages, notifications and a "more" menu right. */}
         <div className="flex items-center justify-between gap-1 -mx-2" style={{ height: 52 }}>
-          <h1 className="min-w-0 pl-2 flex items-center gap-1.5 font-display font-bold tracking-wide leading-none whitespace-nowrap" style={{ fontSize: 'clamp(18px, 5.4vw, 24px)' }}>
+          <h1 className="min-w-0 pl-2 flex items-center gap-1.5 font-display font-bold tracking-wide leading-none whitespace-nowrap" style={{ fontSize: 'clamp(16px, 5.4vw, 24px)' }}>
             <span className="truncate" style={{ background: 'var(--vm-community-gradient)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>
               {t.community.header}
             </span>
@@ -147,6 +150,12 @@ export function CommunityPage() {
                 <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
               </svg>
               <Badge n={unreadDmCount} />
+            </button>
+            <button onClick={() => openGiftCenter()} aria-label="საჩუქრები" title="საჩუქრები" data-testid="topbar-gifts" className={`relative ${ICON_BTN}`} style={{ ...ICON_STYLE, color: unreadGifts > 0 ? '#ffd873' : ICON_STYLE.color }}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="8" width="18" height="4" rx="1" /><path d="M12 8v13" /><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" /><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5" />
+              </svg>
+              <Badge n={unreadGifts} />
             </button>
             <button onClick={() => setShowNotifications(true)} aria-label="შეტყობინებები" className={`relative ${ICON_BTN}`} style={ICON_STYLE}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></svg>

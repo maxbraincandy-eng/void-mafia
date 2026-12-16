@@ -6,6 +6,7 @@ import { useT } from '@/store/langStore';
 import { useCommunityStore } from '@/store/communityStore';
 import { Avatar, Spinner, timeAgo } from '@/components/community/shared';
 import type { CommunityNotification } from '@/types/index';
+import { useGiftStore } from '@/store/giftStore';
 
 type Tab = 'all' | 'reactions' | 'comments' | 'follows' | 'system';
 
@@ -14,7 +15,7 @@ const TAB_TYPES: Record<Tab, string[] | null> = {
   reactions: ['post_reaction', 'comment_reaction', 'story_reaction'],
   comments: ['comment', 'comment_reply', 'mention'],
   follows: ['new_follower'],
-  system: ['leaderboard_reward', 'system', 'broadcast'],
+  system: ['leaderboard_reward', 'system', 'broadcast', 'gift'],
 };
 
 const GROUPABLE_TYPES = new Set([
@@ -101,6 +102,7 @@ function getNotifIcon(type: string): string {
     case 'mention': return '@';
     case 'new_follower': return '👤';
     case 'leaderboard_reward': return '🏆';
+    case 'gift': return '🎁';
     default: return '🔔';
   }
 }
@@ -115,6 +117,7 @@ function getNotifAccent(type: string): string {
     case 'mention': return 'rgba(0,245,255,0.12)';
     case 'new_follower': return 'rgba(155,0,255,0.12)';
     case 'leaderboard_reward': return 'rgba(255,200,0,0.12)';
+    case 'gift': return 'rgba(255,200,58,0.14)';
     default: return 'rgba(255,255,255,0.04)';
   }
 }
@@ -169,10 +172,12 @@ function GroupedNotifRow({
   g,
   onTapPost,
   onTapProfile,
+  onTapGift,
 }: {
   g: GroupedNotif;
   onTapPost?: (postId: string) => void;
   onTapProfile?: (profileId: string) => void;
+  onTapGift?: () => void;
 }) {
   const icon = getNotifIcon(g.type);
   const firstActorId = g.actors[0]?.id;
@@ -180,7 +185,9 @@ function GroupedNotifRow({
   const hasProfile = !!firstActorId && !!onTapProfile;
   const hasBoth = hasPost && hasProfile;
 
+  const isGift = g.type === 'gift';
   const handleTap = () => {
+    if (isGift) { onTapGift?.(); return; }
     if (hasBoth) return;
     if (hasPost) onTapPost!(g.postId!);
     else if (hasProfile) onTapProfile!(firstActorId!);
@@ -188,12 +195,12 @@ function GroupedNotifRow({
 
   return (
     <div
-      onClick={!hasBoth ? handleTap : undefined}
+      onClick={!hasBoth || isGift ? handleTap : undefined}
       className="w-full flex items-start gap-3 px-4 py-3 text-left transition-all"
       style={{
         borderBottom: '1px solid rgba(255,255,255,0.04)',
         background: g.read ? 'transparent' : getNotifAccent(g.type),
-        cursor: (hasPost || hasProfile) && !hasBoth ? 'pointer' : 'default',
+        cursor: ((hasPost || hasProfile) && !hasBoth) || isGift ? 'pointer' : 'default',
       }}
     >
       <div className="flex-shrink-0 mt-0.5">
@@ -416,6 +423,7 @@ export function NotificationPanel({
                 g={g}
                 onTapPost={onOpenPost ? handleTapPost : undefined}
                 onTapProfile={handleTapProfile}
+                onTapGift={() => { onClose(); useGiftStore.getState().openCenter('new'); }}
               />
             ))
           )}

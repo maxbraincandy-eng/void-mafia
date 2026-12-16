@@ -1,0 +1,59 @@
+/* Gifts: everything animates transform/opacity only, so it stays on the compositor (60fps on a phone). */
+
+@keyframes gb-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes gb-glow { 0%, 100% { opacity: .55; transform: scale(1); } 50% { opacity: .95; transform: scale(1.08); } }
+@keyframes gb-shake {
+  0%, 100% { transform: translateX(0) rotate(0); }
+  12% { transform: translateX(-5px) rotate(-5deg); } 28% { transform: translateX(5px) rotate(5deg); }
+  44% { transform: translateX(-4px) rotate(-4deg); } 60% { transform: translateX(4px) rotate(4deg); }
+  76% { transform: translateX(-2px) rotate(-2deg); } 90% { transform: translateX(1px) rotate(1deg); }
+}
+@keyframes gb-sheen { 0% { transform: translateX(-120%) skewX(-18deg); } 55%, 100% { transform: translateX(260%) skewX(-18deg); } }
+
+.gb-wrap { position: relative; display: inline-block; }
+.gb-idle { animation: gb-float 2.8s ease-in-out infinite; }
+.gb-shake { animation: gb-shake .55s cubic-bezier(.36,.07,.19,.97) both; }
+.gb-svg { display: block; overflow: visible; }
+.gb-lid { transform-box: fill-box; transform-origin: 50% 100%; transition: transform .5s cubic-bezier(.2,.9,.25,1.2), opacity .35s ease .15s; }
+.gb-open .gb-lid { transform: translate(34px, -78px) rotate(24deg); opacity: 0; }
+.gb-halo { position: absolute; inset: -18%; border-radius: 50%; pointer-events: none; animation: gb-glow 2.4s ease-in-out infinite; will-change: transform, opacity; }
+
+/* ── the ceremony ── */
+@keyframes gc-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes gc-rise-in { from { opacity: 0; transform: translateY(16px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes gc-burst { 0% { transform: translate(-50%,-50%) scale(.1); opacity: .95; } 100% { transform: translate(-50%,-50%) scale(3.4); opacity: 0; } }
+@keyframes gc-rays { 0% { transform: translate(-50%,-50%) rotate(0) scale(.6); opacity: 0; } 20% { opacity: .85; } 100% { transform: translate(-50%,-50%) rotate(70deg) scale(1.5); opacity: 0; } }
+@keyframes gc-fly {
+  0% { transform: translate(-50%,-50%) scale(.2) rotate(0); opacity: 1; }
+  65% { opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy) + 56px)) scale(1) rotate(var(--rot)); opacity: 0; }
+}
+@keyframes gc-gift {
+  0% { transform: translate(-50%, 6%) scale(.25); opacity: 0; }
+  35% { opacity: 1; }
+  70% { transform: translate(-50%, -78%) scale(1.38); opacity: 1; }
+  100% { transform: translate(-50%, -62%) scale(1.2); opacity: 1; }
+}
+@keyframes gc-gift-glow { 0%, 100% { opacity: .6; transform: translate(-50%,-50%) scale(1); } 50% { opacity: 1; transform: translate(-50%,-50%) scale(1.12); } }
+@keyframes gc-hint { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
+
+.gc-burst { position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; border-radius: 50%; pointer-events: none; animation: gc-burst .9s ease-out both; will-change: transform, opacity; }
+.gc-rays { position: absolute; left: 50%; top: 50%; width: 360px; height: 360px; border-radius: 50%; pointer-events: none; animation: gc-rays 1.6s ease-out both; will-change: transform, opacity;
+  -webkit-mask-image: radial-gradient(circle, #000 18%, transparent 68%); mask-image: radial-gradient(circle, #000 18%, transparent 68%); }
+.gc-part { position: absolute; left: 50%; top: 50%; pointer-events: none; animation: gc-fly var(--dur) cubic-bezier(.15,.7,.3,1) var(--delay) both; will-change: transform, opacity; }
+.gc-gift { position: absolute; left: 50%; top: 50%; animation: gc-gift 1.15s cubic-bezier(.2,.8,.2,1) both; will-change: transform, opacity; }
+.gc-gift-glow { position: absolute; left: 50%; top: 50%; border-radius: 50%; pointer-events: none; animation: gc-gift-glow 2.4s ease-in-out infinite; }
+.gc-in { animation: gc-rise-in .5s cubic-bezier(.2,.8,.2,1) var(--delay, 0s) both; }
+.gc-hint { animation: gc-hint 1.6s ease-in-out infinite; }
+
+/* sheen across a sealed card */
+.gb-sheen::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.14), transparent); animation: gb-sheen 3.6s ease-in-out infinite; pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .gb-idle, .gb-shake, .gb-halo, .gc-burst, .gc-rays, .gc-part, .gc-gift-glow, .gc-hint, .gb-sheen::after { animation: none !important; }
+  .gc-part, .gc-burst, .gc-rays { display: none; }
+  .gc-gift { animation: gc-fade .4s ease both; transform: translate(-50%, -62%); }
+  .gc-in { animation: gc-fade .3s ease var(--delay, 0s) both; }
+  .gb-lid { transition: opacity .25s ease; }
+  .gb-open .gb-lid { transform: none; }
+}

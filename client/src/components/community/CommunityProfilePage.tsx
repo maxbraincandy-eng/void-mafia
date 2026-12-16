@@ -1,3 +1,4 @@
+import { ProfileGifts, MyGifts } from '@/components/gifts/ProfileGifts';
 import { useState, useEffect, useRef } from 'react';
 import { mentionsToPlain } from '@/utils/mentions';
 import { useMentions, MentionPicker } from '@/components/community/MentionPicker';
@@ -922,6 +923,13 @@ export function CommunityProfilePage({ profileId, onBack, onNavigate }: Props) {
               </button>
             </div>
           )}
+
+          {/* Gifts: shown on their profile (with who they came from), or — on your own — your inbox and collection */}
+          <div className="mb-4 rounded-2xl p-3" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}>
+            {isSelf
+              ? <MyGifts />
+              : <ProfileGifts variant="profile" target={{ id: profileId, name: profile.username, avatar: profile.avatar, avatarUrl: profile.avatarUrl }} />}
+          </div>
 
           {/* Tab bar */}
           <div

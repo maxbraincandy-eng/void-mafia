@@ -6,9 +6,8 @@ import { socket } from '@/lib/socket';
 import { ModBadge } from '@/components/ui/ModBadge';
 import { IQLogo } from '@/components/iq/IQLogo';
 import { ReportModal } from '@/components/ui/ReportModal';
-import { SendGiftModal } from '@/components/ui/SendGiftModal';
 import { ShareCardModal } from '@/components/ui/ShareCardModal';
-import { GiftGallery } from '@/components/ui/GiftGallery';
+import { ProfileGifts, MyGifts } from '@/components/gifts/ProfileGifts';
 import { CoinHistoryModal } from '@/components/ui/CoinHistoryModal';
 import { useSocialStore } from '@/store/socialStore';
 import { useAuthStore } from '@/store/authStore';
@@ -23,107 +22,6 @@ import {
 import type { ProfileCardData } from '@/components/ui/ProfileCard';
 import { MAX_LEVEL, xpForLevel, xpForNextLevel, levelColor } from '@/lib/level';
 import { tNow } from '@/store/langStore';
-
-// ── Gift carousel constants ───────────────────────────────────────────
-const G_BG: Record<string, string> = {
-  common:    'rgba(255,255,255,0.04)',
-  uncommon:  'rgba(0,229,255,0.07)',
-  rare:      'rgba(155,0,255,0.10)',
-  epic:      'rgba(255,0,204,0.10)',
-  legendary: 'rgba(255,180,0,0.12)',
-};
-const G_BORDER: Record<string, string> = {
-  common:    'rgba(255,255,255,0.09)',
-  uncommon:  'rgba(0,229,255,0.20)',
-  rare:      'rgba(155,0,255,0.30)',
-  epic:      'rgba(255,0,204,0.32)',
-  legendary: 'rgba(255,180,0,0.42)',
-};
-const G_TEXT: Record<string, string> = {
-  common: 'text-white/45', uncommon: 'text-cyan-400', rare: 'text-purple-400',
-  epic:   'text-pink-400',  legendary: 'text-amber-400',
-};
-
-type AggGift = { gift: import('@/types/index').PlayerGift; count: number };
-
-function GiftSwipeViewer({ items, startIdx, onClose }: { items: AggGift[]; startIdx: number; onClose: () => void }) {
-  const [idx, setIdx] = useState(startIdx);
-  const [dir, setDir] = useState(0);
-  const touchX = useRef(0);
-
-  const cur = items[idx];
-  if (!cur) return null;
-  const { gift, count } = cur;
-
-  const goPrev = () => { if (idx > 0) { setDir(-1); setIdx(i => i - 1); } };
-  const goNext = () => { if (idx < items.length - 1) { setDir(1); setIdx(i => i + 1); } };
-
-  const borderCol = G_BORDER[gift.giftRarity] ?? 'rgba(255,255,255,0.12)';
-
-  return (
-    <motion.div
-      className="fixed inset-0 z-[320] flex items-center justify-center bg-black/80 backdrop-blur-md px-5"
-      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-      onClick={onClose}
-    >
-      <AnimatePresence mode="popLayout" custom={dir}>
-        <motion.div
-          key={idx}
-          custom={dir}
-          variants={{
-            enter: (d: number) => ({ opacity: 0, x: d * 70, scale: 0.92 }),
-            center: { opacity: 1, x: 0, scale: 1 },
-            exit: (d: number) => ({ opacity: 0, x: d * -50, scale: 0.92 }),
-          }}
-          initial="enter" animate="center" exit="exit"
-          transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-          className="relative w-full max-w-xs rounded-2xl p-5"
-          style={{ background: 'rgba(7,2,20,0.98)', border: `1px solid ${borderCol}`, boxShadow: `0 0 60px ${G_BG[gift.giftRarity] ?? 'rgba(0,0,0,0)'}` }}
-          onClick={e => e.stopPropagation()}
-          onTouchStart={e => { touchX.current = e.touches[0].clientX; }}
-          onTouchEnd={e => {
-            const dx = e.changedTouches[0].clientX - touchX.current;
-            if (dx < -50) goNext(); else if (dx > 50) goPrev();
-          }}
-        >
-          <button onClick={onClose} className="absolute top-3 right-3 w-7 h-7 flex items-center justify-center rounded-full text-white/30 hover:text-white/70 text-[13px] transition-colors">✕</button>
-
-          <div className="text-center mb-5">
-            {gift.giftImageUrl
-              ? <img src={gift.giftImageUrl} alt={gift.giftName} className="w-24 h-24 rounded-2xl object-cover mx-auto mb-3 shadow-2xl" />
-              : <div className="text-7xl mb-3 leading-none select-none">{gift.giftIcon}</div>}
-            <h3 className="font-display font-bold text-white text-lg mb-1.5">{gift.giftName}</h3>
-            <div className="flex items-center justify-center gap-0.5 mb-1.5">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <span key={i} className={`text-[15px] ${i < gift.giftStars ? 'text-amber-400' : 'text-white/10'}`}>★</span>
-              ))}
-            </div>
-            <span className={`font-mono text-[12px] uppercase tracking-widest ${G_TEXT[gift.giftRarity] ?? 'text-white/40'}`}>
-              {gift.giftRarity}
-            </span>
-            <p className="font-mono text-[13px] text-white/35 mt-2">
-              Received <span className="text-white/75 font-bold">×{count}</span>
-            </p>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <button
-              onClick={goPrev} disabled={idx === 0}
-              className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-xl text-white/40 hover:text-white/85 disabled:opacity-15 transition-all"
-              style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.09)' }}
-            >‹</button>
-            <span className="font-mono text-[12px] text-white/25 select-none">{idx + 1} / {items.length}</span>
-            <button
-              onClick={goNext} disabled={idx === items.length - 1}
-              className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-xl text-white/40 hover:text-white/85 disabled:opacity-15 transition-all"
-              style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.09)' }}
-            >›</button>
-          </div>
-        </motion.div>
-      </AnimatePresence>
-    </motion.div>
-  );
-}
 
 const MOD_RANK: Record<ModeratorLevel, number> = { moderator: 0, senior_moderator: 1, admin: 2, owner: 3 };
 function modRank(lvl: ModeratorLevel | null | undefined) { return lvl ? (MOD_RANK[lvl] ?? -1) : -1; }
@@ -389,7 +287,6 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [showReport, setShowReport] = useState(false);
-  const [showSendGift, setShowSendGift] = useState(false);
   const [showShare, setShowShare] = useState(false);
   const [showCoinHistory, setShowCoinHistory] = useState(false);
   // Mod action panel: null | 'warn' | 'kick' | 'ban'
@@ -398,10 +295,6 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
   const [modCategory, setModCategory] = useState<WarnCategory>('other');
   const [modBanDuration, setModBanDuration] = useState(3600);
   const [modActionLoading, setModActionLoading] = useState(false);
-  const [carouselGifts, setCarouselGifts] = useState<import('@/types/index').PlayerGift[]>([]);
-  const [carouselLoading, setCarouselLoading] = useState(false);
-  const [aggGifts, setAggGifts] = useState<AggGift[]>([]);
-  const [giftViewerIdx, setGiftViewerIdx] = useState<number | null>(null);
   const [tab, setTab] = useState<ProfileTab>('overview');
   const [v2, setV2] = useState<CommunityProfileV2 | null>(null);
   const [followList, setFollowList] = useState<null | 'followers' | 'following'>(null);
@@ -431,7 +324,7 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
   const isSelf = !!playerId && playerId === myProfileId;
 
   useEffect(() => {
-    if (!playerId) { setData(null); setCarouselGifts([]); setV2(null); return; }
+    if (!playerId) { setData(null); setV2(null); return; }
     setLoading(true);
     setData(null);
     setV2(null);
@@ -449,24 +342,6 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
     if (!playerId) { setIqProfile(null); return; }
     import('@/store/iqStore').then(({ fetchIQProfile }) => fetchIQProfile(playerId)).then(setIqProfile).catch(() => setIqProfile(null));
   }, [playerId]);
-
-  useEffect(() => {
-    if (!data?.profile.id) { setCarouselGifts([]); return; }
-    setCarouselLoading(true);
-    emitWithAck<any, Res<import('@/types/index').PlayerGift[]>>('gifts:player_gifts', { profileId: data.profile.id })
-      .then(res => { if (res.ok) setCarouselGifts(res.data); })
-      .finally(() => setCarouselLoading(false));
-  }, [data?.profile.id]);
-
-  useEffect(() => {
-    const map = new Map<string, AggGift>();
-    for (const g of carouselGifts) {
-      const e = map.get(g.giftId);
-      if (e) e.count++;
-      else map.set(g.giftId, { gift: g, count: 1 });
-    }
-    setAggGifts(Array.from(map.values()));
-  }, [carouselGifts]);
 
   const openModPanel = useCallback((panel: 'warn' | 'kick' | 'ban') => {
     setModPanel(panel);
@@ -847,50 +722,6 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                         </div>
                       )}
 
-                      {/* ── Gift carousel ─────────────────────── */}
-                      {(carouselLoading || aggGifts.length > 0) && (
-                        <div>
-                          <div className="flex items-center justify-between mb-2">
-                            <p className="font-mono text-[12px] text-white/30 uppercase tracking-wider">🎁 Gifts</p>
-                            {aggGifts.length > 0 && (
-                              <span className="font-mono text-[12px] text-white/20">{aggGifts.length} types</span>
-                            )}
-                          </div>
-                          {carouselLoading ? (
-                            <div className="flex gap-2">
-                              {[0,1,2,3].map(i => (
-                                <div key={i} className="flex-shrink-0 w-[62px] h-[72px] rounded-xl animate-pulse" style={{ background: 'rgba(255,255,255,0.04)' }} />
-                              ))}
-                            </div>
-                          ) : (
-                            <div
-                              className="flex gap-2 overflow-x-auto pb-1"
-                              style={{ scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch' } as React.CSSProperties}
-                            >
-                              {aggGifts.map(({ gift, count }, i) => (
-                                <button
-                                  key={gift.giftId}
-                                  onClick={() => setGiftViewerIdx(i)}
-                                  className="flex-shrink-0 w-[62px] rounded-xl flex flex-col items-center gap-1 pt-2 pb-1.5 relative transition-all hover:scale-105 active:scale-95"
-                                  style={{
-                                    background: G_BG[gift.giftRarity] ?? G_BG.common,
-                                    border: `1px solid ${G_BORDER[gift.giftRarity] ?? G_BORDER.common}`,
-                                  }}
-                                >
-                                  {gift.giftImageUrl
-                                    ? <img src={gift.giftImageUrl} alt={gift.giftName} className="w-9 h-9 rounded-lg object-cover" />
-                                    : <span className="text-2xl leading-none">{gift.giftIcon}</span>}
-                                  <span
-                                    className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] rounded-full flex items-center justify-center font-mono font-bold text-[11px] px-1"
-                                    style={{ background: 'rgba(155,0,255,0.85)', color: '#fff' }}
-                                  >{count}</span>
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      )}
-
                       {/* ── Info rows ──────────────────────────── */}
                       <div className="rounded-xl border border-white/8 bg-white/3 px-3 py-1">
                         <StatRow label="Survival" value={totalGames > 0 ? `${survived}/${totalGames} (${survivalRate}%)` : '—'} />
@@ -941,20 +772,6 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                             }}
                           >
                             ✉ Send Message
-                          </button>
-                          <button
-                            onClick={() => setShowSendGift(true)}
-                            className="w-full py-2.5 rounded-xl font-mono text-sm font-bold transition-all hover:scale-[1.01] active:scale-[0.98]"
-                            style={{
-                              background: 'rgba(255,180,0,0.08)',
-                              border: '1px solid rgba(255,180,0,0.28)',
-                              color: 'rgba(255,200,60,0.9)',
-                              backdropFilter: 'blur(12px)',
-                              WebkitBackdropFilter: 'blur(12px)',
-                              boxShadow: 'inset 0 1px 0 rgba(255,200,60,0.10)',
-                            }}
-                          >
-                            🎁 Send Gift
                           </button>
                         </>
                       )}
@@ -1239,13 +1056,12 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                         </div>
                       )}
 
-                      {/* ── Gift Gallery ─────────────────────────── */}
+                      {/* ── Gifts: what they have been given and show (with who from), or — on your own — your collection ── */}
                       {tab === 'overview' && data && (
-                        <div className="rounded-xl border border-white/8 bg-white/3 px-3 py-2.5">
-                          <p className="font-mono text-[12px] text-white/30 uppercase tracking-wider mb-2">
-                            🎁 Gifts
-                          </p>
-                          <GiftGallery profileId={data.profile.id} viewerId={myProfileId ?? ''} />
+                        <div className="rounded-xl border border-white/8 bg-white/3 px-3 py-3">
+                          {isSelf
+                            ? <MyGifts />
+                            : <ProfileGifts variant="profile" target={{ id: data.profile.id, name: data.profile.username, avatar: data.profile.avatar, avatarUrl: data.profile.avatarUrl }} />}
                         </div>
                       )}
 
@@ -1302,19 +1118,6 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
       />
     )}
 
-    <AnimatePresence>
-      {showSendGift && playerId && data && (
-        <SendGiftModal
-          recipientId={playerId}
-          recipientName={data.profile.username}
-          recipientAvatar={data.profile.avatar}
-          recipientAvatarUrl={data.profile.avatarUrl}
-          onClose={() => setShowSendGift(false)}
-          onSuccess={() => addToast('Gift sent!', 'success')}
-        />
-      )}
-    </AnimatePresence>
-
     {showShare && data && (
       <ShareCardModal
         open={showShare}
@@ -1323,16 +1126,6 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
       />
     )}
     <CoinHistoryModal open={showCoinHistory} onClose={() => setShowCoinHistory(false)} />
-
-    <AnimatePresence>
-      {giftViewerIdx !== null && aggGifts.length > 0 && (
-        <GiftSwipeViewer
-          items={aggGifts}
-          startIdx={giftViewerIdx}
-          onClose={() => setGiftViewerIdx(null)}
-        />
-      )}
-    </AnimatePresence>
 
     <AnimatePresence>
       {followList && playerId && (

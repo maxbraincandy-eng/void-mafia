@@ -59,6 +59,14 @@ export const fx = {
   chat() { tone(1040, 0.07, 0, { gain: 0.14 }); fxHaptic.chat(); },
   tick() { tone(1200, 0.05, 0, { type: 'square', gain: 0.08 }); fxHaptic.tick(); },
   join() { tone(500, 0.08, 0, { gain: 0.16 }); tone(750, 0.1, 0.08, { gain: 0.16 }); fxHaptic.join(); },
+  /** A gift arrives (a soft two-note chime). */
+  giftArrive() { tone(784, 0.16, 0, { type: 'triangle', gain: 0.2 }); tone(1175, 0.28, 0.12, { type: 'triangle', gain: 0.2 }); buzz([18, 40, 30]); },
+  /** The sealed box is shaken: a few quick low knocks. */
+  giftShake() { [0, 0.09, 0.18, 0.27].forEach((d, i) => tone(150 + i * 12, 0.07, d, { type: 'square', gain: 0.07 })); buzz([14, 30, 14, 30, 14]); },
+  /** The lid pops: a rising sweep and a sparkle run. */
+  giftPop() { tone(300, 0.32, 0, { type: 'sine', gain: 0.22, to: 1200 }); [1319, 1568, 1976, 2349].forEach((f, i) => tone(f, 0.14, 0.12 + i * 0.07, { type: 'triangle', gain: 0.12 })); buzz([40, 30, 90]); },
+  /** The gift is shown: a soft major chord. */
+  giftReveal() { [523, 659, 784].forEach((f, i) => tone(f, 0.55, i * 0.05, { type: 'sine', gain: 0.17 })); },
 };
 
 /** Ticks once a second while `secsLeft` is 5…1 (and `active`). Put it where a game shows its seconds. */

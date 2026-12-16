@@ -6,6 +6,7 @@ import { isBotId } from '@/store/tableExtras';
 import type { TableStore } from '@/store/tableExtras';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
+import { MenuGifts } from '@/components/gifts/ProfileGifts';
 
 export interface MenuTarget {
   userId: string; nickname: string; avatar: string; avatarUrl: string | null; frame: string | null;
@@ -78,7 +79,7 @@ export function PlayerMenu({ target, viewer, actions, tone = 'rgba(77,159,255,0.
   return (
     <>
     <div role="dialog" aria-label={target.nickname} className="absolute inset-0 z-30 flex items-center justify-center p-6" style={{ background: 'rgba(5,4,10,0.8)' }} onClick={onClose}>
-      <div className="w-full max-w-xs rounded-2xl p-5" style={{ background: 'rgba(14,12,26,0.98)', border: `1px solid ${tone}` }} onClick={e => e.stopPropagation()}>
+      <div className="w-full max-w-xs rounded-2xl p-5 overflow-y-auto" style={{ maxHeight: '100%', background: 'rgba(14,12,26,0.98)', border: `1px solid ${tone}` }} onClick={e => e.stopPropagation()}>
         <div className="flex items-center gap-3 mb-4">
           <PlayerAvatar name={target.nickname} avatar={target.avatar} avatarUrl={target.avatarUrl} frame={target.frame} size={46} />
           <div className="flex-1 min-w-0">
@@ -100,6 +101,7 @@ export function PlayerMenu({ target, viewer, actions, tone = 'rgba(77,159,255,0.
           {canReport && row('🚩 ჩივილი', () => setReporting(true), '#ffb3bd', 'rgba(255,93,108,0.35)', 'rgba(255,93,108,0.06)')}
           {!isBot && row('👤 პროფილი', () => { onClose(); onProfile(target.userId); })}
         </div>
+        <MenuGifts userId={target.userId} nickname={target.nickname} avatar={target.avatar} avatarUrl={target.avatarUrl} isMe={isMe} isBot={isBot} onClose={onClose} />
         {note && <p className="font-mono text-[12px] text-center text-white/60 mt-3">{note}</p>}
       </div>
     </div>

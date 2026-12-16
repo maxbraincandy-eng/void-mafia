@@ -31,80 +31,6 @@ export interface GiftCatalogItem {
     createdAt: number;
     updatedAt: number;
 }
-export interface PlayerGift {
-    id: string;
-    recipientId: string;
-    receiverPublicId: number | null;
-    receiverName: string;
-    senderId: string;
-    senderPublicId: number | null;
-    senderUsername: string;
-    senderAvatar: string;
-    senderAvatarUrl: string | null;
-    giftId: string;
-    giftKey: string;
-    giftName: string;
-    giftIcon: string;
-    giftImageUrl: string;
-    giftRarity: string;
-    giftStars: number;
-    coinCost: number;
-    message: string;
-    transactionId: string;
-    createdAt: number;
-}
-export interface GiftDetail extends GiftCatalogItem {
-    totalSent: number;
-    senders: Array<{
-        senderId: string;
-        senderUsername: string;
-        senderAvatar: string;
-        senderAvatarUrl: string | null;
-        message: string;
-        sentAt: number;
-    }>;
-}
-export interface GiftTimelineEntry {
-    id: string;
-    senderId: string;
-    senderPublicId: number | null;
-    senderName: string;
-    senderAvatar: string;
-    senderAvatarUrl: string | null;
-    recipientId: string;
-    receiverPublicId: number | null;
-    receiverName: string;
-    receiverAvatar: string;
-    receiverAvatarUrl: string | null;
-    giftId: string;
-    giftName: string;
-    giftIcon: string;
-    giftImageUrl: string;
-    giftRarity: string;
-    giftStars: number;
-    coinCost: number;
-    message: string;
-    createdAt: number;
-}
-export interface GiftStats {
-    totalReceived: number;
-    totalSent: number;
-    totalSpent: number;
-    uniqueGiftTypesReceived: number;
-    uniqueGiftTypesSent: number;
-    legendaryReceivedCount: number;
-    mostReceivedGiftName: string | null;
-    mostSentGiftName: string | null;
-}
-export interface PinnedGiftEntry {
-    giftId: string;
-    giftName: string;
-    giftIcon: string;
-    giftImageUrl: string;
-    giftRarity: string;
-    giftStars: number;
-    pinnedAt: number;
-}
 export declare function getCoins(playerId: string): Promise<number>;
 export declare function claimDailyReward(playerId: string): Promise<{
     coins: number;
@@ -151,10 +77,6 @@ export declare function updateGift(giftId: string, data: Partial<{
     seasonalTag: string | null;
     limitedEdition: boolean;
 }>): Promise<GiftCatalogItem>;
-export declare function sendGift(senderId: string, recipientId: string, giftId: string, message: string): Promise<{
-    newSenderBalance: number;
-    giftEntry: PlayerGift;
-}>;
 /** Charge the sender. Throws — in Georgian — when they cannot afford it. */
 export declare function spendOnLiveGift(senderId: string, hostId: string, gift: {
     id: string;
@@ -177,17 +99,6 @@ export declare function spendOnLiveGift(senderId: string, hostId: string, gift: 
  * one. It does what it is told and records that it did.
  */
 export declare function creditLiveGifts(hostId: string, coins: number, sessionId: string): Promise<number>;
-export declare function getPlayerGifts(recipientId: string): Promise<PlayerGift[]>;
-export declare function getGiftDetail(giftId: string, recipientId: string): Promise<GiftDetail | null>;
-export declare function getGiftsSent(senderId: string, limit?: number): Promise<PlayerGift[]>;
-export declare function getGiftTimeline(playerId: string, limit?: number): Promise<GiftTimelineEntry[]>;
-export declare function getGiftStats(playerId: string): Promise<GiftStats>;
-export declare function getPinnedGifts(playerId: string): Promise<PinnedGiftEntry[]>;
-export declare function pinGift(playerId: string, giftId: string): Promise<void>;
-export declare function unpinGift(playerId: string, giftId: string): Promise<void>;
-export declare function hideGift(recipientId: string, giftId: string): Promise<void>;
-export declare function unhideGift(recipientId: string, giftId: string): Promise<void>;
-export declare function getHiddenGifts(recipientId: string): Promise<PlayerGift[]>;
 export declare function checkProfileCompletionBonus(playerId: string): Promise<{
     awarded: boolean;
     newBalance?: number;
@@ -213,23 +124,5 @@ export declare function creditStorePurchase(args: {
 }): Promise<{
     credited: boolean;
     newBalance: number | null;
-}>;
-export declare function getGiftLeaderboard(): Promise<{
-    topGifters: Array<{
-        profileId: string;
-        username: string;
-        avatar: string;
-        avatarUrl: string | null;
-        totalSpent: number;
-        giftCount: number;
-    }>;
-    topRecipients: Array<{
-        profileId: string;
-        username: string;
-        avatar: string;
-        avatarUrl: string | null;
-        totalReceived: number;
-        giftCount: number;
-    }>;
 }>;
 //# sourceMappingURL=coinService.d.ts.map

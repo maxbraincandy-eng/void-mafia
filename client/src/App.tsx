@@ -23,7 +23,7 @@ import { SystemAnnounce } from '@/components/ui/SystemAnnounce';
 import { FriendActiveToast } from '@/components/social/FriendActiveToast';
 import { ConnectionBar } from '@/components/ui/ConnectionBar';
 import { LiveOverlay } from '@/components/live/LiveOverlay';
-import { GiftReceivedAnimation } from '@/components/ui/GiftReceivedAnimation';
+import { GiftHost } from '@/components/gifts/GiftHost';
 import { ModAlertPanel } from '@/components/ui/ModAlertPanel';
 import { useBlackoutStore } from '@/store/blackoutStore';
 import { AliasNotice } from '@/components/alias/AliasNotice';
@@ -82,7 +82,6 @@ import { attachGlobalClickSounds, onSettingsChange } from '@/lib/audioEngine';
 import { useSettingsStore } from '@/store/settingsStore';
 import { socket, emitWithAck } from '@/lib/socket';
 import { setLiveKitVoiceMask } from '@/services/livekitVoice';
-import type { GiftReceivedNotification } from '@/types/index';
 import { CLIENT_VERSION } from './version';
 import { overlayOpen } from '@/lib/overlayGuard';
 import { haptic } from '@/lib/haptics';
@@ -1027,7 +1026,6 @@ export default function App() {
   const { profilePopupId, closeProfile } = useSocialStore();
   const profile = useAuthStore(s => s.profile);
   const { awaitingMediaPrimer } = useVoiceChat();
-  const [giftNotif, setGiftNotif] = useState<GiftReceivedNotification | null>(null);
   const [shopOpen, setShopOpen] = useState(false);
   const [publicProfileId, setPublicProfileId] = useState<number | null>(INITIAL_PUBLIC_ID);
   const [shopSuccess, setShopSuccess] = useState(() => window.location.pathname === '/shop/success');
@@ -1050,12 +1048,6 @@ export default function App() {
       unsubText();
     };
   }, [connect]);
-
-  useEffect(() => {
-    const handler = (data: GiftReceivedNotification) => setGiftNotif(data);
-    socket.on('gifts:received' as any, handler);
-    return () => { socket.off('gifts:received' as any, handler); };
-  }, []);
 
   useEffect(() => {
     const handler = (data: { type: string; coins: number }) => {
@@ -1121,7 +1113,7 @@ export default function App() {
       <LiveOverlay />
       <ModAlertPanel />
       {profile?.isModerator && <ModQuickPanel />}
-      <GiftReceivedAnimation notification={giftNotif} onDismiss={() => setGiftNotif(null)} />
+      <GiftHost />
       <Once when={shopOpen}><CoinShopModal open={shopOpen} onClose={() => setShopOpen(false)} profileId={profile?.id ?? ''} /></Once>
       <Once when={shopSuccess}><ShopSuccessModal open={shopSuccess} onClose={() => setShopSuccess(false)} /></Once>
       {/* Hermes AI assistant — live (Groq provider) */}

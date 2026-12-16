@@ -111,7 +111,8 @@ import { deleteCommentAsStaff } from './services/commentStaff.js';
 import bcrypt from 'bcryptjs';
 import { sendPushToUser } from './pushService.js';
 import { getOrCreateConversation, listConversations, sendMessage, sendVoiceDm, sendImageDm, getMessages, markRead, getTotalUnread, toggleDmReaction, markViewOnceViewed, deleteConversationForUser, sendCallLog, } from './services/dmService.js';
-import { getCoins, claimDailyReward, grantCoins, deductCoins, refundGift, getTransactions, getAllTransactions, getGiftCatalog, createGift, updateGift, sendGift, getPlayerGifts, getGiftDetail, getGiftsSent, getGiftTimeline, getGiftStats, getPinnedGifts, pinGift, unpinGift, hideGift, unhideGift, getHiddenGifts, purchaseCosmeticItem, checkProfileCompletionBonus, } from './services/coinService.js';
+import { getCoins, claimDailyReward, grantCoins, deductCoins, refundGift, getTransactions, getAllTransactions, getGiftCatalog, createGift, updateGift, purchaseCosmeticItem, checkProfileCompletionBonus, } from './services/coinService.js';
+import { sendUserGift, getInbox as getGiftInbox, openGift as openUserGift, openAllGifts as openAllUserGifts, getCollection as getGiftCollection, setGiftHidden, getGiftsOf, getUnreadGiftCount, giftLeaderboard, } from './services/giftService.js';
 import { PERK_ITEMS, getPerks, buyPerk, setPerkMode, setPerkChoice, resolveSpectatorInvisible, resolveAnon, consumeXpBoost, resolveSpotlightUntil, aliasFor, resolveEntrance, resolveRoomSkin, resolveVoiceMask, consumeSticker, consumePostBoost, POST_BOOST_MS, refundPostBoost, } from './services/perkService.js';
 /** Accepted values for the perks:configure / perks:choose sockets. */
 const TOGGLE_PERKS = ['invisible', 'anon', 'entrance', 'voicemask'];
@@ -7519,30 +7520,184 @@ export function attachSocketHandlers(io) {
                 cb(err(e.message));
             }
         });
-        socket.on('coins:send_gift', async ({ recipientId, giftId, message }, cb) => {
+        // ── Gifts (v3): market → sealed box → open → collection / public display ──
+        // One system. The recipient is told live (a red dot on the top bar + a notification); the gift stays sealed
+        // until they open it. Old clients' `coins:send_gift` / `gifts:catalog` / `gifts:player_gifts` are answered
+        // from the same tables so a stale app keeps working.
+        const giftViewer = async () => {
+            const id = socket.data.profileId ?? null;
+            if (!id)
+                return { id: null, isAdmin: false };
+            const me = await getPlayer(id);
+            return { id, isAdmin: me?.moderatorLevel === 'owner' || me?.moderatorLevel === 'admin' };
+        };
+        const doSendGift = async (data) => {
+            const profileId = socket.data.profileId;
+            if (!profileId)
+                throw new Error('საჩუქრის გასაგზავნად შედი ანგარიშში.');
+            const mute = await getActiveMute(profileId);
+            if (mute && String(data?.message ?? '').trim())
+                throw new Error('მუტის დროს საჩუქარს ტექსტს ვერ დაურთავ.');
+            const r = await sendUserGift({
+                senderId: profileId, recipientId: String(data?.recipientId ?? ''), giftId: String(data?.giftId ?? ''),
+                message: data?.message, anonymous: !!data?.anonymous,
+            });
+            socket.emit('coins:updated', { coins: r.newBalance });
+            // Every device of the recipient: the gift (for a toast), the new count, and the notification row.
+            let delivered = false;
+            for (const [, s] of io.sockets.sockets) {
+                if (s.data.profileId !== data.recipientId)
+                    continue;
+                delivered = true;
+                s.emit('gifts:new', { gift: r.gift, unread: r.recipientUnread });
+                if (r.notification)
+                    s.emit('community:notification', r.notification);
+            }
+            if (!delivered) {
+                sendPushToUser(data.recipientId, { title: `🎁 ${r.gift.senderName}`, body: 'შენ მიიღე საჩუქარი — გახსენი!' }).catch(() => { });
+            }
+            return r;
+        };
+        socket.on('gifts:market', async (cb) => {
+            try {
+                const profileId = socket.data.profileId;
+                const catalog = await getGiftCatalog(false);
+                cb(ok({ catalog, balance: profileId ? await getCoins(profileId) : 0, canSend: !!profileId }));
+            }
+            catch (e) {
+                cb(err(e.message));
+            }
+        });
+        socket.on('gifts:send', async (data, cb) => {
+            try {
+                const r = await doSendGift(data);
+                cb(ok({ newBalance: r.newBalance, giftId: r.gift.giftId }));
+            }
+            catch (e) {
+                cb(err(e.message));
+            }
+        });
+        // Legacy name, same system.
+        socket.on('coins:send_gift', async (data, cb) => {
+            try {
+                const r = await doSendGift(data);
+                cb(ok({ newBalance: r.newBalance }));
+            }
+            catch (e) {
+                cb(err(e.message));
+            }
+        });
+        socket.on('gifts:inbox', async (cb) => {
             try {
                 const profileId = socket.data.profileId;
                 if (!profileId)
                     throw new Error('Not authenticated.');
-                const { newSenderBalance, giftEntry } = await sendGift(profileId, recipientId, giftId, message ?? '');
-                socket.emit('coins:updated', { coins: newSenderBalance });
-                // Notify recipient in real-time if connected
-                const recipientSock = findSocketByProfile(io, recipientId);
-                if (recipientSock) {
-                    recipientSock.emit('gifts:received', {
-                        giftId: giftEntry.giftId,
-                        giftName: giftEntry.giftName,
-                        giftIcon: giftEntry.giftIcon,
-                        giftImageUrl: giftEntry.giftImageUrl,
-                        giftRarity: giftEntry.giftRarity,
-                        senderName: giftEntry.senderUsername,
-                        senderAvatar: giftEntry.senderAvatar,
-                        senderAvatarUrl: giftEntry.senderAvatarUrl,
-                        message: giftEntry.message,
-                    });
-                }
-                socket.emit('gifts:sent', { giftId: giftEntry.giftId });
-                cb(ok({ newBalance: newSenderBalance }));
+                cb(ok(await getGiftInbox(profileId)));
+            }
+            catch (e) {
+                cb(err(e.message));
+            }
+        });
+        socket.on('gifts:unread', async (cb) => {
+            try {
+                const profileId = socket.data.profileId;
+                cb(ok({ count: profileId ? await getUnreadGiftCount(profileId) : 0 }));
+            }
+            catch (e) {
+                cb(err(e.message));
+            }
+        });
+        socket.on('gifts:open', async ({ id }, cb) => {
+            try {
+                const profileId = socket.data.profileId;
+                if (!profileId)
+                    throw new Error('Not authenticated.');
+                const r = await openUserGift(profileId, String(id ?? ''));
+                // Their other devices drop the red dot too.
+                for (const [, s] of io.sockets.sockets)
+                    if (s.data.profileId === profileId)
+                        s.emit('gifts:unread', { count: r.unread });
+                cb(ok(r));
+            }
+            catch (e) {
+                cb(err(e.message));
+            }
+        });
+        socket.on('gifts:open_all', async (cb) => {
+            try {
+                const profileId = socket.data.profileId;
+                if (!profileId)
+                    throw new Error('Not authenticated.');
+                const r = await openAllUserGifts(profileId);
+                for (const [, s] of io.sockets.sockets)
+                    if (s.data.profileId === profileId)
+                        s.emit('gifts:unread', { count: r.unread });
+                cb(ok(r));
+            }
+            catch (e) {
+                cb(err(e.message));
+            }
+        });
+        socket.on('gifts:collection', async (cb) => {
+            try {
+                const profileId = socket.data.profileId;
+                if (!profileId)
+                    throw new Error('Not authenticated.');
+                cb(ok(await getGiftCollection(profileId)));
+            }
+            catch (e) {
+                cb(err(e.message));
+            }
+        });
+        socket.on('gifts:set_hidden', async ({ id, hidden }, cb) => {
+            try {
+                const profileId = socket.data.profileId;
+                if (!profileId)
+                    throw new Error('Not authenticated.');
+                cb(ok(await setGiftHidden(profileId, String(id ?? ''), !!hidden)));
+            }
+            catch (e) {
+                cb(err(e.message));
+            }
+        });
+        socket.on('gifts:of', async ({ profileId: targetId }, cb) => {
+            try {
+                if (!targetId || typeof targetId !== 'string')
+                    throw new Error('profileId required.');
+                const v = await giftViewer();
+                cb(ok(await getGiftsOf(targetId, v.id, v.isAdmin)));
+            }
+            catch (e) {
+                cb(err(e.message));
+            }
+        });
+        // Legacy shape for stale clients: the displayed gifts as the old list.
+        socket.on('gifts:player_gifts', async ({ profileId: targetId }, cb) => {
+            try {
+                const v = await giftViewer();
+                const { gifts } = await getGiftsOf(String(targetId ?? ''), v.id, v.isAdmin);
+                cb(ok(gifts.filter(g => !g.hidden).map(g => ({
+                    id: g.id, recipientId: g.toUser, senderId: g.senderId ?? '', senderUsername: g.senderName, senderAvatar: g.senderAvatar,
+                    senderAvatarUrl: g.senderAvatarUrl, giftId: g.giftId, giftKey: g.giftId, giftName: g.giftName, giftIcon: g.giftIcon,
+                    giftImageUrl: g.giftImageUrl, giftRarity: g.giftRarity, giftStars: g.giftStars, coinCost: 0, message: g.message,
+                    transactionId: '', createdAt: g.createdAt, receiverPublicId: null, receiverName: '', senderPublicId: null,
+                }))));
+            }
+            catch (e) {
+                cb(err(e.message));
+            }
+        });
+        socket.on('gifts:catalog', async (cb) => {
+            try {
+                cb(ok(await getGiftCatalog(false)));
+            }
+            catch (e) {
+                cb(err(e.message));
+            }
+        });
+        socket.on('gifts:leaderboard', async (cb) => {
+            try {
+                cb(ok(await giftLeaderboard()));
             }
             catch (e) {
                 cb(err(e.message));
@@ -7558,182 +7713,6 @@ export function attachSocketHandlers(io) {
                 const resolvedId = targetId && requester?.moderatorLevel === 'owner' ? targetId : profileId;
                 const txs = await getTransactions(resolvedId);
                 cb(ok(txs));
-            }
-            catch (e) {
-                cb(err(e.message));
-            }
-        });
-        socket.on('gifts:catalog', async (cb) => {
-            try {
-                const catalog = await getGiftCatalog(false);
-                cb(ok(catalog));
-            }
-            catch (e) {
-                cb(err(e.message));
-            }
-        });
-        socket.on('gifts:player_gifts', async ({ profileId: targetId }, cb) => {
-            try {
-                if (!targetId)
-                    throw new Error('profileId required.');
-                const gifts = await getPlayerGifts(targetId);
-                cb(ok(gifts));
-            }
-            catch (e) {
-                cb(err(e.message));
-            }
-        });
-        socket.on('gifts:detail', async ({ giftId, recipientId }, cb) => {
-            try {
-                if (!giftId || !recipientId)
-                    throw new Error('giftId and recipientId required.');
-                const detail = await getGiftDetail(giftId, recipientId);
-                if (!detail)
-                    throw new Error('Gift not found.');
-                cb(ok(detail));
-            }
-            catch (e) {
-                cb(err(e.message));
-            }
-        });
-        // ── Gift Leaderboard ─────────────────────────────────────────────
-        socket.on('gifts:leaderboard', async (cb) => {
-            try {
-                const topGifters = await sql `
-          SELECT p.id AS "profileId", p.username, p.avatar,
-                 p.avatar_url AS "avatarUrl",
-                 COUNT(pg.id)::int AS "giftCount",
-                 COALESCE(SUM(pg.coin_cost), 0)::int AS "totalSpent"
-          FROM player_gifts pg
-          JOIN players p ON p.id = pg.sender_id
-          GROUP BY p.id, p.username, p.avatar, p.avatar_url
-          ORDER BY "totalSpent" DESC, "giftCount" DESC
-          LIMIT 10
-        `;
-                const topRecipients = await sql `
-          SELECT p.id AS "profileId", p.username, p.avatar,
-                 p.avatar_url AS "avatarUrl",
-                 COUNT(pg.id)::int AS "giftCount",
-                 COALESCE(SUM(pg.coin_cost), 0)::int AS "totalReceived"
-          FROM player_gifts pg
-          JOIN players p ON p.id = pg.recipient_id
-          GROUP BY p.id, p.username, p.avatar, p.avatar_url
-          ORDER BY "totalReceived" DESC, "giftCount" DESC
-          LIMIT 10
-        `;
-                cb(ok({ topGifters, topRecipients }));
-            }
-            catch (e) {
-                cb(err(e.message));
-            }
-        });
-        socket.on('gifts:getSent', async ({ profileId: targetId }, cb) => {
-            try {
-                if (!targetId)
-                    throw new Error('profileId required.');
-                const gifts = await getGiftsSent(targetId);
-                cb(ok(gifts));
-            }
-            catch (e) {
-                cb(err(e.message));
-            }
-        });
-        socket.on('gifts:getTimeline', async ({ profileId: targetId }, cb) => {
-            try {
-                if (!targetId)
-                    throw new Error('profileId required.');
-                const timeline = await getGiftTimeline(targetId);
-                cb(ok(timeline));
-            }
-            catch (e) {
-                cb(err(e.message));
-            }
-        });
-        socket.on('gifts:getStats', async ({ profileId: targetId }, cb) => {
-            try {
-                if (!targetId)
-                    throw new Error('profileId required.');
-                const stats = await getGiftStats(targetId);
-                cb(ok(stats));
-            }
-            catch (e) {
-                cb(err(e.message));
-            }
-        });
-        socket.on('gifts:getPinned', async ({ profileId: targetId }, cb) => {
-            try {
-                if (!targetId)
-                    throw new Error('profileId required.');
-                const pinned = await getPinnedGifts(targetId);
-                cb(ok(pinned));
-            }
-            catch (e) {
-                cb(err(e.message));
-            }
-        });
-        socket.on('gifts:pin', async ({ giftId }, cb) => {
-            try {
-                const profileId = socket.data.profileId;
-                if (!profileId)
-                    throw new Error('Not authenticated.');
-                if (!giftId)
-                    throw new Error('giftId required.');
-                await pinGift(profileId, giftId);
-                cb(ok({}));
-            }
-            catch (e) {
-                cb(err(e.message));
-            }
-        });
-        socket.on('gifts:unpin', async ({ giftId }, cb) => {
-            try {
-                const profileId = socket.data.profileId;
-                if (!profileId)
-                    throw new Error('Not authenticated.');
-                if (!giftId)
-                    throw new Error('giftId required.');
-                await unpinGift(profileId, giftId);
-                cb(ok({}));
-            }
-            catch (e) {
-                cb(err(e.message));
-            }
-        });
-        socket.on('gifts:hide', async ({ giftId }, cb) => {
-            try {
-                const profileId = socket.data.profileId;
-                if (!profileId)
-                    throw new Error('Not authenticated.');
-                if (!giftId)
-                    throw new Error('giftId required.');
-                await hideGift(profileId, giftId);
-                cb(ok({}));
-            }
-            catch (e) {
-                cb(err(e.message));
-            }
-        });
-        socket.on('gifts:unhide', async ({ giftId }, cb) => {
-            try {
-                const profileId = socket.data.profileId;
-                if (!profileId)
-                    throw new Error('Not authenticated.');
-                if (!giftId)
-                    throw new Error('giftId required.');
-                await unhideGift(profileId, giftId);
-                cb(ok({}));
-            }
-            catch (e) {
-                cb(err(e.message));
-            }
-        });
-        socket.on('gifts:getHidden', async (_, cb) => {
-            try {
-                const profileId = socket.data.profileId;
-                if (!profileId)
-                    throw new Error('Not authenticated.');
-                const gifts = await getHiddenGifts(profileId);
-                cb(ok(gifts));
             }
             catch (e) {
                 cb(err(e.message));

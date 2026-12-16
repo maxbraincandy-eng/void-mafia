@@ -594,6 +594,45 @@ export async function initializeDatabase() {
     await sql `ALTER TABLE player_gifts ADD COLUMN IF NOT EXISTS gift_category TEXT NOT NULL DEFAULT 'symbols'`;
     await sql `CREATE INDEX IF NOT EXISTS idx_player_gifts_sender ON player_gifts(sender_id, created_at)`;
     await sql `CREATE INDEX IF NOT EXISTS idx_player_gifts_recipient ON player_gifts(recipient_id, created_at)`;
+    // ── Gifts v3: sealed boxes (additive) ─────────────────────────────────
+    // One table for the whole life of a gift: sent (opened_at NULL = a sealed box in the recipient's inbox),
+    // opened (part of their collection), shown or hidden on their public profile. `player_gifts`, `pinned_gifts`
+    // and `hidden_gifts` above are the retired v2 tables: kept untouched (nothing deleted) and no longer written.
+    await sql `
+    CREATE TABLE IF NOT EXISTS user_gifts (
+      id             TEXT PRIMARY KEY,
+      gift_id        TEXT NOT NULL,
+      from_user      TEXT NOT NULL,
+      to_user        TEXT NOT NULL,
+      message        TEXT NOT NULL DEFAULT '',
+      anonymous      BOOLEAN NOT NULL DEFAULT false,
+      created_at     BIGINT NOT NULL,
+      opened_at      BIGINT,
+      hidden         BOOLEAN NOT NULL DEFAULT false,
+      coin_cost      INTEGER NOT NULL DEFAULT 0,
+      transaction_id TEXT,
+      sender_name    TEXT NOT NULL DEFAULT ''
+    )
+  `;
+    await sql `CREATE INDEX IF NOT EXISTS idx_user_gifts_to ON user_gifts(to_user, opened_at, created_at DESC)`;
+    await sql `CREATE INDEX IF NOT EXISTS idx_user_gifts_from ON user_gifts(from_user, created_at DESC)`;
+    // Everything received under v2 becomes an OPENED gift (opened_at = created_at), shown unless the player had
+    // hidden that gift type. Runs once (a flag row), so a gift the owner later refunds is not resurrected on the
+    // next boot, and ON CONFLICT keeps even a crashed half-run harmless.
+    const [giftsMigrated] = await sql `SELECT 1 FROM app_settings WHERE key = 'gifts_v3_migrated'`;
+    if (!giftsMigrated) {
+        await sql.begin(async (tx) => {
+            await tx `
+        INSERT INTO user_gifts (id, gift_id, from_user, to_user, message, anonymous, created_at, opened_at, hidden, coin_cost, transaction_id, sender_name)
+        SELECT pg.id, pg.gift_id, pg.sender_id, pg.recipient_id, COALESCE(pg.message, ''), false, pg.created_at, pg.created_at,
+               EXISTS (SELECT 1 FROM hidden_gifts h WHERE h.recipient_id = pg.recipient_id AND h.gift_id = pg.gift_id),
+               COALESCE(pg.coin_cost, 0), pg.transaction_id, COALESCE(pg.sender_name, '')
+        FROM player_gifts pg
+        ON CONFLICT (id) DO NOTHING
+      `;
+            await tx `INSERT INTO app_settings (key, value) VALUES ('gifts_v3_migrated', ${String(Date.now())}) ON CONFLICT (key) DO NOTHING`;
+        });
+    }
     await sql `ALTER TABLE clans ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT ''`;
     // ── Clan Roles V2 (additive) ──────────────────────────────────────────
     await sql `ALTER TABLE clan_members ADD COLUMN IF NOT EXISTS role_assigned_at BIGINT`;
