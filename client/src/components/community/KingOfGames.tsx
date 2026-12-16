@@ -71,7 +71,7 @@ function KingModal({ onClose }: { onClose: () => void }) {
           {board && scope === 'season' && (
             <p className="font-mono text-center" data-testid="king-countdown" style={{ fontSize: 12, margin: 0, color: GOLD }}>სეზონი მთავრდება {board.daysLeft} დღეში · 🥇 {board.prizes[0]} · 🥈 {board.prizes[1]} · 🥉 {board.prizes[2]} მონეტა</p>
           )}
-          <p className="font-mono text-center text-white/40" style={{ fontSize: 10, margin: 0 }}>მონაწილეობა +2, ადგილი +10/6/4, გუნდურში მოგება +10. დღეში მაქს. {board?.cap ?? 200} ქულა.</p>
+          <p className="font-mono text-center text-white/40" style={{ fontSize: 10, margin: 0 }}>მონაწილეობა +2, ადგილი +10/6/4, გუნდურში მოგება +10. დღეში მაქს. {board?.cap ?? 800} ქულა.</p>
           {!meId && <p className="font-mono text-center" style={{ fontSize: 11.5, color: GOLD, margin: 0 }}>სტუმრის ქულები არ ინახება — შედი ანგარიშით.</p>}
           {err && <p className="font-mono text-center" style={{ fontSize: 12, color: '#ff6b85', margin: 0 }}>{err}</p>}
           {!board && !err && <p className="font-mono text-center text-white/40" style={{ fontSize: 12, padding: 20 }}>იტვირთება…</p>}
@@ -105,7 +105,7 @@ export function KingOfGamesCard() {
         <span className="flex-1 min-w-0">
           <span className="block font-display font-black text-white truncate" style={{ fontSize: 14, lineHeight: 1.2 }}>თამაშების მეფე</span>
           <span className="block font-mono truncate" style={{ fontSize: 10.5, lineHeight: 1.3, color: me ? GOLD : 'rgba(255,255,255,0.55)' }}>
-            {me ? `ჩემი ადგილი #${me.rank} · ${me.points} ქულა` : 'თვიური რეიტინგი · 500 მონეტა'}
+            {me ? `ჩემი ადგილი #${me.rank} · ${me.points} ქულა` : 'თვიური რეიტინგი · 1000 მონეტა'}
           </span>
         </span>
         <span aria-hidden style={{ color: 'rgba(255,210,74,0.7)', fontSize: 20, lineHeight: 1 }}>›</span>

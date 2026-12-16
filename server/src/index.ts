@@ -65,7 +65,7 @@ const PORT = Number(process.env.PORT ?? 3000);
 const CLIENT_URL = process.env.CLIENT_URL ?? 'http://localhost:5173';
 const IS_PROD = process.env.NODE_ENV === 'production';
 
-const CLIENT_BUILD = '2026-12-15-v802';
+const CLIENT_BUILD = '2026-12-15-v803';
 console.log('[Startup] Void Mafia server starting');
 console.log(`[Startup] Client build: ${CLIENT_BUILD}`);
 console.log(`[Startup] NODE_ENV=${process.env.NODE_ENV ?? 'development'}`);
@@ -715,7 +715,7 @@ async function tryInitDb(attempt = 1): Promise<void> {
     runSettle();
     setInterval(runSettle, 60 * 60 * 1000);
 
-    // King of Games: top 3 of the finished month get 500/300/200 coins (claimed before paying — safe on restart).
+    // King of Games: top 3 of the finished month get 1000/600/300 coins (claimed before paying — safe on restart).
     const runKing = () => import('./services/kingStats.js').then(async k => {
       const c = await import('./services/communityService.js');
       const r = await k.settleKingSeason((pid, amt, desc) => grantCoins('system', pid, amt, desc).then(() => {}),

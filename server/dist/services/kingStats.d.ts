@@ -6,24 +6,24 @@
  *   by place       1st +10, 2nd +6, 3rd +4, everyone else +2
  *   team games     winners +10 each, losers +3 (winner-less draw: everybody +3)
  *   ties           players on the same place share: the average of the places they occupy, rounded up
- *   daily cap      at most DAILY_CAP (200) points per player per UTC day, so nobody can farm it
+ *   daily cap      at most DAILY_CAP (800) points per player per UTC day, so nobody can farm it
  * Bots earn nothing and unknown users (guests) are skipped.
  *
  * Tables, made here the first time they are needed:
  *   king_points   one row per player for all time ('all') and for the month ('YYYY-MM'): points, games, wins, by_game JSON
  *   king_daily    points granted per player per UTC day (the cap)
  *   king_settled  the months whose prizes were paid (claimed before paying — safe on restart, never twice)
- * Season end: the first run after the month changes pays the top 3 coins (500/300/200). No profile frame — the
+ * Season end: the first run after the month changes pays the top 3 coins (1000/600/300). No profile frame — the
  * cosmetic system has no per-user seasonal frame hook, so it is coins only.
  */
 export type Scope = 'all' | 'season';
-export declare const DAILY_CAP = 200;
+export declare const DAILY_CAP = 800;
 export declare const PARTICIPATION = 2;
 export declare const PLACE_BONUS: readonly [10, 6, 4];
 export declare const OTHER_BONUS = 2;
 export declare const TEAM_WIN = 10;
 export declare const TEAM_LOSS = 3;
-export declare const SEASON_PRIZES: readonly [500, 300, 200];
+export declare const SEASON_PRIZES: readonly [1000, 600, 300];
 export declare const seasonOf: (now?: number) => string;
 export declare const dayOf: (now?: number) => string;
 /** Whole days (rounded up) until the UTC month ends. */

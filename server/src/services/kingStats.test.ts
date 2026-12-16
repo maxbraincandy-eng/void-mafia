@@ -15,7 +15,7 @@ test('king ties share the average of the occupied places (rounded up)', () => {
   assert.equal(kingPoints({ place: 1, tied: 4 }), 2 + 6);   // (10+6+4+2)/4 = 5.5 -> 6
 });
 test('king daily cap', () => {
-  assert.equal(DAILY_CAP, 200);
+  assert.equal(DAILY_CAP, 800);
   assert.equal(capDaily(0, 12), 12);
   assert.equal(capDaily(195, 12), 5);
   assert.equal(capDaily(200, 12), 0);
@@ -25,7 +25,7 @@ test('king season helpers and prizes', () => {
   assert.equal(seasonOf(Date.UTC(2026, 11, 15)), '2026-12');
   assert.equal(daysLeft(Date.UTC(2026, 11, 30, 12)), 2);
   assert.equal(daysLeft(Date.UTC(2026, 11, 31, 23)), 1);
-  assert.deepEqual([...SEASON_PRIZES], [500, 300, 200]);
+  assert.deepEqual([...SEASON_PRIZES], [1000, 600, 300]);
 });
 
 // ---- against a real PostgreSQL: KING_TEST_DATABASE_URL=postgres://… npx tsx --test src/services/kingStats.test.ts
