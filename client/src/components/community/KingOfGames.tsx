@@ -19,7 +19,7 @@ const GOLD = '#ffd24a';
 function Row({ r, me, onPick }: { r: KingRow; me: boolean; onPick: (r: KingRow) => void }) {
   const chips = r.rank <= 3 ? Object.entries(r.byGame).sort((a, b) => b[1] - a[1]).slice(0, 4) : [];
   return (
-    <div data-testid={`king-row-${r.rank}`} role="button" tabIndex={0} onClick={() => onPick(r)} onKeyDown={e => { if (e.key === 'Enter') onPick(r); }} className="rounded-xl active:scale-[0.99] transition-transform" style={{ cursor: 'pointer', padding: '8px 10px', background: me ? 'rgba(255,210,74,0.12)' : 'rgba(255,255,255,0.05)', border: `1px solid ${me ? 'rgba(255,210,74,0.5)' : 'rgba(255,255,255,0.08)'}` }}>
+    <div data-testid={`king-row-${r.rank}`} role="button" tabIndex={0} onClick={() => onPick(r)} onKeyDown={e => { if (e.key === 'Enter') onPick(r); }} className="rounded-xl active:scale-[0.99] transition-transform" style={{ flexShrink: 0, cursor: 'pointer', padding: '8px 10px', background: me ? 'rgba(255,210,74,0.12)' : 'rgba(255,255,255,0.05)', border: `1px solid ${me ? 'rgba(255,210,74,0.5)' : 'rgba(255,255,255,0.08)'}` }}>
       <div className="flex items-center" style={{ gap: 10 }}>
         <span className="font-display font-black" style={{ fontSize: 18, width: 30, textAlign: 'center', color: GOLD }}>{MEDAL[r.rank - 1] ?? r.rank}</span>
         <PlayerAvatar name={r.username} avatar={r.avatar} avatarUrl={r.avatarUrl} frame={null} size={34} />
