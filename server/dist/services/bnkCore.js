@@ -89,15 +89,165 @@ export function pickRandom(xs, k, rnd) {
 // ── Cards ───────────────────────────────────────────────────────────────────────
 const POOLS = cardData;
 export const poolSize = (cat) => POOLS[cat].length;
-export function drawCard(cat, rnd, not) {
+/** A profession's working-life limits: the youngest age it can be held at, and the age it is no longer practised at (physical ones). */
+const PROF_AGE = {
+    'ქირურგი': { min: 30 }, 'ფარმაცევტი': { min: 24 }, 'ფსიქოლოგი': { min: 25 }, 'ვეტერინარი': { min: 25 }, 'იურისტი': { min: 24 },
+    'ბიოლოგი': { min: 24 }, 'ქიმიკოსი': { min: 24 }, 'ინჟინერ-მექანიკოსი': { min: 24 }, 'აგრონომი': { min: 23 }, 'მასწავლებელი': { min: 22 },
+    'მედდა': { min: 21 }, 'ბუღალტერი': { min: 21 }, 'მეღვინე': { min: 22 },
+    'ფეხბურთელი': { max: 38 }, 'მოცეკვავე': { max: 55 }, 'მეხანძრე': { max: 55 }, 'ჯარისკაცი': { max: 50 }, 'პოლიციელი': { max: 60 },
+    'მშენებელი': { max: 65 }, 'მჭედელი': { max: 68 },
+};
+/** Facts that need an age. */
+const FACT_MIN_AGE = { 'ორი წელი მეზღვაურად': 21, 'სახლი საკუთარი ხელით ააშენა': 25, 'ოდესღაც ლატარიაში': 21, 'ადრე ციხეში იჯდა': 21, 'ქორწილებში თამადად': 22 };
+export const MAX_EXPERIENCE = 45;
+export const ADULT_AGE = 18;
+/** [side A, side B]: two cards of one hand may not hold a phrase of each side. Matching is by substring of the card text. */
+const INCOMPATIBLE = [
+    // body vs work
+    [['ერთ თვალზე ბრმა', 'ხშირად ეკარგება გონება', 'ეპილეფსია', 'დაუძლურებულია', 'მხედველობა სუსტი'], ['მძღოლი', 'ტრაქტორისტი', 'ქირურგი', 'მეხანძრე', 'პოლიციელი', 'ჯარისკაცი']],
+    [['ხელის ტრემორი'], ['ქირურგი', 'მკერავი', 'მჭედელი', 'მეღვინე']],
+    [['ფეხი ახლახან გადაიტეხა', 'პროთეზია', 'გულის უკმარისობა', 'დაუძლურებულია', 'ძვლები მყიფე', 'ხერხემლის ქრონიკული', 'ჭარბი წონა', 'ანემია', 'ასთმა'],
+        ['ფეხბურთელი', 'მოცეკვავე', 'მეხანძრე', 'ჯარისკაცი', 'მშენებელი', 'ალპინიზმი', 'მძიმე ატლეტიკა', 'ჯიუ-ჯიცუ', 'სანადირო ლაშქრობები', 'მოგზაურობა ფეხით', 'ფეხით ერთ დღეში 50']],
+    [['ფეხი ახლახან გადაიტეხა', 'პროთეზია', 'დაუძლურებულია', 'გულის უკმარისობა', 'ძვლები მყიფე', 'ხერხემლის ქრონიკული'], ['ცეკვა', 'ცხენებით სიარული', 'ველოსიპედით', 'სრულიად ჯანმრთელი']],
+    [['ტუბერკულოზი'], ['მზარეული', 'მედდა', 'ქირურგი', 'ფარმაცევტი', 'მასწავლებელი', 'ვეტერინარი']],
+    [['სმენა დაქვეითებული'], ['მუსიკოსი', 'მუსიკალური სმენა']],
+    [['დაუძლურებულია', 'იმუნიტეტი ძალიან სუსტი', 'სწრაფად იღლება', 'ანემია'], ['ორი დღე უძილოდ', 'ფეხით ერთ დღეში 50', 'ფეხბურთელი', 'მეხანძრე']],
+    [['ორსულადაა'], ['ფეხბურთელი', 'მეხანძრე', 'ჯარისკაცი', 'ალპინიზმი', 'მძიმე ატლეტიკა', 'ჯიუ-ჯიცუ', 'ცხენებით სიარული', 'ფეხით ერთ დღეში 50', 'ტუბერკულოზი', 'ფეხი ახლახან გადაიტეხა']],
+    [['პატარა ბავშვი ახლავს'], ['ალპინიზმი', 'ფეხით ერთ დღეში 50']],
+    [['სრულიად ჯანმრთელი', 'საუკეთესო ფიზიკური მდგომარეობა', 'ატლეტური ფორმით'], ['ხშირად ეკარგება', 'დაუძლურებულია']],
+    [['ფსიქოლოგიურად ძალიან მტკიცეა', 'ვერაფერი აშინებს'], ['შფოთვითი აშლილობა', 'დეპრესია', 'კლოსტროფობია', 'სიბნელის შიში', 'ობობების შიში', 'სიმაღლის შიში', 'ბრბოს შიში', 'მარტო დარჩენის შიში', 'ჩრდილების შიში', 'გველების შიში']],
+    [['არავითარი შიში არ აქვს'], ['შფოთვითი აშლილობა', 'პანიკის შეტევები']],
+    // fears vs work, hobbies, facts
+    [['სისხლის დანახვაზე'], ['ქირურგი', 'მედდა', 'ვეტერინარი', 'მეხანძრე', 'პირველადი დახმარების ყველა წესი']],
+    [['ინექციების შიში'], ['მედდა', 'ქირურგი', 'ვეტერინარი']],
+    [['სიმაღლის შიში'], ['ალპინიზმი', 'მშენებელი', 'სანადირო ლაშქრობები']],
+    [['წყლის სიღრმის შიში', 'ზღვის შიში'], ['მეთევზე', 'ორი წელი მეზღვაურად']],
+    [['ცეცხლის შიში'], ['მეხანძრე', 'მჭედელი', 'მზარეული', 'ცეცხლს ნოტიო', 'გაზქურა და ბალონი']],
+    [['დიდი ცხოველების შიში', 'ძაღლების შიში'], ['ვეტერინარი', 'ფერმერი', 'ცხენებით სიარული', 'ლეკვი']],
+    [['ხალხის წინაშე გამოსვლის შიში', 'ბრბოს შიში'], ['მასწავლებელი', 'მსახიობი', 'ბლოგერი', 'ტურისტული გიდი', 'სტენდაპ კომედია', 'ქორწილებში თამადად', 'მოლაპარაკეა', 'მოცეკვავე']],
+    [['ხმაურის შიში'], ['მუსიკოსი', 'ძალიან ხმამაღლა იცინის', 'ხვრინავს']],
+    [['სარკეების შიში'], ['სარკე და საპარსი', 'სტილისტი', 'მოცეკვავე']],
+    [['სამზარეულოს დანების შიში'], ['მზარეული', 'სანადირო დანა', 'სამზარეულოს ექსპერიმენტები']],
+    [['კლოუნების შიში'], ['ცირკში მუშაობდა']],
+    [['ტყეში გზის აბნევის შიში'], ['ტყეში საჭმელ მცენარეებს', 'სანადირო ლაშქრობები', 'ტყეში დაიკარგა']],
+    [['ობობების შიში', 'ჭიების შიში', 'მღრღნელების შიში', 'გველების შიში'], ['ბიოლოგი']],
+    [['ლიფტის შიში', 'კლოსტროფობია'], ['მეშახტე']],
+    [['სიბნელის შიში', 'ღამით სიარულის შიში'], ['ვარსკვლავების თვალიერება', 'ვარსკვლავური რუკა']],
+    [['მარტო დარჩენის შიში'], ['მეფუტკრე']],
+    [['ცუდი მზარეულია'], ['მზარეული']],
+];
+/** Age and sex from a "bio" card ("ქალი, 28 წლის, …"); null when it does not parse. */
+export function parseBio(text) {
+    const m = /^(ქალი|მამაკაცი), (\d+) წლის/.exec(text);
+    return m ? { age: Number(m[2]), female: m[1] === 'ქალი' } : null;
+}
+const profBase = (text) => text.split(' · ')[0];
+/** The years of experience the profession card claims (0 for a beginner), null when it is not a profession card. */
+export function profYears(text) {
+    if (!text.includes(' · '))
+        return null;
+    const m = /(\d+) წლის გამოცდილება/.exec(text);
+    return m ? Number(m[1]) : 0;
+}
+/** The most years of experience this profession allows at this age: work starts at 18 (or a few years before the profession's minimum age), and never more than MAX_EXPERIENCE. */
+export function maxExperience(base, age) {
+    const start = Math.max(ADULT_AGE, (PROF_AGE[base]?.min ?? 0) - 3);
+    return Math.max(0, Math.min(MAX_EXPERIENCE, age - start));
+}
+const profText = (base, years) => `${base} · ${years >= 1 ? `${years} წლის გამოცდილება` : 'დამწყები, გამოცდილების გარეშე'}`;
+/** Can a person of this age hold this profession? */
+function profAgeOk(base, age) {
+    const r = PROF_AGE[base];
+    return !r || ((r.min === undefined || age >= r.min) && (r.max === undefined || age <= r.max));
+}
+/** Is this hand free of contradictions (years against age, profession against age, the incompatibility table, age-bound facts)? */
+export function handConsistent(cards) {
+    const bio = parseBio(cards[CATS.indexOf('bio')]?.text ?? '');
+    const prof = cards[CATS.indexOf('prof')]?.text;
+    if (bio) {
+        if (bio.age < ADULT_AGE || bio.age > 70)
+            return false;
+        if (prof) {
+            const y = profYears(prof);
+            if (!profAgeOk(profBase(prof), bio.age) || (y !== null && y > maxExperience(profBase(prof), bio.age)))
+                return false;
+        }
+        for (const c of cards)
+            for (const [k, min] of Object.entries(FACT_MIN_AGE))
+                if (c.text.includes(k) && bio.age < min)
+                    return false;
+        if (bio.female === false && cards.some(c => c.text.includes('ორსულადაა')))
+            return false;
+    }
+    const texts = cards.map(c => c.text);
+    return !INCOMPATIBLE.some(([A, B]) => texts.some((t, i) => A.some(a => t.includes(a)) && texts.some((u, j) => j !== i && B.some(b => u.includes(b)))));
+}
+/** Clamp the profession's years to what the age allows (used after cards change hands). Returns true when it changed. */
+export function fixYears(cards) {
+    const bio = parseBio(cards[CATS.indexOf('bio')]?.text ?? '');
+    const pi = CATS.indexOf('prof'), prof = cards[pi];
+    if (!bio || !prof)
+        return false;
+    const y = profYears(prof.text);
+    if (y === null)
+        return false;
+    const cap = maxExperience(profBase(prof.text), bio.age);
+    if (y <= cap)
+        return false;
+    cards[pi] = { cat: 'prof', text: profText(profBase(prof.text), cap) };
+    return true;
+}
+function drawRaw(cat, rnd, not) {
     const pool = POOLS[cat].filter(t => !not?.some(n => n.startsWith(t)));
     const list = pool.length ? pool : POOLS[cat];
-    const base = list[Math.floor(rnd() * list.length)];
-    // A profession comes with its years of experience.
-    return { cat, text: cat === 'prof' ? `${base} · ${1 + Math.floor(rnd() * 30)} წლის გამოცდილება` : base };
+    return { cat, text: list[Math.floor(rnd() * list.length)] };
 }
-/** Seven different cards, one of each kind. */
-export const dealCards = (rnd) => CATS.map(c => drawCard(c, rnd));
+/** Experience is fitted to the age once the person is known (see fitExperience). */
+export function drawCard(cat, rnd, not) {
+    const c = drawRaw(cat, rnd, not);
+    return cat === 'prof' ? { cat, text: profText(c.text, 1 + Math.floor(rnd() * 30)) } : c;
+}
+/** Set the profession's experience: random within [1, maxExperience(age)]; a beginner when there is no room for a year. */
+function fitExperience(cards, rnd) {
+    const pi = CATS.indexOf('prof');
+    const bio = parseBio(cards[CATS.indexOf('bio')].text);
+    const base = profBase(cards[pi].text);
+    const cap = bio ? maxExperience(base, bio.age) : MAX_EXPERIENCE;
+    cards[pi] = { cat: 'prof', text: profText(base, cap < 1 ? 0 : 1 + Math.floor(rnd() * cap)) };
+}
+/**
+ * A hand: seven different cards, one of each kind, that make sense together (the age fits the profession and its experience,
+ * nothing contradicts in the incompatibility table). Re-rolled until consistent.
+ */
+export function dealCards(rnd) {
+    let cards = [];
+    for (let t = 0; t < 400; t++) {
+        cards = CATS.map(c => drawRaw(c, rnd));
+        fitExperience(cards, rnd);
+        if (handConsistent(cards))
+            return cards;
+    }
+    return cards;
+}
+/**
+ * New cards for some places of a hand (a swapped card, a fresh start), chosen so the whole hand stays consistent. Mutates `cards`.
+ * `idxs` are indexes into CATS; the old texts are not drawn again.
+ */
+export function redrawCards(cards, idxs, rnd) {
+    const old = cards.slice();
+    for (let t = 0; t < 400; t++) {
+        for (const i of idxs)
+            cards[i] = drawRaw(CATS[i], rnd, [old[i].text]);
+        // a new profession gets its years for this age; a new age re-fits the years the profession already had
+        if (idxs.includes(CATS.indexOf('prof')))
+            fitExperience(cards, rnd);
+        else if (idxs.includes(CATS.indexOf('bio')))
+            fixYears(cards);
+        if (handConsistent(cards))
+            return;
+    }
+    fixYears(cards);
+}
 export const SPECIAL_KINDS = ['swap_card', 'force_reveal', 'random_reveal', 'immunity', 'swap_health', 'double_vote', 'cancel_vote', 'veto', 'peek', 'fresh_start', 'exchange'];
 /** What a special card needs when it is used. */
 export const SPECIAL_NEEDS = {

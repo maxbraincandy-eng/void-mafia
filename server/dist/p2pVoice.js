@@ -1,4 +1,5 @@
 import { gameVoiceRights, isPrivateRoom } from './routes/livekitRoutes.js';
+import { bnkVoiceNow } from './services/bnkService.js';
 import { getRoom } from './services/roomService.js';
 import { factionVoiceRoom } from './services/voiceService.js';
 import { isInvisible, isWatchHidden } from './lib/stealth.js';
@@ -104,10 +105,11 @@ export function registerP2PVoice(io, socket, opts = { privateRoomFor: factionRoo
         if (!room || !me?.publish)
             return;
         const now = Date.now();
-        // The Azazel and ჭორიანი სოფელი games close their voice room in the middle of a session (only the day is spoken): ask again, at most once a second. Other rooms are untouched.
-        if ((room.startsWith('one_') || room.startsWith('gsp_')) && now - rightsAt > 1000) {
+        // The Azazel, ჭორიანი სოფელი and ბუნკერი games close their voice room in the middle of a session (only the day is spoken): ask again, at most once a second. Other rooms are untouched.
+        const turnRoom = room.startsWith('bnk_'); // Bunker: the speaker changes every few seconds, so ask more often
+        if ((room.startsWith('one_') || room.startsWith('gsp_') || turnRoom) && now - rightsAt > (turnRoom ? 150 : 1000)) {
             rightsAt = now;
-            rightsOpen = gameVoiceRights(room, me.identity)?.canPublish !== false;
+            rightsOpen = (turnRoom ? bnkVoiceNow(room, me.identity) : gameVoiceRights(room, me.identity))?.canPublish !== false;
         }
         if (!rightsOpen)
             return;

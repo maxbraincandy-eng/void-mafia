@@ -11,7 +11,7 @@ import { randomBytes } from 'crypto';
 import {
   type Cat, type Card, type SpecialKind, type Scenario, type Epilogue, type Verdict,
   ENGINE, MIN_PLAYERS, MAX_PLAYERS, EXTRA_MAX, CATS, SPECIAL_NEEDS, fastMode, capacity, defaultRounds, cleanRounds, roundsRange, eliminationSchedule, roundQuota,
-  tally, resolveVote, pickRandom, dealCards, drawCard, dealSpecial, SCENARIOS, ruleVerdict, VERDICT_WORD,
+  tally, resolveVote, pickRandom, dealCards, redrawCards, fixYears, dealSpecial, SCENARIOS, ruleVerdict, VERDICT_WORD,
 } from './bnkCore.js';
 import { E, L, CAT_NAME, FALLBACK } from './bnkStrings.js';
 import { addBotSeat, removeBotSeat, isTableBot, withoutBots } from './tableBots.js';
@@ -62,6 +62,8 @@ export function resolvedTimers(s: BnkSettings, n: number): { speech1: number; sp
 const T0 = { setupMin: 2500, setupHard: 60_000, intro: 45_000, reveal1: 40_000, reveal: 25_000, vote: 45_000, lock: 3_000, defense: 30_000, revote: 30_000, outcome: 14_000, outcomeMin: 6_000, last: 20_000, endingMin: 7_000, endingHard: 55_000 };
 const FAST = { setupMin: 600, setupHard: 60_000, intro: 6_000, reveal1: 6_000, reveal: 5_000, vote: 6_000, lock: 800, defense: 3_000, revote: 5_000, outcome: 3_000, outcomeMin: 1_000, last: 2_000, endingMin: 1_500, endingHard: 55_000 };
 const timing = { ...T0 };
+/** How long a speaker who has dropped out is waited for before the turn passes on. */
+const SPEAKER_GRACE = 3_000;
 export function _setTiming(t: Partial<typeof T0> | null): void { Object.assign(timing, T0, t ?? {}); }
 if (fastMode()) _setTiming(FAST);
 
@@ -88,6 +90,8 @@ interface Game {
   log: Array<{ n: number; text: string }>; logSeq: number;
   outcome: Outcome | null;
   ready: Set<string>;
+  /** When the current speaker was first seen gone (0 = here), for the grace before the turn is skipped. */
+  goneAt: number;
   botKey: string; botAt: Map<string, number>; botDone: Set<string>;
   epi: { state: 'pending' | 'ready'; data: Epilogue | null; source: 'ai' | 'rules'; fallback: Epilogue | null; reasons: string[]; verdictByRules: Verdict };
   survivors: string[];
@@ -326,7 +330,7 @@ function beginGame(m: BnkMatch, now: number): void {
     alive: [...seats], out: [], round: 0, quota: 0, picked: new Set(),
     queue: [], qi: 0, votes: {}, votes2: {}, tied: [], tieSlots: 0, preOut: [], first: null,
     immune: new Set(), double: new Set(), veto: new Set(), cancel: false, intel: Object.fromEntries(seats.map(s => [s, []])),
-    log: [], logSeq: 0, outcome: null, ready: new Set(), botKey: '', botAt: new Map(), botDone: new Set(),
+    log: [], logSeq: 0, outcome: null, ready: new Set(), goneAt: 0, botKey: '', botAt: new Map(), botDone: new Set(),
     epi: { state: 'pending', data: null, source: 'rules', fallback: null, reasons: [], verdictByRules: 'partly' },
     survivors: [], startedAt: now, endingAt: 0, setupAt: now, outcomeAt: 0,
   };
@@ -425,7 +429,15 @@ export function advance(m: BnkMatch, now: number = Date.now()): TickOut | null {
       return botsAct(m, now) ? { changed: true } : null;
     }
     case 'speech': case 'defense': case 'last': {
-      if (now < m.deadline) return botsAct(m, now) ? { changed: true } : null;
+      if (now < m.deadline) {
+        // A speaker who drops out in the middle of the turn is given a short grace (a flaky line), then the turn passes on.
+        const sp = speaker(g);
+        if (sp && !present(m, sp)) {
+          if (!g.goneAt) g.goneAt = now;
+          else if (now - g.goneAt >= SPEAKER_GRACE) { nextTurn(m, now); return { changed: true }; }
+        } else g.goneAt = 0;
+        return botsAct(m, now) ? { changed: true } : null;
+      }
       nextTurn(m, now);
       return { changed: true };
     }
@@ -477,6 +489,7 @@ function skipAbsent(m: BnkMatch, now: number): void {
 
 function nextTurn(m: BnkMatch, now: number): void {
   const g = m.game!;
+  g.goneAt = 0;
   g.qi++;
   m.deadline = now + turnMs(m, m.phase as 'speech' | 'defense' | 'last');
   skipAbsent(m, now);
@@ -806,6 +819,8 @@ export function useSpecial(matchId: string, userId: string, a: SpecialArgs = {})
   const sp = g.special[userId];
   if (!sp || sp.used) return no(E.noSpecial);
   if (!EARLY.has(m.phase)) return no(E.specialNotNow);
+  // A card that changes the count is wasted in a round with no vote (nobody leaves this round): keep it for a later one.
+  if ((sp.kind === 'immunity' || sp.kind === 'double_vote' || sp.kind === 'veto') && g.quota <= 0) return no(E.noVoteRound);
   const need = SPECIAL_NEEDS[sp.kind];
   const target = typeof a.target === 'string' ? a.target : null;
   if (need.target && (!target || target === userId || !g.alive.includes(target))) return no(E.badTarget);
@@ -816,13 +831,14 @@ export function useSpecial(matchId: string, userId: string, a: SpecialArgs = {})
   switch (sp.kind) {
     case 'swap_card': {
       if (g.shown[userId]![idx]) return no(E.badTarget);
-      g.cards[userId]![idx] = drawCard(CATS[idx]!, rng, [g.cards[userId]![idx]!.text]);
+      redrawCards(g.cards[userId]!, [idx], rng);
       return done();
     }
     case 'exchange': {
       if (g.shown[userId]![idx] || g.shown[target!]![idx]) return no(E.noEffect);
       const mine = g.cards[userId]![idx]!, theirs = g.cards[target!]![idx]!;
       g.cards[userId]![idx] = theirs; g.cards[target!]![idx] = mine;
+      fixYears(g.cards[userId]!); fixYears(g.cards[target!]!);
       return done();
     }
     case 'force_reveal': {
@@ -855,7 +871,7 @@ export function useSpecial(matchId: string, userId: string, a: SpecialArgs = {})
     case 'fresh_start': {
       const h = hiddenIdx(g, userId);
       if (!h.length) return no(E.noEffect);
-      for (const i of h) g.cards[userId]![i] = drawCard(CATS[i]!, rng, [g.cards[userId]![i]!.text]);
+      redrawCards(g.cards[userId]!, h, rng);
       return done();
     }
   }
@@ -1010,6 +1026,30 @@ export function stateFor(m: BnkMatch, viewerUserId: string, now: number = Date.n
 }
 
 export const bnkVoiceRoom = (matchId: string): string => `bnk_${matchId}`;
+/**
+ * Who may be HEARD in `bnk_<id>` at all (the join rule, for LiveKit tokens, the SFU and the p2p handshake): the people at the table. It does NOT
+ * change per phase: the speaker changes every few seconds and a line cannot be re-made that fast, so a token made in the middle of a speech must
+ * still be able to speak in the next one. The per-phase rule is bnkVoiceNow, which the p2p relay asks for every packet.
+ */
 export const bnkVoiceRights = voiceRights('bnk', id => matches.get(id) ?? null);
+/**
+ * Who may be heard RIGHT NOW: everybody at the table in the lobby, in the open discussion (the alive) and in the results; in the one-person turns
+ * (a speech, a defense, a last word) ONLY the speaker; in every other phase (intro, reveal, vote, outcome, ending) nobody. The expelled and the
+ * watchers only listen. Pure, so the tests and the relay can ask it for every packet.
+ */
+export function bnkCanPublish(m: Pick<BnkMatch, 'status' | 'phase' | 'game'>, userId: string): boolean {
+  if (m.status !== 'play') return true;
+  const g = m.game;
+  if (!g) return true;
+  if (m.phase === 'discussion') return g.alive.includes(userId);
+  if (m.phase === 'speech' || m.phase === 'defense' || m.phase === 'last') return speaker(g) === userId;
+  return false;
+}
+export const bnkVoiceNow = (room: string, identity: string): { canPublish: boolean } | null => {
+  const r = bnkVoiceRights(room, identity);
+  if (!r || !r.canPublish) return r;
+  const m = matches.get(room.slice('bnk_'.length));
+  return { canPublish: !m || bnkCanPublish(m, identity) };
+};
 export function _reset(): void { matches.clear(); playerMatch.clear(); }
 export const allMatches = () => [...matches.values()];

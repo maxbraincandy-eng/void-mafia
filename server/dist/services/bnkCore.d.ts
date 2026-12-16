@@ -55,9 +55,34 @@ export declare function resolveVote(counts: Record<string, number>, slots: numbe
 /** The last resort of a tie that will not end: a random pick among the tied. */
 export declare function pickRandom<T>(xs: T[], k: number, rnd: () => number): T[];
 export declare const poolSize: (cat: Cat) => number;
+export declare const MAX_EXPERIENCE = 45;
+export declare const ADULT_AGE = 18;
+export interface Bio {
+    age: number;
+    female: boolean;
+}
+/** Age and sex from a "bio" card ("ქალი, 28 წლის, …"); null when it does not parse. */
+export declare function parseBio(text: string): Bio | null;
+/** The years of experience the profession card claims (0 for a beginner), null when it is not a profession card. */
+export declare function profYears(text: string): number | null;
+/** The most years of experience this profession allows at this age: work starts at 18 (or a few years before the profession's minimum age), and never more than MAX_EXPERIENCE. */
+export declare function maxExperience(base: string, age: number): number;
+/** Is this hand free of contradictions (years against age, profession against age, the incompatibility table, age-bound facts)? */
+export declare function handConsistent(cards: Card[]): boolean;
+/** Clamp the profession's years to what the age allows (used after cards change hands). Returns true when it changed. */
+export declare function fixYears(cards: Card[]): boolean;
+/** Experience is fitted to the age once the person is known (see fitExperience). */
 export declare function drawCard(cat: Cat, rnd: () => number, not?: string[]): Card;
-/** Seven different cards, one of each kind. */
-export declare const dealCards: (rnd: () => number) => Card[];
+/**
+ * A hand: seven different cards, one of each kind, that make sense together (the age fits the profession and its experience,
+ * nothing contradicts in the incompatibility table). Re-rolled until consistent.
+ */
+export declare function dealCards(rnd: () => number): Card[];
+/**
+ * New cards for some places of a hand (a swapped card, a fresh start), chosen so the whole hand stays consistent. Mutates `cards`.
+ * `idxs` are indexes into CATS; the old texts are not drawn again.
+ */
+export declare function redrawCards(cards: Card[], idxs: number[], rnd: () => number): void;
 export type SpecialKind = 'swap_card' | 'force_reveal' | 'random_reveal' | 'immunity' | 'swap_health' | 'double_vote' | 'cancel_vote' | 'veto' | 'peek' | 'fresh_start' | 'exchange';
 export declare const SPECIAL_KINDS: SpecialKind[];
 /** What a special card needs when it is used. */

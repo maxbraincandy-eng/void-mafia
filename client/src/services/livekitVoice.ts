@@ -33,8 +33,8 @@ import { applyVoiceMask, resetVoiceMask, type VoiceMaskPreset } from '@/lib/voic
 import { prepareCapture, prepareAmbient, setCaptureLive } from '@/lib/voiceCapture';
 import { setNativeVoiceActive } from '@/lib/nativeVoice';
 import type { Disguise } from '@/lib/voiceDisguise';
-import { p2pSetListenMuted, p2pSetMaskTag, p2pJoin, p2pLeave, p2pSetMic, p2pStartAudio, p2pActive, p2pApplyMask, p2pSetCamera } from '@/services/p2pVoice';
-import { cfSetListenMuted, cfJoin, cfLeave, cfActive, cfSetMic, cfStartAudio, cfApplyMask, cfSetMaskTag, cfReportFallback, CfFallbackError } from '@/services/cfSfuVoice';
+import { p2pSetListenMuted, p2pSetListenOnly, p2pSetMaskTag, p2pJoin, p2pLeave, p2pSetMic, p2pStartAudio, p2pActive, p2pApplyMask, p2pSetCamera } from '@/services/p2pVoice';
+import { cfSetListenMuted, cfSetListenOnly, cfJoin, cfLeave, cfActive, cfSetMic, cfStartAudio, cfApplyMask, cfSetMaskTag, cfReportFallback, CfFallbackError } from '@/services/cfSfuVoice';
 
 /** Either kind of phone-side voice (p2p mesh or Cloudflare SFU) is running: the two answer to the same calls below. */
 const meshOn = (): boolean => p2pActive() || cfActive();
@@ -96,8 +96,19 @@ let roomListenMuted = false;
  */
 export function setRoomListenMuted(muted: boolean): void {
   roomListenMuted = muted;
-  audioEls.forEach(el => { el.muted = muted; });
+  applyListen();
   p2pSetListenMuted(muted); cfSetListenMuted(muted);
+}
+/** A turn-based game (Bunker): only this identity is heard, whatever it publishes — everyone else's sound is muted on this phone (null = everybody). */
+let listenOnly: string | null = null;
+const identityOfKey = (k: string): string => k.slice(0, k.lastIndexOf(':'));
+function applyListen(): void {
+  audioEls.forEach((el, k) => { el.muted = roomListenMuted || (listenOnly !== null && identityOfKey(k) !== listenOnly); });
+}
+export function setRoomListenOnly(identity: string | null): void {
+  listenOnly = identity;
+  applyListen();
+  p2pSetListenOnly(identity); cfSetListenOnly(identity);
 }
 export const isRoomListenMuted = (): boolean => roomListenMuted;
 // Remote camera video, keyed by participant identity (== player id).
@@ -160,7 +171,7 @@ function attachTrack(track: RemoteTrack, p: RemoteParticipant, sid: string) {
     (el as any).playsInline = true;
     el.style.display = 'none';
     document.body.appendChild(el);
-    el.muted = roomListenMuted;
+    el.muted = roomListenMuted || (listenOnly !== null && p.identity !== listenOnly);
     audioEls.set(p.identity + ':' + sid, el);
   } else if (track.kind === Track.Kind.Video) {
     // Expose remote camera as a MediaStream for the UI's <video> tiles.

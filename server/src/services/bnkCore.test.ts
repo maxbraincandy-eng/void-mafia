@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import {
-  capacity, defaultRounds, eliminationSchedule, roundsRange, roundQuota, maxPerRound, cleanRounds, tally, resolveVote, pickRandom, dealCards, drawCard, poolSize, CATS,
+  capacity, defaultRounds, eliminationSchedule, roundsRange, roundQuota, maxPerRound, cleanRounds, tally, resolveVote, pickRandom, dealCards, drawCard, poolSize, CATS, parseBio, profYears, maxExperience, handConsistent, redrawCards, fixYears,
   SCENARIOS, parseScenario, parseEpilogue, ruleVerdict, SPECIAL_KINDS, type Cat,
 } from './bnkCore.js';
 
@@ -104,7 +104,7 @@ test('cards: seven kinds, about forty of each, a profession comes with years, a 
   let s = 11; const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x80000000; };
   const hand = dealCards(rnd);
   assert.deepEqual(hand.map(c => c.cat), CATS);
-  assert.match(hand[0]!.text, /\d+ წლის გამოცდილება/);
+  assert.match(hand[0]!.text, /\d+ წლის გამოცდილება|დამწყები/);
   assert.match(hand[1]!.text, /წლის/);
   const again = drawCard('bag' as Cat, rnd, [hand[5]!.text]);
   assert.notEqual(again.text, hand[5]!.text, 'a replacement is a different card');
@@ -167,4 +167,65 @@ test('the card pools: no duplicates, no leftover placeholder or half-written phr
     for (const t of [sc.title, sc.description, sc.outside, sc.bunker.size, sc.bunker.supplies, sc.bunker.problem, ...sc.bunker.facilities]) assert.ok(!/\s{2,}|^\s|\s$/.test(t), `clean scenario text "${t.slice(0, 30)}"`);
   }
   assert.equal(new Set(SCENARIOS.map(x => x.title)).size, SCENARIOS.length, 'ten different titles');
+});
+
+function lcg(seed: number) { let s = seed; return () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x80000000; }; }
+
+test('cards: thousands of hands are consistent — years <= age-18, age 18..70, no forbidden pairs', () => {
+  const rnd = lcg(7);
+  let beginners = 0, withYears = 0;
+  for (let i = 0; i < 6000; i++) {
+    const hand = dealCards(rnd);
+    const bio = parseBio(hand[1]!.text)!;
+    assert.ok(bio, hand[1]!.text);
+    assert.ok(bio.age >= 18 && bio.age <= 70, hand[1]!.text);
+    const y = profYears(hand[0]!.text)!;
+    assert.ok(y <= bio.age - 18, `${hand[0]!.text} at ${bio.age}`);
+    assert.ok(y <= 45);
+    y === 0 ? beginners++ : withYears++;
+    assert.ok(handConsistent(hand), hand.map(c => c.text).join(' | '));
+  }
+  assert.ok(withYears > beginners);
+});
+
+test('cards: a 21-year-old never has 19 years of experience; a surgeon is at least 30', () => {
+  assert.equal(maxExperience('ფერმერი', 21), 3);
+  assert.equal(maxExperience('ფერმერი', 18), 0);
+  assert.equal(maxExperience('ფერმერი', 70), 45);
+  const base = ['', '', 'სრულიად ჯანმრთელი', 'ხატვა', 'სიბერის შიში', 'გიტარა', 'სრულიად ჩვეულებრივი ადამიანია, არაფრით გამოირჩევა'].map((text, i) => ({ cat: CATS[i]!, text }));
+  const hand = [{ cat: 'prof' as const, text: 'ქირურგი · 19 წლის გამოცდილება' }, { cat: 'bio' as const, text: 'მამაკაცი, 21 წლის' }, ...base.slice(2)];
+  assert.equal(handConsistent(hand), false);
+  hand[1] = { cat: 'bio', text: 'მამაკაცი, 52 წლის' };
+  assert.equal(fixYears(hand), false);
+  assert.equal(handConsistent(hand.map(c => c.cat === 'prof' ? { ...c, text: 'ქირურგი · 20 წლის გამოცდილება' } : c)), true);
+  const young = [{ cat: 'prof' as const, text: 'ფერმერი · 30 წლის გამოცდილება' }, { cat: 'bio' as const, text: 'ქალი, 22 წლის' }, ...base.slice(2)];
+  assert.equal(fixYears(young), true);
+  assert.equal(young[0]!.text, 'ფერმერი · 4 წლის გამოცდილება');
+});
+
+test('cards: the incompatibility table (blind driver, wheelchair marathon, TB cook, pregnant fighter)', () => {
+  const rest = dealCards(lcg(5)).filter(c => c.cat === 'phobia' || c.cat === 'bag');
+  const mk = (prof: string, bio: string, health: string, hobby: string, fact = 'სრულიად ჩვეულებრივი ადამიანია, არაფრით გამოირჩევა') => [
+    { cat: 'prof' as const, text: prof }, { cat: 'bio' as const, text: bio }, { cat: 'health' as const, text: health }, { cat: 'hobby' as const, text: hobby },
+    rest[0]!, rest[1]!, { cat: 'fact' as const, text: fact }].filter(c => c.cat !== 'phobia' || !/სიმაღლის|სისხლის|ცეცხლის|ბრბოს|ხალხის|ინექცი|ზღვის|წყლის|სარკეების|ძაღლების|ცხოველების/.test(c.text));
+  const ok = mk('მეთევზე · 5 წლის გამოცდილება', 'მამაკაცი, 40 წლის', 'სრულიად ჯანმრთელი', 'ხატვა');
+  assert.equal(handConsistent(ok), true);
+  assert.equal(handConsistent(mk('მძღოლი · 5 წლის გამოცდილება', 'მამაკაცი, 40 წლის', 'ერთ თვალზე ბრმაა', 'ხატვა')), false);
+  assert.equal(handConsistent(mk('ბუღალტერი · 5 წლის გამოცდილება', 'მამაკაცი, 40 წლის', 'ერთი ფეხი პროთეზია', 'ალპინიზმი')), false);
+  assert.equal(handConsistent(mk('მზარეული · 5 წლის გამოცდილება', 'ქალი, 40 წლის', 'ტუბერკულოზი, გადამდებია', 'ხატვა')), false);
+  assert.equal(handConsistent(mk('ბუღალტერი · 5 წლის გამოცდილება', 'ქალი, 36 წლის, ორსულადაა', 'სრულიად ჯანმრთელი', 'ჯიუ-ჯიცუ')), false);
+  assert.equal(handConsistent(mk('ბუღალტერი · 5 წლის გამოცდილება', 'მამაკაცი, 24 წლის', 'სრულიად ჯანმრთელი', 'ხატვა', 'ორი წელი მეზღვაურად მუშაობდა')), true);
+  assert.equal(handConsistent(mk('ბუღალტერი · 1 წლის გამოცდილება', 'მამაკაცი, 19 წლის', 'სრულიად ჯანმრთელი', 'ხატვა', 'ორი წელი მეზღვაურად მუშაობდა')), false);
+});
+
+test('cards: a replacement keeps the hand consistent (swap a card, fresh start)', () => {
+  const rnd = lcg(21);
+  for (let i = 0; i < 1500; i++) {
+    const hand = dealCards(rnd);
+    const idx = Math.floor(rnd() * CATS.length);
+    redrawCards(hand, [idx], rnd);
+    assert.ok(handConsistent(hand), hand.map(c => c.text).join(' | '));
+    redrawCards(hand, [0, 1, 2, 3, 4, 5, 6], rnd);
+    assert.ok(handConsistent(hand));
+  }
 });

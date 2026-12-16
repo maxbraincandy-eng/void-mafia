@@ -6,6 +6,8 @@ import { useBnkStore, myId, isWatching } from '@/store/bnkStore';
 import { useGameDock } from '@/store/gameDockStore';
 import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
+import { useBnkVoiceGate } from './bnkVoiceGate';
+import { voiceMode } from './bnkVoiceMode';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
@@ -162,6 +164,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
 
   const { enabled: voiceOn } = useLiveKitGate();
   const lk = useLivekitRoomVoice({ roomId: room ? `bnk_${room.id}` : null, identity: profile?.id ?? null, active: voiceOn && !!room, listenOnly: amSpectator });
+  const gate = useBnkVoiceGate(room, meId, lk, amSpectator);
   const { wakeToast, watchToast } = useTableToasts({ nudgedBy, watchers: room?.spectators, myUserId: room?.myUserId, active: !!room });
   const status = room?.status;
   useEffect(() => { if (status === 'play' && !amSpectator && useGameDock.getState().minimized) useGameDock.getState().setMinimized(false); }, [status, amSpectator]);
@@ -191,17 +194,26 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   const leftMs = useLeft(room?.left ?? 0, stateAt);
   const secs = Math.ceil(leftMs / 1000);
   useEffect(() => { if ((room?.phase === 'vote' || room?.phase === 'revote') && secs > 0 && secs <= 5) sfx.tick(); }, [secs, room?.phase]);
-  // Out of the game: the microphone goes quiet (except for the last word).
+  // Out of the game: the microphone is closed by the voice gate (useBnkVoiceGate) — except for the last word.
   const iAmOut = !!room && room.status === 'play' && room.me.playing && !room.me.alive;
-  const myLast = room?.phase === 'last' && room.speaker?.id === meId;
-  useEffect(() => { if (iAmOut && !myLast && lk.micEnabled) lk.toggleMic(); }, [iAmOut, myLast, lk.micEnabled]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!room) return null;
   const isHost = room.hostId === meId;
   const canPlay = !amSpectator && room.me.playing;
 
   const eye = <WatchBadge count={room.spectators.length} ids={[...room.players.map(p => p.userId), ...room.spectators.map(w => w.userId)]} onClick={() => setWatchers(true)} accent={ACCENT} />;
-  const voiceBar = voiceOn ? <div style={{ padding: '0 12px 8px' }}><LiveKitVoiceBarView voice={lk} listenOnlyLabel={S.voiceListen} /></div> : null;
+  const vMode = voiceMode(room);
+  const spName = vMode.kind === 'one' ? room.players.find(p => p.userId === vMode.id)?.nickname ?? '' : '';
+  const turnNote = room.status !== 'play' || amSpectator || !room.me.playing ? null
+    : vMode.kind === 'one' ? (gate.mayTalk ? S.voiceMeTurn : S.voiceOther(spName))
+    : vMode.kind === 'none' ? S.voiceClosed : null;
+  const voiceBar = voiceOn ? (
+    <div style={{ padding: '0 12px 8px' }}>
+      <LiveKitVoiceBarView voice={lk} listenOnlyLabel={S.voiceListen} />
+      {turnNote && <p className="font-display font-bold text-center" data-testid="bnk-voice-note" style={{ fontSize: 11.5, lineHeight: 1.35, margin: '5px 0 0', padding: '4px 10px', borderRadius: 12, color: gate.mayTalk ? '#0e2a12' : '#ffd9a0', background: gate.mayTalk ? 'rgba(126,224,129,.9)' : 'rgba(255,255,255,.08)', border: `1px solid ${gate.mayTalk ? 'rgba(126,224,129,.9)' : 'rgba(255,255,255,.18)'}` }}>{turnNote}</p>}
+      {vMode.kind === 'one' && !gate.mayTalk && room.status === 'play' && <p className="font-mono text-center" style={{ fontSize: 10.5, margin: '3px 0 0', color: 'rgba(255,255,255,.6)' }}>{S.voiceNowSpeaking(spName)}</p>}
+    </div>
+  ) : null;
   const pickPlayer = (p: { userId: string; nickname: string; avatar: string; avatarUrl: string | null; frame: string | null }) =>
     setMenuFor({ userId: p.userId, nickname: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, isPlayer: true, isHost: p.userId === room.hostId });
   const pickWatcher = (w: Watcher) => { setWatchers(false); setMenuFor({ userId: w.userId, nickname: w.nickname, avatar: w.avatar, avatarUrl: w.avatarUrl, frame: w.frame, isPlayer: false, isHost: false }); };

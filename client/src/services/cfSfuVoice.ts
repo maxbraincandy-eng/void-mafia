@@ -47,7 +47,11 @@ const CID = (() => { try { return crypto.randomUUID(); } catch { return 'c' + Ma
 let roomName: string | null = null;
 /** The game closed this room's voice (the Azazel vote): the pulled audio is muted whoever publishes. */
 let listenMuted = false;
-export function cfSetListenMuted(m: boolean): void { listenMuted = m; pulled.forEach(p => { if (p.el) p.el.muted = m; }); }
+let listenOnly: string | null = null;
+const deaf = (identity: string): boolean => listenMuted || (listenOnly !== null && identity !== listenOnly);
+export function cfSetListenMuted(m: boolean): void { listenMuted = m; pulled.forEach(p => { if (p.el) p.el.muted = deaf(p.pub.identity); }); }
+/** A turn-based game (Bunker): only this identity is heard (null = everybody). */
+export function cfSetListenOnly(identity: string | null): void { listenOnly = identity; pulled.forEach(p => { if (p.el) p.el.muted = deaf(p.pub.identity); }); }
 let myIdentity = '';
 let mySid = '';
 let hooks: CfHooks | null = null;
@@ -304,7 +308,7 @@ function attach(key: string, tr: RTCRtpTransceiver): void {
   if (!p.el) {
     // loud-speaker routing on phones: an inline, unmuted element at full volume (muting/`controls` would route to the earpiece or stop it)
     const el = document.createElement('audio');
-    el.autoplay = true; el.muted = listenMuted; el.volume = 1;
+    el.autoplay = true; el.muted = deaf(p.pub.identity); el.volume = 1;
     (el as any).playsInline = true; el.setAttribute('playsinline', ''); el.setAttribute('webkit-playsinline', '');
     el.style.display = 'none';
     document.body.appendChild(el);

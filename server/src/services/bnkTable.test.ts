@@ -9,7 +9,7 @@ import { strict as assert } from 'node:assert';
 import {
   createMatch, joinMatch, spectateMatch, startMatch, advance, ready, reveal, endTurn, vote, useSpecial, setSettings, rematch, again, stateFor, setMatchRecorder, setChangeHook,
   _setScenarioGen, _setEpilogueGen, _setRng, _setTiming, _reset, leaveMatch, addBot, removeBot, setBotChatHook, leaveSpectator, kickFromTable, transferHost, nudge, resumeForUser,
-  disconnectSocket, sweepIdle, getMatch, tableOf, listMatches, listWatchable, bnkVoiceRights, resolvedTimers, say, history, isGhost, audience, IDLE_CLOSE_MS, EXTRA_MAX,
+  disconnectSocket, sweepIdle, getMatch, tableOf, listMatches, listWatchable, bnkVoiceRights, bnkVoiceNow, resolvedTimers, say, history, isGhost, audience, IDLE_CLOSE_MS, EXTRA_MAX,
   type BnkMatch, type BnkRecord, type BnkPhase,
 } from './bnkService.js';
 import { capacity, eliminationSchedule, CATS, SCENARIOS, SPECIAL_KINDS, type SpecialKind, type Scenario } from './bnkCore.js';
@@ -673,6 +673,56 @@ test('the voice room: players speak, watchers listen', () => {
   assert.deepEqual(bnkVoiceRights(`bnk_${m.id}`, 'u1'), { canPublish: true });
   assert.deepEqual(bnkVoiceRights(`bnk_${m.id}`, 'w1'), { canPublish: false });
   assert.equal(bnkVoiceRights('other_x', 'u1'), null);
+  assert.equal(bnkVoiceNow('other_x', 'u1'), null);
+  assert.deepEqual(bnkVoiceRights(`bnk_${m.id}`, 'u1'), { canPublish: true }, 'the join rule does not depend on the phase');
+});
+
+test('the voice room per phase: one-person turns -> only the speaker; discussion -> the alive; vote/reveal/intro -> nobody; lobby/results -> everybody', () => {
+  const m = table(6);
+  const room = `bnk_${m.id}`;
+  const can = (id: string) => bnkVoiceNow(room, id)!.canPublish;
+  const ids = ['u0', 'u1', 'u2', 'u3', 'u4', 'u5'];
+  assert.ok(ids.every(can), 'lobby: everybody');
+  assert.ok(startMatch(m.id, 'u0', now).ok);
+  const seen = new Set<string>();
+  for (let i = 0; i < 400 && m.status === 'play'; i++) {
+    seen.add(m.phase);
+    const g = m.game!;
+    const open = ids.filter(can);
+    if (m.phase === 'speech' || m.phase === 'defense' || m.phase === 'last') assert.deepEqual(open, g.queue[g.qi] ? [g.queue[g.qi]!] : [], `${m.phase}: only the speaker`);
+    else if (m.phase === 'discussion') assert.deepEqual(open.sort(), g.alive.slice().sort(), 'discussion: the alive');
+    else assert.deepEqual(open, [], `${m.phase}: nobody`);
+    if (m.phase === 'vote' || m.phase === 'revote') for (const id of alive(m)) vote(m.id, id, m.phase === 'revote' ? g.tied.find(t => t !== id) ?? g.tied[0]! : alive(m).find(a => a !== id)!);
+    step(m);
+  }
+  assert.equal(m.status, 'results');
+  for (const ph of ['speech', 'discussion', 'vote', 'last']) assert.ok(seen.has(ph), `saw ${ph}`);
+  assert.ok(ids.every(can), 'results: everybody');
+});
+
+test('the voice moves with the turn: end_turn and a timeout pass the microphone; a speaker who dropped out is skipped after the grace', () => {
+  const m = started(4);
+  until(m, 'speech');
+  const room = `bnk_${m.id}`;
+  const g = m.game!;
+  const first = g.queue[0]!, second = g.queue[1]!;
+  assert.equal(bnkVoiceNow(room, first)!.canPublish, true);
+  assert.equal(bnkVoiceNow(room, second)!.canPublish, false);
+  assert.ok(endTurn(m.id, first, now).ok); advance(m, now);
+  assert.equal(bnkVoiceNow(room, first)!.canPublish, false, 'the old speaker is closed at once');
+  assert.equal(bnkVoiceNow(room, second)!.canPublish, true, 'the next one is open at once');
+  // a timeout passes it on too
+  now = m.deadline + 1; advance(m, now);
+  const third = g.queue[2]!;
+  assert.equal(bnkVoiceNow(room, third)!.canPublish, true);
+  assert.equal(bnkVoiceNow(room, second)!.canPublish, false);
+  // the speaker drops out: waited for a moment, then skipped
+  const idx = m.players.findIndex(p => p.userId === third);
+  disconnectSocket(m.players[idx]!.socketId!, now);
+  advance(m, now + 1_000);
+  assert.equal(g.queue[g.qi], third, 'still within the grace');
+  advance(m, now + 4_500);
+  assert.notEqual(g.queue[g.qi], third, 'skipped after the grace');
 });
 
 test('results are recorded once: survivors won; bots are not in the record', () => {

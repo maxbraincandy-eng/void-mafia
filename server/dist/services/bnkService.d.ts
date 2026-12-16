@@ -111,6 +111,8 @@ interface Game {
     logSeq: number;
     outcome: Outcome | null;
     ready: Set<string>;
+    /** When the current speaker was first seen gone (0 = here), for the grace before the turn is skipped. */
+    goneAt: number;
     botKey: string;
     botAt: Map<string, number>;
     botDone: Set<string>;
@@ -374,7 +376,21 @@ export interface BnkState {
 }
 export declare function stateFor(m: BnkMatch, viewerUserId: string, now?: number): BnkState;
 export declare const bnkVoiceRoom: (matchId: string) => string;
+/**
+ * Who may be HEARD in `bnk_<id>` at all (the join rule, for LiveKit tokens, the SFU and the p2p handshake): the people at the table. It does NOT
+ * change per phase: the speaker changes every few seconds and a line cannot be re-made that fast, so a token made in the middle of a speech must
+ * still be able to speak in the next one. The per-phase rule is bnkVoiceNow, which the p2p relay asks for every packet.
+ */
 export declare const bnkVoiceRights: (room: string, identity: string) => {
+    canPublish: boolean;
+} | null;
+/**
+ * Who may be heard RIGHT NOW: everybody at the table in the lobby, in the open discussion (the alive) and in the results; in the one-person turns
+ * (a speech, a defense, a last word) ONLY the speaker; in every other phase (intro, reveal, vote, outcome, ending) nobody. The expelled and the
+ * watchers only listen. Pure, so the tests and the relay can ask it for every packet.
+ */
+export declare function bnkCanPublish(m: Pick<BnkMatch, 'status' | 'phase' | 'game'>, userId: string): boolean;
+export declare const bnkVoiceNow: (room: string, identity: string) => {
     canPublish: boolean;
 } | null;
 export declare function _reset(): void;

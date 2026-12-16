@@ -22,6 +22,7 @@ export declare const E: {
     specialOff: string;
     specialNotNow: string;
     badTarget: string;
+    noVoteRound: string;
     noEffect: string;
     noAgain: string;
     closed: string;

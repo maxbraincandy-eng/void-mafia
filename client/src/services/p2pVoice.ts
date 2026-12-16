@@ -57,7 +57,11 @@ interface Peer { sid: string; identity: string; publish: boolean; hidden?: boole
 let roomName: string | null = null;
 /** The game closed this room's voice (the Azazel vote): nothing received is played, whoever sends it. */
 let listenMuted = false;
-export function p2pSetListenMuted(m: boolean): void { listenMuted = m; peers.forEach(p => { if (p.audio) p.audio.muted = m || !p.publish; }); }
+/** A turn-based game (Bunker): only this identity is heard (null = everybody). */
+let listenOnly: string | null = null;
+const deaf = (identity: string): boolean => listenMuted || (listenOnly !== null && identity !== listenOnly);
+export function p2pSetListenMuted(m: boolean): void { listenMuted = m; peers.forEach(p => { if (p.audio) p.audio.muted = deaf(p.identity) || !p.publish; }); }
+export function p2pSetListenOnly(identity: string | null): void { listenOnly = identity; peers.forEach(p => { if (p.audio) p.audio.muted = deaf(p.identity) || !p.publish; }); }
 let myIdentity = '';
 let mySid = '';
 let hooks: P2PHooks | null = null;
@@ -262,7 +266,7 @@ function makePeer(sid: string, identity: string, publish: boolean, hidden = fals
       peer.audio = el;
     }
     peer.audio.srcObject = stream;
-    peer.audio.muted = listenMuted || !peer.publish; // a listener's line carries nothing worth hearing
+    peer.audio.muted = deaf(peer.identity) || !peer.publish; // a listener's line carries nothing worth hearing
     peer.audio.play().then(() => hooks?.onState({ audioBlocked: false })).catch(() => hooks?.onState({ audioBlocked: true }));
     peer.analyser = analyserFor(stream);
   };
@@ -375,7 +379,7 @@ function bind(): void {
   socket.on('p2p:audio' as any, (m: { from: string; d: ArrayBuffer | Uint8Array }) => {
     if (!roomName) return;
     if (directOk(m.from)) return; // the direct line carries it
-    if (!listenMuted) relayPlay(m.from, m.d);
+    if (!deaf(identityOf(m.from) ?? m.from)) relayPlay(m.from, m.d);
   });
   // the socket came back with a new id: the voice room has forgotten us — go in again
   socket.on('connect', () => { if (roomName && hooks) { const r = roomName, id = myIdentity, h = hooks, pub = !!localStream || wantPublish; void p2pLeave(true).then(() => p2pJoin(id, r, pub, h)); } });

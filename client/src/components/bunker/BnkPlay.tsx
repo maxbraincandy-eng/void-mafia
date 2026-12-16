@@ -393,6 +393,7 @@ export function SpecialSheet({ room, meId, onClose }: { room: BnkState; meId: st
   const t = others.find(p => p.userId === target);
   const catsHere: BnkCat[] = meta.cat === 'mine' ? room.me.cards.filter(c => !c.shown).map(c => c.cat) : meta.cat === 'theirs' && t ? CAT_ORDER.filter(c => !t.shown.some(s => s.cat === c)) : [];
   const ready = (!meta.target || !!target) && (!meta.cat || !!cat);
+  const noVote = (sp.kind === 'immunity' || sp.kind === 'double_vote' || sp.kind === 'veto') && room.quota <= 0;
   const voting = room.phase === 'vote' || room.phase === 'revote' || room.phase === 'outcome' || room.phase === 'last' || room.phase === 'ending';
   const use = async () => {
     setBusy(true); setErr(null);
@@ -406,8 +407,8 @@ export function SpecialSheet({ room, meId, onClose }: { room: BnkState; meId: st
         <span style={{ fontSize: 34 }}>{meta.emoji}</span>
         <div><p className="font-display font-black" style={{ fontSize: 16, margin: 0, color: ACCENT }} data-testid="bnk-special-name">{meta.name}</p><p className="font-display" style={{ fontSize: 12.5, lineHeight: 1.5, margin: '2px 0 0', color: '#fff' }}>{meta.desc}</p></div>
       </div>
-      <p className="font-mono" style={{ fontSize: 11, margin: '8px 2px', color: C.mute }}>{sp.used ? S.spUsed : voting ? S.spNotNow : S.spOnce}</p>
-      {!sp.used && !voting && (<>
+      <p className="font-mono" style={{ fontSize: 11, margin: '8px 2px', color: C.mute }}>{sp.used ? S.spUsed : voting ? S.spNotNow : noVote ? S.noVoteRound : S.spOnce}</p>
+      {!sp.used && !voting && !noVote && (<>
         {meta.target && (<>
           <p className="font-mono" style={{ fontSize: 11.5, color: C.mute, margin: '6px 0 4px' }}>{S.spPickTarget}</p>
           <div className="flex flex-wrap" style={{ gap: 6 }}>{others.map(p => <button key={p.userId} onClick={() => { setTarget(p.userId); setCat(null); }} data-testid={`bnk-sp-target-${p.nickname}`} className="font-display font-bold" style={{ minHeight: 40, padding: '6px 12px', borderRadius: 12, fontSize: 13, color: target === p.userId ? '#1a1400' : '#fff', background: target === p.userId ? ACCENT : 'rgba(255,255,255,.09)', border: `1px solid ${target === p.userId ? ACCENT : C.line}` }}>{p.nickname}</button>)}</div>

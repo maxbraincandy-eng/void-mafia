@@ -9,7 +9,7 @@ import { C, ACCENT, BnkIcon } from './bnkUi';
 const STATUS: Record<BnkWatchItem['status'], { text: string; color: string }> = {
   lobby: { text: S.stLobby, color: C.mute }, play: { text: S.stPlay, color: C.green }, results: { text: S.stResults, color: C.gold },
 };
-const goBtn = { height: 36, padding: '0 14px', borderRadius: 12, fontSize: 13, color: ACCENT, background: `${ACCENT}22`, border: `1px solid ${ACCENT}99` };
+const goBtn = { height: 44, minWidth: 64, padding: '0 14px', borderRadius: 12, fontSize: 13, color: ACCENT, background: `${ACCENT}22`, border: `1px solid ${ACCENT}99` };
 
 export function OnlineHome({ nickname, onBack }: { nickname: string; onBack: () => void }) {
   const { list, fetchList, watchList, fetchWatchList, createRoom, joinRoom, spectateMatch, busy, error, clearError, closed, clearClosed } = useBnkStore();
