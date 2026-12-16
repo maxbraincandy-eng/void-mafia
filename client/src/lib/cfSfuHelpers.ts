@@ -17,13 +17,13 @@ export function planPulls(published: Iterable<CfPub>, pulled: ReadonlySet<string
 }
 
 /**
- * Opus for speech: mono, in-band error correction, DTX (silence costs nothing), and a bitrate cap, written into the
+ * Opus for speech: mono, in-band error correction and a bitrate cap (no DTX: a muted phone keeps sending tiny silence packets, so the receiver can tell a live track from a dead one), written into the
  * `a=fmtp` line of every opus payload type. Anything it does not recognise is returned unchanged.
  */
 export function tuneOpusSdp(sdp: string, kbps = 28): string {
   const pts = [...sdp.matchAll(/^a=rtpmap:(\d+) opus\/48000(?:\/2)?\s*$/gim)].map(m => m[1]!);
   if (!pts.length) return sdp;
-  const want: Record<string, string> = { stereo: '0', 'sprop-stereo': '0', useinbandfec: '1', usedtx: '1', maxaveragebitrate: String(Math.round(kbps * 1000)) };
+  const want: Record<string, string> = { stereo: '0', 'sprop-stereo': '0', useinbandfec: '1', maxaveragebitrate: String(Math.round(kbps * 1000)) };
   let out = sdp;
   for (const pt of pts) {
     const re = new RegExp(`^(a=fmtp:${pt} )(.*)$`, 'im');

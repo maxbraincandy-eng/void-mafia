@@ -25,6 +25,9 @@ export class CfFallbackError extends Error { constructor(public kind: string) { 
 
 const ICE: RTCIceServer[] = [{ urls: 'stun:stun.cloudflare.com:3478' }];
 const OPUS_KBPS = 28;
+const RX_WAIT_MS = 6000;
+/** Non-sensitive diagnostics for the console: step names, counts and status kinds only (never SDP bodies or ids' secrets). */
+const dbg = (...a: unknown[]): void => { try { console.info('[cf]', ...a); } catch { /* no console */ } };
 
 let roomName: string | null = null;
 let myIdentity = '';
@@ -57,6 +60,10 @@ const published = new Map<string, CfPub>();
 interface Pulled { pub: CfPub; mid: string | null; el: HTMLAudioElement | null; receiver: RTCRtpReceiver | null }
 const pulled = new Map<string, Pulled>();
 const midToKey = new Map<string, string>();
+const rxTimers = new Map<string, ReturnType<typeof setInterval>>();
+/** tracks whose audio never arrived once and were pulled again */
+const rxRetried = new Set<string>();
+let silentTr: MediaStreamTrack | null = null;
 
 const audioCtx = (): AudioContext | null => {
   try {
@@ -83,7 +90,7 @@ function gathered(pc: RTCPeerConnection, ms = 3000): Promise<void> {
 }
 
 export const cfSupported = (): boolean =>
-  typeof RTCPeerConnection !== 'undefined' && typeof RTCRtpReceiver !== 'undefined' && typeof (RTCRtpReceiver.prototype as any).getSynchronizationSources === 'function' && typeof RTCRtpTransceiver !== 'undefined';
+  typeof RTCPeerConnection !== 'undefined' && typeof RTCRtpReceiver !== 'undefined' && typeof RTCRtpTransceiver !== 'undefined';
 
 const headcount = (): number => voiceHeadcount([...peers.values()].map(() => ({})), wantPublish);
 const report = () => hooks?.onState({ participants: headcount() });
@@ -146,24 +153,51 @@ export async function cfSetMic(on: boolean): Promise<boolean> {
   return on;
 }
 
+/** A live (silent) track to push when there is no microphone (yet), so the SFU always has a real stream to forward. */
+function silentTrack(): MediaStreamTrack | null {
+  try {
+    if (silentTr && silentTr.readyState === 'live') return silentTr;
+    const c = audioCtx();
+    if (!c) return null;
+    const d = c.createMediaStreamDestination();
+    silentTr = d.stream.getAudioTracks()[0] ?? null;
+    if (silentTr) silentTr.enabled = false;
+    return silentTr;
+  } catch { return null; }
+}
+
 // ── push (my one track up) ──────────────────────────────────────────────
 async function startPush(): Promise<void> {
   const pc = new RTCPeerConnection({ iceServers: ICE, bundlePolicy: 'max-bundle' });
   pushPc = pc;
-  pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed' && pushPc === pc) void recover('push failed'); };
+  pc.onconnectionstatechange = () => { dbg('push pc', pc.connectionState, pc.iceConnectionState); if (pc.connectionState === 'failed' && pushPc === pc) void recover('push failed'); };
   const tr = pc.addTransceiver('audio', { direction: 'sendonly' });
   pushTr = tr;
-  const t = myTrack();
+  // always a live track at push time (muted = enabled:false sends silence), so later unmute needs no renegotiation
+  const t = myTrack() ?? silentTrack();
+  dbg('push: track', t ? (t.enabled ? 'live' : 'muted') : 'none');
   if (t) await tr.sender.replaceTrack(t);
   const offer = await pc.createOffer();
   await pc.setLocalDescription({ type: 'offer', sdp: tuneOpusSdp(offer.sdp ?? '', OPUS_KBPS) });
   await gathered(pc);
   const mid = tr.mid;
   if (!mid || !pc.localDescription) throw new CfFallbackError('push-offer');
+  dbg('push: offer ready, mid', mid, 'ice', pc.iceGatheringState);
   const r = await ask('cf:push', { sdp: pc.localDescription.sdp, mid });
+  dbg('push: answer', r?.ok ? 'ok' : 'failed ' + (r?.error ?? ''));
   if (!r?.ok || !r.sdp) throw new CfFallbackError('push-' + (r?.error === 'timeout' ? 'timeout' : 'api'));
   mySessionId = String(r.sessionId ?? '');
   await pc.setRemoteDescription({ type: 'answer', sdp: r.sdp });
+  // tell the server our media path is up before the others are told to pull us (it announces us after this, or after a timeout)
+  await new Promise<void>(res => {
+    if (pc.connectionState === 'connected') return res();
+    const t = setTimeout(done, 5000);
+    function done() { clearTimeout(t); pc.removeEventListener('connectionstatechange', on); res(); }
+    function on() { if (pc.connectionState === 'connected' || pc.connectionState === 'failed') done(); }
+    pc.addEventListener('connectionstatechange', on);
+  });
+  dbg('push: connection', pc.connectionState);
+  socket.emit('cf:pushed' as any, {});
   try {
     const prm = tr.sender.getParameters();
     if (!prm.encodings || !prm.encodings.length) prm.encodings = [{}];
@@ -173,65 +207,133 @@ async function startPush(): Promise<void> {
 }
 
 // ── pull (the others' tracks down) ──────────────────────────────────────
+/** Hand a received transceiver's track to the audio element of the pulled entry `key`. */
+function attach(key: string, tr: RTCRtpTransceiver): void {
+  const p = pulled.get(key);
+  if (!p) return;
+  p.receiver = tr.receiver;
+  if (!p.el) {
+    const el = document.createElement('audio');
+    el.autoplay = true; (el as any).playsInline = true; el.style.display = 'none';
+    document.body.appendChild(el);
+    p.el = el;
+  }
+  p.el.srcObject = new MediaStream([tr.receiver.track]);
+  p.el.play().then(() => { dbg('audio play ok'); hooks?.onState({ audioBlocked: false }); }).catch(() => { dbg('audio play blocked'); hooks?.onState({ audioBlocked: true }); });
+}
+
 function ensurePullPc(): RTCPeerConnection {
   if (pullPc) return pullPc;
   const pc = new RTCPeerConnection({ iceServers: ICE, bundlePolicy: 'max-bundle' });
   pullPc = pc;
-  pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed' && pullPc === pc) void recover('pull failed'); };
+  pc.onconnectionstatechange = () => { dbg('pull pc', pc.connectionState, pc.iceConnectionState); if (pc.connectionState === 'failed' && pullPc === pc) void recover('pull failed'); };
   pc.ontrack = e => {
-    const key = e.transceiver.mid ? midToKey.get(e.transceiver.mid) : undefined;
-    const p = key ? pulled.get(key) : undefined;
-    if (!p) return;
-    p.receiver = e.receiver;
-    if (!p.el) {
-      const el = document.createElement('audio');
-      el.autoplay = true; (el as any).playsInline = true; el.style.display = 'none';
-      document.body.appendChild(el);
-      p.el = el;
-    }
-    p.el.srcObject = new MediaStream([e.track]);
-    p.el.play().then(() => hooks?.onState({ audioBlocked: false })).catch(() => hooks?.onState({ audioBlocked: true }));
+    const mid = e.transceiver.mid;
+    const key = mid ? midToKey.get(mid) : undefined;
+    dbg('ontrack mid', mid ?? 'none', key ? 'mapped' : 'unmapped');
+    if (key) attach(key, e.transceiver);
   };
   return pc;
 }
 
-/** Pull what is published and not pulled yet. One at a time: the SFU wants each SDP exchange finished before the next. */
+/** Cloudflare's mids and the SDP's mids should agree; if a track arrived on a mid we did not expect, pair leftovers in order. */
+function attachLeftovers(pc: RTCPeerConnection): void {
+  const open = [...pulled.entries()].filter(([, p]) => !p.receiver);
+  if (!open.length) return;
+  const free = pc.getTransceivers().filter(t => t.mid && !midToKey.has(t.mid) && t.direction !== 'inactive' && t.currentDirection !== 'inactive');
+  dbg('leftover pairing', open.length, 'tracks,', free.length, 'transceivers');
+  open.forEach(([key, p], i) => { const tr = free[i]; if (tr?.mid) { p.mid = tr.mid; midToKey.set(tr.mid, key); attach(key, tr); } });
+}
+
+/** Run `fn` after every earlier pull step: the SFU wants each SDP exchange on the pull session finished before the next. */
+function queuePull<T>(fn: () => Promise<T>): Promise<T> {
+  const run = pullQ.catch(() => {}).then(fn);
+  pullQ = run.catch(() => {});
+  return run;
+}
+
 function schedulePull(): void {
   if (pullTimer) return;
   pullTimer = setTimeout(() => {
     pullTimer = null;
     const my = seq;
-    pullQ = pullQ.then(() => pullNow(my)).catch(e => { console.warn('[cfsfu] pull failed:', e?.message ?? e); });
+    void queuePull(() => pullNow(my)).catch(e => { dbg('pull failed:', e?.message ?? e); });
   }, 120);
 }
 
 async function pullNow(my: number, retry = true): Promise<void> {
   if (my !== seq || !roomName) return;
-  const want = planPulls(published.values(), new Set(pulled.keys()), myIdentity, mySessionId);
+  const want = planPulls(published.values(), new Set(pulled.keys()), '', mySessionId);
   if (!want.length) return;
+  dbg('pull: asking for', want.length, 'track(s); already pulled', pulled.size);
   const pc = ensurePullPc();
   const r = await ask('cf:pull', { tracks: want });
   if (my !== seq) return;
+  const got = (r?.tracks ?? []) as Array<{ mid: string | null; sessionId: string; trackName: string; errorCode?: string }>;
+  dbg('pull: answer', r?.ok ? 'ok' : 'failed ' + (r?.error ?? ''), 'sdp', r?.sdp ? 'yes' : 'no', 'mids', got.filter(t => t.mid).length, 'errors', got.filter(t => t.errorCode).map(t => t.errorCode).join(',') || 'none');
   if (!r?.ok) { if (retry) { await new Promise(s => setTimeout(s, 1500)); return pullNow(my, false); } throw new Error('pull ' + (r?.error ?? '')); }
-  for (const t of (r.tracks ?? []) as Array<{ mid: string | null; sessionId: string; trackName: string; errorCode?: string }>) {
+  const fresh: string[] = [];
+  for (const t of got) {
     const key = trackKey(t.sessionId, t.trackName);
     const pub = published.get(key);
     if (!pub || !t.mid || t.errorCode) continue;
     pulled.set(key, { pub, mid: t.mid, el: null, receiver: null });
     midToKey.set(t.mid, key);
+    fresh.push(key);
   }
   if (r.sdp) {
     await pc.setRemoteDescription({ type: 'offer', sdp: r.sdp });
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
     await gathered(pc);
+    dbg('pull: answering the SFU offer, transceivers', pc.getTransceivers().length);
     const rr = await ask('cf:renegotiate', { sdp: pc.localDescription!.sdp });
+    dbg('pull: renegotiate', rr?.ok ? 'ok' : 'failed ' + (rr?.error ?? ''));
     if (!rr?.ok) throw new Error('renegotiate ' + (rr?.error ?? ''));
+    attachLeftovers(pc);
   }
+  fresh.forEach(k => watchRx(k, my));
   startMeter();
 }
 
+function clearRx(key: string): void { const t = rxTimers.get(key); if (t) { clearInterval(t); rxTimers.delete(key); } }
+
+/** Does audio RTP really arrive for this pulled track? Poll twice a second for a few seconds; no packets → pull again once, then go p2p. */
+function watchRx(key: string, my: number): void {
+  clearRx(key);
+  const t0 = Date.now();
+  let busy = false;
+  const id = setInterval(async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      const p = pulled.get(key);
+      if (my !== seq || !p) { clearRx(key); return; }
+      let n = 0;
+      if (p.receiver) { const st = await p.receiver.getStats(); st.forEach((x: any) => { if (x.type === 'inbound-rtp' && x.kind === 'audio') n = Math.max(n, x.packetsReceived ?? 0); }); }
+      if (n > 0) { dbg('rx ok after', Date.now() - t0, 'ms, packets', n); clearRx(key); rxRetried.delete(key); return; }
+      if (Date.now() - t0 > RX_WAIT_MS) { clearRx(key); void rxFailed(key, my); }
+    } catch { /* stats unavailable: try again */ } finally { busy = false; }
+  }, 500);
+  rxTimers.set(key, id);
+}
+
+async function rxFailed(key: string, my: number): Promise<void> {
+  if (my !== seq || !pulled.has(key)) return;
+  const pc = pullPc;
+  dbg('rx: no audio packets; pc', pc?.connectionState ?? 'none', 'ice', pc?.iceConnectionState ?? 'none', rxRetried.has(key) ? '(second time)' : '(retrying the pull)');
+  if (!rxRetried.has(key)) {
+    rxRetried.add(key);
+    dropPulled(key);
+    await new Promise(s => setTimeout(s, 300));
+    if (my === seq) schedulePull();
+    return;
+  }
+  hooks?.onFallback?.('cf-nopackets');   // the caller reports it (kinds only) and carries on p2p
+}
+
 function dropPulled(key: string): void {
+  clearRx(key);
   const p = pulled.get(key);
   pulled.delete(key);
   if (!p) return;
@@ -281,19 +383,20 @@ function bind(): void {
     report();
   });
   socket.on('cf:published' as any, (m: { room: string; sid: string; identity: string; sessionId: string; trackName: string }) => {
-    if (m.room !== roomName || m.identity === myIdentity) return;
-    // the same person publishing again (a new connection): the old track is gone
-    for (const [k, p] of published) if (p.identity === m.identity && p.sessionId !== m.sessionId) { published.delete(k); dropPulled(k); }
+    if (m.room !== roomName || m.sid === mySid) return;   // by socket id: two phones may share an identity
+    dbg('cf:published from', m.sid.slice(0, 4));
+    // the same phone publishing again (a new connection): the old track is gone
+    for (const [k, p] of published) if (p.sid === m.sid && p.sessionId !== m.sessionId) { published.delete(k); rxRetried.delete(k); dropPulled(k); }
     published.set(trackKey(m.sessionId, m.trackName), { identity: m.identity, sessionId: m.sessionId, trackName: m.trackName, sid: m.sid });
     schedulePull();
   });
   socket.on('cf:left' as any, (m: { room: string; sid: string; identity: string }) => {
     if (m.room !== roomName) return;
-    for (const [k, p] of published) if (p.sid === m.sid || p.identity === m.identity) { published.delete(k); dropPulled(k); }
+    for (const [k, p] of published) if (p.sid === m.sid) { published.delete(k); rxRetried.delete(k); dropPulled(k); }
     hooks?.onMask?.(m.identity, null);
   });
-  socket.on('cf:mask' as any, (m: { room: string; identity: string; tag: string }) => {
-    if (m.room === roomName && m.identity !== myIdentity) hooks?.onMask?.(m.identity, m.tag ? String(m.tag).slice(0, 24) : null);
+  socket.on('cf:mask' as any, (m: { room: string; sid?: string; identity: string; tag: string }) => {
+    if (m.room === roomName && m.sid !== mySid) hooks?.onMask?.(m.identity, m.tag ? String(m.tag).slice(0, 24) : null);
   });
   // the socket came back with a new id: the voice room has forgotten us — go in again
   socket.on('connect', () => { if (roomName && hooks) void recover('socket'); });
@@ -319,6 +422,7 @@ export async function cfJoin(identity: string, room: string, publish: boolean, h
   roomName = room; myIdentity = identity; hooks = h; wantPublish = publish;
   h.onState({ status: 'connecting', error: null });
   const res: any = await ask('cf:join', { room, identity, publish }, 12000);
+  dbg('join:', res?.ok ? 'ok' : 'failed ' + (res?.error ?? ''), 'peers', res?.peers?.length ?? 0, 'published', res?.published?.length ?? 0);
   if (my !== seq) return { publish: false };
   if (!res?.ok) {
     roomName = null;
@@ -333,9 +437,9 @@ export async function cfJoin(identity: string, room: string, publish: boolean, h
   try {
     if (wantPublish) { await getMic(); await startPush(); }
     if (my !== seq) return { publish: false };
-    await pullNow(my, false);
+    await queuePull(() => pullNow(my, false));
   } catch (e: any) {
-    if (my === seq) { const kind = e instanceof CfFallbackError ? e.kind : 'setup'; await cfLeave(true); cfReportFallback(room, kind); throw e instanceof CfFallbackError ? e : new CfFallbackError('setup'); }
+    if (my === seq) { dbg('join: setup failed', e?.message ?? e); const kind = e instanceof CfFallbackError ? e.kind : 'setup'; await cfLeave(true); cfReportFallback(room, kind); throw e instanceof CfFallbackError ? e : new CfFallbackError('setup'); }
     return { publish: false };
   }
   if (my !== seq) return { publish: false };
@@ -362,6 +466,7 @@ export async function cfLeave(keepMic = false): Promise<void> {
   if (meter) { clearInterval(meter); meter = null; }
   if (reporter) { clearInterval(reporter); reporter = null; }
   pulled.forEach(p => { if (p.el) { p.el.srcObject = null; p.el.remove(); } });
+  rxTimers.forEach(t => clearInterval(t)); rxTimers.clear(); rxRetried.clear();
   pulled.clear(); published.clear(); midToKey.clear();
   peers.forEach(p => h?.onMask?.(p.identity, null));
   peers.clear();

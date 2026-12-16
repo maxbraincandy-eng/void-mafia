@@ -37,3 +37,9 @@ turning a camera on switches that phone to p2p for the room.
 9. Check a phone does not overheat in a room of 8-9 (the point of this).
 
 Untested against the real Cloudflare API when this was written (no credentials available): see the risks in the PR/report.
+
+## Diagnostics and safeguards (added after the first real test)
+- Publishers are announced (`cf:published`) only after their `cf:pushed` (media path up; a 6 s timer announces anyway). Phones compare socket ids, never identities.
+- Pulls are serialised per phone (client queue + server queue); a phone with no mic still pushes a silent live track; Opus no longer uses DTX.
+- After a pull the phone polls inbound RTP; no packets within ~6 s: pull again once, then fall back to p2p and report `cf-fallback-cf-nopackets`.
+- Client console lines start with `[cf]`; server log lines `[cfsfu] cloudflare ... HTTP <status> errorCode=... errorDescription=...`.

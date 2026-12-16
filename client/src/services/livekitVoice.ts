@@ -501,7 +501,7 @@ async function cfToP2P(why: string): Promise<void> {
   const rid = currentRoomId, id = cfIdentity;
   if (!rid) return;
   const { dead, forceMuted, forceMuteReason } = state;
-  cfReportFallback(rid, why.replace(/[^a-z]/gi, '').slice(0, 12) || 'switch');
+  cfReportFallback(rid, why.replace(/[^a-z-]/gi, '').slice(0, 12) || 'switch');
   await cfLeave(false).catch(() => {});   // also lets go of the microphone: p2p asks for its own
   await leaveLiveKitVoice({ switching: true });
   await joinP2P(id, rid, { alive: !dead });

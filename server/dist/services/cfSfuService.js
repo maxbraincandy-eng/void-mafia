@@ -48,13 +48,17 @@ async function call(method, path, body) {
             body: body === undefined ? undefined : JSON.stringify(body),
         });
         const j = await r.json().catch(() => ({}));
-        if (!r.ok || j?.errorCode)
+        if (!r.ok || j?.errorCode) {
+            // what Cloudflare answered, for the server log (never the request: it carries the secret)
+            console.warn(`[cfsfu] cloudflare ${method} ${path.replace(/\/sessions\/[^/]+/, '/sessions/:id')} -> HTTP ${r.status} errorCode=${String(j?.errorCode ?? '-').slice(0, 40)} errorDescription=${String(j?.errorDescription ?? '-').slice(0, 200)}`);
             throw new CfSfuError(String(j?.errorDescription ?? `HTTP ${r.status}`).slice(0, 120), r.status, j?.errorCode);
+        }
         return j;
     }
     catch (e) {
         if (e instanceof CfSfuError)
             throw e;
+        console.warn(`[cfsfu] cloudflare ${method} ${path.replace(/\/sessions\/[^/]+/, '/sessions/:id')} -> ${e?.name === 'AbortError' ? 'timeout' : 'network error ' + String(e?.name ?? '')}`);
         throw new CfSfuError(e?.name === 'AbortError' ? 'timeout' : 'request failed', 0); // never include the request (it carries the secret)
     }
     finally {
@@ -76,6 +80,8 @@ export function cfPushTrack(sessionId, offerSdp, mid, trackName) {
         });
         const bad = j.tracks?.find(t => t.errorCode);
         if (bad)
+            console.warn(`[cfsfu] cloudflare push track error errorCode=${String(bad.errorCode).slice(0, 40)} errorDescription=${String(bad.errorDescription ?? '-').slice(0, 200)}`);
+        if (bad)
             throw new CfSfuError(String(bad.errorDescription ?? 'track refused').slice(0, 120), 502, bad.errorCode);
         if (!j.sessionDescription?.sdp)
             throw new CfSfuError('no answer', 502);
@@ -88,6 +94,9 @@ export function cfPullTracks(sessionId, tracks) {
         const j = await call('POST', `/sessions/${encodeURIComponent(sessionId)}/tracks/new`, {
             tracks: tracks.map(t => ({ location: 'remote', sessionId: t.sessionId, trackName: t.trackName })),
         });
+        for (const t of j.tracks ?? [])
+            if (t.errorCode)
+                console.warn(`[cfsfu] cloudflare pull track error errorCode=${String(t.errorCode).slice(0, 40)} errorDescription=${String(t.errorDescription ?? '-').slice(0, 200)}`);
         return j;
     });
 }

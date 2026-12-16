@@ -9,6 +9,7 @@ const SAFE = /^[A-Za-z0-9_.:\-]{1,128}$/;
 const MAX_IN_ROOM = 30;
 const TRACK = 'mic';
 const MAX_SDP = 40000;
+const ANNOUNCE_AFTER_MS = 6000;
 function isHiddenWatcher(pid, publish) {
     return !publish && !!pid && (isInvisible(pid) || isWatchHidden(pid));
 }
@@ -27,6 +28,8 @@ function leave(io, sid) {
     if (!members || !me)
         return;
     members.delete(sid);
+    if (me.announceTimer)
+        clearTimeout(me.announceTimer);
     if (members.size === 0)
         rooms.delete(room);
     // best effort: free the tracks at Cloudflare (the sessions die with the phone's connection anyway)
@@ -37,7 +40,7 @@ function leave(io, sid) {
     if (!me.hidden)
         for (const other of members.keys()) {
             io.to(other).emit('cf:peer', { room, sid, identity: me.identity, joined: false });
-            if (me.pushSession)
+            if (me.pushSession && me.announced)
                 io.to(other).emit('cf:left', { room, sid, identity: me.identity });
         }
 }
@@ -104,8 +107,8 @@ export function registerCfSfuVoice(io, socket, opts = { privateRoomFor: factionR
         const pid = typeof socket.data?.profileId === 'string' ? socket.data.profileId : identity;
         const hidden = isHiddenWatcher(pid, publish);
         const peers = [...members.entries()].filter(([, m]) => !m.hidden).map(([sid, m]) => ({ sid, identity: m.identity, publish: m.publish, mask: m.mask ?? '' }));
-        const published = [...members.values()].filter(m => !m.hidden && m.pushSession).map(m => ({ identity: m.identity, sessionId: m.pushSession, trackName: TRACK }));
-        members.set(socket.id, { identity, publish, hidden, pid, pullSession, pulled: new Map() });
+        const published = [...members.entries()].filter(([, m]) => !m.hidden && m.pushMid && m.announced).map(([sid, m]) => ({ identity: m.identity, sid, sessionId: m.pushSession, trackName: TRACK }));
+        members.set(socket.id, { identity, publish, hidden, pid, pullSession, pulled: new Map(), q: Promise.resolve() });
         rooms.set(room, members);
         roomOf.set(socket.id, room);
         if (!hidden)
@@ -113,6 +116,19 @@ export function registerCfSfuVoice(io, socket, opts = { privateRoomFor: factionR
                 io.to(other).emit('cf:peer', { room, sid: socket.id, identity, publish, joined: true });
         reply({ ok: true, sid: socket.id, publish, hidden, peers, published });
     });
+    /** Tell the others to pull this member's track (once). */
+    const announce = () => {
+        const ctx = mine();
+        if (!ctx || ctx.me.announced || !ctx.me.pushMid || !ctx.me.pushSession)
+            return;
+        const { room, me, members } = ctx;
+        if (me.announceTimer)
+            clearTimeout(me.announceTimer);
+        me.announced = true;
+        for (const other of visibleOthers(members, socket.id))
+            io.to(other).emit('cf:published', { room, sid: socket.id, identity: me.identity, sessionId: me.pushSession, trackName: TRACK });
+    };
+    socket.on('cf:pushed', announce);
     socket.on('cf:push', async (data, cb) => {
         const reply = typeof cb === 'function' ? cb : () => { };
         if (voiceMode() !== 'cfsfu')
@@ -138,13 +154,14 @@ export function registerCfSfuVoice(io, socket, opts = { privateRoomFor: factionR
                 void cfCloseTracks(sessionId, [mid]).catch(() => { });
                 return reply({ ok: false, error: 'left' });
             }
-            for (const other of visibleOthers(members, socket.id))
-                io.to(other).emit('cf:published', { room, sid: socket.id, identity: me.identity, sessionId, trackName: TRACK });
+            me.announceTimer = setTimeout(announce, ANNOUNCE_AFTER_MS); // normally the phone says cf:pushed first
+            me.announceTimer.unref?.();
             reply({ ok: true, sessionId, trackName: TRACK, sdp: j.sessionDescription.sdp });
         }
         catch (e) {
             me.pushSession = undefined;
             me.pushMid = undefined;
+            me.announced = false;
             log('push', e);
             reply({ ok: false, error: 'sfu error', fallback: true });
         }
@@ -157,6 +174,9 @@ export function registerCfSfuVoice(io, socket, opts = { privateRoomFor: factionR
         if (!ctx)
             return reply({ ok: false, error: 'not in a room' });
         const { me, members } = ctx;
+        return void await (me.q = me.q.catch(() => { }).then(() => doPull(me, members, data, reply)));
+    });
+    const doPull = async (me, members, data, reply) => {
         // only what is really published in this room right now (and not our own, and not a hidden member's)
         const live = new Set([...members.entries()].filter(([sid, m]) => sid !== socket.id && !m.hidden && m.pushSession && m.pushMid).map(([, m]) => `${m.pushSession}/${TRACK}`));
         const want = (Array.isArray(data?.tracks) ? data.tracks : []).slice(0, MAX_IN_ROOM)
@@ -166,8 +186,12 @@ export function registerCfSfuVoice(io, socket, opts = { privateRoomFor: factionR
             return reply({ ok: true, sdp: null, requiresImmediateRenegotiation: false, tracks: [] });
         try {
             const j = await cfPullTracks(me.pullSession, want);
-            const tracks = (j.tracks ?? []).map((t, i) => {
-                const w = want.find(x => x.trackName === t.trackName && (!t.sessionId || x.sessionId === t.sessionId)) ?? want[i];
+            const rt = j.tracks ?? [];
+            const bad = rt.filter(t => t.errorCode).map(t => t.errorCode).join(',');
+            console.warn(`[cfsfu] pull: asked ${want.length}, got ${rt.length} track(s), sdp ${j.sessionDescription?.sdp ? 'yes' : 'no'}, immediate ${j.requiresImmediateRenegotiation === true}${bad ? ', errors ' + bad : ''}`);
+            const tracks = rt.map((t, i) => {
+                // every track is called "mic": match on the publisher's session id, else on position
+                const w = (t.sessionId ? want.find(x => x.sessionId === t.sessionId && x.trackName === t.trackName) : undefined) ?? (rt.length === want.length ? want[i] : want.find(x => x.trackName === t.trackName));
                 if (w && t.mid && !t.errorCode)
                     me.pulled.set(`${w.sessionId}/${w.trackName}`, t.mid);
                 return { mid: t.mid ?? null, sessionId: w?.sessionId ?? t.sessionId ?? null, trackName: t.trackName ?? w?.trackName ?? null, ...(t.errorCode ? { errorCode: t.errorCode } : {}) };
@@ -178,7 +202,7 @@ export function registerCfSfuVoice(io, socket, opts = { privateRoomFor: factionR
             log('pull', e);
             reply({ ok: false, error: 'sfu error', fallback: true });
         }
-    });
+    };
     socket.on('cf:renegotiate', async (data, cb) => {
         const reply = typeof cb === 'function' ? cb : () => { };
         if (voiceMode() !== 'cfsfu')
@@ -200,21 +224,23 @@ export function registerCfSfuVoice(io, socket, opts = { privateRoomFor: factionR
         const ctx = mine();
         if (!ctx)
             return reply({ ok: true });
-        const mids = [];
-        for (const t of (Array.isArray(data?.tracks) ? data.tracks : []).slice(0, MAX_IN_ROOM)) {
-            const key = `${String(t?.sessionId ?? '')}/${String(t?.trackName ?? '')}`;
-            const mid = ctx.me.pulled.get(key);
-            if (mid) {
-                mids.push(mid);
-                ctx.me.pulled.delete(key);
+        ctx.me.q = ctx.me.q.catch(() => { }).then(async () => {
+            const mids = [];
+            for (const t of (Array.isArray(data?.tracks) ? data.tracks : []).slice(0, MAX_IN_ROOM)) {
+                const key = `${String(t?.sessionId ?? '')}/${String(t?.trackName ?? '')}`;
+                const mid = ctx.me.pulled.get(key);
+                if (mid) {
+                    mids.push(mid);
+                    ctx.me.pulled.delete(key);
+                }
             }
-        }
-        try {
-            await cfCloseTracks(ctx.me.pullSession, mids);
-        }
-        catch (e) {
-            log('unpull', e);
-        }
+            try {
+                await cfCloseTracks(ctx.me.pullSession, mids);
+            }
+            catch (e) {
+                log('unpull', e);
+            }
+        });
         reply({ ok: true });
     });
     /** The voice-mask badge: told to the others in the room (a hidden member tells nobody). */

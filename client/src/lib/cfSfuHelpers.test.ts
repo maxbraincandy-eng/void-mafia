@@ -17,7 +17,7 @@ test('planPulls skips myself, my own session, what is already pulled and duplica
 test('tuneOpusSdp edits an existing fmtp line and adds a missing one', () => {
   const a = 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\na=fmtp:111 minptime=10;useinbandfec=0\r\n';
   const r = tuneOpusSdp(a, 24);
-  assert.match(r, /a=fmtp:111 minptime=10;useinbandfec=1;stereo=0;sprop-stereo=0;usedtx=1;maxaveragebitrate=24000\r\n/);
+  assert.match(r, /a=fmtp:111 minptime=10;useinbandfec=1;stereo=0;sprop-stereo=0;maxaveragebitrate=24000\r\n/);
   const b = tuneOpusSdp('m=audio 9 X 111\r\na=rtpmap:111 opus/48000/2\r\na=sendonly\r\n');
   assert.match(b, /a=rtpmap:111 opus\/48000\/2\r\na=fmtp:111 stereo=0;.*maxaveragebitrate=28000\r\na=sendonly/);
   assert.equal(tuneOpusSdp('v=0\r\n'), 'v=0\r\n');

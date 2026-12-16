@@ -17,6 +17,8 @@
  *   cf:unpull {tracks:[{sessionId,trackName}]} → {ok}
  *   cf:mask {tag}   (the 🎭 badge; relayed to the room as cf:mask {room,sid,identity,tag})
  *   cf:leave
+ * cf:pushed {}   (the publisher's media path is up: only now are the others told to pull it; a timer announces anyway)
+ * join's `published` entries also carry the publisher's sid; phones compare sids, never identities (two phones may share one).
  * Server → room: cf:peer {room,sid,identity,publish,joined}, cf:published {room,sid,identity,sessionId,trackName}, cf:left {room,sid,identity}.
  * A hidden member (an owner/admin watching unseen) is never announced and never appears in `peers`.
  */
@@ -31,6 +33,11 @@ interface Member {
     pullSession: string;
     pushSession?: string;
     pushMid?: string;
+    /** the others have been told (cf:published) to pull this member's track */
+    announced?: boolean;
+    announceTimer?: ReturnType<typeof setTimeout>;
+    /** pulls and unpulls of one member run one after the other (Cloudflare: one SDP exchange at a time per session) */
+    q: Promise<unknown>;
     /** `${sessionId}/${trackName}` → mid on our pull session */
     pulled: Map<string, string>;
     /** 🎭 the voice-mask preset name the member wears ('' none): only the preset, never who is behind it */
