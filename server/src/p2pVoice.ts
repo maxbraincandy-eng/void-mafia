@@ -119,8 +119,8 @@ export function registerP2PVoice(io: AnyServer, socket: AnySocket, opts: P2POpti
     const me = room ? rooms.get(room)?.get(socket.id) : undefined;
     if (!room || !me?.publish) return;
     const now = Date.now();
-    // The Azazel game closes its voice room in the middle of a session (only the day is spoken): ask again, at most once a second. Other rooms are untouched.
-    if (room.startsWith('one_') && now - rightsAt > 1000) { rightsAt = now; rightsOpen = gameVoiceRights(room, me.identity)?.canPublish !== false; }
+    // The Azazel and ჭორიანი სოფელი games close their voice room in the middle of a session (only the day is spoken): ask again, at most once a second. Other rooms are untouched.
+    if ((room.startsWith('one_') || room.startsWith('gsp_')) && now - rightsAt > 1000) { rightsAt = now; rightsOpen = gameVoiceRights(room, me.identity)?.canPublish !== false; }
     if (!rightsOpen) return;
     credit = Math.min(40, credit + (now - last) / 20); last = now;
     if (credit < 1) return;

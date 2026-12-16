@@ -56,6 +56,8 @@ export interface TableAdapter<M extends Table> {
   lobby?: LobbyOps<any>;
   /** No shared chat (the game's own talk is enough). */
   noChat?: boolean;
+  /** Why this person may not send a 😊 reaction right now (a Georgian text), or null. */
+  reactGate?(m: M, userId: string): string | null;
   /** Host-only 🤖: `<prefix>:bot_add` / `:bot_remove`, for a game that seats bots (see services/tableBots.ts). */
   bots?: { add(id: string, byUserId: string): { ok: boolean; error?: string }; remove(id: string, byUserId: string, botId: string): { ok: boolean; error?: string } };
 }
@@ -163,7 +165,7 @@ export function registerTableExtras<M extends Table>(io: AppServer, socket: AppS
 }
 
 /** What the lobby and chat events need of a game: it can be a game that does not use the rest of the kit (alias). */
-export type LobbyChatAdapter<M extends Table> = Pick<TableAdapter<M>, 'prefix' | 'room' | 'getMatch' | 'settle' | 'lobby' | 'noChat'>;
+export type LobbyChatAdapter<M extends Table> = Pick<TableAdapter<M>, 'prefix' | 'room' | 'getMatch' | 'settle' | 'lobby' | 'noChat' | 'reactGate'>;
 
 /** `<prefix>:terminate`, `:to_lobby` (and the return after a while), `:tchat`, `:tchat_hist`, `:tchat_mute`. */
 export function registerTableLobbyChat<M extends Table>(io: AppServer, socket: AppSocket, a: LobbyChatAdapter<M>): void {
@@ -201,6 +203,8 @@ export function registerTableLobbyChat<M extends Table>(io: AppServer, socket: A
   on('react', (data: { matchId?: string; e?: string }, cb) => {
     const m = a.getMatch(String(data?.matchId));
     if (!m) return cb(err('Match not found'));
+    const why = a.reactGate?.(m, uid());
+    if (why) return cb(err(why));
     const r = reactSay(m, uid(), data?.e);
     if (r === null || typeof r === 'string') return cb(err(r ?? 'Cannot react'));
     io.to(a.room(m.id)).emit(`${a.prefix}:reaction` as any, { id: m.id, ...r });

@@ -77,38 +77,40 @@ test('no section lists a game twice', () => {
 test('the games added most recently are reachable', () => {
   // Named rather than left to the sweep above, because these are the ones that
   // shipped invisible and the regression would otherwise be a silent one.
-  for (const id of ['word', 'whosaid', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk', 'one', 'bnk']) {
+  for (const id of ['word', 'whosaid', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk', 'one', 'bnk', 'gsp']) {
     assert.ok(CATALOGUE.includes(id), `${id} is not in the catalogue`);
     assert.ok(SECTION.includes(id), `${id} is in the catalogue but in no section`);
   }
 });
 
-test('ბუნკერი is the first thing in the hub (and the first of the NEW ones), აზაზელი right after it', () => {
+test('ჭორიანი სოფელი is the first thing in the hub (and the first of the NEW ones), ბუნკერი and აზაზელი keep their order right after it', () => {
   // Asked for by name: the top of the first section, which is open when the tab is. The "new" rail takes
   // the games in this order, so it leads there too. If another game is ever put above it, change this line.
-  assert.equal(SECTION[0], 'bnk');
-  assert.equal(SECTION[1], 'one');
-  assert.ok(CATALOGUE.includes('bnk'));
-  assert.ok(SECTION.indexOf('bnk') < SECTION.indexOf('checkers'));
+  assert.equal(SECTION[0], 'gsp');
+  assert.equal(SECTION[1], 'bnk');
+  assert.equal(SECTION[2], 'one');
+  assert.ok(CATALOGUE.includes('gsp'));
+  assert.ok(SECTION.indexOf('gsp') < SECTION.indexOf('checkers'));
   const newGames = /const NEW_GAMES = new Set\(\[([^\]]*)\]/.exec(src)?.[1] ?? '';
-  assert.ok(/'bnk'/.test(newGames), 'it carries the NEW badge');
-  assert.ok(/^\s*'bnk'/.test(newGames), 'and leads the NEW rail');
-  assert.ok(/'one'/.test(newGames));
+  assert.ok(/'gsp'/.test(newGames), 'it carries the NEW badge');
+  assert.ok(/^\s*'gsp'/.test(newGames), 'and leads the NEW rail');
+  assert.ok(/^\s*'gsp',\s*'bnk',\s*'one'/.test(newGames), 'ბუნკერი and აზაზელი follow it in their old order');
+  assert.ok(/'bnk'/.test(newGames) && /'one'/.test(newGames));
 });
 
 test('დაასწარი სკიტლსებს follows them, and the other games keep their order', () => {
-  assert.equal(SECTION[2], 'skittles');
+  assert.equal(SECTION[3], 'skittles');
   assert.ok(SECTION.indexOf('skittles') < SECTION.indexOf('checkers'));
 });
 
-test('ყაველას თავგადასავალი sits right beside it, fourth in the hub', () => {
-  assert.equal(SECTION[3], 'yavela');
+test('ყაველას თავგადასავალი sits right beside it, fifth in the hub', () => {
+  assert.equal(SECTION[4], 'yavela');
   assert.ok(SECTION.indexOf('yavela') < SECTION.indexOf('checkers'));
 });
 
-test('სენსეის კუჭები comes fifth, right after the other two', () => {
+test('სენსეის კუჭები comes sixth, right after the other two', () => {
   // Asked for in this order: დაასწარი სკიტლსებს, then ყაველას თავგადასავალი, and then this one.
-  assert.equal(SECTION[4], 'sensei');
+  assert.equal(SECTION[5], 'sensei');
   assert.ok(SECTION.indexOf('sensei') < SECTION.indexOf('checkers'));
 });
 

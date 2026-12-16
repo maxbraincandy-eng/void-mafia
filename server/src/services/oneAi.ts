@@ -39,7 +39,7 @@ export interface StoryInput {
   winners: string[];
 }
 
-export interface AiDeps { fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void>; apiKey?: string; keys?: AiKeys; backoffMs?: number; log?: (m: string) => void }
+export interface AiDeps { /** Another game's prompt (ჭორიანი სოფელი reuses this chain): the system text and the intro line. */ system?: string; userIntro?: string; fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void>; apiKey?: string; keys?: AiKeys; backoffMs?: number; log?: (m: string) => void }
 
 /** The model's answer -> a story, or null if it is not strict JSON with a sensible Georgian text of 3-8 sentences. */
 export function parseStory(raw: string): string | null {
@@ -74,7 +74,7 @@ async function post(f: typeof fetch, url: string, headers: Record<string, string
 }
 
 const openAiText = (j: any): string => String(j?.choices?.[0]?.message?.content ?? '');
-const userText = (input: StoryInput): string => `${AI.userIntro}\n${JSON.stringify(input)}`;
+const userText = (input: object, intro: string = AI.userIntro): string => `${intro}\n${JSON.stringify(input)}`;
 
 /** The same preference the Hermes helper uses for Groq (ai/groqProvider.ts), applied to what the key can reach. */
 async function groqModels(f: typeof fetch, key: string): Promise<string[]> {
@@ -88,19 +88,20 @@ async function groqModels(f: typeof fetch, key: string): Promise<string[]> {
   return list.length ? [...new Set(list)] : ['llama-3.3-70b-versatile'];
 }
 
-interface Target { url: string; headers: Record<string, string>; models: string[]; build: (model: string, input: StoryInput) => string; pick: (j: any) => string }
+interface Target { url: string; headers: Record<string, string>; models: string[]; build: (model: string, input: object) => string; pick: (j: any) => string }
+interface Prompt { system: string; intro: string }
 
-async function targetOf(id: AiProvider, key: string, f: typeof fetch): Promise<Target> {
-  const chat = (json: boolean) => (model: string, input: StoryInput) => JSON.stringify({
+async function targetOf(id: AiProvider, key: string, f: typeof fetch, pr: Prompt): Promise<Target> {
+  const chat = (json: boolean) => (model: string, input: object) => JSON.stringify({
     model, max_tokens: 900, temperature: 0.8, ...(json ? { response_format: { type: 'json_object' } } : {}),
-    messages: [{ role: 'system', content: AI.system }, { role: 'user', content: userText(input) }],
+    messages: [{ role: 'system', content: pr.system }, { role: 'user', content: userText(input, pr.intro) }],
   });
   const pin = (v: string | undefined, def: string[]): string[] => [...new Set([...(v?.trim() ? [v.trim()] : []), ...def])];
   switch (id) {
     case 'anthropic':
       return {
         url: 'https://api.anthropic.com/v1/messages', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' }, models: [aiModel()],
-        build: (model, input) => JSON.stringify({ model, max_tokens: 700, system: AI.system, messages: [{ role: 'user', content: userText(input) }] }),
+        build: (model, input) => JSON.stringify({ model, max_tokens: 700, system: pr.system, messages: [{ role: 'user', content: userText(input, pr.intro) }] }),
         pick: j => ((j?.content ?? []) as Array<{ type?: string; text?: string }>).filter(c => c.type === 'text').map(c => c.text ?? '').join(''),
       };
     case 'groq':
@@ -115,8 +116,8 @@ async function targetOf(id: AiProvider, key: string, f: typeof fetch): Promise<T
 }
 
 /** One provider: up to AI_ATTEMPTS calls with exponential backoff; a model the key cannot use moves on to the next model. A story or null. */
-async function askProvider(id: AiProvider, key: string, input: StoryInput, d: Required<Pick<AiDeps, 'sleep' | 'log'>> & { f: typeof fetch; base: number }): Promise<string | null> {
-  const t = await targetOf(id, key, d.f);
+async function askProvider(id: AiProvider, key: string, input: object, d: Required<Pick<AiDeps, 'sleep' | 'log'>> & { f: typeof fetch; base: number; pr: Prompt }): Promise<string | null> {
+  const t = await targetOf(id, key, d.f, d.pr);
   let mi = 0;
   for (let attempt = 0; attempt < AI_ATTEMPTS; attempt++) {
     const r = await post(d.f, t.url, t.headers, t.build(t.models[mi]!, input), t.pick);
@@ -133,11 +134,12 @@ async function askProvider(id: AiProvider, key: string, input: StoryInput, d: Re
  * The story, or null (no key, errors after the attempts of every provider, or answers that are not valid). Never throws.
  * `deps.keys` (tests) replaces the environment; `deps.apiKey` is the Anthropic key alone (the provider is then the only one).
  */
-export async function generateStory(input: StoryInput, deps: AiDeps = {}): Promise<string | null> {
+export async function generateStory(input: StoryInput | object, deps: AiDeps = {}): Promise<string | null> {
   const keys: AiKeys = deps.keys ?? (deps.apiKey !== undefined ? { anthropic: deps.apiKey } : envKeys());
   const d = {
     f: deps.fetchImpl ?? fetch, sleep: deps.sleep ?? ((ms: number) => new Promise<void>(r => setTimeout(r, ms))), base: deps.backoffMs ?? AI_BACKOFF_MS,
     log: deps.log ?? ((m: string) => console.warn(m)),
+    pr: { system: deps.system ?? AI.system, intro: deps.userIntro ?? AI.userIntro },
   };
   for (const id of aiProviders(keys)) {
     try {

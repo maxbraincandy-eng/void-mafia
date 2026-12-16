@@ -43,9 +43,11 @@ import { TelIcon } from '@/components/telephone/telUi';
 import { AucIcon } from '@/components/auction/aucUi';
 import { TrustIcon } from '@/components/trust/trustUi';
 import { OneIcon } from '@/components/one/oneUi';
+import { GspIcon } from '@/components/gsp/gspUi';
 import { BnkIcon } from '@/components/bunker/bnkUi';
 import { S as BNK_S } from '@/components/bunker/bnkStrings';
 import { S as ONE_S } from '@/components/one/oneStrings';
+import { S as GSP_S } from '@/components/gsp/gspStrings';
 import { LkIcon } from '@/components/lk/lkUi';
 import { GuessIcon } from '@/components/guess/guessUi';
 import { CrossedFingersIcon } from '@/components/lies/CrossedFingersIcon';
@@ -111,7 +113,7 @@ const SECTIONS: SectionDef[] = [
     id: 'fun', title: 'გართობა', emoji: '🎉', accent: '#ff8c26',
     ids: [
       // The newest joke games go first: the top of the hub is the first thing anybody sees.
-      'bnk', 'one', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk',
+      'gsp', 'bnk', 'one', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk',
       // Seasonal: only in the catalogue in October, so the slot is empty otherwise.
       'trickortreat',
       'checkers',
@@ -151,7 +153,7 @@ interface GameDef {
   kind: 'match' | 'launch';
   accent: string;
   emoji?: string;
-  logo?: 'iq' | 'logic' | 'ganab' | 'vspace' | 'philosophy' | 'uno' | 'codenames' | 'sage' | 'maxseal' | 'liar' | 'mafianight' | 'skittles' | 'yavela' | 'sensei' | 'toko' | 'ice' | 'bx' | 'gal' | 'tel' | 'auc' | 'trust' | 'one' | 'bnk' | 'guess' | 'lk';
+  logo?: 'iq' | 'logic' | 'ganab' | 'vspace' | 'philosophy' | 'uno' | 'codenames' | 'sage' | 'maxseal' | 'liar' | 'mafianight' | 'skittles' | 'yavela' | 'sensei' | 'toko' | 'ice' | 'bx' | 'gal' | 'tel' | 'auc' | 'trust' | 'one' | 'gsp' | 'bnk' | 'guess' | 'lk';
   badge?: boolean;
   keywords: string;
   launch?: () => void;
@@ -170,7 +172,7 @@ function pushRecent(id: string): string[] {
 const LIVE_PREFIXES: Record<string, string[]> = {
   alias: ['alias'], auc: ['auc'], bx: ['bx'], checkers: ['ck'], codenames: ['cn'], draw: ['draw'], gal: ['gal'], guess: ['guess'],
   ice: ['ice'], joker: ['jk'], lies: ['lies'], lk: ['lk', 'ld'], ludo: ['ld'], sensei: ['sensei'], spyfall: ['spyfall'], sxvamafia: ['xm'],
-  bnk: ['bnk'], one: ['one'], tel: ['tel'], toko: ['toko'], trust: ['trust'], uno: ['uno'], watchparty: ['wp'], whosaid: ['whosaid'], www: ['www'], yavela: ['yavela'],
+  bnk: ['bnk'], one: ['one'], gsp: ['gsp'], tel: ['tel'], toko: ['toko'], trust: ['trust'], uno: ['uno'], watchparty: ['wp'], whosaid: ['whosaid'], www: ['www'], yavela: ['yavela'],
   blackout: ['blackout'], deathrun: ['deathrun'], mafia: ['mafia'],
 };
 
@@ -587,6 +589,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   defs.push({ id: 'tel', title: 'გატეხილი ტელეფონი', sub: 'ფრაზა → ნახატი → ფრაზა · 4–12 მოთამაშე, ხმით', kind: 'launch', accent: '#4cc4ff', logo: 'tel', emoji: '📞', badge: true, keywords: 'გატეხილი ტელეფონი ტელეფონი ხატვა ფრაზა გაიცინე ბმა სასაცილო ბევრი მოთამაშე გართობა telephone pictionary broken chain draw', launch: () => useGameDock.getState().show('tel') });
   defs.push({ id: 'auc', title: 'მაფიის აუქციონი', sub: 'იყიდე სამეული · 20 ქოინი · ფარული ძალა · 2–12', kind: 'launch', accent: '#ffd24a', logo: 'auc', emoji: '💰', badge: true, keywords: 'მაფიის აუქციონი აუქციონი მაფია ბიდი ქოინი ყიდვა გუნდი კაპიტანი ლოტი სამეული ძალა ლიდერბორდი auction mafia bid coins team', launch: () => useGameDock.getState().show('auc') });
   defs.push({ id: 'lk', title: 'ლუდო', sub: '🎲 კლასიკური ლუდო · ბოტები · ხმა · მაყურებლები · 2–4', kind: 'launch', accent: '#3ddc84', logo: 'lk', emoji: '🎲', badge: true, keywords: 'ludo ლუდო კამათელი ფიგურები ბოტი მაყურებელი ludo king dice', launch: () => useGameDock.getState().show('lk') });
+  defs.push({ id: 'gsp', title: GSP_S.title, sub: GSP_S.hubSub, kind: 'launch', accent: '#ff9f1c', logo: 'gsp', emoji: '🗣️', badge: true, keywords: GSP_S.keywords, launch: () => useGameDock.getState().show('gsp') });
   defs.push({ id: 'bnk', title: BNK_S.title, sub: BNK_S.hubSub, kind: 'launch', accent: '#f5b301', logo: 'bnk', emoji: '☢️', badge: true, keywords: BNK_S.keywords, launch: () => useGameDock.getState().show('bnk') });
   defs.push({ id: 'one', title: ONE_S.title, sub: ONE_S.hubSub, kind: 'launch', accent: '#a78bfa', logo: 'one', emoji: '😈', badge: true, keywords: ONE_S.keywords, launch: () => useGameDock.getState().show('one') });
   defs.push({ id: 'trust', title: 'ნდობა თუ ღალატი', sub: '🤝 გაყოფა თუ 🗡 მოპარვა? · წყვილები · ხმით · 2–12', kind: 'launch', accent: '#34e0cf', logo: 'trust', emoji: '🤝', badge: true, keywords: 'ნდობა ღალატი გაყოფა მოპარვა წყვილი ქოთანი ბლეფი დარწმუნება trust betrayal split steal', launch: () => useGameDock.getState().show('trust') });
@@ -1048,6 +1051,7 @@ function GameArt({ d, size }: { d: GameDef; size: number }) {
     case 'trust':      return <TrustIcon size={size + 2} />;
     case 'bnk':        return <BnkIcon size={size + 2} />;
     case 'one':        return <OneIcon size={size + 2} />;
+    case 'gsp':        return <GspIcon size={size + 2} />;
     case 'lk':         return <LkIcon size={size + 2} />;
     case 'guess':      return <GuessIcon size={size + 2} />;
     case 'ganab':      return <img src="/ganab-star.png" alt="" style={{ width: size * 0.72, height: size * 0.72, objectFit: 'contain' }} />;
@@ -1060,7 +1064,7 @@ function GameArt({ d, size }: { d: GameDef; size: number }) {
  * carried the badge, which is the same as none of them carrying it. Keep this
  * list short and prune it as things stop being new.
  */
-const NEW_GAMES = new Set(['bnk', 'one', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk', 'noir', 'mergeevo', 'logic', 'poker', 'trickortreat']);
+const NEW_GAMES = new Set(['gsp', 'bnk', 'one', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk', 'noir', 'mergeevo', 'logic', 'poker', 'trickortreat']);
 
 function NumPicker({ label, values, value, onChange, accent }: { label: string; values: number[]; value: number; onChange: (n: number) => void; accent: string }) {
   return (

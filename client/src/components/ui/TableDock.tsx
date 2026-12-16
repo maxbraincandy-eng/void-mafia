@@ -24,6 +24,10 @@ export interface DockProps {
   over: boolean;
   /** Chat is the game's own (already has one). */
   noChat?: boolean;
+  /** The table's talk is on the screen but this person may not write in it (the server refuses their lines too). */
+  readOnly?: boolean;
+  /** No 😊 reactions for this person right now (the server refuses them too). */
+  noReact?: boolean;
   /** The chat box's own placeholder (a channel that is not "everybody": the ghosts'). */
   chatHint?: string;
   /** The accent colour of the game. */
@@ -39,7 +43,7 @@ export interface DockProps {
 const PANEL = 'rgba(14,12,26,0.96)';
 const all0 = (l: Array<{ n: number; u: string }> | undefined) => (l && l.length ? l[l.length - 1] : undefined);
 
-export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing, over, noChat, chatHint, accent = '#4d9fff', myTurn, secsLeft, won }: DockProps) {
+export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing, over, noChat, readOnly, noReact, chatHint, accent = '#4d9fff', myTurn, secsLeft, won }: DockProps) {
   const key = `${prefix}:${matchId}`;
   const lines = useTableChat(s => s.lines[key]);
   const [open, setOpen] = useState(false);
@@ -124,10 +128,10 @@ export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing,
               <button onClick={() => setAsk(true)} aria-label="თამაშის დასრულება" data-testid="table-terminate" className="font-display font-black active:scale-90 transition-transform whitespace-nowrap"
                 style={{ pointerEvents: 'auto', height: 34, padding: '0 10px', borderRadius: 17, fontSize: 12, color: '#fff', background: 'rgba(255,93,108,.25)', border: '1px solid rgba(255,93,108,.65)' }}>⛔ დასრულება</button>
             ) : over ? <ReturnButton prefix={prefix} matchId={matchId} accent={accent} /> : <span />}
-            <span className="flex items-center" style={{ gap: 4, marginLeft: 'auto', marginRight: noChat ? 0 : 4 }}>
-              <ReactionButton prefix={prefix} matchId={matchId} accent={accent} />
+            <span className="flex items-center" style={{ gap: 4, marginLeft: 'auto', marginRight: noChat || readOnly ? 0 : 4 }}>
+              {!noReact && <ReactionButton prefix={prefix} matchId={matchId} accent={accent} />}
             </span>
-            {!noChat && (
+            {!noChat && !readOnly && (
               <button onClick={() => setOpen(true)} data-testid="tchat-open" aria-label="ჩატი" className="relative" style={{ pointerEvents: 'auto', width: 40, height: 40, borderRadius: 20, fontSize: 18, background: PANEL, border: `1.5px solid ${accent}80`, boxShadow: '0 4px 14px rgba(0,0,0,.4)' }}>
                 💬
                 {unread > 0 && <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full font-mono text-[11px] text-white flex items-center justify-center" style={{ background: '#ff5d6c' }}>{unread > 9 ? '9+' : unread}</span>}
