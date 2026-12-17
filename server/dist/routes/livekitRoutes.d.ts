@@ -8,6 +8,7 @@
  * Mounted in index.ts as: app.use('/livekit', createLiveKitRouter())
  */
 import { Router } from 'express';
+import { voiceMode } from '../services/voiceModeConfig.js';
 /**
  * Who may be heard in a game's own voice room, for the games that decide it themselves: the players,
  * and nobody who is only watching. Null for a room that belongs to none of them, so every other game
@@ -20,9 +21,10 @@ export declare function gameVoiceRights(room: string, identity: string): {
 /**
  * How the voice travels. LiveKit only when it is asked for (VOICE_MODE=livekit) and configured; otherwise the phones
  * talk to each other directly (p2pVoice.ts), which costs nothing. The LiveKit Cloud project ran out of minutes, so
- * phone to phone is the default until a server of our own takes its place.
+ * phone to phone is the default until a server of our own takes its place. (Defined in services/voiceModeConfig.ts; kept
+ * exported from here because it always was.)
  */
-export declare function voiceMode(): 'livekit' | 'cfsfu' | 'p2p';
+export { voiceMode };
 /** What the last attempt to get relay credentials did — kinds only, never the key (read through GET /livekit/diag). */
 export declare const turnState: {
     configured: boolean;

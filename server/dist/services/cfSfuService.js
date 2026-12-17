@@ -8,22 +8,92 @@
  *   PUT  /apps/{appId}/sessions/{sid}/tracks/close
  *
  * Mutations on one session are serialised (the docs: finish one SDP exchange before the next one on that session).
+ *
+ * RESILIENCE (docs/voice-cfsfu.md): one 429 / 5xx / timeout used to be a phone's whole voice (it fell back to p2p alone, in a
+ * different room from everybody else). So, per HTTP attempt:
+ *   - every attempt has its own 8 s timeout, and every outcome is fed to the circuit breaker (services/cfApiHealth.ts);
+ *   - sessions/new: 3 tries on a network error, a timeout, 429 or 5xx (jittered backoff, Retry-After honoured);
+ *   - tracks/new (push and pull): up to 2 retries, ONLY on 429/502/503/504 or a network error before any answer — never after a
+ *     timeout or a plain 500, because the request may have been carried out (a second one could then double-publish);
+ *   - tracks/close: 2 retries (it is idempotent and best effort);
+ *   - renegotiate: no retry (an SDP answer is only valid once, in order);
+ *   - at most CF_SFU_CONCURRENCY (6) requests are in flight at once, the rest wait in a queue (closing tracks waits behind
+ *     joining), so a server restart — every phone rejoining at the same moment — is spread out instead of rate-limited.
+ *
+ * CF_SFU_BASE overrides the API base URL (TEST ONLY: the browser E2E points it at a local stub). It is honoured only for a
+ * loopback address or a cloudflare.com host, so the secret can never be sent to an arbitrary server through a mis-set variable.
  */
-const BASE = 'https://rtc.live.cloudflare.com/v1';
+import { recordCfAttempt } from './cfApiHealth.js';
+const DEFAULT_BASE = 'https://rtc.live.cloudflare.com/v1';
 const clean = (v) => (v ?? '').trim().replace(/^["']+|["']+$/g, '').trim();
+let warnedBase = false;
+/** The API base URL: the default, or CF_SFU_BASE when it is a loopback / cloudflare.com address. */
+export function cfBaseUrl() {
+    const raw = clean(process.env.CF_SFU_BASE);
+    if (!raw)
+        return DEFAULT_BASE;
+    try {
+        const u = new URL(raw);
+        const loopback = u.hostname === '127.0.0.1' || u.hostname === 'localhost' || u.hostname === '[::1]' || u.hostname === '::1';
+        const cf = u.hostname === 'cloudflare.com' || u.hostname.endsWith('.cloudflare.com');
+        if ((u.protocol === 'http:' && loopback) || (u.protocol === 'https:' && (loopback || cf)))
+            return raw.replace(/\/+$/, '');
+    }
+    catch { /* falls through */ }
+    if (!warnedBase) {
+        warnedBase = true;
+        console.warn('[cfsfu] CF_SFU_BASE ignored: it must be a loopback address or a cloudflare.com host');
+    }
+    return DEFAULT_BASE;
+}
 export function cfSfuConfigured() {
     return Boolean(clean(process.env.CF_SFU_APP_ID) && clean(process.env.CF_SFU_APP_SECRET));
 }
 export class CfSfuError extends Error {
-    constructor(message, status, code) {
+    /** `status` 0 = no HTTP answer (network error or timeout). */
+    constructor(message, status, code, extra = {}) {
         super(message);
         this.status = status;
         this.code = code;
+        this.extra = extra;
     }
+    get timedOut() { return this.extra.timedOut === true; }
+    get retryAfterMs() { return this.extra.retryAfterMs; }
 }
+/** The request may have been carried out although we have no clear answer (a timeout, a plain 500): a retry of the SAME request could double up. */
+export const cfIsAmbiguous = (e) => e instanceof CfSfuError && (e.timedOut || e.status === 0 || e.status === 500);
 /** Replaceable in tests. */
 let fetchImpl = (...a) => fetch(...a);
 export function _setCfFetch(f) { fetchImpl = f ?? ((...a) => fetch(...a)); }
+const envInt = (name, d) => { const n = Number(process.env[name]); return Number.isFinite(n) && n >= 1 ? Math.floor(n) : d; };
+const DEFAULT_TUNE = { timeoutMs: 8000, backoffMs: 250, retryAfterCapMs: 5000, sessionBudgetMs: 10500, trackBudgetMs: 12000 };
+const tune = { ...DEFAULT_TUNE, concurrency: 0 };
+/** Tuning for tests (small timeouts and backoffs). */
+export function _cfTune(p) { Object.assign(tune, p); }
+export function _cfTuneReset() { Object.assign(tune, DEFAULT_TUNE, { concurrency: 0 }); }
+const concurrency = () => tune.concurrency || envInt('CF_SFU_CONCURRENCY', 6);
+// ── the queue: at most `concurrency()` HTTP requests in flight; joining goes before closing ──
+let inflight = 0;
+let peak = 0;
+const waiting = { hi: [], lo: [] };
+function acquire(pri) {
+    if (inflight < concurrency()) {
+        inflight++;
+        peak = Math.max(peak, inflight);
+        return Promise.resolve();
+    }
+    return new Promise(resolve => { waiting[pri].push(resolve); }); // the slot is handed over by release(): `inflight` stays counted
+}
+function release() {
+    const next = waiting.hi.shift() ?? waiting.lo.shift();
+    if (next)
+        next();
+    else
+        inflight--;
+}
+/** For tests and the owner's overview: requests in flight, waiting, and the most that were ever in flight at once. */
+export function cfQueueStats() { return { inflight, waiting: waiting.hi.length + waiting.lo.length, peak }; }
+export function _cfResetQueuePeak() { peak = inflight; }
 const chains = new Map();
 /** Run `fn` after the previous call for the same key has finished (success or not). */
 function serial(key, fn) {
@@ -35,38 +105,86 @@ function serial(key, fn) {
         chains.delete(key); });
     return next;
 }
-async function call(method, path, body) {
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const shortPath = (path) => path.replace(/\/sessions\/[^/]+/, '/sessions/:id');
+/** Retry-After: seconds, or an HTTP date → milliseconds (undefined when absent or unreadable). */
+export function parseRetryAfter(v, now = Date.now()) {
+    if (!v)
+        return undefined;
+    const s = String(v).trim();
+    if (/^\d+(\.\d+)?$/.test(s))
+        return Math.round(Number(s) * 1000);
+    const t = Date.parse(s);
+    return Number.isNaN(t) ? undefined : Math.max(0, t - now);
+}
+const anyFailure = (e) => e.status === 0 || e.status === 429 || e.status >= 500;
+const POLICY = {
+    session: { retries: 2, retryable: anyFailure, pri: 'hi', budgetMs: () => tune.sessionBudgetMs },
+    push: { retries: 2, retryable: e => (e.status === 0 && !e.timedOut) || e.status === 429 || e.status === 502 || e.status === 503 || e.status === 504, pri: 'hi', budgetMs: () => tune.trackBudgetMs },
+    pull: { retries: 2, retryable: e => (e.status === 0 && !e.timedOut) || e.status === 429 || e.status === 502 || e.status === 503 || e.status === 504, pri: 'hi', budgetMs: () => tune.trackBudgetMs },
+    close: { retries: 2, retryable: anyFailure, pri: 'lo', budgetMs: () => tune.trackBudgetMs },
+    reneg: { retries: 0, retryable: () => false, pri: 'hi', budgetMs: () => tune.trackBudgetMs },
+};
+/** One HTTP attempt (holds a queue slot only while the request is in flight). */
+async function attempt(op, method, path, body, timeoutMs, n, of) {
     const id = clean(process.env.CF_SFU_APP_ID), secret = clean(process.env.CF_SFU_APP_SECRET);
     if (!id || !secret)
-        throw new CfSfuError('cf sfu not configured', 503);
+        throw new CfSfuError('cf sfu not configured', 503, 'not-configured');
+    await acquire(POLICY[op].pri);
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 10000);
+    const timer = setTimeout(() => ctl.abort(), timeoutMs);
+    let status = 0;
+    const tag = of > 1 ? ` (try ${n}/${of})` : '';
     try {
-        const r = await fetchImpl(`${BASE}/apps/${encodeURIComponent(id)}${path}`, {
+        const r = await fetchImpl(`${cfBaseUrl()}/apps/${encodeURIComponent(id)}${path}`, {
             method, signal: ctl.signal,
             headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
             body: body === undefined ? undefined : JSON.stringify(body),
         });
+        status = r.status;
         const j = await r.json().catch(() => ({}));
         if (!r.ok || j?.errorCode) {
             // what Cloudflare answered, for the server log (never the request: it carries the secret)
-            console.warn(`[cfsfu] cloudflare ${method} ${path.replace(/\/sessions\/[^/]+/, '/sessions/:id')} -> HTTP ${r.status} errorCode=${String(j?.errorCode ?? '-').slice(0, 40)} errorDescription=${String(j?.errorDescription ?? '-').slice(0, 200)}`);
-            throw new CfSfuError(String(j?.errorDescription ?? `HTTP ${r.status}`).slice(0, 120), r.status, j?.errorCode);
+            console.warn(`[cfsfu] cloudflare ${method} ${shortPath(path)} -> HTTP ${r.status} errorCode=${String(j?.errorCode ?? '-').slice(0, 40)} errorDescription=${String(j?.errorDescription ?? '-').slice(0, 200)}${tag}`);
+            throw new CfSfuError(String(j?.errorDescription ?? `HTTP ${r.status}`).slice(0, 120), r.status, j?.errorCode, { retryAfterMs: parseRetryAfter(r.headers?.get?.('retry-after')) });
         }
         return j;
     }
     catch (e) {
         if (e instanceof CfSfuError)
             throw e;
-        console.warn(`[cfsfu] cloudflare ${method} ${path.replace(/\/sessions\/[^/]+/, '/sessions/:id')} -> ${e?.name === 'AbortError' ? 'timeout' : 'network error ' + String(e?.name ?? '')}`);
-        throw new CfSfuError(e?.name === 'AbortError' ? 'timeout' : 'request failed', 0); // never include the request (it carries the secret)
+        const timedOut = e?.name === 'AbortError';
+        console.warn(`[cfsfu] cloudflare ${method} ${shortPath(path)} -> ${timedOut ? 'timeout' : 'network error ' + String(e?.name ?? '')}${tag}`);
+        throw new CfSfuError(timedOut ? 'timeout' : 'request failed', 0, undefined, { timedOut }); // never include the request (it carries the secret)
     }
     finally {
         clearTimeout(timer);
+        release();
+        recordCfAttempt(status, op);
+    }
+}
+/** The call with its retries: jittered backoff, Retry-After honoured (capped), and an overall budget so the phone's own timeout is not outlived. */
+async function call(op, method, path, body) {
+    const pol = POLICY[op];
+    const started = Date.now(), deadline = started + pol.budgetMs();
+    for (let n = 0;; n++) {
+        const left = deadline - Date.now();
+        try {
+            return await attempt(op, method, path, body, Math.min(tune.timeoutMs, Math.max(1500, left)), n + 1, pol.retries + 1);
+        }
+        catch (e) {
+            if (!(e instanceof CfSfuError) || e.code === 'not-configured' || n >= pol.retries || !pol.retryable(e))
+                throw e;
+            const jitter = 0.7 + 0.6 * Math.random();
+            const wait = Math.min(tune.retryAfterCapMs, Math.max(Math.round(tune.backoffMs * 2 ** n * jitter), e.retryAfterMs ?? 0));
+            if (Date.now() + wait >= deadline)
+                throw e; // no time left for another try
+            await sleep(wait);
+        }
     }
 }
 export async function cfCreateSession() {
-    const j = await call('POST', '/sessions/new');
+    const j = await call('session', 'POST', '/sessions/new');
     if (!j?.sessionId || typeof j.sessionId !== 'string')
         throw new CfSfuError('no session id', 502);
     return j.sessionId;
@@ -74,7 +192,7 @@ export async function cfCreateSession() {
 /** Publish: our SDP offer plus the track's mid and name; the answer comes back. */
 export function cfPushTrack(sessionId, offerSdp, mid, trackName) {
     return serial(sessionId, async () => {
-        const j = await call('POST', `/sessions/${encodeURIComponent(sessionId)}/tracks/new`, {
+        const j = await call('push', 'POST', `/sessions/${encodeURIComponent(sessionId)}/tracks/new`, {
             sessionDescription: { type: 'offer', sdp: offerSdp },
             tracks: [{ location: 'local', mid, trackName }],
         });
@@ -91,7 +209,7 @@ export function cfPushTrack(sessionId, offerSdp, mid, trackName) {
 /** Subscribe: the SFU answers with an offer of its own that the phone must answer (cfRenegotiate). */
 export function cfPullTracks(sessionId, tracks) {
     return serial(sessionId, async () => {
-        const j = await call('POST', `/sessions/${encodeURIComponent(sessionId)}/tracks/new`, {
+        const j = await call('pull', 'POST', `/sessions/${encodeURIComponent(sessionId)}/tracks/new`, {
             tracks: tracks.map(t => ({ location: 'remote', sessionId: t.sessionId, trackName: t.trackName })),
         });
         for (const t of j.tracks ?? [])
@@ -101,12 +219,12 @@ export function cfPullTracks(sessionId, tracks) {
     });
 }
 export function cfRenegotiate(sessionId, answerSdp) {
-    return serial(sessionId, async () => { await call('PUT', `/sessions/${encodeURIComponent(sessionId)}/renegotiate`, { sessionDescription: { type: 'answer', sdp: answerSdp } }); });
+    return serial(sessionId, async () => { await call('reneg', 'PUT', `/sessions/${encodeURIComponent(sessionId)}/renegotiate`, { sessionDescription: { type: 'answer', sdp: answerSdp } }); });
 }
 /** Stop tracks without an SDP exchange (force): used when somebody leaves. */
 export function cfCloseTracks(sessionId, mids) {
     if (!mids.length)
         return Promise.resolve();
-    return serial(sessionId, async () => { await call('PUT', `/sessions/${encodeURIComponent(sessionId)}/tracks/close`, { tracks: mids.map(mid => ({ mid })), force: true }); });
+    return serial(sessionId, async () => { await call('close', 'PUT', `/sessions/${encodeURIComponent(sessionId)}/tracks/close`, { tracks: mids.map(mid => ({ mid })), force: true }); });
 }
 //# sourceMappingURL=cfSfuService.js.map

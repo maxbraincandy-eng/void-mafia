@@ -3,6 +3,8 @@ import { bnkVoiceNow } from './services/bnkService.js';
 import { getRoom } from './services/roomService.js';
 import { factionVoiceRoom } from './services/voiceService.js';
 import { isInvisible, isWatchHidden } from './lib/stealth.js';
+import { voiceMode } from './services/voiceModeConfig.js';
+import { roomMode, demoteRoom, noteJoinAttempt, registerVoiceMemberSource } from './voiceRoomMode.js';
 /** A listener who is the owner/admin in stealth is not counted among the others in the room. */
 function isHiddenWatcher(pid, publish) {
     return !publish && !!pid && (isInvisible(pid) || isWatchHidden(pid));
@@ -29,6 +31,11 @@ export function refreshP2PHidden(io, pid) {
 /** room → socket id → who is there. A socket is in one voice room at a time. */
 const rooms = new Map();
 const roomOf = new Map();
+/** Who is in a room phone-to-phone (for voiceRoomMode.ts: which rooms are empty, whom to tell when a room moves). */
+export function p2pRoomMembers(room) {
+    return [...(rooms.get(room)?.entries() ?? [])].map(([sid, m]) => ({ sid, publish: m.publish, hidden: !!m.hidden, who: m.pid ?? m.identity }));
+}
+registerVoiceMemberSource('p2p', { rooms: () => [...rooms.keys()], members: p2pRoomMembers });
 const SAFE = /^[A-Za-z0-9_.:\-]{1,128}$/;
 const MAX_IN_ROOM = 30;
 function leave(io, sid) {
@@ -70,6 +77,18 @@ export function registerP2PVoice(io, socket, opts = { privateRoomFor: factionRoo
             if (game)
                 publish = game.canPublish;
         }
+        // The transport of a room is the server's decision (voiceRoomMode.ts), never a phone's: while the Cloudflare SFU is the chosen way,
+        // a room that is still on the SFU is NOT joined phone-to-phone by one phone alone — those phones could never hear the others.
+        noteJoinAttempt(socket.id, room, publish, typeof socket.data?.profileId === 'string' ? socket.data.profileId : identity);
+        if (voiceMode() === 'cfsfu') {
+            const rm = roomMode(room, { create: true });
+            if (rm.mode === 'cfsfu') {
+                // a build that knows `redirect` (it says `v: 2`) is sent to the SFU; an older one cannot follow, and the only way not to split the room is to bring everybody to it
+                if (Number(data?.v) >= 2)
+                    return reply({ ok: false, redirect: 'cfsfu', mode: 'cfsfu', epoch: rm.epoch });
+                demoteRoom(io, room, 'legacy-p2p-join');
+            }
+        }
         leave(io, socket.id);
         const members = rooms.get(room) ?? new Map();
         if (members.size >= MAX_IN_ROOM)
@@ -83,7 +102,7 @@ export function registerP2PVoice(io, socket, opts = { privateRoomFor: factionRoo
         for (const other of members.keys())
             if (other !== socket.id)
                 io.to(other).emit('p2p:peer', { room, sid: socket.id, identity, publish, hidden, joined: true });
-        reply({ ok: true, sid: socket.id, publish, hidden, peers });
+        reply({ ok: true, sid: socket.id, publish, hidden, peers, ...(voiceMode() === 'cfsfu' ? { mode: 'p2p', epoch: roomMode(room).epoch } : {}) });
     });
     /** A handshake message (offer, answer, a network candidate) to another phone in the same room. */
     socket.on('p2p:signal', (data) => {

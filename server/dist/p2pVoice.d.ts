@@ -25,6 +25,13 @@ interface Member {
  * down to watch): tell the others about the change now, so the headcount does not wait for the next join.
  */
 export declare function refreshP2PHidden(io: AnyServer, pid: string): void;
+/** Who is in a room phone-to-phone (for voiceRoomMode.ts: which rooms are empty, whom to tell when a room moves). */
+export declare function p2pRoomMembers(room: string): Array<{
+    sid: string;
+    publish: boolean;
+    hidden: boolean;
+    who: string;
+}>;
 export interface P2POptions {
     /** The private room (`<id>::mafia`, …) this socket may enter right now, if any. */
     privateRoomFor?: (socket: AnySocket) => string | null;

@@ -26,6 +26,14 @@
  * join's `published` entries also carry the publisher's sid; phones compare sids, never identities (two phones may share one).
  * Server → room: cf:peer {room,sid,identity,publish,joined}, cf:published {room,sid,identity,sessionId,trackName}, cf:left {room,sid,identity}.
  * A hidden member (an owner/admin watching unseen) is never announced and never appears in `peers`.
+ *
+ * THE TRANSPORT BELONGS TO THE ROOM (voiceRoomMode.ts): cf:join for a room that is not (any more) on the SFU answers
+ * {ok:false, fallback:true, error:'room-p2p', mode, epoch} and the phone joins that room phone-to-phone WITH everybody else. A failure of
+ * Cloudflare that the SERVER sees (create session, push) after its retries is counted as trouble of that member — a publisher's moves the
+ * whole room — and the reply then already says where the room is now. Replies of cf:join / failures carry `mode` and `epoch`.
+ *   cf:trouble {kind}   → {ok, mode, epoch}   a member reports trouble (stalled track, rebuilt connection…): see voiceRoomMode.noteTrouble
+ *   cf:join may carry `v: 2` ("I understand voice:mode"); members without it are sent cf:rebuild when their room moves to phone-to-phone,
+ *   so an older build rejoins, is told `room-p2p`, and ends up with the others.
  */
 import type { Server, Socket } from 'socket.io';
 type AnySocket = Socket<any, any, any, any>;
@@ -45,6 +53,8 @@ interface Member {
     /** the phone's page id (from cf:join): a newer join of the same page replaces this membership */
     cid?: string;
     lastRebuildAt?: number;
+    /** the phone understands `voice:mode` (cf:join said `v: 2`); the others are nudged with cf:rebuild when their room moves to phone-to-phone */
+    v2?: boolean;
     /** pulls and unpulls of one member run one after the other (Cloudflare: one SDP exchange at a time per session) */
     q: Promise<unknown>;
     /** `${sessionId}/${trackName}` → mid on our pull session */
@@ -56,6 +66,13 @@ interface Member {
 }
 /** The owner/admin switched stealth on or off after joining: the others hear them arrive or leave (never "hidden"). */
 export declare function refreshCfHidden(io: AnyServer, pid: string): void;
+/** Who is in a room on the SFU (for voiceRoomMode.ts: which rooms are empty, how many speak, who has trouble). */
+export declare function cfRoomMembers(room: string): Array<{
+    sid: string;
+    publish: boolean;
+    hidden: boolean;
+    who: string;
+}>;
 export interface CfOptions {
     privateRoomFor?: (socket: AnySocket) => string | null;
 }
