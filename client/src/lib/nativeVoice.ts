@@ -6,9 +6,12 @@
  * (VoiceCallService, with its "you are in a voice room" notification) while
  * this is on. Absent everywhere but the Android app, where it is a no-op.
  */
+import { setVoiceSessionActive } from '@/lib/audioSession';
+
 let active = false;
 
 export function setNativeVoiceActive(on: boolean): void {
+  setVoiceSessionActive(on); // web side: audio session, media session, wake lock
   if (on === active) return;
   const bridge = (window as any).AndroidVoiceService;
   if (!bridge || typeof bridge.setActive !== 'function') return;

@@ -1079,8 +1079,8 @@ async function teardown(opts: { switching?: boolean } = {}): Promise<void> {
   // Out of voice altogether: give the other apps their audio back and let
   // Android drop the background service.
   if (!opts.switching) {
+    setNativeVoiceActive(false);   // ends the voice audio session first, so prepareAmbient may apply
     prepareAmbient();
-    setNativeVoiceActive(false);
   }
   patch({ ...INITIAL });
 }

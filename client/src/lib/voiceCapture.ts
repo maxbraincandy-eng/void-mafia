@@ -29,6 +29,8 @@
  * — so if it fails, the recording is unaffected.
  */
 
+import { isVoiceSessionActive } from '@/lib/audioSession';
+
 export const VOICE_BITRATE = 96_000;
 
 /**
@@ -119,7 +121,7 @@ export function setCaptureLive(on: boolean): void {
  * should call this first; it does nothing on platforms without the API.
  */
 export function preparePlayback(): void {
-  if (liveCaptures > 0) return;   // a microphone is open; leave the session alone
+  if (liveCaptures > 0 || isVoiceSessionActive()) return;   // a microphone / voice room is open; leave the session alone
   const s = audioSession();
   if (!s) return;
   try { s.type = 'playback'; } catch { /* not settable here */ }
@@ -136,7 +138,7 @@ export function preparePlayback(): void {
  * state we return to. Does nothing while a microphone is open.
  */
 export function prepareAmbient(): void {
-  if (liveCaptures > 0) return;
+  if (liveCaptures > 0 || isVoiceSessionActive()) return;
   const s = audioSession();
   if (!s) return;
   try { s.type = 'ambient'; } catch { /* not settable here */ }
