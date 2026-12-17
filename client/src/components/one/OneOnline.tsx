@@ -65,7 +65,7 @@ export function OnlineHome({ nickname, onBack }: { nickname: string; onBack: () 
                     <div className="flex items-center" style={{ gap: 10 }}>
                       <div className="flex-1 min-w-0">
                         <p className="font-display font-bold truncate" style={{ fontSize: 14, margin: 0 }}>{m.hostName}</p>
-                        <p className="font-mono" style={{ fontSize: 11, margin: 0, color: C.mute }}>{m.code} · {m.playerCount}/{m.maxPlayers}</p>
+                        <p className="font-mono" style={{ fontSize: 11, margin: 0, color: C.mute }}>{m.code} · {m.playerCount}/{m.maxPlayers}{m.status !== 'lobby' && <span style={{ color: '#7fe0a0' }}> · ● მიმდინარეობს</span>}</p>
                       </div>
                       <button onClick={() => join(m.code)} disabled={busy} className="font-display font-bold" style={goBtn}>{S.join}</button>
                     </div>

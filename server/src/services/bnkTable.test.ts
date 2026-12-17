@@ -901,3 +901,30 @@ test('bots: one idle person and seven bots finish a whole game on the clock alon
   assert.ok(used.size >= 1, `some bots used their special card (${used.size})`);
   assert.ok(steps < 20_000);
 });
+
+test('a started room is listed and joinable: the newcomer waits (watching) and is seated by the next game', () => {
+  const m = started(4);
+  assert.ok(listMatches().some(x => x.id === m.id && x.status === 'play'), 'the running room is in the list');
+  const r = joinMatch(m.id, 'late', 'sl', 'Late');
+  assert.ok(r, 'joining a running game is allowed');
+  assert.equal(m.players.some(p => p.userId === 'late'), false, 'no seat in the running game');
+  const st = stateFor(m, 'late') as unknown as { amSpectator: boolean; amWaiting: boolean };
+  assert.equal(st.amSpectator, true); assert.equal(st.amWaiting, true);
+  assert.equal((stateFor(m, 'u1') as unknown as { amWaiting: boolean }).amWaiting, false);
+  assert.equal(bnkVoiceRights(`bnk_${m.id}`, 'late')!.canPublish, false, 'no microphone while waiting');
+  playOut(m, firstOther);
+  assert.ok(rematch(m.id, 'u0').ok);
+  assert.equal(m.players.some(p => p.userId === 'late'), true, 'seated when the table is back in the lobby');
+  assert.equal(bnkVoiceRights(`bnk_${m.id}`, 'late')!.canPublish, true, 'a seated person is heard');
+  assert.equal((stateFor(m, 'late') as unknown as { amWaiting: boolean }).amWaiting, false);
+});
+
+test('waiting respects max players and is cleared on leaving', () => {
+  const m = started(4);
+  m.maxPlayers = 5;
+  assert.ok(joinMatch(m.id, 'w1', 's1', 'W1'));
+  assert.equal(joinMatch(m.id, 'w2', 's2', 'W2'), null, 'four seats + one waiting = full');
+  assert.equal(listMatches().some(x => x.id === m.id), false, 'a full running room is not offered');
+  leaveSpectator(m.id, 'w1');
+  assert.ok(joinMatch(m.id, 'w2', 's2', 'W2'));
+});

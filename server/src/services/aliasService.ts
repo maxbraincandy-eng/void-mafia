@@ -7,6 +7,7 @@
  * Pure logic — no socket.io. Follows the UNO/Blackout service conventions:
  * in-memory Maps, reconnect-aware join, per-viewer safe state, 3h GC.
  */
+import { waitAtTable, seatWaiting, canWait } from './tableKit.js';
 import { randomBytes } from 'crypto';
 import { ALIAS_WORDS } from './aliasWords.js';
 import { visibleWatchers } from '../lib/stealth.js';
@@ -116,6 +117,7 @@ export interface AliasPublicState {
   myTeam: 0 | 1 | null;
   /** The viewer is watching, not playing. */
   amSpectator: boolean;
+  amWaiting?: boolean;
   /** The viewer may remove people from this table: they are the host, or staff. */
   canModerate: boolean;
   winner: 0 | 1 | null;
@@ -194,7 +196,7 @@ export function getMatchForSocket(socketId: string): AliasMatch | null { for (co
 function getWatchedMatchForSocket(socketId: string): AliasMatch | null { for (const m of matches.values()) if (m.spectators.some(s => s.socketId === socketId)) return m; return null; }
 export function isSpectator(m: AliasMatch, userId: string): boolean { return m.spectators.some(s => s.userId === userId); }
 export function listMatches(): AliasListItem[] {
-  return [...matches.values()].filter(m => m.status === 'waiting' && hasSomeoneIn(m.players)).map(m => ({
+  return [...matches.values()].filter(m => m.status !== 'finished' && !m.dissolved && hasSomeoneIn(m.players) && (m.status === 'waiting' ? m.players.length < m.maxPlayers : canWait(m, m.maxPlayers))).map(m => ({
     id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
     playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status,
   }));
@@ -213,7 +215,14 @@ export function joinMatch(matchId: string, userId: string, socketId: string, nic
   if (!m || m.kicked.has(userId)) return null;
   const ex = m.players.find(p => p.userId === userId);
   if (ex) { ex.socketId = socketId; ex.connected = true; playerMatch.set(userId, matchId); return { match: m, isNew: false }; }
-  if (m.status !== 'waiting' || m.players.length >= m.maxPlayers) return null;
+  if (m.status !== 'waiting') {   // a game is going on: watch it, and sit down when the next one starts
+    if (m.status === 'finished' || m.dissolved) return null;
+    const w = waitAtTable(m, m.maxPlayers, userId, socketId, nickname, who);
+    if (!w) return null;
+    playerMatch.set(userId, matchId);
+    return { match: m, isNew: w.isNew };
+  }
+  if (m.players.length >= m.maxPlayers) return null;
   // Auto-balance onto the smaller team.
   const t0 = m.players.filter(p => p.team === 0).length, t1 = m.players.filter(p => p.team === 1).length;
   m.players.push({ userId, socketId, nickname, seat: m.players.length, connected: true, team: t0 <= t1 ? 0 : 1, ...person(who) });
@@ -245,6 +254,7 @@ export function spectateMatch(matchId: string, userId: string, socketId: string,
 export function leaveSpectator(matchId: string, userId: string): AliasMatch | null {
   const m = matches.get(matchId);
   if (!m) return null;
+  (m as { waiting?: Set<string> }).waiting?.delete(userId);
   m.spectators = m.spectators.filter(s => s.userId !== userId);
   if (playerMatch.get(userId) === matchId) playerMatch.delete(userId);
   if (m.players.length === 0 && m.spectators.length === 0) { matches.delete(matchId); return null; }
@@ -472,9 +482,10 @@ export function rematch(matchId: string, byUserId: string): AliasMatch | null {
   if (!m || m.status !== 'finished' || m.hostId !== byUserId) return null;
   m.status = 'waiting';
   m.players = m.players.filter(p => p.connected);
-  m.players.forEach((p, i) => { p.seat = i; });
   if (m.players.length === 0) { matches.delete(matchId); return null; }
   if (!m.players.some(p => p.userId === m.hostId)) m.hostId = m.players[0]!.userId;
+  seatWaiting(m, m.maxPlayers, w => ({ userId: w.userId, socketId: w.socketId, nickname: w.nickname, seat: m.players.length, connected: true, team: (m.players.filter(p => p.team === 0).length <= m.players.filter(p => p.team === 1).length ? 0 : 1) as 0 | 1, ...person(w) }));
+  m.players.forEach((p, i) => { p.seat = i; });
   // The deck is not reshuffled: this table has already seen everything behind deckPos, and a rematch
   // that dealt those words again would be a game played from memory.
   m.scores = [0, 0];
@@ -505,6 +516,7 @@ export function getSafeState(m: AliasMatch, viewerUserId: string): AliasPublicSt
     amDescriber,
     myTeam: viewer?.team ?? null,
     amSpectator: !viewer && isSpectator(m, viewerUserId),
+    amWaiting: !viewer && isSpectator(m, viewerUserId) && !!(m as { waiting?: Set<string> }).waiting?.has(viewerUserId),
     canModerate: viewerUserId === m.hostId || !!(viewer?.staff || m.spectators.find(sp => sp.userId === viewerUserId)?.staff),
     winner: m.winner,
     dissolved: m.dissolved,

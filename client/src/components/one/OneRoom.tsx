@@ -283,7 +283,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     return withExit(
       <Shell title={S.room} sub={amSpectator ? S.spectating : S.roomSub} onClose={() => setExit(true)} back="door" right={<>{eye}</>}>
         {voiceBar}
-        {amSpectator && <div style={{ padding: '0 12px 8px' }}><SpectatorBanner accent={ACCENT} /></div>}
+        {amSpectator && <div style={{ padding: '0 12px 8px' }}><SpectatorBanner accent={ACCENT} waiting={!!room?.amWaiting} /></div>}
         <div className="flex-1 min-h-0 overflow-y-auto">
           <Lobby room={room} isHost={isHost} amSpectator={amSpectator} start={() => { void start(); }} error={error} clearError={clearError} onPick={pickPlayer} onRoles={() => setRoles(true)} />
         </div>

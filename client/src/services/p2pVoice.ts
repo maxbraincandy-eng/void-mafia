@@ -456,6 +456,7 @@ export async function p2pJoin(identity: string, room: string, publish: boolean, 
   if (wantPublish) await getMic();
   if (localStream) { relaySetStream(sendStream()); relaySetMic(micOn); }
   if (my !== seq) return { publish: false };
+  for (const p of res.peers as Array<{ sid: string; identity: string; publish: boolean; hidden?: boolean }>) known.set(p.sid, { identity: p.identity, publish: p.publish !== false, hidden: p.hidden === true }); // the relay asks who a sid is even when its direct line is down
   for (const p of res.peers as Array<{ sid: string; identity: string; publish: boolean; hidden?: boolean }>) void offerTo(p.sid, p.identity, p.publish, 0, p.hidden === true).catch(() => {});
   startMeter();
   startChecker();

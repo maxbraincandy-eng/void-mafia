@@ -46,6 +46,8 @@ export interface Table<P extends Seat = Seat> {
   kicked: Set<string>;
   /** When each "wake up" was last sent, by `from>to`, so nobody can be buzzed over and over. */
   nudgedAt: Map<string, number>;
+  /** Watchers who came in while a game was going on and take a seat when the next game starts (subset of `spectators`; made on first use). */
+  waiting?: Set<string>;
 }
 
 /** A table has room for this many watchers; past it the screen is a crowd, not an audience. */
@@ -79,10 +81,48 @@ export function addWatcher(m: Table, userId: string, socketId: string, nickname:
 }
 
 /** A watcher gets up. Nothing happens to the game. Whether anything was removed. */
-export function dropWatcher(m: Pick<Table, 'spectators'>, userId: string): boolean {
+export function dropWatcher(m: Pick<Table, 'spectators'> & { waiting?: Set<string> }, userId: string): boolean {
+  m.waiting?.delete(userId);
   const before = m.spectators.length;
   m.spectators = m.spectators.filter(s => s.userId !== userId);
   return m.spectators.length !== before;
+}
+
+export const isWaiting = (m: Pick<Table, 'spectators'> & { waiting?: Set<string> }, userId: string): boolean => !!m.waiting?.has(userId) && isWatcher(m, userId);
+export const waitingCount = (m: Pick<Table, 'spectators'> & { waiting?: Set<string> }): number => m.spectators.filter(s => m.waiting?.has(s.userId)).length;
+
+/** Is there a place for one more waiting person? The seats taken plus the people waiting must stay within the table's size. */
+export const canWait = (m: Table, max: number): boolean => m.players.length + waitingCount(m) < max;
+
+/**
+ * Coming into a table whose game is going on: watch it like a spectator, and wait for a seat in the next game. Null when removed from this
+ * table, the crowd is full, or the seats of the next game are already all spoken for. Somebody already waiting is simply back.
+ */
+export function waitAtTable(m: Table, max: number, userId: string, socketId: string, nickname: string, who?: Who): { isNew: boolean } | null {
+  const again = isWaiting(m, userId);
+  if (!again && !canWait(m, max)) return null;
+  const r = addWatcher(m, userId, socketId, nickname, who);
+  if (!r) return null;
+  (m.waiting ??= new Set()).add(userId);
+  return r;
+}
+
+/**
+ * The next game is being set up: the people waiting sit down (in the order they came), as far as the table has room. `make` builds the game's own
+ * seat from the watcher. Returns who sat down.
+ */
+export function seatWaiting<P extends Seat>(m: Table<P>, max: number, make: (s: Seat) => P): P[] {
+  const out: P[] = [];
+  if (!m.waiting?.size) return out;
+  for (const s of m.spectators.slice()) {
+    if (!m.waiting.has(s.userId)) continue;
+    if (m.kicked.has(s.userId) || !s.connected) { dropWatcher(m, s.userId); continue; }
+    if (m.players.length >= max) break;
+    const p = make(s);
+    m.players.push(p); out.push(p);
+    dropWatcher(m, s.userId);
+  }
+  return out;
 }
 
 /**
@@ -145,9 +185,9 @@ export const publicWatchers = (m: Pick<Table, 'spectators'>): Array<{ userId: st
 export const watcherCount = (m: Pick<Table, 'spectators'>): number => visibleWatchers(m.spectators.filter(s => s.connected)).length;
 
 /** What this viewer is, at this table: watching, and may they remove people. */
-export function viewerFlags(m: Table, viewerUserId: string): { amSpectator: boolean; canModerate: boolean } {
+export function viewerFlags(m: Table, viewerUserId: string): { amSpectator: boolean; canModerate: boolean; amWaiting: boolean } {
   const viewer = m.players.find(p => p.userId === viewerUserId) ?? m.spectators.find(s => s.userId === viewerUserId);
-  return { amSpectator: !m.players.some(p => p.userId === viewerUserId) && isWatcher(m, viewerUserId), canModerate: viewerUserId === m.hostId || !!viewer?.staff };
+  return { amSpectator: !m.players.some(p => p.userId === viewerUserId) && isWatcher(m, viewerUserId), canModerate: viewerUserId === m.hostId || !!viewer?.staff, amWaiting: isWaiting(m, viewerUserId) };
 }
 
 // ── Voice ───────────────────────────────────────────────────────────────────────

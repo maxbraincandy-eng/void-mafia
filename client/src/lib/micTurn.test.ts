@@ -1,7 +1,7 @@
 /** npx tsx --test src/lib/micTurn.test.ts — the microphone at a speaker's turn: a tap gets it, and a gate can never leave a speaker permanently muted. */
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { micWasOn, tapAction, shouldResumeMic, needsTapState, noTapState, type TapCtx } from './micTurn.js';
+import { micWasOn, tapAction, shouldResumeMic, needsPublishUpgrade, needsTapState, noTapState, type TapCtx } from './micTurn.js';
 
 const ctx = (o: Partial<TapCtx> = {}): TapCtx => ({ publishing: true, dead: false, forceMuted: false, micEnabled: false, micNeedsTap: false, hasStream: false, intent: true, ...o });
 
@@ -120,4 +120,12 @@ test('a tap that WAS a gesture and still could not open the microphone leaves th
   assert.equal(a, 'open'); assert.equal(open(), false);
   assert.deepEqual(needsTapState('turn'), { micEnabled: false, micNeedsTap: true, micTapWhy: 'turn' });
   assert.deepEqual(noTapState, { micNeedsTap: false, micTapWhy: null });
+});
+
+test('a spectator who becomes a player re-joins with publish rights; a publisher never re-joins', () => {
+  assert.equal(needsPublishUpgrade(false, true), true);   // joined listen-only, may speak now
+  assert.equal(needsPublishUpgrade(false, false), false);
+  assert.equal(needsPublishUpgrade(true, true), false);
+  assert.equal(needsPublishUpgrade(true, false), false);  // died: stays on its line, only locked
+  assert.equal(needsPublishUpgrade(null, true), false);   // not joined yet: the normal join handles it
 });

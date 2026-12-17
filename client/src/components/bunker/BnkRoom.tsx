@@ -163,7 +163,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const { enabled: voiceOn } = useLiveKitGate();
-  const lk = useLivekitRoomVoice({ roomId: room ? `bnk_${room.id}` : null, identity: profile?.id ?? null, active: voiceOn && !!room, listenOnly: amSpectator });
+  const lk = useLivekitRoomVoice({ roomId: room ? `bnk_${room.id}` : null, identity: profile?.id ?? (meId || null), active: voiceOn && !!room, listenOnly: amSpectator });
   const gate = useBnkVoiceGate(room, meId, lk, amSpectator);
   const { wakeToast, watchToast } = useTableToasts({ nudgedBy, watchers: room?.spectators, myUserId: room?.myUserId, active: !!room });
   const status = room?.status;
@@ -256,7 +256,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     return withExit(
       <Shell title={S.room} sub={amSpectator ? S.spectating : S.roomSub} onClose={() => setExit(true)} back="door" right={<>{eye}</>}>
         {voiceBar}
-        {amSpectator && <div style={{ padding: '0 12px 8px' }}><SpectatorBanner accent={ACCENT} /></div>}
+        {amSpectator && <div style={{ padding: '0 12px 8px' }}><SpectatorBanner accent={ACCENT} waiting={!!room?.amWaiting} /></div>}
         <div className="flex-1 min-h-0 overflow-y-auto">
           <Lobby room={room} isHost={isHost} amSpectator={amSpectator} start={() => { void start(); }} error={error} clearError={clearError} onPick={pickPlayer} />
         </div>
@@ -310,7 +310,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
         </div>
       )}
       <div className="relative">{voiceBar}</div>
-      {amSpectator && <div className="relative" style={{ padding: '0 12px 6px' }}><SpectatorBanner accent={ACCENT} /></div>}
+      {amSpectator && <div className="relative" style={{ padding: '0 12px 6px' }}><SpectatorBanner accent={ACCENT} waiting={!!room?.amWaiting} /></div>}
       {iAmOut && <div className="relative" style={{ padding: '0 12px 6px' }}><div className="text-center" style={{ padding: '7px 10px', borderRadius: 14, background: 'rgba(193,139,255,.14)', border: '1px solid rgba(193,139,255,.5)' }} data-testid="bnk-ghost"><p className="font-display font-black" style={{ fontSize: 13, margin: 0, color: '#d9b8ff' }}>{S.ghostTitle}</p><p className="font-mono" style={{ fontSize: 10.5, margin: '2px 0 0', color: C.mute }}>{S.ghostSub}</p></div></div>}
       {error && <p className="relative font-mono text-center" style={{ fontSize: 12, color: RED, margin: '0 12px 4px' }} role="alert" onClick={clearError}>{error}</p>}
       <div ref={scrollRef} className="relative flex-1 min-h-0 overflow-y-auto">

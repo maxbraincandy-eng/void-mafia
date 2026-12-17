@@ -51,7 +51,7 @@ export interface GspState {
   spectators: Array<{ userId: string; nickname: string; avatar: string; avatarUrl: string | null; frame: string | null }>;
   startBlock: string | null;
   serverNow: number; engine: number;
-  amSpectator: boolean; canModerate: boolean; myUserId: string;
+  amWaiting?: boolean; amSpectator: boolean; canModerate: boolean; myUserId: string;
 }
 
 export interface GspListItem { id: string; code: string; hostName: string; playerCount: number; bots?: number; maxPlayers: number; status: GspStatus }

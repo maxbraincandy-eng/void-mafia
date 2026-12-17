@@ -132,7 +132,7 @@ test('when the last player goes the watchers are told, and the table goes when t
   assert.equal(getMatch(empty.id), null);
 });
 
-test('tables that can be watched include the ones in play; the open list has only lobbies', () => {
+test('tables that can be watched include the ones in play; the open list has the running ones too', () => {
   const m = lobby('sp10');
   watch(m, 'sp10', 1);
   watch(m, 'sp10', 2);
@@ -142,7 +142,7 @@ test('tables that can be watched include the ones in play; the open list has onl
   assert.equal(inLobby?.status, 'waiting');
 
   assert.ok(startMatch(m.id, 'sp10_host'));
-  assert.equal(listMatches().some(x => x.id === m.id), false, 'a running table is still offered to join');
+  assert.equal(listMatches().some(x => x.id === m.id), true, 'a running table is offered too (joining it means waiting for the next game)');
   const inPlay = listWatchable().find(x => x.id === m.id);
   assert.equal(inPlay?.status, 'play');
   assert.equal(inPlay?.hostName, 'Host');

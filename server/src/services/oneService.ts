@@ -18,7 +18,7 @@ import { chatSay, chatHistory, chatMute, type ChatLine } from './tableChat.js';
 import { aiAvailable, generateStory, type StoryInput } from './oneAi.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
-  nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
+  nudgeTarget, waitAtTable, seatWaiting, canWait, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
 } from './tableKit.js';
 
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
@@ -161,7 +161,13 @@ export function joinMatch(matchId: string, userId: string, socketId: string, nic
     there.socketId = socketId; there.connected = true; playerMatch.set(userId, matchId); m.idleSince = null;
     return { match: m, isNew: false };
   }
-  if (m.status !== 'lobby' || m.players.length >= m.maxPlayers) return null;
+  if (m.status !== 'lobby') {   // a game is going on: watch it, and sit down when the next one starts
+    const w = waitAtTable(m, m.maxPlayers, userId, socketId, nickname, who);
+    if (!w) return null;
+    playerMatch.set(userId, matchId); m.idleSince = null;
+    return { match: m, isNew: w.isNew };
+  }
+  if (m.players.length >= m.maxPlayers) return null;
   dropWatcher(m, userId);
   m.players.push(seatOf(userId, socketId, nickname, who));
   playerMatch.set(userId, matchId);
@@ -263,7 +269,7 @@ const listItem = (m: OneMatch): OneListItem => ({
   id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
   playerCount: humans(m).length, bots: m.players.filter(p => p.bot).length, maxPlayers: m.maxPlayers, status: m.status,
 });
-export const listMatches = (): OneListItem[] => [...matches.values()].filter(m => m.status === 'lobby' && hasSomeoneIn(real(m)) && m.players.length < m.maxPlayers).map(listItem);
+export const listMatches = (): OneListItem[] => [...matches.values()].filter(m => hasSomeoneIn(real(m)) && (m.status === 'lobby' ? m.players.length < m.maxPlayers : canWait(m, m.maxPlayers))).map(listItem);
 export const listWatchable = (): OneWatchItem[] => [...matches.values()].filter(m => hasSomeoneIn(real(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
 
 // ── The lobby and the start ─────────────────────────────────────────────────────
@@ -601,6 +607,7 @@ export function rematch(matchId: string, byUserId: string): Done {
   m.players = m.players.filter(p => p.connected && !p.left);
   if (real(m).length === 0) { closeMatch(m); return no(E.closed); }
   if (!m.players.some(p => p.userId === m.hostId)) m.hostId = nextHost(real(m))!;
+  seatWaiting(m, m.maxPlayers, w => seatOf(w.userId, w.socketId, w.nickname, w));
   m.status = 'lobby'; m.phase = 'deal'; m.game = null; m.story = 'off'; m.storyText = null;
   return { ok: true, match: m };
 }

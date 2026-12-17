@@ -176,13 +176,13 @@ test('a watcher can walk out, drop out, and come back; it changes nothing for th
   assert.equal(m.status, 'waiting');
 });
 
-test('the lists: the open one has lobbies, the watch one has games in play too', () => {
+test('the lists: the open one has lobbies and running games, the watch one has games in play too', () => {
   const m = table('lt7');
   watch(m, 'lt7', 1);
   assert.ok(listMatches().some(x => x.id === m.id));
   assert.equal(listWatchable().find(x => x.id === m.id)?.spectatorCount, 1);
   assert.ok(startMatch(m.id, pid('lt7', 0)));
-  assert.equal(listMatches().some(x => x.id === m.id), false);
+  assert.equal(listMatches().find(x => x.id === m.id)?.status, 'writing', 'a running table is offered too (waiting for the next game)');
   const live = listWatchable().find(x => x.id === m.id);
   assert.equal(live?.status, 'writing');
   assert.equal(live?.hostName, 'P0');

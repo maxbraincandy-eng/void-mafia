@@ -14,7 +14,8 @@
  *   const voice = useLivekitVoice();
  *   <button onClick={voice.toggleMic}>{voice.micEnabled ? '🎙' : '🔇'}</button>
  */
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
+import { needsPublishUpgrade } from '@/lib/micTurn';
 import { useGameStore } from '@/store/gameStore';
 import { socket } from '@/lib/socket';
 import type { PlayerPublic } from '@/types/index';
@@ -83,12 +84,15 @@ export function useLivekitRoomVoice(opts: LivekitRoomVoiceOpts) {
  */
 export function useLivekitRoomJoin({ roomId, identity, active, listenOnly = false }: LivekitRoomVoiceOpts): void {
   const on = active && !!roomId && !!identity;
+  const joinedPublish = useRef<boolean | null>(null);
 
   // Auto-join / leave: room id maps 1:1 to a LiveKit room of the same name.
   useEffect(() => {
     if (on && roomId && identity) {
+      joinedPublish.current = !listenOnly;
       joinLiveKitVoice(identity, roomId, { alive: !listenOnly }).catch(() => {});
     } else {
+      joinedPublish.current = null;
       leaveLiveKitVoice().catch(() => {});
     }
     // listenOnly handled in the next effect so a mid-session death/ghost toggle
@@ -99,7 +103,13 @@ export function useLivekitRoomJoin({ roomId, identity, active, listenOnly = fals
   useEffect(() => {
     if (!on) return;
     setLiveKitDead(listenOnly).catch(() => {});
-  }, [on, listenOnly]);
+    // A line made listen-only (a spectator's, a dead player's) has no microphone path on any transport: when he becomes a player the join
+    // is made again WITH publish rights (the lock/listen state is module-level and survives; the server re-checks the rights at the join).
+    if (needsPublishUpgrade(joinedPublish.current, !listenOnly) && roomId && identity) {
+      joinedPublish.current = true;
+      void leaveLiveKitVoice({ switching: true }).catch(() => {}).then(() => joinLiveKitVoice(identity, roomId, { alive: true })).catch(() => {});
+    }
+  }, [on, listenOnly]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Leave on unmount.
   useEffect(() => () => { leaveLiveKitVoice().catch(() => {}); }, []);

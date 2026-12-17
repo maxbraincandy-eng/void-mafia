@@ -57,3 +57,6 @@ export function shouldResumeMic(o: { resumeMic?: boolean; lockHadNeedTap: boolea
 /** The state to show after an automatic attempt to open the microphone failed: a visible, pulsing "tap" (turn: it is his turn now; join: just joined). */
 export const needsTapState = (why: 'join' | 'turn'): { micEnabled: false; micNeedsTap: true; micTapWhy: 'join' | 'turn' } => ({ micEnabled: false, micNeedsTap: true, micTapWhy: why });
 export const noTapState = { micNeedsTap: false as const, micTapWhy: null };
+
+/** A line joined listen-only (`joinedPublish` false: a spectator's, a dead player's) must be joined again when he may speak; a line that had publish rights keeps them. */
+export const needsPublishUpgrade = (joinedPublish: boolean | null, wantPublish: boolean): boolean => joinedPublish === false && wantPublish;

@@ -34,7 +34,7 @@ export interface LiesPublicState {
   /** Who is watching — shown to everyone. */
   spectators: { userId: string; nickname: string; avatar: string; avatarUrl: string | null; frame: string | null }[];
   /** The viewer is watching, not playing. */
-  amSpectator: boolean;
+  amWaiting?: boolean; amSpectator: boolean;
   /** The viewer may remove people from this table: the host, or staff. */
   canModerate: boolean;
   settings: { rounds: number; writeSeconds: number; guessSeconds: number };

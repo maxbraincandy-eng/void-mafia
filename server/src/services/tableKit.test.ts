@@ -14,7 +14,7 @@ import { strict as assert } from 'assert';
 
 import {
   addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, publicWatchers, viewerFlags, voiceRights, person, lookOf,
-  isWatcher, isPlayer, hasSomeoneIn, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, type Table, type Seat,
+  waitAtTable, seatWaiting, canWait, waitingCount, isWaiting, isWatcher, isPlayer, hasSomeoneIn, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, type Table, type Seat,
 } from './tableKit.js';
 
 const seat = (userId: string, extra: Partial<Seat> = {}): Seat =>
@@ -32,9 +32,9 @@ test('a watcher sits at the screen and not at the table', () => {
   assert.equal(isWatcher(m, 'eve'), true);
   assert.equal(isPlayer(m, 'eve'), false);
   assert.deepEqual(publicWatchers(m), [{ userId: 'eve', nickname: 'Eve', avatar: '👀', avatarUrl: null, frame: null }]);
-  assert.deepEqual(viewerFlags(m, 'eve'), { amSpectator: true, canModerate: false });
-  assert.deepEqual(viewerFlags(m, 'bo'), { amSpectator: false, canModerate: false });
-  assert.deepEqual(viewerFlags(m, 'ann'), { amSpectator: false, canModerate: true });
+  assert.deepEqual(viewerFlags(m, 'eve'), { amSpectator: true, canModerate: false, amWaiting: false });
+  assert.deepEqual(viewerFlags(m, 'bo'), { amSpectator: false, canModerate: false, amWaiting: false });
+  assert.deepEqual(viewerFlags(m, 'ann'), { amSpectator: false, canModerate: true, amWaiting: false });
 });
 
 test('the same watcher twice is one pair of eyes; a player who asks to watch is back at their own seat', () => {
@@ -157,4 +157,32 @@ test('the voice room: the players may be heard; a watcher, or anyone who only kn
   assert.equal(rights('alias_t1', 'ann'), null, 'another game\'s room was ruled on');
   assert.equal(rights('mafia_room_1', 'ann'), null);
   assert.equal(rights('liesel_t1', 'ann'), null, 'a room that only starts the same was ruled on');
+});
+
+test('waiting for the next game: watches meanwhile, counts against the seats, is seated in order, and is forgotten on leaving', () => {
+  const m = table();
+  assert.equal(canWait(m, 4), true);
+  assert.deepEqual(waitAtTable(m, 4, 'eve', 's_eve', 'Eve'), { isNew: true });
+  assert.equal(isWaiting(m, 'eve'), true);
+  assert.equal(viewerFlags(m, 'eve').amWaiting, true);
+  assert.equal(viewerFlags(m, 'eve').amSpectator, true, 'a waiting person watches like a spectator');
+  assert.equal(canWait(m, 4), false, 'three seats + one waiting = a full table of four');
+  assert.equal(waitAtTable(m, 4, 'fay', 's_fay', 'Fay'), null, 'no seat is left for her');
+  assert.deepEqual(waitAtTable(m, 4, 'eve', 's_eve2', 'Eve'), { isNew: false }, 'the same person coming back is not a second one');
+  assert.equal(waitingCount(m), 1);
+  const sat = seatWaiting(m, 4, s => ({ ...s }));
+  assert.deepEqual(sat.map(p => p.userId), ['eve']);
+  assert.equal(isPlayer(m, 'eve'), true);
+  assert.equal(isWatcher(m, 'eve'), false);
+  assert.equal(isWaiting(m, 'eve'), false);
+  // leaving clears the wait; a table with no room seats nobody; a removed or gone person is not seated
+  const n = table(); n.players.pop();
+  waitAtTable(n, 4, 'gus', 's_g', 'Gus'); dropWatcher(n, 'gus');
+  assert.equal(waitingCount(n), 0); assert.equal(seatWaiting(n, 4, s => ({ ...s })).length, 0);
+  waitAtTable(n, 4, 'hal', 's_h', 'Hal'); waitAtTable(n, 4, 'ivy', 's_i', 'Ivy');
+  n.spectators.find(s => s.userId === 'hal')!.connected = false;
+  assert.deepEqual(seatWaiting(n, 4, s => ({ ...s })).map(p => p.userId), ['ivy'], 'the one who left is not given a seat');
+  const full = table(); waitAtTable(full, 4, 'jo', 's_j', 'Jo');
+  assert.deepEqual(seatWaiting(full, 3, s => ({ ...s })), [], 'no room: stays waiting');
+  assert.equal(isWaiting(full, 'jo'), true);
 });

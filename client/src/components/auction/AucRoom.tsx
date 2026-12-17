@@ -775,7 +775,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     return withExit(
       <Shell title="ოთახი" sub={amSpectator ? 'უყურებ და უსმენ' : 'მოიწვიე მეგობრები კოდით'} onClose={() => setExit(true)} back="door" right={<><MuteButton />{eye}</>}>
         {voiceBar}
-        {amSpectator && <div style={{ padding: '0 12px 8px' }}><SpectatorBanner accent={ACCENT} /></div>}
+        {amSpectator && <div style={{ padding: '0 12px 8px' }}><SpectatorBanner accent={ACCENT} waiting={!!room?.amWaiting} /></div>}
         <div className="flex-1 min-h-0 overflow-y-auto">
           <Lobby room={room} isHost={isHost} amSpectator={amSpectator} copied={copied} setCopied={setCopied} start={() => { void start(); }} error={error} clearError={clearError} poolSize={poolSize} onPick={pickPlayer}
             onHandOver={p => { if (window.confirm(`ჰოსტობა გადავცე ${p.nickname}-ს? 👑`)) void transferHost(p.userId); }} />

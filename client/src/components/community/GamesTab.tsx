@@ -1202,6 +1202,7 @@ function LiesRow({ match, onJoin }: { match: LiesListItem; onJoin: (code: string
         <div className="flex items-center gap-2 mt-0.5">
           <span className="font-mono text-[12px] text-white/25 tracking-widest">{match.code}</span>
           <span className="font-mono text-[12px] text-white/20">{match.playerCount}/{match.maxPlayers}</span>
+          {match.status !== 'waiting' && <span className="font-mono text-[12px]" style={{ color: '#7fe0a0' }}>● მიმდინარეობს</span>}
         </div>
       </div>
       <button onClick={() => onJoin(match.code)}
@@ -1221,6 +1222,7 @@ function AliasRow({ match, onJoin }: { match: AliasListItem; onJoin: (code: stri
         <div className="flex items-center gap-2 mt-0.5">
           <span className="font-mono text-[12px] text-white/25 tracking-widest">{match.code}</span>
           <span className="font-mono text-[12px] text-white/20">{match.playerCount}/{match.maxPlayers}</span>
+          {match.status !== 'waiting' && <span className="font-mono text-[12px]" style={{ color: '#7fe0a0' }}>● მიმდინარეობს</span>}
         </div>
       </div>
       <button onClick={() => onJoin(match.code)}

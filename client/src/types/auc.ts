@@ -43,7 +43,7 @@ export interface AucState {
   spectators: Array<{ userId: string; nickname: string; avatar: string; avatarUrl: string | null; frame: string | null }>;
   startBlock: string | null;
   serverNow: number; engine: number; coins: number; teamSize: number; stealFee: number; giftFee: number; timeoutSecs: number;
-  amSpectator: boolean; canModerate: boolean; myUserId: string;
+  amWaiting?: boolean; amSpectator: boolean; canModerate: boolean; myUserId: string;
 }
 
 export interface AucListItem { id: string; code: string; hostName: string; playerCount: number; maxPlayers: number; status: AucStatus }

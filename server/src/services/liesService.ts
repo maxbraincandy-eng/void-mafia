@@ -22,7 +22,7 @@ import { randomBytes } from 'crypto';
 import { LIES_QUESTIONS, normalizeAnswer, type LiesQuestion } from '../liesQuestions.js';
 import {
   type Who, type Seat, person, hasSomeoneIn, addWatcher, dropWatcher, isWatcher, kickTarget, handOver, nextHost,
-  nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights,
+  nudgeTarget, waitAtTable, seatWaiting, canWait, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights,
 } from './tableKit.js';
 import { addBotSeat, removeBotSeat, peopleIn, botDue } from './tableBots.js';
 import { botBluff, botGuess } from './liesBot.js';
@@ -191,7 +191,7 @@ const listItem = (m: LiesMatch): LiesListItem => ({
 });
 
 export function listMatches(): LiesListItem[] {
-  return [...matches.values()].filter(m => m.status === 'waiting' && hasSomeoneIn(peopleIn(m))).map(listItem);
+  return [...matches.values()].filter(m => m.status !== 'finished' && !m.dissolved && hasSomeoneIn(peopleIn(m)) && (m.status === 'waiting' ? m.players.length < m.maxPlayers : canWait(m, m.maxPlayers))).map(listItem);
 }
 
 /** Tables a viewer can sit down to watch: in the lobby or in play, with somebody still there. */
@@ -205,7 +205,14 @@ export function joinMatch(matchId: string, userId: string, socketId: string, nic
   if (!m || m.kicked.has(userId)) return null;
   const ex = m.players.find(p => p.userId === userId);
   if (ex) { ex.socketId = socketId; ex.connected = true; playerMatch.set(userId, matchId); return { match: m, isNew: false }; }
-  if (m.status !== 'waiting' || m.players.length >= m.maxPlayers) return null;
+  if (m.status !== 'waiting') {   // a game is going on: watch it, and sit down when the next one starts
+    if (m.status === 'finished' || m.dissolved) return null;
+    const w = waitAtTable(m, m.maxPlayers, userId, socketId, nickname, who);
+    if (!w) return null;
+    playerMatch.set(userId, matchId);
+    return { match: m, isNew: w.isNew };
+  }
+  if (m.players.length >= m.maxPlayers) return null;
   // Somebody watching who takes a seat is a player now, not both.
   dropWatcher(m, userId);
   m.players.push({ userId, socketId, nickname, seat: m.players.length, connected: true, score: 0, bluff: null, guessId: null, ...person(who) });
@@ -648,6 +655,7 @@ export function rematch(matchId: string, byUserId: string): LiesMatch | null {
   m.players.forEach((p, i) => { p.seat = i; p.score = 0; p.bluff = null; p.guessId = null; });
   if (peopleIn(m).length === 0) { matches.delete(matchId); return null; }
   if (!m.players.some(p => p.userId === m.hostId)) m.hostId = peopleIn(m)[0]!.userId;
+  seatWaiting(m, m.maxPlayers, w => ({ userId: w.userId, socketId: w.socketId, nickname: w.nickname, seat: m.players.length, connected: true, score: 0, bluff: null, guessId: null, ...person(w) }));
   m.departed = []; m.orphanBluffs = [];
   m.status = 'waiting';
   m.round = 0; m.question = null; m.usedQuestionIds = []; m.options = null;

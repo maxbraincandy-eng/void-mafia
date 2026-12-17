@@ -121,11 +121,11 @@ export function WatchersSheet({ watchers, myId, onPick, onClose, accent = '#4d9f
 }
 
 /** What a watcher is, said to them at the top of the table. */
-export function SpectatorBanner({ accent = '#4d9fff' }: { accent?: string }) {
+export function SpectatorBanner({ accent = '#4d9fff', waiting = false }: { accent?: string; waiting?: boolean }) {
   return (
     <div className="mx-3 mt-2 px-3 py-2 rounded-xl flex items-center gap-2 flex-shrink-0" style={{ background: `${accent}14`, border: `1px solid ${accent}4d` }}>
       <EyeIcon size={16} color={accent} />
-      <p className="font-mono text-[12px] text-white/70">უყურებ და უსმენ — შენი ხმა არავის ესმის</p>
+      <p className="font-mono text-[12px] text-white/70">{waiting ? 'ელოდები შემდეგ თამაშს — ახლა უყურებ, შემდეგ ხელზე მაგიდასთან დაგსვამთ' : 'უყურებ და უსმენ — შენი ხმა არავის ესმის'}</p>
     </div>
   );
 }

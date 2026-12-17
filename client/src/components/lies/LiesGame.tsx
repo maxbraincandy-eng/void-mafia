@@ -205,7 +205,7 @@ export function LiesGame() {
         </div>
       </div>
 
-      {amSpectator && match.status !== 'finished' && <SpectatorBanner accent={ACCENT} />}
+      {amSpectator && match.status !== 'finished' && <SpectatorBanner accent={ACCENT} waiting={!!match?.amWaiting} />}
 
       {/* Voice — the bar, and the verified voice changer beside it. A watcher only listens, so no changer. */}
       {livekitEnabled && match.status !== 'finished' && (
