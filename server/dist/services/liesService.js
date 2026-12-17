@@ -20,7 +20,7 @@
  */
 import { randomBytes } from 'crypto';
 import { LIES_QUESTIONS, normalizeAnswer } from '../liesQuestions.js';
-import { person, hasSomeoneIn, addWatcher, dropWatcher, isWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, } from './tableKit.js';
+import { person, hasSomeoneIn, addWatcher, dropWatcher, isWatcher, kickTarget, handOver, nextHost, nudgeTarget, waitAtTable, seatWaiting, canWait, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, } from './tableKit.js';
 import { addBotSeat, removeBotSeat, peopleIn, botDue } from './tableBots.js';
 import { botBluff, botGuess } from './liesBot.js';
 export const TRUTH_POINTS = 1000;
@@ -73,7 +73,7 @@ const listItem = (m) => ({
     playerCount: m.players.length, bots: m.players.filter(p => p.bot).length, maxPlayers: m.maxPlayers, status: m.status,
 });
 export function listMatches() {
-    return [...matches.values()].filter(m => m.status === 'waiting' && hasSomeoneIn(peopleIn(m))).map(listItem);
+    return [...matches.values()].filter(m => m.status !== 'finished' && !m.dissolved && hasSomeoneIn(peopleIn(m)) && (m.status === 'waiting' ? m.players.length < m.maxPlayers : canWait(m, m.maxPlayers))).map(listItem);
 }
 /** Tables a viewer can sit down to watch: in the lobby or in play, with somebody still there. */
 export function listWatchable() {
@@ -91,7 +91,16 @@ export function joinMatch(matchId, userId, socketId, nickname, who) {
         playerMatch.set(userId, matchId);
         return { match: m, isNew: false };
     }
-    if (m.status !== 'waiting' || m.players.length >= m.maxPlayers)
+    if (m.status !== 'waiting') { // a game is going on: watch it, and sit down when the next one starts
+        if (m.status === 'finished' || m.dissolved)
+            return null;
+        const w = waitAtTable(m, m.maxPlayers, userId, socketId, nickname, who);
+        if (!w)
+            return null;
+        playerMatch.set(userId, matchId);
+        return { match: m, isNew: w.isNew };
+    }
+    if (m.players.length >= m.maxPlayers)
         return null;
     // Somebody watching who takes a seat is a player now, not both.
     dropWatcher(m, userId);
@@ -599,6 +608,7 @@ export function rematch(matchId, byUserId) {
     }
     if (!m.players.some(p => p.userId === m.hostId))
         m.hostId = peopleIn(m)[0].userId;
+    seatWaiting(m, m.maxPlayers, w => ({ userId: w.userId, socketId: w.socketId, nickname: w.nickname, seat: m.players.length, connected: true, score: 0, bluff: null, guessId: null, ...person(w) }));
     m.departed = [];
     m.orphanBluffs = [];
     m.status = 'waiting';

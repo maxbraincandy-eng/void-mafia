@@ -116,6 +116,7 @@ export interface AliasPublicState {
     myTeam: 0 | 1 | null;
     /** The viewer is watching, not playing. */
     amSpectator: boolean;
+    amWaiting?: boolean;
     /** The viewer may remove people from this table: they are the host, or staff. */
     canModerate: boolean;
     winner: 0 | 1 | null;

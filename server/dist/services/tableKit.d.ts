@@ -39,6 +39,8 @@ export interface Table<P extends Seat = Seat> {
     kicked: Set<string>;
     /** When each "wake up" was last sent, by `from>to`, so nobody can be buzzed over and over. */
     nudgedAt: Map<string, number>;
+    /** Watchers who came in while a game was going on and take a seat when the next game starts (subset of `spectators`; made on first use). */
+    waiting?: Set<string>;
 }
 /** A table has room for this many watchers; past it the screen is a crowd, not an audience. */
 export declare const MAX_SPECTATORS = 30;
@@ -62,7 +64,29 @@ export declare function addWatcher(m: Table, userId: string, socketId: string, n
     isNew: boolean;
 } | null;
 /** A watcher gets up. Nothing happens to the game. Whether anything was removed. */
-export declare function dropWatcher(m: Pick<Table, 'spectators'>, userId: string): boolean;
+export declare function dropWatcher(m: Pick<Table, 'spectators'> & {
+    waiting?: Set<string>;
+}, userId: string): boolean;
+export declare const isWaiting: (m: Pick<Table, "spectators"> & {
+    waiting?: Set<string>;
+}, userId: string) => boolean;
+export declare const waitingCount: (m: Pick<Table, "spectators"> & {
+    waiting?: Set<string>;
+}) => number;
+/** Is there a place for one more waiting person? The seats taken plus the people waiting must stay within the table's size. */
+export declare const canWait: (m: Table, max: number) => boolean;
+/**
+ * Coming into a table whose game is going on: watch it like a spectator, and wait for a seat in the next game. Null when removed from this
+ * table, the crowd is full, or the seats of the next game are already all spoken for. Somebody already waiting is simply back.
+ */
+export declare function waitAtTable(m: Table, max: number, userId: string, socketId: string, nickname: string, who?: Who): {
+    isNew: boolean;
+} | null;
+/**
+ * The next game is being set up: the people waiting sit down (in the order they came), as far as the table has room. `make` builds the game's own
+ * seat from the watcher. Returns who sat down.
+ */
+export declare function seatWaiting<P extends Seat>(m: Table<P>, max: number, make: (s: Seat) => P): P[];
 /**
  * May `byUserId` remove `targetUserId`? The host may, and so may staff — a moderator or admin who is at the
  * table. A host can be removed too (by staff). If so, the person is written down as removed, and returned for
@@ -104,6 +128,7 @@ export declare const watcherCount: (m: Pick<Table, "spectators">) => number;
 export declare function viewerFlags(m: Table, viewerUserId: string): {
     amSpectator: boolean;
     canModerate: boolean;
+    amWaiting: boolean;
 };
 /**
  * Who may be HEARD in a table's voice room: the players. A watcher listens, and so does anybody else who turns

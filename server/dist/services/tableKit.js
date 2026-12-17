@@ -51,9 +51,52 @@ export function addWatcher(m, userId, socketId, nickname, who) {
 }
 /** A watcher gets up. Nothing happens to the game. Whether anything was removed. */
 export function dropWatcher(m, userId) {
+    m.waiting?.delete(userId);
     const before = m.spectators.length;
     m.spectators = m.spectators.filter(s => s.userId !== userId);
     return m.spectators.length !== before;
+}
+export const isWaiting = (m, userId) => !!m.waiting?.has(userId) && isWatcher(m, userId);
+export const waitingCount = (m) => m.spectators.filter(s => m.waiting?.has(s.userId)).length;
+/** Is there a place for one more waiting person? The seats taken plus the people waiting must stay within the table's size. */
+export const canWait = (m, max) => m.players.length + waitingCount(m) < max;
+/**
+ * Coming into a table whose game is going on: watch it like a spectator, and wait for a seat in the next game. Null when removed from this
+ * table, the crowd is full, or the seats of the next game are already all spoken for. Somebody already waiting is simply back.
+ */
+export function waitAtTable(m, max, userId, socketId, nickname, who) {
+    const again = isWaiting(m, userId);
+    if (!again && !canWait(m, max))
+        return null;
+    const r = addWatcher(m, userId, socketId, nickname, who);
+    if (!r)
+        return null;
+    (m.waiting ?? (m.waiting = new Set())).add(userId);
+    return r;
+}
+/**
+ * The next game is being set up: the people waiting sit down (in the order they came), as far as the table has room. `make` builds the game's own
+ * seat from the watcher. Returns who sat down.
+ */
+export function seatWaiting(m, max, make) {
+    const out = [];
+    if (!m.waiting?.size)
+        return out;
+    for (const s of m.spectators.slice()) {
+        if (!m.waiting.has(s.userId))
+            continue;
+        if (m.kicked.has(s.userId) || !s.connected) {
+            dropWatcher(m, s.userId);
+            continue;
+        }
+        if (m.players.length >= max)
+            break;
+        const p = make(s);
+        m.players.push(p);
+        out.push(p);
+        dropWatcher(m, s.userId);
+    }
+    return out;
 }
 /**
  * May `byUserId` remove `targetUserId`? The host may, and so may staff — a moderator or admin who is at the
@@ -117,7 +160,7 @@ export const watcherCount = (m) => visibleWatchers(m.spectators.filter(s => s.co
 /** What this viewer is, at this table: watching, and may they remove people. */
 export function viewerFlags(m, viewerUserId) {
     const viewer = m.players.find(p => p.userId === viewerUserId) ?? m.spectators.find(s => s.userId === viewerUserId);
-    return { amSpectator: !m.players.some(p => p.userId === viewerUserId) && isWatcher(m, viewerUserId), canModerate: viewerUserId === m.hostId || !!viewer?.staff };
+    return { amSpectator: !m.players.some(p => p.userId === viewerUserId) && isWatcher(m, viewerUserId), canModerate: viewerUserId === m.hostId || !!viewer?.staff, amWaiting: isWaiting(m, viewerUserId) };
 }
 // ── Voice ───────────────────────────────────────────────────────────────────────
 /**

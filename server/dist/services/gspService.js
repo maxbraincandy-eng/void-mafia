@@ -13,7 +13,7 @@ import { E, BOT_LINES } from './gspStrings.js';
 import { addBotSeat, removeBotSeat, isTableBot, withoutBots } from './tableBots.js';
 import { chatSay, chatHistory, chatMute } from './tableChat.js';
 import { aiAvailable, generateRecap } from './gspAi.js';
-import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
+import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, waitAtTable, seatWaiting, canWait, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
 export const DEAL_MS = 7000;
 /** The morning: the rumor pops on the board, is typed out, and the silenced are named. */
@@ -110,7 +110,15 @@ export function joinMatch(matchId, userId, socketId, nickname, who) {
         m.idleSince = null;
         return { match: m, isNew: false };
     }
-    if (m.status !== 'lobby' || m.players.length >= m.maxPlayers)
+    if (m.status !== 'lobby') { // a game is going on: watch it, and sit down when the next one starts
+        const w = waitAtTable(m, m.maxPlayers, userId, socketId, nickname, who);
+        if (!w)
+            return null;
+        playerMatch.set(userId, matchId);
+        m.idleSince = null;
+        return { match: m, isNew: w.isNew };
+    }
+    if (m.players.length >= m.maxPlayers)
         return null;
     dropWatcher(m, userId);
     m.players.push(seatOf(userId, socketId, nickname, who));
@@ -239,7 +247,7 @@ const listItem = (m) => ({
     id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
     playerCount: humans(m).length, bots: m.players.filter(p => p.bot).length, maxPlayers: m.maxPlayers, status: m.status,
 });
-export const listMatches = () => [...matches.values()].filter(m => m.status === 'lobby' && hasSomeoneIn(real(m)) && m.players.length < m.maxPlayers).map(listItem);
+export const listMatches = () => [...matches.values()].filter(m => hasSomeoneIn(real(m)) && (m.status === 'lobby' ? m.players.length < m.maxPlayers : canWait(m, m.maxPlayers))).map(listItem);
 export const listWatchable = () => [...matches.values()].filter(m => hasSomeoneIn(real(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
 const no = (error) => ({ ok: false, error });
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) {
@@ -725,6 +733,7 @@ export function rematch(matchId, byUserId) {
     }
     if (!m.players.some(p => p.userId === m.hostId))
         m.hostId = nextHost(real(m));
+    seatWaiting(m, m.maxPlayers, w => seatOf(w.userId, w.socketId, w.nickname, w));
     m.status = 'lobby';
     m.phase = 'deal';
     m.game = null;
