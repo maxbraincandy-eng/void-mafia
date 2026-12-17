@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
+import { VoiceReconnectButton } from '@/components/game/VoiceReconnectButton';
 import type { useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
 import { S } from './oneStrings';
 import { C, BONE } from './oneUi';
@@ -23,6 +24,7 @@ export function VoiceStrip({ voice, closed }: { voice: Voice; closed?: string | 
         <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', background: dot, flexShrink: 0 }} />
         <span className="font-mono flex-1 truncate" style={{ fontSize: 12, color: BONE }}>🎧 {S.voiceTitle}{live ? ` · ${voice.participants}` : ` · ${S.voiceConnecting}`}</span>
         {voice.audioBlocked && live && <button onClick={voice.unlockAudio} className="font-display font-bold" style={{ minHeight: 36, padding: '0 10px', borderRadius: 12, fontSize: 12, color: '#f5c542', border: '1px solid rgba(245,197,66,.5)', background: 'rgba(245,197,66,.16)' }}>{S.voiceSound}</button>}
+        {live && <VoiceReconnectButton compact retry={voice.retry} testId="one-voice-reconnect" />}
         {listen || voice.forceMuted ? <span className="font-mono" style={{ fontSize: 11.5, color: listen ? '#ff8d96' : '#f5c542', whiteSpace: 'nowrap' }} data-testid="one-voice-state">{mic}</span> : (
           <button onClick={voice.toggleMic} disabled={!canMic} data-testid="one-voice-mic" aria-pressed={voice.micEnabled} className="font-mono active:scale-95 transition-transform"
             style={{ minHeight: 40, minWidth: 92, padding: '0 10px', borderRadius: 12, fontSize: 12, color: voice.micEnabled ? '#22d36b' : 'rgba(255,255,255,.7)', border: '1px solid rgba(255,255,255,.18)', background: voice.micEnabled ? 'rgba(34,211,107,.18)' : 'rgba(255,255,255,.05)', opacity: canMic ? 1 : 0.45 }}>{mic}</button>

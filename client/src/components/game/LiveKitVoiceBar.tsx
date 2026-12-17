@@ -16,6 +16,7 @@ import { VoiceDisguiseButton } from '@/components/game/VoiceDisguiseButton';
 import { DISGUISE_LABEL, type Disguise } from '@/lib/voiceDisguise';
 import { VOICE_LABEL } from '@/constants/perks';
 import { MicTapButton, useRegisterVoiceBar } from '@/components/game/MicTapButton';
+import { VoiceReconnectButton } from '@/components/game/VoiceReconnectButton';
 
 /** A small 🔧 that shows what the voice is doing: the microphone's level, and each line — so "it says on but nobody hears" can be seen. */
 function VoiceDebug() {
@@ -89,6 +90,7 @@ export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only
         🎧 {linkLabel ?? STATUS_LABEL[voice.status] ?? voice.status}
         {voice.connected && link !== 'failed' && ` · ${voice.participants}`}
       </span>
+      {link !== 'failed' && voice.status !== 'disconnected' && <VoiceReconnectButton retry={voice.retry} />}
       {link === 'failed' && voice.retry && (
         <button
           onClick={voice.retry}
