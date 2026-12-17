@@ -738,7 +738,9 @@ function switchTransport(to: 'p2p' | 'cfsfu', why: string): Promise<void> {
     if (to === 'p2p') await joinP2P(j.identity, rid, o); else await joinCf(j.identity, rid, o);
     if (gen !== intentGen || state.status === 'disconnected') return;
     if (to === 'p2p') patch({ link: 'p2p' });   // the blue dot: this room goes phone to phone now
-    if (keep.forceMuted) { lockOwed = keep.owed || keep.micWanted; await setLiveKitForceMuted(true, keep.reason); }
+    // The gate may have moved while the transport was changing (nothing was active to apply it to): go by what it is NOW, not by what it was.
+    if (state.forceMuted) { if (!keep.forceMuted) lockOwed = lockOwed || keep.micWanted; else lockOwed = keep.owed || keep.micWanted; await setLiveKitForceMuted(true, state.forceMuteReason ?? keep.reason); }
+    else if (keep.forceMuted && keep.owed && !state.dead && micIntent) { lockOwed = true; await setLiveKitForceMuted(false); }   // the lock lifted meanwhile: its resume had nothing to open
   })().catch(e => { vdbg('switch failed:', e?.message ?? e); }).finally(() => { switching = null; });
   switching = p;
   return p;

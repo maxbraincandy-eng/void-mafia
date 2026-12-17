@@ -122,6 +122,7 @@ function loud(a: AnalyserNode | null): boolean {
 function startMeter(): void {
   if (meter) return;
   meter = setInterval(() => {
+    if (typeof document !== 'undefined' && document.hidden) return;
     const who = new Set<string>();
     if (micOn && loud(localAnalyser)) who.add(myIdentity);
     peers.forEach(p => { if (p.publish && loud(p.analyser)) who.add(p.identity); });

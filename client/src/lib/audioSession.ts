@@ -6,14 +6,13 @@
  *    vibrate hears nothing.
  *  - Media Session metadata/handlers + a looping silent <audio>: the OS treats
  *    the page as a playing media/call session, which delays suspension.
- *  - Screen Wake Lock while visible. Everything is best-effort and no-ops
+ *  - No screen wake lock (heat/battery). Everything is best-effort and no-ops
  *    where unsupported. Browsers may still suspend a page in the background.
  */
 const GAME_NAME = 'Void Mafia';
 
 let active = false;
 let silent: HTMLAudioElement | null = null;
-let wakeLock: { release(): Promise<void> } | null = null;
 let listening = false;
 
 export function hasAudioSession(nav: any = typeof navigator !== 'undefined' ? navigator : undefined): boolean {
@@ -80,7 +79,7 @@ function setMedia(on: boolean): void {
       ms.playbackState = 'playing';
       for (const a of ['play', 'pause', 'stop']) {
         // Keep the session: pressing pause on the lock screen must not kill voice.
-        try { ms.setActionHandler(a, () => { startSilent(); applySession(); }); } catch { /* unsupported action */ }
+        try { ms.setActionHandler(a, () => { if (document.visibilityState === 'hidden') startSilent(); applySession(); }); } catch { /* unsupported action */ }
       }
     } else {
       ms.playbackState = 'none'; ms.metadata = null;
@@ -89,33 +88,17 @@ function setMedia(on: boolean): void {
   } catch { /* ignore */ }
 }
 
-async function takeWakeLock(): Promise<void> {
-  try {
-    if (!active || wakeLock || document.visibilityState !== 'visible') return;
-    const wl = (navigator as any).wakeLock;
-    if (!wl?.request) return;
-    const l = await wl.request('screen');
-    wakeLock = l;
-    l.addEventListener?.('release', () => { if (wakeLock === l) wakeLock = null; });
-  } catch { /* denied / unsupported */ }
-}
-
-function releaseWakeLock(): void {
-  const l = wakeLock; wakeLock = null;
-  try { void l?.release().catch(() => {}); } catch { /* ignore */ }
-}
-
-/** Back on screen (or any resume): re-assert session, silent loop, wake lock. */
+/** Back on screen (or any resume): re-assert the session. The silent loop only runs while hidden
+ *  (keeps the page alive in background; on screen the voice elements already hold the audio session). */
 export function resumeVoiceSession(): void {
   if (!active) return;
-  applySession(); startSilent();
-  if (document.visibilityState === 'visible') void takeWakeLock();
+  applySession();
+  if (document.visibilityState === 'hidden') startSilent(); else pauseSilent();
 }
 
-function onVis(): void {
-  if (document.visibilityState === 'visible') resumeVoiceSession();
-  else releaseWakeLock(); // the browser drops it on hide anyway; mic and peers are left running
-}
+function pauseSilent(): void { try { if (silent && !silent.paused) silent.pause(); } catch { /* ignore */ } }
+
+function onVis(): void { resumeVoiceSession(); }
 
 /** Call when a voice room opens (true) or closes (false). Safe to call repeatedly. */
 export function setVoiceSessionActive(on: boolean): void {
@@ -124,11 +107,10 @@ export function setVoiceSessionActive(on: boolean): void {
   active = on;
   try {
     if (on) {
-      applySession(); startSilent(); setMedia(true);
+      applySession(); setMedia(true); if (document.visibilityState === 'hidden') startSilent();
       if (!listening) { listening = true; document.addEventListener('visibilitychange', onVis); window.addEventListener('pageshow', onVis); }
-      void takeWakeLock();
     } else {
-      stopSilent(); setMedia(false); releaseWakeLock();
+      stopSilent(); setMedia(false);
       if (listening) { listening = false; document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pageshow', onVis); }
     }
   } catch { /* best effort */ }

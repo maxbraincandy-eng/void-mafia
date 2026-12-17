@@ -83,7 +83,7 @@ export function RoleGlyph({ emoji, size = 24 }: { emoji: string; size?: number }
 /** Drifting mist (pure CSS gradients) and a vignette: the air of every screen. */
 export function Mist({ strong = false }: { strong?: boolean }) {
   const blob = (left: string, top: string, w: number, dur: number, delay: number, col: string): CSSProperties => ({
-    position: 'absolute', left, top, width: w, height: w * 0.55, borderRadius: '50%', filter: 'blur(22px)', opacity: strong ? 0.9 : 0.55,
+    position: 'absolute', left, top, width: w, height: w * 0.55, borderRadius: '50%', opacity: strong ? 0.9 : 0.55,
     background: `radial-gradient(closest-side, ${col}, transparent)`, animation: `azDrift ${dur}s ${delay}s ease-in-out infinite alternate`,
   });
   return (
@@ -165,7 +165,7 @@ export const KEYFRAMES = `
 @keyframes azSpin{to{transform:rotate(360deg)}}
 @keyframes azSigil{0%,100%{opacity:.85}50%{opacity:1}}
 @keyframes azOrb{0%,100%{filter:brightness(1)}50%{filter:brightness(1.35)}}
-@keyframes azPulse{0%,100%{box-shadow:inset 0 0 70px 6px rgba(190,20,40,.0)}50%{box-shadow:inset 0 0 110px 20px rgba(190,20,40,.34)}}
+@keyframes azPulse{0%,100%{opacity:0;box-shadow:inset 0 0 110px 20px rgba(190,20,40,.34)}50%{opacity:1;box-shadow:inset 0 0 110px 20px rgba(190,20,40,.34)}}
 @keyframes azFlip{0%{transform:rotateY(90deg) scale(.88);opacity:.2}60%{transform:rotateY(-8deg) scale(1.03);opacity:1}100%{transform:rotateY(0) scale(1)}}
 @keyframes azRise{0%{transform:translateY(14px);opacity:0}100%{transform:translateY(0);opacity:1}}
 @keyframes azPop{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}
@@ -174,7 +174,7 @@ export const KEYFRAMES = `
 @keyframes azFlash{0%{opacity:0}12%{opacity:.95}100%{opacity:0}}
 @keyframes azBreath{0%,100%{transform:scale(1)}50%{transform:scale(1.025)}}
 @keyframes azFog{0%{transform:translateY(-8%);opacity:.0}100%{transform:translateY(0);opacity:1}}
-@keyframes azRedPulse{0%,100%{box-shadow:inset 0 0 90px 10px rgba(180,10,30,.25)}50%{box-shadow:inset 0 0 160px 40px rgba(220,20,40,.6)}}
+@keyframes azRedPulse{0%,100%{opacity:.4;box-shadow:inset 0 0 160px 40px rgba(220,20,40,.6)}50%{opacity:1;box-shadow:inset 0 0 160px 40px rgba(220,20,40,.6)}}
 @keyframes azBlink2{0%,100%{opacity:1}50%{opacity:.25}}
 @keyframes azFade{0%{opacity:0}100%{opacity:1}}
 @keyframes azGlow{0%,100%{box-shadow:0 0 0 0 rgba(255,42,61,0)}50%{box-shadow:0 0 22px 2px rgba(255,42,61,.55)}}
@@ -184,6 +184,6 @@ export const KEYFRAMES = `
 /** A thing that updates every `ms` and re-renders the parent (for countdowns drawn from the state). */
 export function useNow(ms = 250): number {
   const [n, setN] = useState(Date.now());
-  useEffect(() => { const t = window.setInterval(() => setN(Date.now()), ms); return () => window.clearInterval(t); }, [ms]);
+  useEffect(() => { const t = window.setInterval(() => { if (!document.hidden) setN(Date.now()); }, ms); return () => window.clearInterval(t); }, [ms]);
   return n;
 }

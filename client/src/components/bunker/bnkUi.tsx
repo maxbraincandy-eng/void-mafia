@@ -56,7 +56,7 @@ export function HazardBar({ h = 6, style }: { h?: number; style?: CSSProperties 
 }
 
 /** A dim "dust" layer for the dramatic screens. */
-export function Dust({ n = 22 }: { n?: number }) {
+export function Dust({ n = 12 }: { n?: number }) {
   const dots = Array.from({ length: n }, (_, i) => ({ x: (i * 47) % 100, y: (i * 31 + 7) % 100, d: (i % 7) * 0.5, s: 1 + (i % 3) }));
   return (
     <div aria-hidden className="absolute inset-0 pointer-events-none overflow-hidden">
@@ -66,7 +66,7 @@ export function Dust({ n = 22 }: { n?: number }) {
 }
 
 export const KEYFRAMES = `
-@keyframes bnkPulse{0%,100%{transform:scale(1);filter:drop-shadow(0 0 6px rgba(245,179,1,.35))}50%{transform:scale(1.05);filter:drop-shadow(0 0 16px rgba(245,179,1,.7))}}
+@keyframes bnkPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
 @keyframes bnkDrift{0%,100%{opacity:.1;transform:translateY(0)}50%{opacity:.7;transform:translateY(-12px)}}
 @keyframes bnkFlip{0%{transform:perspective(500px) rotateY(90deg) scale(.92);opacity:.3}60%{transform:perspective(500px) rotateY(-12deg) scale(1.04)}100%{transform:perspective(500px) rotateY(0) scale(1);opacity:1}}
 @keyframes bnkRise{0%{transform:translateY(14px);opacity:0}100%{transform:translateY(0);opacity:1}}
@@ -74,7 +74,7 @@ export const KEYFRAMES = `
 @keyframes bnkShake{0%,100%{transform:translateX(0)}20%{transform:translateX(-7px) rotate(-2deg)}40%{transform:translateX(7px) rotate(2deg)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
 @keyframes bnkOut{0%{filter:none;transform:scale(1)}30%{transform:scale(1.06)}100%{filter:grayscale(1) brightness(.6);transform:scale(.97)}}
 @keyframes bnkBar{0%{width:0}100%{width:var(--w)}}
-@keyframes bnkGlow{0%,100%{box-shadow:0 0 0 0 rgba(245,179,1,.0)}50%{box-shadow:0 0 18px 2px rgba(245,179,1,.55)}}
+@keyframes bnkGlow{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
 @keyframes bnkType{0%{opacity:0;transform:translateY(8px)}100%{opacity:1;transform:translateY(0)}}
 @keyframes bnkSpin{to{transform:rotate(360deg)}}
 @keyframes bnkDoor{0%{transform:scaleX(1)}100%{transform:scaleX(.04)}}

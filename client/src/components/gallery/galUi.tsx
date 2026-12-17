@@ -24,14 +24,15 @@ export function GalIcon({ size = 40 }: { size?: number }) {
 /** Redraws its parent now and then. */
 export function useTick(ms: number): number {
   const [n, setN] = useState(0);
-  useEffect(() => { const t = setInterval(() => setN(x => x + 1), ms); return () => clearInterval(t); }, [ms]);
+  useEffect(() => { const t = setInterval(() => { if (!document.hidden) setN(x => x + 1); }, ms); return () => clearInterval(t); }, [ms]);
   return n;
 }
 
 /** Seconds left in the phase: the server's figure of when the state arrived, counted down on this phone's clock. */
 export function useLeft(left: number, stateAt: number): number {
-  useTick(250);
-  return Math.max(0, left - (Date.now() - stateAt));
+  const rest = Math.max(0, left - (Date.now() - stateAt));
+  useTick(rest > 10_000 ? 500 : 250);   // whole screens re-render on this: slow while there is plenty of time
+  return rest;
 }
 
 export function fmtSecs(ms: number): string {

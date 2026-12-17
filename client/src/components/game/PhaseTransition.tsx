@@ -122,7 +122,7 @@ export function PhaseTransition({ phase, onDone, fullMoon, skipDebate = false, f
                 animate={{ scale: [1, 1.7, 1], opacity: [0.3, 0.65, 0.3] }}
                 transition={{ repeat: Infinity, duration: 1.6, ease: 'easeInOut' }}
                 className="absolute rounded-full"
-                style={{ width: '8rem', height: '8rem', background: `radial-gradient(circle, ${config.color}60, transparent 70%)`, filter: 'blur(12px)' }}
+                style={{ width: '8rem', height: '8rem', background: `radial-gradient(circle, ${config.color}60, transparent 70%)` }}
               />
               <motion.div
                 initial={{ scale: 0.3, rotate: config.rise ? 40 : -40, opacity: 0 }}

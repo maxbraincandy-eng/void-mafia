@@ -35,7 +35,7 @@ export function NewYearLayer({ phase }: { phase: Phase }) {
       {/* ── Ambient: behind the table ─────────────────────────────────── */}
       <div className="fixed inset-0 pointer-events-none overflow-hidden" style={{ zIndex: 0 }} aria-hidden data-testid="newyear-layer">
         <style>{`@keyframes nyFall{0%{transform:translate3d(0,-8vh,0)}100%{transform:translate3d(var(--dx),108vh,0)}}@keyframes nyBlink{0%,100%{opacity:1}50%{opacity:.25}}`}</style>
-        {!still && <Snow count={night ? 34 : 22} />}
+        {!still && <Snow count={night ? 22 : 14} />}
         {/* a tree and a gift in each lower corner — the right ones stay in view when a side menu covers the left */}
         <span className="absolute bottom-3 left-2 text-[28px] select-none" style={{ filter: 'drop-shadow(0 0 10px rgba(52,224,207,0.45))', opacity: 0.8 }}>🎄</span>
         <span className="absolute bottom-3 left-11 text-[20px] select-none" style={{ filter: 'drop-shadow(0 0 8px rgba(255,210,74,0.5))', opacity: 0.75 }}>🎁</span>
@@ -86,7 +86,7 @@ function Snow({ count }: { count: number }) {
         <span key={i} className="absolute select-none"
           style={{
             top: 0, left: `${f.left}%`, width: f.size, height: f.size, borderRadius: '50%', background: '#fff', opacity: f.op,
-            animation: `nyFall ${f.dur}s ${f.delay}s linear infinite`, ['--dx' as string]: f.dx, filter: 'blur(0.4px)',
+            animation: `nyFall ${f.dur}s ${f.delay}s linear infinite`, ['--dx' as string]: f.dx,
           } as React.CSSProperties} />
       ))}
     </>

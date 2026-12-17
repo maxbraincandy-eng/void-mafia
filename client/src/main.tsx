@@ -4,6 +4,12 @@ import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import './styles/globals.css';
 
+// Hidden tab: pause every CSS animation (CSS `html.vm-hidden` rule) so a backgrounded game costs no GPU/CPU.
+try {
+  const syncHidden = () => document.documentElement.classList.toggle('vm-hidden', document.hidden);
+  document.addEventListener('visibilitychange', syncHidden); syncHidden();
+} catch { /* no document */ }
+
 // ── Block browser back/forward navigation ─────────────────────────────
 
 // 1. Sentinel entry — so user has to "go back" past us first

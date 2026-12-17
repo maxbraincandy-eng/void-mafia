@@ -67,9 +67,20 @@ let roomName: string | null = null;
 let listenMuted = false;
 let listenOnly: string | null = null;
 const deaf = (identity: string): boolean => listenMuted || (listenOnly !== null && identity !== listenOnly);
-export function cfSetListenMuted(m: boolean): void { listenMuted = m; pulled.forEach(p => { if (p.el) p.el.muted = deaf(p.pub.identity); }); }
+/** Muted by the game (deaf): the element is muted, paused and its track disabled so nothing is decoded/played; restored on unmute. */
+function applyDeaf(p: Pulled): void {
+  const d = deaf(p.pub.identity);
+  if (p.el) p.el.muted = d;
+  try { if (p.receiver) p.receiver.track.enabled = !d; } catch { /* gone */ }
+  if (d) { try { p.el?.pause(); } catch { /* ignore */ } }
+  else {
+    p.rx = { n: p.rx?.n ?? 0, since: Date.now() };   // judge the track afresh from now
+    if (p.el && p.el.srcObject) void playEl(p.el);
+  }
+}
+export function cfSetListenMuted(m: boolean): void { listenMuted = m; pulled.forEach(applyDeaf); }
 /** A turn-based game (Bunker): only this identity is heard (null = everybody). */
-export function cfSetListenOnly(identity: string | null): void { listenOnly = identity; pulled.forEach(p => { if (p.el) p.el.muted = deaf(p.pub.identity); }); }
+export function cfSetListenOnly(identity: string | null): void { listenOnly = identity; pulled.forEach(applyDeaf); }
 let myIdentity = '';
 let mySid = '';
 let hooks: CfHooks | null = null;
@@ -381,11 +392,12 @@ function attach(key: string, tr: RTCRtpTransceiver): void {
     p.el = el;
   }
   p.el.srcObject = new MediaStream([tr.receiver.track]);
-  void playEl(p.el);
+  try { tr.receiver.track.enabled = !deaf(p.pub.identity); } catch { /* gone */ }
+  if (!deaf(p.pub.identity)) void playEl(p.el);
 }
 
 function playEl(el: HTMLAudioElement): Promise<boolean> {
-  return el.play().then(() => { dbg('audio play ok'); if (![...pulled.values()].some(p => p.el?.paused)) setBlocked(false); return true; })
+  return el.play().then(() => { dbg('audio play ok'); if (![...pulled.values()].some(p => p.el?.paused && !deaf(p.pub.identity))) setBlocked(false); return true; })
     .catch(() => { dbg('audio play blocked'); setBlocked(true); return false; });
 }
 
@@ -523,6 +535,7 @@ async function repairPull(why: string): Promise<void> {
 function startMeter(): void {
   if (meter) return;
   meter = setInterval(() => {
+    if (typeof document !== 'undefined' && document.hidden) return;
     const levels: Array<{ identity: string; level: number }> = [];
     pulled.forEach(p => { try { const s = p.receiver?.getSynchronizationSources()[0]; if (s && typeof s.audioLevel === 'number') levels.push({ identity: p.pub.identity, level: s.audioLevel }); } catch { /* gone */ } });
     const who = speakingFromLevels(levels);
@@ -536,11 +549,12 @@ function startMeter(): void {
   }, 250);
 }
 
-// ── health: once a second ───────────────────────────────────────────────
+// ── health: every 2 s (getStats per pulled track is not free), skipped while the page is hidden ──
+const HEALTH_MS = 2000;
 function startHealth(): void {
   if (health) return;
   lastTick = Date.now();
-  health = setInterval(() => { void healthTick(); }, 1000);
+  health = setInterval(() => { void healthTick(); }, HEALTH_MS);
 }
 
 const packetsOf = async (rx: RTCRtpReceiver): Promise<number> => {
@@ -551,7 +565,7 @@ const packetsOf = async (rx: RTCRtpReceiver): Promise<number> => {
 
 async function healthTick(): Promise<void> {
   const now = Date.now();
-  const frozen = timersFrozen(lastTick, now);   // the page slept (locked phone): the gap says nothing about the line
+  const frozen = timersFrozen(lastTick, now, HEALTH_MS);   // the page slept (locked phone): the gap says nothing about the line
   lastTick = now;
   if (!roomName || recovering || repairing || ticking) return;
   ticking = true;
@@ -563,6 +577,8 @@ async function healthTick(): Promise<void> {
     down = { push: pushV.since, pull: pullV.since };
     if (pushV.verdict === 'recover') { void recover('push'); return; }
     if (pullV.verdict === 'recover') { void repairPull('pcdown'); return; }
+    // hidden page: nobody can act on it and timers are throttled; judge afresh when it is back
+    if (typeof document !== 'undefined' && document.hidden) { pulled.forEach(p => { p.rx = { n: p.rx?.n ?? 0, since: now }; }); return; }
     const stalled: string[] = [];
     await Promise.all([...pulled.entries()].map(async ([key, p]) => {
       let n = 0;
@@ -570,7 +586,7 @@ async function healthTick(): Promise<void> {
       if (pulled.get(key) !== p) return;
       // A publisher whose microphone is OFF (the game locked it: Bunker's other speakers, Azazel/Gossip outside the day) may send nothing: never judged,
       // not even a track that has not delivered a first packet — that case used to re-pull, rebuild the pull line and rejoin, over and over, in every turn.
-      if (!judgeable(peerMic.get(p.pub.sid ?? ''))) { p.rx = { n: Math.max(n, p.rx?.n ?? 0), since: now }; return; }
+      if (deaf(p.pub.identity) || !judgeable(peerMic.get(p.pub.sid ?? ''))) { p.rx = { n: Math.max(n, p.rx?.n ?? 0), since: now }; return; }
       const r = stallStep(p.rx ?? { n: 0, since: p.t0 }, n, now);
       p.rx = r.next;
       if (r.flowing && !p.flowing) { p.flowing = true; p.flowSince = now; repulls = 0; dbg('rx ok after', now - p.t0, 'ms, packets', n); }
@@ -606,7 +622,7 @@ function handleStalled(keys: string[]): void {
 function keepAudioAlive(force = false): void {
   if (ctx && (ctx.state as string) !== 'running' && (ctx.state as string) !== 'closed') void ctx.resume().catch(() => {});
   if (audioBlocked && !force) return;   // already known to need a tap: onGesture() does it, no point in trying (and logging) every second
-  pulled.forEach(p => { if (p.el && p.el.paused && p.el.srcObject) void playEl(p.el); });
+  pulled.forEach(p => { if (p.el && p.el.paused && p.el.srcObject && !deaf(p.pub.identity)) void playEl(p.el); });
 }
 
 // ── diagnostics: kinds only, in the shape voiceDiag.ts already takes ──
@@ -829,7 +845,7 @@ export async function cfJoin(identity: string, room: string, publish: boolean, h
 export async function cfStartAudio(): Promise<boolean> {
   void audioCtx();
   let ok = true;
-  for (const p of pulled.values()) if (p.el) { if (!(await playEl(p.el))) ok = false; }
+  for (const p of pulled.values()) if (p.el && !deaf(p.pub.identity)) { if (!(await playEl(p.el))) ok = false; }
   if (ok) setBlocked(false);
   return ok;
 }

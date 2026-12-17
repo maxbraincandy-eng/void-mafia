@@ -38,7 +38,7 @@ function Tile({ p, room, meId, mode, picked, allowed, onTap, counts }: { p: BnkP
       style={{ padding: '9px 6px 7px', borderRadius: 16, minWidth: 0, opacity: out ? 0.5 : p.connected && !p.left ? 1 : 0.55, filter: out ? 'grayscale(.9)' : undefined,
         background: picked ? 'rgba(245,179,1,.22)' : speaking ? 'rgba(126,224,129,.14)' : 'rgba(255,255,255,0.06)',
         border: `2px solid ${picked ? ACCENT : speaking ? GREEN : pick && allowed ? 'rgba(245,179,1,.45)' : 'rgba(255,255,255,.12)'}`,
-        boxShadow: picked ? `0 0 18px ${ACCENT}77` : speaking ? `0 0 16px ${GREEN}55` : undefined, animation: pick && allowed && !picked ? 'bnkGlow 2.2s infinite' : undefined }}>
+        boxShadow: picked ? `0 0 18px ${ACCENT}77` : speaking ? `0 0 16px ${GREEN}55` : (pick && allowed) ? '0 0 10px rgba(245,179,1,.35)' : undefined, animation: pick && allowed && !picked ? 'bnkGlow 2.2s infinite' : undefined }}>
       <div className="relative">
         <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={42} />
         {out && <span className="absolute" style={{ right: -6, bottom: -4, fontSize: 16 }}>⛔</span>}

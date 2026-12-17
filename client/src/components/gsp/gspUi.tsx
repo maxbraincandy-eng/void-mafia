@@ -135,7 +135,7 @@ export function Bubble({ text, delay = 0, onPop, onTick, testId }: { text: strin
 
 export function useNow(ms = 250): number {
   const [n, setN] = useState(() => Date.now());
-  useEffect(() => { const t = setInterval(() => setN(Date.now()), ms); return () => clearInterval(t); }, [ms]);
+  useEffect(() => { const t = setInterval(() => { if (!document.hidden) setN(Date.now()); }, ms); return () => clearInterval(t); }, [ms]);
   return n;
 }
 

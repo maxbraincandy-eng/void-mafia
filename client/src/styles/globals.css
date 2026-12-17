@@ -790,3 +790,9 @@ html.large-text .text-3xl { font-size: 34px !important; }
 @media (prefers-reduced-motion: reduce) {
   [style*="vmNameShine"] { animation: none !important; background-position: 50% 0 !important; }
 }
+
+/* Heat/battery: nothing animates in a hidden tab; reduced-motion users get decorative loops stopped (spinners stay). */
+html.vm-hidden *, html.vm-hidden *::before, html.vm-hidden *::after { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) {
+  [style*="infinite"]:not([style*="pin"]):not([style*="Spin"]) { animation-iteration-count: 1 !important; }
+}

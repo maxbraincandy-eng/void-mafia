@@ -66,7 +66,7 @@ export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing,
     (socket as any).on(`${prefix}:notice`, h);
     return () => { window.clearTimeout(t); (socket as any).off(`${prefix}:notice`, h); };
   }, [prefix, matchId]);
-  useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, []);
+  useEffect(() => { const t = window.setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 1000); return () => window.clearInterval(t); }, []);
   useTurnFx(!!myTurn && playing);
   useCountdownFx(secsLeft ?? 99, playing && secsLeft !== undefined);
   const wasOver = useRef(over);

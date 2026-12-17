@@ -1242,6 +1242,7 @@ export class WebRTCSession {
       const data = new Uint8Array(analyser.frequencyBinCount);
 
       this.speakingTimer = setInterval(() => {
+        if (document.hidden) return;
         analyser.getByteFrequencyData(data);
 
         const avg = data.reduce((s, v) => s + v, 0) / data.length;
@@ -1256,7 +1257,7 @@ export class WebRTCSession {
             isSpeaking,
           });
         }
-      }, 100);
+      }, 250);
     } catch (e: any) {
       log('local speaking detection failed:', e?.message ?? e);
     }
@@ -1282,6 +1283,7 @@ export class WebRTCSession {
           clearInterval(timer);
           return;
         }
+        if (document.hidden) return;
 
         analyser.getByteFrequencyData(data);
 
@@ -1304,7 +1306,7 @@ export class WebRTCSession {
             });
           }
         }
-      }, 100);
+      }, 250);
     } catch (e: any) {
       log('remote speaking detection failed for', peerId, e?.message ?? e);
     }
