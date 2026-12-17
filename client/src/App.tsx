@@ -33,6 +33,7 @@ import { useStealthRestore } from '@/hooks/useStealthRestore';
 import { WatchChoice } from '@/components/ui/WatchChoice';
 import { useAliasStore } from '@/store/aliasStore';
 import { useGameDock, useDockPill } from '@/store/gameDockStore';
+import { setScreenAwake } from '@/lib/screenAwake';
 import { useSenseiCoopStore } from '@/store/senseiCoopStore';
 import { useYavelaStore } from '@/store/yavelaStore';
 import { useTokoStore } from '@/store/tokoStore';
@@ -462,6 +463,8 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
   const cnMatch       = useCodenamesStore(s => !!s.match);
   // Sensei's and Yavela's rooms: which is open, and whether it is put aside while the room is held.
   const dockOpen = useGameDock(s => s.open);
+  const dockAside = useGameDock(s => s.minimized);
+  useEffect(() => { setScreenAwake('game', !!dockOpen && !dockAside); return () => setScreenAwake('game', false); }, [dockOpen, dockAside]);
   const dockPill = useDockPill();
   const senseiRoomId = useSenseiCoopStore(s => s.room?.id ?? null);
   const yavelaRoomId = useYavelaStore(s => s.room?.id ?? null);

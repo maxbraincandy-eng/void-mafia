@@ -6,7 +6,7 @@
  *    vibrate hears nothing.
  *  - Media Session metadata/handlers + a looping silent <audio>: the OS treats
  *    the page as a playing media/call session, which delays suspension.
- *  - No screen wake lock (heat/battery). Everything is best-effort and no-ops
+ *  - (the screen wake lock lives in lib/screenAwake.ts). Everything is best-effort and no-ops
  *    where unsupported. Browsers may still suspend a page in the background.
  */
 const GAME_NAME = 'Void Mafia';

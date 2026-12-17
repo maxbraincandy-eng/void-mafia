@@ -10,7 +10,9 @@ import { setVoiceSessionActive } from '@/lib/audioSession';
 
 let active = false;
 
+import { setScreenAwake } from './screenAwake';
 export function setNativeVoiceActive(on: boolean): void {
+  setScreenAwake('voice', on);
   setVoiceSessionActive(on); // web side: audio session, media session, wake lock
   if (on === active) return;
   const bridge = (window as any).AndroidVoiceService;
