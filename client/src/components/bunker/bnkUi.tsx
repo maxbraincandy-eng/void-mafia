@@ -85,7 +85,7 @@ export const KEYFRAMES = `
 export function CardChip({ cat, text, full }: { cat: BnkCat; text: string; full?: boolean }) {
   const m = CAT[cat];
   return (
-    <span className="inline-flex items-center" style={{ gap: 4, maxWidth: '100%', padding: '2px 7px', borderRadius: 10, fontSize: 11.5, lineHeight: 1.25, color: '#fff', background: `${m.color}26`, border: `1px solid ${m.color}66` }}>
+    <span className="inline-flex items-center" style={{ gap: 4, maxWidth: '100%', padding: '2px 7px', borderRadius: 10, fontSize: 12, lineHeight: 1.25, color: '#fff', background: `${m.color}26`, border: `1px solid ${m.color}66` }}>
       <span style={{ flexShrink: 0 }}>{m.emoji}</span>
       <span className={full ? '' : 'truncate'} style={{ minWidth: 0 }}>{text}</span>
     </span>
@@ -104,17 +104,17 @@ export function MyCard({ cat, text, shown, onOpen, canOpen, label, w = 128, test
       style={{ width: w, minHeight: 168, padding: '8px 9px 9px', borderRadius: 16, scrollSnapAlign: 'start', background: `linear-gradient(165deg, ${m.color}30, rgba(20,22,16,.96) 62%)`, border: `2px solid ${shown ? m.color : `${m.color}55`}`, boxShadow: shown ? `0 0 16px ${m.color}55` : '0 6px 14px rgba(0,0,0,.35)', animation: shown ? 'bnkFlip .7s both' : undefined }}>
       <div className="flex items-center" style={{ gap: 5 }}>
         <span style={{ fontSize: 19 }}>{m.emoji}</span>
-        <span className="font-display font-black" style={{ fontSize: 11.5, color: m.color, letterSpacing: 0.2 }}>{m.name}</span>
+        <span className="font-display font-black" style={{ fontSize: 12, color: m.color, letterSpacing: 0.2 }}>{m.name}</span>
       </div>
       {blind
         ? <div data-testid={testId ? `${testId}-blind` : undefined} className="flex-1 flex flex-col items-center justify-center text-center" style={{ gap: 4, margin: '8px 0 6px', borderRadius: 10, background: `repeating-linear-gradient(45deg, ${m.color}22 0 6px, rgba(0,0,0,.25) 6px 12px)`, border: `1px dashed ${m.color}77` }}>
           <span style={{ fontSize: 34, filter: 'saturate(.7)' }}>{m.emoji}</span>
-          <span className="font-mono" style={{ fontSize: 9.5, color: 'rgba(255,255,255,.6)', padding: '0 4px' }}>🂠 {label.blind ?? ''}</span>
+          <span className="font-mono" style={{ fontSize: 12, color: 'rgba(255,255,255,.6)', padding: '0 4px' }}>🂠 {label.blind ?? ''}</span>
         </div>
         : <p className="font-display font-bold flex-1" style={{ fontSize: 12.5, lineHeight: 1.4, margin: '8px 0 6px', color: '#fff', overflowWrap: 'anywhere' }}>{text}</p>}
       {canOpen && !shown && onOpen
-        ? <button onClick={onOpen} data-testid={`bnk-open-${cat}`} className="font-display font-black active:scale-95 transition-transform" style={{ height: 40, borderRadius: 12, fontSize: 13.5, color: '#1a1400', background: `linear-gradient(135deg,#ffd24a,${ACCENT})`, border: '1.5px solid rgba(255,255,255,.4)', animation: 'bnkGlow 1.6s infinite' }}>👁 {label.btn}</button>
-        : <span className="font-mono text-center" style={{ fontSize: 10, color: shown ? m.color : 'rgba(255,255,255,.5)' }}>{shown ? `👁 ${label.open}` : `🔒 ${label.hidden}`}</span>}
+        ? <button onClick={onOpen} data-testid={`bnk-open-${cat}`} className="font-display font-black active:scale-95 transition-transform" style={{ height: 44, borderRadius: 12, fontSize: 13.5, color: '#1a1400', background: `linear-gradient(135deg,#ffd24a,${ACCENT})`, border: '1.5px solid rgba(255,255,255,.4)', animation: 'bnkGlow 1.6s infinite' }}>👁 {label.btn}</button>
+        : <span className="font-mono text-center" style={{ fontSize: 12, color: shown ? m.color : 'rgba(255,255,255,.5)' }}>{shown ? `👁 ${label.open}` : `🔒 ${label.hidden}`}</span>}
     </div>
   );
 }

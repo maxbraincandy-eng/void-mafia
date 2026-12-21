@@ -144,7 +144,7 @@ export function RiteButton({ children, onClick, disabled, tone = 'main', testId,
     <button onClick={onClick} disabled={disabled} data-testid={testId} className="font-display font-black active:scale-[0.97] transition-transform disabled:opacity-40"
       style={{ minHeight: 48, padding: sub ? '8px 16px' : '0 16px', borderRadius: 16, fontSize: 15, color: ink, background: bg, border: `1.5px solid ${tone === 'ghost' ? C.line : 'rgba(255,255,255,.2)'}`, boxShadow: tone === 'main' ? '0 0 22px rgba(217,43,67,.28)' : undefined, ...style }}>
       {children}
-      {sub && <span className="font-mono block" style={{ fontSize: 10.5, fontWeight: 500, opacity: 0.8, marginTop: 1, whiteSpace: 'normal', lineHeight: 1.3 }}>{sub}</span>}
+      {sub && <span className="font-mono block" style={{ fontSize: 12, fontWeight: 500, opacity: 0.8, marginTop: 1, whiteSpace: 'normal', lineHeight: 1.3 }}>{sub}</span>}
     </button>
   );
 }
@@ -155,7 +155,7 @@ export function Panel({ children, style, tone }: { children: ReactNode; style?: 
   );
 }
 export function SmallLabel({ children }: { children: ReactNode }) {
-  return <p className="font-mono uppercase" style={{ fontSize: 11, letterSpacing: 2, color: C.mute, margin: '4px 0 8px' }}>{children}</p>;
+  return <p className="font-mono uppercase" style={{ fontSize: 12, letterSpacing: 2, color: C.mute, margin: '4px 0 8px' }}>{children}</p>;
 }
 
 export const KEYFRAMES = `

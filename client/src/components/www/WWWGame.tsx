@@ -15,6 +15,7 @@ import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { WatchBadge, WatchersSheet, SpectatorBanner, useTableToasts, TableToasts, TableName } from '@/components/ui/tableUi';
+import { Button, BottomSheet, IconButton } from '@/components/ui/kit';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
 import type { WWWMatchPublic, WWWTeam, WWWAnswer, WWWPlayer } from '@/types/www';
@@ -40,7 +41,7 @@ function canTakeHost(m: WWWMatchPublic, userId: string): boolean {
 /** A face at the table, tappable: it opens that person's menu. */
 function Face({ p, size, onPick, isHost }: { p: WWWPlayer; size: number; onPick: Pick; isHost?: boolean }) {
   return (
-    <button type="button" onClick={() => onPick(p.userId)} aria-label={p.nickname} className="relative flex-shrink-0 active:scale-90 transition-transform" style={{ borderRadius: '50%', lineHeight: 0 }}>
+    <button type="button" onClick={() => onPick(p.userId)} aria-label={p.nickname} className="relative vmk-hit flex-shrink-0 active:scale-90 transition-transform" style={{ borderRadius: '50%', lineHeight: 0 }}>
       <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={size} dim={!p.connected} />
       {isHost && <span className="absolute" style={{ top: -5, right: -5 }}><CrownIcon size={11} /></span>}
     </button>
@@ -115,9 +116,9 @@ function QuestionCard({ q, index, total }: { q: any; index: number; total: numbe
         className="px-4 py-2 flex items-center gap-2 border-b"
         style={{ borderColor: 'rgba(168,85,247,0.15)', background: 'rgba(168,85,247,0.06)' }}
       >
-        <span className="font-mono text-[12px] text-white/40 uppercase tracking-wide">{q.category}</span>
+        <span className="font-mono text-[12px] text-white/70 uppercase tracking-wide">{q.category}</span>
         <DiffBadge diff={q.difficulty} />
-        <span className="ml-auto font-mono text-[12px] text-white/25">{index + 1}/{total}</span>
+        <span className="ml-auto font-mono text-[12px] text-white/60">{index + 1}/{total}</span>
       </div>
       <div className="px-4 py-5">
         <p className="font-display font-bold text-[18px] text-white leading-relaxed">{q.questionText}</p>
@@ -131,10 +132,10 @@ function VoiceStatusBar({ status, peers }: { status: string; peers: any[] }) {
   const dot = status === 'connected' ? '#22c55e'
     : status === 'failed' ? '#ff2d55'
     : '#f59e0b';
-  const label = status === 'connected' ? `● Voice Connected (${peers.length} peer${peers.length !== 1 ? 's' : ''})`
-    : status === 'failed' ? '✕ Voice Failed'
-    : status === 'disconnected' ? '◌ Voice Off'
-    : '◌ Connecting…';
+  const label = status === 'connected' ? `● ხმა ჩართულია (${peers.length})`
+    : status === 'failed' ? '✕ ხმა ვერ ჩაირთო'
+    : status === 'disconnected' ? '◌ ხმა გამორთულია'
+    : '◌ ხმა ერთვება…';
   return (
     <div
       className="flex items-center gap-2 px-3 py-1.5 rounded-xl"
@@ -160,13 +161,12 @@ function TeamPanel({
   const t = useT();
   const answer: WWWAnswer | undefined = match.answers[team.id];
   const score = match.scores[team.id] ?? 0;
-  const captain = team.captainId ? match.players[team.captainId] : null;
 
   const answerStatus = () => {
     // Another team's answer is hidden until the reveal — but that they have answered is shown.
     if (!answer) return (match.answeredTeams ?? []).includes(team.id)
       ? { text: t.wwwGame.sent, color: '#f59e0b' }
-      : { text: t.wwwGame.waiting, color: 'rgba(255,255,255,0.3)' };
+      : { text: t.wwwGame.waiting, color: 'rgba(255,255,255,0.6)' };
     if (answer.isCorrect === true) return { text: t.wwwGame.correct, color: '#22c55e' };
     if (answer.isCorrect === false) return { text: t.wwwGame.wrong, color: '#ff2d55' };
     return { text: t.wwwGame.sent, color: '#f59e0b' };
@@ -189,14 +189,6 @@ function TeamPanel({
         <span className="font-display font-bold text-xl" style={{ color: team.color }}>{score}</span>
       </div>
 
-      {/* Captain */}
-      {captain && (
-        <button type="button" onClick={() => onPick(captain.userId)} className="w-full px-3 pt-2 pb-1 flex items-center gap-1.5 text-left active:opacity-70">
-          <span className="text-[12px]">👑</span>
-          <span className="font-mono text-[12px] text-white/50 truncate"><TableName userId={captain.userId} name={captain.nickname} /></span>
-        </button>
-      )}
-
       {/* Members */}
       <div className="px-3 pb-2 space-y-0.5">
         {team.playerIds.map(uid => {
@@ -208,13 +200,13 @@ function TeamPanel({
             ? isTalking
             : peer ? speakingSocketIds.includes(peer.socketId) : false;
           return (
-            <button type="button" key={uid} onClick={() => onPick(uid)} className="w-full flex items-center gap-1.5 text-left active:opacity-70">
+            <button type="button" key={uid} onClick={() => onPick(uid)} className="w-full flex items-center gap-1.5 text-left vmk-hit py-0.5 active:opacity-70">
               <span className="flex-shrink-0 transition-all" style={{ borderRadius: '50%', lineHeight: 0, boxShadow: (isSpeaking && p.connected) ? '0 0 0 2px #22c55e' : 'none' }}>
-                <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={18} dim={!p.connected} />
+                <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={20} dim={!p.connected} />
               </span>
               <span
                 className="font-mono text-[12px] truncate"
-                style={{ color: uid === myId ? ACCENT : 'rgba(255,255,255,0.55)' }}
+                style={{ color: uid === myId ? ACCENT : 'rgba(255,255,255,0.8)' }}
               >
                 <TableName userId={p.userId} name={p.nickname} />{uid === myId ? ' ★' : ''}{team.captainId === uid ? ' 👑' : ''}
               </span>
@@ -222,7 +214,7 @@ function TeamPanel({
           );
         })}
         {team.playerIds.length === 0 && (
-          <p className="font-mono text-[12px] text-white/20">{t.wwwGame.empty}</p>
+          <p className="font-mono text-[12px] text-white/60">{t.wwwGame.empty}</p>
         )}
       </div>
 
@@ -260,26 +252,26 @@ function WaitingScreen({
         className="text-center py-5 rounded-2xl"
         style={{ background: 'rgba(168,85,247,0.06)', border: '1px solid rgba(168,85,247,0.2)' }}
       >
-        <p className="font-mono text-[12px] text-white/35 mb-1 uppercase tracking-wide">{t.wwwGame.code}</p>
+        <p className="font-mono text-[12px] text-white/70 mb-1 uppercase tracking-wide">{t.wwwGame.code}</p>
         <p className="font-display font-bold text-4xl tracking-normal" style={{ color: ACCENT }}>{match.code}</p>
-        <p className="font-mono text-[12px] text-white/25 mt-2">{t.wwwGame.shareWithFriends}</p>
+        <p className="font-mono text-[12px] text-white/60 mt-2">{t.wwwGame.shareWithFriends}</p>
       </div>
 
       {/* A code only reaches whoever is already listening. */}
       {!match.amSpectator && <div className="flex justify-center"><GameInviteButton game="www" code={match.code} /></div>}
 
       {/* Host / moderator */}
-      <button type="button" onClick={() => host && onPick(host.userId)} className="w-full text-left rounded-2xl px-4 py-3 flex items-center gap-2.5 active:scale-[0.99] transition-transform" style={{ background: 'rgba(168,85,247,0.08)', border: `1px solid ${ACCENT}30` }}>
+      <button type="button" onClick={() => host && onPick(host.userId)} className="w-full text-left rounded-2xl px-4 py-3 min-h-[56px] flex items-center gap-2.5 active:scale-[0.99] transition-transform" style={{ background: 'rgba(168,85,247,0.08)', border: `1px solid ${ACCENT}30` }}>
         {host ? <PlayerAvatar name={host.nickname} avatar={host.avatar} avatarUrl={host.avatarUrl} frame={host.frame} size={30} dim={!host.connected} /> : <span style={{ fontSize: 18 }}>🎙️</span>}
         <div className="min-w-0">
-          <p className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-widest" style={{ color: ACCENT }}>{t.wwwGame.host}<CrownIcon size={12} /></p>
+          <p className="flex items-center gap-1.5 font-mono text-[12px] uppercase tracking-widest" style={{ color: ACCENT }}>{t.wwwGame.host}<CrownIcon size={12} /></p>
           <p className="font-mono text-[13px] text-white/75 truncate">{host ? <TableName userId={host.userId} name={host.nickname} /> : '—'}{match.hostId === myId ? ` ${t.wwwGame.youParen}` : ''}</p>
         </div>
       </button>
 
       {/* Role picker hint */}
       {!isHost && (
-        <p className="text-center font-mono text-[12px] text-white/40">{t.wwwGame.chooseTeam}</p>
+        <p className="text-center font-mono text-[12px] text-white/60">{t.wwwGame.chooseTeam}</p>
       )}
 
       {/* Teams */}
@@ -298,21 +290,21 @@ function WaitingScreen({
               >
                 <span className="w-2.5 h-2.5 rounded-full" style={{ background: team.color }} />
                 <span className="font-mono text-xs font-bold" style={{ color: team.color }}>{team.name}</span>
-                <span className="ml-auto font-mono text-[11px]" style={{ color: team.color }}>{team.playerIds.length}</span>
+                <span className="ml-auto font-mono text-[12px]" style={{ color: team.color }}>{team.playerIds.length}</span>
               </div>
               <div className="px-3 py-2 space-y-1 flex-1">
                 {team.playerIds.length === 0 ? (
-                  <p className="font-mono text-[12px] text-white/20">{t.wwwGame.noOneYet}</p>
+                  <p className="font-mono text-[12px] text-white/60">{t.wwwGame.noOneYet}</p>
                 ) : team.playerIds.map(uid => (
-                  <button type="button" key={uid} onClick={() => onPick(uid)} className="w-full flex items-center gap-2 text-left active:opacity-70">
+                  <button type="button" key={uid} onClick={() => onPick(uid)} className="w-full flex items-center gap-2 text-left min-h-[44px] active:opacity-70">
                     {match.players[uid]
                       ? <PlayerAvatar name={match.players[uid]!.nickname} avatar={match.players[uid]!.avatar} avatarUrl={match.players[uid]!.avatarUrl} frame={match.players[uid]!.frame} size={20} dim={!match.players[uid]!.connected} />
                       : <span className="w-1.5 h-1.5 rounded-full bg-white/20" />}
                     <span className="font-mono text-[12px] text-white/65 truncate">{match.players[uid] ? <TableName userId={uid} name={match.players[uid]!.nickname} /> : uid}</span>
                     {team.captainId === uid && (
-                      <span className="font-mono text-[11px] px-1.5 rounded-full flex-shrink-0" style={{ background: `${team.color}20`, color: team.color }}>{t.wwwGame.captainShort}</span>
+                      <span className="font-mono text-[12px] px-1.5 rounded-full flex-shrink-0" style={{ background: `${team.color}20`, color: team.color }}>{t.wwwGame.captainShort}</span>
                     )}
-                    {uid === myId && <span className="font-mono text-[11px] text-white/25 flex-shrink-0">{t.wwwGame.youParen}</span>}
+                    {uid === myId && <span className="font-mono text-[12px] text-white/60 flex-shrink-0">{t.wwwGame.youParen}</span>}
                   </button>
                 ))}
               </div>
@@ -320,7 +312,7 @@ function WaitingScreen({
               {!isHost && !mine && (
                 <button
                   onClick={() => onSetRole(team.id as 'team_a' | 'team_b')}
-                  className="m-2 py-2 rounded-xl font-mono text-[12px] font-bold transition-all active:scale-95"
+                  className="m-2 min-h-[44px] rounded-xl font-mono text-[13px] font-bold transition-all active:scale-95"
                   style={{ background: `${team.color}1e`, border: `1px solid ${team.color}55`, color: team.color }}
                 >
                   {t.wwwGame.joinTeam}
@@ -331,12 +323,12 @@ function WaitingScreen({
         })}
       </div>
 
-      <div className="text-center font-mono text-[12px] text-white/30">{t.wwwGame.participants.replace('{n}', String(connectedPlayers.length))}</div>
+      <div className="text-center font-mono text-[12px] text-white/60">{t.wwwGame.participants.replace('{n}', String(connectedPlayers.length))}</div>
 
       {/* Game length — host picks 10 or 15 questions */}
       {isHost && (
         <div className="rounded-2xl px-4 py-3" style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.07)' }}>
-          <p className="font-mono text-[11px] uppercase tracking-widest text-white/35 mb-2 text-center">{t.wwwGame.questionsLabel}</p>
+          <p className="font-mono text-[12px] uppercase tracking-widest text-white/60 mb-2 text-center">{t.wwwGame.questionsLabel}</p>
           <div className="flex gap-2">
             {[10, 15].map(n => {
               const on = (match.settings.questionsCount ?? 10) === n;
@@ -344,11 +336,11 @@ function WaitingScreen({
                 <button
                   key={n}
                   onClick={() => onSetQuestions(n)}
-                  className="flex-1 py-2.5 rounded-xl font-mono text-sm font-bold transition-all active:scale-95"
+                  className="flex-1 min-h-[44px] rounded-xl font-mono text-sm font-bold transition-all active:scale-95"
                   style={{
                     background: on ? 'rgba(168,85,247,0.22)' : 'rgba(255,255,255,0.03)',
                     border: `1px solid ${on ? ACCENT + '60' : 'rgba(255,255,255,0.1)'}`,
-                    color: on ? ACCENT : 'rgba(255,255,255,0.5)',
+                    color: on ? ACCENT : 'rgba(255,255,255,0.75)',
                   }}
                 >
                   {t.wwwGame.questionsCount.replace('{n}', String(n))}
@@ -359,25 +351,20 @@ function WaitingScreen({
         </div>
       )}
       {!isHost && (
-        <p className="text-center font-mono text-[11px] text-white/25">{t.wwwGame.questionGame.replace('{n}', String(match.settings.questionsCount ?? 10))}</p>
+        <p className="text-center font-mono text-[12px] text-white/60">{t.wwwGame.questionGame.replace('{n}', String(match.settings.questionsCount ?? 10))}</p>
       )}
 
       {isHost ? (
         <>
-          <button
-            onClick={onStart}
-            disabled={!bothTeamsReady}
-            className="w-full py-4 rounded-2xl font-display font-bold text-[15px] transition-all active:scale-95 disabled:opacity-40"
-            style={{ background: 'rgba(168,85,247,0.18)', border: `1px solid ${ACCENT}45`, color: ACCENT }}
-          >
+          <Button accent={ACCENT} size="lg" block icon="play" onClick={onStart} disabled={!bothTeamsReady}>
             {t.wwwGame.startGame}
-          </button>
+          </Button>
           {!bothTeamsReady && (
-            <p className="text-center font-mono text-[11px] text-white/30">{t.wwwGame.needOnePerTeam}</p>
+            <p className="text-center font-mono text-[12px] text-white/60">{t.wwwGame.needOnePerTeam}</p>
           )}
         </>
       ) : (
-        <div className="text-center font-mono text-xs text-white/30 py-2">{t.wwwGame.waitingHostStart}</div>
+        <div className="text-center font-mono text-xs text-white/60 py-2">{t.wwwGame.waitingHostStart}</div>
       )}
     </div>
   );
@@ -396,16 +383,12 @@ function QuestionScreen({
     <div className="space-y-4 pt-2">
       <QuestionCard q={q} index={match.currentQuestionIndex} total={match.totalQuestions} />
       {isHost ? (
-        <button
-          onClick={onAdvance}
-          className="w-full py-4 rounded-2xl font-display font-bold text-[15px] transition-all active:scale-95"
-          style={{ background: 'rgba(168,85,247,0.18)', border: `1px solid ${ACCENT}45`, color: ACCENT }}
-        >
+        <Button accent={ACCENT} size="lg" block icon="play" onClick={onAdvance}>
           {t.wwwGame.startDiscussion}
-        </button>
+        </Button>
       ) : (
         <div
-          className="text-center py-4 rounded-2xl font-mono text-xs text-white/35"
+          className="text-center py-4 rounded-2xl font-mono text-xs text-white/60"
           style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}
         >
           {t.wwwGame.hostWillStartDiscussion}
@@ -457,7 +440,7 @@ function DiscussionScreen({
             onPointerDown={() => voice.startTalk(match.id)}
             onPointerUp={() => voice.stopTalk(match.id)}
             onPointerLeave={() => voice.stopTalk(match.id)}
-            className="flex-1 py-3 rounded-xl font-mono text-[13px] font-bold transition-all active:scale-95 select-none"
+            className="flex-1 min-h-[52px] rounded-xl font-mono text-[14px] font-bold transition-all active:scale-95 select-none"
             style={{
               background: voice.isTalking
                 ? 'rgba(168,85,247,0.35)'
@@ -469,7 +452,7 @@ function DiscussionScreen({
               boxShadow: voice.isTalking ? `0 0 16px rgba(168,85,247,0.4)` : 'none',
             }}
           >
-            {voice.isTalking ? '🎙 SPEAKING' : '🎤 HOLD TO TALK'}
+            {voice.isTalking ? '🎙 ლაპარაკობ…' : '🎤 დააჭირე და ილაპარაკე'}
           </button>
         )}
       </div>
@@ -490,14 +473,14 @@ function DiscussionScreen({
               <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: team.color }} />
               <span
                 className="font-mono text-xs flex-1"
-                style={{ color: submitted ? team.color : 'rgba(255,255,255,0.4)' }}
+                style={{ color: submitted ? team.color : 'rgba(255,255,255,0.7)' }}
               >
                 {team.name}
               </span>
               {submitted ? (
-                <span className="font-mono text-[12px] text-white/50">{t.wwwGame.answerSubmitted}</span>
+                <span className="font-mono text-[12px] text-white/65">{t.wwwGame.answerSubmitted}</span>
               ) : (
-                <span className="font-mono text-[12px] text-white/25">{t.wwwGame.waiting}</span>
+                <span className="font-mono text-[12px] text-white/60">{t.wwwGame.waiting}</span>
               )}
             </div>
           );
@@ -507,7 +490,7 @@ function DiscussionScreen({
       {/* Captain answer input */}
       {isCaptain && !isSpectator && !hasSubmitted && (
         <div className="space-y-2">
-          <p className="font-mono text-[12px] text-white/40 uppercase tracking-wide">{t.wwwGame.captainSendAnswer}</p>
+          <p className="font-mono text-[12px] text-white/60 uppercase tracking-wide">{t.wwwGame.captainSendAnswer}</p>
           <div className="flex gap-2">
             <input
               value={answerText}
@@ -516,16 +499,9 @@ function DiscussionScreen({
               placeholder={t.wwwGame.teamAnswerPlaceholder}
               maxLength={200}
               autoFocus
-              className="flex-1 bg-transparent font-mono text-[15px] text-white placeholder-white/20 outline-none px-3 py-3 rounded-xl border border-white/15 focus:border-white/35 transition-colors"
+              className="flex-1 min-w-0 bg-transparent font-mono text-[16px] text-white placeholder-white/40 outline-none px-3 min-h-[48px] rounded-xl border border-white/15 focus:border-white/35 transition-colors"
             />
-            <button
-              onClick={onSubmit}
-              disabled={!answerText.trim()}
-              className="px-4 py-3 rounded-xl font-mono text-sm font-bold transition-all active:scale-95 disabled:opacity-40"
-              style={{ background: 'rgba(168,85,247,0.2)', border: `1px solid ${ACCENT}50`, color: ACCENT }}
-            >
-              ✓
-            </button>
+            <Button accent={ACCENT} icon="check" aria-label="პასუხის გაგზავნა" onClick={onSubmit} disabled={!answerText.trim()} style={{ minWidth: 52, minHeight: 48, padding: 0 }} />
           </div>
         </div>
       )}
@@ -538,7 +514,7 @@ function DiscussionScreen({
         </div>
       )}
       {!isCaptain && !isSpectator && (
-        <div className="text-center font-mono text-xs text-white/30 py-2">
+        <div className="text-center font-mono text-xs text-white/60 py-2">
           {t.wwwGame.onlyCaptainCanSubmit}
         </div>
       )}
@@ -570,10 +546,10 @@ function JudgingScreen({
         className="px-4 py-4 rounded-2xl text-center"
         style={{ background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.25)' }}
       >
-        <p className="font-mono text-[12px] text-white/40 uppercase tracking-wide mb-2">{t.wwwGame.correctAnswer}</p>
+        <p className="font-mono text-[12px] text-white/60 uppercase tracking-wide mb-2">{t.wwwGame.correctAnswer}</p>
         <p className="font-display font-bold text-[18px] text-green-400">{q.correctAnswer}</p>
         {q.explanation && (
-          <p className="font-mono text-[12px] text-white/30 mt-2">{q.explanation}</p>
+          <p className="font-mono text-[12px] text-white/60 mt-2">{q.explanation}</p>
         )}
       </div>
 
@@ -587,7 +563,7 @@ function JudgingScreen({
               className="px-3 py-3 rounded-xl"
               style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}
             >
-              <span className="font-mono text-xs text-white/30">
+              <span className="font-mono text-xs text-white/60">
                 {team.name} {(match.answeredTeams ?? []).includes(team.id) ? '— პასუხი გამოცხადებამდე დამალულია 🔒' : t.wwwGame.noAnswerSubmitted}
               </span>
             </div>
@@ -622,20 +598,20 @@ function JudgingScreen({
                 )}
               </div>
               <div className="px-3 py-3">
-                <p className="font-mono text-[15px] text-white">{answer.answerText || <em className="text-white/30">{t.wwwGame.answerEmpty}</em>}</p>
+                <p className="font-mono text-[15px] text-white">{answer.answerText || <em className="text-white/60">{t.wwwGame.answerEmpty}</em>}</p>
               </div>
               {isHost && !judged && (
                 <div className="px-3 pb-3 flex gap-2">
                   <button
                     onClick={() => onJudge(team.id, true)}
-                    className="flex-1 py-2.5 rounded-xl font-mono text-[13px] font-bold transition-all active:scale-95"
+                    className="flex-1 min-h-[48px] rounded-xl font-mono text-[14px] font-bold transition-all active:scale-95"
                     style={{ background: 'rgba(34,197,94,0.15)', border: '1px solid rgba(34,197,94,0.4)', color: '#22c55e' }}
                   >
                     {t.wwwGame.correct}
                   </button>
                   <button
                     onClick={() => onJudge(team.id, false)}
-                    className="flex-1 py-2.5 rounded-xl font-mono text-[13px] font-bold transition-all active:scale-95"
+                    className="flex-1 min-h-[48px] rounded-xl font-mono text-[14px] font-bold transition-all active:scale-95"
                     style={{ background: 'rgba(255,45,85,0.1)', border: '1px solid rgba(255,45,85,0.35)', color: '#ff2d55' }}
                   >
                     {t.wwwGame.wrong}
@@ -648,7 +624,7 @@ function JudgingScreen({
       </div>
 
       {!isHost && pendingCount > 0 && (
-        <div className="text-center font-mono text-xs text-white/30 py-2">{t.wwwGame.hostCheckingAnswers}</div>
+        <div className="text-center font-mono text-xs text-white/60 py-2">{t.wwwGame.hostCheckingAnswers}</div>
       )}
     </div>
   );
@@ -671,10 +647,10 @@ function RoundResultScreen({
           className="px-4 py-4 rounded-2xl text-center"
           style={{ background: 'rgba(34,197,94,0.06)', border: '1px solid rgba(34,197,94,0.2)' }}
         >
-          <p className="font-mono text-[12px] text-white/40 uppercase tracking-wide mb-2">{t.wwwGame.correctAnswerWas}</p>
+          <p className="font-mono text-[12px] text-white/60 uppercase tracking-wide mb-2">{t.wwwGame.correctAnswerWas}</p>
           <p className="font-display font-bold text-[18px] text-green-400">{q.correctAnswer}</p>
           {q.explanation && (
-            <p className="font-mono text-[12px] text-white/30 mt-2">{q.explanation}</p>
+            <p className="font-mono text-[12px] text-white/60 mt-2">{q.explanation}</p>
           )}
         </div>
       )}
@@ -692,7 +668,7 @@ function RoundResultScreen({
               <div className="flex-1 min-w-0">
                 <p className="font-mono text-xs font-bold" style={{ color: team.color }}>{team.name}</p>
                 {answer && (
-                  <p className="font-mono text-[12px] text-white/40 truncate">{answer.answerText}</p>
+                  <p className="font-mono text-[12px] text-white/60 truncate">{answer.answerText}</p>
                 )}
               </div>
               {answer?.isCorrect !== undefined && (
@@ -715,15 +691,11 @@ function RoundResultScreen({
       </div>
 
       {isHost ? (
-        <button
-          onClick={onNext}
-          className="w-full py-4 rounded-2xl font-display font-bold text-[15px] transition-all active:scale-95"
-          style={{ background: 'rgba(168,85,247,0.18)', border: `1px solid ${ACCENT}45`, color: ACCENT }}
-        >
+        <Button accent={ACCENT} size="lg" block icon={isLast ? 'trophy' : 'chevronRight'} onClick={onNext}>
           {isLast ? t.wwwGame.results : t.wwwGame.nextQuestion.replace('{n}', String(match.currentQuestionIndex + 2))}
-        </button>
+        </Button>
       ) : (
-        <div className="text-center font-mono text-xs text-white/30 py-2">{t.wwwGame.hostWillContinue}</div>
+        <div className="text-center font-mono text-xs text-white/60 py-2">{t.wwwGame.hostWillContinue}</div>
       )}
     </div>
   );
@@ -754,7 +726,7 @@ function FinishedScreen({ match, onLeave, myId, spectator }: { match: WWWMatchPu
         </div>
       ) : (
       <div>
-        <p className="font-mono text-[12px] text-white/30 uppercase tracking-wide mb-3">{t.wwwGame.winner}</p>
+        <p className="font-mono text-[12px] text-white/60 uppercase tracking-wide mb-3">{t.wwwGame.winner}</p>
         <div
           className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-4"
           style={{
@@ -768,7 +740,7 @@ function FinishedScreen({ match, onLeave, myId, spectator }: { match: WWWMatchPu
         <p className="font-display font-bold text-2xl" style={{ color: winner?.color ?? ACCENT }}>
           {winner?.name ?? '?'}
         </p>
-        <p className="font-mono text-sm text-white/40 mt-1">{t.wwwGame.points.replace('{n}', String(match.scores[winner?.id ?? ''] ?? 0))}</p>
+        <p className="font-mono text-sm text-white/60 mt-1">{t.wwwGame.points.replace('{n}', String(match.scores[winner?.id ?? ''] ?? 0))}</p>
       </div>
       )}
 
@@ -788,13 +760,7 @@ function FinishedScreen({ match, onLeave, myId, spectator }: { match: WWWMatchPu
         ))}
       </div>
 
-      <button
-        onClick={onLeave}
-        className="w-full py-3 rounded-2xl font-mono text-[15px] transition-all active:scale-95"
-        style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(255,255,255,0.6)' }}
-      >
-        {t.wwwGame.gamesMenu}
-      </button>
+      <Button variant="secondary" size="lg" block icon="logout" onClick={onLeave}>{t.wwwGame.gamesMenu}</Button>
     </div>
   );
 }
@@ -951,16 +917,16 @@ export function WWWGame() {
         style={{ borderColor: 'rgba(168,85,247,0.15)', background: 'rgba(168,85,247,0.05)' }}
       >
         {/* Back is not leaving: stay at the table (the strip at the top) or really go. */}
-        <DoorButton onClick={() => setShowExit(true)} />
+        <DoorButton onClick={() => setShowExit(true)} style={{ height: 44 }} />
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
             <span className="text-base">🧠</span>
             <span className="font-display font-bold text-sm truncate" style={{ color: ACCENT }}>{t.wwwGame.gameTitle}</span>
             <StatusBadge status={match.status} />
           </div>
-          <p className="font-mono text-[12px] text-white/30 mt-0.5 flex items-center gap-1.5 min-w-0">
+          <p className="font-mono text-[12px] text-white/60 mt-0.5 flex items-center gap-1.5 min-w-0">
             {host && match.status !== 'waiting' && (
-              <button type="button" onClick={() => pick(host.userId)} className="flex items-center gap-1 min-w-0 active:opacity-70" aria-label={host.nickname}>
+              <button type="button" onClick={() => pick(host.userId)} className="flex items-center gap-1 min-w-0 vmk-hit active:opacity-70" aria-label={host.nickname}>
                 <CrownIcon size={11} />
                 <span className="truncate" style={{ maxWidth: 90 }}><TableName userId={host.userId} name={host.nickname} /></span>
                 <span>·</span>
@@ -974,20 +940,12 @@ export function WWWGame() {
           </p>
         </div>
         <WatchBadge count={match.spectators.length} ids={[...Object.keys(match.players), ...match.spectators.map(w => w.userId)]} onClick={() => setShowWatchers(true)} accent={TABLE_ACCENT} />
-        <button
-          onClick={() => setChatOpen(o => !o)}
-          className="relative w-8 h-8 flex items-center justify-center rounded-lg transition-all active:scale-90 flex-shrink-0"
-          style={{
-            background: 'rgba(168,85,247,0.1)',
-            border: `1px solid ${chatOpen ? ACCENT + '50' : 'rgba(168,85,247,0.25)'}`,
-            color: chatOpen ? ACCENT : 'rgba(255,255,255,0.4)',
-          }}
-        >
-          💬
+        <span className="relative flex-shrink-0">
+          <IconButton icon="chat" label="ჩატი" variant="soft" accent={ACCENT} onClick={() => setChatOpen(o => !o)} style={{ color: chatOpen ? ACCENT : undefined }} />
           {match.chat.length > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-purple-500" />
+            <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-purple-500 pointer-events-none" />
           )}
-        </button>
+        </span>
       </div>
 
       {amSpectator && match.status !== 'finished' && <SpectatorBanner accent={TABLE_ACCENT} />}
@@ -1008,8 +966,8 @@ export function WWWGame() {
         )}
       </AnimatePresence>
 
-      {/* Team panels */}
-      <div className="flex gap-2 px-4 py-2 flex-shrink-0">
+      {/* Team panels: in the lobby the teams are the lobby itself (below), so the strip would only repeat them. */}
+      {match.status !== 'waiting' && <div className="flex gap-2 px-4 py-2 flex-shrink-0">
         {match.teams.filter(t => t.playerIds.length > 0 || match.scores[t.id] !== undefined).map(team => (
           <TeamPanel
             key={team.id}
@@ -1022,7 +980,7 @@ export function WWWGame() {
             onPick={pick}
           />
         ))}
-      </div>
+      </div>}
 
       {/* Voice status — LiveKit bar when enabled, else the legacy mesh status */}
       {livekitEnabled ? (
@@ -1034,7 +992,7 @@ export function WWWGame() {
       )}
 
       {/* Main content */}
-      <div className="flex-1 overflow-y-auto px-4 pb-4">
+      <div className="flex-1 overflow-y-auto px-4 pb-28">
         {match.status === 'waiting' && (
           <WaitingScreen match={match} isHost={isHost} myId={myId} onStart={startMatch} onSetRole={setRole} onSetQuestions={setQuestionCount} onPick={pick} />
         )}
@@ -1067,64 +1025,40 @@ export function WWWGame() {
       </div>
 
       {/* Chat panel */}
-      <AnimatePresence>
-        {chatOpen && (
-          <motion.div
-            initial={{ y: '100%' }}
-            animate={{ y: 0 }}
-            exit={{ y: '100%' }}
-            transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            className="absolute bottom-0 left-0 right-0 flex flex-col rounded-t-2xl"
-            style={{ background: 'rgba(8,4,20,0.97)', border: '1px solid rgba(168,85,247,0.2)', maxHeight: '50vh' }}
-          >
-            <div
-              className="flex items-center justify-between px-4 py-3 border-b"
-              style={{ borderColor: 'rgba(168,85,247,0.1)' }}
-            >
-              <span className="font-mono text-xs text-white/50">{t.wwwGame.chat}</span>
-              <button onClick={() => setChatOpen(false)} className="text-white/40 text-sm">✕</button>
-            </div>
-            <div className="flex-1 overflow-y-auto px-4 py-2 space-y-1" style={{ maxHeight: '30vh' }}>
-              {match.chat.length === 0 && (
-                <p className="font-mono text-xs text-white/20 text-center py-4">{t.wwwGame.chatEmpty}</p>
-              )}
-              {match.chat.map((msg, i) => {
-                const ch = msg.channel ?? 'broadcast';
-                const team = ch === 'team_a' || ch === 'team_b' ? match.teams.find(t => t.id === ch) : null;
-                const nameColor = team ? team.color : ACCENT;
-                const tag = ch === 'broadcast' ? '📢' : team ? `● ${team.name}` : '';
-                return (
-                  <div key={i} className="flex gap-2 text-xs font-mono items-baseline">
-                    {tag && <span style={{ color: nameColor, fontSize: 10, flexShrink: 0 }}>{tag}</span>}
-                    <span style={{ color: nameColor }}><TableName userId={msg.userId} name={msg.nickname} />:</span>
-                    <span className="text-white/70 flex-1">{msg.text}</span>
-                  </div>
-                );
-              })}
-            </div>
-            {amSpectator ? (
-              <p className="px-4 py-3 border-t font-mono text-[12px] text-white/35 text-center" style={{ borderColor: 'rgba(168,85,247,0.1)' }}>უყურებ — ჩატში წერა მხოლოდ მოთამაშეებს შეუძლიათ</p>
-            ) : (
-            <div className="flex gap-2 px-4 py-3 border-t" style={{ borderColor: 'rgba(168,85,247,0.1)' }}>
-              <input
-                value={chatText}
-                onChange={e => setChatText(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter') handleSendChat(); }}
-                placeholder={t.wwwGame.messagePlaceholder}
-                className="flex-1 bg-transparent text-xs text-white font-mono outline-none placeholder-white/20 px-3 py-2 rounded-xl border border-white/10 focus:border-white/25"
-              />
-              <button
-                onClick={handleSendChat}
-                className="px-3 py-2 rounded-xl text-xs font-mono transition-all active:scale-95"
-                style={{ background: 'rgba(168,85,247,0.15)', border: '1px solid rgba(168,85,247,0.3)', color: ACCENT }}
-              >
-                →
-              </button>
-            </div>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <BottomSheet open={chatOpen} onClose={() => setChatOpen(false)} accent={ACCENT} title={t.wwwGame.chat} testId="www-chat"
+        footer={amSpectator ? (
+          <p className="font-mono text-[13px] text-white/65 text-center w-full">უყურებ — ჩატში წერა მხოლოდ მოთამაშეებს შეუძლიათ</p>
+        ) : (
+          <>
+            <input
+              value={chatText}
+              onChange={e => setChatText(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') handleSendChat(); }}
+              placeholder={t.wwwGame.messagePlaceholder}
+              className="flex-1 min-w-0 bg-transparent text-[16px] text-white font-mono outline-none placeholder-white/40 px-3 min-h-[48px] rounded-xl border border-white/15 focus:border-white/35"
+            />
+            <Button accent={ACCENT} icon="send" aria-label="გაგზავნა" onClick={handleSendChat} style={{ minWidth: 52, padding: 0 }} />
+          </>
+        )}>
+        <div className="space-y-1.5">
+          {match.chat.length === 0 && (
+            <p className="font-mono text-[13px] text-white/65 text-center py-4">{t.wwwGame.chatEmpty}</p>
+          )}
+          {match.chat.map((msg, i) => {
+            const ch = msg.channel ?? 'broadcast';
+            const team = ch === 'team_a' || ch === 'team_b' ? match.teams.find(t => t.id === ch) : null;
+            const nameColor = team ? team.color : ACCENT;
+            const tag = ch === 'broadcast' ? '📢' : team ? `● ${team.name}` : '';
+            return (
+              <div key={i} className="flex gap-2 text-[13px] font-mono items-baseline">
+                {tag && <span style={{ color: nameColor, fontSize: 12, flexShrink: 0 }}>{tag}</span>}
+                <span style={{ color: nameColor }}><TableName userId={msg.userId} name={msg.nickname} />:</span>
+                <span className="text-white/85 flex-1">{msg.text}</span>
+              </div>
+            );
+          })}
+        </div>
+      </BottomSheet>
 
       <RoomGuide game="www" accent={ACCENT} spectator={amSpectator} phase={match.status === 'waiting' ? 'lobby' : match.status === 'finished' ? 'over' : 'playing'} />
       <TableDock prefix="www" matchId={match.id} meId={myId} hostId={match.hostId} canModerate={!!match.canModerate} playing={match.status !== 'waiting' && match.status !== 'finished'} over={match.status === 'finished'} noChat />

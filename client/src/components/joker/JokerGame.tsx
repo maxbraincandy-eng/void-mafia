@@ -13,6 +13,7 @@ import { haptic } from '@/lib/haptics';
 import { tNow } from '@/store/langStore';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { useSocialStore } from '@/store/socialStore';
+import { Button, IconButton, Icon } from '@/components/ui/kit';
 
 const SUIT_SYMBOL: Record<Suit, string> = { S: '♠', H: '♥', D: '♦', C: '♣', J: '🃏' };
 
@@ -62,24 +63,24 @@ function VoiceStrip({ voice }: { voice: any }) {
     : 'rgba(255,255,255,0.3)';
   return (
     <div className="flex items-center gap-2 px-2.5 rounded-full" style={{
-      height: 34, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(155,0,255,0.25)',
+      height: 44, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(155,0,255,0.25)',
     }}>
       <span style={{ width: 7, height: 7, borderRadius: '50%', background: dot, flexShrink: 0 }} />
-      <span className="font-mono" style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>
+      <span className="font-mono" style={{ fontSize: 12, color: 'rgba(255,255,255,0.65)' }}>
         🎧 {voice.connected ? voice.participants : '—'}
       </span>
       {voice.audioBlocked && voice.connected && (
         <button onClick={voice.unlockAudio} className="font-mono" style={{
-          fontSize: 10.5, padding: '3px 8px', borderRadius: 999,
+          fontSize: 12, padding: '0 10px', minHeight: 36, borderRadius: 999,
           background: 'rgba(245,197,66,0.18)', border: '1px solid rgba(245,197,66,0.5)', color: '#f5c542',
         }}>ხმის ჩართვა</button>
       )}
       <button
         onClick={() => voice.toggleMic()}
         disabled={!voice.connected}
-        className="rounded-full flex items-center justify-center transition-all active:scale-90 disabled:opacity-40"
+        aria-label="მიკროფონი" className="rounded-full flex items-center justify-center transition-all active:scale-90 disabled:opacity-40"
         style={{
-          width: 26, height: 26, fontSize: 12,
+          width: 36, height: 36, fontSize: 15,
           background: voice.micEnabled ? 'rgba(0,245,255,0.2)' : 'rgba(255,255,255,0.06)',
           border: `1px solid ${voice.micEnabled ? 'rgba(0,245,255,0.6)' : 'rgba(255,255,255,0.14)'}`,
           color: voice.micEnabled ? '#00f5ff' : 'rgba(255,255,255,0.45)',
@@ -93,10 +94,10 @@ function VoiceStrip({ voice }: { voice: any }) {
 function StatusPill({ tone, children }: { tone?: 'gold'; children: React.ReactNode }) {
   return (
     <span className="font-mono flex-shrink-0" style={{
-      fontSize: 10.5, padding: '4px 9px', borderRadius: 999, whiteSpace: 'nowrap',
+      fontSize: 12, padding: '4px 9px', borderRadius: 999, whiteSpace: 'nowrap',
       background: tone === 'gold' ? 'rgba(251,191,36,0.1)' : 'rgba(255,255,255,0.04)',
       border: `1px solid ${tone === 'gold' ? 'rgba(251,191,36,0.3)' : 'rgba(255,255,255,0.09)'}`,
-      color: tone === 'gold' ? '#fbbf24' : 'rgba(255,255,255,0.5)',
+      color: tone === 'gold' ? '#fbbf24' : 'rgba(255,255,255,0.65)',
     }}>{children}</span>
   );
 }
@@ -358,63 +359,40 @@ export function JokerGame() {
         {/* One line, never two. The old header wrapped the moment a mode name
             and a round counter shared a phone's width with four buttons. */}
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <span className="text-lg flex-shrink-0">🃏</span>
           <div className="min-w-0">
             <p className="font-display font-bold text-white leading-tight truncate" style={{ fontSize: 14 }}>
               {t.games.joker.title}
             </p>
-            <p className="font-mono text-white/30 truncate" style={{ fontSize: 11 }}>
+            <p className="font-mono text-white/60 truncate" style={{ fontSize: 12 }}>
               {match.status === 'waiting'
                 ? match.code
                 : `${t.games.joker.round} ${match.currentRoundIndex + 1}/${match.totalRounds} · ${cardCount}🃏`}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1 flex-shrink-0">
           {/* Landscape: a card table is wider than it is tall. */}
-          <button onClick={() => { haptic('selection'); orientation.toggle(); }}
-            title="ეკრანის მიმართულება"
-            className="font-mono text-[15px] w-11 h-11 rounded border transition-colors flex items-center justify-center"
-            style={{
-              color: orientation.want ? '#fbbf24' : 'rgba(255,255,255,0.35)',
-              borderColor: orientation.want ? 'rgba(251,191,36,0.45)' : 'rgba(255,255,255,0.1)',
-            }}>
-            {orientation.want ? '📱' : '🔄'}
-          </button>
+          <IconButton icon="refresh" label="ეკრანის მიმართულება" variant="soft" accent={orientation.want ? '#fbbf24' : undefined}
+            onClick={() => { haptic('selection'); orientation.toggle(); }} data-testid="joker-orient" aria-pressed={orientation.want} />
           {/* Chat lives behind a button now: on a phone it was eating a
               hundred pixels of felt to show two lines nobody was reading. */}
-          <button onClick={() => setShowChat(c => !c)}
-            className="font-mono text-[15px] w-11 h-11 rounded border transition-colors flex items-center justify-center relative"
-            style={{
-              color: showChat ? '#c084fc' : 'rgba(255,255,255,0.35)',
-              borderColor: showChat ? 'rgba(192,132,252,0.45)' : 'rgba(255,255,255,0.1)',
-            }}>
-            💬
+          <span className="relative flex-shrink-0">
+            <IconButton icon="chat" label="ჩატი" variant="soft" accent={showChat ? '#c084fc' : undefined}
+              onClick={() => setShowChat(c => !c)} data-testid="joker-chat" aria-pressed={showChat} />
             {!showChat && unreadChat > 0 && (
               <span style={{
-                position: 'absolute', top: 4, right: 4, width: 7, height: 7,
-                borderRadius: '50%', background: '#c084fc',
+                position: 'absolute', top: 6, right: 6, width: 8, height: 8,
+                borderRadius: '50%', background: '#c084fc', pointerEvents: 'none',
               }} />
             )}
-          </button>
+          </span>
           {match.status !== 'waiting' && (
-            <button onClick={() => setShowScoreboard(s => !s)}
-              title={t.games.joker.score}
-              className="font-mono text-[15px] text-white/40 hover:text-white/70 w-11 h-11 rounded border border-white/10 hover:border-white/25 transition-colors flex items-center justify-center">
-              📊
-            </button>
+            <IconButton icon="trophy" label={t.games.joker.score} variant="soft" onClick={() => setShowScoreboard(s => !s)} data-testid="joker-score" />
           )}
           {isPlayer && match.status === 'playing' && (
-            <button onClick={resign}
-              title={t.games.joker.resign}
-              className="font-mono text-[15px] text-red-400/55 hover:text-red-400 w-11 h-11 rounded border border-red-500/15 hover:border-red-500/35 transition-colors flex items-center justify-center">
-              🏳
-            </button>
+            <IconButton icon="flag" label={t.games.joker.resign} variant="soft" accent="#f87171" onClick={resign} data-testid="joker-resign" />
           )}
-          <button onClick={leaveMatch}
-            className="font-mono text-[16px] text-white/35 hover:text-white/70 w-11 h-11 rounded border border-white/10 hover:border-white/25 transition-colors flex items-center justify-center">
-            ✕
-          </button>
+          <IconButton icon="close" label="გასვლა" variant="soft" onClick={leaveMatch} data-testid="joker-leave" />
         </div>
       </div>
 
@@ -584,7 +562,7 @@ export function JokerGame() {
 
               {/* Turn status text */}
               {isPlayer && isMyPlayTurn && !tight && (
-                <p className={`text-center font-mono text-[11px] mt-1.5 tracking-wider ${selectedCard ? 'text-yellow-400/80' : 'text-cyan-400 jk-my-turn-text'}`}
+                <p className={`text-center font-mono text-[12px] mt-1.5 tracking-wider ${selectedCard ? 'text-yellow-400/80' : 'text-cyan-400 jk-my-turn-text'}`}
                   style={{ textShadow: selectedCard ? 'none' : '0 0 10px rgba(0,245,255,0.5)' }}>
                   {selectedCard ? `▶ ${t.games.joker.tapAgainToPlay}` : `▶ ${t.games.joker.yourTurn}`}
                 </p>
@@ -596,7 +574,7 @@ export function JokerGame() {
                   onPointerDown={handlePttStart}
                   onPointerUp={handlePttStop}
                   onPointerLeave={handlePttStop}
-                  className="w-full mt-1.5 py-2 rounded-xl font-mono text-[11px] font-bold transition-all active:scale-95 select-none"
+                  className="w-full mt-1.5 py-3 rounded-xl font-mono text-[12px] font-bold transition-all active:scale-95 select-none"
                   style={{
                     background: voice.isTalking ? 'rgba(168,85,247,0.3)' : 'rgba(168,85,247,0.08)',
                     border: voice.isTalking ? '1px solid rgba(168,85,247,0.7)' : '1px solid rgba(168,85,247,0.2)',
@@ -675,28 +653,21 @@ export function JokerGame() {
               <div className="mx-4 w-full max-w-xs rounded-2xl overflow-hidden"
                 style={{ background: 'rgba(20,10,40,0.98)', border: '1px solid rgba(155,0,255,0.4)' }}>
                 <div className="px-5 py-4 border-b" style={{ borderColor: 'rgba(155,0,255,0.2)' }}>
-                  <p className="font-mono text-[12px] uppercase tracking-widest text-white/30 text-center">
+                  <p className="font-mono text-[12px] uppercase tracking-widest text-white/55 text-center">
                     {match.dissolved ? 'მაგიდა დაიხურა' : t.games.joker.finalScore}
                   </p>
                   {/* A table that broke up did not have a winner, and saying it
                       did would be a lie about the game they just played. */}
                   {match.dissolved
-                    ? <p className="font-display text-[15px] font-bold text-center mt-1" style={{ color: '#ff8a92' }}>🚪 ჰოსტმა დატოვა თამაში</p>
-                    : winner && <p className="font-display text-xl font-bold text-center mt-1" style={{ color: '#00f5ff' }}>🏆 {winner.name}</p>}
+                    ? <p className="font-display text-[15px] font-bold text-center mt-1" style={{ color: '#ff8a92' }}>ჰოსტმა დატოვა თამაში</p>
+                    : winner && <p className="font-display text-xl font-bold text-center mt-1" style={{ color: '#00f5ff' }}><Icon name="trophy" size={20} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />{winner.name}</p>}
                 </div>
                 <FinalStandings match={match} myId={myId} />
                 <div className="px-4 pb-4 flex gap-2">
                   {isPlayer && (
-                    <button onClick={rematch} disabled={isLoading}
-                      className="flex-1 py-2.5 rounded-xl font-display font-semibold text-sm uppercase tracking-wider transition-all active:scale-95 disabled:opacity-40"
-                      style={{ background: 'linear-gradient(135deg,rgba(155,0,255,0.4),rgba(0,245,255,0.25))', border: '1px solid rgba(155,0,255,0.4)', color: '#fff' }}>
-                      {t.games.joker.rematch}
-                    </button>
+                    <Button accent="#9b00ff" icon="refresh" onClick={rematch} disabled={isLoading} data-testid="joker-rematch" style={{ flex: 1 }}>{t.games.joker.rematch}</Button>
                   )}
-                  <button onClick={leaveMatch}
-                    className="flex-1 py-2.5 rounded-xl font-mono text-sm text-white/50 border border-white/15 hover:text-white/80 transition-colors">
-                    {t.games.joker.backToGames}
-                  </button>
+                  <Button variant="secondary" onClick={leaveMatch} data-testid="joker-back" style={{ flex: 1 }}>{t.games.joker.backToGames}</Button>
                 </div>
               </div>
             </motion.div>
@@ -725,11 +696,11 @@ export function JokerGame() {
           >
             <div ref={chatRef} className="overflow-y-auto px-3 py-1.5 space-y-0.5" style={{ maxHeight: 108 }}>
               {match.chat.length === 0 && (
-                <p className="font-mono text-[11px] text-white/20 text-center py-2">…</p>
+                <p className="font-mono text-[12px] text-white/45 text-center py-2">…</p>
               )}
               {match.chat.map((msg: any, i: number) => (
                 <div key={i} className="flex gap-2 items-start">
-                  <span className="font-mono text-[12px] text-white/30 flex-shrink-0 mt-0.5">{msg.senderName}</span>
+                  <span className="font-mono text-[12px] text-white/55 flex-shrink-0 mt-0.5">{msg.senderName}</span>
                   <span className="font-mono text-[12px] text-white/60 break-words min-w-0">{msg.text}</span>
                 </div>
               ))}
@@ -740,7 +711,7 @@ export function JokerGame() {
                 placeholder={t.games.joker.chatPlaceholder} maxLength={200}
                 className="flex-1 min-w-0 font-mono text-white placeholder-white/25 outline-none transition-colors"
                 style={{
-                  fontSize: 13, padding: '9px 14px', borderRadius: 999,
+                  fontSize: 16, minHeight: 44, padding: '0 16px', borderRadius: 999,
                   background: 'rgba(255,255,255,0.05)',
                   border: '1px solid rgba(255,255,255,0.1)',
                 }} />
@@ -750,11 +721,11 @@ export function JokerGame() {
                 aria-label="გაგზავნა"
                 className="rounded-full flex items-center justify-center transition-all active:scale-90 disabled:opacity-30 flex-shrink-0"
                 style={{
-                  width: 34, height: 34,
+                  width: 44, height: 44,
                   background: chatInput.trim() ? 'linear-gradient(135deg,#9b00ff,#00e5ff)' : 'rgba(255,255,255,0.06)',
                   border: '1px solid rgba(155,0,255,0.35)',
-                  color: '#fff', fontSize: 14,
-                }}>➤</button>
+                  color: '#fff',
+                }}><Icon name="send" size={20} /></button>
             </div>
           </motion.div>
         )}
@@ -1148,7 +1119,7 @@ function DeclarationPanel({ cardCount, forbidden, isTrumpChooser, sumSoFar, onDe
 
         {isTrumpChooser && (
           <>
-            <p className="font-mono text-[11px] text-white/40 mb-1.5 text-center">
+            <p className="font-mono text-[12px] text-white/60 mb-1.5 text-center">
               შენ ირჩევ ხიშტს — მთელი დარიგებისთვის
             </p>
             <div className="flex gap-1.5 justify-center mb-2.5 flex-wrap">
@@ -1176,7 +1147,7 @@ function DeclarationPanel({ cardCount, forbidden, isTrumpChooser, sumSoFar, onDe
           style={{ display: 'inline-block', width: '100%', padding: '2px 0' }}>
           {t.games.joker.howManyTricks}
         </p>
-        <p className="font-mono text-[10.5px] text-white/30 mb-2 text-center">
+        <p className="font-mono text-[12px] text-white/55 mb-2 text-center">
           გამოცხადებული: {sumSoFar} / {cardCount}
           {forbidden !== null && <span style={{ color: '#f0a5a5' }}> · {forbidden} აკრძალულია</span>}
         </p>
@@ -1264,7 +1235,7 @@ function DeclarationProgress({ match, myId, cardCount }: { match: any; myId: str
           </div>
         );
       })}
-      <span className="font-mono" style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.35)' }}>
+      <span className="font-mono" style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>
         {called === match.players.length ? `ჯამი ${sum}/${cardCount}` : `${sum}/${cardCount}`}
       </span>
     </div>
@@ -1319,7 +1290,7 @@ function RoundEndPanel({ match, myId }: { match: any; myId: string | null }) {
         {(Object.keys(lastResult.premiumPlayers ?? {}).length > 0 ||
           Object.keys(lastResult.premiumPenalties ?? {}).length > 0) && (
           <div className="mt-2 rounded-xl px-2.5 py-2" style={{ background: 'rgba(251,191,36,0.08)', border: '1px solid rgba(251,191,36,0.3)' }}>
-            <p className="font-mono text-[10px] uppercase tracking-widest mb-1" style={{ color: '#fbbf24' }}>
+            <p className="font-mono text-[12px] uppercase tracking-widest mb-1" style={{ color: '#fbbf24' }}>
               🎉 პრემია · პულკა {lastResult.pulkaId}
             </p>
             {match.players.map((p: any) => {
@@ -1327,7 +1298,7 @@ function RoundEndPanel({ match, myId }: { match: any; myId: string | null }) {
               const minus = lastResult.premiumPenalties?.[p.id] ?? 0;
               if (!plus && !minus) return null;
               return (
-                <p key={p.id} className="font-mono text-[11px]" style={{ color: plus ? '#7fe0a0' : '#ff8a92' }}>
+                <p key={p.id} className="font-mono text-[12px]" style={{ color: plus ? '#7fe0a0' : '#ff8a92' }}>
                   {p.name}: {plus ? `+${plus} (საუკეთესო დარიგება გაორმაგდა)` : `−${minus} (საუკეთესო დარიგება ჩამოეშალა)`}
                 </p>
               );
@@ -1399,7 +1370,7 @@ function FinalStandings({ match, myId }: { match: any; myId: string | null }) {
               <p className={`font-mono text-[13px] truncate ${isMe ? 'text-white' : 'text-white/70'}`}>
                 {p.name}{isMe ? ' ✦' : ''}
               </p>
-              <p className="font-mono text-[9.5px] text-white/30">
+              <p className="font-mono text-[12px] text-white/55">
                 საუკ. დარიგება {best(p.id)}
                 {premiums(p.id) > 0 ? ` · 🎉 ${premiums(p.id)}` : ''}
                 {khishtis(p.id) > 0 ? ` · ⚡ ${khishtis(p.id)}` : ''}
@@ -1424,7 +1395,7 @@ function ScoreboardPanel({ match, myId, onClose }: { match: any; myId: string | 
     <div className="p-3">
       <div className="flex items-center justify-between mb-3">
         <p className="font-display font-bold text-white text-sm">{t.games.joker.score}</p>
-        <button onClick={onClose} className="text-white/40 hover:text-white/70 text-sm">✕</button>
+        <IconButton icon="close" label="დახურვა" size="sm" onClick={onClose} className="vmk-hit" />
       </div>
       <div className="space-y-1 mb-4">
         {[...match.players]
@@ -1481,8 +1452,8 @@ function SettingRow({ label, hint, children }: { label: string; hint?: string; c
   return (
     <div className="py-2.5" style={{ borderTop: '1px solid rgba(255,255,255,0.05)' }}>
       <div className="flex items-baseline gap-2 mb-1.5">
-        <span className="font-mono text-[11px] text-white/45">{label}</span>
-        {hint && <span className="font-mono text-[10px] text-white/25">{hint}</span>}
+        <span className="font-mono text-[12px] text-white/70">{label}</span>
+        {hint && <span className="font-mono text-[12px] text-white/45">{hint}</span>}
       </div>
       <div className="flex gap-1.5 flex-wrap">{children}</div>
     </div>
@@ -1496,13 +1467,13 @@ function Choice({ on, disabled, onClick, children }: {
     <button
       onClick={() => { if (!disabled) { haptic('selection'); onClick(); } }}
       disabled={disabled}
-      className="px-3 py-1.5 rounded-xl font-mono transition-all active:scale-95 disabled:cursor-default"
+      className="px-3 rounded-xl font-mono transition-all active:scale-95 disabled:cursor-default"
       style={{
-        fontSize: 11.5,
+        fontSize: 12.5, minHeight: 44,
         background: on ? 'rgba(251,191,36,0.18)' : 'rgba(255,255,255,0.04)',
         border: `1px solid ${on ? 'rgba(251,191,36,0.6)' : 'rgba(255,255,255,0.1)'}`,
-        color: on ? '#fbbf24' : 'rgba(255,255,255,0.45)',
-        opacity: disabled && !on ? 0.45 : 1,
+        color: on ? '#fbbf24' : 'rgba(255,255,255,0.65)',
+        opacity: disabled && !on ? 0.5 : 1,
       }}
     >{children}</button>
   );
@@ -1542,7 +1513,7 @@ function WaitingRoom({ match, isCreator, onStart, isLoading, voiceSlot }: {
             <span className="font-display font-bold text-white" style={{ fontSize: 13 }}>
               მაგიდა · {filled}/4
             </span>
-            <span className="font-mono text-[10.5px]" style={{ color: filled === 4 ? '#7fe0a0' : 'rgba(255,255,255,0.35)' }}>
+            <span className="font-mono text-[12px]" style={{ color: filled === 4 ? '#7fe0a0' : 'rgba(255,255,255,0.6)' }}>
               {filled === 4 ? 'სრულია' : `კიდევ ${4 - filled}`}
             </span>
           </div>
@@ -1555,14 +1526,14 @@ function WaitingRoom({ match, isCreator, onStart, isLoading, voiceSlot }: {
                     background: p ? 'rgba(155,0,255,0.08)' : 'rgba(255,255,255,0.015)',
                     border: `1px solid ${p ? 'rgba(155,0,255,0.22)' : 'rgba(255,255,255,0.05)'}`,
                   }}>
-                  <span className="font-mono text-[11px] text-white/25 w-3">{i + 1}</span>
+                  <span className="font-mono text-[12px] text-white/45 w-3">{i + 1}</span>
                   {p
                     ? <Avatar player={p} size={30} onOpen={p.profileId ? () => useSocialStore.getState().openProfile(p.profileId!) : undefined} />
                     : <div style={{ width: 30, height: 30, borderRadius: '50%', border: '1px dashed rgba(255,255,255,0.12)' }} />}
-                  <span className={`font-mono flex-1 truncate ${p ? 'text-white' : 'text-white/20'}`} style={{ fontSize: 13 }}>
+                  <span className={`font-mono flex-1 truncate ${p ? 'text-white' : 'text-white/45'}`} style={{ fontSize: 14 }}>
                     {p ? p.name : 'ცარიელი ადგილი'}
                   </span>
-                  {i === 0 && p && <span style={{ fontSize: 13 }}>👑</span>}
+                  {i === 0 && p && <Icon name="crown" size={16} style={{ color: '#fbbf24' }} aria-label="ჰოსტი" />}
                 </div>
               );
             })}
@@ -1572,7 +1543,7 @@ function WaitingRoom({ match, isCreator, onStart, isLoading, voiceSlot }: {
         {/* The rules of this table */}
         <div className="rounded-2xl px-3.5 pb-1 pt-2.5" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
           <p className="font-display font-bold text-white mb-0.5" style={{ fontSize: 12.5 }}>
-            ⚙️ წესები {!isCreator && <span className="font-mono text-[10px] text-white/25">· ჰოსტი აწესებს</span>}
+            <Icon name="settings" size={14} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 5 }} />წესები {!isCreator && <span className="font-mono text-[12px] text-white/50">· ჰოსტი აწესებს</span>}
           </p>
 
           <SettingRow label="სტრუქტურა" hint={`${deals} დარიგება · 4 პულკა`}>
@@ -1611,7 +1582,7 @@ function WaitingRoom({ match, isCreator, onStart, isLoading, voiceSlot }: {
             className="w-full py-3 rounded-2xl transition-all active:scale-[0.98] flex flex-col items-center"
             style={{ border: '1px solid rgba(155,0,255,0.4)', background: 'rgba(155,0,255,0.08)' }}>
             <span className="font-mono font-bold" style={{ fontSize: 22, letterSpacing: '0.28em', color: '#c084fc' }}>{match.code}</span>
-            <span className="font-mono text-[10px]" style={{ color: copied ? '#7fe0a0' : 'rgba(255,255,255,0.3)' }}>
+            <span className="font-mono text-[12px]" style={{ color: copied ? '#7fe0a0' : 'rgba(255,255,255,0.55)' }}>
               {copied ? '✓ დაკოპირდა' : 'შეეხე კოდის კოპირებისთვის'}
             </span>
           </button>
@@ -1621,20 +1592,11 @@ function WaitingRoom({ match, isCreator, onStart, isLoading, voiceSlot }: {
 
         {/* Start */}
         {isCreator ? (
-          <button onClick={onStart} disabled={isLoading || filled < 4}
-            className="w-full py-3.5 rounded-2xl font-display font-bold text-white transition-all active:scale-[0.98] disabled:opacity-40"
-            style={{
-              fontSize: 15,
-              background: filled === 4
-                ? 'linear-gradient(135deg,rgba(155,0,255,0.6),rgba(0,245,255,0.35))'
-                : 'rgba(255,255,255,0.05)',
-              border: `1px solid ${filled === 4 ? 'rgba(155,0,255,0.6)' : 'rgba(255,255,255,0.1)'}`,
-              boxShadow: filled === 4 ? '0 0 24px rgba(155,0,255,0.25)' : 'none',
-            }}>
-            {filled === 4 ? `🚀 ${t.games.joker.startGame}` : `ველოდებით კიდევ ${4 - filled} მოთამაშეს`}
-          </button>
+          <Button size="lg" block accent="#9b00ff" icon={filled === 4 ? 'play' : undefined} onClick={onStart} disabled={isLoading || filled < 4} loading={isLoading} data-testid="joker-start">
+            {filled === 4 ? t.games.joker.startGame : `ველოდებით კიდევ ${4 - filled} მოთამაშეს`}
+          </Button>
         ) : (
-          <p className="text-center font-mono text-[12px] text-white/35 py-2">
+          <p className="text-center font-mono text-[12px] text-white/60 py-2">
             {filled === 4 ? 'ჰოსტი იწყებს…' : 'ველოდებით მოთამაშეებს…'}
           </p>
         )}

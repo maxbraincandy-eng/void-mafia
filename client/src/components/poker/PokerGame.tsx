@@ -10,6 +10,7 @@ import { getLiveKitSpeaking } from '@/services/livekitVoice';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { PokerCard } from './PokerCard';
 import type { PokerSeatView, PokerTableView } from '@/types/poker';
+import { BottomSheet, Button, IconButton, Icon } from '@/components/ui/kit';
 
 /**
  * სოციალური პოკერი — the table.
@@ -280,60 +281,47 @@ export function PokerGame() {
     >
       {/* ── Header ─────────────────────────────────────────────────────── */}
       <div className="flex items-center gap-2 px-3 py-2 border-b border-white/[0.06] shrink-0">
-        <button
-          onClick={() => setConfirmLeave(true)}
-          className="w-9 h-9 rounded-xl grid place-items-center text-white/60 hover:text-white transition-colors"
-          style={{ background: 'rgba(255,255,255,0.05)' }}
-          aria-label="გასვლა"
-        >
-          ✕
-        </button>
+        <IconButton icon="close" label="გასვლა" variant="soft" onClick={() => setConfirmLeave(true)} data-testid="poker-leave" />
 
         <div className="min-w-0 flex-1">
           <p className="font-display font-bold text-white text-sm truncate leading-tight">{table.name}</p>
-          <p className="font-mono text-[10px] text-white/35 tracking-wider truncate whitespace-nowrap">
+          <p className="font-mono text-[12px] text-white/60 tracking-wider truncate whitespace-nowrap">
             {table.code} · {table.config.smallBlind}/{table.config.bigBlind}
             {hand ? ` · #${hand.handNo} · ${PHASE_LABEL[hand.phase] ?? hand.phase}` : ' · ლოდინი'}
           </p>
         </div>
 
         {livekitEnabled && (
-          <button
-            onClick={() => {
-              haptic('tap');
-              // Safari will not start remote audio until a gesture has touched
-              // it, so the first tap on the mic doubles as that gesture.
-              voice.unlockAudio();
-              if (table.yourSeat !== null) voice.toggleMic();
-              else setChatOpen(true);
-            }}
-            className="w-9 h-9 rounded-xl grid place-items-center transition-colors relative"
-            style={{
-              background: voice.micEnabled ? 'rgba(34,211,107,0.18)' : 'rgba(255,255,255,0.05)',
-              color: voice.micEnabled ? '#22d36b' : 'rgba(255,255,255,0.6)',
-            }}
-            aria-label={voice.micEnabled ? 'მიკროფონის გამორთვა' : 'მიკროფონის ჩართვა'}
-          >
-            {voice.micEnabled ? '🎙' : '🔇'}
+          <span className="relative flex-shrink-0">
+            <IconButton
+              icon="mic" variant="soft" accent={voice.micEnabled ? '#22d36b' : undefined}
+              label={voice.micEnabled ? 'მიკროფონის გამორთვა' : 'მიკროფონის ჩართვა'} aria-pressed={voice.micEnabled}
+              data-testid="poker-mic"
+              onClick={() => {
+                haptic('tap');
+                // Safari will not start remote audio until a gesture has touched
+                // it, so the first tap on the mic doubles as that gesture.
+                voice.unlockAudio();
+                if (table.yourSeat !== null) voice.toggleMic();
+                else setChatOpen(true);
+              }}
+              style={voice.micEnabled ? { color: '#22d36b' } : undefined}
+            />
             {voice.status === 'connecting' && (
-              <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full" style={{ background: '#f5c542' }} />
+              <span className="absolute top-1 right-1 w-2 h-2 rounded-full pointer-events-none" style={{ background: '#f5c542' }} />
             )}
-          </button>
+          </span>
         )}
 
         <GameInviteButton game="poker" code={table.code} compact />
 
-        <button
-          onClick={() => setChatOpen(v => !v)}
-          className="w-9 h-9 rounded-xl grid place-items-center text-white/60 hover:text-white transition-colors relative"
-          style={{ background: chatOpen ? `${ACCENT}22` : 'rgba(255,255,255,0.05)' }}
-          aria-label="ჩატი"
-        >
-          💬
+        <span className="relative flex-shrink-0">
+          <IconButton icon="chat" label="ჩატი" variant="soft" accent={chatOpen ? ACCENT : undefined} aria-pressed={chatOpen}
+            onClick={() => setChatOpen(v => !v)} data-testid="poker-chat" />
           {chat.length > 0 && !chatOpen && (
-            <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full" style={{ background: ACCENT }} />
+            <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full pointer-events-none" style={{ background: ACCENT }} />
           )}
-        </button>
+        </span>
       </div>
 
       {/*
@@ -389,7 +377,7 @@ export function PokerGame() {
                   />
                 ))}
                 {hand.board.length === 0 && (
-                  <p className="font-mono text-[11px] text-white/25 tracking-widest py-6">— პრეფლოპი —</p>
+                  <p className="font-mono text-[12px] text-white/50 tracking-widest py-6">— პრეფლოპი —</p>
                 )}
               </div>
 
@@ -422,7 +410,7 @@ export function PokerGame() {
                           <span style={{ color: ACCENT }}>{winner?.name ?? 'მოთამაშე'}</span>
                           {' +'}{chips(payout.amount)}
                           {shown && (
-                            <span className="block text-white/45 font-mono text-[10px] mt-0.5 truncate">{shown.description}</span>
+                            <span className="block text-white/60 font-mono text-[12px] mt-0.5 truncate">{shown.description}</span>
                           )}
                         </p>
                       );
@@ -438,7 +426,7 @@ export function PokerGame() {
               <p className="font-display text-white/70 text-sm">
                 {table.seats.length < 2 ? 'ველოდებით მოთამაშეებს' : 'შემდეგი დარიგება იწყება…'}
               </p>
-              <p className="font-mono text-[11px] text-white/30 mt-1">{table.seats.length}/{table.maxSeats}</p>
+              <p className="font-mono text-[12px] text-white/55 mt-1">{table.seats.length}/{table.maxSeats}</p>
             </div>
           )}
         </div>
@@ -495,7 +483,7 @@ export function PokerGame() {
               />
             ))}
             <div className="ml-2 text-left">
-              <p className="font-mono text-[10px] text-white/35 uppercase tracking-widest">შენი ჩიპები</p>
+              <p className="font-mono text-[12px] text-white/55 uppercase tracking-widest">შენი ჩიპები</p>
               <p className="font-display font-bold text-white text-lg leading-tight">{chips(you.stack)}</p>
             </div>
           </div>
@@ -548,7 +536,7 @@ export function PokerGame() {
           >
             <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.06]">
               <p className="font-display font-bold text-white text-sm">ხმა და ჩატი</p>
-              <button onClick={() => setChatOpen(false)} className="text-white/40 text-lg px-2">✕</button>
+              <IconButton icon="close" label="დახურვა" variant="soft" size="sm" className="vmk-hit" onClick={() => setChatOpen(false)} />
             </div>
 
             {livekitEnabled && (
@@ -556,17 +544,17 @@ export function PokerGame() {
                 <LiveKitVoiceBarView voice={voice} />
                 <div className="flex items-center gap-2">
                   {table.yourSeat === null && (
-                    <span className="font-mono text-[10px] text-white/35">მხოლოდ მოსმენა — დაჯექი, რომ ილაპარაკო</span>
+                    <span className="font-mono text-[12px] text-white/60">მხოლოდ მოსმენა — დაჯექი, რომ ილაპარაკო</span>
                   )}
                 </div>
               </div>
             )}
             <div className="flex-1 overflow-y-auto px-4 py-2 space-y-1.5">
-              {chat.length === 0 && <p className="font-mono text-[11px] text-white/25 py-6 text-center">ჯერ არაფერია</p>}
+              {chat.length === 0 && <p className="font-mono text-[12px] text-white/50 py-6 text-center">ჯერ არაფერია</p>}
               {chat.map((message, i) => (
                 <p key={i} className="text-[13px] text-white/80 leading-snug break-words">
                   <span style={{ color: ACCENT }} className="font-semibold">{message.name}</span>
-                  <span className="text-white/30"> · </span>
+                  <span className="text-white/50"> · </span>
                   {message.text}
                 </p>
               ))}
@@ -580,16 +568,12 @@ export function PokerGame() {
                 }}
                 placeholder="დაწერე…"
                 maxLength={200}
-                className="flex-1 bg-white/[0.04] rounded-xl px-3 py-2.5 text-[14px] text-white placeholder-white/25 outline-none border border-white/10 focus:border-white/25 transition-colors"
+                className="flex-1 min-w-0 bg-white/[0.04] rounded-xl px-3 text-white placeholder-white/35 outline-none border border-white/15 focus:border-white/30 transition-colors"
+                style={{ fontSize: 16, minHeight: 44 }}
               />
-              <button
-                onClick={() => { if (chatDraft.trim()) { void sendChat(chatDraft); setChatDraft(''); } }}
-                disabled={!chatDraft.trim()}
-                className="px-5 rounded-xl font-display font-bold text-sm text-black disabled:opacity-30 transition-opacity"
-                style={{ background: ACCENT }}
-              >
+              <Button accent={ACCENT} icon="send" onClick={() => { if (chatDraft.trim()) { void sendChat(chatDraft); setChatDraft(''); } }} disabled={!chatDraft.trim()} data-testid="poker-chat-send">
                 გაგზავნა
-              </button>
+              </Button>
             </div>
           </motion.div>
         )}
@@ -621,8 +605,8 @@ export function PokerGame() {
               ['ფულზე თამაში', compliance.facts.realMoneyWagering],
             ] as [string, boolean][]).map(([label, enabled]) => (
               <div key={label} className="flex items-center justify-between">
-                <span className="font-mono text-[11px] text-white/45">{label}</span>
-                <span className="font-mono text-[11px]" style={{ color: enabled ? '#f87171' : '#4ade80' }}>
+                <span className="font-mono text-[12px] text-white/65">{label}</span>
+                <span className="font-mono text-[12px]" style={{ color: enabled ? '#f87171' : '#4ade80' }}>
                   {enabled ? 'ჩართული' : 'გამორთული'}
                 </span>
               </div>
@@ -636,13 +620,7 @@ export function PokerGame() {
           <p className="text-[13px] text-white/70">
             {closedReason === 'host_left' ? 'ჰოსტმა დატოვა მაგიდა.' : 'მაგიდა აღარ არის აქტიური.'}
           </p>
-          <button
-            onClick={dismissClosed}
-            className="mt-4 w-full py-3 rounded-2xl font-display font-bold text-black"
-            style={{ background: ACCENT }}
-          >
-            კარგი
-          </button>
+          <Button block accent={ACCENT} onClick={dismissClosed} style={{ marginTop: 16 }} data-testid="poker-closed-ok">კარგი</Button>
         </Sheet>
       )}
 
@@ -652,19 +630,8 @@ export function PokerGame() {
             {you ? 'მიმდინარე დარიგებაში პასი ჩაითვლება.' : 'შეგიძლია მოგვიანებით დაბრუნდე.'}
           </p>
           <div className="flex gap-2 mt-4">
-            <button
-              onClick={() => setConfirmLeave(false)}
-              className="flex-1 py-3 rounded-2xl font-display text-sm text-white/70 bg-white/[0.06]"
-            >
-              დარჩენა
-            </button>
-            <button
-              onClick={() => { setConfirmLeave(false); void leave(); }}
-              className="flex-1 py-3 rounded-2xl font-display font-bold text-sm text-white"
-              style={{ background: 'rgba(220,38,38,0.85)' }}
-            >
-              გასვლა
-            </button>
+            <Button variant="secondary" onClick={() => setConfirmLeave(false)} style={{ flex: 1 }} data-testid="poker-stay">დარჩენა</Button>
+            <Button variant="danger" icon="logout" onClick={() => { setConfirmLeave(false); void leave(); }} style={{ flex: 1 }} data-testid="poker-leave-confirm">გასვლა</Button>
           </div>
         </Sheet>
       )}
@@ -861,8 +828,9 @@ function ActionControls({ youCan, raiseTo, setRaiseTo, bigBlind, pot, secondsLef
                 key={label}
                 onClick={() => preset(fraction)}
                 disabled={!canSlide}
-                className="px-2 py-1.5 rounded-lg font-mono text-[10px] disabled:opacity-30"
-                style={{ background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.6)' }}
+                className="px-3 rounded-lg font-mono text-[12px] disabled:opacity-30"
+                data-testid={`poker-preset-${fraction}`}
+                style={{ background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.75)', minHeight: 44 }}
               >
                 {label}
               </button>
@@ -876,9 +844,9 @@ function ActionControls({ youCan, raiseTo, setRaiseTo, bigBlind, pot, secondsLef
             value={raiseTo}
             disabled={!canSlide}
             onChange={e => setRaiseTo(Number(e.target.value))}
-            className="flex-1 accent-sky-400 disabled:opacity-30"
+            className="flex-1 min-w-0 accent-sky-400 disabled:opacity-30" aria-label="ჩამატების ოდენობა"
           />
-          <span className="font-mono text-xs w-14 text-right" style={{ color: ACCENT }}>{chips(raiseTo)}</span>
+          <span className="font-mono text-xs w-16 text-right" style={{ color: ACCENT }}>{chips(raiseTo)}</span>
         </div>
       )}
 
@@ -975,16 +943,16 @@ function IdleControls({
         <button
           onClick={onAddBot}
           disabled={tableFull}
-          className="flex-1 py-2 rounded-xl font-mono text-[11px] disabled:opacity-30"
-          style={{ background: 'rgba(168,85,247,0.14)', border: '1px solid rgba(168,85,247,0.4)', color: '#c4a2ff' }}
+          className="flex-1 rounded-xl font-mono text-[12px] disabled:opacity-30 flex items-center justify-center gap-1.5"
+          style={{ minHeight: 44, background: 'rgba(168,85,247,0.14)', border: '1px solid rgba(168,85,247,0.4)', color: '#c4a2ff' }}
         >
-          🤖 ტესტ-ბოტის დამატება
+          <Icon name="bot" size={16} /> ტესტ-ბოტის დამატება
         </button>
         {hasBots && (
           <button
             onClick={onClearBots}
-            className="px-3 py-2 rounded-xl font-mono text-[11px]"
-            style={{ background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.55)' }}
+            className="px-3 rounded-xl font-mono text-[12px]"
+            style={{ minHeight: 44, background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.7)' }}
           >
             გასუფთავება
           </button>
@@ -1025,10 +993,10 @@ function IdleControls({
 
       <button
         onClick={onNotice}
-        className="px-4 py-3 rounded-2xl font-mono text-[10px] text-white/40"
-        style={{ background: 'rgba(255,255,255,0.04)' }}
+        className="px-4 rounded-2xl font-mono text-[12px] text-white/65 flex items-center gap-1.5"
+        style={{ minHeight: 48, background: 'rgba(255,255,255,0.05)' }}
       >
-        ინფო
+        <Icon name="info" size={16} />ინფო
       </button>
     </div>
     </>
@@ -1036,21 +1004,5 @@ function IdleControls({
 }
 
 function Sheet({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
-  return (
-    <div className="absolute inset-0 z-30 flex items-end justify-center" onClick={onClose}>
-      <div className="absolute inset-0" style={{ background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(3px)' }} />
-      <motion.div
-        initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
-        onClick={e => e.stopPropagation()}
-        className="relative w-full max-w-md rounded-t-3xl p-5"
-        style={{
-          background: 'rgba(10,15,26,0.98)', border: '1px solid rgba(255,255,255,0.08)',
-          paddingBottom: 'calc(20px + env(safe-area-inset-bottom))',
-        }}
-      >
-        <p className="font-display font-bold text-white text-base mb-3">{title}</p>
-        {children}
-      </motion.div>
-    </div>
-  );
+  return <BottomSheet open onClose={onClose} title={title} accent={ACCENT}>{children}</BottomSheet>;
 }

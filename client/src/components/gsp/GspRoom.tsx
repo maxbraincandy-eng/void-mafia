@@ -11,7 +11,7 @@ import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { toLobbyTable, loadTableChat } from '@/store/tableChat';
-import { Shell } from '@/components/toko/derbyUi';
+import { VgShell as Shell } from '@/components/voicegames/vgUi';
 import type { GspState } from '@/types/gsp';
 import { S, ROLE, type RoleKey } from './gspStrings';
 import { C, ACCENT, PAGE_BG, NIGHT_BG, KEYFRAMES, fmtSecs, useLeft } from './gspUi';
@@ -29,7 +29,7 @@ function SheetHead({ title, onClose }: { title: string; onClose: () => void }) {
   return (
     <div className="flex items-center" style={{ marginBottom: 6 }}>
       <p className="font-display font-black flex-1" style={{ fontSize: 16, margin: 0, color: C.ink }}>{title}</p>
-      <button onClick={onClose} aria-label="დახურვა" style={{ fontSize: 18, color: C.ink, width: 40, height: 40, margin: '-6px -6px -6px 0' }}>✕</button>
+      <button onClick={onClose} aria-label="დახურვა" style={{ fontSize: 18, color: C.ink, width: 44, height: 44, margin: '-6px -6px -6px 0' }}>✕</button>
     </div>
   );
 }
@@ -43,7 +43,7 @@ function RolesSheet({ room, onClose }: { room: GspState; onClose: () => void }) 
     <div className="fixed inset-0 z-[790] flex items-end justify-center" style={{ background: 'rgba(10,20,50,.6)' }} onClick={onClose} data-testid="gsp-roles-sheet">
       <div className="w-full overflow-y-auto" style={{ maxWidth: 460, maxHeight: '82%', ...sheetBox }} onClick={e => e.stopPropagation()}>
         <SheetHead title={S.rolesInGame} onClose={onClose} />
-        <p className="font-mono" style={{ fontSize: 11.5, margin: '0 0 10px', color: C.mute, lineHeight: 1.5 }}>{S.rolesHint}</p>
+        <p className="font-mono" style={{ fontSize: 12, margin: '0 0 10px', color: C.mute, lineHeight: 1.5 }}>{S.rolesHint}</p>
         <div className="flex flex-col" style={{ gap: 8 }}>
           {rows.map(({ k, n }) => {
             const m = ROLE[k], on = open === k, me = mine === k;
@@ -52,8 +52,8 @@ function RolesSheet({ room, onClose }: { room: GspState; onClose: () => void }) 
                 <span className="flex items-center" style={{ gap: 12 }}>
                   <span style={{ width: 28, display: 'flex', justifyContent: 'center', fontSize: 24 }}>{m.emoji}</span>
                   <span className="flex-1 min-w-0">
-                    <span className="font-display font-bold block" style={{ fontSize: 14.5 }}>{m.name} <span className="font-mono" style={{ color: m.color, fontSize: 12.5 }}>{S.countOf(n)}</span>{me && <span className="font-mono" style={{ marginLeft: 6, fontSize: 11, color: '#fff', background: m.color, borderRadius: 8, padding: '1px 7px' }} data-testid="gsp-role-mine">{S.yourRole}</span>}</span>
-                    <span className="font-mono block" style={{ fontSize: 11.5, color: C.mute, marginTop: 1 }}>{m.short}</span>
+                    <span className="font-display font-bold block" style={{ fontSize: 14.5 }}>{m.name} <span className="font-mono" style={{ color: m.color, fontSize: 12.5 }}>{S.countOf(n)}</span>{me && <span className="font-mono" style={{ marginLeft: 6, fontSize: 12, color: '#fff', background: m.color, borderRadius: 8, padding: '1px 7px' }} data-testid="gsp-role-mine">{S.yourRole}</span>}</span>
+                    <span className="font-mono block" style={{ fontSize: 12, color: C.mute, marginTop: 1 }}>{m.short}</span>
                   </span>
                   <span aria-hidden className="font-mono" style={{ color: C.mute, fontSize: 14 }}>{on ? '▴' : '▾'}</span>
                 </span>
@@ -106,7 +106,7 @@ function GhostBanner({ ghost }: { ghost: boolean }) {
   return (
     <div className="flex items-start" style={{ gap: 8, padding: '8px 12px', borderRadius: 12, background: 'rgba(255,255,255,.88)', border: '2px solid #b9a6ff', color: C.ink }} data-testid="gsp-ghost-banner" data-ghost={ghost ? '1' : '0'}>
       <span aria-hidden style={{ fontSize: 15, lineHeight: 1.3 }}>{ghost ? '👻' : '👁'}</span>
-      <p className="font-mono" style={{ fontSize: 11.5, lineHeight: 1.5, margin: 0 }}>{ghost ? S.ghostBannerGhost : S.ghostBannerWatch}</p>
+      <p className="font-mono" style={{ fontSize: 12, lineHeight: 1.5, margin: 0 }}>{ghost ? S.ghostBannerGhost : S.ghostBannerWatch}</p>
     </div>
   );
 }
@@ -275,11 +275,11 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     <div className="relative flex flex-col h-full min-h-0" data-testid="gsp-play" data-phase={room.phase} data-n={room.n} style={{ background: night ? NIGHT_BG : PAGE_BG }}>
       <PhaseBanner room={room} />
       <div className="relative flex items-center flex-shrink-0" style={{ gap: 6, padding: 'calc(env(safe-area-inset-top, 0px) + 8px) 12px 2px' }}>
-        <DoorButton onClick={() => setExit(true)} style={{ flexShrink: 0, height: 40 }} />
+        <DoorButton onClick={() => setExit(true)} style={{ flexShrink: 0, height: 44 }} />
         <span className="flex-1" />
-        <button onClick={() => setSound(v => !v)} data-testid="gsp-sound" aria-label={S.soundBtn} aria-pressed={sound} style={{ fontSize: 17, width: 40, height: 40, borderRadius: 20, background: 'rgba(255,255,255,.7)' }}>{sound ? '🔊' : '🔇'}</button>
-        <button onClick={() => setPeople(true)} data-testid="gsp-people-btn" aria-label={S.people} style={{ fontSize: 16, width: 40, height: 40, borderRadius: 20, background: 'rgba(255,255,255,.7)' }}>👥</button>
-        <button onClick={() => setRoles(true)} data-testid="gsp-roles-btn" className="font-display font-bold" style={{ height: 40, padding: '0 12px', borderRadius: 20, fontSize: 12.5, color: C.ink, background: 'rgba(255,255,255,.8)', border: `1.5px solid ${C.line}`, whiteSpace: 'nowrap' }}>{S.rolesShort}</button>
+        <button onClick={() => setSound(v => !v)} data-testid="gsp-sound" aria-label={S.soundBtn} aria-pressed={sound} style={{ fontSize: 17, width: 44, height: 44, borderRadius: 20, background: 'rgba(255,255,255,.7)' }}>{sound ? '🔊' : '🔇'}</button>
+        <button onClick={() => setPeople(true)} data-testid="gsp-people-btn" aria-label={S.people} style={{ fontSize: 16, width: 44, height: 44, borderRadius: 20, background: 'rgba(255,255,255,.7)' }}>👥</button>
+        <button onClick={() => setRoles(true)} data-testid="gsp-roles-btn" className="font-display font-bold" style={{ height: 44, padding: '0 12px', borderRadius: 20, fontSize: 12.5, color: C.ink, background: 'rgba(255,255,255,.8)', border: `1.5px solid ${C.line}`, whiteSpace: 'nowrap' }}>{S.rolesShort}</button>
         {eye}
       </div>
       <div className="relative text-center flex-shrink-0" style={{ padding: '2px 12px 6px' }}>

@@ -16,6 +16,7 @@ import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { toLobbyTable } from '@/store/tableChat';
 import { GameResults } from '@/components/ui/GameResults';
 import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
+import { OptionRow } from '@/components/toko/derbyKit';
 import { DrawPad } from '../gallery/DrawPad';
 import { StrokeView } from '../gallery/StrokeView';
 import type { TelState, TelPlayerPub, TelChain, Stroke } from '@/types/tel';
@@ -39,8 +40,8 @@ const IDEAS = [
 function EmoteDock({ onShout }: { onShout: (e: string) => void }) {
   return (
     <div className="flex justify-center">
-      <div className="flex items-center" style={{ gap: 4, padding: 4, borderRadius: 999, background: 'rgba(14,18,51,0.9)', border: `1px solid ${C.line}` }}>
-        {EMOTES.map(e => <button key={e} onClick={() => onShout(e)} aria-label={`რეაქცია ${e}`} className="active:scale-90 transition-transform" style={{ width: 34, height: 34, borderRadius: 17, fontSize: 19, lineHeight: 1 }}>{e}</button>)}
+      <div className="flex items-center flex-wrap justify-center" style={{ gap: 2, padding: 3, borderRadius: 26, background: 'rgba(14,18,51,0.9)', border: `1px solid ${C.line}` }}>
+        {EMOTES.map(e => <button key={e} onClick={() => onShout(e)} aria-label={`რეაქცია ${e}`} className="active:scale-90 transition-transform" style={{ width: 44, height: 44, borderRadius: 22, fontSize: 20, lineHeight: 1 }}>{e}</button>)}
       </div>
     </div>
   );
@@ -59,8 +60,8 @@ function Faces({ room, emotes, meId, onPick }: { room: TelState; emotes: EmoteEn
               <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
               {room.phase === 'act' && p.done && <span aria-label="მზადაა" className="absolute" style={{ right: -4, bottom: -4, fontSize: 12 }}>✅</span>}
             </span>
-            <span className="font-mono truncate" style={{ fontSize: 9.5, maxWidth: 50, color: p.userId === meId ? C.gold : C.mute }}><TableName userId={p.userId} name={p.nickname} /></span>
-            {room.phase === 'reveal' && <span className="font-display font-black" style={{ fontSize: 11, color: '#fff', lineHeight: 1 }}>😂 {p.score}</span>}
+            <span className="font-mono truncate" style={{ fontSize: 11.5, maxWidth: 50, color: p.userId === meId ? C.gold : C.mute }}><TableName userId={p.userId} name={p.nickname} /></span>
+            {room.phase === 'reveal' && <span className="font-display font-black" style={{ fontSize: 12, color: '#fff', lineHeight: 1 }}>😂 {p.score}</span>}
             {shout && <span key={shout.id} className="absolute pointer-events-none" style={{ left: '50%', top: -8, fontSize: 22, transform: 'translateX(-50%)', animation: 'telShout 2.6s ease-out forwards' }}>{shout.e}</span>}
           </button>
         );
@@ -130,7 +131,7 @@ function Act({ room, stateAt, canPlay }: { room: TelState; stateAt: number; canP
         </>)}
         {draw && (
           <Card tone="gold" style={{ textAlign: 'center', padding: '10px 12px' }}>
-            <p className="font-mono" style={{ fontSize: 11, margin: 0, color: C.mute }}>დახატე ეს:</p>
+            <p className="font-mono" style={{ fontSize: 12, margin: 0, color: C.mute }}>დახატე ეს:</p>
             <p className="font-display font-black" data-testid="tel-phrase" style={{ fontSize: 20, margin: '2px 0 0', lineHeight: 1.25 }}>{task.text}</p>
           </Card>
         )}
@@ -140,8 +141,8 @@ function Act({ room, stateAt, canPlay }: { room: TelState; stateAt: number; canP
               placeholder={room.step === 1 ? 'მაგ.: სენსეი ხინკალზე მიქრის' : 'ეს არის…'} className="w-full outline-none"
               style={{ fontSize: 16, color: '#fff', background: 'rgba(255,255,255,0.1)', border: `1.5px solid ${C.line}`, borderRadius: 14, padding: 12, resize: 'none' }} />
             <div className="flex items-center justify-between">
-              <span className="font-mono" style={{ fontSize: 11, color: C.mute }}>{text.length}/90</span>
-              {room.step === 1 && !submitted && <button onClick={() => setText(IDEAS[Math.floor(Math.random() * IDEAS.length)]!)} data-testid="tel-idea" className="font-display font-bold" style={{ fontSize: 12.5, color: C.gold, padding: '6px 10px', borderRadius: 10, border: '1px solid rgba(255,210,74,.5)' }}>🎲 შემომთავაზე</button>}
+              <span className="font-mono" style={{ fontSize: 12, color: C.mute }}>{text.length}/90</span>
+              {room.step === 1 && !submitted && <button onClick={() => setText(IDEAS[Math.floor(Math.random() * IDEAS.length)]!)} data-testid="tel-idea" className="font-display font-bold" style={{ fontSize: 13, color: C.gold, padding: '0 12px', minHeight: 44, borderRadius: 12, border: '1px solid rgba(255,210,74,.5)' }}>🎲 შემომთავაზე</button>}
             </div>
           </div>
         )}
@@ -169,9 +170,9 @@ function Story({ chain, upto, laughs, mine, meId, onLaugh }: { chain: TelChain; 
               ? <p className="font-display font-black" style={{ fontSize: 17, lineHeight: 1.3, margin: 0, padding: '10px 14px', borderRadius: 16, background: 'linear-gradient(135deg, rgba(76,196,255,.28), rgba(192,38,163,.25))', border: '1.5px solid rgba(255,255,255,.3)' }}>💬 {e.text}</p>
               : <StrokeView strokes={e.strokes} radius={12} label={`${e.nickname}-ის ნახატი`} />}
             <div className="flex items-center" style={{ gap: 8, marginTop: 4 }}>
-              <span className="font-mono truncate flex-1" style={{ fontSize: 11, color: C.mute }}>{e.kind === 'text' ? (i === 0 ? '✍️ დაიწყო' : '🗣 აღწერა') : '🎨 დახატა'}: <b style={{ color: own ? C.gold : '#fff' }}><TableName userId={e.userId} name={e.nickname} /></b></span>
+              <span className="font-mono truncate flex-1" style={{ fontSize: 12, color: C.mute }}>{e.kind === 'text' ? (i === 0 ? '✍️ დაიწყო' : '🗣 აღწერა') : '🎨 დახატა'}: <b style={{ color: own ? C.gold : '#fff' }}><TableName userId={e.userId} name={e.nickname} /></b></span>
               <button onClick={() => onLaugh?.(i)} disabled={!onLaugh || own} aria-pressed={on} data-testid={`tel-laugh-${i}`} className="font-display font-black active:scale-90 transition-transform"
-                style={{ height: 32, padding: '0 12px', borderRadius: 16, fontSize: 14, background: on ? 'linear-gradient(135deg,#ffd24a,#ff8a5c)' : 'rgba(255,255,255,.12)', color: on ? '#2a1204' : '#fff', border: '1px solid rgba(255,255,255,.3)', opacity: own || !onLaugh ? 0.55 : 1 }}>😂 {n}</button>
+                style={{ height: 44, minWidth: 64, padding: '0 14px', borderRadius: 22, fontSize: 15, background: on ? 'linear-gradient(135deg,#ffd24a,#ff8a5c)' : 'rgba(255,255,255,.12)', color: on ? '#2a1204' : '#fff', border: '1px solid rgba(255,255,255,.3)', opacity: own || !onLaugh ? 0.55 : 1 }}>😂 {n}</button>
             </div>
           </div>
         );
@@ -195,14 +196,14 @@ function Reveal({ room, stateAt, meId, canPlay, isHost }: { room: TelState; stat
         <span className="font-display font-black" style={{ fontSize: 14, color: C.gold, minWidth: 96 }}>ბმა {room.ri + 1} / {room.chainCount}</span>
         <div className="flex-1"><TimeBar left={left} total={laughTime ? 6000 : 5000} /></div>
       </div>
-      {chain && <p className="font-mono text-center" style={{ fontSize: 11.5, margin: 0, color: C.mute }}>{chain.ownerName}-ის ფრაზით დაიწყო</p>}
+      {chain && <p className="font-mono text-center" style={{ fontSize: 12, margin: 0, color: C.mute }}>{chain.ownerName}-ის ფრაზით დაიწყო</p>}
       {!chain && <p className="font-mono text-center" style={{ color: C.mute, fontSize: 12, padding: 20 }}>ბმები იტვირთება…</p>}
       {chain && <Story chain={chain} upto={Math.min(room.ei, chain.entries.length)} laughs={room.laughs} mine={room.myLaughs} meId={meId} onLaugh={canPlay ? i => { void sendLaugh(i); } : undefined} />}
       {laughTime && <p className="font-display font-black text-center" style={{ fontSize: 15, margin: '4px 0', color: C.gold }}>😂 ვინ გაგაცინა? დააჭირე!</p>}
       {isHost && (
         <div className="flex" style={{ gap: 8 }}>
-          <button onClick={() => { void hostNext('entry'); }} data-testid="tel-next" className="flex-1 font-display font-bold" style={{ height: 40, borderRadius: 12, fontSize: 13, background: 'rgba(255,255,255,.12)', border: `1px solid ${C.line}` }}>▶ შემდეგი</button>
-          <button onClick={() => { void hostNext('chain'); }} data-testid="tel-skip" className="flex-1 font-display font-bold" style={{ height: 40, borderRadius: 12, fontSize: 13, background: 'rgba(255,255,255,.12)', border: `1px solid ${C.line}` }}>⏭ შემდეგი ბმა</button>
+          <button onClick={() => { void hostNext('entry'); }} data-testid="tel-next" className="flex-1 font-display font-bold" style={{ height: 44, borderRadius: 12, fontSize: 13.5, background: 'rgba(255,255,255,.12)', border: `1px solid ${C.line}` }}>▶ შემდეგი</button>
+          <button onClick={() => { void hostNext('chain'); }} data-testid="tel-skip" className="flex-1 font-display font-bold" style={{ height: 44, borderRadius: 12, fontSize: 13.5, background: 'rgba(255,255,255,.12)', border: `1px solid ${C.line}` }}>⏭ შემდეგი ბმა</button>
         </div>
       )}
       <div ref={end} />
@@ -304,7 +305,6 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
 
   if (room.status === 'lobby') {
     const free = room.maxPlayers - room.players.length;
-    const chip = (on: boolean, dis: boolean) => ({ flex: 1, height: 40, borderRadius: 12, fontSize: 14, fontWeight: 900, color: on ? '#04142f' : C.ink, background: on ? 'linear-gradient(135deg,#34e0cf,#4cc4ff)' : 'rgba(255,255,255,0.08)', border: `1px solid ${on ? '#4cc4ff' : C.line}`, opacity: dis && !on ? 0.4 : 1 } as const);
     const real = Math.min(room.steps, Math.max(room.players.length, 1));
     return withExit(
       <Shell title="ოთახი" sub={amSpectator ? 'უყურებ და უსმენ' : 'მოიწვიე მეგობრები კოდით'} onClose={() => setExit(true)} back="door" right={<>{eye}</>}>
@@ -314,20 +314,16 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
           <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 18px', gap: 12 }}>
             <button onClick={() => { try { void navigator.clipboard?.writeText(room.code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } }}
               className="font-mono font-bold mx-auto block" data-testid="tel-room-code" style={{ fontSize: 34, letterSpacing: 10, color: C.gold }}>{room.code}</button>
-            <p className="font-mono text-center" style={{ fontSize: 11, color: C.mute, margin: '-6px 0 0' }}>{copied ? 'დაკოპირდა ✓' : 'დააჭირე — დაკოპირდება'}</p>
+            <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '-6px 0 0' }}>{copied ? 'დაკოპირდა ✓' : 'დააჭირე — დაკოპირდება'}</p>
             {!amSpectator && free > 0 && <div className="flex justify-center"><GameInviteButton game="tel" code={room.code} /></div>}
             <div data-testid="tel-steps">
               <Label>ბმის სიგრძე (რამდენჯერ გადაიცემა)</Label>
-              <div className="flex" style={{ gap: 6 }}>
-                {STEPS.map(r => <button key={r} onClick={() => { if (isHost && room.steps !== r) void options({ steps: r }); }} disabled={!isHost && room.steps !== r} aria-pressed={room.steps === r} data-testid={`tel-steps-${r}`} style={chip(room.steps === r, !isHost)}>{r}</button>)}
-              </div>
-              <p className="font-mono text-center" style={{ fontSize: 11, color: C.mute, margin: '4px 0 0' }}>ახლა {real} ნაბიჯი იქნება (ბმა მოთამაშეზე მეტ ხანს არ გადაიცემა){!isHost ? ' · ჰოსტი ირჩევს' : ''}</p>
+              <OptionRow accent={ACCENT} canChange={isHost} value={room.steps} onPick={r => { void options({ steps: r }); }} options={STEPS.map(r => ({ value: r, label: r, testId: `tel-steps-${r}` }))} />
+              <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '4px 0 0' }}>ახლა {real} ნაბიჯი იქნება (ბმა მოთამაშეზე მეტ ხანს არ გადაიცემა){!isHost ? ' · ჰოსტი ირჩევს' : ''}</p>
             </div>
             <div data-testid="tel-time">
               <Label>დრო ხატვაზე</Label>
-              <div className="flex" style={{ gap: 6 }}>
-                {TIMES.map(t => <button key={t} onClick={() => { if (isHost && room.drawSecs !== t) void options({ time: t }); }} disabled={!isHost && room.drawSecs !== t} aria-pressed={room.drawSecs === t} data-testid={`tel-time-${t}`} style={chip(room.drawSecs === t, !isHost)}>{t} წმ</button>)}
-              </div>
+              <OptionRow accent={ACCENT} canChange={isHost} value={room.drawSecs} onPick={t => { void options({ time: t }); }} options={TIMES.map(t => ({ value: t, label: `${t} წმ`, testId: `tel-time-${t}` }))} />
             </div>
             <div className="flex flex-col" style={{ gap: 6 }}>
               {room.players.map(p => (
@@ -335,12 +331,12 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
                   <Card tone={p.userId === meId ? 'me' : undefined} style={{ padding: '6px 10px', opacity: p.connected ? 1 : 0.5 }}>
                     <div className="flex items-center" style={{ gap: 10 }}>
                       <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
-                      <p className="font-display font-bold flex items-center flex-1 min-w-0" style={{ fontSize: 14.5, margin: 0, gap: 6 }}><span className="truncate"><TableName userId={p.userId} name={p.nickname} /></span>{p.userId === room.hostId && <CrownIcon size={14} />}{p.userId === meId && <span className="font-mono" style={{ fontSize: 10, color: C.gold }}>შენ</span>}</p>
+                      <p className="font-display font-bold flex items-center flex-1 min-w-0" style={{ fontSize: 14.5, margin: 0, gap: 6 }}><span className="truncate"><TableName userId={p.userId} name={p.nickname} /></span>{p.userId === room.hostId && <CrownIcon size={14} />}{p.userId === meId && <span className="font-mono" style={{ fontSize: 11.5, color: C.gold }}>შენ</span>}</p>
                     </div>
                   </Card>
                 </button>
               ))}
-              <p className="font-mono text-center" style={{ fontSize: 11.5, color: C.mute, margin: 0 }}>{room.players.length}/{room.maxPlayers} · ჰოსტი ირჩევს ბმის სიგრძეს და ხატვის დროს</p>
+              <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: 0 }}>{room.players.length}/{room.maxPlayers} · ჰოსტი ირჩევს ბმის სიგრძეს და ხატვის დროს</p>
             </div>
             {!amSpectator && <EmoteDock onShout={shout} />}
             {error && <p className="font-mono text-center" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError} role="alert">{error}</p>}
@@ -375,7 +371,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
           <p className="font-display font-black" style={{ fontSize: 15, margin: 0, color: '#fff' }}>
             {room.phase === 'reveal' ? '🎭 ვნახოთ რა დარჩა' : room.phase === 'count' ? '📞 გატეხილი ტელეფონი' : room.kind === 'draw' ? '🎨 ხატვა' : '✍️ წერა'}
           </p>
-          {room.phase === 'act' && <p className="font-mono" style={{ fontSize: 10.5, margin: 0, color: C.mute }} data-testid="tel-stepno">ნაბიჯი {room.step} / {room.totalSteps}</p>}
+          {room.phase === 'act' && <p className="font-mono" style={{ fontSize: 11.5, margin: 0, color: C.mute }} data-testid="tel-stepno">ნაბიჯი {room.step} / {room.totalSteps}</p>}
         </div>
         {eye}
       </div>

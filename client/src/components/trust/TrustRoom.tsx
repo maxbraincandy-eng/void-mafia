@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from '@/components/ui/kit';
 import { RoomGuide } from '@/components/ui/GameGuide';
 import { TableDock } from '@/components/ui/TableDock';
 import { useAuthStore } from '@/store/authStore';
@@ -14,7 +15,8 @@ import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { toLobbyTable } from '@/store/tableChat';
 import { GameResults } from '@/components/ui/GameResults';
-import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
+import { BigButton, Card, Label } from '@/components/toko/derbyUi';
+import { VgShell as Shell } from '@/components/voicegames/vgUi';
 import { sfx } from '@/components/auction/aucSound';
 import type { TrustState, Choice, TrustSettings } from '@/types/trust';
 import { ACCENT, RED, C, TimeBar, fmtSecs, useLeft, useTick } from './trustUi';
@@ -36,7 +38,7 @@ function EmoteDock({ onShout }: { onShout: (e: string) => void }) {
   return (
     <div className="flex justify-center">
       <div className="flex items-center" style={{ gap: 4, padding: 4, borderRadius: 999, background: 'rgba(16,19,31,0.9)', border: `1px solid ${C.line}` }}>
-        {EMOTES.map(e => <button key={e} onClick={() => onShout(e)} aria-label={`რეაქცია ${e}`} className="active:scale-90 transition-transform" style={{ width: 34, height: 34, borderRadius: 17, fontSize: 19, lineHeight: 1 }}>{e}</button>)}
+        {EMOTES.map(e => <button key={e} onClick={() => onShout(e)} aria-label={`რეაქცია ${e}`} className="active:scale-90 transition-transform" style={{ width: 44, height: 44, borderRadius: 17, fontSize: 19, lineHeight: 1 }}>{e}</button>)}
       </div>
     </div>
   );
@@ -57,7 +59,7 @@ function Faces({ room, emotes, meId, onPick }: { room: TrustState; emotes: Emote
               {done.has(p.userId) && room.phase !== 'reveal' && <span aria-hidden className="absolute" style={{ right: -6, top: -8, fontSize: 13 }}>✉️</span>}
               {room.rest === p.userId && <span aria-hidden className="absolute" style={{ right: -6, top: -8, fontSize: 13 }}>😴</span>}
             </span>
-            <span className="font-mono truncate" style={{ fontSize: 9.5, maxWidth: 52, color: p.userId === meId ? ACCENT : C.mute }}><TableName userId={p.userId} name={p.nickname} /></span>
+            <span className="font-mono truncate" style={{ fontSize: 12, maxWidth: 52, color: p.userId === meId ? ACCENT : C.mute }}><TableName userId={p.userId} name={p.nickname} /></span>
             {shout && <span key={shout.id} className="absolute pointer-events-none" style={{ left: '50%', top: -8, fontSize: 22, transform: 'translateX(-50%)', animation: 'trShout 2.6s ease-out forwards' }}>{shout.e}</span>}
           </button>
         );
@@ -75,7 +77,7 @@ function Table({ room, meId }: { room: TrustState; meId: string }) {
         <div key={r.id} className="flex items-center" style={{ gap: 8, padding: '6px 10px', borderRadius: 12, background: r.id === meId ? 'rgba(52,224,207,0.14)' : 'rgba(255,255,255,0.06)', opacity: r.left ? 0.5 : 1 }}>
           <span className="font-display font-black" style={{ width: 20, textAlign: 'center', fontSize: 13, color: C.mute }}>{i + 1}</span>
           <span className="font-display font-bold flex-1 truncate" style={{ fontSize: 13.5 }}><TableName userId={r.id} name={r.name} />{r.id === meId ? ' · შენ' : ''}</span>
-          {room.settings.reputation && <span className="font-mono" style={{ fontSize: 11, color: r.trust === null ? C.mute : r.trust >= 60 ? ACCENT : r.trust <= 40 ? RED : C.gold }}>🤝 {trustLabel(r.trust)}</span>}
+          {room.settings.reputation && <span className="font-mono" style={{ fontSize: 12, color: r.trust === null ? C.mute : r.trust >= 60 ? ACCENT : r.trust <= 40 ? RED : C.gold }}>🤝 {trustLabel(r.trust)}</span>}
           <span className="font-display font-black" style={{ fontSize: 16, color: C.gold, minWidth: 34, textAlign: 'right' }}>{r.points}</span>
         </div>
       ))}
@@ -94,17 +96,17 @@ function Settings({ room, isHost }: { room: TrustState; isHost: boolean }) {
   return (
     <Card style={{ padding: '10px 12px' }}>
       <div data-testid="trust-settings">
-        <Label>{isHost ? '⚙️ პარამეტრები (შენ ირჩევ)' : '⚙️ ჰოსტის პარამეტრები'}</Label>
+        <Label><span className="inline-flex items-center" style={{ gap: 6 }}><Icon name="settings" size={14} />{isHost ? 'პარამეტრები (შენ ირჩევ)' : 'ჰოსტის პარამეტრები'}</span></Label>
         <div className="flex flex-col" style={{ gap: 8 }}>
           {ROWS.map(r => (
             <div key={r.key}>
-              <p className="font-mono" style={{ fontSize: 11, color: C.mute, margin: '0 0 4px' }}>{r.title}</p>
+              <p className="font-mono" style={{ fontSize: 12, color: C.mute, margin: '0 0 4px' }}>{r.title}</p>
               <div className="flex flex-wrap" style={{ gap: 6 }}>
                 {r.opts.map(o => {
                   const on = room.settings[r.key] === o.v;
                   return (
                     <button key={String(o.v)} disabled={!isHost} aria-pressed={on} data-testid={`trust-set-${r.key}-${o.v}`} onClick={() => { void setSettings({ [r.key]: o.v } as Partial<TrustSettings>); }}
-                      className="font-display font-bold active:scale-95 transition-transform" style={{ padding: '6px 12px', borderRadius: 12, fontSize: 12.5, color: on ? '#04201d' : C.ink, background: on ? `linear-gradient(135deg,${ACCENT},#22c55e)` : 'rgba(255,255,255,0.06)', border: `1px solid ${on ? 'transparent' : C.line}`, opacity: !isHost && !on ? 0.5 : 1 }}>{o.label}</button>
+                      className="font-display font-bold active:scale-95 transition-transform" style={{ minHeight: 44, minWidth: 44, padding: '6px 14px', borderRadius: 12, fontSize: 13, color: on ? '#04201d' : C.ink, background: on ? `linear-gradient(135deg,${ACCENT},#22c55e)` : 'rgba(255,255,255,0.06)', border: `1px solid ${on ? 'transparent' : C.line}`, opacity: !isHost && !on ? 0.5 : 1 }}>{o.label}</button>
                   );
                 })}
               </div>
@@ -136,7 +138,7 @@ function Lobby({ room, isHost, amSpectator, start, error, clearError }: { room: 
     <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 18px', gap: 12 }}>
       <button onClick={() => { try { void navigator.clipboard?.writeText(room.code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } }}
         className="font-mono font-bold mx-auto block" data-testid="trust-room-code" style={{ fontSize: 34, letterSpacing: 10, color: ACCENT }}>{room.code}</button>
-      <p className="font-mono text-center" style={{ fontSize: 11, color: C.mute, margin: '-6px 0 0' }}>{copied ? 'დაკოპირდა ✓' : 'დააჭირე — დაკოპირდება'}</p>
+      <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '-6px 0 0' }}>{copied ? 'დაკოპირდა ✓' : 'დააჭირე — დაკოპირდება'}</p>
       {!amSpectator && free > 0 && <div className="flex justify-center"><GameInviteButton game="trust" code={room.code} /></div>}
       <Rules />
       <Settings room={room} isHost={isHost && !amSpectator} />
@@ -146,13 +148,13 @@ function Lobby({ room, isHost, amSpectator, start, error, clearError }: { room: 
           <Card key={p.userId} tone={p.userId === room.myUserId ? 'me' : undefined} style={{ padding: '6px 10px', opacity: p.connected ? 1 : 0.5 }}>
             <div className="flex items-center" style={{ gap: 10 }}>
               <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
-              <p className="font-display font-bold flex-1 truncate" style={{ fontSize: 14.5, margin: 0 }}><TableName userId={p.userId} name={p.nickname} />{p.userId === room.hostId ? ' 👑' : ''}{p.userId === room.myUserId ? <span className="font-mono" style={{ fontSize: 10, color: ACCENT }}> · შენ</span> : null}</p>
+              <p className="font-display font-bold flex-1 truncate" style={{ fontSize: 14.5, margin: 0 }}><TableName userId={p.userId} name={p.nickname} />{p.userId === room.hostId ? ' 👑' : ''}{p.userId === room.myUserId ? <span className="font-mono" style={{ fontSize: 12, color: ACCENT }}> · შენ</span> : null}</p>
               {isHost && p.bot && !amSpectator && <BotRemove onRemove={() => useTrustStore.getState().removeBot(p.userId)} testId="trust-remove-bot" />}
             </div>
           </Card>
         ))}
         <BotLine players={room.players} />
-        <p className="font-mono text-center" style={{ fontSize: 11.5, color: C.mute, margin: 0 }}>{room.players.length}/{room.maxPlayers} · მინიმუმ 2 · კენტზე ერთი რიგრიგობით ისვენებს</p>
+        <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: 0 }}>{room.players.length}/{room.maxPlayers} · მინიმუმ 2 · კენტზე ერთი რიგრიგობით ისვენებს</p>
       </div>
       {error && <p className="font-mono text-center" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError} role="alert">{error}</p>}
       {amSpectator ? <p className="font-mono text-center" style={{ fontSize: 13, color: C.mute }}>ჰოსტი დაიწყებს თამაშს…</p>
@@ -175,20 +177,20 @@ function Round({ room, stateAt, canPlay, meId }: { room: TrustState; stateAt: nu
   return (
     <div className="flex flex-col" style={{ gap: 10, padding: '4px 12px 14px' }} data-testid="trust-round">
       <Card tone="gold" style={{ textAlign: 'center', padding: '10px 12px' }}>
-        <p className="font-mono" style={{ fontSize: 11, margin: 0, color: C.mute }}>რაუნდი {room.round} / {room.rounds}{room.round === room.rounds ? ' · ⚡ ორმაგი!' : ''}</p>
+        <p className="font-mono" style={{ fontSize: 12, margin: 0, color: C.mute }}>რაუნდი {room.round} / {room.rounds}{room.round === room.rounds ? ' · ⚡ ორმაგი!' : ''}</p>
         <p className="font-display font-black" style={{ fontSize: 30, margin: '2px 0', color: C.gold }} data-testid="trust-pot">💰 {room.pot}</p>
         <p className="font-display font-bold" style={{ fontSize: 14, margin: 0, color: room.phase === 'choose' ? RED : ACCENT }}>{room.pairs.length > 0 && room.pairs.every(p => p.aDone && p.bDone) ? '✉️ ყველამ აირჩია — კონვერტები იხსნება…' : room.phase === 'talk' ? '🎙 ილაპარაკეთ — დაარწმუნეთ ერთმანეთი!' : '⏳ ბოლო წამები — აირჩიე!'}</p>
         <div style={{ marginTop: 8 }}><TimeBar left={left} total={total} hot={room.phase === 'choose'} /></div>
-        <p className="font-mono" style={{ fontSize: 11, margin: '4px 0 0', color: C.mute }}>{fmtSecs(left)} წმ</p>
+        <p className="font-mono" style={{ fontSize: 12, margin: '4px 0 0', color: C.mute }}>{fmtSecs(left)} წმ</p>
       </Card>
 
       {me.resting ? (
         <Card style={{ textAlign: 'center', padding: '14px 12px' }}><p className="font-display font-bold" style={{ margin: 0, fontSize: 15 }} data-testid="trust-resting">😴 ამ რაუნდში ისვენებ — უყურე და ჩაერიე საუბარში</p></Card>
       ) : me.partner ? (
         <Card style={{ padding: '12px 12px' }}>
-          <p className="font-mono text-center" style={{ fontSize: 11.5, color: C.mute, margin: 0 }}>შენი წყვილი</p>
+          <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: 0 }}>შენი წყვილი</p>
           <p className="font-display font-black text-center" style={{ fontSize: 22, margin: '2px 0 0' }} data-testid="trust-partner"><TableName userId={me.partner} name={me.partnerName} /></p>
-          <p className="font-mono text-center" style={{ fontSize: 11.5, margin: '2px 0 0', color: C.mute }}>
+          <p className="font-mono text-center" style={{ fontSize: 12, margin: '2px 0 0', color: C.mute }}>
             {room.settings.reputation && partnerRow ? `ნდობა ${trustLabel(partnerRow.trust)} · ` : ''}{me.partnerDone ? '✉️ უკვე აირჩია' : '🤔 ჯერ ფიქრობს…'}
           </p>
           {canPlay && (
@@ -205,7 +207,7 @@ function Round({ room, stateAt, canPlay, meId }: { room: TrustState; stateAt: nu
               })}
             </div>
           )}
-          {canPlay && <p className="font-mono text-center" style={{ fontSize: 11, color: C.mute, margin: '8px 0 0' }} data-testid="trust-mine">{me.choice ? `შენი არჩევანი: ${CHOICE[me.choice].icon} — შეგიძლია შეცვალო, სანამ გაიხსნება` : 'არავინ ხედავს, რას აირჩევ. თუ არ აირჩევ — გაყოფა ჩაითვლება.'}</p>}
+          {canPlay && <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '8px 0 0' }} data-testid="trust-mine">{me.choice ? `შენი არჩევანი: ${CHOICE[me.choice].icon} — შეგიძლია შეცვალო, სანამ გაიხსნება` : 'არავინ ხედავს, რას აირჩევ. თუ არ აირჩევ — გაყოფა ჩაითვლება.'}</p>}
         </Card>
       ) : <p className="font-mono text-center" style={{ fontSize: 12.5, color: C.mute, margin: 0 }}>👀 უყურებ.</p>}
 
@@ -216,7 +218,7 @@ function Round({ room, stateAt, canPlay, meId }: { room: TrustState; stateAt: nu
             <span>{p.aDone ? '✉️' : '🤔'} <TableName userId={p.a} name={p.aName} /></span><span style={{ color: C.mute }}>⚔️</span><span><TableName userId={p.b} name={p.bName} /> {p.bDone ? '✉️' : '🤔'}</span>
           </div>
         ))}
-        {room.restName && <p className="font-mono text-center" style={{ fontSize: 11, color: C.mute, margin: 0 }}>😴 ისვენებს: <TableName userId={room.rest} name={room.restName} /></p>}
+        {room.restName && <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: 0 }}>😴 ისვენებს: <TableName userId={room.rest} name={room.restName} /></p>}
       </div>
       <Label>ქულები</Label>
       <Table room={room} meId={meId} />
@@ -401,7 +403,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   return withExit(
     <div className="flex flex-col h-full min-h-0" data-testid="trust-play">
       <div className="flex items-center flex-wrap flex-shrink-0" style={{ gap: 8, padding: 'calc(env(safe-area-inset-top, 0px) + 8px) 12px 4px' }}>
-        <DoorButton onClick={() => setExit(true)} style={{ flexShrink: 0 }} />
+        <DoorButton onClick={() => setExit(true)} style={{ flexShrink: 0, height: 44 }} />
         <div className="flex-1 min-w-[6rem] text-center"><p className="font-display font-black" style={{ fontSize: 16, margin: 0, color: '#fff' }}>🤝 {title} 🗡</p></div>
         {eye}
       </div>

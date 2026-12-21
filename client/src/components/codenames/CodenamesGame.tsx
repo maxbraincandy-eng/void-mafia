@@ -15,6 +15,7 @@ import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
+import { Button, Icon } from '@/components/ui/kit';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
 import type { CnColor, CnPublicPlayer } from '@/types/codenames';
@@ -140,12 +141,12 @@ export function CodenamesGame() {
    * every draw, and React would rebuild its faces — taps included — each time.
    */
   const Roster = ({ t }: { t: 0 | 1 }) => (
-    <div className="flex flex-wrap gap-1" style={{ justifyContent: t === 0 ? 'flex-start' : 'flex-end' }}>
+    <div className="flex flex-wrap gap-2" style={{ justifyContent: t === 0 ? 'flex-start' : 'flex-end' }}>
       {match.players.filter(p => p.team === t).map(p => (
-        <button key={p.userId} onClick={() => pickPlayer(p)} aria-label={p.nickname} className="relative active:scale-90 transition-transform"
+        <button key={p.userId} onClick={() => pickPlayer(p)} aria-label={p.nickname} className="relative vmk-hit active:scale-90 transition-transform"
           style={{ borderRadius: '50%', outline: p.userId === myId ? '2px solid #00e5ff' : 'none' }}>
-          <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={24} dim={!p.connected} />
-          {p.isSpymaster && <span className="absolute -bottom-1 -left-1" style={{ fontSize: 10, lineHeight: 1 }}>🕵️</span>}
+          <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={28} dim={!p.connected} />
+          {p.isSpymaster && <span className="absolute -bottom-1 -left-1" style={{ fontSize: 12, lineHeight: 1 }}>🕵️</span>}
           {p.userId === match.hostId && <span className="absolute -top-1 -right-1"><CrownIcon size={10} /></span>}
         </button>
       ))}
@@ -162,7 +163,7 @@ export function CodenamesGame() {
       {/* Top bar: back is the door (stay with the voice on, or leave); the eye says who is watching. */}
       <div className="flex items-center justify-between px-4 pt-[calc(env(safe-area-inset-top,0px)+10px)] pb-2 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
         <div className="flex items-center gap-2.5">
-          <DoorButton onClick={() => setShowExit(true)} />
+          <DoorButton onClick={() => setShowExit(true)} style={{ height: 44 }} />
           <span className="text-[14px] font-display font-bold tracking-wide text-white">🕵️ Codenames</span>
         </div>
         <WatchBadge count={match.spectators.length} ids={[...match.players.map(p => p.userId), ...match.spectators.map(w => w.userId)]} onClick={() => setShowWatchers(true)} accent={ACCENT} />
@@ -177,7 +178,7 @@ export function CodenamesGame() {
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto p-3">
+      <div className="flex-1 overflow-y-auto p-3 pb-28">
         <div className="max-w-lg mx-auto">
 
           {/* ══ LOBBY ══ */}
@@ -185,7 +186,7 @@ export function CodenamesGame() {
             <div className="pt-1">
               <p className="text-center text-4xl mb-2">🕵️</p>
               <button onClick={() => { try { navigator.clipboard?.writeText(match.code); } catch { /* ignore */ } }}
-                className="font-mono font-bold text-3xl tracking-[0.3em] text-neon-cyan mb-4 mx-auto block">{match.code}</button>
+                className="font-mono font-bold text-3xl tracking-[0.3em] text-neon-cyan mb-4 mx-auto block min-h-[48px] px-3" aria-label={`კოდის კოპირება ${match.code}`}>{match.code}</button>
               {/* A code only reaches whoever is already listening. A watcher has nobody to invite. */}
               {!amSpectator && <div className="flex justify-center mb-4"><GameInviteButton game="codenames" code={match.code} /></div>}
               <div className="flex gap-2 mb-3">
@@ -194,9 +195,9 @@ export function CodenamesGame() {
                     <p className="font-display font-bold text-sm mb-2 text-center" style={{ color: TEAM[t]!.color }}>{TEAM[t]!.name}</p>
                     <div className="space-y-1">
                       {match.players.filter(p => p.team === t).map(p => (
-                        <button key={p.userId} onClick={() => pickPlayer(p)} className="w-full flex items-center justify-center gap-1.5 py-0.5 rounded-lg active:scale-[0.98] transition-transform min-w-0">
+                        <button key={p.userId} onClick={() => pickPlayer(p)} className="w-full flex items-center justify-center gap-1.5 py-0.5 min-h-[44px] rounded-lg active:scale-[0.98] transition-transform min-w-0">
                           <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={22} dim={!p.connected} />
-                          <span className="font-mono text-[12px] text-white/80 truncate">{p.isSpymaster ? '🕵️ ' : ''}<TableName userId={p.userId} name={p.nickname} /></span>
+                          <span className="font-mono text-[13px] text-white/85 truncate">{p.isSpymaster ? '🕵️ ' : ''}<TableName userId={p.userId} name={p.nickname} /></span>
                           {p.userId === match.hostId && <CrownIcon size={12} />}
                           {p.userId === myId && <span aria-label="შენ" style={{ width: 6, height: 6, borderRadius: '50%', background: '#00e5ff', flexShrink: 0 }} />}
                         </button>
@@ -207,15 +208,15 @@ export function CodenamesGame() {
               </div>
               {!amSpectator && (
                 <div className="flex gap-2 mb-2">
-                  <button onClick={() => switchTeam()} className="flex-1 py-2.5 rounded-xl font-mono text-[13px] text-white/60" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>🔄 გუნდი</button>
-                  <button onClick={() => toggleSpymaster()} className="flex-1 py-2.5 rounded-xl font-mono text-[13px]" style={{ border: '1px solid rgba(155,0,255,0.4)', color: '#c084fc' }}>🕵️ სპაიმასტერი</button>
+                  <Button variant="secondary" icon="refresh" className="flex-1" onClick={() => switchTeam()}>გუნდი</Button>
+                  <Button variant="tonal" accent={ACCENT} className="flex-1" onClick={() => toggleSpymaster()}>🕵️ სპაიმასტერი</Button>
                 </div>
               )}
-              <p className="text-center font-mono text-[12px] text-white/35 mb-4">თითო გუნდს სჭირდება 1 სპაიმასტერი + მინიმუმ 1 აგენტი</p>
+              <p className="text-center font-mono text-[13px] text-white/60 mb-4">თითო გუნდს სჭირდება 1 სპაიმასტერი + მინიმუმ 1 აგენტი</p>
               {isHost ? (
-                <button onClick={() => startMatch()} className="w-full py-3 rounded-xl font-display font-bold text-sm text-white" style={{ background: 'linear-gradient(135deg,#ff5d6c,#4d9fff)' }}>თამაშის დაწყება</button>
-              ) : <p className="text-center font-mono text-[13px] text-white/40">{amSpectator ? 'ჰოსტი დაიწყებს თამაშს…' : 'ჰოსტს ელოდები…'}</p>}
-              {error && <p className="mt-3 text-center font-mono text-[12px] text-neon-red" onClick={clearError}>{error}</p>}
+                <Button size="lg" block icon="play" accent={ACCENT} onClick={() => startMatch()} style={{ background: 'linear-gradient(135deg,#ff5d6c,#4d9fff)' }}>თამაშის დაწყება</Button>
+              ) : <p className="text-center font-mono text-[14px] text-white/60">{amSpectator ? 'ჰოსტი დაიწყებს თამაშს…' : 'ჰოსტს ელოდები…'}</p>}
+              {error && <p className="mt-3 text-center font-mono text-[13px] text-neon-red" onClick={clearError}>{error}</p>}
             </div>
           )}
 
@@ -228,7 +229,7 @@ export function CodenamesGame() {
                 <div className="text-center">
                   {match.status === 'finished'
                     ? <span className="font-display font-bold text-sm" style={{ color: match.dissolved ? 'rgba(255,255,255,0.8)' : TEAM[match.winner ?? 0]!.color }}>{finishedText}</span>
-                    : <span className="font-mono text-[13px]" style={{ color: TEAM[match.turnTeam]!.color }}>{TEAM[match.turnTeam]!.gen} ჯერი</span>}
+                    : <span className="font-mono text-[14px]" style={{ color: TEAM[match.turnTeam]!.color }}>{TEAM[match.turnTeam]!.gen} ჯერი</span>}
                 </div>
                 <span className="font-display font-bold text-lg" style={{ color: TEAM[1]!.color }}>{match.remaining[1]}</span>
               </div>
@@ -245,8 +246,8 @@ export function CodenamesGame() {
               {match.status === 'play' && (
                 <div className="text-center mb-2 min-h-[28px]">
                   {match.clue
-                    ? <span className="font-display font-bold text-base text-white">💡 {match.clue.word} · {match.clue.number} <span className="font-mono text-[12px] text-white/40">({match.guessesLeft} დარჩა)</span></span>
-                    : <span className="font-mono text-[13px] text-white/40">{canClue ? 'მიეცი მინიშნება' : `${TEAM[match.turnTeam]!.gen} სპაიმასტერი ფიქრობს…`}</span>}
+                    ? <span className="font-display font-bold text-base text-white">💡 {match.clue.word} · {match.clue.number} <span className="font-mono text-[13px] text-white/65">({match.guessesLeft} დარჩა)</span></span>
+                    : <span className="font-mono text-[14px] text-white/65">{canClue ? 'მიეცი მინიშნება' : `${TEAM[match.turnTeam]!.gen} სპაიმასტერი ფიქრობს…`}</span>}
                 </div>
               )}
 
@@ -256,8 +257,8 @@ export function CodenamesGame() {
                   {match.board.map((c, i) => (
                     <button key={i} onClick={() => tapCard(i)} disabled={!canGuess || c.revealed}
                       className="rounded-lg flex items-center justify-center text-center leading-tight px-0.5 transition-all active:scale-95"
-                      style={{ aspectRatio: '1 / 1', border: '1px solid', fontSize: 'clamp(8px, 2.6vw, 13px)', fontWeight: 700, ...cardStyle(c.color, c.revealed) }}>
-                      {c.revealed && c.color === 3 ? '💀' : c.word}
+                      style={{ aspectRatio: '1 / 1', border: '1px solid', fontSize: 'clamp(10.5px, 2.75vw, 13px)', fontWeight: 700, overflowWrap: 'break-word', letterSpacing: '-0.01em', ...cardStyle(c.color, c.revealed) }}>
+                      {c.revealed && c.color === 3 ? '💀' : <span className="min-w-0 max-w-full" style={{ overflowWrap: 'anywhere' }}>{c.word}</span>}
                     </button>
                   ))}
                 </div>
@@ -268,29 +269,27 @@ export function CodenamesGame() {
                 <div className="flex gap-2 mb-2">
                   <input value={clueWord} onChange={e => setClueWord(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') submitClue(); }}
                     placeholder="მინიშნება (1 სიტყვა)" maxLength={24}
-                    className="flex-1 px-3 py-2 rounded-xl font-mono text-[14px] text-white bg-white/5 border border-white/10 outline-none focus:border-neon-cyan/40" />
-                  <select value={clueNum} onChange={e => setClueNum(Number(e.target.value))} className="px-2 rounded-xl bg-white/5 border border-white/10 text-white font-mono text-sm">
+                    className="flex-1 min-w-0 px-3 min-h-[48px] rounded-xl font-mono text-[16px] text-white bg-white/5 border border-white/10 outline-none focus:border-neon-cyan/40" />
+                  <select value={clueNum} onChange={e => setClueNum(Number(e.target.value))} aria-label="რაოდენობა" className="px-2 min-h-[48px] rounded-xl bg-white/5 border border-white/10 text-white font-mono text-[16px]">
                     {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => <option key={n} value={n} style={{ background: '#161422' }}>{n}</option>)}
                   </select>
-                  <button onClick={submitClue} className="px-4 rounded-xl font-mono text-neon-cyan" style={{ border: '1px solid rgba(0,229,255,0.35)' }}>➤</button>
+                  <button onClick={submitClue} aria-label="გაგზავნა" className="flex items-center justify-center rounded-xl text-neon-cyan flex-shrink-0" style={{ width: 48, height: 48, border: '1px solid rgba(0,229,255,0.35)' }}><Icon name="send" size={20} /></button>
                 </div>
               )}
               {match.status === 'play' && canGuess && (
-                <button onClick={() => pass()} className="w-full py-2.5 rounded-xl font-mono text-[13px] text-white/60 mb-2" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>
-                  ჯერის დასრულება →
-                </button>
+                <Button variant="secondary" block className="mb-2" onClick={() => pass()}>ჯერის დასრულება →</Button>
               )}
               {match.status === 'play' && amSpectator && (
-                <p className="text-center font-mono text-[12px] text-white/30 mb-2">🎧 უყურებ — ფერებს მხოლოდ სპაიმასტერები ხედავენ</p>
+                <p className="text-center font-mono text-[13px] text-white/60 mb-2">🎧 უყურებ — ფერებს მხოლოდ სპაიმასტერები ხედავენ</p>
               )}
               {match.status === 'play' && !amSpectator && !myTurn && (
-                <p className="text-center font-mono text-[12px] text-white/30 mb-2">დაელოდე შენს ჯერს…</p>
+                <p className="text-center font-mono text-[13px] text-white/60 mb-2">დაელოდე შენს ჯერს…</p>
               )}
               {match.status === 'play' && myTurn && match.amSpymaster && match.clue && (
-                <p className="text-center font-mono text-[12px] text-white/30 mb-2">შენი აგენტები ცნობენ…</p>
+                <p className="text-center font-mono text-[13px] text-white/60 mb-2">შენი აგენტები ცნობენ…</p>
               )}
 
-              {match.status === 'finished' && match.assassinFired && <p className="text-center font-mono text-[13px] text-neon-red mt-2">💀 მკვლელი გაიხსნა!</p>}
+              {match.status === 'finished' && match.assassinFired && <p className="text-center font-mono text-[14px] text-neon-red mt-2">💀 მკვლელი გაიხსნა!</p>}
               {match.status === 'finished' && (
                 <div className="mt-4">
                   <GameResults title="Codenames" accent={ACCENT} mine={myId} isHost={isHost && !amSpectator} spectator={amSpectator} onRematch={() => rematch()} onLobby={() => { void toLobbyTable('cn', match.id); }} onExit={() => setShowExit(true)} shareTitle="Codenames · voidmafia.one" testId="cn-results"
@@ -302,8 +301,8 @@ export function CodenamesGame() {
               {match.log.length > 0 && (
                 <div className="mt-3 max-h-24 overflow-y-auto space-y-0.5 px-1">
                   {match.log.slice(-12).map((l, i) => (
-                    <p key={i} className="font-mono text-[12px]" style={{ color: TEAM[l.team]!.color }}>
-                      {l.kind === 'clue' ? '💡' : l.kind === 'guess' ? '•' : l.kind === 'pass' ? '↦' : ''} <span className="text-white/60">{l.text}</span>
+                    <p key={i} className="font-mono text-[13px]" style={{ color: TEAM[l.team]!.color }}>
+                      {l.kind === 'clue' ? '💡' : l.kind === 'guess' ? '•' : l.kind === 'pass' ? '↦' : ''} <span className="text-white/75">{l.text}</span>
                     </p>
                   ))}
                 </div>

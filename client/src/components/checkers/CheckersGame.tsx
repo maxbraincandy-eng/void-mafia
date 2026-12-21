@@ -12,6 +12,9 @@ import { anyCapture } from '@/lib/checkersLogic';
 import { socket } from '@/lib/socket';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
 import type { PieceColor } from '@/types/checkers';
+import { Button, IconButton, Icon } from '@/components/ui/kit';
+
+const CK_ACCENT = '#9b00ff';
 
 export function CheckersGame() {
   const t = useT();
@@ -124,33 +127,19 @@ export function CheckersGame() {
         style={{ borderColor: 'rgba(155,0,255,0.2)', background: 'rgba(10,6,28,0.95)', paddingTop: 'max(12px, env(safe-area-inset-top, 0px))' }}
       >
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-lg">♟</span>
           <div className="min-w-0">
-            <p className="font-display font-bold text-white text-sm leading-tight">{t.games.checkers.title}</p>
-            <p className="font-mono text-[12px] text-white/35">{match.code}</p>
+            <p className="font-display font-bold text-white text-base leading-tight whitespace-nowrap">{t.games.checkers.title}</p>
+            <p className="font-mono text-[12px] text-white/60" data-testid="checkers-code">{match.code}</p>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          {match.status === 'waiting' && (
-            <div className="font-mono text-[12px] text-white/40 px-2 py-1 rounded border border-white/10">
-              {t.games.checkers.waitingForOpponent}
-            </div>
-          )}
           {isPlayer && match.status === 'active' && (
-            <button
-              onClick={resign}
-              className="font-mono text-[12px] text-red-400/70 hover:text-red-400 px-3 py-2 rounded border border-red-500/20 hover:border-red-500/40 transition-colors min-h-[44px] flex items-center"
-            >
+            <Button variant="danger" size="sm" icon="flag" onClick={resign} data-testid="checkers-resign">
               {t.games.checkers.resign}
-            </button>
+            </Button>
           )}
-          <button
-            onClick={leaveMatch}
-            className="font-mono text-[16px] text-white/35 hover:text-white/70 w-11 h-11 rounded border border-white/10 hover:border-white/25 transition-colors flex items-center justify-center"
-          >
-            ✕
-          </button>
+          <IconButton icon="close" label="გასვლა" variant="soft" onClick={leaveMatch} data-testid="checkers-leave" />
         </div>
       </div>
 
@@ -180,11 +169,11 @@ export function CheckersGame() {
         {/* Its own line: the Georgian turn label is long, and beside the
             badges it squeezed the left name down to one letter per line. */}
         <div className="text-center mt-1.5">
-          <p className="font-mono text-[11px] uppercase tracking-wider" style={{ color: turnColor }}>
+          <p className="font-mono text-[12px] uppercase tracking-wider" style={{ color: turnColor }}>
             {turnLabel}
           </p>
           {captureRequired && (
-            <p className="font-mono text-[11px] uppercase tracking-wider mt-0.5" style={{ color: '#ff6622' }}>
+            <p className="font-mono text-[12px] uppercase tracking-wider mt-0.5" style={{ color: '#ff6622' }}>
               {t.games.checkers.captureRequired}
             </p>
           )}
@@ -234,10 +223,10 @@ export function CheckersGame() {
               style={{ background: 'rgba(3,0,13,0.82)', backdropFilter: 'blur(4px)' }}
             >
               <div
-                className="mx-4 px-8 py-6 rounded-2xl text-center space-y-4"
+                className="mx-4 w-full max-w-xs px-5 py-6 rounded-2xl text-center space-y-4"
                 style={{ background: 'rgba(20,10,40,0.95)', border: '1px solid rgba(155,0,255,0.35)' }}
               >
-                <p className="font-mono text-[12px] uppercase tracking-widest text-white/30">
+                <p className="font-mono text-[12px] uppercase tracking-widest text-white/55">
                   {t.games.checkers.gameOver}
                 </p>
                 <p
@@ -248,23 +237,11 @@ export function CheckersGame() {
                     ? `${match.winnerColor === 'red' ? match.red.name : match.black?.name} ${t.games.checkers.wins}`
                     : t.games.checkers.draw}
                 </p>
-                <div className="flex gap-3 justify-center">
+                <div className="flex flex-col gap-2">
                   {isPlayer && (
-                    <button
-                      onClick={rematch}
-                      disabled={isLoading}
-                      className="px-5 py-2 rounded-xl font-display font-semibold text-sm uppercase tracking-wider transition-all active:scale-95 disabled:opacity-40"
-                      style={{ background: 'linear-gradient(135deg, rgba(155,0,255,0.4), rgba(0,245,255,0.25))', border: '1px solid rgba(155,0,255,0.4)', color: '#fff' }}
-                    >
-                      {t.games.checkers.rematch}
-                    </button>
+                    <Button accent={CK_ACCENT} icon="refresh" onClick={rematch} disabled={isLoading} data-testid="checkers-rematch">{t.games.checkers.rematch}</Button>
                   )}
-                  <button
-                    onClick={leaveMatch}
-                    className="px-5 py-2 rounded-xl font-mono text-sm text-white/50 border border-white/15 hover:text-white/80 hover:border-white/30 transition-colors"
-                  >
-                    {t.games.checkers.backToGames}
-                  </button>
+                  <Button variant="secondary" onClick={leaveMatch} data-testid="checkers-back">{t.games.checkers.backToGames}</Button>
                 </div>
               </div>
             </motion.div>
@@ -278,12 +255,12 @@ export function CheckersGame() {
         >
           <div ref={chatRef} className="overflow-y-auto px-3 py-2 space-y-1" style={{ maxHeight: 110 }}>
             {match.chat.length === 0 && (
-              <p className="font-mono text-[12px] text-white/20 text-center py-2">{t.games.checkers.noMessages}</p>
+              <p className="font-mono text-[12px] text-white/50 text-center py-2">{t.games.checkers.noMessages}</p>
             )}
             {match.chat.map((msg, i) => (
               <div key={i} className="flex gap-2 items-start">
-                <span className="font-mono text-[12px] text-white/35 flex-shrink-0 mt-0.5">{msg.senderName}</span>
-                <span className="font-mono text-[11px] text-white/70 break-words min-w-0">{msg.text}</span>
+                <span className="font-mono text-[12px] text-white/55 flex-shrink-0 mt-0.5">{msg.senderName}</span>
+                <span className="font-mono text-[12px] text-white/75 break-words min-w-0">{msg.text}</span>
               </div>
             ))}
           </div>
@@ -294,15 +271,10 @@ export function CheckersGame() {
               onKeyDown={e => { if (e.key === 'Enter') handleSendChat(); }}
               placeholder={t.games.checkers.chatPlaceholder}
               maxLength={200}
-              className="flex-1 bg-transparent font-mono text-xs text-white placeholder-white/20 outline-none border-b border-white/10 focus:border-white/30 transition-colors py-1"
+              className="flex-1 min-w-0 bg-transparent font-mono text-white placeholder-white/35 outline-none rounded-xl border border-white/15 focus:border-white/30 transition-colors px-3"
+              style={{ fontSize: 16, minHeight: 44 }}
             />
-            <button
-              onClick={handleSendChat}
-              disabled={!chatInput.trim()}
-              className="font-mono text-xs text-white/40 hover:text-white/70 transition-colors disabled:opacity-20 px-1"
-            >
-              ↵
-            </button>
+            <IconButton icon="send" label="გაგზავნა" variant="tonal" accent={CK_ACCENT} onClick={handleSendChat} disabled={!chatInput.trim()} data-testid="checkers-chat-send" />
           </div>
         </div>
       </div>
@@ -353,7 +325,7 @@ function PlayerBadge({
         <p className="font-mono text-xs text-white truncate">
           {name}{isMe ? ' ✦' : ''}
         </p>
-        <p className="font-mono text-[12px] text-white/30 whitespace-nowrap">
+        <p className="font-mono text-[12px] text-white/55 whitespace-nowrap">
           {isSpeaking ? '🎙' : ''}{captures} cap.
         </p>
       </div>
@@ -379,17 +351,10 @@ function WaitingState({ code }: { code: string }) {
       >
         ♟
       </div>
-      <p className="font-mono text-sm text-white/40">{t.games.checkers.waitingForOpponent}</p>
-      <button
-        onClick={copy}
-        className="flex items-center gap-2 px-4 py-2 rounded-xl border font-mono text-sm transition-all active:scale-95"
-        style={{ border: '1px solid rgba(155,0,255,0.4)', background: 'rgba(155,0,255,0.08)', color: '#c084fc' }}
-      >
-        <span>{code}</span>
-        <span className="text-xs opacity-60">{copied ? '✓' : '⎘'}</span>
-      </button>
+      <p className="font-mono text-sm text-white/65">{t.games.checkers.waitingForOpponent}</p>
+      <Button variant="tonal" accent={CK_ACCENT} icon={copied ? 'check' : 'copy'} onClick={copy} data-testid="checkers-copy-code" style={{ letterSpacing: '0.12em' }}>{code}</Button>
       <GameInviteButton game="checkers" code={code} />
-      <p className="font-mono text-[12px] text-white/25">{t.games.checkers.shareCode}</p>
+      <p className="font-mono text-[12px] text-white/55">{t.games.checkers.shareCode}</p>
     </div>
   );
 }

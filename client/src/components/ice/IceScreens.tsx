@@ -17,7 +17,7 @@ function Quartet({ size = 64 }: { size?: number }) {
       {CHARS.map(c => (
         <div key={c} className="flex flex-col items-center" style={{ width: size + 8 }}>
           <Rider char={c} size={size} />
-          <span className="font-display font-black" style={{ fontSize: 11.5, color: CHAR_COLOR[c], marginTop: 1 }}>{CHAR_NAMES[c]}</span>
+          <span className="font-display font-black" style={{ fontSize: 12, color: CHAR_COLOR[c], marginTop: 1 }}>{CHAR_NAMES[c]}</span>
         </div>
       ))}
     </div>
@@ -93,7 +93,7 @@ export function HowToScreen({ onBack }: { onBack: () => void }) {
                   <div className="flex-shrink-0" style={{ width: 44, height: 44 }}><CrateIcon kind={k} size={44} /></div>
                   <div className="min-w-0">
                     <p className="font-display font-black" style={{ fontSize: 13.5, margin: 0, color: CRATE_COLOR[k].glow }}>{CRATE_COLOR[k].name}</p>
-                    <p className="font-mono" style={{ fontSize: 11.5, margin: 0, color: C.mute, lineHeight: 1.4 }}>{CRATE_TEXT[k]}</p>
+                    <p className="font-mono" style={{ fontSize: 12, margin: 0, color: C.mute, lineHeight: 1.4 }}>{CRATE_TEXT[k]}</p>
                   </div>
                 </div>
               ))}

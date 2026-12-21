@@ -4,7 +4,7 @@ import { useFullscreenOverlay } from '@/lib/overlayGuard';
 import { useAuthStore } from '@/store/authStore';
 import { useOneStore } from '@/store/oneStore';
 import { useGameDock } from '@/store/gameDockStore';
-import { Shell } from '@/components/toko/derbyUi';
+import { VgShell as Shell } from '@/components/voicegames/vgUi';
 import { OnlineHome } from './OneOnline';
 import { RoomScreen } from './OneRoom';
 import { S, ROLE, GUIDE } from './oneStrings';

@@ -459,7 +459,7 @@ export function LudoGame() {
                         letterSpacing:2,textShadow:'0 0 12px rgba(0,245,255,0.6)'}}>
               VOID LUDO
             </p>
-            <p style={{fontFamily:'monospace',fontSize: 12,color:'rgba(0,245,255,0.35)',letterSpacing:3}}>
+            <p style={{fontFamily:'monospace',fontSize: 12,color:'rgba(0,245,255,0.6)',letterSpacing:3}}>
               {match.code}
             </p>
           </div>
@@ -476,7 +476,7 @@ export function LudoGame() {
           {isPlayer && !isFinished && !isWaiting && (
             <button onClick={()=>setShowResign(true)}
               style={{padding:'8px 12px',borderRadius:8,fontFamily:'monospace',fontSize: 12,
-                      color:'rgba(255,255,255,0.3)',border:'1px solid rgba(255,255,255,0.08)',
+                      color:'rgba(255,255,255,0.55)',border:'1px solid rgba(255,255,255,0.12)',
                       background:'transparent',cursor:'pointer',letterSpacing:1,minHeight:44}}>
               RESIGN
             </button>
@@ -535,7 +535,7 @@ export function LudoGame() {
                   <motion.button
                     whileTap={{scale:0.91}} whileHover={{scale:1.05}}
                     onClick={startMatch}
-                    style={{padding:'6px 16px',borderRadius:10,fontFamily:'monospace',fontSize:11,
+                    style={{padding:'6px 18px',minHeight:44,borderRadius:10,fontFamily:'monospace',fontSize:12,
                             fontWeight:900,letterSpacing:1,textTransform:'uppercase',cursor:'pointer',
                             background:'linear-gradient(135deg,rgba(34,197,94,0.25),rgba(34,197,94,0.1))',
                             border:'1.5px solid rgba(34,197,94,0.5)',color:'#22c55e',
@@ -654,7 +654,7 @@ export function LudoGame() {
                 <motion.p
                   key="wait"
                   initial={{opacity:0}} animate={{opacity:1}}
-                  style={{fontFamily:'monospace',fontSize:11,color:'rgba(255,255,255,0.22)',letterSpacing:1}}>
+                  style={{fontFamily:'monospace',fontSize:12,color:'rgba(255,255,255,0.5)',letterSpacing:1}}>
                   {t.games.ludo.opponentRolling}
                 </motion.p>
               )}
@@ -685,7 +685,7 @@ export function LudoGame() {
             )}
             <button
               onClick={()=>setChatOpen(o=>!o)}
-              style={{width:38,height:38,borderRadius:12,display:'flex',alignItems:'center',justifyContent:'center',
+              style={{width:44,height:44,borderRadius:12,display:'flex',alignItems:'center',justifyContent:'center',
                       cursor:'pointer',
                       background:chatOpen?'rgba(0,245,255,0.1)':'rgba(255,255,255,0.04)',
                       border:`1px solid ${chatOpen?'rgba(0,245,255,0.3)':'rgba(255,255,255,0.08)'}`,
@@ -730,12 +730,12 @@ export function LudoGame() {
               <input value={chatInput} onChange={e=>setChatInput(e.target.value)}
                 onKeyDown={e=>{if(e.key==='Enter')handleSendChat();}}
                 placeholder={t.games.ludo.chatPlaceholder} maxLength={300}
-                style={{flex:1,background:'transparent',fontFamily:'monospace',fontSize:12,color:'#fff',
-                        outline:'none',padding:'5px 10px',borderRadius:10,
+                style={{flex:1,minWidth:0,background:'transparent',fontFamily:'monospace',fontSize:16,color:'#fff',
+                        outline:'none',padding:'5px 12px',minHeight:44,borderRadius:10,
                         border:'1px solid rgba(0,245,255,0.12)'}} />
               <button onClick={handleSendChat} disabled={!chatInput.trim()}
-                style={{padding:'5px 12px',borderRadius:10,fontFamily:'monospace',fontSize:12,
-                        color:'rgba(0,245,255,0.6)',border:'1px solid rgba(0,245,255,0.15)',
+                aria-label="გაგზავნა" style={{padding:'5px 14px',minWidth:44,minHeight:44,borderRadius:10,fontFamily:'monospace',fontSize:14,
+                        color:'rgba(0,245,255,0.8)',border:'1px solid rgba(0,245,255,0.15)',
                         background:'transparent',cursor:'pointer'}}>↑</button>
             </div>
           </motion.div>
@@ -845,7 +845,7 @@ export function LudoGame() {
               <div style={{display:'flex',gap:10,justifyContent:'center'}}>
                 {isPlayer && match.playerOrder.length >= 2 && (
                   <motion.button whileTap={{scale:0.94}} onClick={rematch} disabled={isLoading}
-                    style={{padding:'12px 22px',borderRadius:14,fontFamily:'monospace',fontSize:11,
+                    style={{padding:'12px 22px',minHeight:48,borderRadius:14,fontFamily:'monospace',fontSize:12,
                             fontWeight:900,letterSpacing:2,textTransform:'uppercase',cursor:'pointer',
                             background:'linear-gradient(135deg,rgba(0,245,255,0.18),rgba(0,245,255,0.08))',
                             border:'1.5px solid rgba(0,245,255,0.5)',color:'#00f5ff',
@@ -854,7 +854,7 @@ export function LudoGame() {
                   </motion.button>
                 )}
                 <motion.button whileTap={{scale:0.94}} onClick={leaveMatch}
-                  style={{padding:'12px 22px',borderRadius:14,fontFamily:'monospace',fontSize:11,
+                  style={{padding:'12px 22px',minHeight:48,borderRadius:14,fontFamily:'monospace',fontSize:12,
                           fontWeight:900,letterSpacing:2,textTransform:'uppercase',cursor:'pointer',
                           background:'rgba(255,255,255,0.06)',border:'1px solid rgba(255,255,255,0.14)',
                           color:'rgba(255,255,255,0.65)',touchAction:'manipulation'}}>
@@ -883,14 +883,14 @@ export function LudoGame() {
               </p>
               <div style={{display:'flex',gap:12,justifyContent:'center'}}>
                 <button onClick={async()=>{await resign();setShowResign(false);}}
-                  style={{padding:'10px 20px',borderRadius:12,fontFamily:'monospace',fontSize:11,
+                  style={{padding:'10px 20px',minHeight:44,borderRadius:12,fontFamily:'monospace',fontSize:12,
                           textTransform:'uppercase',letterSpacing:1,fontWeight:700,cursor:'pointer',
                           background:'rgba(255,34,68,0.15)',border:'1.5px solid rgba(255,34,68,0.45)',
                           color:'#ff2244',touchAction:'manipulation'}}>
                   {t.games.ludo.confirmResign}
                 </button>
                 <button onClick={()=>setShowResign(false)}
-                  style={{padding:'10px 20px',borderRadius:12,fontFamily:'monospace',fontSize:11,
+                  style={{padding:'10px 20px',minHeight:44,borderRadius:12,fontFamily:'monospace',fontSize:12,
                           textTransform:'uppercase',letterSpacing:1,cursor:'pointer',
                           color:'rgba(255,255,255,0.45)',border:'1px solid rgba(255,255,255,0.1)',
                           background:'transparent',touchAction:'manipulation'}}>

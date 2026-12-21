@@ -161,13 +161,13 @@ function Settings({ room, isHost }: { room: LkState; isHost: boolean }) {
         <div className="flex flex-col" style={{ gap: 8 }}>
           {ROWS.map(r => (
             <div key={r.key}>
-              <p className="font-mono" style={{ fontSize: 11, color: C.mute, margin: '0 0 4px' }}>{r.title}</p>
+              <p className="font-mono" style={{ fontSize: 12, color: C.mute, margin: '0 0 4px' }}>{r.title}</p>
               <div className="flex flex-wrap" style={{ gap: 6 }}>
                 {r.opts.map(o => {
                   const on = room.settings[r.key] === o.v;
                   return (
                     <button key={String(o.v)} disabled={!isHost} aria-pressed={on} data-testid={`lk-set-${r.key}-${o.v}`} onClick={() => { void setSettings({ [r.key]: o.v } as Partial<LkSettings>); }}
-                      className="font-display font-bold active:scale-95 transition-transform" style={{ padding: '7px 12px', minHeight: 36, borderRadius: 12, fontSize: 12.5, color: on ? '#04201d' : C.ink, background: on ? `linear-gradient(135deg,${ACCENT},#22c55e)` : 'rgba(255,255,255,0.06)', border: `1px solid ${on ? 'transparent' : C.line}`, opacity: !isHost && !on ? 0.5 : 1 }}>{o.label}</button>
+                      className="font-display font-bold active:scale-95 transition-transform" style={{ padding: '7px 14px', minHeight: 44, borderRadius: 12, fontSize: 13, color: on ? '#04201d' : C.ink, background: on ? `linear-gradient(135deg,${ACCENT},#22c55e)` : 'rgba(255,255,255,0.06)', border: `1px solid ${on ? 'transparent' : C.line}`, opacity: !isHost && !on ? 0.5 : 1 }}>{o.label}</button>
                   );
                 })}
               </div>
@@ -200,7 +200,7 @@ function Lobby({ room, isHost, amSpectator, error, clearError, meId, onPick }: {
     <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 18px', gap: 12 }}>
       <button onClick={() => { try { void navigator.clipboard?.writeText(room.code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } }}
         className="font-mono font-bold mx-auto block" data-testid="lk-room-code" style={{ fontSize: 34, letterSpacing: 10, color: ACCENT }}>{room.code}</button>
-      <p className="font-mono text-center" style={{ fontSize: 11, color: C.mute, margin: '-6px 0 0' }}>{copied ? 'დაკოპირდა ✓' : 'დააჭირე — დაკოპირდება'}</p>
+      <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '-6px 0 0' }}>{copied ? 'დაკოპირდა ✓' : 'დააჭირე — დაკოპირდება'}</p>
       {!amSpectator && free > 0 && <div className="flex justify-center"><GameInviteButton game="lk" code={room.code} /></div>}
       <div className="flex flex-col" style={{ gap: 6 }} data-testid="lk-seats">
         {slots.map((s, k) => {
@@ -212,7 +212,7 @@ function Lobby({ room, isHost, amSpectator, error, clearError, meId, onPick }: {
               <div key={`e${k}`} className="flex items-center" style={{ gap: 10, padding: '6px 10px', minHeight: 52, borderRadius: 16, border: `1px dashed ${p.main}88`, background: 'rgba(255,255,255,.03)' }}>
                 <i style={{ width: 22, height: 22, borderRadius: '50%', background: `radial-gradient(circle at 35% 30%,${p.light},${p.main} 55%,${p.dark})`, opacity: 0.45 }} />
                 <span className="font-mono flex-1" style={{ fontSize: 12.5, color: C.mute }}>{COLOR_NAMES[color]} · თავისუფალია</span>
-                {isHost && !amSpectator && nextFree && <button onClick={() => { void addBot(); }} data-testid="lk-add-bot" className="font-display font-bold active:scale-95 transition-transform" style={{ minHeight: 36, padding: '0 12px', borderRadius: 12, fontSize: 12.5, color: GOLD, background: 'rgba(255,210,74,.12)', border: '1px solid rgba(255,210,74,.5)' }}>🤖 ბოტი</button>}
+                {isHost && !amSpectator && nextFree && <button onClick={() => { void addBot(); }} data-testid="lk-add-bot" className="font-display font-bold active:scale-95 transition-transform" style={{ minHeight: 44, padding: '0 14px', borderRadius: 12, fontSize: 13, color: GOLD, background: 'rgba(255,210,74,.12)', border: '1px solid rgba(255,210,74,.5)' }}>🤖 ბოტი</button>}
               </div>
             );
           }
@@ -222,14 +222,14 @@ function Lobby({ room, isHost, amSpectator, error, clearError, meId, onPick }: {
                 <i style={{ width: 22, height: 22, borderRadius: '50%', flexShrink: 0, background: `radial-gradient(circle at 35% 30%,${p.light},${p.main} 55%,${p.dark})`, boxShadow: '0 2px 5px rgba(0,0,0,.4)' }} />
                 <button onClick={() => onPick(s)} disabled={s.bot} className="flex items-center flex-1 min-w-0 text-left" style={{ gap: 8 }}>
                   <Face seat={s} size={32} />
-                  <span className="font-display font-bold truncate" style={{ fontSize: 14.5 }}><TableName userId={s.userId} name={s.nickname} />{s.userId === room.hostId ? ' 👑' : ''}{s.userId === meId ? <span className="font-mono" style={{ fontSize: 10, color: ACCENT }}> · შენ</span> : null}{s.bot ? <span className="font-mono" style={{ fontSize: 10, color: C.mute }}> · {s.level === 'easy' ? 'მარტივი' : 'ნორმალური'}</span> : null}</span>
+                  <span className="font-display font-bold truncate" style={{ fontSize: 14.5 }}><TableName userId={s.userId} name={s.nickname} />{s.userId === room.hostId ? ' 👑' : ''}{s.userId === meId ? <span className="font-mono" style={{ fontSize: 12, color: ACCENT }}> · შენ</span> : null}{s.bot ? <span className="font-mono" style={{ fontSize: 12, color: C.mute }}> · {s.level === 'easy' ? 'მარტივი' : 'ნორმალური'}</span> : null}</span>
                 </button>
-                {isHost && s.bot && !amSpectator && <button onClick={() => { void removeBot(s.userId); }} aria-label="ბოტის მოშორება" data-testid="lk-remove-bot" style={{ width: 36, height: 36, borderRadius: 18, fontSize: 14, color: RED, background: 'rgba(255,93,108,.1)', border: '1px solid rgba(255,93,108,.4)' }}>✕</button>}
+                {isHost && s.bot && !amSpectator && <button onClick={() => { void removeBot(s.userId); }} aria-label="ბოტის მოშორება" data-testid="lk-remove-bot" style={{ width: 44, height: 44, borderRadius: 22, fontSize: 15, color: RED, background: 'rgba(255,93,108,.1)', border: '1px solid rgba(255,93,108,.4)' }}>✕</button>}
               </div>
             </Card>
           );
         })}
-        <p className="font-mono text-center" style={{ fontSize: 11.5, color: C.mute, margin: 0 }}>{room.seats.length}/{room.maxPlayers} · მინიმუმ 2 (ბოტებიც ითვლება)</p>
+        <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: 0 }}>{room.seats.length}/{room.maxPlayers} · მინიმუმ 2 (ბოტებიც ითვლება)</p>
       </div>
       <Settings room={room} isHost={isHost && !amSpectator} />
       <Rules />
@@ -353,15 +353,14 @@ function Play({ room, stateAt, meId, emotes, canAct, onPick, onTerminate }: {
         <p className="font-display font-bold text-center" data-testid="lk-hint" style={{ margin: 0, fontSize: 14, minHeight: 20, color: myTurn ? PALETTE[g.turn]!.light : C.mute, animation: myTurn && (g.phase === 'roll' || legal.length > 1) ? 'lkYourTurn 1s ease-in-out infinite' : undefined }}>{hint}</p>
         <div className="flex items-center justify-center" style={{ gap: 8, position: 'relative' }}>
           {tray && <div style={{ position: 'absolute', bottom: 46, left: '50%', transform: 'translateX(-50%)', zIndex: 20 }}><EmoteTray onShout={emote} onClose={() => setTray(false)} /></div>}
-          {!room.amSpectator && me && <button onClick={() => setTray(t => !t)} aria-label="რეაქციები" data-testid="lk-emote-btn" className="active:scale-90 transition-transform" style={{ width: 40, height: 40, borderRadius: 20, fontSize: 19, background: 'rgba(255,255,255,.1)', border: `1px solid ${C.line}` }}>💬</button>}
-          <button onClick={() => { setMuted(!muted); setM(!muted); }} aria-label={muted ? 'ხმის ჩართვა' : 'ხმის გამორთვა'} aria-pressed={!muted} style={{ width: 40, height: 40, borderRadius: 20, fontSize: 17, background: 'rgba(255,255,255,.1)', border: `1px solid ${C.line}` }}>{muted ? '🔇' : '🔊'}</button>
+          {!room.amSpectator && me && <button onClick={() => setTray(t => !t)} aria-label="რეაქციები" data-testid="lk-emote-btn" className="active:scale-90 transition-transform" style={{ width: 44, height: 44, borderRadius: 22, fontSize: 19, background: 'rgba(255,255,255,.1)', border: `1px solid ${C.line}` }}>💬</button>}
+          <button onClick={() => { setMuted(!muted); setM(!muted); }} aria-label={muted ? 'ხმის ჩართვა' : 'ხმის გამორთვა'} aria-pressed={!muted} style={{ width: 44, height: 44, borderRadius: 22, fontSize: 17, background: 'rgba(255,255,255,.1)', border: `1px solid ${C.line}` }}>{muted ? '🔇' : '🔊'}</button>
           {me && !me.place && !room.amSpectator && (
             <button onClick={() => { void setAuto(!me.auto); }} data-testid="lk-auto" className="font-display font-bold active:scale-95 transition-transform"
-              style={{ height: 40, padding: '0 12px', borderRadius: 20, fontSize: 12.5, color: me.auto ? '#1a1200' : GOLD, background: me.auto ? `linear-gradient(135deg,${GOLD},#ff9f1c)` : 'rgba(255,210,74,.1)', border: '1px solid rgba(255,210,74,.5)', whiteSpace: 'nowrap' }}>
+              style={{ height: 44, padding: '0 14px', borderRadius: 22, fontSize: 13, color: me.auto ? '#1a1200' : GOLD, background: me.auto ? `linear-gradient(135deg,${GOLD},#ff9f1c)` : 'rgba(255,210,74,.1)', border: '1px solid rgba(255,210,74,.5)', whiteSpace: 'nowrap' }}>
               {me.auto ? '▶ დავბრუნდი' : '🤖 ავტო'}
             </button>
           )}
-          {room.hostId === meId && !room.amSpectator && <button onClick={onTerminate} data-testid="lk-terminate" className="font-display font-bold active:scale-95 transition-transform" style={{ height: 40, padding: '0 12px', borderRadius: 20, fontSize: 12.5, color: '#ff8ca3', background: 'rgba(255,93,108,.1)', border: '1px solid rgba(255,93,108,.45)', whiteSpace: 'nowrap' }}>⛔ დასრულება</button>}
         </div>
       </div>
     </div>
@@ -399,8 +398,8 @@ function ConfirmEnd({ onNo, onYes }: { onNo: () => void; onYes: () => void }) {
         <p className="font-display font-bold text-center" style={{ fontSize: 16, margin: '0 0 6px' }}>თამაშის დასრულება?</p>
         <p className="font-mono text-center" style={{ fontSize: 12, margin: '0 0 14px', color: C.mute, lineHeight: 1.45 }}>თამაში შეწყდება და ყველა ოთახში დაბრუნდება. ადგილები დარჩება.</p>
         <div className="flex" style={{ gap: 10 }}>
-          <button onClick={onNo} data-testid="lk-end-no" className="flex-1 font-display font-bold" style={{ height: 46, borderRadius: 14, background: 'rgba(255,255,255,.1)', border: `1px solid ${C.line}`, fontSize: 15 }}>არა</button>
-          <button onClick={onYes} data-testid="lk-end-yes" className="flex-1 font-display font-bold" style={{ height: 46, borderRadius: 14, background: 'linear-gradient(135deg,#ff7a8a,#ff3d5e)', fontSize: 15 }}>კი</button>
+          <button onClick={onNo} data-testid="lk-end-no" className="flex-1 font-display font-bold" style={{ height: 48, borderRadius: 14, background: 'rgba(255,255,255,.1)', border: `1px solid ${C.line}`, fontSize: 15 }}>არა</button>
+          <button onClick={onYes} data-testid="lk-end-yes" className="flex-1 font-display font-bold" style={{ height: 48, borderRadius: 14, background: 'linear-gradient(135deg,#ff7a8a,#ff3d5e)', fontSize: 15 }}>კი</button>
         </div>
       </div>
     </div>
@@ -424,6 +423,9 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   const [menuFor, setMenuFor] = useState<MenuTarget | null>(null);
   const [profileId, setProfileId] = useState<string | null>(null);
   const [say, setSay] = useState<string | null>(null);
+  // The top bar's own slots for the table dock (chat / reactions / host's end-game): nothing floats over the dice row.
+  const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
+  const [endSlot, setEndSlot] = useState<HTMLElement | null>(null);
 
   const { enabled: voiceOn } = useLiveKitGate();
   const lk = useLivekitRoomVoice({ roomId: room ? `lk_${room.id}` : null, identity: profile?.id ?? null, active: voiceOn && !!room, listenOnly: amSpectator });
@@ -438,7 +440,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   const isHost = room.hostId === meId;
   const canAct = !amSpectator && room.myColor !== null;
 
-  const eye = <WatchBadge count={room.spectators.length} ids={[...room.seats.map(p => p.userId), ...room.spectators.map(w => w.userId)]} onClick={() => setWatchers(true)} accent={ACCENT} />;
+  const eye = <><WatchBadge count={room.spectators.length} ids={[...room.seats.map(p => p.userId), ...room.spectators.map(w => w.userId)]} onClick={() => setWatchers(true)} accent={ACCENT} /><span ref={setBarSlot} className="flex items-center" style={{ gap: 6 }} /><span ref={setEndSlot} className="flex items-center" /></>;
   const voiceBar = voiceOn ? <div style={{ padding: '0 12px 6px' }}><LiveKitVoiceBarView voice={lk} listenOnlyLabel="🎧 მხოლოდ მოსმენა" /></div> : null;
   const pickPerson = (p: Person & { bot?: boolean }, isPlayer: boolean) =>
     setMenuFor({ userId: p.userId, nickname: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, isPlayer, isHost: p.userId === room.hostId });
@@ -458,7 +460,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     <>
       <style>{LK_CSS}</style>
       <RoomGuide game="lk" accent={ACCENT} spectator={amSpectator} phase={room.status === 'lobby' ? 'lobby' : room.status === 'results' ? 'over' : 'playing'} />
-      <TableDock prefix="lk" matchId={room.id} meId={meId} hostId={room.hostId} canModerate={!!room.canModerate} playing={room.status !== 'lobby' && room.status !== 'results'} over={room.status === 'results'} accent={ACCENT} />
+      <TableDock prefix="lk" matchId={room.id} meId={meId} hostId={room.hostId} canModerate={!!room.canModerate} playing={room.status !== 'lobby' && room.status !== 'results'} over={room.status === 'results'} accent={ACCENT} slot={barSlot} endSlot={endSlot} topOffset={56} />
       {watchers && <WatchersSheet watchers={room.spectators} myId={meId} onPick={pickWatcher} onClose={() => setWatchers(false)} accent={ACCENT} />}
       <TableToasts wakeToast={wakeToast} watchToast={watchToast} accent={ACCENT} />
       {say && <div className="absolute left-1/2 -translate-x-1/2 z-40 pointer-events-none font-mono" role="status" style={{ top: 'calc(env(safe-area-inset-top, 0px) + 100px)', padding: '8px 14px', borderRadius: 14, fontSize: 12.5, background: 'rgba(14,18,30,.97)', border: `1px solid ${C.line}`, color: '#fff', maxWidth: '90%', textAlign: 'center' }}>{say}</div>}

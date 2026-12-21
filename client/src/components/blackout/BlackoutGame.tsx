@@ -13,6 +13,7 @@ import {
 } from '@/types/blackout';
 import type { BlackoutEject } from '@/types/blackout';
 import { SFX } from '@/lib/audioEngine';
+import { Button, IconButton, Icon } from '@/components/ui/kit';
 
 /**
  * Blackout — social deduction with real-time top-down movement.
@@ -544,42 +545,39 @@ export function BlackoutGame() {
           <div className="w-full max-w-sm rounded-3xl p-6 text-center" style={{ background: 'rgba(14,9,30,0.97)', border: '1px solid rgba(155,0,255,0.3)' }}>
             <p className="text-4xl mb-2">🔦</p>
             <h2 className="font-display font-bold text-2xl text-white mb-1">{tb.title}</h2>
-            <p className="font-mono text-[12px] text-white/40 mb-4">{tb.subtitle}</p>
+            <p className="font-mono text-[12px] text-white/65 mb-4">{tb.subtitle}</p>
             <button
               onClick={() => { try { navigator.clipboard?.writeText(match.code); } catch { /* ignore */ } }}
-              className="font-mono font-bold text-3xl tracking-[0.3em] text-neon-cyan mb-1 mx-auto block"
+              className="font-mono font-bold text-3xl tracking-[0.3em] text-neon-cyan mb-1 mx-auto block min-h-[48px] px-3"
+              aria-label={`კოდის კოპირება ${match.code}`}
             >
               {match.code}
             </button>
-            <p className="font-mono text-[11px] text-white/30 mb-4">{tb.shareCode}</p>
+            <p className="font-mono text-[12px] text-white/65 mb-4">{tb.shareCode}</p>
             <div className="space-y-1.5 mb-5 max-h-56 overflow-y-auto">
               {match.players.map(p => (
-                <div key={p.userId} className="flex items-center gap-2.5 px-3 py-2 rounded-xl" style={{ background: 'rgba(255,255,255,0.04)' }}>
+                <div key={p.userId} className="flex items-center gap-2.5 px-3 py-2 min-h-[44px] rounded-xl" style={{ background: 'rgba(255,255,255,0.04)' }}>
                   <span className="w-3.5 h-3.5 rounded-full flex-shrink-0" style={{ background: SEAT_COLORS[p.seat % SEAT_COLORS.length] }} />
-                  <span className="font-mono text-sm text-white/80 truncate"><TableName userId={p.userId} name={p.nickname} /></span>
-                  {p.userId === match.hostId && <span className="text-[11px] font-mono text-neon-yellow/70 ml-auto">HOST</span>}
+                  <span className="font-mono text-sm text-white/85 truncate"><TableName userId={p.userId} name={p.nickname} /></span>
+                  {p.userId === match.hostId && <span className="text-[12px] font-mono text-neon-yellow/80 ml-auto">ჰოსტი</span>}
                 </div>
               ))}
             </div>
-            <p className="font-mono text-[12px] text-white/35 mb-4">
+            <p className="font-mono text-[12px] text-white/65 mb-4">
               {match.players.length}/{match.maxPlayers} · {match.players.length < 4 ? tb.minPlayers : tb.ready}
             </p>
-            <div className="flex gap-2.5">
+            <div className="flex flex-col gap-2.5">
               {isHost && (
-                <button
-                  onClick={() => startMatch()}
-                  disabled={match.players.length < 4}
-                  className="flex-1 py-3 rounded-xl font-display font-bold text-sm disabled:opacity-35"
-                  style={{ background: 'linear-gradient(135deg,#7c3aed,#0ea5e9)', color: '#fff' }}
-                >
+                <Button accent="#7c3aed" size="lg" block icon="play" onClick={() => startMatch()} disabled={match.players.length < 4}
+                  style={{ background: 'linear-gradient(135deg,#7c3aed,#0ea5e9)' }}>
                   {tb.startGame}
-                </button>
+                </Button>
               )}
-              <button onClick={() => leaveMatch()} className="flex-1 py-3 rounded-xl font-mono text-sm text-white/50" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>
+              <Button variant="secondary" block icon="logout" onClick={() => leaveMatch()}>
                 {tb.leave}
-              </button>
+              </Button>
             </div>
-            {error && <p className="mt-3 font-mono text-[12px] text-neon-red" onClick={clearError}>{error}</p>}
+            {error && <p className="mt-3 font-mono text-[13px] text-neon-red" onClick={clearError}>{error}</p>}
           </div>
         </div>
       )}
@@ -614,19 +612,13 @@ export function BlackoutGame() {
                   {match.myRole === 'killer' ? `🔪 ${tb.roleKiller}` : match.mySpecialty === 'security' ? `📹 ${tb.specialtySecurity}` : match.mySpecialty === 'hacker' ? `🔒 ${tb.specialtyHacker}` : `🛡 ${tb.roleCrew}`}
                 </span>
               )}
-              <button
-                onClick={() => leaveMatch()}
-                className="w-9 h-9 rounded-full flex items-center justify-center text-white/70"
-                style={{ background: 'rgba(10,6,24,0.75)', border: '1px solid rgba(255,255,255,0.15)' }}
-              >
-                ✕
-              </button>
+              <IconButton icon="close" label="გასვლა" onClick={() => leaveMatch()} style={{ background: 'rgba(10,6,24,0.75)', border: '1px solid rgba(255,255,255,0.15)' }} />
             </div>
           </div>
 
           {/* Dead badge */}
           {!amAlive && status !== 'finished' && (
-            <div className="absolute top-[calc(env(safe-area-inset-top,0px)+56px)] left-1/2 -translate-x-1/2 pointer-events-none font-mono text-[12px] px-3 py-1 rounded-lg" style={{ background: 'rgba(10,6,24,0.7)', color: 'rgba(255,255,255,0.45)', border: '1px solid rgba(255,255,255,0.1)' }}>
+            <div className="absolute top-[calc(env(safe-area-inset-top,0px)+56px)] left-1/2 -translate-x-1/2 pointer-events-none font-mono text-[12px] px-3 py-1 rounded-lg" style={{ background: 'rgba(10,6,24,0.7)', color: 'rgba(255,255,255,0.7)', border: '1px solid rgba(255,255,255,0.1)' }}>
               👻 {tb.youAreDead}
             </div>
           )}
@@ -685,7 +677,7 @@ export function BlackoutGame() {
               {actions.canEmergency && (
                 <button
                   onClick={() => emergency()}
-                  className="w-[72px] h-[72px] rounded-full flex flex-col items-center justify-center font-display font-bold text-[11px] transition-all active:scale-90"
+                  className="w-[72px] h-[72px] rounded-full flex flex-col items-center justify-center font-display font-bold text-[12px] transition-all active:scale-90"
                   style={{ background: 'rgba(140,20,30,0.8)', border: '2px solid rgba(255,80,80,0.8)', color: '#ffb3b3' }}
                 >
                   <span className="text-xl leading-none">⚠</span>
@@ -709,16 +701,10 @@ export function BlackoutGame() {
             <div className="absolute inset-0 flex flex-col" style={{ background: 'rgba(2,1,8,0.94)', zIndex: 5 }}>
               <div className="flex items-center justify-between px-4 pt-[calc(env(safe-area-inset-top,0px)+10px)] pb-2 flex-shrink-0">
                 <span className="font-mono text-[13px] font-bold tracking-widest" style={{ color: '#7fd8ff' }}>📹 {tb.cameras}</span>
-                <button
-                  onClick={() => setCamOpen(false)}
-                  className="w-9 h-9 rounded-full flex items-center justify-center text-white/70"
-                  style={{ background: 'rgba(10,6,24,0.75)', border: '1px solid rgba(255,255,255,0.15)' }}
-                >
-                  ✕
-                </button>
+                <IconButton icon="close" label="დახურვა" onClick={() => setCamOpen(false)} style={{ background: 'rgba(10,6,24,0.75)', border: '1px solid rgba(255,255,255,0.15)' }} />
               </div>
               <canvas ref={camCanvasRef} className="flex-1 w-full block" />
-              <p className="text-center font-mono text-[11px] text-white/30 pb-[calc(env(safe-area-inset-bottom,0px)+10px)] pt-2">{tb.camerasHint}</p>
+              <p className="text-center font-mono text-[12px] text-white/65 pb-[calc(env(safe-area-inset-bottom,0px)+10px)] pt-2">{tb.camerasHint}</p>
             </div>
           )}
 
@@ -740,7 +726,7 @@ export function BlackoutGame() {
                 <p className="font-display font-bold text-3xl mb-2" style={{ color: match.myRole === 'killer' ? '#ff2d55' : '#00e5ff' }}>
                   {match.myRole === 'killer' ? tb.roleKiller : tb.roleCrew}
                 </p>
-                <p className="font-mono text-[13px] text-white/50 max-w-[260px] mx-auto leading-relaxed">
+                <p className="font-mono text-[13px] text-white/70 max-w-[260px] mx-auto leading-relaxed">
                   {match.myRole === 'killer' ? tb.killerHint : tb.crewHint}
                 </p>
                 {match.mySpecialty && (
@@ -772,7 +758,7 @@ export function BlackoutGame() {
             <div className="text-center mb-3">
               <p className="text-3xl mb-1">🚨</p>
               <p className="font-display font-bold text-lg text-white">{tb.meeting}</p>
-              <p className="font-mono text-[12px] text-white/45">
+              <p className="font-mono text-[12px] text-white/65">
                 {match.meeting.bodyName
                   ? tb.bodyFound.replace('{reporter}', match.meeting.reporterName).replace('{name}', match.meeting.bodyName)
                   : tb.emergencyCalled.replace('{reporter}', match.meeting.reporterName)}
@@ -786,25 +772,21 @@ export function BlackoutGame() {
                   key={p.userId}
                   onClick={() => amAlive && !myVoted && p.userId !== myId && vote(p.userId)}
                   disabled={!amAlive || myVoted || p.userId === myId}
-                  className="flex items-center gap-2 px-2.5 py-2.5 rounded-xl text-left transition-all active:scale-[0.97] disabled:opacity-60"
+                  className="flex items-center gap-2 px-2.5 py-2.5 min-h-[48px] rounded-xl text-left transition-all active:scale-[0.97] disabled:opacity-60"
                   style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)' }}
                 >
                   <span className="w-3 h-3 rounded-full flex-shrink-0" style={{ background: SEAT_COLORS[p.seat % SEAT_COLORS.length] }} />
-                  <span className="font-mono text-[13px] text-white/85 truncate flex-1"><TableName userId={p.userId} name={p.nickname} />{p.userId === myId ? ' ✦' : ''}</span>
-                  {match.meeting!.votedIds.includes(p.userId) && <span className="text-[11px] text-neon-green/80">✓</span>}
+                  <span className="font-mono text-[14px] text-white/90 truncate flex-1"><TableName userId={p.userId} name={p.nickname} />{p.userId === myId ? ' ✦' : ''}</span>
+                  {match.meeting!.votedIds.includes(p.userId) && <span className="text-[12px] text-neon-green/80">✓</span>}
                 </button>
               ))}
             </div>
             {amAlive && !myVoted ? (
-              <button
-                onClick={() => vote('skip')}
-                className="w-full py-2.5 rounded-xl font-mono text-[13px] text-white/60 mb-3"
-                style={{ border: '1px solid rgba(255,255,255,0.18)' }}
-              >
+              <Button variant="secondary" block className="mb-3" onClick={() => vote('skip')}>
                 {tb.skipVote}
-              </button>
+              </Button>
             ) : (
-              <p className="text-center font-mono text-[12px] text-white/35 mb-3">{amAlive ? tb.voted : tb.youAreDead}</p>
+              <p className="text-center font-mono text-[12px] text-white/65 mb-3">{amAlive ? tb.voted : tb.youAreDead}</p>
             )}
             {/* Chat */}
             <div className="flex-1 min-h-0 overflow-y-auto space-y-1 mb-2 px-1" style={{ maxHeight: 130 }}>
@@ -822,9 +804,9 @@ export function BlackoutGame() {
                   onKeyDown={e => { if (e.key === 'Enter') submitChat(); }}
                   placeholder={tb.chatPlaceholder}
                   maxLength={200}
-                  className="flex-1 px-3 py-2 rounded-xl font-mono text-[13px] text-white bg-white/5 border border-white/10 outline-none focus:border-neon-cyan/40"
+                  className="flex-1 min-w-0 px-3 min-h-[48px] rounded-xl font-mono text-[16px] text-white bg-white/5 border border-white/10 outline-none focus:border-neon-cyan/40"
                 />
-                <button onClick={submitChat} className="px-4 rounded-xl font-mono text-[13px] text-neon-cyan" style={{ border: '1px solid rgba(0,229,255,0.35)' }}>➤</button>
+                <button onClick={submitChat} aria-label="გაგზავნა" className="flex items-center justify-center rounded-xl text-neon-cyan flex-shrink-0" style={{ width: 48, height: 48, border: '1px solid rgba(0,229,255,0.35)' }}><Icon name="send" size={20} /></button>
               </div>
             )}
           </div>
@@ -840,22 +822,22 @@ export function BlackoutGame() {
               {match.winner === 'crew' ? tb.crewWins : tb.killersWin}
             </p>
             {match.killers && (
-              <p className="font-mono text-[13px] text-white/50 mb-5">
+              <p className="font-mono text-[13px] text-white/70 mb-5">
                 {tb.killersWere}{' '}
                 <span className="text-neon-red/80">
                   <TableNameList people={match.players.filter(p => match.killers!.includes(p.userId))} />
                 </span>
               </p>
             )}
-            <div className="flex gap-2.5">
+            <div className="flex flex-col gap-2.5">
               {isHost && (
-                <button onClick={() => rematch()} className="flex-1 py-3 rounded-xl font-display font-bold text-sm text-white" style={{ background: 'linear-gradient(135deg,#7c3aed,#0ea5e9)' }}>
+                <Button accent="#7c3aed" size="lg" block icon="refresh" onClick={() => rematch()} style={{ background: 'linear-gradient(135deg,#7c3aed,#0ea5e9)' }}>
                   {tb.rematch}
-                </button>
+                </Button>
               )}
-              <button onClick={() => leaveMatch()} className="flex-1 py-3 rounded-xl font-mono text-sm text-white/50" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>
+              <Button variant="secondary" block icon="logout" onClick={() => leaveMatch()}>
                 {tb.leave}
-              </button>
+              </Button>
             </div>
           </div>
         </div>

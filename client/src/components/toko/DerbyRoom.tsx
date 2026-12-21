@@ -14,14 +14,14 @@ import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
-import type { TkState, TkResult, TkLiveRow, TkWatchItem } from '@/types/toko';
+import type { TkState, TkResult, TkLiveRow } from '@/types/toko';
 import { DerbyArena } from './DerbyArena';
 import { ROUND_MS, type Cast } from './derbyCore';
 import { TokoIcon } from './TokoIcon';
-import { ACCENT, BigButton, C, Card, Label, Shell, SoundSwitches, fmt, type DerbySound } from './derbyUi';
+import { ACCENT, BigButton, C, Card, Shell, SoundSwitches, fmt, type DerbySound } from './derbyUi';
+import { RoomsBrowser } from './derbyKit';
 import { toLobbyTable } from '@/store/tableChat';
 import { GameResults } from '@/components/ui/GameResults';
-import { PrivateToggle } from '@/components/ui/TablePrivacy';
 
 /**
  * ბადის დერბი — the rooms: finding one, waiting in one, playing the same lake as everyone else in it with their scores
@@ -41,119 +41,17 @@ function useTick(ms: number): number {
 // ── Finding a room ──────────────────────────────────────────────────────────────
 
 export function OnlineHome({ nickname, onBack }: { nickname: string; onBack: () => void }) {
-  const { list, fetchList, watchList, fetchWatchList, createRoom, joinRoom, spectateMatch, busy, error, clearError, closed, clearClosed } = useTokoStore();
-  const [mode, setMode] = useState<'choose' | 'play' | 'watch'>('choose');
-  const [code, setCode] = useState('');
-  useEffect(() => {
-    clearError();
-    if (mode === 'play') { void fetchList(); const iv = setInterval(() => { void fetchList(); }, 5000); return () => clearInterval(iv); }
-    if (mode === 'watch') { void fetchWatchList(); const iv = setInterval(() => { void fetchWatchList(); }, 4000); return () => clearInterval(iv); }
-    return undefined;
-  }, [mode, fetchList, fetchWatchList, clearError]);
-  const join = (c: string) => { if (c.trim()) void joinRoom(c.trim().toUpperCase(), nickname); };
-  const watch = (c: string) => { if (c.trim()) void spectateMatch(c.trim().toUpperCase(), nickname); };
-  const codeBox = (go: (c: string) => void, label: string) => (
-    <div className="flex" style={{ gap: 8 }}>
-      <input value={code} onChange={e => setCode(e.target.value.toUpperCase())} onKeyDown={e => { if (e.key === 'Enter') go(code); }}
-        placeholder="XXXXXX" maxLength={6} inputMode="text" autoCapitalize="characters" aria-label="შესვლა კოდით"
-        className="flex-1 min-w-0 font-mono outline-none" style={{ fontSize: 16, letterSpacing: 4, color: C.ink, background: 'rgba(255,255,255,0.08)', border: `1px solid ${C.line}`, borderRadius: 14, padding: '0 14px', height: 48 }} />
-      <button onClick={() => go(code)} disabled={!code.trim() || busy} className="font-display font-bold disabled:opacity-40"
-        style={{ height: 48, padding: '0 18px', borderRadius: 14, fontSize: 14, color: C.aqua, background: 'rgba(52,224,207,0.14)', border: '1px solid rgba(52,224,207,0.55)' }}>{label}</button>
-    </div>
-  );
-  const goBack = () => { if (mode === 'choose') onBack(); else { setMode('choose'); setCode(''); clearError(); } };
-
+  const st = useTokoStore();
   return (
-    <Shell title="ოთახები" sub={mode === 'watch' ? 'უყურე და მოუსმინე' : 'ერთი ტბა ყველასთვის · ხმით'} onClose={goBack} back>
-      <div className="flex-1 min-h-0 overflow-y-auto">
-        <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '8px 16px 16px', gap: 12 }}>
-          {closed && (
-            <p className="font-mono text-center" role="alert" onClick={clearClosed} style={{ fontSize: 12.5, color: C.gold, margin: 0, padding: '8px 10px', borderRadius: 12, background: 'rgba(255,210,74,0.12)', border: '1px solid rgba(255,210,74,0.4)' }}>
-              ოთახი დაიხურა — ბოლო მოთამაშემაც დატოვა.
-            </p>
-          )}
-          {mode === 'choose' && (
-            <div className="flex flex-col" style={{ gap: 12, paddingTop: 4 }}>
-              <button onClick={() => setMode('play')} className="w-full text-center active:scale-[0.98] transition-transform"
-                style={{ padding: '22px 12px', borderRadius: 20, background: 'linear-gradient(135deg,#34e0cf,#2ea8d8)', color: '#022a35', boxShadow: '0 8px 22px rgba(0,0,0,0.25)' }}>
-                <span style={{ display: 'block', fontSize: 30, lineHeight: 1, marginBottom: 6 }}>🎣</span>
-                <span className="font-display font-bold" style={{ display: 'block', fontSize: 18 }}>თამაში</span>
-                <span className="font-mono" style={{ display: 'block', fontSize: 11, marginTop: 2, opacity: 0.8 }}>შექმენი ოთახი, შეუერთდი ან გამოიწვიე მეგობარი</span>
-              </button>
-              <button onClick={() => setMode('watch')} className="w-full text-center active:scale-[0.98] transition-transform"
-                style={{ padding: '22px 12px', borderRadius: 20, background: C.panel, border: `1px solid ${C.line}`, color: C.ink }}>
-                <span style={{ display: 'flex', justifyContent: 'center', marginBottom: 6 }}><EyeIcon size={30} color={C.aqua} /></span>
-                <span className="font-display font-bold" style={{ display: 'block', fontSize: 18 }}>ყურება</span>
-                <span className="font-mono" style={{ display: 'block', fontSize: 11, marginTop: 2, color: C.mute }}>უყურე და მოუსმინე — შენი ხმა არავის ესმის</span>
-              </button>
-            </div>
-          )}
-          {mode === 'play' && (<>
-            <PrivateToggle />
-            <BigButton tone="aqua" onClick={() => { void createRoom(nickname); }} disabled={busy} sub="2-დან 6 მოთამაშემდე">＋ ოთახის შექმნა</BigButton>
-            <BigButton tone="ghost" onClick={() => { void createRoom(nickname, true); }} disabled={busy} sub="ერთი მეგობარი — ერთი ტბა — ერთი გამარჯვებული">⚔️ დუელი</BigButton>
-            {codeBox(join, 'შესვლა')}
-            {error && <p className="font-mono" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError}>{error}</p>}
-            <div>
-              <Label>ღია ოთახები</Label>
-              {list.length === 0
-                ? <p className="font-mono text-center" style={{ fontSize: 12.5, color: C.mute, padding: '18px 0' }}>ახლა ღია ოთახი არ არის. შექმენი და მეგობრებს კოდი გაუგზავნე.</p>
-                : list.map(m => (
-                  <Card key={m.id} style={{ marginBottom: 8 }}>
-                    <div className="flex items-center" style={{ gap: 10 }}>
-                      <div className="flex-1 min-w-0">
-                        <p className="font-display font-bold truncate" style={{ fontSize: 14, margin: 0 }}>{m.duel ? '⚔️ ' : ''}{m.hostName}</p>
-                        <p className="font-mono" style={{ fontSize: 11, margin: 0, color: C.mute }}>{m.code} · {m.playerCount}/{m.maxPlayers}</p>
-                      </div>
-                      <button onClick={() => join(m.code)} disabled={busy} className="font-display font-bold"
-                        style={{ height: 36, padding: '0 14px', borderRadius: 12, fontSize: 13, color: C.aqua, background: 'rgba(52,224,207,0.14)', border: '1px solid rgba(52,224,207,0.55)' }}>შესვლა</button>
-                    </div>
-                  </Card>
-                ))}
-            </div>
-          </>)}
-          {mode === 'watch' && (<>
-            <div className="flex items-center" style={{ gap: 8 }}>
-              <EyeIcon size={18} color={C.aqua} />
-              <p className="font-mono" style={{ fontSize: 12, color: C.mute, margin: 0 }}>უყურე და მოუსმინე — შენი ხმა არავის ესმის</p>
-            </div>
-            {codeBox(watch, 'ყურება')}
-            {error && <p className="font-mono" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError}>{error}</p>}
-            <div>
-              <Label>საყურებელი ოთახები</Label>
-              {watchList.length === 0
-                ? <p className="font-mono text-center" style={{ fontSize: 12.5, color: C.mute, padding: '18px 0' }}>ახლა საყურებელი ოთახი არ არის.</p>
-                : watchList.map(m => <WatchRow key={m.id} item={m} busy={busy} onWatch={() => watch(m.code)} />)}
-            </div>
-          </>)}
-        </div>
-      </div>
-    </Shell>
-  );
-}
-
-const STATUS_LABEL: Record<TkWatchItem['status'], { text: string; color: string }> = {
-  lobby: { text: 'ლობი', color: C.mute }, round: { text: '● მიმდინარეობს', color: C.green }, results: { text: 'შედეგი', color: C.gold },
-};
-
-function WatchRow({ item, busy, onWatch }: { item: TkWatchItem; busy: boolean; onWatch: () => void }) {
-  const st = STATUS_LABEL[item.status];
-  return (
-    <Card style={{ marginBottom: 8 }}>
-      <div className="flex items-center" style={{ gap: 10 }}>
-        <div className="flex-1 min-w-0">
-          <p className="font-display font-bold truncate" style={{ fontSize: 14, margin: 0 }}>{item.duel ? '⚔️ ' : ''}{item.hostName}</p>
-          <div className="flex items-center flex-wrap" style={{ gap: 8, marginTop: 2 }}>
-            <span className="font-mono" style={{ fontSize: 11, color: C.mute, letterSpacing: 2 }}>{item.code}</span>
-            <span className="font-mono" style={{ fontSize: 11, color: C.mute }}>{item.playerCount}/{item.maxPlayers}</span>
-            <span className="font-mono" style={{ fontSize: 11, color: st.color }}>{st.text}</span>
-            {item.spectatorCount > 0 && <span className="inline-flex items-center font-mono" style={{ gap: 3, fontSize: 11, color: C.mute }}><EyeIcon size={11} color={C.mute} />{item.spectatorCount}</span>}
-          </div>
-        </div>
-        <button onClick={onWatch} disabled={busy} className="font-display font-bold"
-          style={{ height: 36, padding: '0 14px', borderRadius: 12, fontSize: 13, color: C.aqua, background: 'rgba(52,224,207,0.14)', border: '1px solid rgba(52,224,207,0.55)' }}>ყურება</button>
-      </div>
-    </Card>
+    <RoomsBrowser testPrefix="toko" accent={ACCENT} icon={<TokoIcon size={36} />} subtitle="ერთი ტბა ყველასთვის · ხმით" playSub="შექმენი ოთახი, შეუერთდი ან გამოიწვიე მეგობარი"
+      list={st.list} watchList={st.watchList} fetchList={st.fetchList} fetchWatchList={st.fetchWatchList}
+      busy={st.busy} error={st.error} clearError={st.clearError} closed={st.closed} clearClosed={st.clearClosed}
+      onJoin={c => { void st.joinRoom(c, nickname); }} onWatch={c => { void st.spectateMatch(c, nickname); }} onBack={onBack}
+      rowTitle={m => `${m.duel ? '⚔️ ' : ''}${m.hostName}`} watchTitle={m => `${m.duel ? '⚔️ ' : ''}${m.hostName}`}
+      create={<>
+        <BigButton tone="aqua" onClick={() => { void st.createRoom(nickname); }} disabled={st.busy} sub="2-დან 6 მოთამაშემდე">＋ ოთახის შექმნა</BigButton>
+        <BigButton tone="ghost" onClick={() => { void st.createRoom(nickname, true); }} disabled={st.busy} sub="ერთი მეგობარი — ერთი ტბა — ერთი გამარჯვებული">⚔️ დუელი</BigButton>
+      </>} />
   );
 }
 
@@ -184,8 +82,8 @@ function Standings({ room, live, meId, emotes }: { room: TkState; live: TkLiveRo
             <span className="font-display font-black" style={{ fontSize: 12, color: rank === 1 ? C.gold : C.mute, width: 11, textAlign: 'center', flexShrink: 0 }}>{rank}</span>
             <PlayerAvatar name={r.p.nickname} avatar={r.p.avatar} avatarUrl={r.p.avatarUrl} frame={r.p.frame} size={22} />
             <div className="min-w-0 flex-1" style={{ lineHeight: 1.1 }}>
-              <p className="font-display font-bold truncate" style={{ fontSize: 11, margin: 0, color: C.ink }}><TableName userId={r.p.userId} name={r.p.nickname} /></p>
-              <p className="font-display font-black" style={{ fontSize: 13, margin: 0, color: C.gold }}>{fmt(r.s)}{r.c >= 5 ? <span style={{ fontSize: 10, color: '#ffb02e' }}> 🔥{r.c}</span> : null}{r.f ? <span style={{ fontSize: 10, color: C.green }}> ✓</span> : null}</p>
+              <p className="font-display font-bold truncate" style={{ fontSize: 12, margin: 0, color: C.ink }}><TableName userId={r.p.userId} name={r.p.nickname} /></p>
+              <p className="font-display font-black" style={{ fontSize: 13, margin: 0, color: C.gold }}>{fmt(r.s)}{r.c >= 5 ? <span style={{ fontSize: 11.5, color: '#ffb02e' }}> 🔥{r.c}</span> : null}{r.f ? <span style={{ fontSize: 11.5, color: C.green }}> ✓</span> : null}</p>
             </div>
             {shout && <span key={shout.id} className="absolute pointer-events-none" style={{ left: '50%', top: -4, fontSize: 24, transform: 'translateX(-50%)', animation: 'tokoShout 2.6s ease-out forwards' }}>{shout.e}</span>}
           </div>
@@ -226,10 +124,10 @@ function FeedLines({ feed, room }: { feed: FeedEntry[]; room: TkState }) {
 function EmoteDock({ onShout, floating }: { onShout: (e: string) => void; floating?: boolean }) {
   const [open, setOpen] = useState(!floating);
   const bar = (
-    <div className="flex items-center" style={{ gap: 4, padding: 4, borderRadius: 999, background: 'rgba(6,28,70,0.9)', border: `1px solid ${C.line}` }}>
+    <div className="flex items-center flex-wrap justify-center" style={{ gap: 2, padding: 3, borderRadius: 26, background: 'rgba(6,28,70,0.9)', border: `1px solid ${C.line}` }}>
       {EMOTES.map(e => (
-        <button key={e} onClick={() => { onShout(e); if (floating) setOpen(false); }} aria-label={`რეაქცია ${e}`} className="active:scale-90 transition-transform"
-          style={{ width: 34, height: 34, borderRadius: 17, fontSize: 19, lineHeight: 1 }}>{e}</button>
+        <button key={e} onClick={() => { onShout(e); if (floating) setOpen(false); }} aria-label={`რეაქცია ${e}`} className={`active:scale-90 transition-transform${floating ? ' vmk-hit' : ''}`}
+          style={{ width: floating ? 38 : 44, height: floating ? 38 : 44, borderRadius: 22, fontSize: 20, lineHeight: 1 }}>{e}</button>
       ))}
     </div>
   );
@@ -238,7 +136,7 @@ function EmoteDock({ onShout, floating }: { onShout: (e: string) => void; floati
     <div className="absolute flex items-center" style={{ right: 8, bottom: 58, gap: 6 }}>
       {open && bar}
       <button onClick={() => setOpen(o => !o)} aria-label="რეაქციები" aria-expanded={open} className="active:scale-90 transition-transform"
-        style={{ width: 40, height: 40, borderRadius: 20, fontSize: 20, lineHeight: 1, background: 'rgba(6,28,70,0.88)', border: `1px solid ${C.line}` }}>{open ? '✕' : '😀'}</button>
+        style={{ width: 44, height: 44, borderRadius: 22, fontSize: 20, lineHeight: 1, background: 'rgba(6,28,70,0.88)', border: `1px solid ${C.line}` }}>{open ? '✕' : '😀'}</button>
     </div>
   );
 }
@@ -281,15 +179,15 @@ function Results({ results, meId, onPick, isHost, spectator, onRematch, onLobby,
       {me && (
         <Card tone={me.won ? 'gold' : undefined} style={{ textAlign: 'center' }}>
           <p className="font-display font-black" style={{ fontSize: 15, margin: 0, color: me.won ? C.gold : C.ink }}>{me.won ? '🏆 გაიმარჯვე!' : me.podium ? `${MEDAL[me.podium - 1]} ${me.podium}-ე ადგილი` : `${me.rank}-ე ადგილი`}</p>
-          <p className="font-mono" style={{ fontSize: 11.5, margin: '4px 0 0', color: C.mute }}>
+          <p className="font-mono" style={{ fontSize: 12, margin: '4px 0 0', color: C.mute }}>
             {fmt(me.score)} ქულა · {me.fish} თევზი{me.golden ? ` · ⭐×${me.golden}` : ''} · საუკეთესო კომბო {me.bestCombo}
           </p>
           {me.newBest && <p className="font-display font-black" style={{ fontSize: 13, margin: '6px 0 0', color: C.gold }}>🎉 ახალი პირადი რეკორდი!</p>}
           {!me.played
-            ? <p className="font-mono" style={{ fontSize: 11, margin: '6px 0 0', color: C.mute }}>რაუნდი არ ჩაგეთვალა — ცოტა ბადე გადაყარე</p>
+            ? <p className="font-mono" style={{ fontSize: 12, margin: '6px 0 0', color: C.mute }}>რაუნდი არ ჩაგეთვალა — ცოტა ბადე გადაყარე</p>
             : me.saved
               ? <p className="font-display font-bold" style={{ fontSize: 12, margin: '6px 0 0', color: C.green }}>რაუნდი ჩაგეთვალა ✓</p>
-              : <p className="font-mono" style={{ fontSize: 11, margin: '6px 0 0', color: C.mute }}>სტუმარს შედეგი არ ინახება. ანგარიშით შედი და გამარჯვებები ჩაგეწერება.</p>}
+              : <p className="font-mono" style={{ fontSize: 12, margin: '6px 0 0', color: C.mute }}>სტუმარს შედეგი არ ინახება. ანგარიშით შედი და გამარჯვებები ჩაგეწერება.</p>}
         </Card>
       )}
       </GameResults>
@@ -317,7 +215,7 @@ function WatchStrip({ room, live, target, onPick }: { room: TkState; live: TkLiv
             <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={24} />
             <span className="font-display font-bold" style={{ fontSize: 12, maxWidth: 70, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: C.ink }}><TableName userId={p.userId} name={p.nickname} /></span>
             <span className="font-display font-black" style={{ fontSize: 13, color: C.gold }}>{fmt(l?.s ?? 0)}</span>
-            {(l?.c ?? 0) >= 5 && <span style={{ fontSize: 10.5, color: '#ffb02e' }}>🔥{l?.c}</span>}
+            {(l?.c ?? 0) >= 5 && <span style={{ fontSize: 11.5, color: '#ffb02e' }}>🔥{l?.c}</span>}
           </button>
         );
       })}
@@ -464,7 +362,7 @@ export function RoomScreen({ onLeft, hidden, sound }: { onLeft: () => void; hidd
           <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 16px', gap: 12 }}>
             <button onClick={() => { try { void navigator.clipboard?.writeText(room.code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } }}
               className="font-mono font-bold mx-auto block" style={{ fontSize: 34, letterSpacing: 10, color: C.aqua }}>{room.code}</button>
-            <p className="font-mono text-center" style={{ fontSize: 11, color: C.mute, margin: '-6px 0 0' }}>{copied ? 'დაკოპირდა ✓' : 'დააჭირე — დაკოპირდება'}</p>
+            <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '-6px 0 0' }}>{copied ? 'დაკოპირდა ✓' : 'დააჭირე — დაკოპირდება'}</p>
             {/* Whoever is online comes first, in green; the code goes with the invitation. Nothing to invite to when the room is full, and a watcher has no code to give. */}
             {!amSpectator && room.players.length < room.maxPlayers && <div className="flex justify-center"><GameInviteButton game="toko" code={room.code} /></div>}
             <div className="flex flex-col" style={{ gap: 8 }}>
@@ -476,7 +374,7 @@ export function RoomScreen({ onLeft, hidden, sound }: { onLeft: () => void; hidd
                       <span className="flex-1 min-w-0 flex items-center font-display font-bold" style={{ fontSize: 15, gap: 6 }}>
                         <span className="truncate"><TableName userId={p.userId} name={p.nickname} /></span>
                         {p.userId === room.hostId && <CrownIcon size={15} />}
-                        {p.userId === meId && <span className="font-mono" style={{ fontSize: 10, color: C.aqua }}>შენ</span>}
+                        {p.userId === meId && <span className="font-mono" style={{ fontSize: 11.5, color: C.aqua }}>შენ</span>}
                       </span>
                     </div>
                   </Card>
@@ -487,7 +385,7 @@ export function RoomScreen({ onLeft, hidden, sound }: { onLeft: () => void; hidd
                   {room.duel ? '⚔️ მოწინააღმდეგეს ველოდებით…' : 'თავისუფალი ადგილი'}
                 </div>
               ))}
-              <p className="font-mono text-center" style={{ fontSize: 11.5, color: C.mute, margin: 0 }}>{room.players.length}/{room.maxPlayers} · 75 წამი · ერთი და იგივე ტბა ყველასთვის</p>
+              <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: 0 }}>{room.players.length}/{room.maxPlayers} · 75 წამი · ერთი და იგივე ტბა ყველასთვის</p>
             </div>
             {!amSpectator && <EmoteDock onShout={shout} />}
             {error && <p className="font-mono text-center" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError}>{error}</p>}
@@ -553,7 +451,7 @@ export function RoomScreen({ onLeft, hidden, sound }: { onLeft: () => void; hidd
             <EmoteDock floating onShout={shout} />
             {voiceOn && (
               <button onClick={lk.toggleMic} disabled={!lk.connected || lk.dead || lk.forceMuted} aria-label="მიკროფონი"
-                className="absolute disabled:opacity-40" style={{ left: 8, bottom: 58, width: 40, height: 40, borderRadius: 20, fontSize: 18, background: lk.micEnabled ? 'rgba(34,211,107,0.92)' : 'rgba(6,28,70,0.88)', border: `1px solid ${C.line}` }}>
+                className="absolute disabled:opacity-40" style={{ left: 8, bottom: 58, width: 44, height: 44, borderRadius: 22, fontSize: 18, background: lk.micEnabled ? 'rgba(34,211,107,0.92)' : 'rgba(6,28,70,0.88)', border: `1px solid ${C.line}` }}>
                 {lk.micEnabled ? '🎙' : '🔇'}
               </button>
             )}
@@ -587,10 +485,10 @@ export function RoomScreen({ onLeft, hidden, sound }: { onLeft: () => void; hidd
             {rows.map(({ p, l }, i) => (
               <Card key={p.userId} tone={p.userId === meId ? 'me' : undefined} style={{ padding: '7px 10px' }}>
                 <div className="flex items-center" style={{ gap: 8 }}>
-                  <span className="font-mono" style={{ fontSize: 11, color: C.mute, width: 14 }}>{i + 1}</span>
+                  <span className="font-mono" style={{ fontSize: 12, color: C.mute, width: 14 }}>{i + 1}</span>
                   <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={26} />
                   <span className="flex-1 truncate font-display font-bold" style={{ fontSize: 13 }}><TableName userId={p.userId} name={p.nickname} /></span>
-                  <span className="font-mono" style={{ fontSize: 10.5, color: l?.f ? C.mute : C.green }}>{l?.f ? 'დასრულდა' : 'თამაშობს'}</span>
+                  <span className="font-mono" style={{ fontSize: 11.5, color: l?.f ? C.mute : C.green }}>{l?.f ? 'დასრულდა' : 'თამაშობს'}</span>
                   <span className="font-display font-black" style={{ fontSize: 15, color: C.gold, minWidth: 40, textAlign: 'right' }}>{fmt(l?.s ?? 0)}</span>
                 </div>
               </Card>

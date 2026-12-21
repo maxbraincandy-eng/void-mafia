@@ -30,12 +30,12 @@ function Row({ r, mine, scope }: { r: YBoardRow; mine: boolean; scope: Scope }) 
           {r.rank === 1 && <span style={{ fontSize: 13 }}>🏆</span>}
         </p>
         {top
-          ? <p className="font-mono" style={{ fontSize: 11, margin: '2px 0 0', color: C.mute }}>{r.rounds} ხელი · {r.cups} თასი</p>
+          ? <p className="font-mono" style={{ fontSize: 12, margin: '2px 0 0', color: C.mute }}>{r.rounds} ხელი · {r.cups} თასი</p>
           : <Haul counts={{ bronze: r.bronze, silver: r.silver, gold: r.gold, cup: r.cups }} size={17} />}
       </div>
       <div className="text-right">
         <p className="font-display font-black" style={{ fontSize: top ? 20 : 17, margin: 0, color: C.gold }}>{top ? r.best : r.points}</p>
-        <p className="font-mono" style={{ fontSize: 10, margin: 0, color: C.mute }}>{top ? 'TOP ქულა' : `${r.rounds} ხელი`}</p>
+        <p className="font-mono" style={{ fontSize: 11.5, margin: 0, color: C.mute }}>{top ? 'TOP ქულა' : `${r.rounds} ხელი`}</p>
       </div>
     </div>
   );
@@ -58,7 +58,7 @@ export function BoardScreen({ onBack }: { onBack: () => void }) {
       <div className="flex" style={{ gap: 8, padding: '0 16px 8px' }}>
         {([['top', 'TOP ქულა'], ['all', 'სულ']] as const).map(([id, label]) => (
           <button key={id} onClick={() => setScope(id)} className="flex-1 font-display font-bold"
-            style={{ height: 38, borderRadius: 12, fontSize: 13, color: scope === id ? '#fff' : C.mute, background: scope === id ? 'rgba(61,139,255,0.3)' : C.panel, border: `1px solid ${scope === id ? 'rgba(61,139,255,0.7)' : C.line}` }}>
+            style={{ minHeight: 44, borderRadius: 12, fontSize: 13.5, color: scope === id ? '#fff' : C.mute, background: scope === id ? 'rgba(61,139,255,0.3)' : C.panel, border: `1px solid ${scope === id ? 'rgba(61,139,255,0.7)' : C.line}` }}>
             {label}
           </button>
         ))}

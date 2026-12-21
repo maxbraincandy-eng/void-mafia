@@ -19,7 +19,7 @@ function Person({ p, fin, open, onToggle, mine }: { p: BnkPlayer; fin: NonNullab
         <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={36} />
         <div className="flex-1 min-w-0">
           <p className="font-display font-bold truncate" style={{ fontSize: 14, margin: 0, color: '#fff' }}><TableName userId={p.userId} name={p.nickname} /> <span style={{ color: tone }}>{survived ? '🚪' : '⛔'}</span></p>
-          <p className="font-mono truncate" style={{ fontSize: 10.5, margin: 0, color: C.mute }}>{cards[0]?.text.split(' · ')[0]}{out ? ` · ${S.outRound(out.round)}` : ''}</p>
+          <p className="font-mono truncate" style={{ fontSize: 12, margin: 0, color: C.mute }}>{cards[0]?.text.split(' · ')[0]}{out ? ` · ${S.outRound(out.round)}` : ''}</p>
         </div>
         <span className="font-mono" style={{ color: C.mute, fontSize: 14 }}>{open ? '▾' : '▸'}</span>
       </button>
@@ -57,7 +57,7 @@ export function Results({ room, meId, isHost, spectator, onRematch, onLobby, onE
       <div className="text-center" style={{ borderRadius: 20, overflow: 'hidden', background: `linear-gradient(160deg, ${v.color}22, rgba(12,15,11,.95))`, border: `1.5px solid ${v.color}99`, animation: 'bnkPop .7s .15s both' }}>
         <HazardBar h={6} />
         <div style={{ padding: '12px 12px 14px' }}>
-          <p className="font-mono" style={{ fontSize: 10.5, margin: 0, color: C.mute, letterSpacing: 2 }}>{S.verdictTitle.toUpperCase()}</p>
+          <p className="font-mono" style={{ fontSize: 12, margin: 0, color: C.mute, letterSpacing: 2 }}>{S.verdictTitle.toUpperCase()}</p>
           <p style={{ fontSize: 38, margin: '2px 0 0' }}>{v.emoji}</p>
           <p className="font-display font-black" style={{ fontSize: 24, margin: 0, color: v.color }} data-testid="bnk-verdict">{fin.epilogue.verdictWord}</p>
           {room.me.playing && !spectator && <p className="font-display font-bold" style={{ fontSize: 14, margin: '6px 0 0', color: iLive ? GREEN : RED }} data-testid="bnk-isurvived">{iLive ? S.youSurvived : S.youOut}</p>}
@@ -66,7 +66,7 @@ export function Results({ room, meId, isHost, spectator, onRematch, onLobby, onE
       <div style={{ padding: '12px 14px', borderRadius: 18, background: 'rgba(255,255,255,.06)', border: `1px solid ${ACCENT}55`, animation: 'bnkRise .6s 1s both' }} data-testid="bnk-epilogue">
         <p className="font-display font-black" style={{ fontSize: 14, margin: '0 0 6px', color: ACCENT }}>📜 {S.epilogue} · {fin.scenario.title}</p>
         <p className="font-display" style={{ fontSize: 13.5, lineHeight: 1.65, margin: 0, color: '#fff' }}>{sentences.map((t, i) => <span key={i} style={{ animation: `bnkType .6s ${1.6 + i * step}s both`, display: 'inline' }}>{t}{' '}</span>)}</p>
-        <p className="font-mono" style={{ fontSize: 10.5, margin: '8px 0 0', color: C.mute }}>{fin.epilogue.source === 'ai' ? S.aiNote : S.rulesNote}</p>
+        <p className="font-mono" style={{ fontSize: 12, margin: '8px 0 0', color: C.mute }}>{fin.epilogue.source === 'ai' ? S.aiNote : S.rulesNote}</p>
       </div>
       <GameResults title={S.title} accent={ACCENT} rows={rows} mine={meId} isHost={isHost} spectator={spectator} onRematch={onRematch} onLobby={onLobby} onExit={onExit} rematchLabel={S.again} shareTitle={S.shareTitle} more={null} noPodium returnSecs={60}>
         <div className="flex flex-col" style={{ gap: 8, animation: `bnkRise .7s ${boardAt}s both` }} data-testid="bnk-cards-board">

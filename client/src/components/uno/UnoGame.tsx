@@ -10,6 +10,7 @@ import type { UnoPublicState, UnoCard, GameColor, UnoPlayerPublic } from '@/type
 import { haptic } from '@/lib/haptics';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { useT } from '@/store/langStore';
+import { Button, IconButton, Icon } from '@/components/ui/kit';
 
 const UNO_ACCENT = '#a855f7';
 
@@ -148,7 +149,7 @@ function PlayerBadge({
 
       {/* Name + card count */}
       <div className="flex-1 min-w-0">
-        <p className="font-mono text-[11px] text-white truncate">
+        <p className="font-mono text-xs text-white truncate">
           {player.nickname}{isMe ? ' ✦' : ''}{isCurrent ? ' ▶' : ''}
         </p>
         {player.calledUno && player.cardCount === 1 && (
@@ -275,18 +276,16 @@ function WaitingScreen({
         className="w-full rounded-2xl text-center py-6"
         style={{ background: 'rgba(168,85,247,0.06)', border: '1px solid rgba(168,85,247,0.2)' }}
       >
-        <p className="font-mono text-[12px] text-white/35 mb-1 uppercase tracking-wide">{t.unoGame.inviteFriends}</p>
-        <p className="font-display font-bold text-4xl tracking-normal" style={{ color: UNO_ACCENT }}>
+        <p className="font-mono text-[12px] text-white/55 mb-1 uppercase tracking-wide">{t.unoGame.inviteFriends}</p>
+        <p className="font-display font-bold text-4xl tracking-normal" style={{ color: UNO_ACCENT }} data-testid="uno-code">
           {match.code}
         </p>
-        <button
-          onClick={copy}
-          className="mt-3 px-4 py-1.5 rounded-xl font-mono text-xs transition-all active:scale-95"
-          style={{ background: 'rgba(168,85,247,0.1)', border: '1px solid rgba(168,85,247,0.3)', color: '#c084fc' }}
-        >
-          {copied ? t.unoGame.copied : t.unoGame.copyCode}
-        </button>
         <div className="mt-3 flex justify-center">
+          <Button variant="tonal" size="sm" accent={UNO_ACCENT} onClick={copy} data-testid="uno-copy-code">
+            {copied ? t.unoGame.copied : t.unoGame.copyCode}
+          </Button>
+        </div>
+        <div className="mt-2 flex justify-center">
           <GameInviteButton game="uno" code={match.code} />
         </div>
       </div>
@@ -304,7 +303,7 @@ function WaitingScreen({
             >
               {p.nickname.charAt(0).toUpperCase()}
             </div>
-            <span className="font-mono text-xs text-white flex-1">{p.nickname}</span>
+            <span className="font-mono text-sm text-white flex-1 min-w-0 truncate">{p.nickname}{p.userId === match.hostId ? <Icon name="crown" size={14} style={{ display: 'inline', marginLeft: 6, verticalAlign: '-2px', color: '#fbbf24' }} /> : null}</span>
             <span
               className="w-2 h-2 rounded-full"
               style={{ background: p.connected ? '#22c55e' : 'rgba(255,255,255,0.2)' }}
@@ -316,26 +315,21 @@ function WaitingScreen({
             className="flex items-center gap-2 px-3 py-2.5 rounded-xl"
             style={{ background: 'rgba(255,255,255,0.01)', border: '1px dashed rgba(255,255,255,0.08)' }}
           >
-            <span className="font-mono text-[12px] text-white/20">{match.settings.maxPlayers - match.players.length} {t.unoGame.seatsFree}</span>
+            <span className="font-mono text-[12px] text-white/50">{match.settings.maxPlayers - match.players.length} {t.unoGame.seatsFree}</span>
           </div>
         )}
       </div>
 
-      <div className="text-center font-mono text-[12px] text-white/25">
+      <div className="text-center font-mono text-[12px] text-white/50">
         {match.players.length}/{match.settings.maxPlayers} {t.unoGame.players}
       </div>
 
       {isHost ? (
-        <button
-          onClick={onStart}
-          disabled={match.players.length < 2}
-          className="w-full py-4 rounded-2xl font-display font-bold text-[15px] transition-all active:scale-95 disabled:opacity-40"
-          style={{ background: 'rgba(168,85,247,0.18)', border: `1px solid ${UNO_ACCENT}45`, color: UNO_ACCENT }}
-        >
+        <Button size="lg" block accent={UNO_ACCENT} icon="play" onClick={onStart} disabled={match.players.length < 2} data-testid="uno-start">
           {t.unoGame.startGame}
-        </button>
+        </Button>
       ) : (
-        <div className="text-center font-mono text-xs text-white/30 py-2">
+        <div className="text-center font-mono text-xs text-white/55 py-2">
           {t.unoGame.hostWillStart}
         </div>
       )}
@@ -375,17 +369,17 @@ function WinScreen({
           fontSize: 44,
         }}
       >
-        {isWinner ? '🏆' : '🃏'}
+        <Icon name={isWinner ? 'trophy' : 'users'} size={44} style={{ color: isWinner ? UNO_ACCENT : 'rgba(255,255,255,0.55)' }} />
       </motion.div>
 
       <div>
-        <p className="font-mono text-[12px] uppercase tracking-widest text-white/30 mb-2">
+        <p className="font-mono text-[12px] uppercase tracking-widest text-white/55 mb-2">
           {isWinner ? t.unoGame.youWon : t.unoGame.winner}
         </p>
         <p className="font-display font-bold text-3xl" style={{ color: isWinner ? UNO_ACCENT : '#fff' }}>
           {winner?.nickname ?? '?'}
         </p>
-        <p className="font-mono text-xs text-white/30 mt-1">
+        <p className="font-mono text-xs text-white/55 mt-1">
           {isWinner ? t.unoGame.excellent : t.unoGame.playerWon.replace('{n}', winner?.nickname ?? '?')}
         </p>
       </div>
@@ -398,8 +392,8 @@ function WinScreen({
             className="flex items-center gap-3 px-3 py-2 rounded-xl"
             style={{ background: p.userId === match.winnerId ? 'rgba(168,85,247,0.1)' : 'rgba(255,255,255,0.03)', border: `1px solid ${p.userId === match.winnerId ? 'rgba(168,85,247,0.3)' : 'rgba(255,255,255,0.07)'}` }}
           >
-            <span className="font-mono text-sm">{p.userId === match.winnerId ? '🥇' : '🃏'}</span>
-            <span className="font-mono text-xs text-white flex-1 text-left">{p.nickname}</span>
+            <span className="w-5 flex justify-center" style={{ color: p.userId === match.winnerId ? '#fbbf24' : 'rgba(255,255,255,0.4)' }}><Icon name={p.userId === match.winnerId ? 'trophy' : 'user'} size={16} /></span>
+            <span className="font-mono text-sm text-white flex-1 text-left min-w-0 truncate">{p.nickname}</span>
             <span className="font-mono text-xs" style={{ color: p.userId === match.winnerId ? '#22c55e' : 'rgba(255,255,255,0.4)' }}>
               {p.userId === match.winnerId ? t.unoGame.zeroCards : t.unoGame.cardsCount.replace('{n}', String(p.cardCount))}
             </span>
@@ -409,21 +403,9 @@ function WinScreen({
 
       <div className="flex gap-3 w-full">
         {isHost && (
-          <button
-            onClick={onRematch}
-            className="flex-1 py-3 rounded-2xl font-display font-bold text-sm transition-all active:scale-95"
-            style={{ background: 'rgba(168,85,247,0.18)', border: `1px solid ${UNO_ACCENT}45`, color: UNO_ACCENT }}
-          >
-            {t.unoGame.again}
-          </button>
+          <Button block accent={UNO_ACCENT} icon="refresh" onClick={onRematch} data-testid="uno-rematch" style={{ flex: 1 }}>{t.unoGame.again}</Button>
         )}
-        <button
-          onClick={onLeave}
-          className="flex-1 py-3 rounded-2xl font-mono text-sm transition-all active:scale-95"
-          style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(255,255,255,0.6)' }}
-        >
-          {t.unoGame.gamesBack}
-        </button>
+        <Button block variant="secondary" onClick={onLeave} data-testid="uno-leave" style={{ flex: 1 }}>{t.unoGame.gamesBack}</Button>
       </div>
     </motion.div>
   );
@@ -460,12 +442,12 @@ function ChatPanel({
       style={{ background: 'rgba(8,4,20,0.97)', border: '1px solid rgba(168,85,247,0.2)', maxHeight: '55vh', zIndex: 30 }}
     >
       <div className="flex items-center justify-between px-4 py-3 border-b" style={{ borderColor: 'rgba(168,85,247,0.1)' }}>
-        <span className="font-mono text-xs text-white/50">{t.unoGame.chat}</span>
-        <button onClick={onClose} className="text-white/40 text-sm">✕</button>
+        <span className="font-mono text-sm text-white/70">{t.unoGame.chat}</span>
+        <IconButton icon="close" label="დახურვა" size="sm" onClick={onClose} className="vmk-hit" />
       </div>
       <div ref={chatRef} className="flex-1 overflow-y-auto px-4 py-2 space-y-1" style={{ maxHeight: '30vh' }}>
         {match.chat.length === 0 ? (
-          <p className="font-mono text-xs text-white/20 text-center py-4">{t.unoGame.chatEmpty}</p>
+          <p className="font-mono text-xs text-white/50 text-center py-4">{t.unoGame.chatEmpty}</p>
         ) : match.chat.map((msg, i) => (
           <div key={i} className="flex gap-2 text-xs font-mono">
             <span style={{ color: UNO_ACCENT }}>{msg.nickname}:</span>
@@ -479,13 +461,10 @@ function ChatPanel({
           onChange={e => setText(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter') send(); }}
           placeholder={t.unoGame.messagePlaceholder}
-          className="flex-1 bg-transparent text-xs text-white font-mono outline-none placeholder-white/20 px-3 py-2 rounded-xl border border-white/10 focus:border-white/25"
+          className="flex-1 min-w-0 bg-transparent text-white font-mono outline-none placeholder-white/35 px-3 rounded-xl border border-white/15 focus:border-white/30"
+          style={{ fontSize: 16, minHeight: 44 }}
         />
-        <button
-          onClick={send}
-          className="px-3 py-2 rounded-xl text-xs font-mono transition-all active:scale-95"
-          style={{ background: 'rgba(168,85,247,0.15)', border: '1px solid rgba(168,85,247,0.3)', color: UNO_ACCENT }}
-        >→</button>
+        <IconButton icon="send" label="გაგზავნა" variant="tonal" accent={UNO_ACCENT} onClick={send} />
       </div>
     </motion.div>
   );
@@ -632,16 +611,11 @@ export function UnoGame() {
         className="flex items-center gap-3 px-4 border-b flex-shrink-0"
         style={{ borderColor: 'rgba(168,85,247,0.15)', background: 'rgba(168,85,247,0.05)', paddingTop: 'max(12px, env(safe-area-inset-top, 0px))', paddingBottom: 12 }}
       >
-        <button
-          onClick={() => leaveMatch()}
-          className="w-11 h-11 flex items-center justify-center rounded-lg transition-all active:scale-90 flex-shrink-0"
-          style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.5)' }}
-        >←</button>
+        <IconButton icon="back" label="უკან" variant="soft" onClick={() => leaveMatch()} data-testid="uno-back" />
 
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <span className="text-base">🃏</span>
-            <span className="font-display font-bold text-sm" style={{ color: UNO_ACCENT }}>UNO</span>
+            <span className="font-display font-bold text-base" style={{ color: UNO_ACCENT }}>UNO</span>
             {isActive && (
               <>
                 <DirectionArrow direction={match.direction} />
@@ -654,7 +628,7 @@ export function UnoGame() {
               </>
             )}
           </div>
-          <p className="font-mono text-[12px] text-white/30 mt-0.5">
+          <p className="font-mono text-[12px] text-white/55 mt-0.5 truncate" data-testid="uno-status">
             {isWaiting ? `${t.unoGame.codeLabel} ${match.code}` :
              isActive ? (isMyTurn ? t.unoGame.yourTurn : t.unoGame.playerTurn.replace('{n}', currentPlayerInfo?.nickname ?? '?')) :
              isFinished ? t.unoGame.gameFinished : match.code}
@@ -662,9 +636,6 @@ export function UnoGame() {
         </div>
 
         {/* Voice status + PTT */}
-        {livekitEnabled && (
-          <div style={{ flex: 1, minWidth: 150 }}><LiveKitVoiceBarView voice={lkVoice} /></div>
-        )}
         {!livekitEnabled && voice.joined && (
           <button
             onPointerDown={() => voice.startTalk(match.id)}
@@ -677,25 +648,21 @@ export function UnoGame() {
               color: voice.isTalking ? '#22c55e' : 'rgba(255,255,255,0.4)',
               touchAction: 'none',
             }}
-            title="Hold to Talk"
-          >🎤</button>
+            title="Hold to Talk" aria-label="Hold to Talk"
+          ><Icon name="mic" size={20} /></button>
         )}
 
-        <button
-          onClick={() => setChatOpen(o => !o)}
-          className="relative w-11 h-11 flex items-center justify-center rounded-lg transition-all active:scale-90"
-          style={{
-            background: 'rgba(168,85,247,0.1)',
-            border: `1px solid ${chatOpen ? UNO_ACCENT + '50' : 'rgba(168,85,247,0.25)'}`,
-            color: chatOpen ? UNO_ACCENT : 'rgba(255,255,255,0.4)',
-          }}
-        >
-          💬
+        <span className="relative flex-shrink-0">
+          <IconButton icon="chat" label="ჩატი" variant="tonal" accent={UNO_ACCENT} onClick={() => setChatOpen(o => !o)} data-testid="uno-chat" aria-pressed={chatOpen} />
           {match.chat.length > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-purple-500" />
+            <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-purple-500 pointer-events-none" />
           )}
-        </button>
+        </span>
       </div>
+
+      {livekitEnabled && (
+        <div className="flex-shrink-0 px-3 pt-2"><LiveKitVoiceBarView voice={lkVoice} /></div>
+      )}
 
       {/* Error banner */}
       <AnimatePresence>
@@ -703,10 +670,10 @@ export function UnoGame() {
           <motion.div
             initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
             onClick={clearError}
-            className="mx-4 mt-2 px-3 py-2 rounded-xl text-xs font-mono cursor-pointer flex-shrink-0"
+            className="mx-4 mt-2 px-3 py-2.5 rounded-xl text-xs font-mono cursor-pointer flex-shrink-0 flex items-center gap-2"
             style={{ background: 'rgba(255,45,85,0.1)', border: '1px solid rgba(255,45,85,0.3)', color: '#ff2d55' }}
           >
-            {error} ✕
+            <span className="flex-1">{error}</span><Icon name="close" size={14} />
           </motion.div>
         )}
       </AnimatePresence>
@@ -775,8 +742,8 @@ export function UnoGame() {
 
             {/* Spectator count */}
             {match.spectatorCount > 0 && (
-              <p className="text-center font-mono text-[12px] text-white/20 pb-1">
-                👁 {match.spectatorCount} {t.unoGame.spectators}
+              <p className="text-center font-mono text-[12px] text-white/50 pb-1">
+                <Icon name="eye" size={14} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 4 }} />{match.spectatorCount} {t.unoGame.spectators}
               </p>
             )}
 
@@ -811,7 +778,7 @@ export function UnoGame() {
 
               {/* Hand label */}
               <div className="flex items-center justify-between px-4 mb-2">
-                <p className="font-mono text-[12px] text-white/30 uppercase tracking-wide">
+                <p className="font-mono text-[12px] text-white/55 uppercase tracking-wide">
                   {t.unoGame.myCards} ({myCardCount})
                 </p>
                 {isMyTurn && selectedCardId && (

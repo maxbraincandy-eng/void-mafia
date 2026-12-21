@@ -326,9 +326,9 @@ export default function DeathrunGame({ nickname, onClose }: { nickname: string; 
             <input value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="კოდი" maxLength={6} style={S.input} />
             <button style={S.btnGhost} onClick={() => join({ code })}>შესვლა</button>
           </div>
-          <div style={{ marginTop: 18, fontSize: 12, color: '#8b93a7', letterSpacing: 1 }}>ღია ოთახები</div>
+          <div style={{ marginTop: 18, fontSize: 12, color: '#9aa3b8', letterSpacing: 1 }}>ღია ოთახები</div>
           <div style={{ maxHeight: 220, overflowY: 'auto', marginTop: 6 }}>
-            {rooms.length === 0 && <div style={{ color: '#6b7280', fontSize: 13, padding: '10px 0' }}>ჯერ არცერთი</div>}
+            {rooms.length === 0 && <div style={{ color: '#9aa3b8', fontSize: 13, padding: '10px 0' }}>ჯერ არცერთი</div>}
             {rooms.map(r => (
               <button key={r.id} style={S.roomRow} onClick={() => join({ matchId: r.id })}>
                 <span style={{ fontFamily: 'monospace', color: '#ff6b4a', fontWeight: 700 }}>{r.code}</span>
@@ -475,7 +475,7 @@ export default function DeathrunGame({ nickname, onClose }: { nickname: string; 
 
       {/* desktop hint */}
       {!inLobby && (
-        <div style={{ position: 'absolute', left: 16, bottom: 24, fontFamily: 'monospace', fontSize: 10, letterSpacing: 1, color: 'rgba(255,255,255,.34)', pointerEvents: 'none' }}>
+        <div style={{ position: 'absolute', left: 16, bottom: 24, fontFamily: 'monospace', fontSize: 11, letterSpacing: 1, color: 'rgba(255,255,255,.5)', pointerEvents: 'none' }}>
           WASD · SPACE (გეჭიროს) · E · კლიკი = ხმალი
         </div>
       )}
@@ -489,15 +489,15 @@ const S: Record<string, any> = {
   overlay: { position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(6,4,12,.72)', backdropFilter: 'blur(6px)' },
   panel: { width: 'min(430px,92vw)', background: 'rgba(14,11,22,.96)', border: '1px solid rgba(255,107,74,.28)', borderRadius: 18, padding: 20 },
   title: { fontFamily: '"Space Grotesk",monospace', fontSize: 24, fontWeight: 800, color: '#fff', letterSpacing: 1 },
-  sub: { fontSize: 12.5, color: '#8b93a7', marginTop: 4 },
+  sub: { fontSize: 13, color: '#8b93a7', marginTop: 4 },
   err: { marginTop: 10, padding: '8px 10px', borderRadius: 10, background: 'rgba(255,59,106,.14)', color: '#ff8fa6', fontSize: 13 },
-  input: { flex: 1, minWidth: 0, background: 'rgba(255,255,255,.05)', border: '1px solid rgba(255,255,255,.14)', borderRadius: 12, color: '#fff', padding: '10px 12px', fontFamily: 'monospace', fontSize: 16, letterSpacing: 3, textAlign: 'center' },
-  btnMain: { flex: 1, padding: '12px 14px', borderRadius: 12, border: 'none', background: 'linear-gradient(135deg,#ff6b4a,#c026d3)', color: '#fff', fontWeight: 700, fontSize: 15 },
-  btnGhost: { padding: '12px 16px', borderRadius: 12, border: '1px solid rgba(255,255,255,.16)', background: 'rgba(255,255,255,.05)', color: '#e9d5ff', fontSize: 14, textAlign: 'center' },
-  roomRow: { display: 'flex', alignItems: 'center', width: '100%', padding: '10px 12px', marginTop: 6, borderRadius: 12, border: '1px solid rgba(255,255,255,.1)', background: 'rgba(255,255,255,.04)', color: '#e9d5ff', fontSize: 14 },
+  input: { flex: 1, minWidth: 0, minHeight: 48, background: 'rgba(255,255,255,.05)', border: '1px solid rgba(255,255,255,.14)', borderRadius: 12, color: '#fff', padding: '10px 12px', fontFamily: 'monospace', fontSize: 16, letterSpacing: 3, textAlign: 'center' },
+  btnMain: { flex: 1, minHeight: 48, padding: '12px 14px', borderRadius: 12, border: 'none', background: 'linear-gradient(135deg,#ff6b4a,#c026d3)', color: '#fff', fontWeight: 700, fontSize: 15 },
+  btnGhost: { minHeight: 48, padding: '12px 16px', borderRadius: 12, border: '1px solid rgba(255,255,255,.16)', background: 'rgba(255,255,255,.05)', color: '#e9d5ff', fontSize: 14, textAlign: 'center' },
+  roomRow: { display: 'flex', alignItems: 'center', width: '100%', minHeight: 48, padding: '10px 12px', marginTop: 6, borderRadius: 12, border: '1px solid rgba(255,255,255,.1)', background: 'rgba(255,255,255,.04)', color: '#e9d5ff', fontSize: 14 },
   row: { display: 'flex', alignItems: 'center', gap: 8, padding: '7px 10px', borderRadius: 10, background: 'rgba(255,255,255,.04)', marginTop: 5, color: '#e9d5ff', fontSize: 14 },
   top: { position: 'absolute', left: 12, right: 12, top: 'max(12px, env(safe-area-inset-top))', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' },
-  chip: { padding: '5px 10px', borderRadius: 20, background: 'rgba(12,10,24,.62)', border: '1px solid rgba(255,255,255,.12)', color: '#e9d5ff', fontSize: 12, backdropFilter: 'blur(6px)' },
+  chip: { minWidth: 44, minHeight: 44, padding: '5px 12px', borderRadius: 22, background: 'rgba(12,10,24,.62)', border: '1px solid rgba(255,255,255,.12)', color: '#e9d5ff', fontSize: 12, backdropFilter: 'blur(6px)' },
   toast: { position: 'absolute', left: '50%', top: '22%', transform: 'translateX(-50%)', padding: '9px 16px', borderRadius: 14, background: 'rgba(12,10,24,.86)', border: '1px solid rgba(255,107,74,.4)', color: '#fff', fontSize: 14, pointerEvents: 'none' },
   round: (n: number) => ({ width: n, height: n, borderRadius: '50%', border: '1px solid rgba(255,255,255,.18)', background: 'rgba(20,16,32,.7)', color: '#fff', fontSize: 24, backdropFilter: 'blur(6px)', touchAction: 'none' }),
 };

@@ -16,6 +16,7 @@ import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { Countdown, WatchBadge, WatchersSheet, SpectatorBanner, useTableToasts, TableToasts, type Watcher, TableName, TableNameList } from '@/components/ui/tableUi';
+import { Button, Modal } from '@/components/ui/kit';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
 import type { SpyfallPublicPlayer, SpyfallReveal } from '@/types/spyfall';
@@ -192,21 +193,21 @@ export function SpyfallGame() {
               background: myPick ? 'rgba(255,45,85,0.2)' : 'rgba(255,255,255,0.04)',
               border: speaking ? '1px solid rgba(63,174,90,0.9)' : myPick ? '1px solid rgba(255,45,85,0.7)' : '1px solid rgba(255,255,255,0.1)',
               boxShadow: speaking ? '0 0 10px rgba(63,174,90,0.4)' : 'none',
-              color: p.connected ? '#fff' : 'rgba(255,255,255,0.3)',
+              color: p.connected ? '#fff' : 'rgba(255,255,255,0.5)',
               opacity: mode !== 'none' && isMe ? 0.4 : 1,
             }}>
             <button onClick={() => pickPlayer(p)} aria-label={`${p.nickname} — მენიუ`}
-              className="relative flex items-center pl-1.5 pr-1 py-1 active:scale-90 transition-transform">
+              className="relative flex items-center justify-center min-w-[44px] pl-1 pr-0.5 min-h-[44px] active:scale-90 transition-transform">
               <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={22} dim={!p.connected} />
               {p.userId === match.hostId && <span className="absolute" style={{ top: -3, right: -2 }}><CrownIcon size={11} /></span>}
             </button>
             <button disabled={mode !== 'none' && !tappable}
               onClick={() => { if (mode === 'none') { pickPlayer(p); return; } if (!tappable) return; if (mode === 'vote') setVoteTarget(p); else if (mode === 'accuse') setAccuseTarget(p); }}
-              className="pl-1 pr-3 py-1.5">
+              className="pl-1 pr-3 min-h-[44px]">
               <TableName userId={p.userId} name={p.nickname} />{isMe ? ' ●' : ''}
-              {mode === 'accuse' && tappable && <span className="ml-1 text-white/40">⚖️</span>}
+              {mode === 'accuse' && tappable && <span className="ml-1 text-white/60">⚖️</span>}
               {inRound && match.status === 'voting' && p.hasVoted && <span className="ml-1" style={{ color: '#7fe0a0' }}>✓</span>}
-              {match.status !== 'waiting' && <span className="ml-1.5 text-white/35">{p.score}</span>}
+              {match.status !== 'waiting' && <span className="ml-1.5 text-white/60">{p.score}</span>}
             </button>
           </div>
         );
@@ -219,11 +220,11 @@ export function SpyfallGame() {
       {match.locations.map(l => (
         <button key={l.name} disabled={!tappable}
           onClick={() => { if (tappable) setGuessTarget(l.name); }}
-          className="px-2.5 py-1 rounded-lg font-mono text-[12px] transition-all active:scale-95"
+          className="px-3 min-h-[44px] rounded-lg font-mono text-[13px] transition-all active:scale-95"
           style={{
             background: guessTarget === l.name ? 'rgba(255,45,85,0.2)' : 'rgba(255,255,255,0.03)',
             border: guessTarget === l.name ? '1px solid rgba(255,45,85,0.6)' : '1px solid rgba(255,255,255,0.08)',
-            color: tappable ? 'rgba(255,255,255,0.85)' : (match.myLocation === l.name ? '#ffd34d' : 'rgba(255,255,255,0.45)'),
+            color: tappable ? 'rgba(255,255,255,0.85)' : (match.myLocation === l.name ? '#ffd34d' : 'rgba(255,255,255,0.65)'),
           }}>
           {l.emoji} {l.name}
         </button>
@@ -236,8 +237,8 @@ export function SpyfallGame() {
       {[...match.players].sort((a, b) => b.score - a.score).map(p => {
         const isWinner = highlightWinners && match.winnerIds.includes(p.userId);
         return (
-          <button key={p.userId} onClick={() => pickPlayer(p)} className="w-full flex items-center justify-between px-1 py-0.5 rounded-lg active:scale-[0.98] transition-transform">
-            <span className="flex items-center gap-2 font-mono text-[13px] min-w-0" style={{ color: isWinner ? '#ffd34d' : 'rgba(255,255,255,0.75)' }}>
+          <button key={p.userId} onClick={() => pickPlayer(p)} className="w-full flex items-center justify-between px-1 min-h-[44px] rounded-lg active:scale-[0.98] transition-transform">
+            <span className="flex items-center gap-2 font-mono text-[13px] min-w-0" style={{ color: isWinner ? '#ffd34d' : 'rgba(255,255,255,0.85)' }}>
               <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={22} dim={!p.connected} />
               <span className="truncate">{isWinner ? '🏆 ' : ''}<TableName userId={p.userId} name={p.nickname} />{p.userId === myId ? ' ●' : ''}</span>
               {p.userId === match.hostId && <CrownIcon size={12} />}
@@ -256,12 +257,12 @@ export function SpyfallGame() {
       {/* Top bar */}
       <div className="flex items-center justify-between px-4 pt-[calc(env(safe-area-inset-top,0px)+10px)] pb-2 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
         <div className="flex items-center gap-2.5">
-          <DoorButton onClick={() => setShowExit(true)} />
+          <DoorButton onClick={() => setShowExit(true)} style={{ height: 44 }} />
           <span className="text-[14px] font-display font-bold tracking-wide text-white">🕵️ ჯაშუში</span>
         </div>
         <div className="flex items-center gap-2">
           <WatchBadge count={match.spectators.length} ids={[...match.players.map(p => p.userId), ...match.spectators.map(w => w.userId)]} onClick={() => setShowWatchers(true)} accent={ACCENT} />
-          {inRound && <span className="font-mono text-[12px] text-white/40">რაუნდი {match.round}/{match.settings.rounds}</span>}
+          {inRound && <span className="font-mono text-[12px] text-white/65">რაუნდი {match.round}/{match.settings.rounds}</span>}
           {match.status === 'play' && (
             <Countdown endsAt={clockEnd}>{secs => {
               const secondsLeft = paused ? frozenSecs : secs;
@@ -285,11 +286,11 @@ export function SpyfallGame() {
             onPointerDown={() => voice.startTalk(match.id)}
             onPointerUp={() => voice.stopTalk(match.id)}
             onPointerLeave={() => voice.stopTalk(match.id)}
-            className="flex-1 py-2.5 rounded-xl font-mono text-[13px] transition-all select-none"
+            className="flex-1 min-h-[48px] rounded-xl font-mono text-[13px] transition-all select-none"
             style={{
               background: voice.isTalking ? 'rgba(63,174,90,0.22)' : 'rgba(255,255,255,0.05)',
               border: voice.isTalking ? '1px solid rgba(63,174,90,0.7)' : '1px solid rgba(255,255,255,0.12)',
-              color: voice.isTalking ? '#7fe0a0' : 'rgba(255,255,255,0.55)',
+              color: voice.isTalking ? '#7fe0a0' : 'rgba(255,255,255,0.75)',
               touchAction: 'none',
             }}>
             {voice.isTalking ? '🎙 ლაპარაკობ…' : voice.joined ? '🎙 დააჭირე და ილაპარაკე' : '🎙 ხმა ერთვება…'}
@@ -297,48 +298,46 @@ export function SpyfallGame() {
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="flex-1 overflow-y-auto p-4 pb-28">
         <div className="max-w-md mx-auto">
 
           {/* ══ LOBBY ══ */}
           {match.status === 'waiting' && (
             <div className="pt-2">
               <p className="text-center text-4xl mb-2">🕵️</p>
-              <p className="text-center font-mono text-[12px] text-white/40 mb-1">გაუზიარე კოდი მეგობრებს</p>
+              <p className="text-center font-mono text-[13px] text-white/65 mb-1">გაუზიარე კოდი მეგობრებს</p>
               <button onClick={() => { try { navigator.clipboard?.writeText(match.code); } catch { /* ignore */ } }}
-                className="font-mono font-bold text-3xl tracking-[0.3em] text-neon-cyan mb-4 mx-auto block">{match.code}</button>
+                className="font-mono font-bold text-3xl tracking-[0.3em] text-neon-cyan mb-4 mx-auto block min-h-[48px] px-3" aria-label={`კოდის კოპირება ${match.code}`}>{match.code}</button>
               {/* A code only reaches whoever is already listening. */}
               {!amSpectator && <div className="flex justify-center mb-4"><GameInviteButton game="spyfall" code={match.code} /></div>}
 
               <div className="rounded-xl p-3 mb-4" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
-                <p className="font-mono text-[11px] text-white/30 mb-2 text-center">მოთამაშეები · {match.players.length}/{match.maxPlayers}</p>
+                <p className="font-mono text-[12px] text-white/55 mb-2 text-center">მოთამაშეები · {match.players.length}/{match.maxPlayers}</p>
                 {PlayerChips({ mode: 'none' })}
               </div>
 
               <div className="rounded-xl p-3 mb-4" style={{ background: 'rgba(255,211,77,0.05)', border: '1px solid rgba(255,211,77,0.2)' }}>
-                <p className="font-mono text-[12px] leading-relaxed" style={{ color: 'rgba(255,224,138,0.85)' }}>
+                <p className="font-mono text-[12px] leading-relaxed" style={{ color: 'rgba(255,224,138,0.95)' }}>
                   🎭 ერთი მოთამაშე <b>ჯაშუშია</b> — დანარჩენებმა იციან ლოკაცია. დაუსვით ერთმანეთს კითხვები ხმით:
                   ჯაშუშმა უნდა გამოიცნოს ლოკაცია, თქვენ კი — ჯაშუში. ფრთხილად, ზუსტი კითხვა ლოკაციას გასცემს!
                 </p>
-                <p className="font-mono text-[12px] leading-relaxed mt-2" style={{ color: 'rgba(255,140,163,0.85)' }}>
+                <p className="font-mono text-[12px] leading-relaxed mt-2" style={{ color: 'rgba(255,140,163,0.95)' }}>
                   ⚖️ ეჭვი თუ მიგაქვს — <b>დაადანაშაულე</b> მოთამაშე (რაუნდში ერთხელ). თუ ყველა დანარჩენი დაგეთანხმა,
                   ის მაშინვე გაიხსნება. თუ ერთმა მაინც უარი თქვა — თამაში გრძელდება. ბოლოს, დროის ამოწურვისას, ყველა ერთად აძლევს ხმას.
                 </p>
               </div>
 
-              <p className="text-center font-mono text-[12px] text-white/35 mb-4">{match.settings.rounds} რაუნდი · {Math.round(match.settings.discussSeconds / 60)} წთ განხილვა</p>
+              <p className="text-center font-mono text-[13px] text-white/60 mb-4">{match.settings.rounds} რაუნდი · {Math.round(match.settings.discussSeconds / 60)} წთ განხილვა</p>
 
               {isHost ? (
-                <button onClick={() => startMatch()}
-                  disabled={match.players.length < 3}
-                  className="w-full py-3.5 rounded-xl font-display font-bold text-sm text-white disabled:opacity-40"
+                <Button size="lg" block accent={ACCENT} icon={match.players.length < 3 ? undefined : 'play'} onClick={() => startMatch()} disabled={match.players.length < 3}
                   style={{ background: 'linear-gradient(135deg,#ff5d6c,#7c3aed)' }}>
-                  {match.players.length < 3 ? `თამაშის დაწყება (მინ. 3 მოთამაშე)` : '🕵️ თამაშის დაწყება'}
-                </button>
+                  {match.players.length < 3 ? `თამაშის დაწყება (მინ. 3 მოთამაშე)` : 'თამაშის დაწყება'}
+                </Button>
               ) : (
-                <p className="text-center font-mono text-[13px] text-white/40">{amSpectator ? 'ჰოსტი დაიწყებს თამაშს…' : 'ჰოსტს ელოდები…'}</p>
+                <p className="text-center font-mono text-[14px] text-white/60">{amSpectator ? 'ჰოსტი დაიწყებს თამაშს…' : 'ჰოსტს ელოდები…'}</p>
               )}
-              {error && <p className="mt-3 text-center font-mono text-[12px] text-neon-red" onClick={clearError}>{error}</p>}
+              {error && <p className="mt-3 text-center font-mono text-[13px] text-neon-red" onClick={clearError}>{error}</p>}
             </div>
           )}
 
@@ -351,7 +350,7 @@ export function SpyfallGame() {
                 <div className="rounded-2xl p-4 text-center" style={{ background: 'rgba(255,93,108,0.06)', border: '2px dashed rgba(255,93,108,0.3)' }}>
                   <p className="text-3xl mb-1">👁</p>
                   <p className="font-display font-bold text-lg text-white mb-1">უყურებ რაუნდს</p>
-                  <p className="font-mono text-[12px] text-white/50">ლოკაცია და ჯაშუში შენთვისაც საიდუმლოა — გაიგებ რაუნდის ბოლოს, ყველასთან ერთად. მოუსმინე და გამოიცანი გონებაში</p>
+                  <p className="font-mono text-[13px] text-white/70">ლოკაცია და ჯაშუში შენთვისაც საიდუმლოა — გაიგებ რაუნდის ბოლოს, ყველასთან ერთად. მოუსმინე და გამოიცანი გონებაში</p>
                 </div>
               ) : (
               <div className="rounded-2xl p-4 text-center relative"
@@ -359,17 +358,17 @@ export function SpyfallGame() {
                   ? { background: 'rgba(255,45,85,0.1)', border: '2px solid rgba(255,45,85,0.5)' }
                   : { background: 'rgba(63,174,90,0.07)', border: '2px solid rgba(63,174,90,0.35)' }}>
                 <button onClick={() => setRoleHidden(h => !h)}
-                  className="absolute top-2 right-2 px-2 py-1 rounded-lg font-mono text-[11px] text-white/40"
-                  style={{ border: '1px solid rgba(255,255,255,0.12)' }}>
+                  className="absolute top-1 right-1 px-3 min-h-[44px] rounded-lg font-mono text-[12px] text-white/70"
+                  style={{ border: '1px solid rgba(255,255,255,0.18)' }}>
                   {roleHidden ? '👁 ჩვენება' : '🙈 დამალვა'}
                 </button>
                 {roleHidden ? (
-                  <p className="font-mono text-[13px] text-white/30 py-4">▓▓▓▓▓▓▓▓▓▓</p>
+                  <p className="font-mono text-[13px] text-white/50 py-4">▓▓▓▓▓▓▓▓▓▓</p>
                 ) : match.amSpy ? (
                   <>
                     <p className="text-3xl mb-1">🕵️</p>
                     <p className="font-display font-bold text-xl mb-1" style={{ color: '#ff5d6c' }}>შენ ხარ ჯაშუში!</p>
-                    <p className="font-mono text-[12px] text-white/50">მოუსმინე საუბარს, გამოიცანი ლოკაცია და აირჩიე ქვემოთ — ან ბოლომდე შენიღბე</p>
+                    <p className="font-mono text-[13px] text-white/70">მოუსმინე საუბარს, გამოიცანი ლოკაცია და აირჩიე ქვემოთ — ან ბოლომდე შენიღბე</p>
                   </>
                 ) : (
                   <>
@@ -383,37 +382,35 @@ export function SpyfallGame() {
 
               {/* Players */}
               <div>
-                <p className="font-mono text-[11px] uppercase tracking-widest text-white/25 mb-2 text-center">
+                <p className="font-mono text-[12px] uppercase tracking-widest text-white/55 mb-2 text-center">
                   {match.status === 'voting' ? (amSpectator ? '🗳 კენჭისყრა — ვინ არის ჯაშუში?' : '🗳 ვინ არის ჯაშუში? — აირჩიე') : 'მოთამაშეები'}
                 </p>
                 {PlayerChips({ mode: amSpectator ? 'none' : match.status === 'voting' ? 'vote' : (!match.myAccusationUsed ? 'accuse' : 'none') })}
                 {match.status === 'voting' ? (
-                  <p className="text-center font-mono text-[12px] text-white/35 mt-2">
+                  <p className="text-center font-mono text-[13px] text-white/60 mt-2">
                     ხმა მისცა {match.players.filter(p => p.hasVoted).length}/{match.players.filter(p => p.connected).length}-მა
                     {match.myVote && ' · შენი ხმა შეგიძლია შეცვალო'}
                   </p>
                 ) : !amSpectator && (
-                  <p className="text-center font-mono text-[12px] text-white/35 mt-2">
+                  <p className="text-center font-mono text-[13px] text-white/60 mt-2">
                     {match.myAccusationUsed
                       ? '⚖️ ბრალდება ამ რაუნდში უკვე გამოიყენე'
                       : '⚖️ დააჭირე მოთამაშის სახელს, რომ ჯაშუშობაში დაადანაშაულო'}
                   </p>
                 )}
-                {!amSpectator && <p className="text-center font-mono text-[11px] text-white/25 mt-1">სურათზე დაჭერა — მოთამაშის მენიუ</p>}
+                {!amSpectator && <p className="text-center font-mono text-[12px] text-white/50 mt-1">სურათზე დაჭერა — მოთამაშის მენიუ</p>}
               </div>
 
               {/* Host: early vote */}
               {match.status === 'play' && isHost && (
-                <button onClick={() => beginVote()}
-                  className="w-full py-2.5 rounded-xl font-mono text-[13px] text-white/70"
-                  style={{ border: '1px solid rgba(255,255,255,0.15)', background: 'rgba(255,255,255,0.03)' }}>
+                <Button variant="secondary" block onClick={() => beginVote()}>
                   🗳 განხილვის დასრულება — საერთო კენჭისყრა
-                </button>
+                </Button>
               )}
 
               {/* Locations reference / spy guess */}
               <div className="rounded-xl p-3" style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}>
-                <p className="font-mono text-[11px] uppercase tracking-widest text-white/25 mb-2 text-center">
+                <p className="font-mono text-[12px] uppercase tracking-widest text-white/55 mb-2 text-center">
                   {match.amSpy ? '📍 ლოკაციები — აირჩიე თუ მიხვდი' : '📍 ყველა შესაძლო ლოკაცია'}
                 </p>
                 {LocationChips({ tappable: match.amSpy })}
@@ -429,29 +426,28 @@ export function SpyfallGame() {
                 <p className="text-5xl">{o.emoji}</p>
                 <div>
                   <p className="font-display font-bold text-xl mb-1" style={{ color: o.spyWon ? '#ff5d6c' : '#7fe0a0' }}>{o.title}</p>
-                  <p className="font-mono text-[13px] text-white/60">{o.sub(match.reveal)}</p>
+                  <p className="font-mono text-[14px] text-white/75">{o.sub(match.reveal)}</p>
                 </div>
                 <div className="rounded-xl p-3" style={{ background: 'rgba(255,211,77,0.06)', border: '1px solid rgba(255,211,77,0.25)' }}>
-                  <p className="font-mono text-[12px] text-white/40 mb-0.5">ლოკაცია იყო</p>
+                  <p className="font-mono text-[13px] text-white/65 mb-0.5">ლოკაცია იყო</p>
                   <p className="font-display font-bold text-lg" style={{ color: '#ffd34d' }}>{match.reveal.locationEmoji} {match.reveal.location}</p>
                 </div>
                 {match.reveal.votes.length > 0 && (
                   <div className="rounded-xl p-3 text-left" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
-                    <p className="font-mono text-[11px] text-white/30 mb-1.5 text-center">ხმები</p>
+                    <p className="font-mono text-[12px] text-white/55 mb-1.5 text-center">ხმები</p>
                     {match.reveal.votes.map((v, i) => (
-                      <p key={i} className="font-mono text-[12px] text-white/60 text-center"><TableName userId={match.players.find(q => q.nickname === v.nickname)?.userId} name={v.nickname} /> → {v.targetName}</p>
+                      <p key={i} className="font-mono text-[13px] text-white/75 text-center"><TableName userId={match.players.find(q => q.nickname === v.nickname)?.userId} name={v.nickname} /> → {v.targetName}</p>
                     ))}
                   </div>
                 )}
                 {Scoreboard({})}
                 {isHost ? (
-                  <button onClick={() => nextRound()}
-                    className="w-full py-3 rounded-xl font-display font-bold text-sm text-white"
+                  <Button size="lg" block accent={ACCENT} icon={match.round >= match.settings.rounds ? 'trophy' : 'play'} onClick={() => nextRound()}
                     style={{ background: 'linear-gradient(135deg,#ff5d6c,#7c3aed)' }}>
-                    {match.round >= match.settings.rounds ? '🏁 საბოლოო შედეგები' : `▶ რაუნდი ${match.round + 1}`}
-                  </button>
+                    {match.round >= match.settings.rounds ? 'საბოლოო შედეგები' : `რაუნდი ${match.round + 1}`}
+                  </Button>
                 ) : (
-                  <p className="font-mono text-[13px] text-white/40">{amSpectator ? 'ჰოსტი გააგრძელებს…' : 'ჰოსტს ელოდები…'}</p>
+                  <p className="font-mono text-[14px] text-white/60">{amSpectator ? 'ჰოსტი გააგრძელებს…' : 'ჰოსტს ელოდები…'}</p>
                 )}
               </div>
             );
@@ -470,10 +466,10 @@ export function SpyfallGame() {
               )}
               {match.dissolved && <div className="flex flex-col gap-2.5 items-stretch max-w-[280px] mx-auto">
                 {isHost && !match.dissolved && (
-                  <button onClick={() => rematch()} className="py-3 rounded-xl font-display font-bold text-sm text-white" style={{ background: 'linear-gradient(135deg,#ff5d6c,#7c3aed)' }}>თავიდან</button>
+                  <Button accent={ACCENT} icon="refresh" onClick={() => rematch()}>თავიდან</Button>
                 )}
                 {/* Like every way out: it asks where to — the app with the room kept, or out. */}
-                <button onClick={() => setShowExit(true)} className="py-3 rounded-xl font-mono text-sm text-white/50" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>გასვლა</button>
+                <Button variant="secondary" icon="logout" onClick={() => setShowExit(true)}>გასვლა</Button>
               </div>}
             </div>
           )}
@@ -481,54 +477,35 @@ export function SpyfallGame() {
       </div>
 
       {/* Vote confirm */}
-      {voteTarget && (
-        <div className="absolute inset-0 z-10 flex items-center justify-center p-6" style={{ background: 'rgba(5,4,10,0.8)' }}>
-          <div className="w-full max-w-xs rounded-2xl p-5 text-center" style={{ background: 'rgba(14,12,26,0.98)', border: '1px solid rgba(255,45,85,0.35)' }}>
-            <p className="text-3xl mb-2">🗳</p>
-            <p className="font-display font-bold text-white text-base mb-1">ხმას აძლევ?</p>
-            <p className="font-mono text-[14px] mb-5" style={{ color: '#ff8ca3' }}><TableName userId={voteTarget.userId} name={voteTarget.nickname} /> — ჯაშუშია?</p>
-            <div className="flex gap-2.5">
-              <button onClick={() => setVoteTarget(null)} className="flex-1 py-2.5 rounded-xl font-mono text-[13px] text-white/60" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>არა</button>
-              <button onClick={() => { const t = voteTarget; setVoteTarget(null); vote(t.userId); SFX.voteConfirm(); haptic('success'); }}
-                className="flex-1 py-2.5 rounded-xl font-display font-bold text-[13px] text-white" style={{ background: 'rgba(255,45,85,0.25)', border: '1px solid rgba(255,45,85,0.5)' }}>დიახ</button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal open={!!voteTarget} onClose={() => setVoteTarget(null)} accent={ACCENT} size="sm" title="ხმას აძლევ?" testId="spy-vote-confirm"
+        footer={<>
+          <Button variant="secondary" className="flex-1" onClick={() => setVoteTarget(null)}>არა</Button>
+          <Button accent={ACCENT} className="flex-1" onClick={() => { const t = voteTarget; if (!t) return; setVoteTarget(null); vote(t.userId); SFX.voteConfirm(); haptic('success'); }}>დიახ</Button>
+        </>}>
+        {voteTarget && <p className="font-mono text-[15px] text-center" style={{ color: '#ff8ca3' }}><TableName userId={voteTarget.userId} name={voteTarget.nickname} /> — ჯაშუშია?</p>}
+      </Modal>
 
       {/* Accuse confirm — start a mid-round accusation */}
-      {accuseTarget && match.status === 'play' && !match.accusation && !match.myAccusationUsed && (
-        <div className="absolute inset-0 z-10 flex items-center justify-center p-6" style={{ background: 'rgba(5,4,10,0.8)' }}>
-          <div className="w-full max-w-xs rounded-2xl p-5 text-center" style={{ background: 'rgba(14,12,26,0.98)', border: '1px solid rgba(255,45,85,0.4)' }}>
-            <p className="text-3xl mb-2">⚖️</p>
-            <p className="font-display font-bold text-white text-base mb-1">ადანაშაულებ ჯაშუშობაში?</p>
-            <p className="font-mono text-[15px] mb-2" style={{ color: '#ff8ca3' }}><TableName userId={accuseTarget.userId} name={accuseTarget.nickname} /></p>
-            <p className="font-mono text-[11px] text-white/40 mb-5">ყველა დანარჩენი უნდა დაგეთანხმოს. რაუნდში მხოლოდ ერთი ბრალდება გაქვს.</p>
-            <div className="flex gap-2.5">
-              <button onClick={() => setAccuseTarget(null)} className="flex-1 py-2.5 rounded-xl font-mono text-[13px] text-white/60" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>არა</button>
-              <button onClick={() => { const t = accuseTarget; setAccuseTarget(null); accuse(t.userId); haptic('heavy'); }}
-                className="flex-1 py-2.5 rounded-xl font-display font-bold text-[13px] text-white" style={{ background: 'rgba(255,45,85,0.25)', border: '1px solid rgba(255,45,85,0.5)' }}>დიახ, ვადანაშაულებ</button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal open={!!accuseTarget && match.status === 'play' && !match.accusation && !match.myAccusationUsed} onClose={() => setAccuseTarget(null)} accent={ACCENT} size="sm" title="ადანაშაულებ ჯაშუშობაში?" testId="spy-accuse-confirm"
+        footer={<>
+          <Button variant="secondary" className="flex-1" onClick={() => setAccuseTarget(null)}>არა</Button>
+          <Button accent={ACCENT} className="flex-1" onClick={() => { const t = accuseTarget; if (!t) return; setAccuseTarget(null); accuse(t.userId); haptic('heavy'); }}>დიახ, ვადანაშაულებ</Button>
+        </>}>
+        {accuseTarget && <>
+          <p className="font-mono text-[16px] text-center mb-2" style={{ color: '#ff8ca3' }}><TableName userId={accuseTarget.userId} name={accuseTarget.nickname} /></p>
+          <p className="font-mono text-[13px] text-white/65 text-center">ყველა დანარჩენი უნდა დაგეთანხმოს. რაუნდში მხოლოდ ერთი ბრალდება გაქვს.</p>
+        </>}
+      </Modal>
 
       {/* Spy guess confirm */}
-      {guessTarget && match.amSpy && inRound && (
-        <div className="absolute inset-0 z-10 flex items-center justify-center p-6" style={{ background: 'rgba(5,4,10,0.8)' }}>
-          <div className="w-full max-w-xs rounded-2xl p-5 text-center" style={{ background: 'rgba(14,12,26,0.98)', border: '1px solid rgba(255,211,77,0.35)' }}>
-            <p className="text-3xl mb-2">🎯</p>
-            <p className="font-display font-bold text-white text-base mb-1">ასახელებ ლოკაციას?</p>
-            <p className="font-mono text-[14px] mb-2" style={{ color: '#ffd34d' }}>{guessTarget}</p>
-            <p className="font-mono text-[11px] text-white/40 mb-5">სწორია → +3 ქულა · შეცდომაა → რაუნდი წაგებულია</p>
-            <div className="flex gap-2.5">
-              <button onClick={() => setGuessTarget(null)} className="flex-1 py-2.5 rounded-xl font-mono text-[13px] text-white/60" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>არა</button>
-              <button onClick={() => { const g = guessTarget; setGuessTarget(null); guessLocation(g); haptic('heavy'); }}
-                className="flex-1 py-2.5 rounded-xl font-display font-bold text-[13px] text-white" style={{ background: 'rgba(255,211,77,0.22)', border: '1px solid rgba(255,211,77,0.5)' }}>დიახ, ვასახელებ</button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal open={!!guessTarget && match.amSpy && inRound} onClose={() => setGuessTarget(null)} accent="#ffd34d" size="sm" title="ასახელებ ლოკაციას?" testId="spy-guess-confirm"
+        footer={<>
+          <Button variant="secondary" className="flex-1" onClick={() => setGuessTarget(null)}>არა</Button>
+          <Button accent="#ffd34d" className="flex-1" style={{ color: '#1a1206' }} onClick={() => { const g = guessTarget; if (!g) return; setGuessTarget(null); guessLocation(g); haptic('heavy'); }}>დიახ, ვასახელებ</Button>
+        </>}>
+        <p className="font-mono text-[15px] text-center mb-2" style={{ color: '#ffd34d' }}>{guessTarget}</p>
+        <p className="font-mono text-[13px] text-white/65 text-center">სწორია → +3 ქულა · შეცდომაა → რაუნდი წაგებულია</p>
+      </Modal>
 
       {/* ══ LIVE ACCUSATION — full takeover ══ */}
       {match.accusation && inRound && (() => {
@@ -552,7 +529,7 @@ export function SpyfallGame() {
                 <b style={{ color: '#fff' }}>{a.accuserName}</b> ადანაშაულებს <b style={{ color: '#ff8ca3' }}>{a.targetName}</b>-ს ჯაშუშობაში!
               </p>
               <Countdown endsAt={a.deadline}>{accSecondsLeft => (
-                <p className="font-mono text-[12px] mb-4" style={{ color: accSecondsLeft <= 8 ? '#ff5d6c' : 'rgba(255,255,255,0.4)' }}>⏱ {accSecondsLeft}წმ · უპასუხა {answered}/{a.jurorCount}</p>
+                <p className="font-mono text-[12px] mb-4" style={{ color: accSecondsLeft <= 8 ? '#ff5d6c' : 'rgba(255,255,255,0.7)' }}>⏱ {accSecondsLeft}წმ · უპასუხა {answered}/{a.jurorCount}</p>
               )}</Countdown>
 
               {/* Tally bar */}
@@ -563,7 +540,7 @@ export function SpyfallGame() {
 
               {amJuror && !iResponded && (
                 <>
-                  <p className="font-mono text-[12px] text-white/50 mb-3">ეთანხმები, რომ {a.targetName} ჯაშუშია?</p>
+                  <p className="font-mono text-[13px] text-white/70 mb-3">ეთანხმები, რომ {a.targetName} ჯაშუშია?</p>
                   <div className="flex gap-2.5">
                     <button onClick={() => { respondAccusation(false); haptic('tap'); }}
                       className="flex-1 py-3.5 rounded-xl font-display font-bold text-[15px]" style={{ background: 'rgba(255,45,85,0.16)', border: '1px solid rgba(255,45,85,0.5)', color: '#ff8ca3' }}>👎 არა</button>
@@ -578,13 +555,13 @@ export function SpyfallGame() {
                 </p>
               )}
               {amAccuser && (
-                <p className="font-mono text-[12px] text-white/50">შენ დააყენე ბრალდება — საჭიროა <b style={{ color: '#7fe0a0' }}>ყველას</b> თანხმობა. ერთი „არა"-ც კმარა ჩასაშლელად.</p>
+                <p className="font-mono text-[13px] text-white/70">შენ დააყენე ბრალდება — საჭიროა <b style={{ color: '#7fe0a0' }}>ყველას</b> თანხმობა. ერთი „არა"-ც კმარა ჩასაშლელად.</p>
               )}
               {amTarget && (
                 <p className="font-mono text-[13px]" style={{ color: '#ff8ca3' }}>🎯 შენ გადანაშაულებენ! დაიცავი თავი — ილაპარაკე ხმით.</p>
               )}
               {amSpectator && (
-                <p className="font-mono text-[12px] text-white/50">👁 უყურებ — წყვეტენ მოთამაშეები. ერთი „არა"-ც კმარა ჩასაშლელად.</p>
+                <p className="font-mono text-[13px] text-white/70">👁 უყურებ — წყვეტენ მოთამაშეები. ერთი „არა"-ც კმარა ჩასაშლელად.</p>
               )}
             </div>
           </div>

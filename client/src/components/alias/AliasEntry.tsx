@@ -104,13 +104,13 @@ export function AliasEntry({ onDone, onRecord }: { onDone: () => void; onRecord:
         <div className="p-4 space-y-3.5" style={CARD}>
           <div className="flex items-start gap-2">
             <div className="flex-1 min-w-0">
-              <p className="font-mono text-[10.5px] text-white/35 uppercase tracking-widest">მფლობელი</p>
+              <p className="font-mono text-[12px] text-white/65 uppercase tracking-widest">მფლობელი</p>
               <p className="font-display font-bold text-white text-[18px] truncate">{cur.hostName}</p>
             </div>
             <StatusBadge state={st} />
           </div>
           <div>
-            <div className="flex items-center justify-between mb-1.5"><span className="font-mono text-[11.5px] text-white/50 inline-flex items-center gap-1"><IcUsers />მოთამაშეები</span><b className="font-mono text-[13px] text-white">{cur.playerCount}/{cur.maxPlayers}</b></div>
+            <div className="flex items-center justify-between mb-1.5"><span className="font-mono text-[12px] text-white/70 inline-flex items-center gap-1"><IcUsers />მოთამაშეები</span><b className="font-mono text-[13px] text-white">{cur.playerCount}/{cur.maxPlayers}</b></div>
             <CapacityBar now={cur.playerCount} max={cur.maxPlayers} color={STATE_COLOR[st]} />
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-1.5">
@@ -118,9 +118,9 @@ export function AliasEntry({ onDone, onRecord }: { onDone: () => void; onRecord:
             {cur.roundSeconds != null && <Meta icon={<IcClock />}>რაუნდი: {cur.roundSeconds}წმ</Meta>}
             {cur.spectatorCount > 0 && <Meta icon={<IcEye size={14} />}>უყურებს: {cur.spectatorCount}</Meta>}
           </div>
-          <p className="font-mono text-[11px] text-white/35 tracking-[0.2em]">კოდი · {cur.code}</p>
-          {st === 'playing' && <p className="font-mono text-[11.5px] leading-snug px-3 py-2 rounded-xl" style={{ color: '#9fe8b8', background: 'rgba(63,214,138,0.08)', border: '1px solid rgba(63,214,138,0.3)' }}>თამაში უკვე მიმდინარეობს — შემდეგ თამაშში ჩაგსვამთ, ჯერ უყურებ.</p>}
-          {st === 'full' && <p className="font-mono text-[11.5px] leading-snug px-3 py-2 rounded-xl" style={{ color: '#ffb3bf', background: 'rgba(255,93,108,0.08)', border: '1px solid rgba(255,93,108,0.3)' }}>ოთახი შევსებულია. შეგიძლია უყურო.</p>}
+          <p className="font-mono text-[12px] text-white/60 tracking-[0.2em]">კოდი · {cur.code}</p>
+          {st === 'playing' && <p className="font-mono text-[12px] leading-snug px-3 py-2 rounded-xl" style={{ color: '#9fe8b8', background: 'rgba(63,214,138,0.08)', border: '1px solid rgba(63,214,138,0.3)' }}>თამაში უკვე მიმდინარეობს — შემდეგ თამაშში ჩაგსვამთ, ჯერ უყურებ.</p>}
+          {st === 'full' && <p className="font-mono text-[12px] leading-snug px-3 py-2 rounded-xl" style={{ color: '#ffb3bf', background: 'rgba(255,93,108,0.08)', border: '1px solid rgba(255,93,108,0.3)' }}>ოთახი შევსებულია. შეგიძლია უყურო.</p>}
         </div>
         {say && <div className="mt-3"><ErrorNote text={say} /></div>}
         <div className="mt-3 flex gap-2">
@@ -138,7 +138,7 @@ export function AliasEntry({ onDone, onRecord }: { onDone: () => void; onRecord:
     return (
       <div data-testid="alias-watch-browser">
         <ScreenHeader title="მიმდინარე თამაშები" subtitle="უყურე Alias-ის მიმდინარე თამაშებს." onBack={() => go('entry')} right={<OnlineDot />} />
-        <div className="flex items-center gap-2 mb-3 px-3 py-2 rounded-xl font-mono text-[11.5px] text-white/55" style={{ background: `${ACC}10`, border: `1px solid ${ACC}30` }}>
+        <div className="flex items-center gap-2 mb-3 px-3 py-2 rounded-xl font-mono text-[12px] text-white/70" style={{ background: `${ACC}10`, border: `1px solid ${ACC}30` }}>
           <IcEye size={15} />უყურებ და უსმენ — შენი ხმა არავის ესმის.
         </div>
         {say && <div className="mb-3"><ErrorNote text={say} onRetry={() => void refresh()} /></div>}
@@ -173,7 +173,7 @@ export function AliasEntry({ onDone, onRecord }: { onDone: () => void; onRecord:
       {noRoom && (
         <div className="mb-3 px-3.5 py-3 rounded-2xl" data-testid="alias-no-room" style={{ background: 'rgba(245,197,66,0.08)', border: '1px solid rgba(245,197,66,0.4)' }}>
           <p className="font-mono text-[12.5px]" style={{ color: '#f5d77a' }}>{NO_ROOM_MESSAGE}</p>
-          <button onClick={() => go('create')} className="mt-2 px-4 h-9 rounded-full font-display font-bold text-[13px] text-white" style={{ background: GRAD }}>ახალი ოთახის შექმნა</button>
+          <button onClick={() => go('create')} className="mt-2 px-4 h-11 rounded-full font-display font-bold text-[13px] text-white" style={{ background: GRAD }}>ახალი ოთახის შექმნა</button>
         </div>
       )}
       <div className="flex gap-1.5 mb-3 overflow-x-auto pb-1 -mx-1 px-1" style={{ scrollbarWidth: 'none' }} role="tablist" aria-label="ოთახების ფილტრი" data-testid="alias-filters">
@@ -181,7 +181,7 @@ export function AliasEntry({ onDone, onRecord }: { onDone: () => void; onRecord:
           const on = filter === f.id;
           return (
             <button key={f.id} role="tab" aria-selected={on} onClick={() => setFilter(f.id)} data-testid={`alias-filter-${f.id}`}
-              className="flex-shrink-0 px-3 h-8 rounded-full font-mono text-[12px] whitespace-nowrap transition-colors"
+              className="flex-shrink-0 px-3 h-9 vmk-hit rounded-full font-mono text-[12px] whitespace-nowrap transition-colors"
               style={{ color: on ? '#fff' : 'rgba(255,255,255,0.55)', background: on ? GRAD : 'rgba(255,255,255,0.05)', border: `1px solid ${on ? 'transparent' : 'rgba(255,255,255,0.12)'}` }}>
               {f.label}{loaded ? ` · ${counts(f.id)}` : ''}
             </button>
@@ -201,7 +201,7 @@ export function AliasEntry({ onDone, onRecord }: { onDone: () => void; onRecord:
               <RoomCard key={r.id} room={r} onOpen={() => { setPreview(r); go('preview'); }}
                 actionLabel={busy === r.code ? '…' : st === 'full' ? 'შევსებულია' : 'შესვლა'} disabledAction={st === 'full' || !!busy}
                 onAction={() => { setPreview(r); go('preview'); }}
-                secondary={st === 'full' ? <button onClick={() => void watch(r.code)} className="px-3 h-10 rounded-xl font-mono text-[12.5px] text-white/80 flex items-center gap-1.5" style={{ border: '1px solid rgba(255,255,255,0.2)' }}><IcEye size={15} />ყურება</button> : undefined} />
+                secondary={st === 'full' ? <button onClick={() => void watch(r.code)} className="px-3 h-11 rounded-xl font-mono text-[12.5px] text-white/80 flex items-center gap-1.5" style={{ border: '1px solid rgba(255,255,255,0.2)' }}><IcEye size={15} />ყურება</button> : undefined} />
             );
           })}
         </div>
@@ -220,7 +220,7 @@ function EntryCard({ icon, title, text, action, onClick, testId, primary }: { ic
         <span className="w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0" style={{ background: primary ? GRAD : `${ACC}1a`, color: primary ? '#fff' : ACC }}>{icon}</span>
         <div className="flex-1 min-w-0">
           <p className="font-display font-bold text-white text-[16px] leading-tight">{title}</p>
-          <p className="font-mono text-[11.5px] text-white/50 mt-1 leading-snug">{text}</p>
+          <p className="font-mono text-[12px] text-white/70 mt-1 leading-snug">{text}</p>
         </div>
       </div>
       <p className="mt-3 flex items-center justify-end gap-1 font-display font-bold text-[13px]" style={{ color: ACC }}>{action}<IcChevron size={15} /></p>
@@ -231,7 +231,7 @@ function EntryCard({ icon, title, text, action, onClick, testId, primary }: { ic
 function CodeRow({ value, onChange, label, busy, onGo }: { value: string; onChange: (v: string) => void; label: string; busy: boolean; onGo: () => void }) {
   return (
     <div className="mt-4 pt-3" style={{ borderTop: '1px solid rgba(255,255,255,0.07)' }}>
-      <p className="font-mono text-[10.5px] text-white/30 uppercase tracking-widest mb-2">შესვლა კოდით</p>
+      <p className="font-mono text-[12px] text-white/65 uppercase tracking-widest mb-2">შესვლა კოდით</p>
       <div className="flex gap-2">
         <input value={value} onChange={e => onChange(e.target.value.toUpperCase())} onKeyDown={e => { if (e.key === 'Enter') onGo(); }} placeholder="XXXXXX" maxLength={6} aria-label="შესვლა კოდით" data-testid="alias-code-input"
           className="flex-1 min-w-0 bg-transparent font-mono text-[16px] text-white placeholder-white/20 outline-none px-3 h-11 rounded-xl border border-white/15 focus:border-white/35 transition-colors tracking-widest" />
@@ -266,10 +266,10 @@ function CreateRoom({ onBack, onCreate, busy, error }: { onBack: () => void; bus
 function Group({ label, icon, values, value, onChange, testId }: { label: string; icon: React.ReactNode; values: readonly number[]; value: number; onChange: (n: number) => void; testId: string }) {
   return (
     <div>
-      <p className="font-mono text-[11.5px] text-white/55 mb-2 inline-flex items-center gap-1.5" style={{ color: 'rgba(255,255,255,0.6)' }}>{icon}{label}</p>
+      <p className="font-mono text-[12px] text-white/70 mb-2 inline-flex items-center gap-1.5" style={{ color: 'rgba(255,255,255,0.6)' }}>{icon}{label}</p>
       <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={label}>
         {values.map(v => (
-          <button key={v} role="radio" aria-checked={value === v} onClick={() => onChange(v)} data-testid={`alias-opt-${testId}-${v}`} className="min-w-[44px] px-3 h-9 rounded-xl font-mono text-[13px] transition-colors"
+          <button key={v} role="radio" aria-checked={value === v} onClick={() => onChange(v)} data-testid={`alias-opt-${testId}-${v}`} className="min-w-[44px] px-3 h-11 rounded-xl font-mono text-[13px] transition-colors"
             style={{ color: value === v ? '#fff' : 'rgba(255,255,255,0.6)', background: value === v ? GRAD : 'rgba(255,255,255,0.05)', border: `1px solid ${value === v ? 'transparent' : 'rgba(255,255,255,0.12)'}` }}>{v}</button>
         ))}
       </div>

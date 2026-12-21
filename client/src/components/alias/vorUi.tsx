@@ -84,7 +84,7 @@ const wordSize = (word: string | null): number => {
 function WordCard({ word, accent, children }: { word: string | null; accent: string; children?: React.ReactNode }) {
   return (
     <div className="rounded-2xl text-center" style={{ background: `linear-gradient(180deg, ${VOR.panel}, #0f0709)`, border: `1.5px solid ${accent}88`, boxShadow: `0 8px 30px rgba(0,0,0,0.45), inset 0 0 40px ${accent}14`, padding: '14px 14px 12px' }}>
-      <p className="font-mono" style={{ fontSize: 10.5, letterSpacing: '0.22em', color: VOR.boneDim, marginBottom: 4 }}>სიტყვა</p>
+      <p className="font-mono" style={{ fontSize: 12, letterSpacing: '0.22em', color: VOR.boneDim, marginBottom: 4 }}>სიტყვა</p>
       <p data-testid="vor-word" className="font-display font-black break-words" style={{ fontSize: wordSize(word), lineHeight: 1.12, color: VOR.bone, margin: 0 }}>{word ?? '…'}</p>
       {children}
     </div>
@@ -98,7 +98,7 @@ const STICKY: React.CSSProperties = { position: 'sticky', bottom: 66, zIndex: 5,
 export function VorScoreStrip({ teams, scores, activeTeam, endsAt }: { teams: TeamLook[]; scores: [number, number]; activeTeam: number; endsAt: number }) {
   const box = (t: 0 | 1) => (
         <div key={t} className="flex-1 min-w-0 flex flex-col items-center justify-center" style={{ height: 52, padding: '0 6px', borderRadius: 12, background: teams[t]!.bg, border: `1px solid ${activeTeam === t ? teams[t]!.color : 'transparent'}` }}>
-          <span className="font-mono truncate max-w-full" style={{ fontSize: 11, color: teams[t]!.color, lineHeight: 1.1 }}>{teams[t]!.name}</span>
+          <span className="font-mono truncate max-w-full" style={{ fontSize: 12, color: teams[t]!.color, lineHeight: 1.1 }}>{teams[t]!.name}</span>
           <span className="font-display font-black" style={{ fontSize: 20, color: teams[t]!.color }}>{fmtPts(scores[t]!)}</span>
         </div>
   );
@@ -121,18 +121,18 @@ export function VorExplainer({ vor, color }: { vor: VorView; color: string }) {
       <WordCard word={vor.word} accent={color}>
         <div style={{ height: 1, background: VOR.line, margin: '10px 6px 8px' }} />
         <div className="flex items-center justify-between" style={{ marginBottom: 4, gap: 8 }}>
-          <p className="font-mono text-left" style={{ fontSize: 10.5, letterSpacing: '0.16em', color: VOR.gold, lineHeight: 1.3 }}>მნიშვნელობა · მხოლოდ შენ</p>
+          <p className="font-mono text-left" style={{ fontSize: 12, letterSpacing: '0.16em', color: VOR.gold, lineHeight: 1.3 }}>მნიშვნელობა · მხოლოდ შენ</p>
           <button onClick={() => setHidden(h => !h)} data-testid="vor-hide" aria-label={hidden ? 'მნიშვნელობის ჩვენება' : 'მნიშვნელობის დამალვა'}
-            className="font-mono active:scale-95 transition-transform flex-shrink-0" style={{ fontSize: 12, height: 40, padding: '0 10px', borderRadius: 10, color: VOR.bone, border: `1px solid ${VOR.line}`, background: 'rgba(255,255,255,0.04)', whiteSpace: 'nowrap' }}>
+            className="font-mono active:scale-95 transition-transform flex-shrink-0" style={{ fontSize: 12, height: 44, padding: '0 12px', borderRadius: 10, color: VOR.bone, border: `1px solid ${VOR.line}`, background: 'rgba(255,255,255,0.04)', whiteSpace: 'nowrap' }}>
             {hidden ? '👁 ჩვენება' : '🙈 დამალვა'}
           </button>
         </div>
-        <p data-testid="vor-meaning" className="font-display font-bold" style={{ fontSize: 19, lineHeight: 1.3, color: hidden ? 'rgba(234,223,198,0.25)' : VOR.gold, margin: 0, minHeight: 50, letterSpacing: hidden ? '0.3em' : undefined }}>
+        <p data-testid="vor-meaning" className="font-display font-bold" style={{ fontSize: 19, lineHeight: 1.3, color: hidden ? 'rgba(234,223,198,0.5)' : VOR.gold, margin: 0, minHeight: 50, letterSpacing: hidden ? '0.3em' : undefined }}>
           {hidden ? '• • • • • •' : vor.meaning ?? '…'}
         </p>
       </WordCard>
-      <p className="font-mono" style={{ fontSize: 11.5, color: VOR.boneDim, margin: '8px 4px 4px', lineHeight: 1.35 }}>ახსენი მნიშვნელობა. გუნდმა გამოიცნო — დააჭირე „სწორია“. მნიშვნელობის სიტყვები არ თქვა!</p>
-      <p className="font-mono" style={{ fontSize: 12, color: 'rgba(234,223,198,0.4)', margin: '0 0 6px' }}>✓ {vor.progress.ok} · ✗ {vor.progress.skip}</p>
+      <p className="font-mono" style={{ fontSize: 12, color: VOR.boneDim, margin: '8px 4px 4px', lineHeight: 1.35 }}>ახსენი მნიშვნელობა. გუნდმა გამოიცნო — დააჭირე „სწორია“. მნიშვნელობის სიტყვები არ თქვა!</p>
+      <p className="font-mono" style={{ fontSize: 12, color: 'rgba(234,223,198,0.7)', margin: '0 0 6px' }}>✓ {vor.progress.ok} · ✗ {vor.progress.skip}</p>
       <div style={STICKY}>
         <div className="flex gap-2.5">
           <button onClick={() => mark('ok')} data-testid="vor-ok" className="font-display font-black active:scale-[0.98] transition-transform"
@@ -159,8 +159,8 @@ export function VorGuesser({ vor, teamColor, describerName, myTeamPlays, spectat
         ? <p className="font-display font-bold" style={{ fontSize: 17, color: VOR.bone, margin: 0 }}>🎧 უსმენ — გამოიცან მნიშვნელობა გონებაში</p>
         : myTeamPlays
           ? <p className="font-display font-bold" style={{ fontSize: 18, color: VOR.bone, margin: 0 }}>🎯 რას ნიშნავს? თქვი ხმამაღლა ან ჩატში</p>
-          : <p className="font-mono" style={{ fontSize: 13, color: 'rgba(234,223,198,0.4)', margin: 0 }}>დაელოდე შენს რიგს…</p>}
-      <p className="font-mono" style={{ fontSize: 12, color: 'rgba(234,223,198,0.4)', marginTop: 10 }}>✓ {vor.progress.ok} · ✗ {vor.progress.skip}</p>
+          : <p className="font-mono" style={{ fontSize: 13, color: 'rgba(234,223,198,0.7)', margin: 0 }}>დაელოდე შენს რიგს…</p>}
+      <p className="font-mono" style={{ fontSize: 12, color: 'rgba(234,223,198,0.7)', marginTop: 10 }}>✓ {vor.progress.ok} · ✗ {vor.progress.skip}</p>
     </div>
   );
 }
@@ -181,14 +181,14 @@ export function VorReview({ match, teams }: { match: AliasPublicState; teams: Te
   return (
     <div data-testid="vor-review">
       <div className="text-center" style={{ marginBottom: 12 }}>
-        <p className="font-mono" style={{ fontSize: 10.5, letterSpacing: '0.22em', color: VOR.boneDim }}>რაუნდის შედეგი</p>
+        <p className="font-mono" style={{ fontSize: 12, letterSpacing: '0.22em', color: VOR.boneDim }}>რაუნდის შედეგი</p>
         <p className="font-display font-black" style={{ fontSize: 20, color: t.color, margin: '2px 0 0' }}>{t.name}</p>
         <p className="font-mono" style={{ fontSize: 12, color: VOR.boneDim, marginTop: 2 }}>ხსნიდა: {rv.describerName}</p>
         <p data-testid="vor-delta" className="font-display font-black" style={{ fontSize: 30, color: rv.delta < 0 ? VOR.skip : VOR.bone, marginTop: 6 }}>{fmtDelta(rv.delta)} <span style={{ fontSize: 13, opacity: 0.6, fontWeight: 600 }}>ქულა</span></p>
       </div>
 
       {rv.cards.length === 0 ? (
-        <p className="text-center font-mono" style={{ fontSize: 13, color: 'rgba(234,223,198,0.45)', padding: '18px 0' }}>ამ რაუნდში სიტყვა არ დასრულებულა</p>
+        <p className="text-center font-mono" style={{ fontSize: 13, color: 'rgba(234,223,198,0.7)', padding: '18px 0' }}>ამ რაუნდში სიტყვა არ დასრულებულა</p>
       ) : (
         <div className="flex flex-col" style={{ gap: 7 }}>
           {rv.cards.map((c, i) => {
@@ -212,7 +212,7 @@ export function VorReview({ match, teams }: { match: AliasPublicState; teams: Te
         </div>
       )}
 
-      {isHost && <p className="text-center font-mono" style={{ fontSize: 11.5, color: 'rgba(234,223,198,0.45)', margin: '10px 0 0' }}>შეეხე სიტყვას სტატუსის შესაცვლელად: ✓ → ½ → ✗ (½ — ნახევარი ქულა)</p>}
+      {isHost && <p className="text-center font-mono" style={{ fontSize: 12, color: 'rgba(234,223,198,0.7)', margin: '10px 0 0' }}>შეეხე სიტყვას სტატუსის შესაცვლელად: ✓ → ½ → ✗ (½ — ნახევარი ქულა)</p>}
       <div style={{ ...STICKY, marginTop: 8 }}>
         {canConfirm ? (
           <button disabled={busy} onClick={() => { setBusy(true); void vorConfirm().finally(() => setBusy(false)); haptic('success'); }} data-testid="vor-confirm"
@@ -240,7 +240,7 @@ function Chips<T extends number>({ label, values, value, onPick, editable, fmt, 
           return (
             <button key={v} disabled={!editable} onClick={() => onPick(v)} data-testid={`${testId}-${v}`} aria-pressed={on}
               className="font-display font-bold active:scale-95 transition-transform"
-              style={{ minWidth: 48, height: 40, padding: '0 10px', borderRadius: 12, fontSize: 14, color: on ? '#fff' : VOR.boneDim, background: on ? `linear-gradient(135deg, ${VOR.red}, #7d1419)` : 'rgba(255,255,255,0.05)', border: `1px solid ${on ? VOR.redHi : VOR.line}`, opacity: !editable && !on ? 0.5 : 1 }}>
+              style={{ minWidth: 48, height: 44, padding: '0 10px', borderRadius: 12, fontSize: 14, color: on ? '#fff' : VOR.boneDim, background: on ? `linear-gradient(135deg, ${VOR.red}, #7d1419)` : 'rgba(255,255,255,0.05)', border: `1px solid ${on ? VOR.redHi : VOR.line}`, opacity: !editable && !on ? 0.5 : 1 }}>
               {fmt ? fmt(v) : v}
             </button>
           );
@@ -259,7 +259,7 @@ function TeamNameBox({ name, color, editable, onSave }: { name: string; color: s
   return (
     <input value={v} maxLength={16} onChange={e => setV(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
       aria-label="გუნდის სახელი" data-testid="vor-team-name"
-      className="w-full text-center font-display font-bold bg-transparent outline-none" style={{ fontSize: 14, color, height: 34, borderRadius: 10, border: `1px dashed ${color}77`, marginBottom: 8 }} />
+      className="w-full text-center font-display font-bold bg-transparent outline-none" style={{ fontSize: 14, color, height: 44, borderRadius: 10, border: `1px dashed ${color}77`, marginBottom: 8 }} />
   );
 }
 
@@ -280,7 +280,7 @@ export function VorLobby({ match, teams, pickPlayer, spectator }: {
         <p className="font-display font-black" style={{ fontSize: 22, color: VOR.bone, margin: '8px 0 0', letterSpacing: '0.01em' }}>ვოროვსკოი ალიასი</p>
         <p className="font-mono text-center" style={{ fontSize: 12, color: VOR.boneDim, margin: '2px 12px 0' }}>გამოიცანი ქურდული სიტყვის მნიშვნელობა</p>
       </div>
-      <p className="text-center font-mono" style={{ fontSize: 11.5, color: 'rgba(234,223,198,0.4)', marginBottom: 2 }}>გაუზიარე კოდი მეგობრებს</p>
+      <p className="text-center font-mono" style={{ fontSize: 12, color: 'rgba(234,223,198,0.7)', marginBottom: 2 }}>გაუზიარე კოდი მეგობრებს</p>
       <button onClick={() => { try { navigator.clipboard?.writeText(match.code); } catch { /* ignore */ } }} data-testid="vor-code"
         className="font-mono font-bold tracking-[0.3em] mx-auto block" style={{ fontSize: 30, color: VOR.gold, marginBottom: 10 }}>{match.code}</button>
       {!spectator && <div className="flex justify-center" style={{ marginBottom: 12 }}><GameInviteButton game="vor" code={match.code} /></div>}
@@ -291,7 +291,7 @@ export function VorLobby({ match, teams, pickPlayer, spectator }: {
             <TeamNameBox name={vor.teamNames[t]!} color={teams[t]!.color} editable={isHost} onSave={v => { const names: [string, string] = [...vor.teamNames]; names[t] = v; void vorSettings({ teamNames: names }); }} />
             <div className="space-y-1">
               {match.players.filter(p => p.team === t).map(p => (
-                <button key={p.userId} onClick={() => pickPlayer(p)} className="w-full flex items-center justify-center gap-2 py-1 rounded-lg active:scale-[0.98] transition-transform">
+                <button key={p.userId} onClick={() => pickPlayer(p)} className="w-full flex items-center justify-center gap-2 min-h-[44px] rounded-lg active:scale-[0.98] transition-transform">
                   <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={26} dim={!p.connected} />
                   <span className="font-mono text-[13px] truncate" style={{ color: VOR.bone }}><TableName userId={p.userId} name={p.nickname} /></span>
                   {p.userId === match.hostId && <CrownIcon size={14} />}
@@ -307,7 +307,7 @@ export function VorLobby({ match, teams, pickPlayer, spectator }: {
       )}
 
       <div className="rounded-2xl" style={{ background: VOR.panel, border: `1px solid ${VOR.line}`, padding: 12, marginBottom: 10 }}>
-        <p className="font-mono" style={{ fontSize: 10.5, letterSpacing: '0.22em', color: VOR.gold, marginBottom: 10 }}>{isHost ? 'პარამეტრები' : 'პარამეტრები · ჰოსტი ირჩევს'}</p>
+        <p className="font-mono" style={{ fontSize: 12, letterSpacing: '0.22em', color: VOR.gold, marginBottom: 10 }}>{isHost ? 'პარამეტრები' : 'პარამეტრები · ჰოსტი ირჩევს'}</p>
         <div className="flex flex-col" style={{ gap: 10 }}>
           <Chips label="რაუნდი (წმ)" values={ROUNDS} value={match.settings.roundSeconds as 45} onPick={v => void vorSettings({ roundSeconds: v })} editable={isHost} testId="vor-round" />
           <Chips label="მიზანი (ქულა)" values={TARGETS} value={match.settings.targetScore as 20} onPick={v => void vorSettings({ targetScore: v })} editable={isHost} testId="vor-target" />
@@ -318,8 +318,8 @@ export function VorLobby({ match, teams, pickPlayer, spectator }: {
           <span className="font-mono" style={{ fontSize: 12, color: VOR.boneDim }}>სიტყვები: <b style={{ color: VOR.bone }}>{vor.packSize}</b>{vor.imported > 0 && <span style={{ color: VOR.gold }}> · საკუთარი</span>}</span>
           {isHost && (
             <div className="flex" style={{ gap: 6 }}>
-              {vor.imported > 0 && <button onClick={() => void vorResetWords()} className="font-mono" style={{ height: 40, padding: '0 10px', fontSize: 12, borderRadius: 12, color: VOR.boneDim, border: `1px solid ${VOR.line}` }}>↺ სტანდარტული</button>}
-              <button onClick={() => setImporting(true)} data-testid="vor-import-open" className="font-display font-bold" style={{ height: 40, padding: '0 12px', fontSize: 13, borderRadius: 12, color: VOR.bone, background: 'rgba(217,164,65,0.12)', border: `1px solid ${VOR.gold}88` }}>სიტყვების იმპორტი</button>
+              {vor.imported > 0 && <button onClick={() => void vorResetWords()} className="font-mono" style={{ height: 44, padding: '0 12px', fontSize: 12, borderRadius: 12, color: VOR.boneDim, border: `1px solid ${VOR.line}` }}>↺ სტანდარტული</button>}
+              <button onClick={() => setImporting(true)} data-testid="vor-import-open" className="font-display font-bold" style={{ height: 44, padding: '0 12px', fontSize: 13, borderRadius: 12, color: VOR.bone, background: 'rgba(217,164,65,0.12)', border: `1px solid ${VOR.gold}88` }}>სიტყვების იმპორტი</button>
             </div>
           )}
         </div>
@@ -332,7 +332,7 @@ export function VorLobby({ match, teams, pickPlayer, spectator }: {
           თამაშის დაწყება
         </button>
       ) : (
-        <p className="text-center font-mono" style={{ fontSize: 13, color: 'rgba(234,223,198,0.45)' }}>{spectator ? 'ჰოსტი დაიწყებს თამაშს…' : 'ჰოსტს ელოდები…'}</p>
+        <p className="text-center font-mono" style={{ fontSize: 13, color: 'rgba(234,223,198,0.7)' }}>{spectator ? 'ჰოსტი დაიწყებს თამაშს…' : 'ჰოსტს ელოდები…'}</p>
       )}
       {error && <p className="mt-3 text-center font-mono text-[12px] text-neon-red" onClick={clearError}>{error}</p>}
       {importing && <VorImportModal onClose={() => setImporting(false)} />}
@@ -359,7 +359,7 @@ export function VorImportModal({ onClose }: { onClose: () => void }) {
         <div className="flex items-center" style={{ gap: 10, marginBottom: 8 }}>
           <VorStar size={30} />
           <p className="font-display font-black flex-1" style={{ fontSize: 17, color: VOR.bone, margin: 0 }}>სიტყვების იმპორტი</p>
-          <button onClick={onClose} aria-label="დახურვა" style={{ width: 40, height: 40, borderRadius: 20, color: VOR.boneDim, border: `1px solid ${VOR.line}` }}>✕</button>
+          <button onClick={onClose} aria-label="დახურვა" style={{ width: 44, height: 44, borderRadius: 22, color: VOR.boneDim, border: `1px solid ${VOR.line}` }}>✕</button>
         </div>
         <p className="font-mono" style={{ fontSize: 12, color: VOR.boneDim, lineHeight: 1.45, marginBottom: 8 }}>ჩასვი JSON სია. მაქსიმუმ 2000 სიტყვა · სიტყვა ≤ 60, მნიშვნელობა ≤ 200 ასო. მხოლოდ ამ ოთახისთვის.</p>
         <textarea value={text} onChange={e => { setText(e.target.value); if (state.kind === 'err') setState({ kind: 'idle' }); }} placeholder={SAMPLE} data-testid="vor-import-text" spellCheck={false}
@@ -372,7 +372,7 @@ export function VorImportModal({ onClose }: { onClose: () => void }) {
             </button>
           ))}
         </div>
-        <p className="font-mono" style={{ fontSize: 11.5, color: 'rgba(234,223,198,0.45)', marginBottom: 8 }}>{mode === 'add' ? 'სტანდარტულ სიტყვებს დაემატება.' : 'სტანდარტული სია შეიცვლება (მინიმუმ 10 სიტყვა).'}</p>
+        <p className="font-mono" style={{ fontSize: 12, color: 'rgba(234,223,198,0.7)', marginBottom: 8 }}>{mode === 'add' ? 'სტანდარტულ სიტყვებს დაემატება.' : 'სტანდარტული სია შეიცვლება (მინიმუმ 10 სიტყვა).'}</p>
         {state.kind === 'err' && <p role="alert" data-testid="vor-import-error" className="font-mono" style={{ fontSize: 12.5, color: VOR.skip, marginBottom: 8 }}>{state.msg}</p>}
         {state.kind === 'done' && <p data-testid="vor-import-done" className="font-mono" style={{ fontSize: 12.5, color: VOR.ok, marginBottom: 8 }}>✓ {state.msg}</p>}
         <button onClick={() => void submit()} disabled={!text.trim() || state.kind === 'busy' || state.kind === 'done'} data-testid="vor-import-go" className="w-full font-display font-black disabled:opacity-40"

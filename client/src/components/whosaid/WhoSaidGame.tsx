@@ -38,6 +38,7 @@ import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { VoiceDisguiseButton } from '@/components/game/VoiceDisguiseButton';
 import { withPrivacy } from '@/lib/tablePrivacy';
 import { PrivateToggle } from '@/components/ui/TablePrivacy';
+import { Button, CodeInput, EmptyState, IconButton, RoomRow, StatusPill } from '@/components/ui/kit';
 
 const ACCENT = '#a855f7';
 const GOOD = '#4dd48a';
@@ -189,12 +190,10 @@ export function WhoSaidGame({ onClose, myName }: {
 
         {/* ── Header ───────────────────────────────────────────────────────── */}
         <div className="flex items-center gap-2 pt-5 pb-3">
-          <button onClick={st ? leave : onClose} aria-label="დახურვა"
-            className="w-9 h-9 rounded-full flex items-center justify-center text-white/70 flex-shrink-0"
-            style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.14)' }}>✕</button>
+          <IconButton icon="close" label="დახურვა" variant="soft" accent={ACCENT} onClick={st ? leave : onClose} data-testid="ws-close" />
           <div className="flex-1 min-w-0">
             <p className="font-display font-bold text-white text-[16px] truncate">ვინ თქვა?</p>
-            <p className="font-mono text-[10.5px] truncate" style={{ color: ACCENT }}>
+            <p className="font-mono text-[12px] truncate" style={{ color: ACCENT }}>
               {st ? `${st.code} · რაუნდი ${Math.max(1, st.round)}/${st.rounds}` : 'ხმის თამაში · 3-10 მოთამაშე'}
             </p>
           </div>
@@ -230,49 +229,31 @@ export function WhoSaidGame({ onClose, myName }: {
             <p className="font-display font-black text-white text-center" style={{ fontSize: 22 }}>
               ერთი კითხულობს, ყველა გამოიცნობს
             </p>
-            <p className="font-mono text-[12px] text-white/50 text-center pt-2 pb-5 leading-relaxed">
+            <p className="font-mono text-[12px] text-white/70 text-center pt-2 pb-5 leading-relaxed">
               კამერა არ არის, მხოლოდ ხმა.<br />
               ერთ მოთამაშეს ფრაზა ეგზავნება — ხმამაღლა კითხულობს,<br />
               ხმის შეცვლას ცდილობს. დანარჩენები გამოიცნობენ ვინ იყო.
             </p>
 
             <PrivateToggle />
-            <button onClick={create} disabled={busy}
-              className="w-full h-12 rounded-2xl font-display font-bold text-[15px] mb-3"
-              style={{ background: ACCENT, color: '#0a0611' }}>
-              ახალი ოთახი
-            </button>
+            <Button block size="lg" accent={ACCENT} onClick={create} disabled={busy} data-testid="ws-new-room" style={{ background: ACCENT, color: '#0a0611', marginBottom: 12 }}>ახალი ოთახი</Button>
 
-            <div className="flex gap-2 mb-5">
-              <input value={code} onChange={e => setCode(e.target.value.toUpperCase().slice(0, 5))}
-                placeholder="კოდი" inputMode="text" aria-label="შესვლა კოდით"
-                className="flex-1 h-11 rounded-xl px-3 font-mono text-[14px] text-white text-center tracking-widest"
-                style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.14)' }} />
-              <button onClick={() => join(code)} disabled={busy || code.length < 4}
-                className="px-5 h-11 rounded-xl font-mono text-[13px]"
-                style={{
-                  background: code.length >= 4 ? 'rgba(168,85,247,0.2)' : 'rgba(255,255,255,0.06)',
-                  border: '1px solid rgba(168,85,247,0.35)', color: '#d8b4fe',
-                }}>
-                შესვლა
-              </button>
+            <div className="flex items-center gap-2 mb-5">
+              <div className="flex-1 min-w-0"><CodeInput value={code} length={5} placeholder="კოდი" accent={ACCENT} onChange={v => setCode(v.slice(0, 5))} onSubmit={() => { if (code.length >= 4) join(code); }} aria-label="შესვლა კოდით" data-testid="ws-code" /></div>
+              <Button variant="tonal" accent={ACCENT} onClick={() => join(code)} disabled={busy || code.length < 4} data-testid="ws-code-go" style={{ minHeight: 48 }}>შესვლა</Button>
             </div>
 
-            <p className="font-mono text-[11px] text-white/40 pb-2">ღია ოთახები</p>
-            {(rooms ?? []).filter(r => r.status === 'waiting').map(r => (
-              <button key={r.id} onClick={() => join(r.code)} disabled={busy}
-                className="w-full flex items-center gap-3 py-3 px-3 rounded-xl mb-2 text-left"
-                style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)' }}>
-                <span className="font-mono text-[13px] tracking-widest" style={{ color: ACCENT }}>{r.code}</span>
-                <span className="flex-1 font-display text-[14px] text-white truncate">{r.hostName}</span>
-                <span className="font-mono text-[12px] text-white/50">{r.players}/{r.maxPlayers}</span>
-              </button>
-            ))}
-            {rooms !== null && rooms.filter(r => r.status === 'waiting').length === 0 && (
-              <p className="font-mono text-[12px] text-white/35 py-6 text-center">
-                ღია ოთახი არ არის — შექმენი შენი
-              </p>
-            )}
+            <p className="vmk-over">ღია ოთახები</p>
+            <div className="flex flex-col gap-2">
+              {(rooms ?? []).filter(r => r.status === 'waiting').map(r => (
+                <RoomRow key={r.id} accent={ACCENT} testId="ws-room-row" title={r.hostName} code={r.code} meta={[`${r.players}/${r.maxPlayers}`]}
+                  status={<StatusPill tone="open">ლობი</StatusPill>}
+                  action={<Button variant="tonal" size="sm" accent={ACCENT} onClick={() => join(r.code)} disabled={busy} style={{ minHeight: 44 }}>შესვლა</Button>} />
+              ))}
+              {rooms !== null && rooms.filter(r => r.status === 'waiting').length === 0 && (
+                <EmptyState icon="users" accent={ACCENT} title="ღია ოთახი არ არის" text="შექმენი შენი და მეგობრებს კოდი გაუგზავნე." />
+              )}
+            </div>
           </div>
         )}
 
@@ -281,7 +262,7 @@ export function WhoSaidGame({ onClose, myName }: {
           <div className="flex-1 py-3">
             <div className="rounded-2xl p-4 mb-4 text-center"
               style={{ background: 'rgba(168,85,247,0.1)', border: '1px solid rgba(168,85,247,0.3)' }}>
-              <p className="font-mono text-[11px] text-white/50">ოთახის კოდი</p>
+              <p className="font-mono text-[12px] text-white/70">ოთახის კოდი</p>
               <p className="font-display font-black tracking-[0.3em]" style={{ fontSize: 30, color: ACCENT }}>
                 {st.code}
               </p>
@@ -297,7 +278,7 @@ export function WhoSaidGame({ onClose, myName }: {
                 {st.players.filter(p => p.connected).length >= 3 ? 'დაწყება' : 'საჭიროა 3 მოთამაშე'}
               </button>
             ) : (
-              <p className="font-mono text-[12px] text-white/45 text-center pt-5">
+              <p className="font-mono text-[12px] text-white/70 text-center pt-5">
                 ველოდებით წამყვანს…
               </p>
             )}
@@ -312,14 +293,14 @@ export function WhoSaidGame({ onClose, myName }: {
               <>
                 <div className="rounded-2xl p-5 my-4"
                   style={{ background: 'rgba(168,85,247,0.12)', border: '2px solid rgba(168,85,247,0.45)' }}>
-                  <p className="font-mono text-[11px] pb-2" style={{ color: ACCENT }}>
+                  <p className="font-mono text-[12px] pb-2" style={{ color: ACCENT }}>
                     შენ კითხულობ — ხმა შეიცვალე
                   </p>
                   <p className="font-display font-bold text-white leading-relaxed" style={{ fontSize: 19 }}>
                     „{st.phrase}"
                   </p>
                 </div>
-                <p className="font-mono text-[11.5px] text-white/45 text-center leading-relaxed pb-3">
+                <p className="font-mono text-[12px] text-white/70 text-center leading-relaxed pb-3">
                   სხვების მიკროფონი გამორთულია.<br />ხმამაღლა წაიკითხე ისე, რომ ვერ გიცნონ.
                 </p>
                 <button onClick={doneReading} disabled={busy}
@@ -336,7 +317,7 @@ export function WhoSaidGame({ onClose, myName }: {
                 <p className="font-display font-black text-white text-center pt-4" style={{ fontSize: 20 }}>
                   ვიღაც კითხულობს
                 </p>
-                <p className="font-mono text-[12px] text-white/45 text-center pt-2 leading-relaxed">
+                <p className="font-mono text-[12px] text-white/70 text-center pt-2 leading-relaxed">
                   შენი მიკროფონი გამორთულია.<br />ყური დაუგდე — ვინ არის?
                 </p>
               </div>
@@ -354,7 +335,7 @@ export function WhoSaidGame({ onClose, myName }: {
                 <p className="font-display font-bold text-white text-center pt-4" style={{ fontSize: 18 }}>
                   შენ კითხულობდი
                 </p>
-                <p className="font-mono text-[12px] text-white/45 text-center pt-2">
+                <p className="font-mono text-[12px] text-white/70 text-center pt-2">
                   ახლა გამოიცნობენ. ხმას ვერ აძლევ.
                 </p>
               </div>
@@ -375,7 +356,7 @@ export function WhoSaidGame({ onClose, myName }: {
                     </button>
                   );
                 })}
-                <p className="font-mono text-[11px] text-white/35 text-center pt-2">
+                <p className="font-mono text-[12px] text-white/70 text-center pt-2">
                   {st.players.filter(p => p.hasVoted).length} მოთამაშემ მისცა ხმა
                 </p>
               </div>
@@ -388,7 +369,7 @@ export function WhoSaidGame({ onClose, myName }: {
           <div className="flex-1 py-3">
             <div className="rounded-2xl p-5 mb-4 text-center"
               style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.12)' }}>
-              <p className="font-mono text-[11px] text-white/45">კითხულობდა</p>
+              <p className="font-mono text-[12px] text-white/70">კითხულობდა</p>
               <p className="font-display font-black" style={{ fontSize: 26, color: ACCENT }}>
                 {st.reveal.readerName}
               </p>
@@ -413,7 +394,7 @@ export function WhoSaidGame({ onClose, myName }: {
               </button>
             )}
             {!isHost && (
-              <p className="font-mono text-[12px] text-white/45 text-center pt-5">
+              <p className="font-mono text-[12px] text-white/70 text-center pt-5">
                 ველოდებით წამყვანს…
               </p>
             )}
@@ -450,7 +431,7 @@ function PlayerList({ players, myId, points, readerId, rank }: {
               border: `1px solid ${p.userId === myId ? 'rgba(168,85,247,0.3)' : 'rgba(255,255,255,0.08)'}`,
               opacity: p.connected ? 1 : 0.45,
             }}>
-            {rank && <span className="font-mono text-[12px] text-white/40 w-5">{i + 1}</span>}
+            {rank && <span className="font-mono text-[12px] text-white/70 w-5">{i + 1}</span>}
             <span className="flex-1 font-display text-[14.5px] text-white truncate">
               <TableName userId={p.userId} name={p.nickname} />
               {readerId === p.userId && <span className="pl-1.5" style={{ color: ACCENT }}>🎙</span>}
@@ -486,7 +467,7 @@ function Clock({ to, label }: { to: number; label: string }) {
   return (
     <div>
       <div className="flex items-baseline justify-between pb-1.5">
-        <span className="font-mono text-[11px] text-white/50">{label}</span>
+        <span className="font-mono text-[12px] text-white/70">{label}</span>
         <span className="font-display font-bold text-white text-[15px]">{Math.ceil(left / 1000)}</span>
       </div>
       <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.08)' }}>

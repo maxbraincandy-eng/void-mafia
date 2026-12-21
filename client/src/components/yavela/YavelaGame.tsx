@@ -49,14 +49,14 @@ function Totals({ me, wide }: { me: YMine; wide?: boolean }) {
     <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 18, padding: wide ? 14 : 12 }}>
       <div className="flex items-center justify-between" style={{ gap: 8 }}>
         <Haul counts={{ bronze: t.bronze, silver: t.silver, gold: t.gold, cup: t.cups }} size={24} />
-        <span className="font-mono" style={{ fontSize: 11, color: C.mute }}>{t.rounds} ხელი{t.best > 0 ? ` · TOP ${t.best}` : ''}</span>
+        <span className="font-mono" style={{ fontSize: 12, color: C.mute }}>{t.rounds} ხელი{t.best > 0 ? ` · TOP ${t.best}` : ''}</span>
       </div>
       <div className="flex items-center" style={{ gap: 8, marginTop: 10 }}>
         <RankStar rounds={t.rounds} size={26} name />
         <div className="flex-1 rounded-full overflow-hidden" style={{ height: 6, background: 'rgba(255,255,255,0.1)' }} aria-hidden>
           <div style={{ width: `${pct}%`, height: '100%', background: r.color }} />
         </div>
-        <span className="font-mono" style={{ fontSize: 10.5, color: C.mute, whiteSpace: 'nowrap' }}>
+        <span className="font-mono" style={{ fontSize: 11.5, color: C.mute, whiteSpace: 'nowrap' }}>
           {r.next ? `${r.next.name}-მდე ${r.next.at - t.rounds}` : 'მაქსიმუმი'}
         </span>
       </div>
@@ -92,7 +92,7 @@ function MenuScreen({ onSolo, onOnline, onBoard, onClose }: { onSolo: () => void
           {me?.stats
             ? <Totals me={me.stats} wide />
             : me && !me.saved && (
-              <p className="text-center font-mono" style={{ fontSize: 11.5, color: C.mute, margin: 0 }}>
+              <p className="text-center font-mono" style={{ fontSize: 12, color: C.mute, margin: 0 }}>
                 ანგარიშით შესულს მედლები და თასები შეუნახება — სტუმრად მხოლოდ ითამაშებ.
               </p>
             )}
@@ -100,7 +100,7 @@ function MenuScreen({ onSolo, onOnline, onBoard, onClose }: { onSolo: () => void
           <BigButton tone="gold" onClick={onSolo}>▶ მარტო თამაში</BigButton>
           <BigButton tone="blue" onClick={onOnline}>👥 ონლაინი — შეჯიბრი ერთად</BigButton>
           <BigButton tone="ghost" onClick={onBoard}>🏆 ვინ უფრო ყაველა?</BigButton>
-          <p className="text-center font-mono" style={{ fontSize: 11, color: C.mute, margin: '2px 0 0', lineHeight: 1.5 }}>
+          <p className="text-center font-mono" style={{ fontSize: 12, color: C.mute, margin: '2px 0 0', lineHeight: 1.5 }}>
             თითი გადაასრიალე ეკრანზე და ყაველა გაგყვება. მედლებს და თასებს აიღე — „საფრთხეს“ და „დანებებულ შავს“ აარიდე თავი.
             დრო არ არის: თამაში მთავრდება, როცა სამივე სიცოცხლე დაგეხარჯება, და წვიმა თანდათან ჩქარდება.
           </p>
@@ -215,12 +215,12 @@ function SoloDone({ out, onAgain, onMenu }: { out: SoloOutcome; onAgain: () => v
           </p>
           <div className="flex items-center justify-center" style={{ gap: 6, marginTop: 4 }}>
             <RankStar rounds={after} size={20} name />
-            <span className="font-mono" style={{ fontSize: 11, color: C.mute }}>{r.next ? `· ${r.next.name}-მდე ${r.next.at - after}` : ''}</span>
+            <span className="font-mono" style={{ fontSize: 12, color: C.mute }}>{r.next ? `· ${r.next.name}-მდე ${r.next.at - after}` : ''}</span>
           </div>
           {climbed && <p className="font-display font-bold" style={{ fontSize: 13, margin: '6px 0 0', color: r.color }}>ახალი რანგი: {r.name}!</p>}
         </div>
       ) : (
-        <p className="font-mono" style={{ fontSize: 11.5, color: C.mute, margin: 0, maxWidth: 280 }}>სტუმრად მედლები არ ინახება. ანგარიშით შედი და ხელებიც ჩაგეთვლება.</p>
+        <p className="font-mono" style={{ fontSize: 12, color: C.mute, margin: 0, maxWidth: 280 }}>სტუმრად მედლები არ ინახება. ანგარიშით შედი და ხელებიც ჩაგეთვლება.</p>
       )}
       <div className="flex flex-col" style={{ gap: 8, width: 240, marginTop: 4 }}>
         <BigButton tone="gold" onClick={onAgain}>კიდევ ერთხელ</BigButton>
@@ -248,14 +248,14 @@ function ExitDialog({ onLeave, onStay }: { onLeave: () => void; onStay: () => vo
         <div className="flex" style={{ gap: 6 }} role="group" aria-label="მაგიდის შეფასება">
           {[1, 2, 3, 4, 5].map(n => (
             <button key={n} onClick={() => { setPicked(n); SFX.click(); }} aria-label={`${n} ვარსკვლავი`} disabled={picked !== null}
-              className="active:scale-90 transition-transform" style={{ lineHeight: 0, opacity: picked !== null && n > picked ? 0.3 : 1 }}>
+              className="active:scale-90 transition-transform flex items-center justify-center" style={{ lineHeight: 0, width: 46, height: 46, opacity: picked !== null && n > picked ? 0.3 : 1 }}>
               <Svg svg={starSvg(picked !== null && n <= picked ? '#ffd24a' : '#5b6aa8', 40)} />
             </button>
           ))}
         </div>
         <div className="flex flex-col w-full" style={{ gap: 8 }}>
           <BigButton tone="ghost" onClick={onLeave}>გასვლა</BigButton>
-          <button onClick={onStay} className="font-mono" style={{ fontSize: 12, color: C.mute, padding: 6 }}>დარჩენა</button>
+          <button onClick={onStay} className="font-mono" style={{ fontSize: 13, color: C.mute, minHeight: 44, padding: 6 }}>დარჩენა</button>
         </div>
       </div>
     </div>

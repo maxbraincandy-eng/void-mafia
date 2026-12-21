@@ -54,12 +54,12 @@ function CharPicker({ value, onPick, label, not, testid }: { value: CharId; onPi
               style={{ padding: '6px 2px 5px', borderRadius: 14, background: mine ? 'rgba(165,139,255,0.28)' : 'rgba(255,255,255,0.08)', border: `2px solid ${mine ? ACCENT : 'rgba(255,255,255,0.18)'}`, minWidth: 0, opacity: taken ? 0.35 : 1 }}>
               <Rider char={c} size={72} dim={taken} />
               <span className="font-display font-black" style={{ fontSize: 12, color: CHAR_COLOR[c] }}>{CHAR_NAMES[c]}</span>
-              <span className="font-mono truncate" style={{ fontSize: 9.5, color: C.mute, maxWidth: '100%' }}>{CHAR_MOUNT[c]}</span>
+              <span className="font-mono truncate" style={{ fontSize: 11.5, color: C.mute, maxWidth: '100%' }}>{CHAR_MOUNT[c]}</span>
             </button>
           );
         })}
       </div>
-      <p className="font-mono" style={{ fontSize: 11, color: C.mute, margin: '6px 2px 0' }}>⚡ <b style={{ color: CHAR_COLOR[value] }}>{TRICKS[value].name}</b> — {TRICKS[value].sub}</p>
+      <p className="font-mono" style={{ fontSize: 12, color: C.mute, margin: '6px 2px 0' }}>⚡ <b style={{ color: CHAR_COLOR[value] }}>{TRICKS[value].name}</b> — {TRICKS[value].sub}</p>
     </div>
   );
 }
@@ -69,7 +69,7 @@ function Chips<T extends string | number>({ items, value, onPick, testid }: { it
     <div className="flex" style={{ gap: 6 }} data-testid={testid}>
       {items.map(it => (
         <button key={String(it.id)} onClick={() => onPick(it.id)} aria-pressed={value === it.id} data-testid={`${testid}-${it.id}`}
-          className="flex-1 font-display font-black" style={{ height: 40, borderRadius: 12, fontSize: 13, color: value === it.id ? '#1a0f4a' : C.ink, background: value === it.id ? 'linear-gradient(135deg,#ffd24a,#ff9f1c)' : 'rgba(255,255,255,0.08)', border: `1px solid ${value === it.id ? '#ffd24a' : C.line}` }}>{it.text}</button>
+          className="flex-1 font-display font-black" style={{ minHeight: 44, borderRadius: 12, fontSize: 13, color: value === it.id ? '#1a0f4a' : C.ink, background: value === it.id ? 'linear-gradient(135deg,#ffd24a,#ff9f1c)' : 'rgba(255,255,255,0.08)', border: `1px solid ${value === it.id ? '#ffd24a' : C.line}` }}>{it.text}</button>
       ))}
     </div>
   );
@@ -119,10 +119,10 @@ export function LocalSetup({ kind, nickname, sound, onBack, onStart, onTournamen
             <div>
               <Label>არენა</Label>
               <Chips items={ARENAS.map(a => ({ id: a, text: ARENA_NAMES[a] }))} value={arena} onPick={setArena} testid="bx-loc-arena" />
-              <p className="font-mono text-center" style={{ fontSize: 11, color: C.mute, margin: '4px 0 0' }}>{ARENA_SUB[arena]}</p>
+              <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '4px 0 0' }}>{ARENA_SUB[arena]}</p>
             </div>
           )}
-          {kind === 'two' && <p className="font-mono" style={{ fontSize: 11.5, color: C.mute, margin: 0, lineHeight: 1.5 }}>კლავიატურაზე: 1-ლი — A / D, W — დარტყმა, S — უნარი. მე-2 — ← / →, ↑ — დარტყმა, ↓ — უნარი. ტელეფონზე თითოეული თავის ნახევარს ეხება.</p>}
+          {kind === 'two' && <p className="font-mono" style={{ fontSize: 12, color: C.mute, margin: 0, lineHeight: 1.5 }}>კლავიატურაზე: 1-ლი — A / D, W — დარტყმა, S — უნარი. მე-2 — ← / →, ↑ — დარტყმა, ↓ — უნარი. ტელეფონზე თითოეული თავის ნახევარს ეხება.</p>}
           {kind === 'tournament' ? null : <BigButton tone="sun" onClick={start}>▶ დაწყება</BigButton>}
           {kind === 'tournament' && <TournamentIntro me={me} onStart={() => { sound.unlock(); onTournament(me); }} />}
         </div>
@@ -166,7 +166,7 @@ function TournamentIntro({ me, onStart }: { me: CharId; onStart: () => void }) {
   return (
     <div className="flex flex-col" style={{ gap: 10 }}>
       <Bracket me={me} stage="semi" finalist={null} b={b} c={c} />
-      <p className="font-mono" style={{ fontSize: 11.5, color: C.mute, margin: 0, lineHeight: 1.5 }}>
+      <p className="font-mono" style={{ fontSize: 12, color: C.mute, margin: 0, lineHeight: 1.5 }}>
         ნახევარფინალში {CHAR_NAMES[a]}-ს ხვდები (5 ქულამდე), ფინალში — მეორე ნახევარფინალის გამარჯვებულს (7 ქულამდე, ბამპერების არენაზე, უფრო ძლიერ ბოტს).
       </p>
       <BigButton tone="sun" onClick={onStart} sub="2 მატჩი — ჩემპიონის თასისთვის">🏆 ტურნირის დაწყება</BigButton>
@@ -239,7 +239,7 @@ export function LocalPlay({ plan, sound, onDone, onExit, onAgain }: {
             <Rider char={s.char} size={36} />
             <div className="flex flex-col items-center" style={{ minWidth: 38 }}>
               <span className="font-display font-black" style={{ fontSize: 24, lineHeight: 1, color: '#fff', textShadow: '0 2px 0 rgba(0,0,0,.35)' }}>{scores[s.team] ?? 0}</span>
-              <span className="font-mono" style={{ fontSize: 9.5, color: C.mute }}>{plan.names[i]}</span>
+              <span className="font-mono" style={{ fontSize: 11.5, color: C.mute }}>{plan.names[i]}</span>
             </div>
           </div>
         ))}
@@ -251,7 +251,7 @@ export function LocalPlay({ plan, sound, onDone, onExit, onAgain }: {
   return (
     <div className="flex flex-col h-full min-h-0 relative" data-testid="bx-local-play">
       {head}
-      <p className="font-mono text-center flex-shrink-0" style={{ fontSize: 11, margin: '0 0 2px', color: hud?.sudden ? '#ff8a7a' : C.mute }}>
+      <p className="font-mono text-center flex-shrink-0" style={{ fontSize: 12, margin: '0 0 2px', color: hud?.sudden ? '#ff8a7a' : C.mute }}>
         {hud?.sudden ? '⚡ ოქროს გოლი' : plan.target > 0 ? `🎯 ${plan.target} ქულამდე` : '🎯 ვარჯიში — დასასრული არ არის'}{plan.stage ? ` · ${plan.stage === 'final' ? 'ფინალი' : 'ნახევარფინალი'}` : ''}
       </p>
       <BxArena source={src} seats={() => seats} mySeat={mySeat} viewSeat={mySeat} audio={sound.audio} role="play" subscribe={src.subscribe} players={two ? 2 : 1} chars={chars}

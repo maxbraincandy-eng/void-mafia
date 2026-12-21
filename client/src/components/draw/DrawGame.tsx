@@ -15,6 +15,7 @@ import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { Countdown, WatchBadge, WatchersSheet, SpectatorBanner, useTableToasts, TableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
+import { Button, Icon } from '@/components/ui/kit';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
 import type { DrawSeg, DrawPublicPlayer, DrawLeaver } from '@/types/draw';
@@ -215,12 +216,12 @@ export function DrawGame() {
       {/* Top bar */}
       <div className="flex items-center justify-between gap-2 px-4 pt-[calc(env(safe-area-inset-top,0px)+10px)] pb-2 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
         <div className="flex items-center gap-2.5 min-w-0">
-          <DoorButton onClick={() => setShowExit(true)} />
+          <DoorButton onClick={() => setShowExit(true)} style={{ height: 44 }} />
           <span className="text-[14px] font-display font-bold tracking-wide text-white truncate">🎨 დახაზე & გამოიცანი</span>
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
           <WatchBadge count={match.spectators.length} ids={[...match.players.map(p => p.userId), ...match.spectators.map(w => w.userId)]} onClick={() => setShowWatchers(true)} accent={ACCENT} />
-          {match.status !== 'waiting' && match.status !== 'finished' && <span className="font-mono text-[12px] text-white/40">{Math.min(match.round, match.totalRounds)}/{match.totalRounds}</span>}
+          {match.status !== 'waiting' && match.status !== 'finished' && <span className="font-mono text-[13px] text-white/65">{Math.min(match.round, match.totalRounds)}/{match.totalRounds}</span>}
         </div>
       </div>
 
@@ -238,46 +239,45 @@ export function DrawGame() {
 
       {/* ══ LOBBY ══ */}
       {match.status === 'waiting' && (
-        <div className="flex-1 overflow-y-auto p-4">
+        <div className="flex-1 overflow-y-auto p-4 pb-28">
           <div className="max-w-md mx-auto pt-2 text-center">
             <p className="text-4xl mb-2">🎨</p>
-            <p className="font-mono text-[12px] text-white/40 mb-1">გაუზიარე კოდი მეგობრებს</p>
+            <p className="font-mono text-[13px] text-white/65 mb-1">გაუზიარე კოდი მეგობრებს</p>
             <button onClick={() => { try { navigator.clipboard?.writeText(match.code); } catch { /* ignore */ } }}
-              className="font-mono font-bold text-3xl tracking-[0.3em] text-neon-cyan mb-4 mx-auto block">{match.code}</button>
+              className="font-mono font-bold text-3xl tracking-[0.3em] text-neon-cyan mb-4 mx-auto block min-h-[48px] px-3" aria-label={`კოდის კოპირება ${match.code}`}>{match.code}</button>
               {/* A code only reaches whoever is already listening. A watcher does not invite people to a table they are not at. */}
               {!amSpectator && <div className="flex justify-center mb-4"><GameInviteButton game="draw" code={match.code} /></div>}
             <div className="space-y-1.5 mb-5 max-h-64 overflow-y-auto">
               {match.players.map(p => (
-                <button key={p.userId} onClick={() => pickPlayer(p)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left active:scale-[0.98] transition-transform" style={{ background: 'rgba(255,255,255,0.04)' }}>
+                <button key={p.userId} onClick={() => pickPlayer(p)} className="w-full flex items-center gap-2.5 px-3 py-2 min-h-[48px] rounded-xl text-left active:scale-[0.98] transition-transform" style={{ background: 'rgba(255,255,255,0.04)' }}>
                   <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={28} dim={!p.connected} />
-                  <span className="font-mono text-sm text-white/80 truncate"><TableName userId={p.userId} name={p.nickname} /></span>
+                  <span className="font-mono text-sm text-white/85 truncate"><TableName userId={p.userId} name={p.nickname} /></span>
                   {p.userId === match.hostId && <CrownIcon size={14} />}
                   {p.userId === myId && <span aria-label="შენ" style={{ width: 6, height: 6, borderRadius: '50%', background: '#00e5ff', flexShrink: 0 }} />}
                 </button>
               ))}
             </div>
-            <p className="font-mono text-[12px] text-white/35 mb-4">{match.players.length}/{match.maxPlayers} · {match.settings.rounds} რაუნდი · {match.settings.drawSeconds}წმ</p>
+            <p className="font-mono text-[13px] text-white/60 mb-4">{match.players.length}/{match.maxPlayers} · {match.settings.rounds} რაუნდი · {match.settings.drawSeconds}წმ</p>
             {isHost ? (
-              <button onClick={() => startMatch()} disabled={match.players.length < 2}
-                className="w-full py-3 rounded-xl font-display font-bold text-sm text-white disabled:opacity-40" style={{ background: 'linear-gradient(135deg,#ff8c26,#c026d3)' }}>
+              <Button accent={ACCENT} size="lg" block icon="play" onClick={() => startMatch()} disabled={match.players.length < 2}>
                 თამაშის დაწყება
-              </button>
-            ) : <p className="font-mono text-[13px] text-white/40">{amSpectator ? 'ჰოსტი დაიწყებს თამაშს…' : 'ჰოსტს ელოდები…'}</p>}
-            {error && <p className="mt-3 font-mono text-[12px] text-neon-red" onClick={clearError}>{error}</p>}
+              </Button>
+            ) : <p className="font-mono text-[14px] text-white/60">{amSpectator ? 'ჰოსტი დაიწყებს თამაშს…' : 'ჰოსტს ელოდები…'}</p>}
+            {error && <p className="mt-3 font-mono text-[13px] text-neon-red" onClick={clearError}>{error}</p>}
           </div>
         </div>
       )}
 
       {/* ══ GAME ══ */}
       {(match.status === 'choosing' || match.status === 'drawing' || match.status === 'turnend') && (
-        <div className="flex-1 overflow-hidden flex flex-col p-3">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden flex flex-col p-3 pb-[76px]">
           {/* Header row: word/mask + timer */}
           <div className="flex items-center justify-between mb-2 flex-shrink-0 px-1">
             <div className="min-w-0">
               {match.status === 'drawing' && (match.myWord
                 ? <span className="font-display font-bold text-lg text-white">{match.myWord}</span>
                 : <span className="font-mono text-lg tracking-widest text-white/80">{match.wordMask}</span>)}
-              {match.status === 'choosing' && <span className="font-mono text-sm text-white/60">{match.amDrawer ? 'აირჩიე სიტყვა' : `${match.drawerName ?? '…'} ირჩევს…`}</span>}
+              {match.status === 'choosing' && <span className="font-mono text-sm text-white/75">{match.amDrawer ? 'აირჩიე სიტყვა' : `${match.drawerName ?? '…'} ირჩევს…`}</span>}
               {match.status === 'turnend' && <span className="font-display font-bold text-base text-white">სიტყვა: <span style={{ color: '#ffd34d' }}>{match.revealedWord}</span></span>}
             </div>
             <Countdown endsAt={match.endsAt}>{secondsLeft => (
@@ -288,13 +288,13 @@ export function DrawGame() {
           {/* Scoreboard strip — tap anybody for their menu */}
           <div className="flex gap-1.5 overflow-x-auto scrollbar-none mb-2 flex-shrink-0">
             {ranked.map(p => (
-              <button key={p.userId} onClick={() => pickPlayer(p)} className="flex-shrink-0 flex items-center gap-1.5 px-2 py-1 rounded-lg active:scale-95 transition-transform" style={{ background: p.userId === match.drawerId ? 'rgba(255,140,38,0.18)' : p.guessedThisTurn ? 'rgba(63,174,90,0.16)' : 'rgba(255,255,255,0.05)', border: p.userId === myId ? '1px solid rgba(0,229,255,0.4)' : '1px solid transparent' }}>
+              <button key={p.userId} onClick={() => pickPlayer(p)} className="flex-shrink-0 flex items-center gap-1.5 px-2 py-1 min-h-[44px] rounded-lg active:scale-95 transition-transform" style={{ background: p.userId === match.drawerId ? 'rgba(255,140,38,0.18)' : p.guessedThisTurn ? 'rgba(63,174,90,0.16)' : 'rgba(255,255,255,0.05)', border: p.userId === myId ? '1px solid rgba(0,229,255,0.4)' : '1px solid transparent' }}>
                 <span className="relative">
                   <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={22} dim={!p.connected} />
                   {p.userId === match.hostId && <span className="absolute -top-1 -right-1"><CrownIcon size={10} /></span>}
                 </span>
                 <span className="text-left">
-                  <span className="block font-mono text-[11px] text-white/80 whitespace-nowrap">{p.userId === match.drawerId ? '✏️' : p.guessedThisTurn ? '✓' : ''} <TableName userId={p.userId} name={p.nickname} /></span>
+                  <span className="block font-mono text-[12px] text-white/85 whitespace-nowrap">{p.userId === match.drawerId ? '✏️' : p.guessedThisTurn ? '✓' : ''} <TableName userId={p.userId} name={p.nickname} /></span>
                   <span className="block font-mono text-[12px] font-bold text-white">{p.score}</span>
                 </span>
               </button>
@@ -309,9 +309,9 @@ export function DrawGame() {
             {/* Choosing overlay */}
             {match.status === 'choosing' && match.amDrawer && match.myChoices && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-3" style={{ background: 'rgba(13,11,22,0.92)' }}>
-                <p className="font-mono text-[13px] text-white/60 mb-1">აირჩიე რას დახატავ:</p>
+                <p className="font-mono text-[14px] text-white/75 mb-1">აირჩიე რას დახატავ:</p>
                 {match.myChoices.map(w => (
-                  <button key={w} onClick={() => { chooseWord(w); haptic('selection'); }} className="px-6 py-3 rounded-xl font-display font-bold text-lg text-white" style={{ background: 'rgba(255,140,38,0.16)', border: '1px solid rgba(255,140,38,0.5)' }}>{w}</button>
+                  <button key={w} onClick={() => { chooseWord(w); haptic('selection'); }} className="px-6 py-3 min-h-[48px] rounded-xl font-display font-bold text-lg text-white" style={{ background: 'rgba(255,140,38,0.16)', border: '1px solid rgba(255,140,38,0.5)' }}>{w}</button>
                 ))}
               </div>
             )}
@@ -319,50 +319,60 @@ export function DrawGame() {
               <div className="absolute inset-0 flex flex-col items-center justify-center" style={{ background: 'rgba(13,11,22,0.55)' }}>
                 <p className="text-3xl mb-1">🖼</p>
                 <p className="font-display font-bold text-lg text-white">სიტყვა იყო: <span style={{ color: '#ffd34d' }}>{match.revealedWord}</span></p>
-                <p className="font-mono text-[12px] text-white/50 mt-1">შემდეგი რაუნდი…</p>
+                <p className="font-mono text-[13px] text-white/70 mt-1">შემდეგი რაუნდი…</p>
               </div>
             )}
           </div>
 
-          {/* Tools (drawer only) */}
+          {/* Tools (drawer only): every control is a 44px finger target; the swatch inside stays small. */}
           {canDraw && (
-            <div className="flex items-center gap-1.5 mt-2 flex-wrap justify-center flex-shrink-0">
-              {COLORS.map(c => (
-                <button key={c} onClick={() => { setColor(c); setEraser(false); }} className="w-7 h-7 rounded-full" style={{ background: c, border: color === c && !eraser ? '2px solid #fff' : '2px solid rgba(255,255,255,0.2)' }} />
-              ))}
-              <button onClick={() => setEraser(e => !e)} className="px-2 h-7 rounded-lg text-[13px]" style={{ background: eraser ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.2)' }}>🧽</button>
-              {SIZES.map((_, i) => (
-                <button key={i} onClick={() => setSizeI(i)} className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: sizeI === i ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.15)' }}>
-                  <span className="rounded-full bg-white block" style={{ width: 3 + i * 4, height: 3 + i * 4 }} />
+            <div className="mt-1 flex-shrink-0" data-testid="draw-tools">
+              <div className="flex items-center justify-between">
+                {COLORS.map(c => (
+                  <button key={c} onClick={() => { setColor(c); setEraser(false); }} aria-label={`ფერი ${c}`} aria-pressed={color === c && !eraser} className="flex items-center justify-center" style={{ width: 44, height: 44 }}>
+                    <span className="block rounded-full" style={{ width: 28, height: 28, background: c, border: color === c && !eraser ? '2px solid #fff' : '2px solid rgba(255,255,255,0.25)', boxShadow: color === c && !eraser ? `0 0 0 2px ${ACCENT}` : 'none' }} />
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center justify-center gap-1">
+                <button onClick={() => setEraser(e => !e)} aria-label="საშლელი" aria-pressed={eraser} className="flex items-center justify-center rounded-xl" style={{ width: 44, height: 44, background: eraser ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.2)', color: '#fff' }}>
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 20H9l-5-5a2 2 0 0 1 0-2.8l9-9a2 2 0 0 1 2.8 0l5 5a2 2 0 0 1 0 2.8L12 20"/><path d="M8 11l7 7"/></svg>
                 </button>
-              ))}
-              <button onClick={() => clearCanvas()} className="px-2 h-7 rounded-lg text-[12px] text-white/70" style={{ border: '1px solid rgba(255,255,255,0.2)' }}>🗑</button>
+                {SIZES.map((_, i) => (
+                  <button key={i} onClick={() => setSizeI(i)} aria-label={`ხაზის სისქე ${i + 1}`} aria-pressed={sizeI === i} className="flex items-center justify-center rounded-xl" style={{ width: 44, height: 44, background: sizeI === i ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.15)' }}>
+                    <span className="rounded-full bg-white block" style={{ width: 4 + i * 4, height: 4 + i * 4 }} />
+                  </button>
+                ))}
+                <button onClick={() => clearCanvas()} aria-label="გასუფთავება" className="flex items-center justify-center rounded-xl" style={{ width: 44, height: 44, border: '1px solid rgba(255,255,255,0.2)', color: 'rgba(255,255,255,0.8)' }}>
+                  <Icon name="trash" size={20} />
+                </button>
+              </div>
             </div>
           )}
 
           {/* Chat / guessing */}
-          <div className="flex-1 min-h-0 flex flex-col mt-2">
+          <div className="flex-1 min-h-[120px] flex flex-col mt-2">
             <div className="flex-1 min-h-0 overflow-y-auto space-y-0.5 px-1">
               {chat.slice(-30).map((c, i) => (
-                <p key={i} className="font-mono text-[13px] leading-snug">
+                <p key={i} className="font-mono text-[14px] leading-snug">
                   {c.system
                     ? <span className="text-neon-green/80">✓ <TableName userId={match?.players.find(q => q.nickname === c.nickname)?.userId} name={c.nickname} /> გამოიცნო!</span>
-                    : <><span className="text-neon-cyan/70"><TableName userId={match?.players.find(q => q.nickname === c.nickname)?.userId} name={c.nickname} />:</span> <span className="text-white/70">{c.text}</span></>}
+                    : <><span className="text-neon-cyan/70"><TableName userId={match?.players.find(q => q.nickname === c.nickname)?.userId} name={c.nickname} />:</span> <span className="text-white/80">{c.text}</span></>}
                 </p>
               ))}
             </div>
             {amSpectator
-              ? match.status === 'drawing' && <p className="text-center font-mono text-[12px] text-white/45 mt-1.5">👀 უყურებ — გამოიცანი გონებაში</p>
+              ? match.status === 'drawing' && <p className="text-center font-mono text-[13px] text-white/65 mt-1.5">👀 უყურებ — გამოიცანი გონებაში</p>
               : <>
                 {!match.amDrawer && match.status === 'drawing' && !match.iGuessed && (
-                  <div className="flex gap-2 mt-1.5">
+                  <div className="flex gap-2 mt-1.5 pr-14">
                     <input value={guessText} onChange={e => setGuessText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') submitGuess(); }}
                       placeholder="შენი გამოცანა…" maxLength={60}
-                      className="flex-1 px-3 py-2 rounded-xl font-mono text-[14px] text-white bg-white/5 border border-white/10 outline-none focus:border-neon-cyan/40" />
-                    <button onClick={submitGuess} className="px-4 rounded-xl font-mono text-neon-cyan" style={{ border: '1px solid rgba(0,229,255,0.35)' }}>➤</button>
+                      className="flex-1 px-3 min-h-[48px] rounded-xl font-mono text-[16px] text-white bg-white/5 border border-white/10 outline-none focus:border-neon-cyan/40" />
+                    <button onClick={submitGuess} aria-label="გაგზავნა" className="flex items-center justify-center rounded-xl text-neon-cyan" style={{ width: 48, height: 48, border: '1px solid rgba(0,229,255,0.35)' }}><Icon name="send" size={20} /></button>
                   </div>
                 )}
-                {match.iGuessed && match.status === 'drawing' && <p className="text-center font-mono text-[12px] text-neon-green/70 mt-1.5">გამოიცანი! ✓ დაელოდე დანარჩენებს</p>}
+                {match.iGuessed && match.status === 'drawing' && <p className="text-center font-mono text-[13px] text-neon-green/80 mt-1.5">გამოიცანი! ✓ დაელოდე დანარჩენებს</p>}
               </>}
           </div>
         </div>
@@ -384,9 +394,9 @@ export function DrawGame() {
             <div className="space-y-1.5 mb-8">
               {board.map(({ p, gone }, i) => (
                 <button key={p.userId} onClick={() => (gone ? pickLeaver(p as DrawLeaver) : pickPlayer(p as DrawPublicPlayer))}
-                  className="w-full flex items-center gap-3 px-3 py-2 rounded-xl active:scale-[0.98] transition-transform"
+                  className="w-full flex items-center gap-3 px-3 py-2 min-h-[48px] rounded-xl active:scale-[0.98] transition-transform"
                   style={{ background: i === 0 && !gone ? 'rgba(255,211,77,0.12)' : 'rgba(255,255,255,0.04)', opacity: gone ? 0.45 : 1 }}>
-                  <span className="font-mono text-white/40 w-5 text-left">{i + 1}</span>
+                  <span className="font-mono text-white/60 w-5 text-left">{i + 1}</span>
                   <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={26} dim={gone} />
                   <span className="font-mono text-sm text-white/85 flex-1 text-left truncate"><TableName userId={p.userId} name={p.nickname} />{gone ? ' · წავიდა' : ''}</span>
                   {!gone && p.userId === match.hostId && <CrownIcon size={14} />}
@@ -395,9 +405,9 @@ export function DrawGame() {
               ))}
             </div>
             <div className="flex flex-col gap-2.5 items-stretch max-w-[280px] mx-auto">
-              {isHost && !amSpectator && <button onClick={() => rematch()} className="py-3 rounded-xl font-display font-bold text-sm text-white" style={{ background: 'linear-gradient(135deg,#ff8c26,#c026d3)' }}>თავიდან</button>}
+              {isHost && !amSpectator && <Button accent={ACCENT} block icon="refresh" onClick={() => rematch()}>თავიდან</Button>}
               {/* Even here, "out" asks where to: the front page with the table kept, or really out. */}
-              <button onClick={() => setShowExit(true)} className="py-3 rounded-xl font-mono text-sm text-white/50" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>გასვლა</button>
+              <Button variant="secondary" block icon="logout" onClick={() => setShowExit(true)}>გასვლა</Button>
             </div>
           </div>
         </div>

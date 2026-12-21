@@ -41,9 +41,9 @@ export function useBxSound(): BxSound {
 
 /** The two switches for noise and tune: small, round, for a corner. */
 export function SoundSwitches({ s }: { s: BxSound }) {
-  const btn = (on: boolean): CSSProperties => ({ width: 32, height: 32, borderRadius: 16, fontSize: 14, lineHeight: 1, background: on ? 'rgba(165,139,255,0.26)' : 'rgba(255,255,255,0.1)', border: `1px solid ${on ? 'rgba(165,139,255,0.8)' : 'rgba(255,255,255,0.24)'}`, opacity: on ? 1 : 0.7 });
+  const btn = (on: boolean): CSSProperties => ({ width: 44, height: 44, borderRadius: 22, fontSize: 18, lineHeight: 1, background: on ? 'rgba(165,139,255,0.26)' : 'rgba(255,255,255,0.1)', border: `1px solid ${on ? 'rgba(165,139,255,0.8)' : 'rgba(255,255,255,0.24)'}`, opacity: on ? 1 : 0.7 });
   return (
-    <div className="flex items-center flex-shrink-0" style={{ gap: 6 }}>
+    <div className="flex items-center flex-shrink-0" style={{ gap: 4 }}>
       <button aria-label={s.sound ? 'ხმის გამორთვა' : 'ხმის ჩართვა'} aria-pressed={s.sound} onClick={() => { s.unlock(); s.setSound(!s.sound); }} style={btn(s.sound)}>{s.sound ? '🔊' : '🔇'}</button>
       <button aria-label={s.music ? 'მუსიკის გამორთვა' : 'მუსიკის ჩართვა'} aria-pressed={s.music} onClick={() => { s.unlock(); s.setMusic(!s.music); }} style={btn(s.music)}>🎵</button>
     </div>

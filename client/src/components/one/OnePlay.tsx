@@ -48,7 +48,7 @@ export function PrivateCard({ possessed, role, title, dim, hint }: { possessed: 
     <div className="flex flex-col items-center" style={{ gap: 10 }} data-testid="one-private" data-possessed={up ? (possessed ? '1' : '0') : 'back'}>
       <div className="text-center">
         <p className="font-display font-black" style={{ fontSize: 14, margin: 0, color: BONE }}>{title}</p>
-        <p className="font-mono" style={{ fontSize: 11, margin: '2px 0 0', color: C.mute }}>{hint ?? S.morningHint}</p>
+        <p className="font-mono" style={{ fontSize: 12, margin: '2px 0 0', color: C.mute }}>{hint ?? S.morningHint}</p>
       </div>
       <div style={{ perspective: 900 }}>
         {!up ? (
@@ -73,7 +73,7 @@ export function PrivateCard({ possessed, role, title, dim, hint }: { possessed: 
       {role === 'exorcist' && (
         <div className="text-center" style={{ maxWidth: 300, padding: '9px 14px', borderRadius: 16, background: 'rgba(245,199,107,.14)', border: `1.5px solid ${EMBER}`, boxShadow: '0 0 22px rgba(245,199,107,.25)', opacity: dim ? 0.7 : 1, animation: 'azPop .5s .2s both' }} data-testid="one-role-line" data-role="exorcist">
           <p className="font-display font-black" style={{ fontSize: 17, margin: 0, color: EMBER }}><Flame size={17} /> {S.youExorcist}</p>
-          <p className="font-mono" style={{ fontSize: 11.5, margin: '3px 0 0', color: BONE, lineHeight: 1.45 }}>{S.youExorcistSub} {S.exorcistNightHint}</p>
+          <p className="font-mono" style={{ fontSize: 12, margin: '3px 0 0', color: BONE, lineHeight: 1.45 }}>{S.youExorcistSub} {S.exorcistNightHint}</p>
         </div>
       )}
       {role === 'citizen' && <p className="font-mono text-center" style={{ fontSize: 12, margin: 0, color: C.mute }} data-testid="one-role-line" data-role="citizen">{S.youCitizen}</p>}
@@ -90,7 +90,7 @@ export function StatusChip({ room, onClick }: { room: OneState; onClick: () => v
   const col = ghost ? C.mute : p ? GLOW : EMBER;
   return (
     <button onClick={ghost ? undefined : onClick} data-testid="one-status" data-possessed={ghost ? 'ghost' : p ? '1' : '0'} className="font-display font-bold"
-      style={{ minHeight: 40, padding: '0 14px', borderRadius: 20, fontSize: 12.5, color: p && !ghost ? '#ffe3de' : BONE, background: ghost ? 'rgba(234,223,206,.06)' : p ? 'rgba(217,43,67,.28)' : 'rgba(245,199,107,.12)', border: `1px solid ${col}`, boxShadow: p && !ghost ? '0 0 14px rgba(255,42,61,.45)' : undefined, animation: p && !ghost ? 'azGlow 2.4s infinite' : undefined }}>
+      style={{ minHeight: 44, padding: '0 14px', borderRadius: 20, fontSize: 12.5, color: p && !ghost ? '#ffe3de' : BONE, background: ghost ? 'rgba(234,223,206,.06)' : p ? 'rgba(217,43,67,.28)' : 'rgba(245,199,107,.12)', border: `1px solid ${col}`, boxShadow: p && !ghost ? '0 0 14px rgba(255,42,61,.45)' : undefined, animation: p && !ghost ? 'azGlow 2.4s infinite' : undefined }}>
       {ghost ? S.myStatusGhost : p ? S.myStatusPossessed : fl(S.myStatusClear)}
     </button>
   );
@@ -100,7 +100,7 @@ export function StatusChip({ room, onClick }: { room: OneState; onClick: () => v
 export function RoleChip({ room }: { room: OneState }) {
   if (!room.me.playing || room.me.role !== 'exorcist') return null;
   return (
-    <span className="font-display font-bold inline-flex items-center" data-testid="one-role-chip" style={{ minHeight: 40, gap: 6, padding: '0 14px', borderRadius: 20, fontSize: 12.5, color: '#241204', background: EMBER, border: `1px solid ${EMBER}` }}><Flame size={14} color="#7a4a0a" />{S.exorcistBadge}</span>
+    <span className="font-display font-bold inline-flex items-center" data-testid="one-role-chip" style={{ minHeight: 44, gap: 6, padding: '0 14px', borderRadius: 20, fontSize: 12.5, color: '#241204', background: EMBER, border: `1px solid ${EMBER}` }}><Flame size={14} color="#7a4a0a" />{S.exorcistBadge}</span>
   );
 }
 
@@ -189,7 +189,7 @@ export function Night({ room, stateAt, canPlay }: { room: OneState; stateAt: num
           <span className="absolute font-display font-black" style={{ left: 0, right: 0, top: '44%', textAlign: 'center', fontSize: 28, color: stageB ? '#ff6b79' : '#5a1620', transition: 'color .6s', textShadow: stageB ? `0 0 14px ${GLOW}` : 'none', pointerEvents: 'none' }}>{Math.ceil(left / 1000)}</span>
         </div>
         <div style={{ width: 230 }}><TimeBar left={left} total={total} hot={stageB} /></div>
-        {canPlay && room.me.alive && <p className="font-mono text-center" style={{ fontSize: 11.5, margin: 0, color: C.mute }} data-testid="one-night-chat-note">{S.nightChatClosed}</p>}
+        {canPlay && room.me.alive && <p className="font-mono text-center" style={{ fontSize: 12, margin: 0, color: C.mute }} data-testid="one-night-chat-note">{S.nightChatClosed}</p>}
         {canPlay && act && (
           <div className="w-full flex flex-col" style={{ gap: 8, maxWidth: 420, padding: 12, borderRadius: 20, background: 'rgba(14,6,9,.88)', border: `1.5px solid ${EMBER}99`, boxShadow: '0 0 28px rgba(245,199,107,.2)' }} data-testid="one-exorcist">
             {act.open ? (<>
@@ -197,7 +197,7 @@ export function Night({ room, stateAt, canPlay }: { room: OneState; stateAt: num
               <div className="flex flex-wrap justify-center" style={{ gap: 8 }}>
                 {others.map(p => <Chip key={p.userId} p={p} on={act.target === p.userId} mark={act.target === p.userId ? <Flame size={14} /> : undefined} onClick={() => { void send({ target: p.userId }); }} testId={`one-protect-${p.userId}`} size={36} />)}
               </div>
-              <p className="font-mono text-center" style={{ fontSize: 11.5, margin: 0, color: C.mute }}>{act.target ? fl(`${S.exChosen(nm(act.target))} · ${S.exWait}`) : `${S.exSelf} ${S.exTimeout}`}</p>
+              <p className="font-mono text-center" style={{ fontSize: 12, margin: 0, color: C.mute }}>{act.target ? fl(`${S.exChosen(nm(act.target))} · ${S.exWait}`) : `${S.exSelf} ${S.exTimeout}`}</p>
             </>) : (
               <p className="font-display font-bold text-center" style={{ fontSize: 13, margin: 0, color: C.mute }} data-testid="one-ex-closed">{S.exClosed}{act.target ? <> · {fl(S.exChosen(nm(act.target)))}</> : ''}</p>
             )}
@@ -217,14 +217,14 @@ export function NotesBody({ room }: { room: OneState }) {
   return (
     <div className="flex flex-col" style={{ gap: 10 }} data-testid="one-notes">
       <div>
-        <p className="font-mono uppercase" style={{ fontSize: 10.5, letterSpacing: 2, color: C.mute, margin: '0 0 6px' }}>{S.notesOwn}</p>
+        <p className="font-mono uppercase" style={{ fontSize: 12, letterSpacing: 2, color: C.mute, margin: '0 0 6px' }}>{S.notesOwn}</p>
         <div className="flex flex-col" style={{ gap: 4 }}>
           {room.me.log.length === 0 ? <p className="font-mono" style={{ fontSize: 12, color: C.mute, margin: 0 }}>{S.notesNone}</p>
             : room.me.log.map(l => <p key={l.n} className="font-display font-bold" style={{ fontSize: 12.5, margin: 0, padding: '6px 10px', borderRadius: 10, color: l.possessed ? '#ffc9c9' : BONE, background: l.possessed ? 'rgba(217,43,67,.2)' : 'rgba(234,223,206,.06)' }}>{S.logLine(l.n, l.possessed)}</p>)}
         </div>
       </div>
       <div>
-        <p className="font-mono uppercase" style={{ fontSize: 10.5, letterSpacing: 2, color: C.mute, margin: '0 0 6px' }}>{S.notesFree}</p>
+        <p className="font-mono uppercase" style={{ fontSize: 12, letterSpacing: 2, color: C.mute, margin: '0 0 6px' }}>{S.notesFree}</p>
         <textarea value={text} onChange={e => save(e.target.value)} placeholder={S.notesPlaceholder} rows={5} maxLength={1200} data-testid="one-notes-text"
           className="w-full font-display outline-none" style={{ fontSize: 14, color: BONE, background: 'rgba(234,223,206,.06)', border: `1px solid ${C.line}`, borderRadius: 12, padding: 10, resize: 'none' }} />
       </div>
@@ -258,11 +258,11 @@ export function Day({ room, stateAt, canPlay, onNotes }: { room: OneState; state
           <div className="flex flex-col items-center w-full" style={{ gap: 8, maxWidth: 360 }}>
             <RiteButton tone="ghost" onClick={onNotes} testId="one-notes-btn" style={{ width: '100%' }}>{S.notesBtn}</RiteButton>
             <RiteButton tone={me.ready ? 'ghost' : 'main'} onClick={() => { void ready(!me.ready); }} testId="one-ready" style={{ width: '100%' }}>{me.ready ? S.readyOn : S.readyBtn}</RiteButton>
-            <p className="font-mono" style={{ fontSize: 11, margin: 0, color: C.mute }}>{S.readyN(nReady, here.length)}</p>
+            <p className="font-mono" style={{ fontSize: 12, margin: 0, color: C.mute }}>{S.readyN(nReady, here.length)}</p>
           </div>
         )}
         {canPlay && !me.alive && <p className="font-mono text-center" style={{ fontSize: 12, margin: 0, color: C.mute }} data-testid="one-ghost-note">{S.voteGhost}</p>}
-        <p className="font-mono text-center" style={{ fontSize: 11.5, margin: 0, color: C.mute }}>💬 ↘</p>
+        <p className="font-mono text-center" style={{ fontSize: 12, margin: 0, color: C.mute }}>💬 ↘</p>
       </div>
     </div>
   );
@@ -305,9 +305,9 @@ export function Vote({ room, stateAt, meId, canPlay, onNotes }: { room: OneState
             {room.me.vote ? <>{S.voteSaved(nm(room.me.vote))} <span style={{ fontWeight: 600, opacity: 0.8 }}>· {S.change}</span></> : S.voteNone}
           </p>
         )}
-        {can && <RiteButton tone="ghost" onClick={onNotes} testId="one-vote-notes" style={{ minHeight: 40, fontSize: 13 }}>{S.notesBtn}</RiteButton>}
+        {can && <RiteButton tone="ghost" onClick={onNotes} testId="one-vote-notes" style={{ minHeight: 44, fontSize: 13 }}>{S.notesBtn}</RiteButton>}
         {waiting.length > 0 && n > 0 && (
-          <p className="font-mono text-center" style={{ fontSize: 11, margin: 0, color: C.mute, maxWidth: 330 }} data-testid="one-not-voted">{S.notVotedYet}: {waiting.map(p => p.nickname).join(', ')}</p>
+          <p className="font-mono text-center" style={{ fontSize: 12, margin: 0, color: C.mute, maxWidth: 330 }} data-testid="one-not-voted">{S.notVotedYet}: {waiting.map(p => p.nickname).join(', ')}</p>
         )}
       </div>
     </div>
@@ -326,7 +326,7 @@ function ContinueBar({ room, stateAt, canPlay }: { room: OneState; stateAt: numb
   return (
     <div className="flex flex-col items-center w-full" style={{ gap: 6, maxWidth: 360, marginTop: 8 }} data-testid="one-continue">
       {can && <RiteButton tone={room.me.ready ? 'ghost' : 'main'} onClick={() => { void ready(!room.me.ready); }} testId="one-continue-btn" style={{ width: '100%' }}>{room.me.ready ? S.continueOn : S.continueBtn}</RiteButton>}
-      <p className="font-mono text-center" style={{ fontSize: 11, margin: 0, color: C.mute }}>{S.continueN(n, here.length)} · {S.autoIn(Math.ceil(left / 1000))}</p>
+      <p className="font-mono text-center" style={{ fontSize: 12, margin: 0, color: C.mute }}>{S.continueN(n, here.length)} · {S.autoIn(Math.ceil(left / 1000))}</p>
     </div>
   );
 }
@@ -352,7 +352,7 @@ export function Reveal({ room, stateAt, canPlay }: { room: OneState; stateAt: nu
               <span className="truncate" style={{ flex: 1, textAlign: 'right' }}><TableName userId={v.from} name={nm(v.from)} /></span><span style={{ color: GLOW }}>→</span><span className="truncate" style={{ flex: 1 }}><TableName userId={v.to} name={nm(v.to)} /></span>
             </div>
           ))}
-          {silent.length > 0 && <p className="font-mono text-center" style={{ fontSize: 11, margin: '2px 0 0', color: C.mute, animation: `azRise .35s ${r.votes.length * 0.32}s both` }}>{S.noVoteFrom}: {silent.map(p => p.nickname).join(', ')}</p>}
+          {silent.length > 0 && <p className="font-mono text-center" style={{ fontSize: 12, margin: '2px 0 0', color: C.mute, animation: `azRise .35s ${r.votes.length * 0.32}s both` }}>{S.noVoteFrom}: {silent.map(p => p.nickname).join(', ')}</p>}
         </div>
         <div className="w-full flex flex-col" style={{ gap: 6, maxWidth: 400, animation: `azRise .5s ${T1}s both` }}>
           {byTarget.map(([id, n]) => (
@@ -393,7 +393,7 @@ export function Expel({ room, stateAt, canPlay }: { room: OneState; stateAt: num
           <div className="flex flex-col items-center" style={{ gap: 6, animation: 'azPop .6s .2s both' }} data-testid="one-expelled">
             <div style={{ animation: e.possessed ? 'azShake .6s 1.4s 2' : undefined, filter: 'grayscale(.4)' }}><PlayerAvatar name={who.nickname} avatar={who.avatar} avatarUrl={who.avatarUrl} frame={who.frame} size={92} /></div>
             <span className="font-display font-black" style={{ fontSize: 16, color: BONE }}><TableName userId={who.userId} name={who.nickname} /></span>
-            <span className="font-mono" style={{ fontSize: 11.5, color: C.mute }}>{S.expelWho(nm(who.userId))}</span>
+            <span className="font-mono" style={{ fontSize: 12, color: C.mute }}>{S.expelWho(nm(who.userId))}</span>
           </div>
         ) : <div style={{ animation: 'azPop .6s .2s both' }}><Eyes size={110} /></div>}
         <div className="w-full text-center" style={{ maxWidth: 400, padding: '14px 12px', borderRadius: 20, animation: `azPop .7s 1.4s both`, background: e.id && e.possessed ? 'linear-gradient(160deg, rgba(150,10,28,.7), rgba(30,4,10,.9))' : 'rgba(234,223,206,.07)', border: `1.5px solid ${e.id && e.possessed ? GLOW : C.line}`, boxShadow: e.id && e.possessed ? '0 0 30px rgba(255,42,61,.5)' : undefined }}>

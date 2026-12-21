@@ -73,7 +73,7 @@ function Journey({ room, fin }: { room: OneState; fin: OneFinal }) {
           return (
             <div key={p.userId} className="absolute flex flex-col items-center" style={{ left: `${pos.x}%`, top: `${pos.y}%`, transform: 'translate(-50%,-50%)', width: 52, transition: 'opacity .5s, filter .5s', opacity: gone ? 0.4 : 1, filter: gone ? 'grayscale(1)' : undefined }} data-testid={`one-j-${p.userId}`}>
               <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
-              <span className="font-mono truncate w-full text-center" style={{ fontSize: 9, color: gone ? C.mute : BONE }}><TableName userId={p.userId} name={p.nickname} /></span>
+              <span className="font-mono truncate w-full text-center" style={{ fontSize: 12, color: gone ? C.mute : BONE }}><TableName userId={p.userId} name={p.nickname} /></span>
               {isProt && <span className="absolute" style={{ right: -2, top: -8 }}><Candle size={14} /></span>}
               {gone && <span className="absolute" style={{ left: -2, top: -4, fontSize: 13 }}>{fin.out.find(o => o.id === p.userId)?.possessed ? '😈' : '👻'}</span>}
             </div>
@@ -86,9 +86,9 @@ function Journey({ room, fin }: { room: OneState; fin: OneFinal }) {
         {lines.map((l, i) => <p key={i} className="font-display font-bold" style={{ fontSize: 13, margin: i ? '4px 0 0' : 0, color: i === 0 ? BONE : EMBER, lineHeight: 1.4 }}>{fl(l, 13)}</p>)}
       </div>
       <div className="flex items-center justify-center" style={{ gap: 10 }}>
-        <button onClick={() => { setPlaying(false); setK(x => Math.max(0, x - 1)); }} aria-label="უკან" className="font-display font-black" style={{ width: 48, height: 40, borderRadius: 12, background: 'rgba(234,223,206,.1)', color: BONE }}>⏮</button>
-        <button onClick={() => { if (k >= last) setK(0); setPlaying(p => !p); }} data-testid="one-journey-play" className="font-display font-black" style={{ minWidth: 80, height: 40, borderRadius: 12, background: ACCENT, color: '#fff' }}>{playing ? S.journeyPause : S.journeyPlay}</button>
-        <button onClick={() => { setPlaying(false); setK(x => Math.min(last, x + 1)); }} aria-label="წინ" className="font-display font-black" style={{ width: 48, height: 40, borderRadius: 12, background: 'rgba(234,223,206,.1)', color: BONE }}>⏭</button>
+        <button onClick={() => { setPlaying(false); setK(x => Math.max(0, x - 1)); }} aria-label="უკან" className="font-display font-black" style={{ width: 48, height: 44, borderRadius: 12, background: 'rgba(234,223,206,.1)', color: BONE }}>⏮</button>
+        <button onClick={() => { if (k >= last) setK(0); setPlaying(p => !p); }} data-testid="one-journey-play" className="font-display font-black" style={{ minWidth: 80, height: 44, borderRadius: 12, background: ACCENT, color: '#fff' }}>{playing ? S.journeyPause : S.journeyPlay}</button>
+        <button onClick={() => { setPlaying(false); setK(x => Math.min(last, x + 1)); }} aria-label="წინ" className="font-display font-black" style={{ width: 48, height: 44, borderRadius: 12, background: 'rgba(234,223,206,.1)', color: BONE }}>⏭</button>
       </div>
       <div className="flex justify-center" style={{ gap: 5 }}>
         {Array.from({ length: last + 1 }, (_, i) => <button key={i} aria-label={`${i}`} onClick={() => { setPlaying(false); setK(i); }} className="flex items-center justify-center" style={{ width: i === k ? 28 : 16, height: 24 }}><span style={{ display: 'block', width: '100%', height: 7, borderRadius: 4, background: i === k ? EMBER : 'rgba(234,223,206,.25)' }} /></button>)}
@@ -104,7 +104,7 @@ function RolesBoard({ room, fin, meId }: { room: OneState; fin: OneFinal; meId: 
   return (
     <div className="flex flex-col" style={{ gap: 6 }} data-testid="one-roles-board">
       <p className="font-display font-black text-center" style={{ fontSize: 14, margin: '2px 0 0', color: BONE }}>{S.rolesBoard}</p>
-      <p className="font-mono text-center" style={{ fontSize: 11, margin: '0 0 2px', color: C.mute }}>{S.rolesBoardHint}</p>
+      <p className="font-mono text-center" style={{ fontSize: 12, margin: '0 0 2px', color: C.mute }}>{S.rolesBoardHint}</p>
       {rows.map(p => {
         const won = fin.winners.includes(p.userId), o = fin.out.find(x => x.id === p.userId), h = hosted(p.userId), r = fin.roles[p.userId]!;
         return (
@@ -112,8 +112,8 @@ function RolesBoard({ room, fin, meId }: { room: OneState; fin: OneFinal; meId: 
             <span style={{ display: 'flex', filter: o ? 'grayscale(.8)' : undefined }}><PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} /></span>
             <span className="flex-1 min-w-0">
               <span className="font-display font-bold block truncate" style={{ fontSize: 13.5, color: BONE }}>{o ? `${S.deadMark} ` : ''}<TableName userId={p.userId} name={p.nickname} />{won ? ` ${S.winMark}` : ''}</span>
-              <span className="font-mono block" style={{ fontSize: 11.5, color: r === 'exorcist' ? EMBER : C.mute }}>{r === 'exorcist' ? <><Flame size={11} /> {S.roleExorcist}</> : `🏠 ${S.roleCitizen}`}</span>
-              {o && <span className="font-mono block" style={{ fontSize: 11, color: o.possessed ? '#ff8d96' : C.mute, lineHeight: 1.4 }}>{o.possessed ? S.wasPossessed : S.wasInnocent}</span>}
+              <span className="font-mono block" style={{ fontSize: 12, color: r === 'exorcist' ? EMBER : C.mute }}>{r === 'exorcist' ? <><Flame size={11} /> {S.roleExorcist}</> : `🏠 ${S.roleCitizen}`}</span>
+              {o && <span className="font-mono block" style={{ fontSize: 12, color: o.possessed ? '#ff8d96' : C.mute, lineHeight: 1.4 }}>{o.possessed ? S.wasPossessed : S.wasInnocent}</span>}
             </span>
             <span className="font-mono" style={{ fontSize: 12.5, minWidth: 34, color: h ? '#ff8d96' : C.mute, textAlign: 'right' }} data-testid="one-hosted">{h ? S.hostedBy(h) : S.neverHosted}</span>
           </div>
@@ -133,8 +133,8 @@ function VotesByDay({ room, fin }: { room: OneState; fin: OneFinal }) {
       {fin.days.map(d => (
         <Panel key={d.day} style={{ padding: '8px 10px' }}>
           <p className="font-display font-black" style={{ fontSize: 12.5, margin: '0 0 3px', color: EMBER }}>{S.dayOf(d.day)} — {d.expelled ? S.expelledOn(nm(d.expelled), !!d.possessed) : S.noExpel}</p>
-          <p className="font-mono" style={{ fontSize: 11.5, margin: 0, color: C.mute, lineHeight: 1.5 }}>{line(d.votes)}</p>
-          {d.runoff && <p className="font-mono" style={{ fontSize: 11.5, margin: '4px 0 0', color: '#ff8d96', lineHeight: 1.5 }}>⚖️ {S.runoffLabel}: {line(d.runoff.votes)}</p>}
+          <p className="font-mono" style={{ fontSize: 12, margin: 0, color: C.mute, lineHeight: 1.5 }}>{line(d.votes)}</p>
+          {d.runoff && <p className="font-mono" style={{ fontSize: 12, margin: '4px 0 0', color: '#ff8d96', lineHeight: 1.5 }}>⚖️ {S.runoffLabel}: {line(d.runoff.votes)}</p>}
         </Panel>
       ))}
     </div>
@@ -184,8 +184,8 @@ function Story({ fin }: { fin: OneFinal }) {
         <>
           <p className="font-display" onClick={tw.skip} style={{ fontSize: 13.5, lineHeight: 1.7, margin: 0, color: BONE, minHeight: 40 }} data-testid="one-story-text">{tw.shown}<span aria-hidden style={{ opacity: tw.done ? 0 : 0.8 }}>▍</span></p>
           <div className="flex items-center" style={{ gap: 10, marginTop: 8 }}>
-            <p className="font-mono flex-1" style={{ fontSize: 10, margin: 0, color: C.mute }}>{S.storyAi}</p>
-            <button onClick={read} data-testid="one-story-read" className="font-display font-bold active:scale-95 transition-transform" style={{ minHeight: 40, padding: '0 12px', borderRadius: 12, fontSize: 12.5, color: BONE, background: 'rgba(234,223,206,.1)', border: `1px solid ${C.line}` }}>{reading ? S.storyStop : S.storyRead}</button>
+            <p className="font-mono flex-1" style={{ fontSize: 12, margin: 0, color: C.mute }}>{S.storyAi}</p>
+            <button onClick={read} data-testid="one-story-read" className="font-display font-bold active:scale-95 transition-transform" style={{ minHeight: 44, padding: '0 12px', borderRadius: 12, fontSize: 12.5, color: BONE, background: 'rgba(234,223,206,.1)', border: `1px solid ${C.line}` }}>{reading ? S.storyStop : S.storyRead}</button>
           </div>
         </>
       )}
@@ -215,7 +215,7 @@ export function Results({ room, meId, isHost, spectator, onRematch, onLobby, onE
         <Journey room={room} fin={fin} />
         <VotesByDay room={room} fin={fin} />
         <Story fin={fin} />
-        <p className="font-mono text-center" style={{ fontSize: 11, margin: 0, color: C.mute }}>{S.resultsFoot}</p>
+        <p className="font-mono text-center" style={{ fontSize: 12, margin: 0, color: C.mute }}>{S.resultsFoot}</p>
       </GameResults>
     </div>
   );

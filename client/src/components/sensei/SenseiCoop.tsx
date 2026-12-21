@@ -54,13 +54,13 @@ export function WatchersChip({ room }: { room: CoopRoomView }) {
   return (
     <div style={{ position: 'relative', flexShrink: 0 }}>
       <button type="button" onClick={() => setOpen(o => !o)} aria-label={`${T.COOP.watchers}: ${room.spectators.length}`}
-        style={{ display: 'flex', alignItems: 'center', gap: 6, height: 32, padding: '0 10px', borderRadius: 999, background: 'rgba(255,201,74,0.12)', border: `1px solid ${C.line}`, color: C.ink, cursor: 'pointer' }}>
+        style={{ display: 'flex', alignItems: 'center', gap: 6, height: 44, padding: '0 12px', borderRadius: 999, background: 'rgba(255,201,74,0.12)', border: `1px solid ${C.line}`, color: C.ink, cursor: 'pointer' }}>
         <EyeIcon size={15} color={C.gold} />
         <span style={{ fontSize: 12.5, fontWeight: 800 }}>{room.spectators.length}</span>
       </button>
       {open && (
         <div style={{ position: 'absolute', right: 0, top: 38, zIndex: 30, width: 220, maxHeight: 240, overflowY: 'auto', borderRadius: 14, padding: 8, background: '#2a1410', border: `1px solid ${C.line}`, boxShadow: C.shadow }}>
-          <div style={{ fontSize: 10.5, color: C.mute, margin: '2px 4px 6px', lineHeight: 1.3 }}>{T.COOP.watchersHint}</div>
+          <div style={{ fontSize: 11.5, color: C.mute, margin: '2px 4px 6px', lineHeight: 1.3 }}>{T.COOP.watchersHint}</div>
           {room.spectators.map(w => (
             <div key={w.userId} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 6px' }}>
               <PlayerAvatar name={w.nickname} avatar={w.avatar} avatarUrl={w.avatarUrl} frame={w.frame} size={22} />
@@ -123,13 +123,13 @@ export function CoopHome({ nickname, level, onBack }: { nickname: string; level:
             style={{ padding: '18px 12px', borderRadius: 20, border: '2px solid #2a1a14', background: 'linear-gradient(180deg,#ffd45c,#f2a31f)', color: '#3a1d0a', cursor: 'pointer', boxShadow: '0 4px 0 rgba(0,0,0,0.35)' }}>
             <span style={{ display: 'block', fontSize: 28, lineHeight: 1, marginBottom: 4 }}>🎮</span>
             <span style={{ display: 'block', fontSize: 18, fontWeight: 900 }}>{T.COOP.playChoice}</span>
-            <span style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginTop: 2, opacity: 0.8 }}>{T.COOP.playChoiceSub}</span>
+            <span style={{ display: 'block', fontSize: 12, fontWeight: 700, marginTop: 2, opacity: 0.8 }}>{T.COOP.playChoiceSub}</span>
           </button>
           <button type="button" onClick={() => setMode('watch')}
             style={{ padding: '18px 12px', borderRadius: 20, border: `1px solid ${C.gold}88`, background: C.panel2, color: C.ink, cursor: 'pointer' }}>
             <span style={{ display: 'flex', justifyContent: 'center', marginBottom: 4 }}><EyeIcon size={28} color={C.gold} /></span>
             <span style={{ display: 'block', fontSize: 18, fontWeight: 900 }}>{T.COOP.watchChoice}</span>
-            <span style={{ display: 'block', fontSize: 11.5, fontWeight: 700, marginTop: 2, color: C.mute }}>{T.COOP.watchChoiceSub}</span>
+            <span style={{ display: 'block', fontSize: 12, fontWeight: 700, marginTop: 2, color: C.mute }}>{T.COOP.watchChoiceSub}</span>
           </button>
         </>)}
 
@@ -149,14 +149,14 @@ export function CoopHome({ nickname, level, onBack }: { nickname: string; level:
           {codeBox(join, T.COOP.enter)}
           {error && <div role="alert" style={{ fontSize: 12.5, color: '#ff8a7a', cursor: 'pointer' }} onClick={clearError}>{error}</div>}
           <div>
-            <div style={{ fontSize: 11, letterSpacing: 1.5, color: C.mute, margin: '6px 0 8px', fontWeight: 800 }}>{T.COOP.open}</div>
+            <div style={{ fontSize: 12, letterSpacing: 1.5, color: C.mute, margin: '6px 0 8px', fontWeight: 800 }}>{T.COOP.open}</div>
             {list.length === 0
               ? <div style={{ fontSize: 13, color: C.mute, textAlign: 'center', padding: '14px 0' }}>{T.COOP.noRooms}</div>
               : list.map(m => (
                 <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', marginBottom: 8, borderRadius: 14, background: C.panel, border: `1px solid ${C.line}` }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 800, fontSize: 14.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.hostName}</div>
-                    <div style={{ fontSize: 11.5, color: C.mute }}>{levelName(m.level)} · {m.playerCount}/{m.maxPlayers}</div>
+                    <div style={{ fontSize: 12, color: C.mute }}>{levelName(m.level)} · {m.playerCount}/{m.maxPlayers}</div>
                   </div>
                   <Btn tone="quiet" disabled={busy} onClick={() => join(m.code)}>{T.COOP.enter}</Btn>
                 </div>
@@ -169,7 +169,7 @@ export function CoopHome({ nickname, level, onBack }: { nickname: string; level:
           {codeBox(watch, T.COOP.watchEnter)}
           {error && <div role="alert" style={{ fontSize: 12.5, color: '#ff8a7a', cursor: 'pointer' }} onClick={clearError}>{error}</div>}
           <div>
-            <div style={{ fontSize: 11, letterSpacing: 1.5, color: C.mute, margin: '6px 0 8px', fontWeight: 800 }}>{T.COOP.watchOpen}</div>
+            <div style={{ fontSize: 12, letterSpacing: 1.5, color: C.mute, margin: '6px 0 8px', fontWeight: 800 }}>{T.COOP.watchOpen}</div>
             {watchList.length === 0
               ? <div style={{ fontSize: 13, color: C.mute, textAlign: 'center', padding: '14px 0' }}>{T.COOP.watchNone}</div>
               : watchList.map(m => <WatchRow key={m.id} item={m} busy={busy} onWatch={() => watch(m.code)} />)}
@@ -186,7 +186,7 @@ function WatchRow({ item, busy, onWatch }: { item: CoopWatchItem; busy: boolean;
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', marginBottom: 8, borderRadius: 14, background: C.panel, border: `1px solid ${C.line}` }}>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontWeight: 800, fontSize: 14.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.names.join(' · ') || item.hostName}</div>
-        <div style={{ fontSize: 11.5, color: C.mute, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+        <div style={{ fontSize: 12, color: C.mute, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
           <span style={{ fontFamily: 'monospace', letterSpacing: 2 }}>{item.code}</span>
           <span>{levelName(item.level)}</span>
           <span style={{ color: live ? '#9be08a' : C.mute }}>{live ? T.COOP.watchLive : T.COOP.watchLobby}</span>
@@ -223,7 +223,7 @@ export function CoopLobby({ room, meId, unlocked, lk, voiceOn, watching, onDoor 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <button type="button" aria-label={room.code} onClick={() => { try { void navigator.clipboard?.writeText(room.code); setCopied(true); window.setTimeout(() => setCopied(false), 1500); } catch { /* not allowed */ } }}
             style={{ alignSelf: 'center', background: 'none', border: 'none', color: C.gold, fontFamily: 'monospace', fontWeight: 800, fontSize: 36, letterSpacing: 9, cursor: 'pointer', padding: '2px 6px' }}>{room.code}</button>
-          <div style={{ textAlign: 'center', fontSize: 11.5, color: C.mute, marginTop: -8 }}>{copied ? T.COOP.copied : T.COOP.tapToCopy}</div>
+          <div style={{ textAlign: 'center', fontSize: 12, color: C.mute, marginTop: -8 }}>{copied ? T.COOP.copied : T.COOP.tapToCopy}</div>
           {/* Whoever is online comes first, in green; the code goes with the invitation. Nothing to invite to when the seat is taken, and a watcher has no code to give. */}
           {!watching && room.players.length < 2 && <div style={{ display: 'flex', justifyContent: 'center' }}><GameInviteButton game="sensei" code={room.code} /></div>}
 
@@ -236,7 +236,7 @@ export function CoopLobby({ room, meId, unlocked, lk, voiceOn, watching, onDoor 
                     <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={24} />
                     <span style={{ fontWeight: 900, fontSize: 15.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><TableName userId={p.userId} name={p.nickname} /></span>
                     {p.userId === room.hostId && <CrownIcon size={15} />}
-                    {p.userId === meId && <span style={{ fontSize: 10.5, color: C.gold, fontWeight: 800 }}>{T.COOP.you}</span>}
+                    {p.userId === meId && <span style={{ fontSize: 11.5, color: C.gold, fontWeight: 800 }}>{T.COOP.you}</span>}
                   </div>
                   <div style={{ fontSize: 12.5, marginTop: 3, color: p.role === 'sensei' ? C.gold : '#8ec5ff', fontWeight: 800 }}>{roleName(p.role)} <span style={{ color: C.mute, fontWeight: 600 }}>· {roleJob(p.role)}</span></div>
                 </div>
@@ -254,7 +254,7 @@ export function CoopLobby({ room, meId, unlocked, lk, voiceOn, watching, onDoor 
             {isHost && <Btn tone="quiet" disabled={room.level <= 0} onClick={() => stepLevel(-3)} label="‹‹" style={{ padding: '0 11px' }}>‹‹</Btn>}
             {isHost && <Btn tone="quiet" disabled={room.level <= 0} onClick={() => stepLevel(-1)} label="‹" style={{ padding: '0 13px' }}>‹</Btn>}
             <div style={{ flex: 1, minWidth: 0, textAlign: 'center' }}>
-              <div style={{ fontSize: 11, color: C.mute, fontWeight: 800 }}>{T.COOP.level}</div>
+              <div style={{ fontSize: 12, color: C.mute, fontWeight: 800 }}>{T.COOP.level}</div>
               <div style={{ fontSize: 15, fontWeight: 900, lineHeight: 1.25 }}>{levelName(room.level)}</div>
             </div>
             {isHost && <Btn tone="quiet" disabled={room.level >= hostMax} onClick={() => stepLevel(1)} label="›" style={{ padding: '0 13px' }}>›</Btn>}
@@ -306,7 +306,7 @@ function Column({ role, name, t, me }: { role: CoopRole; name: string; t: Tally 
       <div style={{ textAlign: 'center' }}>
         <Pic kind={rolePic(role)} size={58} style={{ margin: '0 auto' }} />
         <div style={{ fontWeight: 900, fontSize: 13.5, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</div>
-        <div style={{ fontSize: 11, fontWeight: 800, color: role === 'sensei' ? C.gold : '#8ec5ff' }}>{roleName(role)}</div>
+        <div style={{ fontSize: 12, fontWeight: 800, color: role === 'sensei' ? C.gold : '#8ec5ff' }}>{roleName(role)}</div>
       </div>
       <div style={{ marginTop: 6 }}>
         {t ? (<>
@@ -394,7 +394,7 @@ export function WatchHud({ hud, room, width, soundOn, onFollow, onDoor, onSound 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, pointerEvents: 'auto' }}>
           <WatchersChip room={room} />
           <button type="button" aria-label={T.UI.sound} onClick={onSound}
-            style={{ width: 36, height: 36, borderRadius: 999, border: `1px solid ${C.line}`, background: 'rgba(36,16,11,0.82)', color: C.ink, fontWeight: 900, fontSize: 15, cursor: 'pointer', touchAction: 'manipulation' }}>{soundOn ? '♪' : '×'}</button>
+            style={{ width: 44, height: 44, borderRadius: 999, border: `1px solid ${C.line}`, background: 'rgba(36,16,11,0.82)', color: C.ink, fontWeight: 900, fontSize: 15, cursor: 'pointer', touchAction: 'manipulation' }}>{soundOn ? '♪' : '×'}</button>
         </div>
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 8, pointerEvents: 'auto' }}>
@@ -410,7 +410,7 @@ export function WatchHud({ hud, room, width, soundOn, onFollow, onDoor, onSound 
               <Pic kind={rolePic(role)} size={narrow ? 30 : 36} />
               <span style={{ minWidth: 0, flex: 1 }}>
                 <span style={{ display: 'block', fontSize: 12, fontWeight: 900, color: row.gone ? '#ff9a8a' : C.ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{row.name}</span>
-                <span style={{ display: 'block', fontSize: 11, fontWeight: 800, color: col, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                <span style={{ display: 'block', fontSize: 12, fontWeight: 800, color: col, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {role === 'sensei' ? '🥟' : '🏅'} {row.items}/{row.total}{status ? ` · ${status}` : ''}
                 </span>
               </span>
@@ -420,12 +420,12 @@ export function WatchHud({ hud, room, width, soundOn, onFollow, onDoor, onSound 
       </div>
       {hud.boss && (
         <div style={{ marginTop: 8, padding: '5px 10px 7px', borderRadius: 14, background: 'rgba(36,16,11,0.86)', border: `1px solid ${C.line}` }}>
-          <div style={{ fontSize: 11.5, fontWeight: 900, color: C.gold, textAlign: 'center', marginBottom: 3 }}>{hud.boss.name}</div>
+          <div style={{ fontSize: 12, fontWeight: 900, color: C.gold, textAlign: 'center', marginBottom: 3 }}>{hud.boss.name}</div>
           <Bar value={hud.boss.hp} max={hud.boss.max} color="linear-gradient(90deg,#f06a5a,#ffb04a)" h={10} />
         </div>
       )}
       <div style={{ marginTop: 6, textAlign: 'center' }}>
-        <span style={{ display: 'inline-block', padding: '3px 10px', borderRadius: 999, fontSize: 11, fontWeight: 700, color: C.ink, background: 'rgba(36,16,11,0.72)', border: `1px solid ${C.line}` }}>{T.COOP.watching}</span>
+        <span style={{ display: 'inline-block', padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 700, color: C.ink, background: 'rgba(36,16,11,0.72)', border: `1px solid ${C.line}` }}>{T.COOP.watching}</span>
       </div>
     </div>
   );

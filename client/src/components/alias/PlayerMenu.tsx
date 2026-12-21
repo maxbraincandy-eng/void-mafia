@@ -80,11 +80,11 @@ export function PlayerMenu({ target, viewer, onClose, onProfile }: {
               <TableName userId={target.userId} name={target.nickname} className="truncate" />
               {target.isHost && <CrownIcon size={16} />}
             </p>
-            <p className="font-mono text-[11px] text-white/40">
+            <p className="font-mono text-[12px] text-white/65">
               {isMe ? 'შენ' : target.isHost ? 'ჰოსტი' : target.isPlayer ? 'მოთამაშე' : 'მაყურებელი'}
             </p>
           </div>
-          <button onClick={onClose} aria-label="დახურვა" className="w-7 h-7 rounded-full flex items-center justify-center text-white/50 text-sm" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>✕</button>
+          <button onClick={onClose} aria-label="დახურვა" className="w-11 h-11 rounded-full flex items-center justify-center text-white/70 text-sm" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>✕</button>
         </div>
 
         <div className="space-y-2">

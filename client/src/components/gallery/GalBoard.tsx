@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { emitWithAck } from '@/lib/socket';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { BigButton, Card, Shell } from '@/components/toko/derbyUi';
+import { TabStrip } from '@/components/toko/derbyKit';
 import { myId } from '@/store/galStore';
 import { useAuthStore } from '@/store/authStore';
 import type { GalBoard, GalBoardRow } from '@/types/gal';
@@ -25,11 +26,11 @@ function Row({ r, me }: { r: GalBoardRow; me: boolean }) {
         <PlayerAvatar name={r.username} avatar={r.avatar} avatarUrl={r.avatarUrl} frame={null} size={34} />
         <div className="flex-1 min-w-0">
           <p className="font-display font-bold truncate" style={{ fontSize: 14, margin: 0 }}>{r.username}{me ? ' · შენ' : ''}</p>
-          <p className="font-mono" style={{ fontSize: 10.5, margin: 0, color: C.mute }}>{r.matches} მატჩი · {rate}% · 🎨 {r.roundsWon} რაუნდი · ❤️ {r.votes}</p>
+          <p className="font-mono" style={{ fontSize: 11.5, margin: 0, color: C.mute }}>{r.matches} მატჩი · {rate}% · 🎨 {r.roundsWon} რაუნდი · ❤️ {r.votes}</p>
         </div>
         <div className="flex flex-col items-center" style={{ minWidth: 40 }}>
           <span className="font-display font-black" style={{ fontSize: 22, lineHeight: 1, color: C.gold }}>{r.wins}</span>
-          <span className="font-mono" style={{ fontSize: 9, color: C.mute }}>გამარჯვება</span>
+          <span className="font-mono" style={{ fontSize: 11.5, color: C.mute }}>გამარჯვება</span>
         </div>
       </div>
     </Card>
@@ -55,25 +56,20 @@ export function BoardScreen({ onBack }: { onBack: () => void }) {
     return () => { live = false; clearInterval(iv); };
   }, [scope]);
 
-  const tabBtn = (t: Tab, text: string) => (
-    <button key={t} onClick={() => setTab(t)} aria-pressed={tab === t} data-testid={`gal-board-tab-${t}`} className="flex-1 font-display font-bold"
-      style={{ height: 38, borderRadius: 12, fontSize: 12.5, color: tab === t ? '#2a1204' : C.ink, background: tab === t ? 'linear-gradient(135deg,#ffd24a,#ff9f1c)' : 'transparent' }}>{text}</button>
-  );
   const fame = (data.all ?? data.season)?.fame;
 
   return (
     <Shell title="ლიდერბორდი" sub={tab === 'season' ? `თვე ${board?.seasonKey ?? ''}` : tab === 'fame' ? 'საუკეთესო ნახატები' : 'ყველა დროის'} onClose={onBack} back>
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 24px', gap: 8 }} data-testid="gal-board">
-          <div className="flex" style={{ gap: 4, padding: 4, borderRadius: 14, background: 'rgba(255,255,255,0.08)', border: `1px solid ${C.line}` }}>
-            {tabBtn('all', '🏆 ყველა დრო')}{tabBtn('season', '📅 ეს თვე')}{tabBtn('fame', '🖼 დიდება')}
-          </div>
-          {!saved && <p className="font-mono text-center" style={{ fontSize: 11.5, color: C.gold, margin: 0 }}>სტუმრის შედეგი არ ინახება — შედი ანგარიშით და შენც მოხვდები სიაში.</p>}
+          <TabStrip<Tab> value={tab} onPick={setTab} testId={t => `gal-board-tab-${t}`}
+            tabs={[{ id: 'all', label: '🏆 ყველა დრო' }, { id: 'season', label: '📅 ეს თვე' }, { id: 'fame', label: '🖼 დიდება' }]} />
+          {!saved && <p className="font-mono text-center" style={{ fontSize: 12, color: C.gold, margin: 0 }}>სტუმრის შედეგი არ ინახება — შედი ანგარიშით და შენც მოხვდები სიაში.</p>}
           {err && <p className="font-mono text-center" style={{ fontSize: 12, color: C.red, margin: 0 }}>{err}</p>}
           {tab !== 'fame' && board && (<>
             {board.rows.length === 0 && <p className="font-mono text-center" style={{ fontSize: 12.5, color: C.mute, padding: '24px 0' }}>ჯერ არავის უთამაშია. შეკრიბე სამი-ოთხი მეგობარი და პირველები გახდით სიაში! 🥇</p>}
             {board.rows.map(r => <Row key={r.userId} r={r} me={r.userId === meId} />)}
-            {board.me && (<><p className="font-mono text-center" style={{ fontSize: 11, color: C.mute, margin: '2px 0' }}>· · ·</p><Row r={board.me} me /></>)}
+            {board.me && (<><p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '2px 0' }}>· · ·</p><Row r={board.me} me /></>)}
           </>)}
           {tab === 'fame' && fame && (<>
             {fame.length === 0 && <p className="font-mono text-center" style={{ fontSize: 12.5, color: C.mute, padding: '24px 0' }}>დიდების დარბაზი ცარიელია — პირველი გამარჯვებული ნახატი აქ დაიკიდება 🖼</p>}
@@ -82,7 +78,7 @@ export function BoardScreen({ onBack }: { onBack: () => void }) {
                 <div data-testid={`gal-fame-${i}`}>
                   <StrokeView strokes={f.strokes} radius={10} label={f.prompt} />
                   <p className="font-display font-bold" style={{ fontSize: 13.5, margin: '6px 0 0' }}>🎨 {f.prompt}</p>
-                  <p className="font-mono" style={{ fontSize: 11, margin: 0, color: C.mute }}>{f.name} · ❤️ {f.votes}</p>
+                  <p className="font-mono" style={{ fontSize: 12, margin: 0, color: C.mute }}>{f.name} · ❤️ {f.votes}</p>
                 </div>
               </Card>
             ))}

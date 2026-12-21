@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { SFX } from '@/lib/audioEngine';
 import { haptic } from '@/lib/haptics';
 import { useFullscreenOverlay } from '@/lib/overlayGuard';
+import { Icon } from '@/components/ui/kit';
 import { SkittlesFigure } from './SkittlesArt';
 import {
   SkittlesEngine, PEOPLE, LIVES, initialView, shareText,
@@ -104,7 +105,7 @@ function Seats({ v }: { v: View }) {
           style={avatar(look.bg, look.ink, { border: look.border, transform: `scale(${look.scale})`, fontSize: v.slot.label.length > 2 ? 12 : 16 })}>
           {v.slot.label}
         </div>
-        <span style={{ fontSize: 10.5, color: MUTE, lineHeight: 1.2, whiteSpace: 'nowrap' }}>{v.slot.caption}</span>
+        <span style={{ fontSize: 11.5, color: MUTE, lineHeight: 1.2, whiteSpace: 'nowrap' }}>{v.slot.caption}</span>
       </div>
     </div>
   );
@@ -166,10 +167,10 @@ export function SkittlesGame({ onClose }: { onClose: () => void }) {
 
       <div className="flex items-center gap-2.5 px-3 flex-shrink-0" style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 8px)', paddingBottom: 6 }}>
         <button onClick={onClose} aria-label="დახურვა" className="flex items-center justify-center flex-shrink-0 rounded-full"
-          style={{ width: 36, height: 36, fontSize: 15, color: 'rgba(255,255,255,0.75)', background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.14)' }}>✕</button>
+          style={{ width: 44, height: 44, color: 'rgba(255,255,255,0.85)', background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.18)' }}><Icon name="close" size={20} /></button>
         <div className="flex-1 min-w-0">
           <p className="font-display font-bold truncate" style={{ fontSize: 17, lineHeight: 1.2 }}>დაასწარი სკიტლსებს!</p>
-          <p className="font-mono truncate" style={{ fontSize: 10.5, color: MUTE }}>ერთი ადგილი თავისუფლდება</p>
+          <p className="font-mono truncate" style={{ fontSize: 12, color: MUTE }}>ერთი ადგილი თავისუფლდება</p>
         </div>
       </div>
 
@@ -198,7 +199,7 @@ export function SkittlesGame({ onClose }: { onClose: () => void }) {
               </div>
               <div className="flex-shrink-0 flex items-center gap-2">
                 <span className="font-display font-black" style={{ fontSize: 17 }}>სკიტლსი</span>
-                <span className="font-mono" style={{ fontSize: 11, color: MUTE }}>⚡ {v.speed} მწ</span>
+                <span className="font-mono" style={{ fontSize: 12, color: MUTE }}>⚡ {v.speed} მწ</span>
               </div>
             </div>
 
@@ -230,7 +231,7 @@ export function SkittlesGame({ onClose }: { onClose: () => void }) {
             } as CSSProperties}>
             {v.button.text}
           </button>
-          <p className="text-center" style={{ fontSize: 11, lineHeight: 1.4, color: MUTE, margin: '8px 0 0' }}>
+          <p className="text-center" style={{ fontSize: 12, lineHeight: 1.4, color: MUTE, margin: '8px 0 0' }}>
             {idle
               ? <>დააჭირე მხოლოდ მაშინ, როცა ღილაკი გამწვანდება. ნაადრევი დაჭერა = ♥ მინუს. ნარინჯისფერი ტყუილია.{fine ? ' კლავიატურაზე — Space.' : ''}</>
               : <>ნარინჯისფერი ტყუილია · ნაადრევი დაჭერა = ♥ მინუს</>}

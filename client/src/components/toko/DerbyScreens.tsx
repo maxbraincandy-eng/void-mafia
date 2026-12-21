@@ -62,18 +62,18 @@ export function HomeScreen({ sound, onSolo, onRooms, onBoard, onHow, onClose }: 
               <TokoIcon size={56} />
               <h1 className="font-display font-black" style={{ fontSize: 28, lineHeight: 1.05, margin: '4px 0 0', color: '#fff', textShadow: '0 3px 0 #1f2a3a, 0 0 18px rgba(0,0,0,0.5), -2px 0 0 #1f2a3a, 2px 0 0 #1f2a3a' }}>თოკო და<br />ქაშაყუნები</h1>
               <p className="font-display font-black" style={{ fontSize: 16, letterSpacing: 5, margin: '4px 0 0', color: C.gold, textShadow: '0 2px 0 #1f2a3a' }}>ბადის დერბი</p>
-              <p className="font-mono" style={{ fontSize: 11, margin: '4px 0 0', color: '#e6f4ff', textShadow: '0 1px 3px rgba(0,0,0,0.8)' }}>75 წამი · ერთი ტბა ყველასთვის</p>
+              <p className="font-mono" style={{ fontSize: 12, margin: '4px 0 0', color: '#e6f4ff', textShadow: '0 1px 3px rgba(0,0,0,0.8)' }}>75 წამი · ერთი ტბა ყველასთვის</p>
             </div>
             <div style={{ flex: 1, minHeight: 8 }} />
 
             {beaten && (
               <Card tone="gold">
                 <p className="font-display font-bold" style={{ fontSize: 13.5, margin: 0 }}>⚔️ {beaten.by}-მა გაგიტეხა {beaten.kind === 'day' ? 'დღევანდელი ' : ''}რეკორდი</p>
-                <p className="font-mono" style={{ fontSize: 11.5, margin: '2px 0 8px', color: C.mute }}>{fmt(beaten.score)} &gt; {fmt(beaten.theirs)}</p>
+                <p className="font-mono" style={{ fontSize: 12, margin: '2px 0 8px', color: C.mute }}>{fmt(beaten.score)} &gt; {fmt(beaten.theirs)}</p>
                 <div className="flex" style={{ gap: 8 }}>
                   <button className="flex-1 font-display font-bold" onClick={() => { const b = beaten; clearBeaten(); onSolo({ mode: 'ghost', bot: null, target: b.byId, targetName: b.by, kind: b.kind }); }}
-                    style={{ height: 38, borderRadius: 12, fontSize: 13, color: '#3a2000', background: 'linear-gradient(135deg,#ffd24a,#ff9f1c)' }}>დაუბრუნე ⚔️</button>
-                  <button className="font-mono" onClick={clearBeaten} style={{ height: 38, padding: '0 14px', borderRadius: 12, fontSize: 12, color: C.mute, border: `1px solid ${C.line}` }}>მერე</button>
+                    style={{ minHeight: 44, borderRadius: 12, fontSize: 13.5, color: '#3a2000', background: 'linear-gradient(135deg,#ffd24a,#ff9f1c)' }}>დაუბრუნე ⚔️</button>
+                  <button className="font-mono" onClick={clearBeaten} style={{ minHeight: 44, padding: '0 16px', borderRadius: 12, fontSize: 13, color: C.mute, border: `1px solid ${C.line}` }}>მერე</button>
                 </div>
               </Card>
             )}
@@ -88,11 +88,11 @@ export function HomeScreen({ sound, onSolo, onRooms, onBoard, onHow, onClose }: 
                 </div>
               </Card>
             ) : me && !me.saved ? (
-              <p className="text-center font-mono" style={{ fontSize: 11.5, color: '#e6f4ff', margin: 0, textShadow: '0 1px 3px rgba(0,0,0,0.8)' }}>ანგარიშით შესულს რეკორდი და გამარჯვებები შეუნახება — სტუმრად მხოლოდ ითამაშებ.</p>
+              <p className="text-center font-mono" style={{ fontSize: 12, color: '#e6f4ff', margin: 0, textShadow: '0 1px 3px rgba(0,0,0,0.8)' }}>ანგარიშით შესულს რეკორდი და გამარჯვებები შეუნახება — სტუმრად მხოლოდ ითამაშებ.</p>
             ) : null}
 
             <div>
-              <p className="font-mono uppercase text-center" style={{ fontSize: 10.5, letterSpacing: 2, color: '#d8eeff', margin: '0 0 6px', textShadow: '0 1px 3px rgba(0,0,0,0.8)' }}>ვის ეჯიბრები</p>
+              <p className="font-mono uppercase text-center" style={{ fontSize: 11.5, letterSpacing: 2, color: '#d8eeff', margin: '0 0 6px', textShadow: '0 1px 3px rgba(0,0,0,0.8)' }}>ვის ეჯიბრები</p>
               <div className="flex flex-wrap justify-center" style={{ gap: 6 }}>
                 <Chip on={bot === null} onClick={() => pick(null)}>მარტო</Chip>
                 {BOT_LEVELS.map(b => <Chip key={b} on={bot === b} onClick={() => pick(b)}>👻 {BOT_SHORT[b]}</Chip>)}
@@ -105,7 +105,7 @@ export function HomeScreen({ sound, onSolo, onRooms, onBoard, onHow, onClose }: 
               <div className="flex-1"><BigButton small tone="ghost" onClick={onBoard}>🏆 დაფა</BigButton></div>
               <div className="flex-1"><BigButton small tone="ghost" onClick={() => { sound.unlock(); onSolo({ mode: 'free', bot }); }}>🎲 თავისუფალი</BigButton></div>
             </div>
-            <button onClick={onHow} className="font-mono text-center" style={{ fontSize: 12.5, color: '#e6f4ff', padding: 6, textDecoration: 'underline', textShadow: '0 1px 3px rgba(0,0,0,0.8)' }}>როგორ ვითამაშოთ?</button>
+            <button onClick={onHow} className="font-mono text-center" style={{ fontSize: 13, color: '#e6f4ff', minHeight: 44, padding: 6, textDecoration: 'underline', textShadow: '0 1px 3px rgba(0,0,0,0.8)' }}>როგორ ვითამაშოთ?</button>
           </div>
         </div>
       </div>
@@ -117,15 +117,15 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
   return (
     <div className="flex-1 text-center min-w-0">
       <p className="font-display font-black truncate" style={{ fontSize: 17, margin: 0, color: C.gold, lineHeight: 1.1 }}>{value}</p>
-      <p className="font-mono truncate" style={{ fontSize: 9.5, margin: 0, color: C.mute }}>{label}{sub ? ` · ${sub}` : ''}</p>
+      <p className="font-mono truncate" style={{ fontSize: 11.5, margin: 0, color: C.mute }}>{label}{sub ? ` · ${sub}` : ''}</p>
     </div>
   );
 }
 
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button onClick={onClick} aria-pressed={on} className="font-display font-bold active:scale-95 transition-transform"
-      style={{ height: 32, padding: '0 12px', borderRadius: 999, fontSize: 12.5, color: on ? '#022a35' : C.ink, background: on ? 'linear-gradient(135deg,#34e0cf,#2ea8d8)' : 'rgba(6,28,70,0.7)', border: `1px solid ${on ? 'rgba(255,255,255,0.5)' : C.line}` }}>
+    <button onClick={onClick} aria-pressed={on} className="font-display font-bold active:scale-95 transition-transform vmk-hit"
+      style={{ height: 36, padding: '0 14px', borderRadius: 999, fontSize: 12.5, color: on ? '#022a35' : C.ink, background: on ? 'linear-gradient(135deg,#34e0cf,#2ea8d8)' : 'rgba(6,28,70,0.7)', border: `1px solid ${on ? 'rgba(255,255,255,0.5)' : C.line}` }}>
       {children}
     </button>
   );
@@ -243,20 +243,20 @@ function SoloDone({ out, config, before, onAgain, onMenu, onBoard, onDuel }: {
       {d?.saved && daily && (
         <Card style={{ minWidth: 240 }}>
           <p className="font-display font-bold" style={{ fontSize: 14, margin: 0, color: rank === 1 ? C.gold : C.ink }}>დღეს: #{rank} {daily.players > 0 ? `${daily.players}-დან` : ''}</p>
-          <p className="font-mono" style={{ fontSize: 11, margin: '2px 0 0', color: C.mute }}>{daily.improved ? 'დღევანდელი საუკეთესო განახლდა ✓' : `დღევანდელი საუკეთესო: ${fmt(daily.best)}`}</p>
+          <p className="font-mono" style={{ fontSize: 12, margin: '2px 0 0', color: C.mute }}>{daily.improved ? 'დღევანდელი საუკეთესო განახლდა ✓' : `დღევანდელი საუკეთესო: ${fmt(daily.best)}`}</p>
         </Card>
       )}
-      {!d && !out.failed && <p className="font-mono" style={{ fontSize: 11.5, margin: 0, color: C.mute }}>ვინახავ…</p>}
-      {!d && out.failed && <p className="font-mono" style={{ fontSize: 11.5, margin: 0, color: C.red, maxWidth: 280 }}>კავშირი გაწყდა — ეს რაუნდი ვერ ჩაიწერა.</p>}
-      {d && !d.saved && <p className="font-mono" style={{ fontSize: 11.5, margin: 0, color: C.mute, maxWidth: 280 }}>სტუმარს შედეგი არ ინახება. ანგარიშით შედი — რეკორდიც და ლიდერბორდიც შენი იქნება.</p>}
-      {d && d.saved && !d.counted && <p className="font-mono" style={{ fontSize: 11.5, margin: 0, color: C.mute }}>ძალიან ცოტა ბადე გადაყარე — რაუნდი არ ჩაითვალა.</p>}
+      {!d && !out.failed && <p className="font-mono" style={{ fontSize: 12, margin: 0, color: C.mute }}>ვინახავ…</p>}
+      {!d && out.failed && <p className="font-mono" style={{ fontSize: 12, margin: 0, color: C.red, maxWidth: 280 }}>კავშირი გაწყდა — ეს რაუნდი ვერ ჩაიწერა.</p>}
+      {d && !d.saved && <p className="font-mono" style={{ fontSize: 12, margin: 0, color: C.mute, maxWidth: 280 }}>სტუმარს შედეგი არ ინახება. ანგარიშით შედი — რეკორდიც და ლიდერბორდიც შენი იქნება.</p>}
+      {d && d.saved && !d.counted && <p className="font-mono" style={{ fontSize: 12, margin: 0, color: C.mute }}>ძალიან ცოტა ბადე გადაყარე — რაუნდი არ ჩაითვალა.</p>}
       <div className="flex flex-col" style={{ gap: 8, width: 260, marginTop: 6 }}>
         <BigButton tone="sun" onClick={onAgain}>კიდევ ერთხელ</BigButton>
         <div className="flex" style={{ gap: 8 }}>
           <div className="flex-1"><BigButton small tone="ghost" onClick={onBoard}>🏆 დაფა</BigButton></div>
           <div className="flex-1"><BigButton small tone="ghost" onClick={onDuel}>⚔️ დუელი</BigButton></div>
         </div>
-        <button onClick={onMenu} className="font-mono" style={{ fontSize: 12.5, color: C.mute, padding: 6 }}>მენიუ</button>
+        <button onClick={onMenu} className="font-mono" style={{ fontSize: 13, color: C.mute, minHeight: 44, padding: 6 }}>მენიუ</button>
       </div>
     </div>
   );
@@ -292,7 +292,7 @@ export function BoardScreen({ onBack, onGhost, onDuel }: { onBack: () => void; o
       <div className="flex-shrink-0 flex" style={{ gap: 6, padding: '2px 12px 8px' }}>
         {TABS.map(t => (
           <button key={t.id} onClick={() => setScope(t.id)} aria-pressed={scope === t.id} className="flex-1 font-display font-bold active:scale-95 transition-transform"
-            style={{ height: 38, borderRadius: 12, fontSize: 13, color: scope === t.id ? '#022a35' : C.ink, background: scope === t.id ? 'linear-gradient(135deg,#34e0cf,#2ea8d8)' : 'rgba(255,255,255,0.1)', border: `1px solid ${scope === t.id ? 'rgba(255,255,255,0.5)' : C.line}` }}>{t.label}</button>
+            style={{ minHeight: 44, borderRadius: 12, fontSize: 13, color: scope === t.id ? '#022a35' : C.ink, background: scope === t.id ? 'linear-gradient(135deg,#34e0cf,#2ea8d8)' : 'rgba(255,255,255,0.1)', border: `1px solid ${scope === t.id ? 'rgba(255,255,255,0.5)' : C.line}` }}>{t.label}</button>
         ))}
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto">
@@ -313,7 +313,7 @@ export function BoardScreen({ onBack, onGhost, onDuel }: { onBack: () => void; o
                   <button onClick={() => setProfileId(r.userId)} aria-label={r.username} className="flex-shrink-0"><PlayerAvatar name={r.username} avatar={r.avatar} avatarUrl={r.avatarUrl} frame={null} size={34} /></button>
                   <div className="flex-1 min-w-0">
                     <p className="font-display font-bold truncate" style={{ fontSize: 14, margin: 0, color: mine ? C.aqua : C.ink }}>{r.username}{mine ? ' · შენ' : ''}</p>
-                    <p className="font-mono truncate" style={{ fontSize: 10.5, margin: 0, color: C.mute }}>
+                    <p className="font-mono truncate" style={{ fontSize: 11.5, margin: 0, color: C.mute }}>
                       {scope === 'all'
                         ? `🥇${r.wins} · 🥈${r.silver} · 🥉${r.bronze} · რეკორდი ${fmt(r.best)}`
                         : scope === 'day' ? 'დღევანდელი საუკეთესო' : r.day ? `ითამაშა ${r.day}` : ''}
@@ -322,7 +322,7 @@ export function BoardScreen({ onBack, onGhost, onDuel }: { onBack: () => void; o
                   <span className="font-display font-black" style={{ fontSize: scope === 'all' ? 19 : 18, color: C.gold }}>{scope === 'all' ? r.wins : fmt(r.score)}</span>
                   {challengeable && (
                     <button onClick={() => setPick(r)} aria-label={`გამოწვევა: ${r.username}`} className="active:scale-90 transition-transform font-display font-bold"
-                      style={{ height: 34, padding: '0 10px', borderRadius: 12, fontSize: 15, background: 'linear-gradient(135deg,#ffd24a,#ff9f1c)', color: '#3a2000', border: '1px solid rgba(255,255,255,0.4)' }}>⚔️</button>
+                      style={{ minHeight: 44, minWidth: 48, padding: '0 10px', borderRadius: 12, fontSize: 15, background: 'linear-gradient(135deg,#ffd24a,#ff9f1c)', color: '#3a2000', border: '1px solid rgba(255,255,255,0.4)' }}>⚔️</button>
                   )}
                 </div>
               </Card>
@@ -337,12 +337,12 @@ export function BoardScreen({ onBack, onGhost, onDuel }: { onBack: () => void; o
               <PlayerAvatar name={pick.username} avatar={pick.avatar} avatarUrl={pick.avatarUrl} frame={null} size={44} />
               <div className="flex-1 min-w-0">
                 <p className="font-display font-black truncate" style={{ fontSize: 17, margin: 0 }}>⚔️ {pick.username}</p>
-                <p className="font-mono" style={{ fontSize: 11.5, margin: 0, color: C.mute }}>{fmt(pick.score)} ქულა</p>
+                <p className="font-mono" style={{ fontSize: 12, margin: 0, color: C.mute }}>{fmt(pick.score)} ქულა</p>
               </div>
             </div>
             <BigButton tone="sun" sub="იგივე ტბა, მისი ნასროლები მოჩვენებად — დაჯექი და გაჯობე" onClick={() => { const r = pick; setPick(null); onGhost(r, scope === 'day' ? 'day' : 'best'); }}>👻 დაეჯიბრე მის რეკორდს</BigButton>
             <BigButton tone="aqua" sub="ორივე ერთდროულად ვთამაშობთ · მოწვევა გაეგზავნება" onClick={() => { const r = pick; setPick(null); onDuel(r); }}>⚔️ ცოცხალი დუელი</BigButton>
-            <button onClick={() => setPick(null)} className="font-mono" style={{ fontSize: 12.5, color: C.mute, padding: 6 }}>გაუქმება</button>
+            <button onClick={() => setPick(null)} className="font-mono" style={{ fontSize: 13, color: C.mute, minHeight: 44, padding: 6 }}>გაუქმება</button>
           </div>
         </div>
       )}
@@ -404,11 +404,11 @@ export function HowToScreen({ onBack }: { onBack: () => void }) {
               <span className="font-display font-black" style={{ fontSize: 14, width: 54, textAlign: 'right', color: KINDS[f.k].pts >= 0 ? C.gold : C.red }}>{KINDS[f.k].pts > 0 ? `+${KINDS[f.k].pts}` : KINDS[f.k].pts === 0 ? '😵' : KINDS[f.k].pts}</span>
               <div className="flex-1 min-w-0">
                 <p className="font-display font-bold" style={{ fontSize: 13.5, margin: 0 }}>{f.name}</p>
-                <p className="font-mono" style={{ fontSize: 11, margin: 0, color: C.mute }}>{f.note}</p>
+                <p className="font-mono" style={{ fontSize: 12, margin: 0, color: C.mute }}>{f.note}</p>
               </div>
             </div>
           ))}
-          <p className="font-mono text-center" style={{ fontSize: 11, color: C.mute, margin: '6px 0 0' }}>ქულები საძირკველია — კომბო და ოქროს საათი ამრავლებს. რაუნდის დრო: {Math.round(ROUND_MS / 1000)} წამი.</p>
+          <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '6px 0 0' }}>ქულები საძირკველია — კომბო და ოქროს საათი ამრავლებს. რაუნდის დრო: {Math.round(ROUND_MS / 1000)} წამი.</p>
         </div>
       </div>
     </Shell>

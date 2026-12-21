@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useFullscreenOverlay } from '@/lib/overlayGuard';
 import { useAuthStore } from '@/store/authStore';
@@ -37,7 +37,7 @@ function HowTo({ onBack }: { onBack: () => void }) {
             {line('ჰოსტმა შეიძლება ჩართოს. მეორე რაუნდიდან ზოგჯერ დავალებას გარიგება ემატება: ☝️ ერთი ხაზით (კალამი ვეღარ აიღება), 🙈 დახუჭული თვალით (ხაზები არ ჩანს სანამ დრო არ გავა), ⚫ მხოლოდ შავი ფერი, ⚡ ნახევარი დრო.')}
           </Card>
           <Card><Label>რჩევები</Label>
-            {TIPS.map(t => line(`• ${t}`))}
+            {TIPS.map(t => <Fragment key={t}>{line(`• ${t}`)}</Fragment>)}
           </Card>
           <Card><Label>ოთახი</Label>
             {line('3-დან 16 მოთამაშემდე. ჰოსტი ირჩევს რაუნდების რაოდენობას (3, 5, 8), ხატვის დროს (30–90 წმ) და ცელქ რაუნდებს. შეგიძლია მაყურებლადაც შეხვიდე და ხმის მიცემასაც უყურო; ოთახში ხმოვანი ჩატია — ვინც ხატავს, ერთმანეთს ეცინება.')}

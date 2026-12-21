@@ -99,10 +99,12 @@ export function DrawPad({ strokesRef, twist, locked, onChange }: { strokesRef: M
     <div className="flex flex-col" style={{ gap: 8 }} data-testid="gal-pad">
       <canvas ref={cv} data-testid="gal-canvas" aria-label="ტილო" style={{ width: '100%', aspectRatio: `${BOARD_W} / ${BOARD_H}`, display: 'block', borderRadius: 14, background: PAPER, border: '3px solid rgba(255,255,255,.35)', touchAction: 'none', cursor: locked ? 'not-allowed' : 'crosshair', boxShadow: '0 8px 24px rgba(0,0,0,.35)' }} />
       {twist !== 'mono' && (
-        <div className="flex flex-wrap justify-center" style={{ gap: 6 }} role="group" aria-label="ფერები">
+        <div className="flex flex-wrap justify-center" style={{ gap: 0 }} role="group" aria-label="ფერები">
           {PALETTE.map((p, i) => (
             <button key={p} onClick={() => setColor(i)} disabled={locked} aria-label={COLOR_NAMES[i]} aria-pressed={color === i} data-testid={`gal-color-${i}`}
-              style={{ width: 30, height: 30, borderRadius: 15, background: p, border: color === i ? '3px solid #fff' : '2px solid rgba(255,255,255,.35)', boxShadow: color === i ? '0 0 0 2px #ff8a5c' : undefined, transform: color === i ? 'scale(1.15)' : undefined }} />
+              className="flex items-center justify-center" style={{ width: 40, height: 44 }}>
+              <span aria-hidden style={{ width: 30, height: 30, borderRadius: 15, background: p, border: color === i ? '3px solid #fff' : '2px solid rgba(255,255,255,.35)', boxShadow: color === i ? '0 0 0 2px #ff8a5c' : undefined, transform: color === i ? 'scale(1.15)' : undefined }} />
+            </button>
           ))}
         </div>
       )}

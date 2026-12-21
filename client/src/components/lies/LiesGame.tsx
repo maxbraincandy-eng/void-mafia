@@ -16,6 +16,7 @@ import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { Countdown, WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName, TableNameList, AddBotButton, BotRemove, BotLine } from '@/components/ui/tableUi';
+import { Button } from '@/components/ui/kit';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
 import type { LiesPublicState } from '@/types/lies';
@@ -136,10 +137,10 @@ export function LiesGame() {
   const doneStrip = (
     <div className="flex flex-wrap justify-center mb-4" style={{ gap: 8 }}>
       {match.players.map(p => (
-        <button key={p.userId} onClick={() => pickPlayer(p)} aria-label={p.nickname} className="relative active:scale-90 transition-transform">
+        <button key={p.userId} onClick={() => pickPlayer(p)} aria-label={p.nickname} className="relative vmk-hit active:scale-90 transition-transform">
           <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={30} dim={!p.connected} />
           {p.userId === match.hostId && <span className="absolute" style={{ top: -4, right: -4 }}><CrownIcon size={11} /></span>}
-          {p.done && <span className="absolute flex items-center justify-center rounded-full" style={{ bottom: -3, right: -3, width: 14, height: 14, fontSize: 9, background: '#22c55e', color: '#fff' }}>✓</span>}
+          {p.done && <span className="absolute flex items-center justify-center rounded-full" style={{ bottom: -3, right: -3, width: 14, height: 14, fontSize: 10, background: '#22c55e', color: '#fff' }}>✓</span>}
         </button>
       ))}
     </div>
@@ -148,17 +149,17 @@ export function LiesGame() {
   /** A scoreboard line: a player, tappable; or somebody who left, dimmed. */
   const scoreRow = (p: { userId: string; nickname: string; avatar: string; avatarUrl: string | null; frame: string | null; score: number }, rank: string, opts: { gone?: boolean; win?: boolean; big?: boolean }) => (
     <button key={p.userId} onClick={() => (opts.gone ? pickDeparted(p.userId) : pickPlayer(p as Player))}
-      className={`w-full flex items-center gap-3 px-3 ${opts.big ? 'py-2.5 rounded-xl' : 'py-1.5 rounded-lg'} text-left active:scale-[0.98] transition-transform`}
+      className={`w-full flex items-center gap-3 px-3 min-h-[44px] ${opts.big ? 'py-2.5 rounded-xl' : 'py-1.5 rounded-lg'} text-left active:scale-[0.98] transition-transform`}
       style={{
         background: opts.win ? `${ACCENT}18` : 'rgba(255,255,255,0.03)',
         border: opts.big ? (opts.win ? `1px solid ${ACCENT}66` : '1px solid rgba(255,255,255,0.06)') : 'none',
         opacity: opts.gone ? 0.45 : 1,
       }}>
-      <span className="font-mono text-[12px] w-6" style={{ color: rank === '1' || rank === '🥇' ? ACCENT : 'rgba(255,255,255,0.3)' }}>{rank}</span>
+      <span className="font-mono text-[12px] w-6" style={{ color: rank === '1' || rank === '🥇' ? ACCENT : 'rgba(255,255,255,0.6)' }}>{rank}</span>
       <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={opts.big ? 26 : 22} dim={opts.gone} />
       <span className={`flex-1 font-mono ${opts.big ? 'text-[13px]' : 'text-[12px]'} text-white truncate`}><TableName userId={p.userId} name={p.nickname} /></span>
       {!opts.gone && p.userId === match.hostId && <CrownIcon size={13} />}
-      {opts.gone && <span className="font-mono text-[10px] text-white/50">გავიდა</span>}
+      {opts.gone && <span className="font-mono text-[12px] text-white/60">გავიდა</span>}
       <span className={`font-mono ${opts.big ? 'text-[15px]' : 'text-[13px]'} font-bold`} style={{ color: ACCENT }}>{p.score}</span>
     </button>
   );
@@ -184,10 +185,10 @@ export function LiesGame() {
       {/* Top bar */}
       <div className="flex-shrink-0 px-4 pt-[calc(env(safe-area-inset-top,0px)+12px)] pb-2.5" style={{ borderBottom: `1px solid ${ACCENT}22` }}>
         <div className="flex items-center justify-between gap-2">
-          <DoorButton onClick={() => setShowExit(true)} />
+          <DoorButton onClick={() => setShowExit(true)} style={{ height: 44 }} />
           <div className="min-w-0 flex-1">
             <p className="font-display font-black text-white leading-none truncate" style={{ fontSize: 15 }}>ტყუილების ოსტატი 🎭</p>
-            <p className="font-mono text-[10px] mt-1 truncate" style={{ color: 'rgba(255,255,255,0.4)' }}>
+            <p className="font-mono text-[12px] mt-1 leading-snug" style={{ color: 'rgba(255,255,255,0.62)' }}>
               კოდი <span style={{ color: ACCENT, letterSpacing: 2 }}>{match.code}</span>
               {match.status !== 'waiting' && match.status !== 'finished' && <> · რაუნდი {match.round}/{match.settings.rounds}</>}
             </p>
@@ -214,7 +215,7 @@ export function LiesGame() {
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4">
+      <div className="flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-28">
         <div className="max-w-xl mx-auto">
           <AnimatePresence mode="wait">
 
@@ -226,7 +227,7 @@ export function LiesGame() {
                     სისტემა გაჩვენებთ კითხვას გამოტოვებული პასუხით. თითოეული თქვენგანი წერს <b style={{ color: ACCENT }}>ყალბ პასუხს</b> — ტყუილს, რომ სხვები მოატყუოს.
                     შემდეგ ყველა ეძებს <b style={{ color: '#7fe0a0' }}>ნამდვილ პასუხს</b> ტყუილებს შორის.
                   </p>
-                  <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px]" style={{ color: 'rgba(255,255,255,0.5)' }}>
+                  <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[12px]" style={{ color: 'rgba(255,255,255,0.68)' }}>
                     <span>🎯 ნამდვილის პოვნა: <b style={{ color: '#7fe0a0' }}>+1000</b></span>
                     <span>😈 ვინც შენს ტყუილს აირჩევს: <b style={{ color: ACCENT }}>+500</b></span>
                   </div>
@@ -240,29 +241,27 @@ export function LiesGame() {
                   </div>
                 )}
 
-                <p className="font-mono text-[11px] uppercase tracking-widest text-white/35 mb-2">მოთამაშეები {match.players.length}/{match.maxPlayers}</p>
+                <p className="font-mono text-[12px] uppercase tracking-widest text-white/55 mb-2">მოთამაშეები {match.players.length}/{match.maxPlayers}</p>
                 {isHost && !amSpectator && match.players.length < match.maxPlayers && <div className="flex justify-center mb-2"><AddBotButton onAdd={() => useLiesStore.getState().addBot()} accent={ACCENT} testId="lies-add-bot" /></div>}
                 <BotLine players={match.players} />
                 <div className="space-y-1.5">
                   {sorted.map(p => (<div key={p.userId} className="flex items-center gap-2">
-                    <button onClick={() => pickPlayer(p)} className="flex-1 min-w-0 flex items-center gap-3 px-3 py-2 rounded-xl text-left active:scale-[0.98] transition-transform" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}>
+                    <button onClick={() => pickPlayer(p)} className="flex-1 min-w-0 flex items-center gap-3 px-3 py-2 min-h-[48px] rounded-xl text-left active:scale-[0.98] transition-transform" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}>
                       <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={28} dim={!p.connected} />
                       <span className="flex-1 font-mono text-[13px] text-white truncate"><TableName userId={p.userId} name={p.nickname} />{p.userId === match.myUserId && ' (შენ)'}</span>
                       {p.userId === match.hostId && <CrownIcon size={15} />}
-                      {!p.connected && <span className="font-mono text-[10px] text-white/25">გასული</span>}
+                      {!p.connected && <span className="font-mono text-[12px] text-white/55">გასული</span>}
                     </button>
                     {isHost && p.bot && !amSpectator && <BotRemove onRemove={() => useLiesStore.getState().removeBot(p.userId)} testId="lies-remove-bot" />}
                   </div>))}
                 </div>
 
                 {isHost ? (
-                  <button onClick={() => { SFX.click?.(); startMatch(); }} disabled={match.players.length < 3}
-                    className="mt-5 w-full py-3.5 rounded-2xl font-display font-bold text-white text-[15px] disabled:opacity-40"
-                    style={{ background: `linear-gradient(135deg, ${ACCENT}, #6d28d9)` }}>
-                    {match.players.length < 3 ? `საჭიროა კიდევ ${3 - match.players.length} მოთამაშე` : '🚀 დაწყება'}
-                  </button>
+                  <Button accent={ACCENT} size="lg" block icon={match.players.length < 3 ? undefined : 'play'} className="mt-5" onClick={() => { SFX.click?.(); startMatch(); }} disabled={match.players.length < 3}>
+                    {match.players.length < 3 ? `საჭიროა კიდევ ${3 - match.players.length} მოთამაშე` : 'დაწყება'}
+                  </Button>
                 ) : (
-                  <p className="mt-5 text-center font-mono text-[12px] text-white/40 animate-pulse">{amSpectator ? 'ჰოსტი დაიწყებს თამაშს…' : 'ველოდებით, სანამ ჰოსტი დაიწყებს…'}</p>
+                  <p className="mt-5 text-center font-mono text-[13px] text-white/60 animate-pulse">{amSpectator ? 'ჰოსტი დაიწყებს თამაშს…' : 'ველოდებით, სანამ ჰოსტი დაიწყებს…'}</p>
                 )}
               </motion.div>
             )}
@@ -270,7 +269,7 @@ export function LiesGame() {
             {/* ── WRITING ──────────────────────────────────────────────── */}
             {match.status === 'writing' && (
               <motion.div key="write" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-                <p className="font-mono text-[10px] uppercase tracking-[0.3em] text-center mb-3" style={{ color: `${ACCENT}cc` }}>{match.category}</p>
+                <p className="font-mono text-[12px] uppercase tracking-[0.25em] text-center mb-3" style={{ color: `${ACCENT}cc` }}>{match.category}</p>
                 <div className="rounded-2xl p-5 mb-4 text-center" style={{ background: `${ACCENT}0f`, border: `1px solid ${ACCENT}40`, boxShadow: `0 6px 30px ${ACCENT}14` }}>
                   <p className="font-display font-bold text-white" style={{ fontSize: 19, lineHeight: 1.35 }}>{match.prompt}</p>
                 </div>
@@ -280,38 +279,36 @@ export function LiesGame() {
                 {amSpectator ? (
                   <div className="rounded-2xl p-4 text-center" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
                     <p className="font-display font-bold text-white text-[15px]">✍️ მოთამაშეები ტყუილებს წერენ</p>
-                    <p className="font-mono text-[11px] text-white/40 mt-2 animate-pulse">დაწერა: {match.players.filter(p => p.done).length}/{match.players.filter(p => p.connected).length}</p>
+                    <p className="font-mono text-[12px] text-white/60 mt-2 animate-pulse">დაწერა: {match.players.filter(p => p.done).length}/{match.players.filter(p => p.connected).length}</p>
                   </div>
                 ) : me?.done ? (
                   <div className="rounded-2xl p-4 text-center" style={{ background: 'rgba(127,224,160,0.08)', border: '1px solid rgba(127,224,160,0.3)' }}>
                     <p className="text-3xl mb-2">✅</p>
                     <p className="font-display font-bold text-white text-[15px]">შენი ტყუილი გაიგზავნა!</p>
-                    <p className="font-mono text-[12px] text-white/50 mt-1 truncate">„{match.myBluff}"</p>
-                    <p className="font-mono text-[11px] text-white/40 mt-3 animate-pulse">ველოდებით სხვებს… ({match.players.filter(p => p.done).length}/{match.players.filter(p => p.connected).length})</p>
+                    <p className="font-mono text-[13px] text-white/65 mt-1 truncate">„{match.myBluff}"</p>
+                    <p className="font-mono text-[12px] text-white/60 mt-3 animate-pulse">ველოდებით სხვებს… ({match.players.filter(p => p.done).length}/{match.players.filter(p => p.connected).length})</p>
                   </div>
                 ) : match.bluffRejected ? (
                   <div className="rounded-2xl p-4 text-center" style={{ background: 'rgba(255,107,107,0.08)', border: '1px solid rgba(255,107,107,0.35)' }}>
                     <p className="text-3xl mb-2">🤨</p>
                     <p className="font-display font-bold text-white text-[15px]">ეს ხომ ნამდვილი პასუხია!</p>
-                    <p className="font-mono text-[12px] text-white/55 mt-1">კარგი მცდელობაა, მაგრამ სხვა ტყუილი მოიფიქრე.</p>
-                    <button onClick={retryBluff} className="mt-3 px-6 py-2 rounded-xl font-display font-bold text-white text-[13px]" style={{ background: `linear-gradient(135deg, ${ACCENT}, #6d28d9)` }}>ხელახლა</button>
+                    <p className="font-mono text-[13px] text-white/70 mt-1">კარგი მცდელობაა, მაგრამ სხვა ტყუილი მოიფიქრე.</p>
+                    <Button accent={ACCENT} className="mt-3" onClick={retryBluff}>ხელახლა</Button>
                   </div>
                 ) : (
                   <div>
-                    <p className="font-mono text-[11px] text-white/45 mb-2">✍️ დაწერე დამაჯერებელი ტყუილი, რომ სხვები მოატყუო:</p>
+                    <p className="font-mono text-[13px] text-white/70 mb-2">✍️ დაწერე დამაჯერებელი ტყუილი, რომ სხვები მოატყუო:</p>
                     <textarea value={draft} onChange={e => setDraft(e.target.value.slice(0, 60))} maxLength={60}
                       onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendBluff(); } }}
                       placeholder="შენი ყალბი პასუხი…" rows={2} autoFocus
-                      className="w-full bg-transparent font-display text-white text-[16px] placeholder-white/25 outline-none px-4 py-3 rounded-2xl resize-none"
+                      className="w-full bg-transparent font-display text-white text-[16px] placeholder-white/40 outline-none px-4 py-3 rounded-2xl resize-none"
                       style={{ border: `1px solid ${ACCENT}44`, background: 'rgba(255,255,255,0.03)' }} />
                     <div className="flex items-center justify-between mt-1">
-                      <span className="font-mono text-[10px] text-white/25">{draft.length}/60</span>
+                      <span className="font-mono text-[12px] text-white/50">{draft.length}/60</span>
                     </div>
-                    <button onClick={sendBluff} disabled={!draft.trim() || submitting}
-                      className="mt-2 w-full py-3.5 rounded-2xl font-display font-bold text-white text-[15px] disabled:opacity-40"
-                      style={{ background: `linear-gradient(135deg, ${ACCENT}, #6d28d9)` }}>
-                      {submitting ? '…' : '😈 ტყუილის გაგზავნა'}
-                    </button>
+                    <Button accent={ACCENT} size="lg" block icon="send" className="mt-2" onClick={sendBluff} disabled={!draft.trim() || submitting} loading={submitting}>
+                      ტყუილის გაგზავნა
+                    </Button>
                   </div>
                 )}
               </motion.div>
@@ -320,7 +317,7 @@ export function LiesGame() {
             {/* ── GUESSING ─────────────────────────────────────────────── */}
             {match.status === 'guessing' && match.options && (
               <motion.div key="guess" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-                <p className="font-mono text-[10px] uppercase tracking-[0.3em] text-center mb-3" style={{ color: `${ACCENT}cc` }}>{match.category}</p>
+                <p className="font-mono text-[12px] uppercase tracking-[0.25em] text-center mb-3" style={{ color: `${ACCENT}cc` }}>{match.category}</p>
                 <div className="rounded-2xl p-4 mb-4 text-center" style={{ background: `${ACCENT}0f`, border: `1px solid ${ACCENT}40` }}>
                   <p className="font-display font-bold text-white" style={{ fontSize: 17, lineHeight: 1.35 }}>{match.prompt}</p>
                 </div>
@@ -328,14 +325,14 @@ export function LiesGame() {
                 {doneStrip}
 
                 {amSpectator ? (
-                  <p className="font-mono text-[12px] text-center text-white/55 mb-3">🕵️ რომელია ნამდვილი? აირჩია: {match.players.filter(p => p.done).length}/{match.players.filter(p => p.connected).length}</p>
+                  <p className="font-mono text-[13px] text-center text-white/70 mb-3">🕵️ რომელია ნამდვილი? აირჩია: {match.players.filter(p => p.done).length}/{match.players.filter(p => p.connected).length}</p>
                 ) : me?.done ? (
                   <div className="rounded-2xl p-4 text-center mb-3" style={{ background: 'rgba(127,224,160,0.06)', border: '1px solid rgba(127,224,160,0.25)' }}>
                     <p className="font-display font-bold text-white text-[14px]">✅ არჩევანი გააკეთე</p>
-                    <p className="font-mono text-[11px] text-white/40 mt-1 animate-pulse">ველოდებით სხვებს… ({match.players.filter(p => p.done).length}/{match.players.filter(p => p.connected).length})</p>
+                    <p className="font-mono text-[12px] text-white/60 mt-1 animate-pulse">ველოდებით სხვებს… ({match.players.filter(p => p.done).length}/{match.players.filter(p => p.connected).length})</p>
                   </div>
                 ) : (
-                  <p className="font-mono text-[12px] text-center text-white/55 mb-3">🕵️ რომელია ნამდვილი პასუხი?</p>
+                  <p className="font-mono text-[13px] text-center text-white/70 mb-3">🕵️ რომელია ნამდვილი პასუხი?</p>
                 )}
 
                 <div className="space-y-2">
@@ -350,7 +347,7 @@ export function LiesGame() {
                           opacity: o.mine ? 0.5 : 1,
                         }}>
                         <span className="font-display text-white text-[15px]">{o.text}</span>
-                        {o.mine && <span className="ml-2 font-mono text-[10px]" style={{ color: ACCENT }}>(შენი ტყუილი)</span>}
+                        {o.mine && <span className="ml-2 font-mono text-[12px]" style={{ color: ACCENT }}>(შენი ტყუილი)</span>}
                         {picked && <span className="ml-2">✅</span>}
                       </button>
                     );
@@ -363,7 +360,7 @@ export function LiesGame() {
             {match.status === 'reveal' && match.reveal && (
               <motion.div key="reveal" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
                 <div className="rounded-2xl p-4 mb-4 text-center" style={{ background: 'rgba(127,224,160,0.08)', border: '1px solid rgba(127,224,160,0.35)' }}>
-                  <p className="font-mono text-[10px] uppercase tracking-widest text-white/40 mb-1">ნამდვილი პასუხი</p>
+                  <p className="font-mono text-[12px] uppercase tracking-widest text-white/60 mb-1">ნამდვილი პასუხი</p>
                   <p className="font-display font-black" style={{ fontSize: 20, color: '#7fe0a0' }}>{match.reveal.truth}</p>
                 </div>
 
@@ -377,11 +374,11 @@ export function LiesGame() {
                         <span>{e.isTruth ? '🎯' : '😈'}</span>
                         <span className="font-display font-bold text-white text-[15px] flex-1">{e.text}</span>
                       </div>
-                      <p className="font-mono text-[11px] mt-1" style={{ color: 'rgba(255,255,255,0.45)' }}>
+                      <p className="font-mono text-[12px] mt-1" style={{ color: 'rgba(255,255,255,0.65)' }}>
                         {e.isTruth ? 'ნამდვილი პასუხი' : e.authorNames.length ? `ტყუილი: ${e.authorNames.join(', ')}` : 'ტყუილი'}
                       </p>
                       {e.pickedBy.length > 0 && (
-                        <p className="font-mono text-[11px] mt-1" style={{ color: e.isTruth ? '#7fe0a0' : '#f0a5a5' }}>
+                        <p className="font-mono text-[12px] mt-1" style={{ color: e.isTruth ? '#7fe0a0' : '#f0a5a5' }}>
                           აირჩია: <TableNameList people={e.pickedBy} />
                         </p>
                       )}
@@ -392,7 +389,7 @@ export function LiesGame() {
                 {/* Round score deltas */}
                 {match.reveal.deltas.length > 0 && (
                   <div className="mt-4">
-                    <p className="font-mono text-[10px] uppercase tracking-widest text-white/35 mb-2">ამ რაუნდის ქულები</p>
+                    <p className="font-mono text-[12px] uppercase tracking-widest text-white/55 mb-2">ამ რაუნდის ქულები</p>
                     <div className="space-y-1">
                       {match.reveal.deltas.map(d => (
                         <div key={d.userId} className="flex items-center justify-between px-3 py-1.5 rounded-lg" style={{ background: 'rgba(255,255,255,0.03)' }}>
@@ -406,7 +403,7 @@ export function LiesGame() {
 
                 {/* Standings */}
                 <div className="mt-4">
-                  <p className="font-mono text-[10px] uppercase tracking-widest text-white/35 mb-2">ჯამური ცხრილი</p>
+                  <p className="font-mono text-[12px] uppercase tracking-widest text-white/55 mb-2">ჯამური ცხრილი</p>
                   <div className="space-y-1">
                     {sorted.map((p, i) => scoreRow(p, String(i + 1), {}))}
                     {departed.map(d => scoreRow(d, '–', { gone: true }))}
@@ -414,11 +411,11 @@ export function LiesGame() {
                 </div>
 
                 {canAdvance ? (
-                  <button onClick={() => { SFX.click?.(); nextRound(); }} className="mt-5 w-full py-3.5 rounded-2xl font-display font-bold text-white text-[15px]" style={{ background: `linear-gradient(135deg, ${ACCENT}, #6d28d9)` }}>
-                    {match.round >= match.settings.rounds ? '🏁 საბოლოო შედეგები' : '➡️ შემდეგი რაუნდი'}
-                  </button>
+                  <Button accent={ACCENT} size="lg" block icon={match.round >= match.settings.rounds ? 'trophy' : 'chevronRight'} className="mt-5" onClick={() => { SFX.click?.(); nextRound(); }}>
+                    {match.round >= match.settings.rounds ? 'საბოლოო შედეგები' : 'შემდეგი რაუნდი'}
+                  </Button>
                 ) : (
-                  <p className="mt-5 text-center font-mono text-[12px] text-white/40 animate-pulse">ველოდებით ჰოსტს…</p>
+                  <p className="mt-5 text-center font-mono text-[13px] text-white/60 animate-pulse">ველოდებით ჰოსტს…</p>
                 )}
               </motion.div>
             )}
@@ -430,7 +427,7 @@ export function LiesGame() {
                   <div className="py-10">
                     <p className="text-4xl mb-3">👋</p>
                     <p className="font-display font-bold text-white text-lg">თამაში დასრულდა</p>
-                    <p className="font-mono text-[12px] text-white/45 mt-1">მოთამაშეები წავიდნენ — სათამაშოდ საკმარისი აღარ დარჩა.</p>
+                    <p className="font-mono text-[13px] text-white/65 mt-1">მოთამაშეები წავიდნენ — სათამაშოდ საკმარისი აღარ დარჩა.</p>
                   </div>
                 ) : (
                   <GameResults title="ტყუილების ოსტატი" accent={ACCENT} mine={match.myUserId} isHost={isHost} spectator={amSpectator} onRematch={() => { SFX.click?.(); rematch(); }} onLobby={() => { void toLobbyTable('lies', match.id); }} onExit={() => setShowExit(true)} shareTitle="ტყუილების ოსტატი · voidmafia.one" testId="lies-results"
@@ -441,10 +438,10 @@ export function LiesGame() {
                 )}
                 {match.dissolved && <div className="mt-6 flex gap-2">
                   {isHost && !match.dissolved && (
-                    <button onClick={() => { SFX.click?.(); rematch(); }} className="flex-1 py-3 rounded-2xl font-display font-bold text-white text-[14px]" style={{ background: `linear-gradient(135deg, ${ACCENT}, #6d28d9)` }}>🔄 ხელახლა</button>
+                    <Button accent={ACCENT} icon="refresh" className="flex-1" onClick={() => { SFX.click?.(); rematch(); }}>ხელახლა</Button>
                   )}
                   {/* The same question as the door: stay at the table (and on its voice), or really go. */}
-                  <button onClick={() => setShowExit(true)} className="flex-1 py-3 rounded-2xl font-mono text-[13px]" style={{ color: 'rgba(255,255,255,0.6)', border: '1px solid rgba(255,255,255,0.15)' }}>გასვლა</button>
+                  <Button variant="secondary" icon="logout" className="flex-1" onClick={() => setShowExit(true)}>გასვლა</Button>
                 </div>}
               </motion.div>
             )}
@@ -458,7 +455,7 @@ export function LiesGame() {
         {error && (
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
             onClick={clearError}
-            className="fixed bottom-6 left-1/2 -translate-x-1/2 px-4 py-2.5 rounded-xl font-mono text-[12px] z-[560]"
+            className="fixed bottom-6 left-1/2 -translate-x-1/2 px-4 py-3 rounded-xl font-mono text-[13px] z-[560]"
             style={{ background: 'rgba(255,60,80,0.95)', color: '#fff' }}>
             {error}
           </motion.div>

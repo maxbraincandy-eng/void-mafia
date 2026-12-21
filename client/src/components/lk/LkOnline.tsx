@@ -46,13 +46,13 @@ export function OnlineHome({ nickname, onBack }: { nickname: string; onBack: () 
                 style={{ padding: '22px 12px', borderRadius: 20, background: 'linear-gradient(135deg,#3ddc84,#1fae8a)', color: '#04210f', boxShadow: '0 8px 22px rgba(0,0,0,0.25)' }}>
                 <span style={{ display: 'flex', justifyContent: 'center', marginBottom: 6 }}><LkIcon size={36} /></span>
                 <span className="font-display font-bold" style={{ display: 'block', fontSize: 18 }}>თამაში</span>
-                <span className="font-mono" style={{ display: 'block', fontSize: 11, marginTop: 2, opacity: 0.8 }}>შექმენი ოთახი ან შეუერთდი მეგობრებს</span>
+                <span className="font-mono" style={{ display: 'block', fontSize: 12, marginTop: 2, opacity: 0.8 }}>შექმენი ოთახი ან შეუერთდი მეგობრებს</span>
               </button>
               <button onClick={() => setMode('watch')} data-testid="lk-mode-watch" className="w-full text-center active:scale-[0.98] transition-transform"
                 style={{ padding: '22px 12px', borderRadius: 20, background: C.panel, border: `1px solid ${C.line}`, color: C.ink }}>
                 <span style={{ display: 'flex', justifyContent: 'center', marginBottom: 6 }}><EyeIcon size={30} color={ACCENT} /></span>
                 <span className="font-display font-bold" style={{ display: 'block', fontSize: 18 }}>ყურება</span>
-                <span className="font-mono" style={{ display: 'block', fontSize: 11, marginTop: 2, color: C.mute }}>უყურე და მოუსმინე — შენი ხმა არავის ესმის</span>
+                <span className="font-mono" style={{ display: 'block', fontSize: 12, marginTop: 2, color: C.mute }}>უყურე და მოუსმინე — შენი ხმა არავის ესმის</span>
               </button>
             </div>
           )}
@@ -70,10 +70,10 @@ export function OnlineHome({ nickname, onBack }: { nickname: string; onBack: () 
                     <div className="flex items-center" style={{ gap: 10 }}>
                       <div className="flex-1 min-w-0">
                         <p className="font-display font-bold truncate" style={{ fontSize: 14, margin: 0 }}>{m.hostName}</p>
-                        <p className="font-mono" style={{ fontSize: 11, margin: 0, color: C.mute }}>{m.code} · {m.playerCount}/{m.maxPlayers} · ლობი</p>
+                        <p className="font-mono" style={{ fontSize: 12, margin: 0, color: C.mute }}>{m.code} · {m.playerCount}/{m.maxPlayers} · ლობი</p>
                       </div>
                       <button onClick={() => join(m.code)} disabled={busy} className="font-display font-bold"
-                        style={{ height: 36, padding: '0 14px', borderRadius: 12, fontSize: 13, color: ACCENT, background: 'rgba(61,220,132,0.14)', border: '1px solid rgba(61,220,132,0.55)' }}>შესვლა</button>
+                        style={{ height: 44, padding: '0 16px', borderRadius: 12, fontSize: 13, color: ACCENT, background: 'rgba(61,220,132,0.14)', border: '1px solid rgba(61,220,132,0.55)' }}>შესვლა</button>
                     </div>
                   </Card>
                 ))}
@@ -111,14 +111,14 @@ function WatchRow({ item, busy, onWatch }: { item: LkWatchItem; busy: boolean; o
         <div className="flex-1 min-w-0">
           <p className="font-display font-bold truncate" style={{ fontSize: 14, margin: 0 }}>{item.hostName}</p>
           <div className="flex items-center flex-wrap" style={{ gap: 8, marginTop: 2 }}>
-            <span className="font-mono" style={{ fontSize: 11, color: C.mute, letterSpacing: 2 }}>{item.code}</span>
-            <span className="font-mono" style={{ fontSize: 11, color: C.mute }}>{item.playerCount}/{item.maxPlayers}</span>
-            <span className="font-mono" style={{ fontSize: 11, color: st.color }}>{st.text}</span>
-            {item.spectatorCount > 0 && <span className="inline-flex items-center font-mono" style={{ gap: 3, fontSize: 11, color: C.mute }}><EyeIcon size={11} color={C.mute} />{item.spectatorCount}</span>}
+            <span className="font-mono" style={{ fontSize: 12, color: C.mute, letterSpacing: 2 }}>{item.code}</span>
+            <span className="font-mono" style={{ fontSize: 12, color: C.mute }}>{item.playerCount}/{item.maxPlayers}</span>
+            <span className="font-mono" style={{ fontSize: 12, color: st.color }}>{st.text}</span>
+            {item.spectatorCount > 0 && <span className="inline-flex items-center font-mono" style={{ gap: 3, fontSize: 12, color: C.mute }}><EyeIcon size={11} color={C.mute} />{item.spectatorCount}</span>}
           </div>
         </div>
         <button onClick={onWatch} disabled={busy} className="font-display font-bold"
-          style={{ height: 36, padding: '0 14px', borderRadius: 12, fontSize: 13, color: ACCENT, background: 'rgba(61,220,132,0.14)', border: '1px solid rgba(61,220,132,0.55)' }}>ყურება</button>
+          style={{ height: 44, padding: '0 16px', borderRadius: 12, fontSize: 13, color: ACCENT, background: 'rgba(61,220,132,0.14)', border: '1px solid rgba(61,220,132,0.55)' }}>ყურება</button>
       </div>
     </Card>
   );

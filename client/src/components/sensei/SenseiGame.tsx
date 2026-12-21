@@ -1,3 +1,4 @@
+import '@/styles/kit.css';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as RPointerEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -772,7 +773,7 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
         {toasts.map(t => (
           <div key={t.id} style={{ maxWidth: 330, width: '100%', padding: '6px 12px', borderRadius: 14, background: t.tone === 'ach' ? 'linear-gradient(180deg,#ffe08a,#f2b43a)' : t.tone === 'ability' ? 'linear-gradient(180deg,#9be08a,#4fb04a)' : 'rgba(36,16,11,0.92)', color: t.tone === 'info' ? C.ink : '#3a1d0a', border: '2px solid #2a1a14', boxShadow: '0 4px 0 rgba(0,0,0,0.35)', textAlign: 'center', animation: 'senseiPop .25s ease-out' }}>
             <div style={{ fontWeight: 900, fontSize: 13 }}>{t.tone === 'ach' ? '★ ' : ''}{t.title}</div>
-            {t.text && <div style={{ fontSize: 11, fontWeight: 600, marginTop: 1, opacity: 0.9, lineHeight: 1.25 }}>{t.text}</div>}
+            {t.text && <div style={{ fontSize: 12, fontWeight: 600, marginTop: 1, opacity: 0.9, lineHeight: 1.25 }}>{t.text}</div>}
           </div>
         ))}
       </div>
@@ -854,22 +855,22 @@ function HudView({ hud, width, soundOn, mic, onPause, onSound }: {
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 12px 5px 6px', borderRadius: 999, background: 'rgba(36,16,11,0.82)', border: `1px solid ${C.line}` }}>
             <Pic kind={yav ? 'medal' : 'kuchi'} size={32} />
             <div style={{ lineHeight: 1.1 }}>
-              <div style={{ fontSize: 10.5, fontWeight: 700, color: C.mute }}>{yav ? T.COOP.counter : T.COUNTER}</div>
+              <div style={{ fontSize: 11.5, fontWeight: 700, color: C.mute }}>{yav ? T.COOP.counter : T.COUNTER}</div>
               <div style={{ fontSize: 22, fontWeight: 900, color: C.gold }} aria-live="off">{hud.kuchebi}</div>
             </div>
           </div>
           <div style={{ width: narrow ? 138 : 170, padding: '4px 10px 6px', borderRadius: 12, background: 'rgba(36,16,11,0.72)', border: `1px solid ${C.line}` }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, fontWeight: 700, color: C.mute, marginBottom: 3 }}><span>{T.UI.energy}</span><span>{hud.energy}</span></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, fontWeight: 700, color: C.mute, marginBottom: 3 }}><span>{T.UI.energy}</span><span>{hud.energy}</span></div>
             <Bar value={hud.energy} max={MAX_ENERGY} color={hud.energy > 25 ? 'linear-gradient(90deg,#7ad07a,#c8f06a)' : 'linear-gradient(90deg,#f06a5a,#ffb04a)'} h={8} />
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 10px 3px 6px', borderRadius: 999, background: hud.hatless ? 'rgba(224,72,58,0.9)' : 'rgba(36,16,11,0.72)', border: `1px solid ${hud.hatless ? '#ffb0a8' : C.line}`, animation: hud.hatless ? 'senseiBlink .6s infinite' : undefined, width: 'fit-content' }}>
             <Pic kind={yav ? 'star' : 'cap'} size={22} />
-            <span style={{ fontSize: 11.5, fontWeight: 800, color: hud.hatless ? '#fff' : C.green }}>{hud.hatless ? (yav ? T.COOP.starOff : T.UI.capOff) : (yav ? T.COOP.starOn : T.UI.capOn)}</span>
+            <span style={{ fontSize: 12, fontWeight: 800, color: hud.hatless ? '#fff' : C.green }}>{hud.hatless ? (yav ? T.COOP.starOff : T.UI.capOff) : (yav ? T.COOP.starOn : T.UI.capOn)}</span>
           </div>
           {hud.partner && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '2px 10px 2px 4px', borderRadius: 999, background: 'rgba(36,16,11,0.72)', border: `1px solid ${hud.partner.role === 'yavela' ? 'rgba(142,197,255,0.6)' : 'rgba(255,201,74,0.55)'}`, width: 'fit-content', maxWidth: narrow ? 150 : 200 }}>
               <Pic kind={hud.partner.role === 'yavela' ? 'yface' : 'face'} size={26} />
-              <span style={{ fontSize: 11.5, fontWeight: 800, color: hud.partner.gone ? '#ff9a8a' : C.ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <span style={{ fontSize: 12, fontWeight: 800, color: hud.partner.gone ? '#ff9a8a' : C.ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {hud.partner.name}{hud.partner.gone ? ` · ${T.COOP.gone}` : hud.partner.done ? ` · ${T.COOP.atDoor}` : hud.partner.paused ? ` · ${T.COOP.paused}` : ''}
               </span>
             </div>
@@ -882,9 +883,9 @@ function HudView({ hud, width, soundOn, mic, onPause, onSound }: {
             <div style={narrow
               ? { position: 'absolute', left: 12, right: 12, top: 148, padding: '5px 10px 7px', borderRadius: 14, background: 'rgba(36,16,11,0.86)', border: `1px solid ${C.line}` }
               : { width: Math.min(320, width * 0.4), padding: '5px 10px 7px', borderRadius: 14, background: 'rgba(36,16,11,0.86)', border: `1px solid ${C.line}` }}>
-              <div style={{ fontSize: 11.5, fontWeight: 900, color: C.gold, textAlign: 'center', marginBottom: 3 }}>{hud.boss.name}</div>
+              <div style={{ fontSize: 12, fontWeight: 900, color: C.gold, textAlign: 'center', marginBottom: 3 }}>{hud.boss.name}</div>
               <Bar value={hud.boss.hp} max={hud.boss.max} color="linear-gradient(90deg,#f06a5a,#ffb04a)" h={10} />
-              <div style={{ fontSize: 10.5, fontWeight: 700, color: C.mute, textAlign: 'center', marginTop: 4, lineHeight: 1.25 }}>{T.UI.bossHint}</div>
+              <div style={{ fontSize: 11.5, fontWeight: 700, color: C.mute, textAlign: 'center', marginTop: 4, lineHeight: 1.25 }}>{T.UI.bossHint}</div>
             </div>
           )}
           {hud.waiting && (
@@ -917,7 +918,7 @@ function HudView({ hud, width, soundOn, mic, onPause, onSound }: {
 function RoundBtn({ children, onClick, label }: { children: ReactNode; onClick: () => void; label: string }) {
   return (
     <button type="button" aria-label={label} onClick={onClick}
-      style={{ width: 40, height: 40, borderRadius: 999, border: `1px solid ${C.line}`, background: 'rgba(36,16,11,0.82)', color: C.ink, fontWeight: 900, fontSize: 15, cursor: 'pointer', touchAction: 'manipulation' }}>
+      style={{ width: 44, height: 44, borderRadius: 999, border: `1px solid ${C.line}`, background: 'rgba(36,16,11,0.82)', color: C.ink, fontWeight: 900, fontSize: 15, cursor: 'pointer', touchAction: 'manipulation' }}>
       {children}
     </button>
   );
@@ -1071,7 +1072,7 @@ function TitleScreen({ w, h, fresh, total, onPlay, onCoop, onWorlds, onAch, onSe
           <Btn tone="quiet" onClick={onSettings}>{T.UI.settings} {sound ? '' : '·'}</Btn>
         </div>
       </div>
-      <button type="button" aria-label={T.UI.close} onClick={onClose} style={{ position: 'absolute', top: 10, right: 12, width: 40, height: 40, borderRadius: 999, border: `1px solid ${C.line}`, background: 'rgba(36,16,11,0.82)', color: C.ink, fontSize: 18, fontWeight: 900, cursor: 'pointer', pointerEvents: 'auto' }}>✕</button>
+      <button type="button" aria-label={T.UI.close} onClick={onClose} style={{ position: 'absolute', top: 10, right: 12, width: 44, height: 44, borderRadius: 999, border: `1px solid ${C.line}`, background: 'rgba(36,16,11,0.82)', color: C.ink, fontSize: 18, fontWeight: 900, cursor: 'pointer', pointerEvents: 'auto' }}>✕</button>
     </div>
   );
 }
@@ -1126,8 +1127,8 @@ function StageTile({ st, name, here, onPlay }: { st: StageInfo; name: string; he
         <span style={{ fontSize: 14, fontWeight: 900, color: done ? C.green : C.mute }}>{locked ? '🔒' : done ? '✓' : '▶'}</span>
       </div>
       <div style={{ fontSize: 12.5, fontWeight: 800, lineHeight: 1.22, overflowWrap: 'anywhere' }}>{name}</div>
-      {st.boss && <div style={{ fontSize: 10.5, fontWeight: 900, color: '#ff8f7a' }}>{T.UI.boss}</div>}
-      <div style={{ marginTop: 'auto', fontSize: 10.5, color: C.mute, lineHeight: 1.3 }}>
+      {st.boss && <div style={{ fontSize: 11.5, fontWeight: 900, color: '#ff8f7a' }}>{T.UI.boss}</div>}
+      <div style={{ marginTop: 'auto', fontSize: 11.5, color: C.mute, lineHeight: 1.3 }}>
         {locked ? T.UI.needPrevious : rec ? <>{rec.kuchebi}/{total} · {formatTime(rec.time)}{rec.capKept && <span style={{ color: C.green, fontWeight: 800 }}> · ✓ {T.UI.capOn}</span>}</> : ''}
       </div>
     </button>
@@ -1188,8 +1189,8 @@ function AchScreen({ save, onBack }: { save: Save; onBack: () => void }) {
 
 function Toggle({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) {
   return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={onClick}
-      style={{ width: 56, height: 32, borderRadius: 999, border: '2px solid #2a1a14', background: on ? 'linear-gradient(180deg,#9be08a,#4fb04a)' : 'rgba(255,255,255,0.14)', position: 'relative', cursor: 'pointer', flexShrink: 0 }}>
+    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={onClick} className="vmk-hit"
+      style={{ width: 56, height: 36, borderRadius: 999, border: '2px solid #2a1a14', background: on ? 'linear-gradient(180deg,#9be08a,#4fb04a)' : 'rgba(255,255,255,0.14)', position: 'relative', cursor: 'pointer', flexShrink: 0 }}>
       <span style={{ position: 'absolute', top: 2, left: on ? 26 : 2, width: 24, height: 24, borderRadius: 999, background: '#fff4de', border: '2px solid #2a1a14', transition: 'left 120ms' }} />
     </button>
   );
@@ -1293,7 +1294,7 @@ function DoneView({ r, last, onNext, onRetry, onLevels, onMenu }: { r: Result; l
           {stat(T.UI.time, formatTime(r.time))}
           {stat(T.UI.cap, r.capKept ? T.UI.capOn : T.UI.hatless, r.capKept)}
           {r.best > r.kuchebi && stat(T.UI.best, String(r.best))}
-          {r.replay && <div style={{ padding: '6px 0', fontSize: 11.5, color: C.mute, lineHeight: 1.35 }}>{T.UI.replayNote}</div>}
+          {r.replay && <div style={{ padding: '6px 0', fontSize: 12, color: C.mute, lineHeight: 1.35 }}>{T.UI.replayNote}</div>}
         </div>
         {r.fresh.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

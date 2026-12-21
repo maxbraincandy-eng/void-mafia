@@ -69,10 +69,10 @@ export function StatusChips({ room, onClick }: { room: GspState; onClick: () => 
   return (
     <>
       <button onClick={ghost ? undefined : onClick} data-testid="gsp-status" data-role={ghost ? 'ghost' : room.me.role ?? ''} className="font-display font-bold"
-        style={{ minHeight: 40, padding: '0 14px', borderRadius: 20, fontSize: 12.5, color: ghost ? C.mute : g ? '#7a0f2b' : '#0d4a1f', background: ghost ? '#ece6d6' : g ? '#ffd3de' : '#c9f2c6', border: `2px solid ${ghost ? '#c9bfa6' : g ? '#ff5d8f' : '#3fae5a'}`, boxShadow: '0 2px 0 rgba(0,0,0,.12)' }}>
+        style={{ minHeight: 44, padding: '0 14px', borderRadius: 20, fontSize: 12.5, color: ghost ? C.mute : g ? '#7a0f2b' : '#0d4a1f', background: ghost ? '#ece6d6' : g ? '#ffd3de' : '#c9f2c6', border: `2px solid ${ghost ? '#c9bfa6' : g ? '#ff5d8f' : '#3fae5a'}`, boxShadow: '0 2px 0 rgba(0,0,0,.12)' }}>
         {ghost ? S.chipGhost : g ? S.chipGossiper : S.chipVillager}
       </button>
-      {room.me.silenced && <span className="font-display font-bold inline-flex items-center" data-testid="gsp-silenced-chip" style={{ minHeight: 40, padding: '0 14px', borderRadius: 20, fontSize: 12.5, color: '#3b2a00', background: '#ffe9a8', border: '2px solid #f0b53a' }}>{S.chipSilenced}</span>}
+      {room.me.silenced && <span className="font-display font-bold inline-flex items-center" data-testid="gsp-silenced-chip" style={{ minHeight: 44, padding: '0 14px', borderRadius: 20, fontSize: 12.5, color: '#3b2a00', background: '#ffe9a8', border: '2px solid #f0b53a' }}>{S.chipSilenced}</span>}
     </>
   );
 }
@@ -115,7 +115,7 @@ function Picker({ room }: { room: GspState }) {
           {n.targets.map(id => { const p = byId.get(id); return p ? <Chip key={id} p={p} on={n.target === id} mark={n.target === id ? '🎯' : undefined} onClick={() => { void act({ target: id }); }} testId={`gsp-target-${id}`} size={34} /> : null; })}
         </div>
         <p className="font-display font-bold" style={{ margin: 0, fontSize: 12.5, color: C.mute }}>{S.gStep2}</p>
-        {!n.target && <p className="font-mono text-center" style={{ margin: 0, fontSize: 11.5, color: C.mute }}>{S.gPickTarget}</p>}
+        {!n.target && <p className="font-mono text-center" style={{ margin: 0, fontSize: 12, color: C.mute }}>{S.gPickTarget}</p>}
         <div className="flex flex-col" style={{ gap: 6 }} data-testid="gsp-options" data-count={n.options.length}>
           {n.options.map((o, i) => {
             const on = n.rumor === o.id;
@@ -127,7 +127,7 @@ function Picker({ room }: { room: GspState }) {
             );
           })}
         </div>
-        <p className="font-mono text-center" style={{ margin: 0, fontSize: 11, color: C.mute }}>{n.rumor !== null ? S.gRumorChosen : S.gTimeout}</p>
+        <p className="font-mono text-center" style={{ margin: 0, fontSize: 12, color: C.mute }}>{n.rumor !== null ? S.gRumorChosen : S.gTimeout}</p>
       </div>
     </Panel>
   );
@@ -151,7 +151,7 @@ export function Night({ room, stateAt, canPlay }: { room: GspState; stateAt: num
         <div style={{ width: 260 }}><TimeBar left={left} total={total} /></div>
         {!g && <p className="font-mono text-center" style={{ fontSize: 12, margin: 0, color: '#d6d9ff' }}>{S.nightSub}</p>}
         {canPlay && room.me.alive && !g && <p className="font-mono text-center" style={{ fontSize: 12, margin: 0, color: '#d6d9ff', maxWidth: 300 }} data-testid="gsp-night-wait">{S.nightWait}</p>}
-        {canPlay && room.me.alive && !g && <p className="font-mono text-center" style={{ fontSize: 11, margin: 0, color: '#aab0ff' }}>{S.nightChatClosed}</p>}
+        {canPlay && room.me.alive && !g && <p className="font-mono text-center" style={{ fontSize: 12, margin: 0, color: '#aab0ff' }}>{S.nightChatClosed}</p>}
         {canPlay && g && <Picker room={room} />}
         <div className="w-full pointer-events-none" style={{ marginTop: 'auto', paddingTop: 12 }}><Village night seed={room.n} /></div>
       </div>
@@ -201,7 +201,7 @@ export function Morning({ room, stateAt }: { room: GspState; stateAt: number }) 
         </div>
         {room.me.silenced && shh && <p className="font-display font-black text-center" role="status" data-testid="gsp-you-heard" style={{ margin: 0, padding: '10px 14px', borderRadius: 16, fontSize: 14, lineHeight: 1.5, color: '#3b2a00', background: '#ffe9a8', border: '2px solid #f0b53a', maxWidth: 420, animation: 'gspPop .4s both' }}>{S.youHeard}</p>}
         <div style={{ width: 240 }}><TimeBar left={left} total={total} /></div>
-        <p className="font-mono text-center" style={{ fontSize: 11.5, margin: 0, ...white }}>{S.morningHint}</p>
+        <p className="font-mono text-center" style={{ fontSize: 12, margin: 0, ...white }}>{S.morningHint}</p>
         <div className="w-full pointer-events-none" style={{ marginTop: 'auto', paddingTop: 8 }}><Village night={false} /></div>
       </div>
     </div>
@@ -217,7 +217,7 @@ export function NotesBody({ room }: { room: GspState }) {
   return (
     <div className="flex flex-col" style={{ gap: 10 }} data-testid="gsp-notes">
       <div>
-        <p className="font-mono uppercase" style={{ fontSize: 10.5, letterSpacing: 1.6, color: C.mute, margin: '0 0 6px' }}>{S.notesBoard}</p>
+        <p className="font-mono uppercase" style={{ fontSize: 12, letterSpacing: 1.6, color: C.mute, margin: '0 0 6px' }}>{S.notesBoard}</p>
         <div className="flex flex-col" style={{ gap: 6 }}>
           {room.board.length === 0 ? <p className="font-mono" style={{ fontSize: 12, color: C.mute, margin: 0 }}>{S.notesNone}</p>
             : room.board.map(b => (
@@ -225,13 +225,13 @@ export function NotesBody({ room }: { room: GspState }) {
                 <p className="font-display font-black" style={{ fontSize: 12, margin: '0 0 3px', color: C.orange }}>{S.boardNight(b.n)}</p>
                 {b.rumors.length === 0 ? <p className="font-mono" style={{ fontSize: 12, color: C.mute, margin: 0 }}>{S.boardQuiet}</p>
                   : b.rumors.map((r, i) => <p key={i} className="font-display font-bold" style={{ fontSize: 12.5, margin: '0 0 4px', padding: '6px 10px', borderRadius: 10, background: '#fff3c4' }}>{lead(r.text)}</p>)}
-                {b.silenced.length > 0 && <p className="font-mono" style={{ fontSize: 11.5, margin: 0, color: C.mute }}>{S.heardBy}: {b.silenced.map(nmOf(room)).join(', ')}</p>}
+                {b.silenced.length > 0 && <p className="font-mono" style={{ fontSize: 12, margin: 0, color: C.mute }}>{S.heardBy}: {b.silenced.map(nmOf(room)).join(', ')}</p>}
               </div>
             ))}
         </div>
       </div>
       <div>
-        <p className="font-mono uppercase" style={{ fontSize: 10.5, letterSpacing: 1.6, color: C.mute, margin: '0 0 6px' }}>{S.notesFree}</p>
+        <p className="font-mono uppercase" style={{ fontSize: 12, letterSpacing: 1.6, color: C.mute, margin: '0 0 6px' }}>{S.notesFree}</p>
         <textarea value={text} onChange={e => save(e.target.value)} placeholder={S.notesPlaceholder} rows={5} maxLength={1200} data-testid="gsp-notes-text"
           className="w-full font-display outline-none" style={{ fontSize: 14, color: C.ink, background: '#fffdf3', border: `2px solid ${C.line}`, borderRadius: 12, padding: 10, resize: 'none' }} />
       </div>
@@ -270,11 +270,11 @@ export function Day({ room, stateAt, canPlay, onNotes }: { room: GspState; state
           <div className="flex flex-col items-center w-full" style={{ gap: 8, maxWidth: 360 }}>
             <Btn tone="ghost" onClick={onNotes} testId="gsp-notes-btn" style={{ width: '100%' }}>{S.notesBtn}</Btn>
             <Btn tone={me.ready ? 'ghost' : 'green'} onClick={() => { void ready(!me.ready); }} testId="gsp-ready" style={{ width: '100%' }}>{me.ready ? S.readyOn : S.readyBtn}</Btn>
-            <p className="font-mono" style={{ fontSize: 11, margin: 0, ...white }}>{S.readyN(nReady, here.length)}</p>
+            <p className="font-mono" style={{ fontSize: 12, margin: 0, ...white }}>{S.readyN(nReady, here.length)}</p>
           </div>
         )}
         {canPlay && !me.alive && <p className="font-mono text-center" style={{ fontSize: 12, margin: 0, ...white }} data-testid="gsp-ghost-note">{S.voteGhost}</p>}
-        {!(canPlay && me.alive && me.silenced) && <p className="font-mono text-center" style={{ fontSize: 11.5, margin: 0, ...white }}>{S.chatArrow}</p>}
+        {!(canPlay && me.alive && me.silenced) && <p className="font-mono text-center" style={{ fontSize: 12, margin: 0, ...white }}>{S.chatArrow}</p>}
       </div>
     </div>
   );
@@ -316,8 +316,8 @@ export function Vote({ room, stateAt, meId, canPlay, onNotes }: { room: GspState
             {room.me.vote ? <>{S.voteSaved(nm(room.me.vote))} <span style={{ fontWeight: 600, opacity: 0.8 }}>· {S.change}</span></> : S.voteNone}
           </p>
         )}
-        {can && <Btn tone="ghost" onClick={onNotes} testId="gsp-vote-notes" style={{ minHeight: 40, fontSize: 13 }}>{S.notesBtn}</Btn>}
-        {waiting.length > 0 && n > 0 && <p className="font-mono text-center" style={{ fontSize: 11, margin: 0, maxWidth: 330, ...white }} data-testid="gsp-not-voted">{S.notVotedYet}: {waiting.map(p => p.nickname).join(', ')}</p>}
+        {can && <Btn tone="ghost" onClick={onNotes} testId="gsp-vote-notes" style={{ minHeight: 44, fontSize: 13 }}>{S.notesBtn}</Btn>}
+        {waiting.length > 0 && n > 0 && <p className="font-mono text-center" style={{ fontSize: 12, margin: 0, maxWidth: 330, ...white }} data-testid="gsp-not-voted">{S.notVotedYet}: {waiting.map(p => p.nickname).join(', ')}</p>}
       </div>
     </div>
   );
@@ -334,7 +334,7 @@ function ContinueBar({ room, stateAt, canPlay }: { room: GspState; stateAt: numb
   return (
     <div className="flex flex-col items-center w-full" style={{ gap: 6, maxWidth: 360, marginTop: 8 }} data-testid="gsp-continue">
       {can && <Btn tone={room.me.ready ? 'ghost' : 'green'} onClick={() => { void ready(!room.me.ready); }} testId="gsp-continue-btn" style={{ width: '100%' }}>{room.me.ready ? S.continueOn : S.continueBtn}</Btn>}
-      <p className="font-mono text-center" style={{ fontSize: 11, margin: 0, ...white }}>{S.continueN(n, here.length)} · {S.autoIn(Math.ceil(left / 1000))}</p>
+      <p className="font-mono text-center" style={{ fontSize: 12, margin: 0, ...white }}>{S.continueN(n, here.length)} · {S.autoIn(Math.ceil(left / 1000))}</p>
     </div>
   );
 }
@@ -359,7 +359,7 @@ export function Reveal({ room, stateAt, canPlay }: { room: GspState; stateAt: nu
               <span className="truncate" style={{ flex: 1, textAlign: 'right' }}><TableName userId={v.from} name={nm(v.from)} /></span><span style={{ color: C.orange }}>→</span><span className="truncate" style={{ flex: 1 }}><TableName userId={v.to} name={nm(v.to)} /></span>
             </div>
           ))}
-          {silent.length > 0 && <p className="font-mono text-center" style={{ fontSize: 11, margin: '2px 0 0', animation: `gspRise .35s ${r.votes.length * 0.32}s both`, ...white }}>{S.noVoteFrom}: {silent.map(p => p.nickname).join(', ')}</p>}
+          {silent.length > 0 && <p className="font-mono text-center" style={{ fontSize: 12, margin: '2px 0 0', animation: `gspRise .35s ${r.votes.length * 0.32}s both`, ...white }}>{S.noVoteFrom}: {silent.map(p => p.nickname).join(', ')}</p>}
         </div>
         <div className="w-full flex flex-col" style={{ gap: 6, maxWidth: 400, animation: `gspRise .5s ${T1}s both` }}>
           {byTarget.map(([id, n]) => (

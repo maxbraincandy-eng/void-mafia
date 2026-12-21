@@ -79,7 +79,7 @@ export function Panel({ children, style, tone }: { children: ReactNode; style?: 
 }
 
 export function SmallLabel({ children }: { children: ReactNode }) {
-  return <p className="font-mono uppercase" style={{ fontSize: 10.5, letterSpacing: 1.6, color: C.mute, margin: '0 0 6px' }}>{children}</p>;
+  return <p className="font-mono uppercase" style={{ fontSize: 12, letterSpacing: 1.6, color: C.mute, margin: '0 0 6px' }}>{children}</p>;
 }
 
 export function Btn({ children, onClick, disabled, tone = 'main', testId, style, sub }: { children: ReactNode; onClick: () => void; disabled?: boolean; tone?: 'main' | 'ghost' | 'green' | 'pink'; testId?: string; style?: CSSProperties; sub?: string }) {
@@ -93,7 +93,7 @@ export function Btn({ children, onClick, disabled, tone = 'main', testId, style,
     <button onClick={onClick} disabled={disabled} data-testid={testId} className="font-display font-bold active:translate-y-[2px] transition-transform disabled:opacity-50"
       style={{ minHeight: 48, borderRadius: 16, fontSize: 16, padding: sub ? '8px 16px' : '0 16px', background: look.bg, color: look.ink, border: `2px solid ${look.bd}`, boxShadow: `0 4px 0 ${look.bd}`, ...style }}>
       {children}
-      {sub && <span className="font-mono block" style={{ fontSize: 10.5, fontWeight: 500, marginTop: 1, opacity: 0.8, whiteSpace: 'normal', lineHeight: 1.3 }}>{sub}</span>}
+      {sub && <span className="font-mono block" style={{ fontSize: 12, fontWeight: 500, marginTop: 1, opacity: 0.8, whiteSpace: 'normal', lineHeight: 1.3 }}>{sub}</span>}
     </button>
   );
 }

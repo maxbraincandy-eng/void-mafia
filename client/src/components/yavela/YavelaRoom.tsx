@@ -12,13 +12,14 @@ import { CrownIcon } from '@/components/alias/icons';
 import { EyeIcon } from '@/components/alias/EyeIcon';
 import { ExitMenu, RoomPill, YAVELA_TONE } from '@/components/ui/RoomDoor';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
-import type { YState, YResult, YLiveRow, YWatchItem } from '@/types/yavela';
+import type { YState, YResult, YLiveRow } from '@/types/yavela';
 import { Rain, LIVES, ARENA_W } from './yavelaSchedule';
 import { YavelaArena, type ArenaResult } from './YavelaArena';
 import { SpeechOverlay, lineFor, useSpeech } from './yavelaSpeech';
 import { LINES, pick } from './yavelaLines';
 import { Bubble, BigButton, Figure, Haul, RankStar, Shell, C } from './yavelaUi';
-import { PrivateToggle } from '@/components/ui/TablePrivacy';
+import { RoomsBrowser } from '@/components/toko/derbyKit';
+import { YavelaIcon } from './YavelaIcon';
 
 /**
  * ყაველას თავგადასავალი — the rooms: finding one, waiting in one, playing the same rain as
@@ -28,126 +29,14 @@ import { PrivateToggle } from '@/components/ui/TablePrivacy';
 // ── Finding a room ──────────────────────────────────────────────────────────────
 
 export function OnlineHome({ nickname, onBack }: { nickname: string; onBack: () => void }) {
-  const { list, fetchList, watchList, fetchWatchList, createRoom, joinRoom, spectateRoom, busy, error, clearError, notice, clearNotice } = useYavelaStore();
-  const [mode, setMode] = useState<'choose' | 'play' | 'watch'>('choose');
-  const [code, setCode] = useState('');
-  useEffect(() => {
-    clearError();
-    if (mode === 'play') {
-      void fetchList();
-      const iv = setInterval(() => { void fetchList(); }, 5000);
-      return () => clearInterval(iv);
-    }
-    if (mode === 'watch') {
-      void fetchWatchList();
-      const iv = setInterval(() => { void fetchWatchList(); }, 4000);
-      return () => clearInterval(iv);
-    }
-    return undefined;
-  }, [mode, fetchList, fetchWatchList, clearError]);
-  const join = (c: string) => { if (c.trim()) void joinRoom(c.trim().toUpperCase(), nickname); };
-  const watch = (c: string) => { if (c.trim()) void spectateRoom(c.trim().toUpperCase(), nickname); };
-  const codeBox = (go: (c: string) => void, label: string) => (
-    <div className="flex" style={{ gap: 8 }}>
-      <input value={code} onChange={e => setCode(e.target.value.toUpperCase())} onKeyDown={e => { if (e.key === 'Enter') go(code); }}
-        placeholder="XXXXXX" maxLength={6} inputMode="text" autoCapitalize="characters"
-        className="flex-1 min-w-0 font-mono outline-none" style={{ fontSize: 16, letterSpacing: 4, color: C.ink, background: 'transparent', border: `1px solid ${C.line}`, borderRadius: 14, padding: '0 14px', height: 48 }} />
-      <button onClick={() => go(code)} disabled={!code.trim() || busy} className="font-display font-bold disabled:opacity-40"
-        style={{ height: 48, padding: '0 18px', borderRadius: 14, fontSize: 14, color: C.blue, background: 'rgba(61,139,255,0.12)', border: '1px solid rgba(61,139,255,0.5)' }}>{label}</button>
-    </div>
-  );
-  const goBack = () => { if (mode === 'choose') onBack(); else { setMode('choose'); setCode(''); clearError(); } };
-
+  const st = useYavelaStore();
   return (
-    <Shell title="ონლაინი" sub={mode === 'watch' ? 'უყურე და მოუსმინე' : 'ერთსა და იმავე წვიმაში · ხმით'} onClose={goBack} back>
-      <div className="flex-1 min-h-0 overflow-y-auto">
-        <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '8px 16px 16px', gap: 12 }}>
-          {notice === 'closed' && (
-            <p className="font-mono text-center" role="alert" onClick={clearNotice} style={{ fontSize: 12.5, color: C.gold, margin: 0, padding: '8px 10px', borderRadius: 12, background: 'rgba(255,210,74,0.1)', border: '1px solid rgba(255,210,74,0.35)' }}>
-              ოთახი დაიხურა — ბოლო მოთამაშემაც დატოვა.
-            </p>
-          )}
-
-          {mode === 'choose' && (
-            <div className="flex flex-col" style={{ gap: 12, paddingTop: 4 }}>
-              <button onClick={() => setMode('play')} className="w-full text-center active:scale-[0.98] transition-transform"
-                style={{ padding: '22px 12px', borderRadius: 20, background: 'linear-gradient(135deg,#3d8bff,#6a5cff)', color: '#fff' }}>
-                <span style={{ display: 'block', fontSize: 30, lineHeight: 1, marginBottom: 6 }}>🎮</span>
-                <span className="font-display font-bold" style={{ display: 'block', fontSize: 18 }}>თამაში</span>
-                <span className="font-mono" style={{ display: 'block', fontSize: 11, marginTop: 2, color: 'rgba(255,255,255,0.78)' }}>შექმენი ან შეუერთდი</span>
-              </button>
-              <button onClick={() => setMode('watch')} className="w-full text-center active:scale-[0.98] transition-transform"
-                style={{ padding: '22px 12px', borderRadius: 20, background: C.panel, border: '1px solid rgba(61,139,255,0.5)', color: C.ink }}>
-                <span style={{ display: 'flex', justifyContent: 'center', marginBottom: 6 }}><EyeIcon size={30} color={C.blue} /></span>
-                <span className="font-display font-bold" style={{ display: 'block', fontSize: 18 }}>ყურება</span>
-                <span className="font-mono" style={{ display: 'block', fontSize: 11, marginTop: 2, color: C.mute }}>უყურე და მოუსმინე — შენი ხმა არავის ესმის</span>
-              </button>
-            </div>
-          )}
-
-          {mode === 'play' && (<>
-            <PrivateToggle />
-            <BigButton tone="blue" onClick={() => { void createRoom(nickname); }} disabled={busy}>＋ ოთახის შექმნა</BigButton>
-            {codeBox(join, 'შესვლა')}
-            {error && <p className="font-mono" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError}>{error}</p>}
-            <div>
-              <p className="font-mono uppercase" style={{ fontSize: 11, letterSpacing: 2, color: C.mute, margin: '4px 0 8px' }}>ღია ოთახები</p>
-              {list.length === 0
-                ? <p className="font-mono text-center" style={{ fontSize: 12.5, color: C.mute, padding: '18px 0' }}>ახლა ღია ოთახი არ არის. შექმენი და მეგობრებს კოდი გაუგზავნე.</p>
-                : list.map(m => (
-                  <div key={m.id} className="flex items-center" style={{ gap: 10, background: C.panel, border: `1px solid ${C.line}`, borderRadius: 14, padding: '10px 12px', marginBottom: 8 }}>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-display font-bold truncate" style={{ fontSize: 14, margin: 0 }}>{m.hostName}</p>
-                      <p className="font-mono" style={{ fontSize: 11, margin: 0, color: C.mute }}>{m.code} · {m.playerCount}/{m.maxPlayers}</p>
-                    </div>
-                    <button onClick={() => join(m.code)} disabled={busy} className="font-display font-bold"
-                      style={{ height: 36, padding: '0 14px', borderRadius: 12, fontSize: 13, color: C.blue, background: 'rgba(61,139,255,0.12)', border: '1px solid rgba(61,139,255,0.5)' }}>შესვლა</button>
-                  </div>
-                ))}
-            </div>
-          </>)}
-
-          {mode === 'watch' && (<>
-            <div className="flex items-center" style={{ gap: 8 }}>
-              <EyeIcon size={18} color={C.blue} />
-              <p className="font-mono" style={{ fontSize: 12, color: C.mute, margin: 0 }}>უყურე და მოუსმინე — შენი ხმა არავის ესმის</p>
-            </div>
-            {codeBox(watch, 'ყურება')}
-            {error && <p className="font-mono" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError}>{error}</p>}
-            <div>
-              <p className="font-mono uppercase" style={{ fontSize: 11, letterSpacing: 2, color: C.mute, margin: '4px 0 8px' }}>საყურებელი ოთახები</p>
-              {watchList.length === 0
-                ? <p className="font-mono text-center" style={{ fontSize: 12.5, color: C.mute, padding: '18px 0' }}>ახლა საყურებელი ოთახი არ არის.</p>
-                : watchList.map(m => <WatchRow key={m.id} item={m} busy={busy} onWatch={() => watch(m.code)} />)}
-            </div>
-          </>)}
-        </div>
-      </div>
-    </Shell>
-  );
-}
-
-const STATUS_LABEL: Record<YWatchItem['status'], { text: string; color: string }> = {
-  lobby: { text: 'ლობი', color: C.mute }, round: { text: '● მიმდინარეობს', color: C.green }, results: { text: 'შედეგი', color: C.gold },
-};
-
-function WatchRow({ item, busy, onWatch }: { item: YWatchItem; busy: boolean; onWatch: () => void }) {
-  const st = STATUS_LABEL[item.status];
-  return (
-    <div className="flex items-center" style={{ gap: 10, background: C.panel, border: `1px solid ${C.line}`, borderRadius: 14, padding: '10px 12px', marginBottom: 8 }}>
-      <div className="flex-1 min-w-0">
-        <p className="font-display font-bold truncate" style={{ fontSize: 14, margin: 0 }}>{item.hostName}</p>
-        <p className="font-mono truncate" style={{ fontSize: 11, margin: 0, color: C.mute }}>{item.names.join(' · ')}</p>
-        <div className="flex items-center flex-wrap" style={{ gap: 8, marginTop: 2 }}>
-          <span className="font-mono" style={{ fontSize: 11, color: C.mute, letterSpacing: 2 }}>{item.code}</span>
-          <span className="font-mono" style={{ fontSize: 11, color: C.mute }}>{item.playerCount}/{item.maxPlayers}</span>
-          <span className="font-mono" style={{ fontSize: 11, color: st.color }}>{st.text}</span>
-          {item.spectatorCount > 0 && <span className="inline-flex items-center font-mono" style={{ gap: 3, fontSize: 11, color: C.mute }}><EyeIcon size={11} color={C.mute} />{item.spectatorCount}</span>}
-        </div>
-      </div>
-      <button onClick={onWatch} disabled={busy} className="font-display font-bold"
-        style={{ height: 36, padding: '0 14px', borderRadius: 12, fontSize: 13, color: C.blue, background: 'rgba(61,139,255,0.12)', border: '1px solid rgba(61,139,255,0.5)' }}>ყურება</button>
-    </div>
+    <RoomsBrowser testPrefix="yav" shell={Shell} accent={C.blue} icon={<YavelaIcon size={36} />} title="ონლაინი" subtitle="ერთსა და იმავე წვიმაში · ხმით"
+      list={st.list} watchList={st.watchList} fetchList={st.fetchList} fetchWatchList={st.fetchWatchList}
+      busy={st.busy} error={st.error} clearError={st.clearError} closed={st.notice === 'closed'} clearClosed={st.clearNotice}
+      onJoin={c => { void st.joinRoom(c, nickname); }} onWatch={c => { void st.spectateRoom(c, nickname); }} onBack={onBack}
+      watchMeta={m => (m.names.length ? [m.names.join(' · ')] : [])}
+      create={<BigButton tone="blue" onClick={() => { void st.createRoom(nickname); }} disabled={st.busy}>＋ ოთახის შექმნა</BigButton>} />
   );
 }
 
@@ -171,11 +60,11 @@ function Standings({ room, live, meId }: { room: YState; live: YLiveRow[]; meId:
           gap: 4, padding: '3px 7px 3px 3px', borderRadius: 999, background: r.p.userId === meId ? 'rgba(61,139,255,0.22)' : 'rgba(255,255,255,0.06)',
           border: `1px solid ${r.p.userId === meId ? 'rgba(61,139,255,0.6)' : C.line}`, opacity: r.finished ? 0.6 : 1,
         }}>
-          <span className="font-mono" style={{ fontSize: 10, color: C.mute, width: 9, textAlign: 'center' }}>{rows.indexOf(r) + 1}</span>
+          <span className="font-mono" style={{ fontSize: 11.5, color: C.mute, width: 9, textAlign: 'center' }}>{rows.indexOf(r) + 1}</span>
           <PlayerAvatar name={r.p.nickname} avatar={r.p.avatar} avatarUrl={r.p.avatarUrl} frame={r.p.frame} size={18} />
-          <span className="font-display font-bold" style={{ fontSize: 11.5, maxWidth: 46, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><TableName userId={r.p.userId} name={r.p.nickname} /></span>
+          <span className="font-display font-bold" style={{ fontSize: 12, maxWidth: 46, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><TableName userId={r.p.userId} name={r.p.nickname} /></span>
           <span className="font-display font-black" style={{ fontSize: 12.5, color: C.gold }}>{r.points}</span>
-          <span style={{ fontSize: 9, color: C.red, letterSpacing: 0 }}>{hearts(r.hits)}</span>
+          <span style={{ fontSize: 11.5, color: C.red, letterSpacing: 0 }}>{hearts(r.hits)}</span>
         </div>
       ))}
     </div>
@@ -225,13 +114,13 @@ function WatchersChip({ room }: { room: YState }) {
   return (
     <div className="relative flex-shrink-0">
       <button onClick={() => setOpen(o => !o)} aria-label={`მაყურებლები: ${room.spectators.length}`} className="flex items-center active:scale-95 transition-transform"
-        style={{ gap: 6, height: 32, padding: '0 10px', borderRadius: 999, background: 'rgba(61,139,255,0.12)', border: '1px solid rgba(61,139,255,0.4)' }}>
+        style={{ gap: 6, height: 44, padding: '0 12px', borderRadius: 999, background: 'rgba(61,139,255,0.12)', border: '1px solid rgba(61,139,255,0.4)' }}>
         <EyeIcon size={15} color={C.blue} />
         <span className="font-mono" style={{ fontSize: 12, color: C.ink }}>{room.spectators.length}</span>
       </button>
       {open && (
         <div className="absolute z-30" style={{ right: 0, top: 38, width: 220, maxHeight: 240, overflowY: 'auto', borderRadius: 14, padding: 8, background: '#101634', border: `1px solid ${C.line}`, boxShadow: '0 10px 30px rgba(0,0,0,0.5)' }}>
-          <p className="font-mono" style={{ fontSize: 10.5, color: C.mute, margin: '2px 4px 6px' }}>უყურებენ და უსმენენ — თქვენ მათ ვერ გაიგებთ</p>
+          <p className="font-mono" style={{ fontSize: 11.5, color: C.mute, margin: '2px 4px 6px' }}>უყურებენ და უსმენენ — თქვენ მათ ვერ გაიგებთ</p>
           {room.spectators.map(w => (
             <div key={w.userId} className="flex items-center" style={{ gap: 8, padding: '5px 6px' }}>
               <PlayerAvatar name={w.nickname} avatar={w.avatar} avatarUrl={w.avatarUrl} frame={w.frame} size={22} />
@@ -257,9 +146,9 @@ function WatchStrip({ room, live, target, onPick }: { room: YState; live: YLiveR
             border: `1px solid ${on ? 'rgba(61,139,255,0.8)' : C.line}`, opacity: l?.finished ? 0.6 : 1,
           }}>
             <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={20} />
-            <span className="font-display font-bold" style={{ fontSize: 11.5, maxWidth: 62, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: C.ink }}><TableName userId={p.userId} name={p.nickname} /></span>
+            <span className="font-display font-bold" style={{ fontSize: 12, maxWidth: 62, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: C.ink }}><TableName userId={p.userId} name={p.nickname} /></span>
             <span className="font-display font-black" style={{ fontSize: 12.5, color: C.gold }}>{l?.points ?? 0}</span>
-            <span style={{ fontSize: 9, color: C.red, letterSpacing: 0 }}>{hearts(l?.hits ?? 0)}</span>
+            <span style={{ fontSize: 11.5, color: C.red, letterSpacing: 0 }}>{hearts(l?.hits ?? 0)}</span>
           </button>
         );
       })}
@@ -323,7 +212,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   const watchNote = amSpectator ? (
     <div className="flex items-center flex-shrink-0" style={{ gap: 8, margin: '0 12px 8px', padding: '7px 10px', borderRadius: 12, background: 'rgba(61,139,255,0.1)', border: '1px solid rgba(61,139,255,0.35)' }}>
       <EyeIcon size={15} color={C.blue} />
-      <p className="font-mono" style={{ fontSize: 11.5, color: C.mute, margin: 0 }}>უყურებ და უსმენ — შენი ხმა არავის ესმის</p>
+      <p className="font-mono" style={{ fontSize: 12, color: C.mute, margin: 0 }}>უყურებ და უსმენ — შენი ხმა არავის ესმის</p>
     </div>
   ) : null;
 
@@ -359,7 +248,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
           <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 16px', gap: 12 }}>
             <button onClick={() => { try { void navigator.clipboard?.writeText(room.code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } }}
               className="font-mono font-bold mx-auto block" style={{ fontSize: 34, letterSpacing: 10, color: C.blue }}>{room.code}</button>
-            <p className="font-mono text-center" style={{ fontSize: 11, color: C.mute, margin: '-6px 0 0' }}>{copied ? 'დაკოპირდა ✓' : 'დააჭირე — დაკოპირდება'}</p>
+            <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '-6px 0 0' }}>{copied ? 'დაკოპირდა ✓' : 'დააჭირე — დაკოპირდება'}</p>
             {/* Whoever is online comes first, in green; the code goes with the invitation. Nothing to invite to when the room is full, and a watcher has no code to give. */}
             {!amSpectator && room.players.length < room.maxPlayers && <div className="flex justify-center"><GameInviteButton game="yavela" code={room.code} /></div>}
             <div className="flex flex-col" style={{ gap: 8 }}>
@@ -369,12 +258,12 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
                   <span className="flex-1 min-w-0 flex items-center font-display font-bold" style={{ fontSize: 15, gap: 6 }}>
                     <span className="truncate"><TableName userId={p.userId} name={p.nickname} /></span>
                     {p.userId === room.hostId && <CrownIcon size={15} />}
-                    {p.userId === meId && <span className="font-mono" style={{ fontSize: 10, color: C.blue }}>შენ</span>}
+                    {p.userId === meId && <span className="font-mono" style={{ fontSize: 11.5, color: C.blue }}>შენ</span>}
                   </span>
                   <RankStar rounds={p.rounds} size={22} />
                 </div>
               ))}
-              <p className="font-mono text-center" style={{ fontSize: 11.5, color: C.mute, margin: 0 }}>{room.players.length}/{room.maxPlayers} · სანამ სიცოცხლე გაქვს · ერთი და იგივე წვიმა ყველასთვის</p>
+              <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: 0 }}>{room.players.length}/{room.maxPlayers} · სანამ სიცოცხლე გაქვს · ერთი და იგივე წვიმა ყველასთვის</p>
             </div>
             {error && <p className="font-mono text-center" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError}>{error}</p>}
             {amSpectator
@@ -453,7 +342,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
             <SpeechOverlay line={line} />
             {voiceOn && (
               <button onClick={lk.toggleMic} disabled={!lk.connected || lk.dead || lk.forceMuted} aria-label="მიკროფონი"
-                className="absolute disabled:opacity-40" style={{ right: 10, top: 8, width: 38, height: 38, borderRadius: 19, fontSize: 16, background: lk.micEnabled ? 'rgba(34,211,107,0.9)' : 'rgba(20,18,34,0.85)', border: `1px solid ${C.line}` }}>
+                className="absolute disabled:opacity-40" style={{ right: 10, top: 8, width: 44, height: 44, borderRadius: 22, fontSize: 17, background: lk.micEnabled ? 'rgba(34,211,107,0.9)' : 'rgba(20,18,34,0.85)', border: `1px solid ${C.line}` }}>
                 {lk.micEnabled ? '🎙' : '🔇'}
               </button>
             )}
@@ -485,11 +374,11 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
           <div className="w-full flex flex-col" style={{ gap: 6 }}>
             {[...room.players].map(p => ({ p, l: live.find(x => x.userId === p.userId) })).sort((a, b) => (b.l?.points ?? 0) - (a.l?.points ?? 0)).map(({ p, l }, i) => (
               <div key={p.userId} className="flex items-center" style={{ gap: 8, padding: '7px 10px', borderRadius: 12, background: p.userId === meId ? 'rgba(61,139,255,0.14)' : C.panel, border: `1px solid ${C.line}` }}>
-                <span className="font-mono" style={{ fontSize: 11, color: C.mute, width: 14 }}>{i + 1}</span>
+                <span className="font-mono" style={{ fontSize: 12, color: C.mute, width: 14 }}>{i + 1}</span>
                 <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={26} />
                 <span className="flex-1 truncate font-display font-bold" style={{ fontSize: 13 }}><TableName userId={p.userId} name={p.nickname} /></span>
-                <span style={{ fontSize: 11, color: C.red, letterSpacing: 1 }}>{hearts(l?.hits ?? 0)}</span>
-                <span className="font-mono" style={{ fontSize: 10.5, color: l?.finished ? C.mute : C.green }}>{l?.finished ? 'დასრულდა' : 'თამაშობს'}</span>
+                <span style={{ fontSize: 12, color: C.red, letterSpacing: 1 }}>{hearts(l?.hits ?? 0)}</span>
+                <span className="font-mono" style={{ fontSize: 11.5, color: l?.finished ? C.mute : C.green }}>{l?.finished ? 'დასრულდა' : 'თამაშობს'}</span>
                 <span className="font-display font-black" style={{ fontSize: 15, color: C.gold, minWidth: 28, textAlign: 'right' }}>{l?.points ?? 0}</span>
               </div>
             ))}

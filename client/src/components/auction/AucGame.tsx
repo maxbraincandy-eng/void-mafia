@@ -4,7 +4,8 @@ import { useFullscreenOverlay } from '@/lib/overlayGuard';
 import { useAuthStore } from '@/store/authStore';
 import { useAucStore } from '@/store/aucStore';
 import { useGameDock } from '@/store/gameDockStore';
-import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
+import { BigButton, Card, Label } from '@/components/toko/derbyUi';
+import { VgShell as Shell } from '@/components/voicegames/vgUi';
 import { OnlineHome } from './AucOnline';
 import { RoomScreen } from './AucRoom';
 import { BoardScreen } from './AucBoard';
@@ -110,7 +111,7 @@ function AddOne({ onAdded }: { onAdded: () => void }) {
           style={{ width: 54, textAlign: 'center', fontWeight: 900, fontSize: 15, color: C.gold, background: 'rgba(0,0,0,0.3)', border: `1.5px solid ${C.line}`, borderRadius: 8, padding: '7px 0', outline: 'none' }} />
         <button onClick={() => { void add(); }} disabled={!name.trim()} data-testid="auc-add-go" style={{ padding: '7px 12px', borderRadius: 10, fontWeight: 900, background: 'rgba(255,200,0,0.25)', color: '#fff', opacity: name.trim() ? 1 : 0.5 }}>➕</button>
       </div>
-      {msg && <p className="font-mono" style={{ fontSize: 11.5, margin: 0, color: C.mute }}>{msg}</p>}
+      {msg && <p className="font-mono" style={{ fontSize: 12, margin: 0, color: C.mute }}>{msg}</p>}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { useRef, useEffect, useState, useCallback, type CSSProperties, type ReactNode } from 'react';
 import { DoorButton } from '@/components/ui/RoomDoor';
+import { Icon } from '@/components/ui/kit';
 import { DerbyAudio } from './derbyAudio';
 import { useSettingsStore } from '@/store/settingsStore';
 
@@ -24,13 +25,13 @@ export function Shell({ title, sub, onClose, back, right, children, footer }: {
           ? <DoorButton onClick={onClose} style={{ flexShrink: 0 }} />
           : (
             <button onClick={onClose} aria-label={back ? 'უკან' : 'დახურვა'} className="flex items-center justify-center flex-shrink-0 rounded-full active:scale-95 transition-transform"
-              style={{ width: 36, height: 36, fontSize: 16, color: 'rgba(255,255,255,0.9)', background: 'rgba(255,255,255,0.12)', border: `1px solid ${C.line}` }}>
-              {back ? '‹' : '✕'}
+              style={{ width: 44, height: 44, color: 'rgba(255,255,255,0.92)', background: 'rgba(255,255,255,0.12)', border: `1px solid ${C.line}` }}>
+              <Icon name={back ? 'back' : 'close'} size={20} />
             </button>
           )}
         <div className="flex-1 min-w-[7.5rem]">
           <p className="font-display font-bold truncate" style={{ fontSize: 17, lineHeight: 1.2, color: C.ink }}>{title}</p>
-          {sub && <p className="font-mono truncate" style={{ fontSize: 10.5, color: C.mute }}>{sub}</p>}
+          {sub && <p className="font-mono truncate" style={{ fontSize: 12, color: C.mute }}>{sub}</p>}
         </div>
         {right}
       </div>
@@ -52,9 +53,9 @@ export function BigButton({ children, onClick, tone = 'sun', disabled = false, s
   }[tone];
   return (
     <button onClick={onClick} disabled={disabled} className="w-full font-display font-bold active:scale-[0.98] transition-transform disabled:opacity-50"
-      style={{ minHeight: small ? 46 : 54, borderRadius: 18, fontSize: small ? 14.5 : 17, whiteSpace: 'nowrap', background: look.bg, color: look.ink, border: `1px solid ${look.border}`, padding: sub ? '8px 16px' : '0 16px', boxShadow: tone === 'ghost' ? 'none' : '0 6px 18px rgba(0,0,0,0.25)' }}>
+      style={{ minHeight: small ? 46 : 54, borderRadius: 18, fontSize: small ? 14.5 : 17, whiteSpace: small ? 'normal' : 'nowrap', lineHeight: 1.25, background: look.bg, color: look.ink, border: `1px solid ${look.border}`, padding: sub ? '8px 16px' : '0 16px', boxShadow: tone === 'ghost' ? 'none' : '0 6px 18px rgba(0,0,0,0.25)' }}>
       {children}
-      {sub && <span className="font-mono block" style={{ fontSize: 10.5, fontWeight: 500, marginTop: 1, opacity: 0.78, whiteSpace: 'normal', lineHeight: 1.3 }}>{sub}</span>}
+      {sub && <span className="font-mono block" style={{ fontSize: 12, fontWeight: 500, marginTop: 1, opacity: 0.78, whiteSpace: 'normal', lineHeight: 1.3 }}>{sub}</span>}
     </button>
   );
 }
@@ -72,7 +73,7 @@ export function Card({ children, style, tone }: { children: ReactNode; style?: C
 
 /** A small label above a block, the way the app writes them. */
 export function Label({ children }: { children: ReactNode }) {
-  return <p className="font-mono uppercase" style={{ fontSize: 11, letterSpacing: 2, color: C.mute, margin: '4px 0 8px' }}>{children}</p>;
+  return <p className="font-mono uppercase" style={{ fontSize: 12, letterSpacing: 1.5, color: C.mute, margin: '4px 0 8px' }}>{children}</p>;
 }
 
 // ── Sound ───────────────────────────────────────────────────────────────────────
@@ -108,9 +109,9 @@ export function useDerbySound(): DerbySound {
 
 /** The two switches for noise and tune: small, round, for a corner. */
 export function SoundSwitches({ s }: { s: DerbySound }) {
-  const btn = (on: boolean): CSSProperties => ({ width: 32, height: 32, borderRadius: 16, fontSize: 14, lineHeight: 1, background: on ? 'rgba(52,224,207,0.22)' : 'rgba(255,255,255,0.1)', border: `1px solid ${on ? 'rgba(52,224,207,0.7)' : C.line}`, opacity: on ? 1 : 0.7 });
+  const btn = (on: boolean): CSSProperties => ({ width: 44, height: 44, borderRadius: 22, fontSize: 18, lineHeight: 1, background: on ? 'rgba(52,224,207,0.22)' : 'rgba(255,255,255,0.1)', border: `1px solid ${on ? 'rgba(52,224,207,0.7)' : C.line}`, opacity: on ? 1 : 0.7 });
   return (
-    <div className="flex items-center flex-shrink-0" style={{ gap: 6 }}>
+    <div className="flex items-center flex-shrink-0" style={{ gap: 4 }}>
       <button aria-label={s.sound ? 'ხმის გამორთვა' : 'ხმის ჩართვა'} aria-pressed={s.sound} onClick={() => { s.unlock(); s.setSound(!s.sound); }} style={btn(s.sound)}>{s.sound ? '🔊' : '🔇'}</button>
       <button aria-label={s.music ? 'მუსიკის გამორთვა' : 'მუსიკის ჩართვა'} aria-pressed={s.music} onClick={() => { s.unlock(); s.setMusic(!s.music); }} style={btn(s.music)}>🎵</button>
     </div>

@@ -4,7 +4,7 @@ import { useFullscreenOverlay } from '@/lib/overlayGuard';
 import { useAuthStore } from '@/store/authStore';
 import { useGspStore } from '@/store/gspStore';
 import { useGameDock } from '@/store/gameDockStore';
-import { Shell } from '@/components/toko/derbyUi';
+import { VgShell as Shell } from '@/components/voicegames/vgUi';
 import { OnlineHome } from './GspOnline';
 import { RoomScreen } from './GspRoom';
 import { S, ROLE, GUIDE } from './gspStrings';

@@ -45,20 +45,20 @@ function Chronicle({ room, fin }: { room: GspState; fin: GspFinal }) {
               {nr.rumors.map((r, i) => (
                 <div key={i} style={{ margin: '0 0 8px', padding: '8px 10px', borderRadius: 14, background: '#fffdf2', border: '2px solid #ffb703', animation: newest ? `gspRise .4s ${0.3 + i * 0.5}s both` : undefined }}>
                   <p className="font-display font-bold" style={{ fontSize: 13.5, margin: 0, lineHeight: 1.45 }}>💬 {S.boardRumorLead} {r.text}</p>
-                  <p className="font-mono" style={{ fontSize: 11.5, margin: '4px 0 0', color: C.mute, lineHeight: 1.5 }}>🗣 {S.chronBy}: <b style={{ color: C.red }}>{nm(r.by)}</b> · 🤐 {S.chronHeard}: {r.listeners.map(id => <span key={id} style={{ whiteSpace: 'nowrap', marginRight: 6 }}>{byId.get(id) ? <span style={{ display: 'inline-flex', verticalAlign: 'middle', marginRight: 3 }}><PlayerAvatar name={nm(id)} avatar={byId.get(id)!.avatar} avatarUrl={byId.get(id)!.avatarUrl} frame={byId.get(id)!.frame} size={16} /></span> : null}{nm(id)}</span>)}</p>
+                  <p className="font-mono" style={{ fontSize: 12, margin: '4px 0 0', color: C.mute, lineHeight: 1.5 }}>🗣 {S.chronBy}: <b style={{ color: C.red }}>{nm(r.by)}</b> · 🤐 {S.chronHeard}: {r.listeners.map(id => <span key={id} style={{ whiteSpace: 'nowrap', marginRight: 6 }}>{byId.get(id) ? <span style={{ display: 'inline-flex', verticalAlign: 'middle', marginRight: 3 }}><PlayerAvatar name={nm(id)} avatar={byId.get(id)!.avatar} avatarUrl={byId.get(id)!.avatarUrl} frame={byId.get(id)!.frame} size={16} /></span> : null}{nm(id)}</span>)}</p>
                 </div>
               ))}
-              {nr.silenced.length > 0 && <p className="font-mono" style={{ fontSize: 11.5, margin: 0, color: C.mute }}>{S.heardBy}: {nr.silenced.map(nm).join(', ')}</p>}
+              {nr.silenced.length > 0 && <p className="font-mono" style={{ fontSize: 12, margin: 0, color: C.mute }}>{S.heardBy}: {nr.silenced.map(nm).join(', ')}</p>}
               {day && <p className="font-display font-bold" style={{ fontSize: 12.5, margin: '6px 0 0', color: day.expelled ? (day.gossiper ? C.green : C.red) : C.mute }}>☀️ {S.dayOf(day.day)} — {day.expelled ? S.expelledOn(nm(day.expelled), !!day.gossiper) : S.noExpel}</p>}
             </div>
           </Panel>
         );
       })}
       <div className="flex items-center justify-center" style={{ gap: 10 }}>
-        <button onClick={() => { setPlaying(false); setK(x => Math.max(1, x - 1)); }} aria-label="უკან" className="font-display font-black" style={{ width: 48, height: 40, borderRadius: 12, background: '#fffdf3', color: C.ink, border: `2px solid ${C.line}` }}>⏮</button>
-        <button onClick={() => { if (k >= N) setK(1); setPlaying(p => !p); }} data-testid="gsp-chron-play" className="font-display font-black" style={{ minWidth: 80, height: 40, borderRadius: 12, background: C.orange, color: '#3a2000', border: '2px solid #c77700' }}>{playing ? S.chronPause : S.chronPlay}</button>
-        <button onClick={() => { setPlaying(false); setK(x => Math.min(N, x + 1)); }} aria-label="წინ" className="font-display font-black" style={{ width: 48, height: 40, borderRadius: 12, background: '#fffdf3', color: C.ink, border: `2px solid ${C.line}` }}>⏭</button>
-        <button onClick={() => { setPlaying(false); setK(N); }} data-testid="gsp-chron-all" className="font-display font-bold" style={{ height: 40, padding: '0 12px', borderRadius: 12, background: '#fffdf3', color: C.ink, border: `2px solid ${C.line}`, fontSize: 12.5 }}>{S.chronAll}</button>
+        <button onClick={() => { setPlaying(false); setK(x => Math.max(1, x - 1)); }} aria-label="უკან" className="font-display font-black" style={{ width: 48, height: 44, borderRadius: 12, background: '#fffdf3', color: C.ink, border: `2px solid ${C.line}` }}>⏮</button>
+        <button onClick={() => { if (k >= N) setK(1); setPlaying(p => !p); }} data-testid="gsp-chron-play" className="font-display font-black" style={{ minWidth: 80, height: 44, borderRadius: 12, background: C.orange, color: '#3a2000', border: '2px solid #c77700' }}>{playing ? S.chronPause : S.chronPlay}</button>
+        <button onClick={() => { setPlaying(false); setK(x => Math.min(N, x + 1)); }} aria-label="წინ" className="font-display font-black" style={{ width: 48, height: 44, borderRadius: 12, background: '#fffdf3', color: C.ink, border: `2px solid ${C.line}` }}>⏭</button>
+        <button onClick={() => { setPlaying(false); setK(N); }} data-testid="gsp-chron-all" className="font-display font-bold" style={{ height: 44, padding: '0 12px', borderRadius: 12, background: '#fffdf3', color: C.ink, border: `2px solid ${C.line}`, fontSize: 12.5 }}>{S.chronAll}</button>
       </div>
     </div>
   );
@@ -78,7 +78,7 @@ function RolesBoard({ room, fin, meId }: { room: GspState; fin: GspFinal; meId: 
             <span style={{ display: 'flex', filter: o ? 'grayscale(.7)' : undefined }}><PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} /></span>
             <span className="flex-1 min-w-0">
               <span className="font-display font-bold block truncate" style={{ fontSize: 13.5 }}>{o ? `${S.deadMark} ` : ''}<TableName userId={p.userId} name={p.nickname} />{won ? ` ${S.winMark}` : ''}</span>
-              <span className="font-mono block" style={{ fontSize: 11.5, color: r === 'gossiper' ? C.red : C.green }}>{r === 'gossiper' ? `🗣 ${S.roleGossiper}` : `🏡 ${S.roleVillager}`}</span>
+              <span className="font-mono block" style={{ fontSize: 12, color: r === 'gossiper' ? C.red : C.green }}>{r === 'gossiper' ? `🗣 ${S.roleGossiper}` : `🏡 ${S.roleVillager}`}</span>
             </span>
             {h > 0 && <span className="font-mono" style={{ fontSize: 12, color: C.mute }} title={S.heardBy}>🤐 ×{h}</span>}
           </div>
@@ -98,8 +98,8 @@ function VotesByDay({ room, fin }: { room: GspState; fin: GspFinal }) {
       {fin.days.map(d => (
         <Panel key={d.day} style={{ padding: '8px 10px' }}>
           <p className="font-display font-black" style={{ fontSize: 12.5, margin: '0 0 3px', color: C.orange }}>{S.dayOf(d.day)} — {d.expelled ? S.expelledOn(nm(d.expelled), !!d.gossiper) : S.noExpel}</p>
-          <p className="font-mono" style={{ fontSize: 11.5, margin: 0, color: C.mute, lineHeight: 1.5 }}>{line(d.votes)}</p>
-          {d.runoff && <p className="font-mono" style={{ fontSize: 11.5, margin: '4px 0 0', color: C.red, lineHeight: 1.5 }}>⚖️ {S.runoffLabel}: {line(d.runoff.votes)}</p>}
+          <p className="font-mono" style={{ fontSize: 12, margin: 0, color: C.mute, lineHeight: 1.5 }}>{line(d.votes)}</p>
+          {d.runoff && <p className="font-mono" style={{ fontSize: 12, margin: '4px 0 0', color: C.red, lineHeight: 1.5 }}>⚖️ {S.runoffLabel}: {line(d.runoff.votes)}</p>}
         </Panel>
       ))}
     </div>
@@ -130,7 +130,7 @@ function Recap({ fin }: { fin: GspFinal }) {
       ) : (
         <>
           <p className="font-display" onClick={tw.skip} style={{ fontSize: 13.5, lineHeight: 1.7, margin: 0, minHeight: 40 }} data-testid="gsp-recap-text">{tw.shown}<span aria-hidden style={{ opacity: tw.done ? 0 : 0.8 }}>▍</span></p>
-          <p className="font-mono" style={{ fontSize: 10, margin: '8px 0 0', color: C.mute }}>{S.recapAi}</p>
+          <p className="font-mono" style={{ fontSize: 12, margin: '8px 0 0', color: C.mute }}>{S.recapAi}</p>
         </>
       )}
     </div>
@@ -160,7 +160,7 @@ export function Results({ room, meId, isHost, spectator, onRematch, onLobby, onE
         <Chronicle room={room} fin={fin} />
         <VotesByDay room={room} fin={fin} />
         <Recap fin={fin} />
-        <p className="font-mono text-center" style={{ fontSize: 11, margin: 0, color: '#fff', textShadow: '0 1px 2px rgba(0,0,0,.4)' }}>{S.resultsFoot}</p>
+        <p className="font-mono text-center" style={{ fontSize: 12, margin: 0, color: '#fff', textShadow: '0 1px 2px rgba(0,0,0,.4)' }}>{S.resultsFoot}</p>
       </GameResults>
     </div>
   );
