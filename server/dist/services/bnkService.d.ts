@@ -1,4 +1,5 @@
 import { type Cat, type Card, type SpecialKind, type Scenario, type Epilogue, type Verdict, ENGINE, EXTRA_MAX } from './bnkCore.js';
+import { type TurnVoice, type StallVerdict } from './bnkVoiceHealth.js';
 import { chatMute, type ChatLine } from './tableChat.js';
 import { type EpilogueInput } from './bnkAi.js';
 import { type Who, type Seat, type Table, publicWatchers, MAX_SPECTATORS, NUDGE_COOLDOWN_MS } from './tableKit.js';
@@ -15,6 +16,7 @@ export interface BnkSettings {
     discussion: number | null;
     special: boolean;
     narrate: boolean;
+    hideOwn: boolean;
 }
 export declare const DEFAULT_SETTINGS: BnkSettings;
 export declare const SPEECH_OPTIONS: number[];
@@ -116,6 +118,9 @@ interface Game {
     botKey: string;
     botAt: Map<string, number>;
     botDone: Set<string>;
+    /** The voice line of the current one-person turn (see bnkVoiceHealth.ts) and when each phone last sent through the p2p relay. */
+    vh: TurnVoice | null;
+    relayAt: Map<string, number>;
     epi: {
         state: 'pending' | 'ready';
         data: Epilogue | null;
@@ -368,6 +373,10 @@ export interface BnkState {
     };
     spectators: ReturnType<typeof publicWatchers>;
     startBlock: string | null;
+    /** Who speaks after the current speaker (a person who is here), so his phone can get its voice line ready. */
+    nextSpeaker: string | null;
+    /** The speaker whose voice line is being mended (the table is told). */
+    voiceTrouble: string | null;
     serverNow: number;
     engine: number;
     amSpectator: boolean;
@@ -375,6 +384,27 @@ export interface BnkState {
     myUserId: string;
 }
 export declare function stateFor(m: BnkMatch, viewerUserId: string, now?: number): BnkState;
+export type VoiceReadyRole = 'now' | 'next' | 'none';
+/** A phone says its voice line is ready (or is not): kept for the diagnostics; the turn is never held back by it. */
+export declare function voiceReady(matchId: string, userId: string, ok: boolean, why: unknown, now?: number): {
+    ok: boolean;
+    role: VoiceReadyRole;
+} | null;
+/**
+ * A listener hears nothing from the speaker, 2 s into his turn. Returns what the caller (bnk.ts) must do: tell the speaker's phone to rebuild its
+ * line (`rebuild`), tell the table (`banner`, the state changed), or nothing.
+ */
+export declare function voiceStall(matchId: string, reporterId: string, now?: number): {
+    act: StallVerdict;
+    speaker: string | null;
+};
+/** A packet of the speaker went through the p2p relay (the server sees it; direct lines it does not). */
+export declare function bnkNoteAudio(room: string, identity: string, now?: number): void;
+/** Relay rooms: a speaker whose packets do not arrive 2 s into his turn is told to rebuild his line. `changed`: the banner went up or down. */
+export declare function voiceTick(m: BnkMatch, now: number): {
+    rebuild: string | null;
+    changed: boolean;
+};
 export declare const bnkVoiceRoom: (matchId: string) => string;
 /**
  * Who may be HEARD in `bnk_<id>` at all (the join rule, for LiveKit tokens, the SFU and the p2p handshake): the people at the table. It does NOT

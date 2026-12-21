@@ -1,5 +1,5 @@
 import { gameVoiceRights, isPrivateRoom } from './routes/livekitRoutes.js';
-import { bnkVoiceNow } from './services/bnkService.js';
+import { bnkVoiceNow, bnkNoteAudio } from './services/bnkService.js';
 import { getRoom } from './services/roomService.js';
 import { factionVoiceRoom } from './services/voiceService.js';
 import { isInvisible, isWatchHidden } from './lib/stealth.js';
@@ -132,6 +132,8 @@ export function registerP2PVoice(io, socket, opts = { privateRoomFor: factionRoo
         }
         if (!rightsOpen)
             return;
+        if (turnRoom)
+            bnkNoteAudio(room, me.identity, now); // the speaker of a Bunker turn: the server sees his packets when the sound goes through it
         credit = Math.min(40, credit + (now - last) / 20);
         last = now;
         if (credit < 1)

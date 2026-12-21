@@ -10,6 +10,7 @@
 import { randomBytes } from 'crypto';
 import { ENGINE, MIN_PLAYERS, MAX_PLAYERS, EXTRA_MAX, CATS, SPECIAL_NEEDS, fastMode, capacity, defaultRounds, cleanRounds, roundsRange, eliminationSchedule, roundQuota, tally, resolveVote, pickRandom, dealCards, redrawCards, fixYears, dealSpecial, SCENARIOS, ruleVerdict, VERDICT_WORD, } from './bnkCore.js';
 import { E, L, CAT_NAME, FALLBACK } from './bnkStrings.js';
+import { newTurnVoice, nextVoiceSpeaker, stallVerdict, applyVerdict, relaySilent, relayVerdict } from './bnkVoiceHealth.js';
 import { addBotSeat, removeBotSeat, isTableBot, withoutBots } from './tableBots.js';
 import { chatSay, chatHistory, chatMute } from './tableChat.js';
 import { aiAvailable, generateScenario, generateEpilogue } from './bnkAi.js';
@@ -18,7 +19,7 @@ export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE, EXTRA_MAX };
 export const IDLE_CLOSE_MS = 60000;
 const GC_MS = 3 * 60 * 60 * 1000;
 const LOG_KEEP = 40;
-export const DEFAULT_SETTINGS = { rounds: null, speech: null, discussion: null, special: true, narrate: false };
+export const DEFAULT_SETTINGS = { rounds: null, speech: null, discussion: null, special: true, narrate: false, hideOwn: true };
 export const SPEECH_OPTIONS = [20, 30, 45, 60, 90];
 export const DISCUSSION_OPTIONS = [60, 90, 120, 180, 300];
 const oneOf = (v, opts) => (typeof v === 'number' && opts.includes(v) ? v : null);
@@ -35,6 +36,8 @@ export function cleanSettings(input, cur) {
         out.special = i.special;
     if (typeof i.narrate === 'boolean')
         out.narrate = i.narrate;
+    if (typeof i.hideOwn === 'boolean')
+        out.hideOwn = i.hideOwn;
     return out;
 }
 /** The lengths a table of n people plays with, host's choices and defaults together (seconds). */
@@ -316,7 +319,7 @@ function beginGame(m, now) {
         alive: [...seats], out: [], round: 0, quota: 0, picked: new Set(),
         queue: [], qi: 0, votes: {}, votes2: {}, tied: [], tieSlots: 0, preOut: [], first: null,
         immune: new Set(), double: new Set(), veto: new Set(), cancel: false, intel: Object.fromEntries(seats.map(s => [s, []])),
-        log: [], logSeq: 0, outcome: null, ready: new Set(), goneAt: 0, botKey: '', botAt: new Map(), botDone: new Set(),
+        log: [], logSeq: 0, outcome: null, ready: new Set(), goneAt: 0, botKey: '', botAt: new Map(), botDone: new Set(), vh: null, relayAt: new Map(),
         epi: { state: 'pending', data: null, source: 'rules', fallback: null, reasons: [], verdictByRules: 'partly' },
         survivors: [], startedAt: now, endingAt: 0, setupAt: now, outcomeAt: 0,
     };
@@ -1020,7 +1023,9 @@ export function useSpecial(matchId, userId, a = {}) {
         return no(E.noVoteRound);
     const need = SPECIAL_NEEDS[sp.kind];
     const target = typeof a.target === 'string' ? a.target : null;
-    if (need.target && (!target || target === userId || !g.alive.includes(target)))
+    // With hidden own cards a peek may also be aimed at yourself: the way to learn one of your own face-down cards, in private.
+    const selfPeek = sp.kind === 'peek' && m.settings.hideOwn && target === userId;
+    if (need.target && (!target || (target === userId && !selfPeek) || !g.alive.includes(target)))
         return no(E.badTarget);
     const idx = typeof a.cat === 'string' ? CATS.indexOf(a.cat) : -1;
     if (need.cat && idx < 0)
@@ -1196,9 +1201,12 @@ export function stateFor(m, viewerUserId, now = Date.now()) {
             };
         }),
         speaker: spk,
+        nextSpeaker: spk && g ? nextVoiceSpeaker(g.queue, g.qi, id => present(m, id) && !isBot(m, id)) : null,
+        voiceTrouble: spk && g?.vh && g.vh.key === turnKey(m) && g.vh.trouble ? spk.id : null,
         me: {
             playing: me, alive: meAlive,
-            cards: me && g ? g.cards[viewerUserId].map((c, i) => ({ cat: c.cat, text: c.text, shown: g.shown[viewerUserId][i] })) : [],
+            // With "hidden own cards" a card the viewer has not opened is face-down for him too: its text never leaves the server.
+            cards: me && g ? g.cards[viewerUserId].map((c, i) => { const shown = g.shown[viewerUserId][i]; return { cat: c.cat, text: shown || !m.settings.hideOwn ? c.text : '', shown }; }) : [],
             special: sp && m.settings.special ? { ...sp } : null,
             intel: me && g ? g.intel[viewerUserId].map(x => ({ ...x })) : [],
             vote: me && g ? (m.phase === 'vote' ? g.votes[viewerUserId] ?? null : m.phase === 'revote' ? g.votes2[viewerUserId] ?? null : null) : null,
@@ -1220,6 +1228,86 @@ export function stateFor(m, viewerUserId, now = Date.now()) {
         startBlock: m.status === 'lobby' ? startBlock(m) : null,
         serverNow: now, engine: ENGINE, ...viewerFlags(m, viewerUserId), myUserId: viewerUserId,
     };
+}
+// ── The speaker's voice line (see bnkVoiceHealth.ts) ────────────────────────────
+const isTurn = (m) => m.phase === 'speech' || m.phase === 'defense' || m.phase === 'last';
+const turnKey = (m) => `${m.phase}:${m.game.round}:${m.game.qi}`;
+/** The voice state of the turn that is on (made when the turn is first seen), or null outside a one-person turn. */
+function vhTurn(m, now) {
+    const g = m.game;
+    if (!g || m.status !== 'play' || !isTurn(m) || !speaker(g))
+        return null;
+    const key = turnKey(m);
+    if (!g.vh || g.vh.key !== key)
+        g.vh = newTurnVoice(key, now);
+    return g.vh;
+}
+/** A phone says its voice line is ready (or is not): kept for the diagnostics; the turn is never held back by it. */
+export function voiceReady(matchId, userId, ok, why, now = Date.now()) {
+    const m = matches.get(matchId);
+    if (!m || m.status !== 'play' || !m.game || !seated(m, userId))
+        return null;
+    const tv = vhTurn(m, now);
+    const role = !tv ? 'none' : speaker(m.game) === userId ? 'now' : nextVoiceSpeaker(m.game.queue, m.game.qi, id => present(m, id) && !isBot(m, id)) === userId ? 'next' : 'none';
+    if (tv && role !== 'none') {
+        tv.ready.set(userId, { at: now, ok, why: String(why ?? '').slice(0, 24), forNow: role === 'now' });
+        if (role === 'now' && ok)
+            tv.trouble = false; // he mended it himself
+    }
+    return { ok: true, role };
+}
+/**
+ * A listener hears nothing from the speaker, 2 s into his turn. Returns what the caller (bnk.ts) must do: tell the speaker's phone to rebuild its
+ * line (`rebuild`), tell the table (`banner`, the state changed), or nothing.
+ */
+export function voiceStall(matchId, reporterId, now = Date.now()) {
+    const m = matches.get(matchId);
+    const none = { act: 'ignore', speaker: null };
+    if (!m || m.status !== 'play' || !m.game || !seated(m, reporterId))
+        return none;
+    const tv = vhTurn(m, now);
+    const sp = speaker(m.game);
+    if (!tv || !sp || sp === reporterId || isBot(m, sp) || !present(m, sp))
+        return none;
+    const listeners = humans(m).filter(p => !p.bot && p.connected && p.userId !== sp).length;
+    const act = stallVerdict(tv, reporterId, listeners, now);
+    applyVerdict(tv, act, now);
+    return { act, speaker: sp };
+}
+/** A packet of the speaker went through the p2p relay (the server sees it; direct lines it does not). */
+export function bnkNoteAudio(room, identity, now = Date.now()) {
+    const m = matches.get(room.slice('bnk_'.length));
+    const g = m?.game;
+    if (!m || !g)
+        return;
+    g.relayAt.set(identity, now);
+    if (g.vh && isTurn(m) && g.vh.key === turnKey(m) && speaker(g) === identity && now >= g.vh.at)
+        g.vh.heard = true;
+}
+/** Relay rooms: a speaker whose packets do not arrive 2 s into his turn is told to rebuild his line. `changed`: the banner went up or down. */
+export function voiceTick(m, now) {
+    const g = m.game;
+    const out = { rebuild: null, changed: false };
+    if (!g || m.status !== 'play')
+        return out;
+    const tv = vhTurn(m, now);
+    const sp = tv ? speaker(g) : null;
+    if (!tv || !sp)
+        return out;
+    if (tv.trouble && tv.heard) {
+        tv.trouble = false;
+        out.changed = true;
+        return out;
+    }
+    if (isBot(m, sp) || !present(m, sp) || !relaySilent(tv, g.relayAt.get(sp), now))
+        return out;
+    const v = relayVerdict(tv, now);
+    applyVerdict(tv, v, now);
+    if (v === 'rebuild')
+        out.rebuild = sp;
+    if (v === 'banner')
+        out.changed = true;
+    return out;
 }
 export const bnkVoiceRoom = (matchId) => `bnk_${matchId}`;
 /**
