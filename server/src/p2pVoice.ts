@@ -13,6 +13,7 @@
 import type { Server, Socket } from 'socket.io';
 import { gameVoiceRights, isPrivateRoom } from './routes/livekitRoutes.js';
 import { bnkVoiceNow, bnkNoteAudio } from './services/bnkService.js';
+import { mfnVoiceNow } from './services/mfnService.js';
 import { getRoom } from './services/roomService.js';
 import { factionVoiceRoom } from './services/voiceService.js';
 import { isInvisible, isWatchHidden } from './lib/stealth.js';
@@ -140,10 +141,11 @@ export function registerP2PVoice(io: AnyServer, socket: AnySocket, opts: P2POpti
     if (!room || !me?.publish) return;
     const now = Date.now();
     // The Azazel, ჭორიანი სოფელი and ბუნკერი games close their voice room in the middle of a session (only the day is spoken): ask again, at most once a second. Other rooms are untouched.
-    const turnRoom = room.startsWith('bnk_'); // Bunker: the speaker changes every few seconds, so ask more often
-    if ((room.startsWith('one_') || room.startsWith('gsp_') || turnRoom) && now - rightsAt > (turnRoom ? 150 : 1000)) { rightsAt = now; rightsOpen = (turnRoom ? bnkVoiceNow(room, me.identity) : gameVoiceRights(room, me.identity))?.canPublish !== false; }
+    const mfnRoom = room.startsWith('mfn_'); // Mafia night: the speaker changes every turn, the same way
+    const turnRoom = room.startsWith('bnk_') || mfnRoom; // Bunker: the speaker changes every few seconds, so ask more often
+    if ((room.startsWith('one_') || room.startsWith('gsp_') || turnRoom) && now - rightsAt > (turnRoom ? 150 : 1000)) { rightsAt = now; rightsOpen = (mfnRoom ? mfnVoiceNow(room, me.identity) : turnRoom ? bnkVoiceNow(room, me.identity) : gameVoiceRights(room, me.identity))?.canPublish !== false; }
     if (!rightsOpen) return;
-    if (turnRoom) bnkNoteAudio(room, me.identity, now);   // the speaker of a Bunker turn: the server sees his packets when the sound goes through it
+    if (turnRoom && !mfnRoom) bnkNoteAudio(room, me.identity, now);   // the speaker of a Bunker turn: the server sees his packets when the sound goes through it
     credit = Math.min(40, credit + (now - last) / 20); last = now;
     if (credit < 1) return;
     const d = data?.d;
