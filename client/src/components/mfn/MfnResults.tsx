@@ -3,6 +3,7 @@ import { TableName } from '@/components/ui/tableUi';
 import type { MfnState } from '@/types/mfn';
 import { S, ROLE, WIN_COLOR } from './mfnStrings';
 import { RoleCard } from './mfnArt';
+import { RoleIcon } from './mfnIcons';
 import { C, Panel, Btn, Chip, SmallLabel } from './mfnUi';
 
 /** The end: who won, everybody's role, the way out. */
@@ -33,14 +34,14 @@ export function Results({ room, meId, isHost, spectator, onAgain, onLobby, onExi
                   <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
                   <span className="font-display font-bold flex-1 min-w-0 truncate" style={{ fontSize: 14 }}><TableName userId={p.userId} name={p.nickname} />{p.userId === meId ? S.you : ''}</span>
                   {win && <span aria-hidden>🏆</span>}
-                  <Chip color={ROLE[r].color}>{ROLE[r].name}</Chip>
+                  <Chip color={ROLE[r].color}><RoleIcon role={r} size={16} />{ROLE[r].name}</Chip>
                 </div>
               </Panel>
             );
           })}
         </div>
       </div>
-      <div className="flex flex-wrap" style={{ gap: 8 }}>{[...new Set(Object.values(f.roles))].map(r => <RoleCard key={r} role={r} size={54} />)}</div>
+      <div className="flex flex-wrap" style={{ gap: 8 }}>{[...new Set(Object.values(f.roles))].map((r, i) => <div key={r} style={{ animation: `mfnRise .45s ${i * 0.07}s both` }}><RoleCard role={r} size={76} rotate={(i % 2 ? 1 : -1) * 1.2} /></div>)}</div>
       <Btn tone="ghost" small onClick={onLog} testId="mfn-open-log">📄 {S.fullLog}</Btn>
       {!spectator && isHost && <Btn onClick={onAgain} testId="mfn-again">{S.again}</Btn>}
       {!spectator && <Btn tone="ghost" small onClick={onLobby} testId="mfn-to-lobby">{S.toLobby}</Btn>}

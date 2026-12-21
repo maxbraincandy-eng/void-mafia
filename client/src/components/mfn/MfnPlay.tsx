@@ -4,7 +4,9 @@ import { TableName } from '@/components/ui/tableUi';
 import { useMfnStore } from '@/store/mfnStore';
 import type { MfnState, MfnRole, MfnAct, MfnLog } from '@/types/mfn';
 import { S, ROLE, TEAM_COLOR, logText, secName } from './mfnStrings';
-import { RoleCard, RoleArt } from './mfnArt';
+import { RoleCard, RoleArt, FlipCard } from './mfnArt';
+import { RoleIcon, ActIcon, SunIcon, MoonIcon, VoteIcon, NominateIcon, ClaimIcon, SkullIcon, TombIcon } from './mfnIcons';
+import { GoldFrame } from './mfnScene';
 import { C, Panel, Btn, Chip, Sheet, Modal, SmallLabel, TimeBar, fmtSecs, useLeft } from './mfnUi';
 
 type P = MfnState['players'][number];
@@ -28,14 +30,14 @@ export function Tile({ room, p, meId, pick, selected, badge, testId }: { room: M
       <span style={{ filter: dead ? 'grayscale(1)' : undefined, display: 'flex', flexShrink: 0 }}><PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} /></span>
       <span className="flex-1 min-w-0 text-left">
         <span className="font-display font-bold block truncate" style={{ fontSize: 13, color: dead ? C.mute : C.ink, textDecoration: dead ? 'line-through' : undefined, textDecorationColor: C.mute }}><TableName userId={p.userId} name={p.nickname} />{p.userId === meId ? '' : ''}</span>
-        <span className="font-mono block truncate" style={{ fontSize: 10.5, color: dead ? C.red : speaking ? C.cyan : C.mute }}>
-          {dead ? `${causeText(p)}${role ? ` · ${ROLE[role].name}` : ''}` : speaking ? `🎙 ${S.speaking}` : p.silenced ? `🤐 ${S.silencedMark}` : p.left ? S.causeLeft : !p.connected && !p.bot ? S.offline : mate ? ROLE[mate.role].name : p.userId === meId ? S.you.trim() : ' '}
-          {!dead && claim ? ` · ${ROLE[claim.role].name}` : ''}{noms.length > 0 ? ` · 🎯${noms.join(',')}` : ''}
+        <span className="font-mono block truncate" style={{ fontSize: 10.5, display: 'block', color: dead ? C.red : speaking ? C.cyan : C.mute }}>
+          {dead ? <><TombIcon size={11} color="currentColor" /> {causeText(p)}{role ? ` · ${ROLE[role].name}` : ''}</> : !p.connected && !p.bot && !p.left ? `⚠ ${S.offline}` : speaking ? `🎙 ${S.speaking}` : p.silenced ? `🤐 ${S.silencedMark}` : p.left ? S.causeLeft : !p.connected && !p.bot ? S.offline : mate ? ROLE[mate.role].name : p.userId === meId ? S.you.trim() : ' '}
+          {!dead && claim ? ` · ${ROLE[claim.role].name}` : ''}{noms.length > 0 && <> · <NominateIcon size={10} color="currentColor" />{noms.join(',')}</>}
         </span>
       </span>
       {(votes > 0 || badge) && (
         <span className="flex flex-col items-end flex-shrink-0" style={{ gap: 2 }}>
-          {votes > 0 && <span className="font-mono font-bold" style={{ fontSize: 12, color: C.gold }}>🗳 {votes}</span>}
+          {votes > 0 && <span className="font-mono font-bold inline-flex items-center" style={{ fontSize: 12, color: C.gold, gap: 3 }}><VoteIcon size={14} />{votes}</span>}
           {badge && <span className="font-mono" style={{ fontSize: 10.5, color: C.cyan }}>{badge}</span>}
         </span>
       )}
@@ -62,12 +64,12 @@ export function RoleOverlay({ room, onClose }: { room: MfnState; onClose: () => 
   const m = ROLE[r];
   return (
     <div className="absolute inset-0 flex flex-col items-center justify-center overflow-y-auto" style={{ zIndex: 40, background: 'rgba(4,5,12,.9)', padding: 16, gap: 12 }} onClick={onClose} data-testid="mfn-card-overlay">
-      <div style={{ animation: 'mfnFlip .5s both' }}><RoleCard role={r} size={196} /></div>
+      <FlipCard role={r} size={212} />
       <p className="font-display font-black" style={{ fontSize: 20, margin: 0, color: m.color }}>{m.name}</p>
       <p className="font-display text-center" style={{ fontSize: 13.5, maxWidth: 320, margin: 0, color: C.ink, lineHeight: 1.5 }}>{m.short}</p>
       {room.me.mates.length > 0 && (
         <div className="flex flex-wrap justify-center" style={{ gap: 6, maxWidth: 340 }}>
-          {room.me.mates.map(x => { const p = byId(room, x.userId); return <Chip key={x.userId} color={ROLE[x.role].color}>({p?.no}) {p?.nickname} · {ROLE[x.role].name}</Chip>; })}
+          {room.me.mates.map(x => { const p = byId(room, x.userId); return <Chip key={x.userId} color={ROLE[x.role].color}><RoleIcon role={x.role} size={16} />({p?.no}) {p?.nickname} · {ROLE[x.role].name}</Chip>; })}
         </div>
       )}
       <Chip color={TEAM_COLOR[m.team]}>{m.team === 'citizens' ? '🟢' : m.team === 'mafia' ? '🔴' : m.team === 'cult' ? '🔵' : '🟣'} {S.myRole}</Chip>
@@ -107,7 +109,7 @@ export function LogSheet({ room, onClose }: { room: MfnState; onClose: () => voi
         {groups.length === 0 && <p className="font-mono text-center" style={{ fontSize: 12.5, color: C.mute, padding: 24 }}>{S.logEmpty}</p>}
         {groups.map(g => (
           <div key={g.key} style={{ marginBottom: 12 }}>
-            <p className="font-display font-black" style={{ fontSize: 13, margin: '0 0 4px', color: g.sec === 'n' ? C.blue : C.gold }}>{g.sec === 'n' ? '🌙' : '☀️'} {secName(g.sec, g.no)}</p>
+            <p className="font-display font-black" style={{ fontSize: 13, margin: '0 0 4px', color: g.sec === 'n' ? C.blue : C.gold }}><span className="inline-flex" style={{ verticalAlign: 'middle' }}>{g.sec === 'n' ? <MoonIcon size={15} /> : <SunIcon size={15} />}</span> {secName(g.sec, g.no)}</p>
             {g.lines.map(({ l, t }) => (
               <p key={l.n} className="font-display" data-testid={`mfn-log-${l.k}`} style={{ fontSize: 13, lineHeight: 1.5, margin: '0 0 2px', padding: '2px 8px', borderLeft: `3px solid ${l.private ? C.cyan : l.k === 'died' || l.k === 'jailed' ? C.red : l.k === 'vote' || l.k === 'abstain' ? C.mute : C.line2}`, color: l.k === 'vote' || l.k === 'abstain' || l.k === 'decide' ? C.mute : C.ink }}>
                 {l.private && <span className="font-mono" style={{ fontSize: 10, color: C.cyan }}>🔒 </span>}{t}
@@ -135,7 +137,7 @@ export function PlayersSheet({ room, meId, onPick, onClose }: { room: MfnState; 
                 <span className="font-display font-bold block truncate" style={{ fontSize: 14, color: p.alive ? C.ink : C.mute }}><TableName userId={p.userId} name={p.nickname} />{p.userId === room.hostId ? ' 👑' : ''}{p.userId === meId ? S.you : ''}</span>
                 <span className="font-mono block" style={{ fontSize: 11, color: p.alive ? C.green : C.red }}>{p.out ? causeText(p) : p.silenced ? `🤐 ${S.silencedMark}` : S.statusAlive}</span>
               </span>
-              {role && <Chip color={ROLE[role].color}>{ROLE[role].name}</Chip>}
+              {role && <Chip color={ROLE[role].color}><RoleIcon role={role} size={16} />{ROLE[role].name}</Chip>}
             </button>
           );
         })}
@@ -157,7 +159,7 @@ function Deal({ room }: { room: MfnState }) {
   return (
     <div className="flex flex-col items-center" style={{ gap: 10, padding: '6px 0' }} data-testid="mfn-deal">
       <Say>{S.myRole}</Say>
-      <div style={{ animation: 'mfnFlip .7s both' }}><RoleCard role={r} size={170} /></div>
+      <FlipCard role={r} size={184} delay={0.25} />
       <Say color={ROLE[r].color} big>{ROLE[r].name}</Say>
       <Sub>{ROLE[r].short}</Sub>
       <Mates room={room} />
@@ -172,39 +174,13 @@ function Mates({ room }: { room: MfnState }) {
     <Panel tone={mafia ? 'red' : undefined} style={{ width: '100%' }} testId="mfn-mates">
       <p className="font-mono" style={{ fontSize: 11, color: C.mute, margin: '0 0 6px', textTransform: 'uppercase', letterSpacing: 1 }}>{room.me.role === 'cult' || room.me.role === 'cultist' ? S.cultMates : S.teamMates}</p>
       {room.me.mates.length === 0 ? <p className="font-display" style={{ fontSize: 13, margin: 0, color: C.mute }}>{S.noMates}</p> : (
-        <div className="flex flex-wrap" style={{ gap: 6 }}>{room.me.mates.map(x => { const p = byId(room, x.userId); return <Chip key={x.userId} color={ROLE[x.role].color} testId={`mfn-mate-${p?.no}`}>({p?.no}) {p?.nickname} · {ROLE[x.role].name}</Chip>; })}</div>
+        <div className="flex flex-wrap" style={{ gap: 6 }}>{room.me.mates.map(x => { const p = byId(room, x.userId); return <Chip key={x.userId} color={ROLE[x.role].color} testId={`mfn-mate-${p?.no}`}><RoleIcon role={x.role} size={16} />({p?.no}) {p?.nickname} · {ROLE[x.role].name}</Chip>; })}</div>
       )}
     </Panel>
   );
 }
 
-const KIND_ICON: Record<MfnAct, string> = { kill: '🔫', check: '🔍', heal: '💉', convert: '🌀', silence: '🤫' };
-
-/** The night picture behind the action sheet: a moon, stars, a castle on a hill, fog. Own drawing, SVG and gradients only. */
-export function NightScene() {
-  return (
-    <svg aria-hidden preserveAspectRatio="xMidYMax slice" viewBox="0 0 390 600" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', zIndex: 0 }} data-testid="mfn-night-scene">
-      <defs>
-        <linearGradient id="mfnNSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#0a0c22" /><stop offset=".6" stopColor="#1a1d4a" /><stop offset="1" stopColor="#2b2358" /></linearGradient>
-        <radialGradient id="mfnNMoon" cx=".5" cy=".5" r=".5"><stop offset="0" stopColor="#fff6c8" stopOpacity="1" /><stop offset=".4" stopColor="#ffe9a0" stopOpacity=".35" /><stop offset="1" stopColor="#ffe9a0" stopOpacity="0" /></radialGradient>
-        <linearGradient id="mfnNFog" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#8a7fc8" stopOpacity="0" /><stop offset="1" stopColor="#9d8fd8" stopOpacity=".5" /></linearGradient>
-      </defs>
-      <rect width="390" height="600" fill="url(#mfnNSky)" />
-      {[[30, 40], [80, 90], [140, 30], [210, 70], [300, 36], [350, 96], [260, 20], [60, 150], [370, 160], [180, 120]].map(([x, y], i) => <circle key={i} cx={x} cy={y} r={i % 3 === 0 ? 1.6 : 1} fill="#fff" opacity={0.5 + (i % 4) * 0.12} />)}
-      <circle cx="292" cy="96" r="82" fill="url(#mfnNMoon)" /><circle cx="292" cy="96" r="30" fill="#fff4c2" /><circle cx="302" cy="88" r="26" fill="#0f1230" opacity=".12" />
-      <path d="M0 470 Q90 430 170 458 T390 440 V600 H0 Z" fill="#0b0c1c" />
-      <g fill="#07081a">
-        <rect x="118" y="360" width="150" height="110" /><rect x="102" y="330" width="34" height="140" /><rect x="250" y="338" width="34" height="132" />
-        <path d="M98 330 L119 290 L140 330 Z" /><path d="M246 338 L267 296 L288 338 Z" /><rect x="176" y="326" width="34" height="40" /><path d="M172 326 L193 286 L214 326 Z" />
-        <rect x="150" y="352" width="10" height="14" fill="#07081a" /><rect x="228" y="352" width="10" height="14" />
-      </g>
-      <g fill="#ffd36b" opacity=".85"><rect x="115" y="352" width="6" height="10" rx="3" /><rect x="262" y="360" width="6" height="10" rx="3" /><rect x="189" y="340" width="6" height="10" rx="3" /></g>
-      <path d="M0 480 Q100 470 190 490 T390 480 V600 H0 Z" fill="#06070f" />
-      {[[30, 500], [70, 520], [330, 510], [360, 535], [12, 545]].map(([x, y], i) => <g key={i}><circle cx={x} cy={y} r="6" fill="#7a1230" /><circle cx={x} cy={y} r="2.6" fill="#b8284a" /><path d={`M${x} ${y + 6} v16`} stroke="#0e2a1a" strokeWidth="2" /></g>)}
-      <rect y="440" width="390" height="160" fill="url(#mfnNFog)" />
-    </svg>
-  );
-}
+const KIND_ICON: Record<MfnAct, React.ReactNode> = { kill: <ActIcon kind="kill" />, check: <ActIcon kind="check" />, heal: <ActIcon kind="heal" />, convert: <ActIcon kind="convert" />, silence: <ActIcon kind="silence" /> };
 
 const youAre = (room: MfnState): string => {
   const r = room.me.role;
@@ -240,7 +216,7 @@ function Night({ room, meId }: { room: MfnState; meId: string }) {
   const shown = useRef<string | null>(null);
   useEffect(() => { if (checkKey && shown.current !== checkKey) { shown.current = checkKey; setReportFor(checkKey); } if (!checkKey) shown.current = null; }, [checkKey]);
   const don = room.settings.roles.includes('don');
-  const sheet: React.CSSProperties = { background: 'rgba(12,14,34,.72)', backdropFilter: 'blur(6px)', border: `1.5px solid ${C.line2}` };
+  const sheet: React.CSSProperties = { background: 'rgba(12,14,34,.58)', backdropFilter: 'blur(4px)', border: `1.5px solid ${C.line2}` };
   if (room.night === 0) {
     const team = room.me.role === 'mafia' || room.me.role === 'don' || room.me.role === 'spy';
     return (
@@ -273,7 +249,7 @@ function Night({ room, meId }: { room: MfnState; meId: string }) {
         const res = kind === 'check' && n.check && n.check.target === cur ? n.check.result : null;
         return (
           <Panel key={kind} style={sheet} testId={`mfn-act-${kind}`}>
-            <p className="font-display font-black" style={{ fontSize: 14.5, margin: 0 }}>{KIND_ICON[kind]} {title}</p>
+            <p className="font-display font-black inline-flex items-center" style={{ fontSize: 14.5, margin: 0, gap: 6 }}>{KIND_ICON[kind]} {title}</p>
             <p className="font-mono" style={{ fontSize: 11.5, color: C.mute, margin: '2px 0 8px' }}>{hint}</p>
             <div className="flex flex-col" style={{ gap: 6 }}>
               {(n.targets[kind] ?? []).map(id => {
@@ -317,7 +293,7 @@ function Morning({ room }: { room: MfnState }) {
       {dead.map(l => (
         <Panel key={l.n} tone="red" style={{ width: '100%', animation: 'mfnRise .4s both' }} testId={`mfn-morning-dead-${l.a}`}>
           <div className="flex items-center" style={{ gap: 12 }}>
-            {l.r ? <RoleCard role={l.r} size={58} /> : <span style={{ fontSize: 34 }}>💀</span>}
+            {l.r ? <RoleCard role={l.r} size={58} /> : <SkullIcon size={38} />}
             <div className="flex-1 min-w-0"><p className="font-display font-black" style={{ fontSize: 16, margin: 0 }}>{logText(l)?.replace(/ — .*/, '')}</p>{l.r && <p className="font-mono" style={{ fontSize: 12, color: ROLE[l.r].color, margin: '2px 0 0' }}>{ROLE[l.r].name}</p>}</div>
           </div>
         </Panel>
@@ -331,8 +307,8 @@ function Morning({ room }: { room: MfnState }) {
 function SpeakerCard({ room, p, meId, mic, pill }: { room: MfnState; p: P | undefined; meId: string; mic: Mic; pill: string }) {
   const mine = p?.userId === meId;
   return (
-    <div className="flex flex-col items-center" style={{ padding: 3, borderRadius: 24, background: 'linear-gradient(145deg,#ffe28a,#b8801a 45%,#ffd447)', boxShadow: '0 6px 22px rgba(0,0,0,.5)' }} data-testid="mfn-speaker-card">
-      <div className="flex flex-col items-center w-full" style={{ gap: 8, padding: '16px 12px 14px', borderRadius: 21, background: 'linear-gradient(180deg,#171a2e,#0d0f1c)' }}>
+    <GoldFrame testId="mfn-speaker-card" inner="transparent" style={{ boxShadow: '0 6px 22px rgba(0,0,0,.5)' }}>
+      <div className="flex flex-col items-center w-full" style={{ gap: 8, padding: '14px 12px 12px', background: 'radial-gradient(120% 90% at 50% 0%, #20244a 0%, #0d0f1c 70%)' }}>
         <div style={{ padding: 4, borderRadius: '50%', border: `3px solid ${C.cyan}`, boxShadow: `0 0 0 5px ${C.cyan}22, 0 0 24px ${C.cyan}55`, animation: 'mfnPulse 1.6s infinite' }}>
           {p && <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={92} />}
         </div>
@@ -343,7 +319,7 @@ function SpeakerCard({ room, p, meId, mic, pill }: { room: MfnState; p: P | unde
             style={{ width: 52, height: 52, borderRadius: 26, fontSize: 22, background: mic.on ? '#fff' : 'rgba(255,255,255,.12)', color: '#111', border: `2px solid ${mic.on ? C.green : C.line2}` }}>{mic.on ? '🎙' : '🔇'}</button>
         )}
       </div>
-    </div>
+    </GoldFrame>
   );
 }
 export type Mic = { on: boolean; enabled: boolean; toggle: () => void } | null;
@@ -370,8 +346,8 @@ function Turn({ room, meId, mic }: { room: MfnState; meId: string; mic: Mic }) {
         <div className="flex flex-col" style={{ gap: 8 }}>
           {t.kind !== 'defend' && (
             <div className="flex" style={{ gap: 8 }}>
-              {canNom && <Btn small tone={nominated ? 'ghost' : 'gold'} onClick={() => setPick(true)} testId="mfn-nominate-btn">🎯 {nominated ? S.nominated(byId(room, nominated)?.no ?? 0) : S.nominate}</Btn>}
-              <Btn small tone="ghost" onClick={() => setClaim(true)} testId="mfn-claim-btn">{room.me.claimed ? `📣 ${ROLE[room.me.claimed].name}` : `📣 ${S.claimBtn}`}</Btn>
+              {canNom && <Btn small tone={nominated ? 'ghost' : 'gold'} onClick={() => setPick(true)} testId="mfn-nominate-btn"><span className="inline-flex items-center" style={{ gap: 6 }}><NominateIcon size={16} color="currentColor" />{nominated ? S.nominated(byId(room, nominated)?.no ?? 0) : S.nominate}</span></Btn>}
+              <Btn small tone="ghost" onClick={() => setClaim(true)} testId="mfn-claim-btn"><span className="inline-flex items-center" style={{ gap: 6 }}><ClaimIcon size={16} color="currentColor" />{room.me.claimed ? ROLE[room.me.claimed].name : S.claimBtn}</span></Btn>
             </div>
           )}
           <button onClick={() => { void st.endTurn(); }} data-testid="mfn-end-turn" className="font-display font-black active:scale-[0.98]"
@@ -446,7 +422,7 @@ function Vote({ room, meId }: { room: MfnState; meId: string }) {
   const pair = v.round === 'pair';
   return (
     <div className="flex flex-col" style={{ gap: 10 }} data-testid="mfn-vote" data-round={v.round}>
-      <Panel tone="gold" style={{ padding: 14 }}><Say>🗳 {pair ? (v.candidates.length > 1 ? S.pairQ : S.oneQ) : redo ? S.redoTitle : decide ? S.vote.decide : v.round === 'runoff' ? S.vote.runoff : S.vote.title}</Say>{pair && <Sub>{S.pairNeed(v.need)}</Sub>}{(pair || redo) && v.candidates.includes(meId) ? <Sub>{S.cannotPress}</Sub> : !voting && <Sub>{S.vote.waitVote}</Sub>}</Panel>
+      <Panel tone="gold" style={{ padding: 14 }}><Say><VoteIcon size={20} /> {pair ? (v.candidates.length > 1 ? S.pairQ : S.oneQ) : redo ? S.redoTitle : decide ? S.vote.decide : v.round === 'runoff' ? S.vote.runoff : S.vote.title}</Say>{pair && <Sub>{S.pairNeed(v.need)}</Sub>}{(pair || redo) && v.candidates.includes(meId) ? <Sub>{S.cannotPress}</Sub> : !voting && <Sub>{S.vote.waitVote}</Sub>}</Panel>
       {pair && <div className="grid" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>{v.candidates.map(id => { const p = byId(room, id); return p ? <Tile key={id} room={room} p={p} meId={meId} /> : null; })}</div>}
       {decide ? (
         <div className="flex" style={{ gap: 8 }}>

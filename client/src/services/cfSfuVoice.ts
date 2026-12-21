@@ -65,8 +65,8 @@ const CID = (() => { try { return crypto.randomUUID(); } catch { return 'c' + Ma
 let roomName: string | null = null;
 /** The game closed this room's voice (the Azazel vote): the pulled audio is muted whoever publishes. */
 let listenMuted = false;
-let listenOnly: string | null = null;
-const deaf = (identity: string): boolean => listenMuted || (listenOnly !== null && identity !== listenOnly);
+let listenOnly: ReadonlySet<string> | null = null;
+const deaf = (identity: string): boolean => listenMuted || (listenOnly !== null && !listenOnly.has(identity));
 /** Muted by the game (deaf): the element is muted, paused and its track disabled so nothing is decoded/played; restored on unmute. */
 function applyDeaf(p: Pulled): void {
   const d = deaf(p.pub.identity);
@@ -80,7 +80,7 @@ function applyDeaf(p: Pulled): void {
 }
 export function cfSetListenMuted(m: boolean): void { listenMuted = m; pulled.forEach(applyDeaf); }
 /** A turn-based game (Bunker): only this identity is heard (null = everybody). */
-export function cfSetListenOnly(identity: string | null): void { listenOnly = identity; pulled.forEach(applyDeaf); }
+export function cfSetListenOnly(identity: string | readonly string[] | null): void { listenOnly = identity === null ? null : new Set(typeof identity === 'string' ? [identity] : identity); pulled.forEach(applyDeaf); }
 let myIdentity = '';
 let mySid = '';
 let hooks: CfHooks | null = null;

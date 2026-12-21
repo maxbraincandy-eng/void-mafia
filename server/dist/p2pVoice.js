@@ -1,5 +1,6 @@
 import { gameVoiceRights, isPrivateRoom } from './routes/livekitRoutes.js';
 import { bnkVoiceNow, bnkNoteAudio } from './services/bnkService.js';
+import { mfnVoiceNow, mfnNoteAudio, mfnMayHear } from './services/mfnService.js';
 import { getRoom } from './services/roomService.js';
 import { factionVoiceRoom } from './services/voiceService.js';
 import { isInvisible, isWatchHidden } from './lib/stealth.js';
@@ -125,15 +126,16 @@ export function registerP2PVoice(io, socket, opts = { privateRoomFor: factionRoo
             return;
         const now = Date.now();
         // The Azazel, ჭორიანი სოფელი and ბუნკერი games close their voice room in the middle of a session (only the day is spoken): ask again, at most once a second. Other rooms are untouched.
-        const turnRoom = room.startsWith('bnk_'); // Bunker: the speaker changes every few seconds, so ask more often
+        const mfnRoom = room.startsWith('mfn_'); // Mafia night: the speaker changes every turn, the same way
+        const turnRoom = room.startsWith('bnk_') || mfnRoom; // Bunker: the speaker changes every few seconds, so ask more often
         if ((room.startsWith('one_') || room.startsWith('gsp_') || turnRoom) && now - rightsAt > (turnRoom ? 150 : 1000)) {
             rightsAt = now;
-            rightsOpen = (turnRoom ? bnkVoiceNow(room, me.identity) : gameVoiceRights(room, me.identity))?.canPublish !== false;
+            rightsOpen = (mfnRoom ? mfnVoiceNow(room, me.identity) : turnRoom ? bnkVoiceNow(room, me.identity) : gameVoiceRights(room, me.identity))?.canPublish !== false;
         }
         if (!rightsOpen)
             return;
         if (turnRoom)
-            bnkNoteAudio(room, me.identity, now); // the speaker of a Bunker turn: the server sees his packets when the sound goes through it
+            (mfnRoom ? mfnNoteAudio : bnkNoteAudio)(room, me.identity, now); // the speaker of a Bunker / Mafia turn: the server sees his packets when the sound goes through it
         credit = Math.min(40, credit + (now - last) / 20);
         last = now;
         if (credit < 1)
@@ -145,8 +147,14 @@ export function registerP2PVoice(io, socket, opts = { privateRoomFor: factionRoo
         credit -= 1;
         const members = rooms.get(room);
         for (const to of data.to.slice(0, MAX_IN_ROOM)) {
-            if (typeof to === 'string' && to !== socket.id && members.has(to))
-                io.to(to).volatile.emit('p2p:audio', { from: socket.id, d });
+            if (typeof to !== 'string' || to === socket.id)
+                continue;
+            const rx = members.get(to);
+            if (!rx)
+                continue;
+            if (mfnRoom && !mfnMayHear(room, rx.identity, me.identity))
+                continue; // Mafia night 0 (Don mode): the team's planning goes to the team only, not to everybody in the room
+            io.to(to).volatile.emit('p2p:audio', { from: socket.id, d });
         }
     });
     socket.on('p2p:leave', () => leave(io, socket.id));

@@ -128,13 +128,16 @@ export function setRoomListenMuted(muted: boolean): void {
   p2pSetListenMuted(muted); cfSetListenMuted(muted);
 }
 /** A turn-based game (Bunker): only this identity is heard, whatever it publishes — everyone else's sound is muted on this phone (null = everybody). */
-let listenOnly: string | null = null;
+let listenOnly: ReadonlySet<string> | null = null;
 const identityOfKey = (k: string): string => k.slice(0, k.lastIndexOf(':'));
 function applyListen(): void {
-  audioEls.forEach((el, k) => { el.muted = roomListenMuted || (listenOnly !== null && identityOfKey(k) !== listenOnly); });
+  audioEls.forEach((el, k) => { el.muted = roomListenMuted || (listenOnly !== null && !listenOnly.has(identityOfKey(k))); });
 }
-export function setRoomListenOnly(identity: string | null): void {
-  listenOnly = identity;
+export function setRoomListenOnly(identity: string | null): void { setRoomListenOnlySet(identity === null ? null : [identity]); }
+/** A SET of identities that are heard (Mafia night 0: exactly the mafia team); null = everybody, an empty array = nobody. Bunker's one speaker is the set of one. */
+export function setRoomListenOnlySet(identities: readonly string[] | null): void {
+  const identity = identities;
+  listenOnly = identity === null ? null : new Set(identity);
   applyListen();
   p2pSetListenOnly(identity); cfSetListenOnly(identity);
 }
@@ -199,7 +202,7 @@ function attachTrack(track: RemoteTrack, p: RemoteParticipant, sid: string) {
     (el as any).playsInline = true;
     el.style.display = 'none';
     document.body.appendChild(el);
-    el.muted = roomListenMuted || (listenOnly !== null && p.identity !== listenOnly);
+    el.muted = roomListenMuted || (listenOnly !== null && !listenOnly.has(p.identity));
     audioEls.set(p.identity + ':' + sid, el);
   } else if (track.kind === Track.Kind.Video) {
     // Expose remote camera as a MediaStream for the UI's <video> tiles.

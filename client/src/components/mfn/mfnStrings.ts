@@ -18,7 +18,7 @@ export const S = {
   // lobby
   room: 'ოთახი', spectating: 'ყურებით', lobbyPrivateChip: 'კერძო', lobbyMaxChip: (n: number) => `მაქს. ${n}`, lobbyBotsChip: (n: number) => `ბოტი ${n}`,
   invite: 'მოწვევა', settings: 'პარამეტრები', rolesInPlay: 'როლები თამაშში', rolesInPlayHint: 'დაჭირე როლს — წესები ჩანს',
-  tabPlayers: 'მოთამაშეები', tabChat: 'ჩატი', tabPast: 'გასული თამაშები', connected: 'დაკავშირებულია', offline: 'კავშირი გაწყდა', start: 'დაწყება', waitHost: 'ჰოსტი დაიწყებს თამაშს…',
+  tabPlayers: 'მოთამაშეები', tabChat: 'ჩატი', tabPast: 'გასული თამაშები', connected: 'დაკავშირებულია', offline: 'გათიშულია', start: 'დაწყება', waitHost: 'ჰოსტი დაიწყებს თამაშს…',
   hostWaits: 'ჰოსტი დაიწყებს თამაშს.', copied: 'კოდი დაკოპირდა', tapCopy: 'დააჭირე — დაკოპირდება', playersCount: (n: number, max: number) => `მოთამაშეები ${n}/${max}`,
   noPast: 'ამ ოთახში თამაში ჯერ არ დასრულებულა.', pastOf: (n: number) => `თამაში #${n}`, pastDays: (d: number) => `${d} დღე`, rolesRevealed: 'როლები',
   chatEmpty: 'ჩატი ცარიელია — დაწერე პირველმა.', chatPh: 'დაწერე შეტყობინება…', send: 'გაგზავნა', mic: 'მიკროფონი',
@@ -84,6 +84,9 @@ export const S = {
   // menu
   menu: 'მენიუ', howTo: 'როგორ ვთამაშობთ', menuInvite: 'მოწვევა', menuVoice: 'ხმის პარამეტრები', menuReconnect: 'კავშირის გადატვირთვა', menuStatus: 'კავშირის სტატუსი',
   statusLine: (live: boolean, n: number) => (live ? `ხმა დაკავშირებულია · ${n} ოთახში` : 'ხმა არ არის დაკავშირებული'), sound: 'ხმა',
+  voiceFixing: (n: string) => `🎙 ${n}-ს კავშირი აღდგება…`, voiceWarmTap: '🎙 შენი ჯერი მალე დგება — შეეხე აქ, რომ მიკროფონი მზად იყოს',
+  setBotLevel: 'ბოტების ქცევა', botEasy: 'მარტივი', botNormal: 'საშუალო', botStrong: 'ძლიერი',
+  helpBotLevel: 'მარტივი: ბოტები შემთხვევითად თამაშობენ. საშუალო: ჩვეულებრივი ლოგიკა. ძლიერი: ბოტები იხსენებენ პოლიციის შემოწმებებს, მაფიელები ერთ მსხვერპლზე თანხმდებიან, მოქალაქეები პოლიციელის ბრალდებას ენდობიან.',
   voiceTitle: 'ხმა', voiceConnecting: 'ერთდება…', voiceMicOn: '🎙 ჩართულია', voiceMicOff: '🎙 გამორთულია', voiceMuted: '🔇 დახშულია', voiceListen: '👂 მხოლოდ მოსმენა',
   voiceSound: '🔊 ჩართე ხმა', voiceMore: 'მეტი', voiceLess: 'ნაკლები', voiceClosed: 'ახლა არავინ ლაპარაკობს', voiceOther: (name: string) => `ახლა ლაპარაკობს ${name}`, voiceMeTurn: 'შენი რიგია — მიკროფონი ღიაა',
   voiceSilenced: 'გაჩუმებული ხარ — დღეს ხმას ვერ ამოიღებ', voiceDiscuss: 'საერთო განხილვა — ყველას ესმის',

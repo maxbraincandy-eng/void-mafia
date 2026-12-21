@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { setLiveKitForceMuted, setRoomListenMuted, setRoomListenOnly } from '@/services/livekitVoice';
+import { setLiveKitForceMuted, setRoomListenMuted, setRoomListenOnlySet } from '@/services/livekitVoice';
 import { micWasOn } from '@/lib/micTurn';
 import type { MfnState } from '@/types/mfn';
 import { S } from './mfnStrings';
@@ -24,12 +24,13 @@ export function useMfnVoiceGate(room: MfnState | null, meId: string, v: Voice, s
     : room.me.silenced && room.phase === 'discuss' ? S.voiceSilenced
     : mode.kind === 'one' ? (mayTalk ? S.voiceMeTurn : S.voiceOther(speakerName)) : mode.kind === 'team' ? (mayTalk ? S.night0DonPlan : S.voiceClosed) : mode.kind === 'none' ? S.voiceClosed : !room.me.alive ? S.voiceListen : null;
 
+  const teamIds = (room?.me.mates ?? []).filter(x => x.role === 'mafia' || x.role === 'don').map(x => x.userId).sort().join(',');
   useEffect(() => {
-    const r = listenRule(mode, room?.me.role);
+    const r = listenRule(mode, room?.me.role, teamIds ? teamIds.split(',') : []);
     setRoomListenMuted(r.muted);
-    setRoomListenOnly(r.only);
-  }, [modeKey, room?.me.role]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => { setRoomListenMuted(false); setRoomListenOnly(null); }, []);
+    setRoomListenOnlySet(r.only);
+  }, [modeKey, room?.me.role, teamIds]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { setRoomListenMuted(false); setRoomListenOnlySet(null); }, []);
 
   const lockedByUs = useRef(false);
   const wasOn = useRef(true);

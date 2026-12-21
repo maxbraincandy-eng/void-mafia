@@ -48,6 +48,12 @@ export type Team = 'citizens' | 'mafia' | 'serial' | 'cult';
 export type Winner = 'citizens' | 'mafia' | 'serial' | 'cult' | 'draw';
 
 export interface RoleDef { id: RoleId; team: Team; min: number; /** The host may add / remove it on the roles screen. */ pick: boolean }
+/**
+ * THE ROLE REGISTRY. A new role is added in four places and nowhere else: (1) the `RoleId` union and this table (team, minimum table size, `pick` = on the roles
+ * screen), (2) `ROLE_ORDER` for the order it is listed in, (3) what it DOES at night: `actionsOf` / `validTargets` / `resolveNight` below (a role with no night
+ * action needs nothing there), (4) its name, card and help in the client (mfnStrings.ts, mfnArt.tsx) and `ROLE_NAME` in mfnStrings.ts of the server.
+ * The dealing, the win check (`judge`, by team), the settings and the bots read this table, so they need no change for a role that acts like a citizen.
+ */
 export const ROLES: Record<RoleId, RoleDef> = {
   citizen: { id: 'citizen', team: 'citizens', min: 4, pick: false },
   mafia: { id: 'mafia', team: 'mafia', min: 4, pick: false },
@@ -70,6 +76,9 @@ export const isRoleId = (v: unknown): v is RoleId => typeof v === 'string' && v 
 export const fastMode = (): boolean => process.env.MFN_TEST_FAST === '1';
 
 export type TieRule = 'people' | 'none' | 'random';
+/** How the bots think ("ბოტების ქცევა"): easy = random; normal = the classic rules of thumb; strong = simple deductions (police checks, police claims, teamwork). */
+export type BotLevel = 'easy' | 'normal' | 'strong';
+export const BOT_LEVELS: BotLevel[] = ['easy', 'normal', 'strong'];
 export interface MfnSettings {
   name: string; maxPlayers: number; isPrivate: boolean;
   /** The special roles in play (never `citizen` / `mafia` / `cultist`). */
@@ -83,13 +92,14 @@ export interface MfnSettings {
   turnSecs: number; nightSecs: number;
   /** Don mode: each of the two defends this long; the expelled pair's last word; the "yes" needed (0 = ceil(alive / 2)). */
   donDefendSecs: number; donLastSecs: number; donThreshold: number;
+  botLevel: BotLevel;
 }
 export const DISCUSSION_OPTIONS = [0, 30, 60, 90, 120];
 export const TURN_OPTIONS = [30, 45, 60, 90];
 export const NIGHT_OPTIONS = [30, 45, 60];
 export const DEFAULT_SETTINGS: MfnSettings = {
   name: '', maxPlayers: 12, isPrivate: false, roles: ['doctor'], maxMafia: 0, revealRoles: true, noNomDay1: false, consensus: true, rotate: true,
-  discussion: 0, spectators: true, lastWordKilled: true, lastWordJailed: true, tie: 'people', turnSecs: 45, nightSecs: 45, donDefendSecs: 30, donLastSecs: 60, donThreshold: 0,
+  discussion: 0, spectators: true, lastWordKilled: true, lastWordJailed: true, tie: 'people', turnSecs: 45, nightSecs: 45, donDefendSecs: 30, donLastSecs: 60, donThreshold: 0, botLevel: 'normal',
 };
 export const DON_DEFEND_OPTIONS = [15, 30, 45, 60];
 export const DON_LAST_OPTIONS = [30, 60, 90];
@@ -124,6 +134,7 @@ export function cleanSettings(input: unknown, cur: MfnSettings): MfnSettings {
   if (p.donLastSecs !== undefined) next.donLastSecs = pickNum(p.donLastSecs, DON_LAST_OPTIONS, cur.donLastSecs);
   if (p.donThreshold !== undefined) { const n = Math.floor(Number(p.donThreshold)); if (Number.isFinite(n)) next.donThreshold = Math.max(0, Math.min(16, n)); }
   if (next.roles.includes('don')) { next.consensus = true; next.noNomDay1 = false; }
+  if (typeof p.botLevel === 'string' && (BOT_LEVELS as string[]).includes(p.botLevel)) next.botLevel = p.botLevel as BotLevel;
   if (p.tie === 'people' || p.tie === 'none' || p.tie === 'random') next.tie = p.tie;
   return next;
 }
@@ -244,6 +255,8 @@ export interface NightIn {
   /** The doctor's heal of the night before (by doctor id). */
   lastHeal: Record<string, string | null>;
   consensus: boolean;
+  /** Killers who are not at the table right now (disconnected): when they have chosen nothing the others' agreement is not held up by them. */
+  absent?: string[];
   rng?: Rng;
 }
 export type CheckResult = 'mafia' | 'clean' | 'police' | 'notpolice';
@@ -286,14 +299,15 @@ export function resolveNight(i: NightIn): NightOut {
   // the mafia's shot
   const killers = alive.filter(id => isKiller(roles[id]!));
   if (killers.length) {
-    const chosen = killers.map(id => picks[id]?.kill).map(t => (aliveOf(alive, t) ? t : null));
+    const voting = killers.filter(id => !(i.absent?.includes(id) && !aliveOf(alive, picks[id]?.kill)));
+    const chosen = voting.map(id => picks[id]?.kill).map(t => (aliveOf(alive, t) ? t : null));
     if (i.consensus) {
       const first = chosen[0];
       if (first && chosen.every(t => t === first)) out.mafiaTarget = first;
       else if (chosen.some(t => !!t)) out.mafiaMiss = true;   // somebody tried and they did not agree (or one chose nothing)
     } else {
       const don = who('don')[0];
-      const donPick = don ? chosen[killers.indexOf(don)] : null;
+      const donPick = don && voting.includes(don) ? chosen[voting.indexOf(don)] : null;
       if (donPick) out.mafiaTarget = donPick;
       else {
         const cnt = new Map<string, number>();

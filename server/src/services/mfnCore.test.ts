@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import {
   DEFAULT_SETTINGS, cleanSettings, mafiaCount, roleCounts, dealIssue, dealRoles, firstSpeaker, speakingOrder, tally, peopleDecide, resolveNight, validTargets,
-  judge, ROLES, PICKABLE, type RoleId, type NightIn,
+  judge, ROLES, ROLE_ORDER, PICKABLE, type RoleId, type NightIn,
 } from './mfnCore.js';
 
 const seeded = (seed: number) => () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x80000000; };
@@ -199,4 +199,30 @@ test('win: serial killer when alone or with one other who is not mafia; cult whe
   assert.equal(J('cult', 'citizen'), null);
   assert.equal(J('cult', 'serial'), 'serial', 'two left, one the serial killer: his');
   assert.equal(judge([]), 'draw');
+});
+
+test('bot level setting: easy / normal / strong, default normal, anything else ignored', () => {
+  assert.equal(DEFAULT_SETTINGS.botLevel, 'normal');
+  assert.equal(cleanSettings({ botLevel: 'strong' }, DEFAULT_SETTINGS).botLevel, 'strong');
+  assert.equal(cleanSettings({ botLevel: 'easy' }, { ...DEFAULT_SETTINGS, botLevel: 'strong' }).botLevel, 'easy');
+  assert.equal(cleanSettings({ botLevel: 'god' }, { ...DEFAULT_SETTINGS, botLevel: 'strong' }).botLevel, 'strong');
+  assert.equal(cleanSettings({ botLevel: 3 }, DEFAULT_SETTINGS).botLevel, 'normal');
+});
+
+test('night: an absent mafia who chose nothing does not hold the agreement up; one who chose differently still does; the Don decides without agreement', () => {
+  const roles: Record<string, RoleId> = { a: 'mafia', b: 'mafia', c: 'citizen', d: 'citizen', e: 'citizen' };
+  const base = { alive: ['a', 'b', 'c', 'd', 'e'], roles, vestUsed: new Set<string>(), lastHeal: {}, consensus: true } as NightIn;
+  assert.equal(resolveNight({ ...base, picks: { a: { kill: 'c' }, b: {} } }).mafiaMiss, true, 'a present mafia who chose nothing: a miss');
+  assert.equal(resolveNight({ ...base, picks: { a: { kill: 'c' }, b: {} }, absent: ['b'] }).mafiaTarget, 'c');
+  assert.equal(resolveNight({ ...base, picks: { a: { kill: 'c' }, b: { kill: 'd' } }, absent: ['b'] }).mafiaMiss, true, 'he chose before dropping: it counts');
+  assert.equal(resolveNight({ ...base, picks: { a: {}, b: {} }, absent: ['a', 'b'] }).mafiaTarget, null, 'nobody there: no shot');
+  const don = { ...base, roles: { ...roles, a: 'don' as RoleId }, consensus: false };
+  assert.equal(resolveNight({ ...don, picks: { a: { kill: 'c' }, b: { kill: 'd' } } }).mafiaTarget, 'c');
+  assert.equal(resolveNight({ ...don, picks: { a: {}, b: { kill: 'd' } }, absent: ['a'], rng: () => 0 }).mafiaTarget, 'd', 'the absent Don has no say');
+});
+
+test('the role registry: every listed role has a team, a minimum and a place in the order; a new role is added in this table (see ROLES)', () => {
+  for (const r of ROLE_ORDER) { assert.ok(ROLES[r], r); assert.equal(ROLES[r].id, r); assert.ok(ROLES[r].min >= 4); }
+  assert.deepEqual(PICKABLE, ROLE_ORDER.filter(r => ROLES[r].pick));
+  assert.ok(!ROLE_ORDER.includes('cultist'), 'a converted player is not a role to deal');
 });

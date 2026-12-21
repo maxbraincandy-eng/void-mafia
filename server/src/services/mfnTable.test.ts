@@ -9,7 +9,7 @@ import { strict as assert } from 'node:assert';
 import {
   createMatch, joinMatch, spectateMatch, startMatch, advance, act, vote, nominate, claim, endMyTurn, splitPick, skipDiscussion, setSettings, rematch, again, stateFor,
   setMatchRecorder, leaveMatch, addBot, removeBot, kickFromTable, transferHost, disconnectSocket, sweepIdle, getMatch, listMatches, mfnVoiceRights, mfnVoiceNow,
-  mfnCanPublish, say, reactGate, isGhost, isSilenced, chatClosed, resumeForUser, _reset, _setRng, _setTiming, IDLE_CLOSE_MS, PAST_KEEP, type MfnMatch, type MfnRecord,
+  mfnCanPublish, mayHear, mfnMayHear, voiceReady, voiceStall, voiceTick, mfnNoteAudio, ABSENT_MS, say, reactGate, isGhost, isSilenced, chatClosed, resumeForUser, _reset, _setRng, _setTiming, IDLE_CLOSE_MS, PAST_KEEP, type MfnMatch, type MfnRecord,
 } from './mfnService.js';
 import { chatSay } from './tableChat.js';
 import { E } from './mfnStrings.js';
@@ -855,3 +855,318 @@ test('Don mode: whole games with bots (10 to 14 seats, several seeds) finish, in
     assert.equal(g.status, 'results', `${n} players, seed ${seed}`);
   }
 });
+
+
+// ── Stage 2: the voice per listener, the baton, bots' levels, a seat that drops ─────────────
+
+test('voice per listener: Don mode night 0 is heard only by the living mafia team (the Spy listens); everybody else, the dead and watchers hear nothing; later it is one open room', () => {
+  const m = donGame();
+  go(m);
+  assert.equal(m.phase, 'night'); assert.equal(m.game!.night, 0);
+  const room = `mfn_${m.id}`;
+  assert.equal(mayHear(m, 'u2', 'u1'), true); assert.equal(mayHear(m, 'u1', 'u2'), true);
+  assert.equal(mayHear(m, 'u5', 'u1'), true, 'the Spy hears the team');
+  for (const u of ['u0', 'u3', 'u4', 'u6', 'u9']) assert.equal(mayHear(m, u, 'u1'), false, `${u} hears nothing`);
+  assert.equal(mfnMayHear(room, 'watcher-x', 'u1'), false, 'a watcher is not told the plan either');
+  assert.equal(mfnMayHear(room, 'u2', 'u1'), true);
+  assert.equal(mayHear(m, 'u0', 'u5'), false, 'a Spy is no speaker (and nobody hears him)');
+  go(m);
+  assert.equal(mayHear(m, 'u0', 'u1'), true, 'day: one open room');
+  const plain = started(8, { u1: 'mafia', u5: 'mafia' });
+  go(plain);
+  assert.equal(mayHear(plain, 'u0', 'u1'), true, 'without the Don night 0 has no voice at all, so nothing to hide');
+  assert.equal(mfnMayHear('mfn_nope', 'a', 'b'), true);
+});
+
+test('the baton: nextSpeaker is the next living person who is here (a bot or a dropped phone is passed over); the last speaker has none', () => {
+  const m = started(7, { u1: 'mafia' });
+  toDay(m);
+  m.players[3]!.bot = true;   // u3 is a bot
+  disconnectSocket('s4', m.game!.phaseAt);   // u4 dropped
+  const order = m.game!.turn!.order;
+  const idx = m.game!.turn!.idx;
+  const exp = order.slice(idx + 1).find(u => u !== 'u3' && u !== 'u4') ?? null;
+  assert.equal(stateFor(m, 'u0').nextSpeaker, exp);
+  assert.equal(stateFor(m, 'u5').nextSpeaker, exp, 'every viewer is told (the order is public)');
+  let guard = 0;
+  while (m.phase === 'turn' && guard++ < 20) {
+    const st = stateFor(m, 'u0');
+    const here = m.game!.turn!.order.slice(m.game!.turn!.idx + 1).filter(u => u !== 'u3' && u !== 'u4');
+    assert.equal(st.nextSpeaker, here[0] ?? null);
+    endMyTurn(m.id, st.turn!.speaker);
+  }
+  assert.equal(stateFor(m, 'u0').nextSpeaker, null, 'outside a one-person turn nobody is "next"');
+});
+
+test('the baton: last words and defences have a next speaker too; a silenced speaker is not "next"', () => {
+  const m = started(8, { u1: 'mafia', u2: 'mafia' });
+  toDay(m);
+  const sp = m.game!.turn!.order[m.game!.turn!.idx + 1]!;
+  m.game!.silenced.add(sp);
+  assert.notEqual(stateFor(m, 'u0').nextSpeaker, sp, 'a silenced person has a 2.5 s turn and no voice');
+  const last = started(8, { u1: 'mafia' });
+  toDay(last);
+  last.phase = 'last'; last.game!.speaker = 'u4'; last.game!.queue = ['u5', 'u6'];
+  last.game!.out.push({ id: 'u4', cause: 'vote', day: 1, night: 0, sec: 'd' }, { id: 'u5', cause: 'vote', day: 1, night: 0, sec: 'd' });
+  assert.equal(stateFor(last, 'u0').nextSpeaker, 'u5');
+  const def = donGame();
+  toDay(def);
+  def.phase = 'defend'; def.game!.speaker = 'u5'; def.game!.defend = ['u6'];
+  assert.equal(stateFor(def, 'u0').nextSpeaker, 'u6');
+});
+
+test('stall rules: a listener complains 2 s into the turn; two complaints (one when few listen) make the speaker rebuild, twice, then the table gets a banner that the speaker clears himself', () => {
+  const m = started(6, { u1: 'mafia' });
+  toDay(m);
+  const sp = speaker(m);
+  const others = alive(m).filter(u => u !== sp);
+  const T = m.game!.phaseAt;
+  assert.deepEqual(voiceReady(m.id, sp, true, 'ready', T), { ok: true, role: 'now' });
+  const nxt = stateFor(m, 'u0').nextSpeaker!;
+  assert.equal(voiceReady(m.id, nxt, true, 'ready', T)!.role, 'next');
+  assert.equal(voiceReady(m.id, others.find(u => u !== nxt)!, true, 'ready', T)!.role, 'none');
+  assert.equal(voiceStall(m.id, others[0]!, T + 500).act, 'ignore', 'too early');
+  assert.equal(voiceStall(m.id, others[0]!, T + 2000).act, 'wait', 'one complaint of five is not enough');
+  assert.equal(voiceStall(m.id, others[1]!, T + 2100).act, 'rebuild');
+  assert.equal(voiceStall(m.id, others[1]!, T + 2200).act, 'wait', 'the count starts again after a rebuild order');
+  assert.equal(voiceStall(m.id, others[0]!, T + 6500).act, 'rebuild', 'the second rebuild (two fresh complaints)');
+  assert.equal(stateFor(m, 'u0').voiceTrouble, null);
+  assert.equal(voiceStall(m.id, others[0]!, T + 11000).act, 'wait');
+  const r = voiceStall(m.id, others[1]!, T + 11100);
+  assert.equal(r.act, 'banner'); assert.equal(r.speaker, sp);
+  assert.equal(stateFor(m, others[2]!).voiceTrouble, sp, 'every viewer sees the banner');
+  assert.equal(voiceStall(m.id, sp, T + 12000).act, 'ignore', 'the speaker does not complain about himself');
+  voiceReady(m.id, sp, true, 'rebuilt', T + 12500);
+  assert.equal(stateFor(m, 'u0').voiceTrouble, null, 'he mended it');
+  go(m);   // the next turn starts afresh
+  assert.equal(stateFor(m, 'u0').voiceTrouble, null);
+  assert.equal(voiceStall(m.id, 'u0', m.game!.phaseAt + 100).act, 'ignore');
+});
+
+test('stall rules, relay rooms: the server sees the speaker\'s packets; none 2 s into his turn from a phone that used the relay = rebuild; packets later clear the banner', () => {
+  const m = started(5, { u1: 'mafia' });
+  toDay(m);
+  const sp = speaker(m);
+  const room = `mfn_${m.id}`;
+  const T = m.game!.phaseAt;
+  mfnNoteAudio(room, sp, T - 10_000);   // he used the relay in the last minute (before the turn)
+  assert.deepEqual(voiceTick(m, T + 100), { rebuild: null, changed: false });
+  assert.equal(voiceTick(m, T + 2500).rebuild, sp);
+  assert.equal(voiceTick(m, T + 2600).rebuild, null, 'not again at once');
+  const quiet = started(5, { u1: 'mafia' });
+  toDay(quiet);
+  const q = quiet.game!.phaseAt;
+  assert.deepEqual(voiceTick(quiet, q + 100), { rebuild: null, changed: false });
+  assert.equal(voiceTick(quiet, q + 3000).rebuild, null, 'a phone that never used the relay is judged by its listeners, not by the server');
+  mfnNoteAudio(room, sp, T + 3000);
+  assert.equal(m.game!.vh!.heard, true);
+});
+
+test('bot levels: the setting is kept (easy / normal / strong, default normal); anything else is ignored; whole games finish at every level and size', () => {
+  const m = table(5);
+  assert.equal(m.settings.botLevel, 'normal');
+  assert.ok(setSettings(m.id, 'u0', { botLevel: 'strong' }).ok); assert.equal(m.settings.botLevel, 'strong');
+  assert.ok(setSettings(m.id, 'u0', { botLevel: 'genius' }).ok); assert.equal(m.settings.botLevel, 'strong');
+  assert.equal(stateFor(m, 'u0').settings.botLevel, 'strong');
+  let k = 0;
+  for (const level of ['easy', 'normal', 'strong']) for (const [n, roles] of [[5, ['doctor']], [8, ['police', 'doctor', 'spy']], [10, ['don', 'police', 'doctor']], [12, ['don', 'police', 'doctor', 'lady', 'serial', 'bulletproof']]] as Array<[number, RoleId[]]>) {
+    for (let seed = 1; seed <= 3; seed++) {
+      _reset();
+      const g = botGame(n, { roles, botLevel: level, donDefendSecs: 5, donLastSecs: 5 }, 900 + ++k * 17);
+      assert.equal(g.status, 'results', `${level}: ${n} players ${roles.join(',')} seed ${seed}`);
+    }
+  }
+});
+
+/** A running table of bots, seats u0..: forced roles; the bots are asked by hand. */
+function botTable(roles: Record<string, RoleId>, level: string, n = 9, opts: Record<string, unknown> = {}): MfnMatch {
+  const m = createMatch('u0', 's0', 'H');
+  assert.ok(setSettings(m.id, 'u0', { maxPlayers: n, botLevel: level, turnSecs: 20, nightSecs: 20, ...opts }).ok);
+  for (let i = 1; i < n; i++) assert.ok(addBot(m.id, 'u0').ok);
+  m.players.forEach((p, i) => { p.bot = true; p.userId = `u${i}`; });
+  m.hostId = 'u0';
+  assert.ok(startMatch(m.id, 'u0', T0).ok);
+  m.game!.seats = m.players.map(p => p.userId);
+  rig(m, roles);
+  return m;
+}
+const runBots = (m: MfnMatch, until: () => boolean, max = 4000) => { let now = m.game!.phaseAt; for (let i = 0; i < max && !until() && m.status === 'play'; i++) { now = Math.min(m.deadline, now + 250); advance(m, now); } };
+
+test('strong bots: the mafia bots agree on ONE victim (a police claimer first); easy bots do not coordinate', () => {
+  const roles: Record<string, RoleId> = { u1: 'mafia', u2: 'mafia', u3: 'mafia', u4: 'police', u5: 'doctor' };
+  let agreed = 0, easyAgreed = 0;
+  for (let seed = 1; seed <= 8; seed++) {
+    _reset(); _setRng(seeded(seed * 5));
+    const m = botTable(roles, 'strong', 12);
+    toDay(m);
+    m.game!.claims['u4'] = 'police';
+    m.phase = 'night'; m.game!.night = 1; m.game!.picks = {}; for (const id of alive(m)) if (['mafia', 'police', 'doctor'].includes(m.game!.roles[id]!)) m.game!.picks[id] = {};
+    m.deadline = m.game!.phaseAt + 20_000;
+    runBots(m, () => ['u1', 'u2', 'u3'].every(u => !!m.game!.picks[u]?.kill));
+    const kills = ['u1', 'u2', 'u3'].map(u => m.game!.picks[u]!.kill);
+    if (new Set(kills).size === 1) agreed++;
+    assert.equal(kills[0], 'u4', 'strong mafia bots go for the police claimer');
+    _reset(); _setRng(seeded(seed * 5));
+    const e = botTable(roles, 'easy', 12);
+    toDay(e);
+    e.phase = 'night'; e.game!.night = 1; e.game!.picks = {}; for (const id of alive(e)) if (['mafia', 'police', 'doctor'].includes(e.game!.roles[id]!)) e.game!.picks[id] = {};
+    e.deadline = e.game!.phaseAt + 20_000;
+    runBots(e, () => ['u1', 'u2', 'u3'].every(u => !!e.game!.picks[u]?.kill));
+    if (new Set(['u1', 'u2', 'u3'].map(u => e.game!.picks[u]!.kill)).size === 1) easyAgreed++;
+  }
+  assert.equal(agreed, 8);
+  assert.ok(easyAgreed < 8, 'random bots do not agree every time');
+});
+
+test('strong bots: the police bot remembers its checks (never checks the same person, nominates and claims the mafia it found); the doctor never repeats', () => {
+  _setRng(seeded(3));
+  const roles: Record<string, RoleId> = { u1: 'mafia', u2: 'mafia', u3: 'police', u4: 'doctor' };
+  const m = botTable(roles, 'strong', 9);
+  toDay(m);
+  const g = m.game!;
+  const checked: string[] = [], healed: string[] = [];
+  for (let night = 1; night <= 4; night++) {
+    g.night = night; g.cur = { sec: 'n', no: night }; m.phase = 'night'; g.picks = { u1: {}, u2: {}, u3: {}, u4: {} }; g.botKey = ''; g.botAt = new Map(); g.botDone = new Set();
+    m.deadline = g.phaseAt + 20_000;
+    runBots(m, () => !!g.picks.u3!.check && !!g.picks.u4!.heal);
+    checked.push(g.picks.u3!.check!); healed.push(g.picks.u4!.heal!);
+    const before = g.out.length;
+    go(m);   // the night resolves
+    assert.ok(g.out.length >= before);
+    if (m.status !== 'play') break;
+    g.phase; // (phase is now the morning; the next loop forces the night again)
+    for (const o of [...g.out]) if (!['u1', 'u2', 'u3', 'u4'].includes(o.id)) { /* kills of the mafia bots do not matter here */ }
+    g.out = g.out.filter(o => !['u3', 'u4'].includes(o.id));   // keep the two specials alive for the test
+  }
+  assert.equal(new Set(checked).size, checked.length, 'the police never checked the same person twice');
+  for (let i = 1; i < healed.length; i++) assert.notEqual(healed[i], healed[i - 1], 'the doctor never healed the same person twice in a row');
+  assert.equal(new Set(healed).size, healed.length, 'and prefers somebody he has not saved yet');
+  const found = g.botFound['u3'] ?? new Set<string>();
+  g.out = []; g.day = 3; g.cur = { sec: 'd', no: 3 }; g.noms = {}; g.claims = {}; m.phase = 'turn';
+  g.turn = { order: ['u3'], idx: 0, at: 0, silenced: false }; g.botKey = ''; g.botAt = new Map(); g.botDone = new Set();
+  m.deadline = g.phaseAt + 20_000;
+  runBots(m, () => !!g.noms['u3']);
+  if (found.size) { assert.ok(found.has(g.noms['u3']!), 'it nominates a mafia it found'); assert.equal(g.claims['u3'], 'police', 'and says so'); }
+  else assert.ok(!!g.noms['u3']);
+});
+
+test('bots by level: mafia bots never nominate a team-mate (normal, strong); citizens vote the person a police claimer accused (strong), not at random', () => {
+  for (const level of ['normal', 'strong']) {
+    for (let seed = 1; seed <= 6; seed++) {
+      _reset(); _setRng(seeded(seed * 3));
+      const m = botTable({ u1: 'mafia', u2: 'mafia', u3: 'mafia' }, level, 12);
+      toDay(m);
+      const g = m.game!;
+      g.turn = { order: ['u1', 'u2', 'u3'], idx: 0, at: 0, silenced: false };
+      for (let i = 0; i < 3; i++) {
+        g.turn.idx = i; m.phase = 'turn'; g.botKey = ''; g.botAt = new Map(); g.botDone = new Set(); m.deadline = g.phaseAt + 20_000;
+        const who = `u${i + 1}`;
+        runBots(m, () => g.botDone.has(`nom:${who}`));
+        const t = g.noms[who];
+        if (t) assert.ok(!['u1', 'u2', 'u3'].includes(t), `${level} seed ${seed}: ${who} nominated a team-mate`);
+      }
+    }
+  }
+  // strong citizens trust the police claim: u4 claims police and nominated u7 → the citizens' ballots go to u7
+  let hit = 0, hitNormal = 0;
+  for (let seed = 1; seed <= 8; seed++) for (const level of ['strong', 'normal']) {
+    _reset(); _setRng(seeded(seed * 11));
+    const m = botTable({ u1: 'mafia', u2: 'mafia', u4: 'police' }, level, 12);
+    toDay(m);
+    const g = m.game!;
+    g.claims['u4'] = 'police'; g.noms['u4'] = 'u7'; g.noms['u5'] = 'u8';
+    m.phase = 'vote'; g.vote = { round: 'main', candidates: ['u7', 'u8'], votes: {} }; g.botKey = ''; g.botAt = new Map(); g.botDone = new Set(); m.deadline = g.phaseAt + 30_000;
+    runBots(m, () => Object.keys(g.vote?.votes ?? {}).length >= 8);
+    const citizens = ['u3', 'u5', 'u6', 'u9', 'u10', 'u11'];
+    const votes = citizens.map(u => g.vote!.votes[u]).filter(v => v !== undefined);
+    const forAccused = votes.filter(v => v === 'u7').length;
+    if (level === 'strong') { hit += forAccused; assert.ok(votes.every(v => v === 'u7' || v === ''), 'strong citizens vote the accused or abstain'); } else hitNormal += forAccused;
+  }
+  assert.ok(hit > hitNormal, 'the police claim moves strong bots');
+});
+
+test('a seat that drops keeps its place: the turn is skipped after the grace, not before; coming back in time keeps it; the grace is at most 8 s', () => {
+  assert.ok(ABSENT_MS <= 8000);
+  const m = started(6, { u1: 'mafia' });
+  toDay(m);
+  const sp = speaker(m);
+  const P = m.game!.phaseAt;
+  disconnectSocket(`s${sp.slice(1)}`, P + 100);
+  advance(m, P + 400);
+  assert.equal(speaker(m), sp, 'not skipped at once (a reload takes a moment)');
+  advance(m, P + 100 + 700);
+  assert.notEqual(m.phase === 'turn' ? speaker(m) : null, sp, 'skipped after the grace');
+  assert.equal(stateFor(m, 'u0').players.find(p => p.userId === sp)!.connected, false);
+  // the one who comes back in time
+  _reset();
+  const m2 = started(6, { u1: 'mafia' });
+  toDay(m2);
+  const sp2 = speaker(m2), P2 = m2.game!.phaseAt;
+  disconnectSocket(`s${sp2.slice(1)}`, P2 + 100);
+  assert.ok(resumeForUser(sp2, 'back'));
+  advance(m2, P2 + 5000);
+  assert.equal(speaker(m2), sp2, 'he is back: his turn goes on');
+  // the time since the DROP counts, not since the turn began: a late drop gets the whole grace
+  _reset();
+  const m3 = started(6, { u1: 'mafia' });
+  toDay(m3);
+  const sp3 = speaker(m3), P3 = m3.game!.phaseAt;
+  disconnectSocket(`s${sp3.slice(1)}`, P3 + 5000);
+  advance(m3, P3 + 5200);
+  assert.equal(speaker(m3), sp3);
+  advance(m3, P3 + 5000 + 700);
+  assert.notEqual(m3.phase === 'turn' ? speaker(m3) : null, sp3);
+});
+
+test('a dropped player abstains in the vote (the vote closes when every connected one has voted) and can vote again once he is back', () => {
+  const m = started(6, { u1: 'mafia' });
+  toDay(m); skipTurns(m);
+  nominate; // (nobody nominated: force a ballot)
+  m.game!.vote = { round: 'main', candidates: ['u1', 'u2'], votes: {} };
+  m.phase = 'vote'; m.deadline = m.game!.phaseAt + 7000;
+  disconnectSocket('s5', m.game!.phaseAt);
+  for (const u of alive(m).filter(x => x !== 'u5')) assert.ok(vote(m.id, u, u === 'u1' ? 'u2' : 'u1').ok);
+  advance(m, m.game!.phaseAt + 100);
+  assert.ok(m.deadline <= m.game!.phaseAt + 100 + 700, 'every connected person voted: the vote closes without waiting for the dropped one');
+  assert.equal(stateFor(m, 'u0').vote!.votes['u5'], undefined, 'no ballot of his: an abstention');
+  assert.ok(resumeForUser('u5', 's5b'));
+  assert.ok(vote(m.id, 'u5', 'u1').ok, 'back before it closed: he may vote');
+});
+
+test('a dropped mafia does not make the shot miss: his silence is not a disagreement (a connected one who chose nothing still does)', () => {
+  const run = (drop: boolean) => {
+    const m = started(8, { u1: 'mafia', u2: 'mafia' });
+    toDay(m); skipTurns(m);
+    while (m.phase !== 'night') go(m);
+    if (drop) disconnectSocket('s2', m.game!.phaseAt);
+    assert.ok(act(m.id, 'u1', { kind: 'kill', target: 'u5' }).ok);
+    go(m);
+    return alive(m).includes('u5');
+  };
+  assert.equal(run(true), false, 'the dropped mafia is ignored: the victim dies');
+  assert.equal(run(false), true, 'a connected mafia who did not choose: no agreement, a miss');
+});
+
+test('Don mode: a closer whose phone dropped is replaced (the next present one closes; otherwise the server splits after the grace); the game goes on', () => {
+  const m = toSplit();
+  assert.equal(m.phase, 'split');
+  const closer = stateFor(m, 'u0').split!.closer;
+  disconnectSocket(`s${closer.slice(1)}`, m.game!.phaseAt + 50);
+  advance(m, m.game!.phaseAt + 300);
+  assert.equal(m.phase, 'split');
+  advance(m, m.game!.phaseAt + 50 + 700);
+  assert.notEqual(m.phase, 'split', 'the server put two on the ballot');
+  assert.ok(['vote', 'verdict'].includes(m.phase));
+  // a closer who dropped BEFORE the split opens is never made the closer
+  _reset();
+  const m2 = toSplitOff('u9');
+  assert.equal(m2.phase, 'split');
+  assert.notEqual(stateFor(m2, 'u0').split!.closer, 'u9');
+});
+function toSplitOff(off: string): MfnMatch {
+  const m = donGame({ donDefendSecs: 30, donLastSecs: 60 });
+  toDay(m);
+  const noms: Record<string, string> = { u0: 'u5', u2: 'u6', u3: 'u7', u4: 'u5' };
+  while (m.phase === 'turn') { const s = speaker(m); if (noms[s]) nominate(m.id, s, noms[s]); if (s === off) disconnectSocket(`s${off.slice(1)}`, m.game!.phaseAt); endMyTurn(m.id, s); }
+  return m;
+}

@@ -5,7 +5,7 @@ import { InvitePeoplePicker, type InviteDelivery, type InvitePerson } from '@/co
 import { socket } from '@/lib/socket';
 import { useMfnStore } from '@/store/mfnStore';
 import { useTableChat, bindTableChat, loadTableChat, sayAtTable } from '@/store/tableChat';
-import type { MfnState, MfnSettings, MfnTie, MfnRole } from '@/types/mfn';
+import type { MfnState, MfnSettings, MfnTie, MfnRole, MfnBotLevel } from '@/types/mfn';
 import { S, ROLE, WIN_COLOR } from './mfnStrings';
 import { RoleCard, MfnIcon } from './mfnArt';
 import { RolesScreen, RoleInfo } from './MfnRoles';
@@ -82,6 +82,9 @@ function SettingsScreen({ room, editable, onBack, onRoles }: { room: MfnState; e
             <Row title={S.setMax} testId="mfn-set-max"><Stepper value={s.maxPlayers} onChange={v => set({ maxPlayers: v })} min={4} max={16} disabled={!editable} testId="mfn-max" /></Row>
             <Row title={S.setMaxMafia} help={S.help.maxMafia} testId="mfn-set-maxmafia"><Stepper value={s.maxMafia} onChange={v => set({ maxMafia: v })} min={0} max={5} disabled={!editable} testId="mfn-maxmafia" format={v => (v === 0 ? S.setMaxMafiaAuto : String(v))} /></Row>
             <Row title={`🤖 ${S.setBots}`} testId="mfn-set-bots"><Stepper value={bots.length} onChange={v => { void setBots(v); }} min={0} max={Math.min(15, s.maxPlayers - 1)} disabled={!editable} testId="mfn-bots" /></Row>
+            <Row title={`🤖 ${S.setBotLevel}`} help={S.helpBotLevel} testId="mfn-set-botlevel" stack>
+              <Seg<MfnBotLevel> disabled={!editable} cur={s.botLevel} onPick={v => set({ botLevel: v })} testId="mfn-botlevel" opts={[{ v: 'easy', label: S.botEasy }, { v: 'normal', label: S.botNormal }, { v: 'strong', label: S.botStrong }]} />
+            </Row>
             {t(s.revealRoles, 'revealRoles', S.setReveal, S.help.reveal)}
             {t(s.noNomDay1, 'noNomDay1', S.setNoNom, S.help.noNom)}
             {t(s.consensus, 'consensus', S.setConsensus, S.help.consensus)}

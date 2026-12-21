@@ -12,7 +12,7 @@ export function RoleInfo({ role, onClose }: { role: MfnRole; onClose: () => void
   return (
     <Modal onClose={onClose} testId="mfn-role-info">
       <div className="flex items-start" style={{ gap: 12, marginBottom: 10 }}>
-        <RoleCard role={role} size={86} />
+        <RoleCard role={role} size={112} />
         <div className="flex-1 min-w-0">
           <p className="font-display font-black" style={{ fontSize: 19, margin: 0, color: C.ink }} data-testid="mfn-role-info-name">{m.name}</p>
           <p className="font-mono" style={{ fontSize: 11, color: C.mute, margin: '6px 0 2px' }}>{S.infoTeam}</p>

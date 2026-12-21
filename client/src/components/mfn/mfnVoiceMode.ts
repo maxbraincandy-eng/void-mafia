@@ -1,3 +1,4 @@
+import { prepRole, type PrepRole } from '../../lib/bnkTurnVoice';
 import type { MfnState } from '@/types/mfn';
 
 /**
@@ -24,6 +25,27 @@ export function mayPublish(mode: VoiceMode, room: Pick<MfnState, 'status'> | nul
   return alive && !silenced;
 }
 
-/** The sound to let through on the receiving side: everything, nothing, or one identity. */
-export const listenRule = (mode: VoiceMode, role?: string | null): { muted: boolean; only: string | null } =>
-  mode.kind === 'team' ? { muted: !(role === 'mafia' || role === 'don' || role === 'spy'), only: null } : mode.kind === 'none' ? { muted: true, only: null } : mode.kind === 'one' ? { muted: false, only: mode.id } : { muted: false, only: null };
+/**
+ * The sound to let through on the receiving side: everything (`only: null`), nothing (`muted`), or exactly a SET of identities. `team` = the ids of the
+ * mafia team as THIS viewer knows them (his mates; a Mafia/Don adds nobody else), so at night 0 of Don mode a Mafia hears exactly the Mafia team and the
+ * Spy exactly the killers; everybody else hears nothing (and the server relay does not even send them the packets: mfnMayHear).
+ */
+export const listenRule = (mode: VoiceMode, role?: string | null, team: readonly string[] = []): { muted: boolean; only: string[] | null } =>
+  mode.kind === 'team' ? (role === 'mafia' || role === 'don' || role === 'spy' ? { muted: false, only: [...team] } : { muted: true, only: null })
+    : mode.kind === 'none' ? { muted: true, only: null } : mode.kind === 'one' ? { muted: false, only: [mode.id] } : { muted: false, only: null };
+
+/**
+ * What this phone must prepare for (pure, tested): his own personal turn / defence / last word is on ('now'), he speaks after the current one ('next'), or —
+ * Don mode's night 0, the mafia's planning by voice — every living Mafia / Don prepares during the deal ('next') and when the night opens ('now').
+ * The rules of the preparation itself are the Bunker's (lib/bnkTurnVoice.ts).
+ */
+export function mfnPrepRole(room: (Pick<MfnState, 'status' | 'phase' | 'turn' | 'nextSpeaker' | 'night'> & { settings: { roles: string[] }; me: Pick<MfnState['me'], 'playing' | 'alive' | 'role'> }) | null, meId: string, spectator: boolean): PrepRole | null {
+  if (!room || room.status !== 'play' || spectator || !room.me.playing) return null;
+  const killer = room.me.alive && (room.me.role === 'mafia' || room.me.role === 'don');
+  const donGame = room.settings.roles.includes('don');
+  if (donGame && killer && room.phase === 'deal') return 'next';
+  const mode = voiceMode(room);
+  if (mode.kind === 'team') return killer ? 'now' : null;
+  return prepRole({ me: meId, speakerId: mode.kind === 'one' ? mode.id : null, nextId: room.nextSpeaker ?? null, playing: room.me.playing, spectator });
+}
+

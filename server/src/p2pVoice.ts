@@ -13,7 +13,7 @@
 import type { Server, Socket } from 'socket.io';
 import { gameVoiceRights, isPrivateRoom } from './routes/livekitRoutes.js';
 import { bnkVoiceNow, bnkNoteAudio } from './services/bnkService.js';
-import { mfnVoiceNow } from './services/mfnService.js';
+import { mfnVoiceNow, mfnNoteAudio, mfnMayHear } from './services/mfnService.js';
 import { getRoom } from './services/roomService.js';
 import { factionVoiceRoom } from './services/voiceService.js';
 import { isInvisible, isWatchHidden } from './lib/stealth.js';
@@ -145,7 +145,7 @@ export function registerP2PVoice(io: AnyServer, socket: AnySocket, opts: P2POpti
     const turnRoom = room.startsWith('bnk_') || mfnRoom; // Bunker: the speaker changes every few seconds, so ask more often
     if ((room.startsWith('one_') || room.startsWith('gsp_') || turnRoom) && now - rightsAt > (turnRoom ? 150 : 1000)) { rightsAt = now; rightsOpen = (mfnRoom ? mfnVoiceNow(room, me.identity) : turnRoom ? bnkVoiceNow(room, me.identity) : gameVoiceRights(room, me.identity))?.canPublish !== false; }
     if (!rightsOpen) return;
-    if (turnRoom && !mfnRoom) bnkNoteAudio(room, me.identity, now);   // the speaker of a Bunker turn: the server sees his packets when the sound goes through it
+    if (turnRoom) (mfnRoom ? mfnNoteAudio : bnkNoteAudio)(room, me.identity, now);   // the speaker of a Bunker / Mafia turn: the server sees his packets when the sound goes through it
     credit = Math.min(40, credit + (now - last) / 20); last = now;
     if (credit < 1) return;
     const d = data?.d;
@@ -154,7 +154,11 @@ export function registerP2PVoice(io: AnyServer, socket: AnySocket, opts: P2POpti
     credit -= 1;
     const members = rooms.get(room)!;
     for (const to of (data!.to as unknown[]).slice(0, MAX_IN_ROOM)) {
-      if (typeof to === 'string' && to !== socket.id && members.has(to)) io.to(to).volatile.emit('p2p:audio', { from: socket.id, d });
+      if (typeof to !== 'string' || to === socket.id) continue;
+      const rx = members.get(to);
+      if (!rx) continue;
+      if (mfnRoom && !mfnMayHear(room, rx.identity, me.identity)) continue;   // Mafia night 0 (Don mode): the team's planning goes to the team only, not to everybody in the room
+      io.to(to).volatile.emit('p2p:audio', { from: socket.id, d });
     }
   });
 

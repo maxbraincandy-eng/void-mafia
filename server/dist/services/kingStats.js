@@ -142,6 +142,10 @@ export async function kingRecord(game, rec) {
             if (ps.length >= 3)
                 await awardKingMatch(game, ps.map(p => ({ userId: p.userId, won: p.won })), { at, team: true });
         }
+        else if (game === 'mfn') {
+            if (ps.length >= 4)
+                await awardKingMatch(game, ps.map(p => ({ userId: p.userId, won: p.won })), { at, team: true });
+        }
         else if (game === 'gsp') {
             if (ps.length >= 3)
                 await awardKingMatch(game, ps.map(p => ({ userId: p.userId, won: p.won })), { at, team: true });

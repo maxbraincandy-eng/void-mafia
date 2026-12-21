@@ -13,13 +13,17 @@ import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { toLobbyTable, loadTableChat } from '@/store/tableChat';
 import { S, ROLE, TEAM_COLOR } from './mfnStrings';
 import { RoleArt } from './mfnArt';
+import { SunIcon, MoonIcon } from './mfnIcons';
+import { NightScene, DayScene } from './mfnScene';
 import { C, ACCENT, PAGE_BG, KEYFRAMES, Frame, IconBtn, Sheet, Chip, fmtSecs, useLeft } from './mfnUi';
 import { Lobby, InviteSheet } from './MfnLobby';
 import { RolesSheet } from './MfnRoles';
-import { PhaseBody, NightScene, Grid, InfoPanel, LogSheet, PlayersSheet, RoleOverlay, Clock, phaseLabel, phaseSub, setNominateCue } from './MfnPlay';
+import { PhaseBody, Grid, InfoPanel, LogSheet, PlayersSheet, RoleOverlay, Clock, phaseLabel, phaseSub, setNominateCue } from './MfnPlay';
 import { Results } from './MfnResults';
 import { mfnAudio } from './mfnAudio';
 import { useMfnVoiceGate } from './mfnVoiceGate';
+import { useMfnTurnVoice } from './mfnTurnVoice';
+import { prepareToSpeak } from '@/services/livekitVoice';
 
 const TONE = toneOf(ACCENT);
 
@@ -45,6 +49,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   const { enabled: voiceOn } = useLiveKitGate();
   const lk = useLivekitRoomVoice({ roomId: room ? `mfn_${room.id}` : null, identity: profile?.id ?? (meId || null), active: voiceOn && !!room, listenOnly: amSpectator });
   const gate = useMfnVoiceGate(room, meId, lk, amSpectator);
+  const { warmTap } = useMfnTurnVoice(room, meId, lk, amSpectator);
   const { wakeToast, watchToast } = useTableToasts({ nudgedBy, watchers: room?.spectators, myUserId: room?.myUserId, active: !!room });
   const status = room?.status;
   useEffect(() => { if (status === 'play' && !amSpectator && useGameDock.getState().minimized) useGameDock.getState().setMinimized(false); }, [status, amSpectator]);
@@ -132,9 +137,12 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     </div>
   );
 
-  const voiceBar = voiceOn && !amSpectator && playing && gate.reason ? (
+  const voiceNote = voiceOn && !amSpectator && playing && gate.reason ? (
     <p className="font-mono text-center" role="status" data-testid="mfn-voice-note" style={{ margin: '0 12px 6px', padding: '5px 10px', borderRadius: 12, fontSize: 12, color: gate.mayTalk ? C.green : '#ffe9b0', background: gate.mayTalk ? 'rgba(63,191,111,.14)' : 'rgba(240,162,54,.14)', border: `1px solid ${gate.mayTalk ? C.green : 'rgba(240,162,54,.45)'}` }}>{gate.mayTalk ? '🎙 ' : '🔇 '}{gate.reason}</p>
   ) : null;
+  const voiceFix = playing && room.voiceTrouble ? <p className="font-mono text-center" role="status" data-testid="mfn-voice-trouble" style={{ margin: '0 12px 6px', padding: '5px 10px', borderRadius: 12, fontSize: 12, color: '#ffe9b0', background: 'rgba(245,179,1,.18)', border: '1px solid rgba(245,179,1,.5)' }}>{S.voiceFixing(room.players.find(p => p.userId === room.voiceTrouble)?.nickname ?? '')}</p> : null;
+  const warmBtn = warmTap && !amSpectator && playing ? <button type="button" data-testid="mfn-warm-tap" onClick={() => { void prepareToSpeak({ force: false }); }} className="font-display font-black" style={{ margin: '0 12px 6px', fontSize: 13.5, padding: '12px 14px', minHeight: 48, borderRadius: 14, color: '#fff', background: 'rgba(255,200,0,.22)', border: '2px solid #ffc800' }}>{S.voiceWarmTap}</button> : null;
+  const voiceBar = voiceNote || voiceFix || warmBtn ? <>{voiceFix}{warmBtn}{voiceNote}</> : null;
 
   if (room.status === 'lobby') {
     return withExit(
@@ -161,7 +169,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   const iconStyle = { width: 36, height: 36, fontSize: 15 };
   return withExit(
     <div className="relative flex flex-col h-full min-h-0" data-testid="mfn-play" data-phase={room.phase} data-day={room.day} data-night={room.night} style={{ background: night ? undefined : PAGE_BG }}>
-      {night && <NightScene />}
+      {night ? <NightScene tone={myRole && ['mafia', 'don', 'spy'].includes(myRole) ? 'mafia' : myRole === 'police' ? 'police' : 'calm'} /> : <DayScene />}
       <div className="relative flex items-center flex-shrink-0" style={{ gap: 5, padding: 'calc(env(safe-area-inset-top, 0px) + 8px) 10px 4px', zIndex: 2 }}>
         <DoorButton onClick={() => setExit(true)} label="" style={{ flexShrink: 0, height: 36, padding: '0 10px' }} />
         <span className="flex-1" />
@@ -175,7 +183,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
       {!sound && <button onClick={() => setSound(true)} data-testid="mfn-sound-banner" className="relative font-display font-bold text-center" style={{ margin: '0 10px 6px', padding: '6px 10px', borderRadius: 12, fontSize: 12.5, color: '#fff', background: C.red, zIndex: 2 }}>{S.soundOff}</button>}
       <div className="relative flex items-center flex-shrink-0" style={{ gap: 10, padding: '2px 12px 6px', zIndex: 2 }}>
         <button onClick={() => setPanel(v => !v)} aria-expanded={panel} data-testid="mfn-phase-btn" className="flex-1 min-w-0 text-left" style={{ background: 'none' }}>
-          <p className="font-display font-black truncate" style={{ fontSize: 19, margin: 0, color: C.ink, lineHeight: 1.2 }} data-testid="mfn-phase">{night ? '🌙' : '☀️'} {phaseLabel(room)} <span style={{ fontSize: 13, color: C.mute }}>{panel ? '⌃' : '⌄'}</span></p>
+          <p className="font-display font-black truncate" style={{ fontSize: 19, margin: 0, color: C.ink, lineHeight: 1.2 }} data-testid="mfn-phase"><span className="inline-flex items-center" style={{ gap: 6, verticalAlign: 'middle' }}>{night ? <MoonIcon size={20} /> : <SunIcon size={20} />}</span> {phaseLabel(room)} <span style={{ fontSize: 13, color: C.mute }}>{panel ? '⌃' : '⌄'}</span></p>
           <p className="font-mono truncate" style={{ fontSize: 11.5, margin: 0, color: C.mute }}>{[phaseSub(room), S.alive(aliveN, room.players.length)].filter(Boolean).join(' · ')}</p>
         </button>
         <Clock room={room} stateAt={stateAt} />

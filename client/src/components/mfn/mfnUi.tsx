@@ -2,6 +2,7 @@ import { useEffect, type CSSProperties, type ReactNode } from 'react';
 import { DoorButton } from '@/components/ui/RoomDoor';
 import { S } from './mfnStrings';
 export { MfnIcon } from './mfnArt';
+import { SCENE_CSS } from './mfnScene';
 export { TimeBar, fmtSecs, useLeft } from '../gallery/galUi';
 
 /** მაფიის ღამე — a dark table: near-black ground, parchment cards, gold for the accents, red for the mafia, green for the citizens, cyan for the cult. */
@@ -20,6 +21,7 @@ export const KEYFRAMES = `
 @keyframes mfnPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(232,185,35,.55) } 50% { box-shadow: 0 0 0 7px rgba(232,185,35,0) } }
 @keyframes mfnFlip { 0% { transform: rotateY(90deg) scale(.9); opacity: 0 } 100% { transform: rotateY(0) scale(1); opacity: 1 } }
 [data-mfn] button { -webkit-tap-highlight-color: transparent; }
+${SCENE_CSS}
 [data-mfn] ::-webkit-scrollbar { width: 0; height: 0; }
 `;
 

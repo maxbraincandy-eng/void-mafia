@@ -9,11 +9,12 @@
  */
 import { randomBytes } from 'crypto';
 import {
-  type RoleId, type Winner, type MfnSettings, type ActKind, type NightPick, type CheckResult,
+  type RoleId, type Winner, type MfnSettings, type BotLevel, type ActKind, type NightPick, type CheckResult,
   ENGINE, MIN_PLAYERS, MAX_PLAYERS, DEFAULT_SETTINGS, ROLES, ROLE_ORDER, cleanSettings, roleCounts, dealIssue, dealRoles, fastMode, shuffle, pickOne,
   firstSpeaker, speakingOrder, tally, peopleDecide, donMode, donNeeded, policeResult, donResult, actionsOf, resolveNight, validTargets, healBlocked, judge, winningIds, isKiller, isMafiaTeam, isRoleId,
 } from './mfnCore.js';
 import { E } from './mfnStrings.js';
+import { newTurnVoice, nextVoiceSpeaker, stallVerdict, applyVerdict, relaySilent, relayVerdict, type TurnVoice, type StallVerdict } from './bnkVoiceHealth.js';
 import { addBotSeat, removeBotSeat, isTableBot, withoutBots } from './tableBots.js';
 import { chatSay, chatHistory, chatMute, type ChatLine } from './tableChat.js';
 import {
@@ -36,6 +37,8 @@ export const SPLIT_MS = 15_000;
 export const RESULTS_MS = 180_000;
 export const IDLE_CLOSE_MS = 60_000;
 export const PAST_KEEP = 20;
+/** A player who drops out of a running game keeps his seat; his turn / the closer's choice is skipped after this long (a reload takes a few seconds; never longer than 8 s). */
+export const ABSENT_MS = 5_000;
 const GC_MS = 3 * 60 * 60 * 1000;
 
 export type MfnStatus = 'lobby' | 'play' | 'results';
@@ -78,6 +81,8 @@ interface Game {
   checkSeen: Record<string, { target: string; result: string }>;
   winner: Winner | null; winners: string[]; dealt: Record<string, number>;
   phaseAt: number;
+  /** userId → when his phone dropped (a running game keeps his seat), and the voice line of the one-person turn that is on (see bnkVoiceHealth.ts). */
+  dropAt: Record<string, number>; vh: TurnVoice | null; relayAt: Map<string, number>; botHealed: Record<string, Set<string>>;
   botKey: string; botAt: Map<string, number>; botDone: Set<string>; botPlan: string | null; botFound: Record<string, Set<string>>; botChecked: Record<string, Set<string>>;
 }
 
@@ -101,7 +106,7 @@ void botChatHook;
 let rng: () => number = Math.random;
 export function _setRng(fn: () => number): void { rng = fn; }
 
-const timing = { donNight0: DON_NIGHT0_MS, split: SPLIT_MS, deal: DEAL_MS, night0: NIGHT0_MS, morning: MORNING_MS, vote: VOTE_MS, lock: LOCK_MS, verdict: VERDICT_MS, last: LAST_MS, absent: 1500 };
+const timing = { donNight0: DON_NIGHT0_MS, split: SPLIT_MS, deal: DEAL_MS, night0: NIGHT0_MS, morning: MORNING_MS, vote: VOTE_MS, lock: LOCK_MS, verdict: VERDICT_MS, last: LAST_MS, absent: ABSENT_MS };
 const BASE = { ...timing };
 export function _setTiming(t: Partial<typeof timing> | null): void { Object.assign(timing, BASE, t ?? {}); }
 if (fastMode()) _setTiming({ donNight0: 4000, split: 3000, deal: 2500, night0: 3000, morning: 2500, vote: 7000, lock: 700, verdict: 2000, last: 4000, absent: 600 });
@@ -160,6 +165,7 @@ export function joinMatch(matchId: string, userId: string, socketId: string, nic
   if (there) {
     if (there.left) return null;
     there.socketId = socketId; there.connected = true; playerMatch.set(userId, matchId); m.idleSince = null;
+    if (m.game) delete m.game.dropAt[userId];
     return { match: m, isNew: false };
   }
   if (m.status !== 'lobby') {   // a game is going on: watch it, and sit down when the next one starts
@@ -240,6 +246,7 @@ export function resumeForUser(userId: string, socketId: string): MfnMatch | null
   const p = m.players.find(x => x.userId === userId) ?? m.spectators.find(s => s.userId === userId);
   if (!p || (p as MfnPlayer).left) { playerMatch.delete(userId); return null; }
   p.socketId = socketId; p.connected = true; m.idleSince = null;
+  if (m.game) delete m.game.dropAt[userId];
   return m;
 }
 
@@ -251,6 +258,7 @@ export function disconnectSocket(socketId: string, now: number = Date.now()): st
     if (!p) continue;
     if (m.status !== 'lobby') {
       p.connected = false;
+      if (m.game) m.game.dropAt[p.userId] = now;
       if (!real(m).some(h => h.connected)) m.idleSince = m.idleSince ?? now;
       return m.id;
     }
@@ -330,6 +338,12 @@ const idOf = (g: Game, n: number): string | undefined => g.seats[n - 1];
 const aliveRoles = (g: Game): Array<{ id: string; role: RoleId }> => aliveIds(g).map(id => ({ id, role: g.roles[id]! }));
 const judgeNow = (g: Game): Winner | null => judge(aliveRoles(g));
 const present = (m: MfnMatch, id: string): boolean => { const p = m.players.find(x => x.userId === id); return !!p && !p.left && (!!p.bot || p.connected); };
+/** Not here for long enough to be skipped: absent now, and for the grace period since the turn began or since his phone dropped (whichever is later). */
+const gone = (m: MfnMatch, id: string, now: number): boolean => {
+  if (present(m, id)) return false;
+  const g = m.game;
+  return now - Math.max(g?.phaseAt ?? 0, g?.dropAt[id] ?? 0) >= timing.absent;
+};
 
 function addLog(g: Game, k: string, vis: LogLine['vis'], extra: Partial<LogLine> = {}): void {
   g.log.push({ n: ++g.seq, sec: g.cur.sec, no: g.cur.no, k, vis, ...extra });
@@ -355,7 +369,7 @@ function beginGame(m: MfnMatch, now: number): void {
     no: m.gameNo, seats, names: Object.fromEntries(humans(m).map(p => [p.userId, p.nickname])), roles, out: [], log: [], seq: 0,
     day: 0, night: -1, cur: { sec: 'n', no: 0 }, picks: {}, vestUsed: new Set(), lastHeal: {}, cultPending: [], silenced: new Set(), firstIdx: null, firstNow: null,
     turn: null, noms: {}, claims: {}, vote: null, verdict: null, skips: new Set(), queue: [], after: 'day', speaker: null, lastDeaths: [], closer: null, split: null, defend: [], pair: [], lastMs: null, checkSeen: {},
-    winner: null, winners: [], dealt: Object.fromEntries(ROLE_ORDER.map(r => [r, seats.filter(s => roles[s] === r).length])), phaseAt: now, botKey: '', botAt: new Map(), botDone: new Set(), botPlan: null, botFound: {}, botChecked: {},
+    winner: null, winners: [], dealt: Object.fromEntries(ROLE_ORDER.map(r => [r, seats.filter(s => roles[s] === r).length])), phaseAt: now, dropAt: {}, vh: null, relayAt: new Map(), botHealed: {}, botKey: '', botAt: new Map(), botDone: new Set(), botPlan: null, botFound: {}, botChecked: {},
   };
   m.status = 'play'; m.phase = 'deal'; m.deadline = now + timing.deal;
   addLog(m.game, 'start', 'all');
@@ -394,7 +408,7 @@ export function advance(m: MfnMatch, now: number = Date.now()): TickOut | null {
       const t = g.turn!;
       const sp = t.order[t.idx]!;
       if (now >= m.deadline) return nextTurn(m, now);
-      if ((!isAlive(g, sp) || !present(m, sp)) && now - g.phaseAt >= timing.absent) return nextTurn(m, now);
+      if (!isAlive(g, sp) || gone(m, sp, now)) return nextTurn(m, now);
       return bots();
     }
     case 'vote': {
@@ -406,15 +420,15 @@ export function advance(m: MfnMatch, now: number = Date.now()): TickOut | null {
       return bots();
     }
     case 'verdict': return now < m.deadline ? null : afterVerdict(m, now);
-    case 'split': return now >= m.deadline ? splitAuto(m, now) : bots();
+    case 'split': return now >= m.deadline || (g.split && gone(m, g.split.closer, now)) ? splitAuto(m, now) : bots();
     case 'defend': {
       const sp = g.speaker;
-      if (now >= m.deadline || !sp || (!present(m, sp) && now - g.phaseAt >= timing.absent)) return nextDefend(m, now);
+      if (now >= m.deadline || !sp || gone(m, sp, now)) return nextDefend(m, now);
       return bots();
     }
     case 'last': {
       const sp = g.speaker;
-      if (now >= m.deadline || !sp || (!present(m, sp) && now - g.phaseAt >= timing.absent)) return nextLast(m, now);
+      if (now >= m.deadline || !sp || gone(m, sp, now)) return nextLast(m, now);
       return bots();
     }
     default: return null;
@@ -457,7 +471,7 @@ function endNight(m: MfnMatch, now: number): TickOut {
   const g = m.game!;
   if (g.night === 0) return startDay(m, now);
   const alive = aliveIds(g);
-  const res = resolveNight({ alive, roles: g.roles, picks: g.picks, vestUsed: g.vestUsed, lastHeal: g.lastHeal, consensus: m.settings.consensus, rng });
+  const res = resolveNight({ alive, roles: g.roles, picks: g.picks, vestUsed: g.vestUsed, lastHeal: g.lastHeal, consensus: m.settings.consensus, absent: alive.filter(id => !present(m, id)), rng });
   for (const v of res.vestSpent) g.vestUsed.add(v);
   for (const d of alive.filter(id => g.roles[id] === 'doctor')) g.lastHeal[d] = res.healed[d] ?? null;
   for (const [by, c] of Object.entries(res.checks)) {
@@ -650,7 +664,8 @@ function afterVerdict(m: MfnMatch, now: number): TickOut {
 function startSplit(m: MfnMatch, now: number, nominated: string[]): TickOut {
   const g = m.game!;
   if (nominated.length === 1) { g.pair = nominated; return startVote(m, now, 'pair', nominated); }
-  const closer = g.closer && isAlive(g, g.closer) ? g.closer : aliveIds(g)[0]!;
+  const here = aliveIds(g).filter(x => present(m, x));
+  const closer = g.closer && isAlive(g, g.closer) && present(m, g.closer) ? g.closer : here[here.length - 1] ?? aliveIds(g)[0]!;
   g.split = { closer, tied: [...nominated] };
   m.phase = 'split'; m.deadline = now + timing.split; g.phaseAt = now; g.botDone = new Set(); g.botAt = new Map(); g.botKey = '';
   return { changed: true };
@@ -738,24 +753,50 @@ function botWhen(g: Game, key: string, now: number, min: number, max: number): b
 
 const isBot = (m: MfnMatch, id: string): boolean => m.players.some(p => p.userId === id && p.bot && !p.left);
 
+const botLevel = (m: MfnMatch): BotLevel => m.settings.botLevel;
+/** The living who said they are `role` (the Police claim of a bot or a person), not counting `except`. */
+const claimersOf = (g: Game, role: RoleId, except: string): string[] => Object.entries(g.claims).filter(([by, r]) => r === role && by !== except && isAlive(g, by)).map(([by]) => by);
+/** What the table has "heard": the people a police claimer nominated, who are alive and not the asker. Strong bots trust a police claim. */
+function accusedByPolice(g: Game, me: string): string[] {
+  return [...new Set(claimersOf(g, 'police', me).map(by => g.noms[by]).filter((t): t is string => !!t && t !== me && isAlive(g, t)))];
+}
+
 function botNightPick(m: MfnMatch, id: string): boolean {
   const g = m.game!;
   const role = g.roles[id]!;
+  const level = botLevel(m);
   const alive = aliveIds(g);
   const pick = (g.picks[id] ??= {});
   let did = false;
   for (const kind of actionsOf(role)) {
     const targets = validTargets(kind, id, role, alive, g.roles, g.lastHeal[id] ?? null);
     let t: string | null = null;
-    if (kind === 'kill' && (role === 'mafia' || role === 'don')) {
+    if (level === 'easy') t = pickOne(targets, rng);
+    else if (kind === 'kill' && (role === 'mafia' || role === 'don')) {
       // follow a team-mate's choice (the persons first), else the bots' own plan for the night
       const mate = alive.find(x => x !== id && isKiller(g.roles[x]!) && g.picks[x]?.kill && !isBot(m, x));
-      t = (mate ? g.picks[mate]!.kill! : g.botPlan && targets.includes(g.botPlan) ? g.botPlan : pickOne(targets, rng));
+      let plan = g.botPlan && targets.includes(g.botPlan) ? g.botPlan : null;
+      if (!plan && level === 'strong') {
+        // the most dangerous for the mafia first: a police claimer, then a doctor claimer, then anybody who claimed a role
+        const danger = (x: string) => (g.claims[x] === 'police' ? 3 : g.claims[x] === 'doctor' ? 2 : g.claims[x] ? 1 : 0);
+        const best = Math.max(0, ...targets.map(danger));
+        plan = pickOne(targets.filter(x => danger(x) === best), rng);
+      }
+      t = mate ? g.picks[mate]!.kill! : plan ?? pickOne(targets, rng);
       if (!mate && t) g.botPlan = t;
-    } else if (kind === 'check' && role === 'police') {
+    } else if ((kind === 'check' && role === 'police') || (kind === 'check' && role === 'don' && level === 'strong')) {
       const done = g.botChecked[id] ?? new Set<string>();
-      t = pickOne(targets.filter(x => !done.has(x)), rng) ?? pickOne(targets, rng);
+      const fresh = targets.filter(x => !done.has(x));
+      const claimed = level === 'strong' ? fresh.filter(x => g.claims[x] === 'police' || accusedByPolice(g, id).includes(x)) : [];
+      t = pickOne(claimed.length ? claimed : fresh, rng) ?? pickOne(targets, rng);
+    } else if (kind === 'heal' && level === 'strong') {
+      // the doctor never repeats (the rule forbids the same person twice in a row; he also prefers somebody he has not saved yet) and covers a police claimer
+      const saved = g.botHealed[id] ?? new Set<string>();
+      const cops = targets.filter(x => g.claims[x] === 'police' && x !== id);
+      const fresh = targets.filter(x => !saved.has(x));
+      t = pickOne(cops.filter(x => !saved.has(x)).length ? cops.filter(x => !saved.has(x)) : cops, rng) ?? pickOne(fresh.length ? fresh : targets, rng);
     } else t = pickOne(targets, rng);
+    if (kind === 'heal' && t) (g.botHealed[id] ??= new Set()).add(t);
     if (t && pick[kind] !== t) { pick[kind] = t; did = true; }
   }
   return did;
@@ -764,30 +805,48 @@ function botNightPick(m: MfnMatch, id: string): boolean {
 function botNominate(m: MfnMatch, id: string): void {
   const g = m.game!;
   const role = g.roles[id]!;
+  const level = botLevel(m);
   if (g.day === 1 && m.settings.noNomDay1) return;
   const alive = aliveIds(g).filter(x => x !== id);
   const known = new Set<string>();
-  if (isKiller(role)) for (const x of alive) if (isKiller(g.roles[x]!)) known.add(x);
-  if (role === 'spy') for (const x of alive) if (isMafiaTeam(g.roles[x]!)) known.add(x);
-  const found = [...(g.botFound[id] ?? [])].filter(x => alive.includes(x));
+  if (level !== 'easy') {
+    if (isKiller(role)) for (const x of alive) if (isKiller(g.roles[x]!)) known.add(x);
+    if (role === 'spy') for (const x of alive) if (isMafiaTeam(g.roles[x]!)) known.add(x);
+  }
+  const found = level === 'easy' ? [] : [...(g.botFound[id] ?? [])].filter(x => alive.includes(x));
   let t: string | null = null;
   if (found.length) t = pickOne(found, rng);
+  else if (level === 'easy') t = pickOne(alive, rng);
   else {
     const pool = alive.filter(x => !known.has(x));
-    const already = nominees(g).filter(x => pool.includes(x));
-    t = already.length && rng() < 0.5 ? pickOne(already, rng) : pickOne(pool, rng);
+    if (level === 'strong') {
+      const mafiaSide = isMafiaTeam(role);
+      // the town follows a police claimer's accusation; the mafia goes after the police claimer (and never after its own)
+      const accused = mafiaSide ? claimersOf(g, 'police', id).filter(x => pool.includes(x)) : accusedByPolice(g, id).filter(x => pool.includes(x));
+      if (accused.length && rng() < 0.8) t = pickOne(accused, rng);
+    }
+    if (!t) {
+      const already = nominees(g).filter(x => pool.includes(x));
+      t = already.length && rng() < 0.5 ? pickOne(already, rng) : pickOne(pool, rng);
+    }
   }
-  if (t && rng() < 0.85) { g.noms[id] = t; addLog(g, 'nominate', 'all', { a: seatNo(g, id), b: seatNo(g, t) }); }
-  if (role === 'police' && found.length && rng() < 0.4) { g.claims[id] = 'police'; addLog(g, 'claim', 'all', { a: seatNo(g, id), r: 'police' }); }
+  if (t && rng() < (level === 'strong' ? 0.95 : 0.85)) { g.noms[id] = t; addLog(g, 'nominate', 'all', { a: seatNo(g, id), b: seatNo(g, t) }); }
+  if (role === 'police' && found.length && rng() < (level === 'strong' ? 1 : 0.4)) { g.claims[id] = 'police'; addLog(g, 'claim', 'all', { a: seatNo(g, id), r: 'police' }); }
 }
 
 function botVote(m: MfnMatch, id: string): void {
   const g = m.game!;
   const v = g.vote!;
   const role = g.roles[id]!;
+  const level = botLevel(m);
   if (v.round === 'decide' || v.round === 'pair') {
     const bad = v.candidates.some(c => isMafiaTeam(g.roles[c]!));
-    const yes = isMafiaTeam(role) ? !bad : rng() < 0.5;
+    let yes = level === 'easy' ? rng() < 0.5 : isMafiaTeam(role) ? !bad : rng() < 0.5;
+    if (level === 'strong' && !isMafiaTeam(role)) {
+      const accused = accusedByPolice(g, id);
+      const hit = v.candidates.some(c => (g.botFound[id] ?? new Set()).has(c) || accused.includes(c));
+      if (hit) yes = true; else if (v.candidates.some(c => g.claims[c] === 'police')) yes = false;
+    }
     castVote(m, id, yes ? 'yes' : 'no');
     return;
   }
@@ -799,12 +858,23 @@ function botVote(m: MfnMatch, id: string): void {
     castVote(m, id, v.round === 'main' && c.includes(id) ? c.find(x => x !== id) ?? '' : v.round === 'main' ? c[i % 2]! : c.includes(id) ? '' : c[i % 2]!);
     return;
   }
-  const found = g.botFound[id] ?? new Set<string>();
   let pool = v.candidates.filter(c => c !== id && isAlive(g, c));
+  if (level === 'easy') { const t = pickOne(pool, rng); castVote(m, id, !t || rng() < 0.25 ? '' : t); return; }
+  const found = g.botFound[id] ?? new Set<string>();
   if (isKiller(role)) pool = pool.filter(c => !isKiller(g.roles[c]!)).length ? pool.filter(c => !isKiller(g.roles[c]!)) : pool;
-  const pref = pool.filter(c => found.has(c));
+  let pref = pool.filter(c => found.has(c));
+  if (level === 'strong' && !pref.length) {
+    if (isMafiaTeam(role)) {
+      const notMine = pool.filter(c => !isMafiaTeam(g.roles[c]!));
+      if (notMine.length) pool = notMine;
+      pref = pool.filter(c => g.claims[c] === 'police');
+    } else {
+      const accused = accusedByPolice(g, id);
+      pref = pool.filter(c => accused.includes(c));
+    }
+  }
   const t = pref.length ? pref[0]! : pickOne(pool, rng);
-  if (!t || rng() < 0.12) castVote(m, id, ''); else castVote(m, id, t);
+  if (!t || rng() < (level === 'strong' && pref.length ? 0.03 : 0.12)) castVote(m, id, ''); else castVote(m, id, t);
 }
 
 function botsAct(m: MfnMatch, now: number): boolean {
@@ -1037,6 +1107,8 @@ export interface MfnState {
     vote: string | null; skipped: boolean; silenced: boolean; claimed: RoleId | null; nominated: string | null;
   };
   split: null | { closer: string; tied: string[] };
+  /** Who speaks after the current speaker (a person who is here), so his phone can get its voice line ready; and the speaker whose line is being mended. */
+  nextSpeaker: string | null; voiceTrouble: string | null;
   turn: null | { kind: 'turn' | 'last' | 'defend'; speaker: string; speakerNo: number; idx: number; total: number; silenced: boolean };
   firstNo: number | null;
   nominations: Array<{ from: string; to: string }>;
@@ -1119,6 +1191,8 @@ export function stateFor(m: MfnMatch, viewerUserId: string, now: number = Date.n
       claimed: me && g ? g.claims[viewerUserId] ?? null : null,
       nominated: me && g ? g.noms[viewerUserId] ?? null : null,
     },
+    nextSpeaker: sp && g && m.status === 'play' ? nextSpeakerOf(m, now) : null,
+    voiceTrouble: sp && g?.vh && g.vh.key === turnKey(m) && g.vh.trouble ? sp : null,
     split: g?.split && m.phase === 'split' ? { closer: g.split.closer, tied: [...g.split.tied] } : null,
     turn: g && sp && m.status === 'play' ? { kind: m.phase === 'last' ? 'last' : m.phase === 'defend' ? 'defend' : 'turn', speaker: sp, speakerNo: seatNo(g, sp), idx: m.phase === 'turn' && t ? t.idx + 1 : 0, total: m.phase === 'turn' && t ? t.order.length : 0, silenced: m.phase === 'turn' && !!t?.silenced } : null,
     firstNo: g && playing && g.day >= 1 && g.firstNow !== null ? g.firstNow + 1 : null,
@@ -1136,6 +1210,106 @@ export function stateFor(m: MfnMatch, viewerUserId: string, now: number = Date.n
 }
 
 // ── Voice ───────────────────────────────────────────────────────────────────────
+
+// ── The speaker's voice line (see bnkVoiceHealth.ts; the same baton as the Bunker) ─────────────
+
+/** The one person speaking now (a personal turn, a defence or a last word), or null. */
+const speakerNow = (m: MfnMatch): string | null => {
+  const g = m.game;
+  if (!g || m.status !== 'play') return null;
+  return m.phase === 'turn' ? speakerOf(g) : m.phase === 'last' || m.phase === 'defend' ? g.speaker : null;
+};
+/** One id per turn: the phase, the day / night, the place in the queue and the person. */
+const turnKey = (m: MfnMatch): string => `${m.phase}:${m.game!.day}:${m.game!.night}:${m.game!.turn?.idx ?? 0}:${speakerNow(m) ?? ''}`;
+/** The next person (who is really here: a bot has no microphone) after the current speaker, in the queue of the phase that is on. */
+function nextSpeakerOf(m: MfnMatch, now: number = Date.now()): string | null {
+  void now;
+  const g = m.game!;
+  const ok = (id: string) => present(m, id) && !isBot(m, id) && isAlive(g, id) && !g.silenced.has(id);
+  if (m.phase === 'turn' && g.turn) return nextVoiceSpeaker(g.turn.order, g.turn.idx, ok);
+  if (m.phase === 'last') return nextVoiceSpeaker(g.queue, -1, id => present(m, id) && !isBot(m, id));
+  if (m.phase === 'defend') return nextVoiceSpeaker(g.defend, -1, id => present(m, id) && !isBot(m, id));
+  return null;
+}
+/** The voice state of the turn that is on (made when the turn is first seen), or null outside a one-person turn. */
+function vhTurn(m: MfnMatch, now: number): TurnVoice | null {
+  const g = m.game;
+  if (!g || !speakerNow(m)) return null;
+  const key = turnKey(m);
+  if (!g.vh || g.vh.key !== key) g.vh = newTurnVoice(key, now);
+  return g.vh;
+}
+export type VoiceReadyRole = 'now' | 'next' | 'none';
+/** A phone says its voice line is ready (or is not): diagnostics only, the turn is never held back by it. In Don mode's night 0 every living killer is 'now'. */
+export function voiceReady(matchId: string, userId: string, ok: boolean, why: unknown, now: number = Date.now()): { ok: boolean; role: VoiceReadyRole } | null {
+  const m = matches.get(matchId);
+  if (!m || m.status !== 'play' || !m.game || !seated(m, userId)) return null;
+  const tv = vhTurn(m, now);
+  const sp = speakerNow(m);
+  const role: VoiceReadyRole = !tv || !sp ? 'none' : sp === userId ? 'now' : nextSpeakerOf(m, now) === userId ? 'next' : 'none';
+  if (tv && role !== 'none') {
+    tv.ready.set(userId, { at: now, ok, why: String(why ?? '').slice(0, 24), forNow: role === 'now' });
+    if (role === 'now' && ok) tv.trouble = false;   // he mended it himself
+  }
+  return { ok: true, role };
+}
+/** A listener hears nothing from the speaker, 2 s into his turn: `rebuild` (his phone makes its line again), `banner` (the table is told), or nothing. */
+export function voiceStall(matchId: string, reporterId: string, now: number = Date.now()): { act: StallVerdict; speaker: string | null } {
+  const m = matches.get(matchId);
+  const none = { act: 'ignore' as StallVerdict, speaker: null };
+  if (!m || m.status !== 'play' || !m.game || !seated(m, reporterId)) return none;
+  const tv = vhTurn(m, now);
+  const sp = speakerNow(m);
+  if (!tv || !sp || sp === reporterId || isBot(m, sp) || !present(m, sp)) return none;
+  const listeners = real(m).filter(p => p.connected && p.userId !== sp).length;
+  const act = stallVerdict(tv, reporterId, listeners, now);
+  applyVerdict(tv, act, now);
+  return { act, speaker: sp };
+}
+/** A packet of the speaker went through the p2p relay (the server sees it; direct lines it does not). */
+export function mfnNoteAudio(room: string, identity: string, now: number = Date.now()): void {
+  const m = matches.get(room.slice('mfn_'.length));
+  const g = m?.game;
+  if (!m || !g) return;
+  g.relayAt.set(identity, now);
+  if (g.vh && speakerNow(m) === identity && g.vh.key === turnKey(m) && now >= g.vh.at) g.vh.heard = true;
+}
+/** Relay rooms: a speaker whose packets do not arrive 2 s into his turn is told to rebuild his line. `changed`: the banner went up or down. */
+export function voiceTick(m: MfnMatch, now: number): { rebuild: string | null; changed: boolean } {
+  const g = m.game;
+  const out = { rebuild: null as string | null, changed: false };
+  if (!g || m.status !== 'play') return out;
+  const tv = vhTurn(m, now);
+  const sp = tv ? speakerNow(m) : null;
+  if (!tv || !sp) return out;
+  if (tv.trouble && tv.heard) { tv.trouble = false; out.changed = true; return out; }
+  if (isBot(m, sp) || !present(m, sp) || !relaySilent(tv, g.relayAt.get(sp), now)) return out;
+  const v = relayVerdict(tv, now);
+  applyVerdict(tv, v, now);
+  if (v === 'rebuild') out.rebuild = sp;
+  if (v === 'banner') out.changed = true;
+  return out;
+}
+
+/**
+ * RECEIVING side of the voice rule, per listener (the p2p relay asks it for every packet it would pass on; a transport that cannot be filtered per
+ * listener — LiveKit, the Cloudflare SFU — is held by the phones' own mute instead, with the same rule, see client mfnVoiceMode.listenRule):
+ * Don mode's night 0 is the mafia's planning — only the living Mafia / Don (who speak) and the Spy (who listens) hear it; the other players, the dead and the
+ * watchers hear nothing. Every other moment is one open room whose speakers `mfnCanPublish` already limits.
+ */
+export function mayHear(m: Pick<MfnMatch, 'status' | 'phase' | 'game' | 'settings'>, listenerId: string, speakerId: string): boolean {
+  const g = m.game;
+  if (m.status !== 'play' || !g) return true;
+  if (m.phase === 'night' && g.night === 0 && donMode(m.settings)) {
+    const lr = g.roles[listenerId], sr = g.roles[speakerId];
+    return !!lr && !!sr && isAlive(g, listenerId) && isMafiaTeam(lr) && isKiller(sr);
+  }
+  return true;
+}
+export const mfnMayHear = (room: string, listenerIdentity: string, speakerIdentity: string): boolean => {
+  const m = matches.get(room.slice('mfn_'.length));
+  return !m || mayHear(m, listenerIdentity, speakerIdentity);
+};
 
 export const mfnVoiceRoom = (matchId: string): string => `mfn_${matchId}`;
 /**

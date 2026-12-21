@@ -6,12 +6,14 @@ export type MfnRole = 'citizen' | 'mafia' | 'don' | 'police' | 'doctor' | 'spy' 
 export type MfnWinner = 'citizens' | 'mafia' | 'serial' | 'cult' | 'draw';
 export type MfnAct = 'kill' | 'check' | 'heal' | 'convert' | 'silence';
 export type MfnTie = 'people' | 'none' | 'random';
+export type MfnBotLevel = 'easy' | 'normal' | 'strong';
 
 export interface MfnSettings {
   name: string; maxPlayers: number; isPrivate: boolean; roles: MfnRole[]; maxMafia: number;
   revealRoles: boolean; noNomDay1: boolean; consensus: boolean; rotate: boolean; discussion: number;
   spectators: boolean; lastWordKilled: boolean; lastWordJailed: boolean; tie: MfnTie; turnSecs: number; nightSecs: number;
   donDefendSecs: number; donLastSecs: number; donThreshold: number;
+  botLevel: MfnBotLevel;
 }
 
 export interface MfnListItem {
@@ -44,6 +46,9 @@ export interface MfnState {
     vote: string | null; skipped: boolean; silenced: boolean; claimed: MfnRole | null; nominated: string | null;
   };
   split: null | { closer: string; tied: string[]; cut: number };
+  /** Who speaks after the current speaker (a person who is here), so his phone can prepare its voice line; and the speaker whose line is being mended. */
+  nextSpeaker: string | null;
+  voiceTrouble: string | null;
   turn: null | { kind: 'turn' | 'last' | 'defend'; speaker: string; speakerNo: number; idx: number; total: number; silenced: boolean };
   firstNo: number | null;
   nominations: Array<{ from: string; to: string }>;
