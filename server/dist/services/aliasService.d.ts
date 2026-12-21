@@ -1,3 +1,4 @@
+import { type VorCard } from './vorPack.js';
 export type AliasStatus = 'waiting' | 'play' | 'finished';
 /**
  * What the table knows about someone beyond their name: how they look, and whether they are staff.
@@ -25,6 +26,39 @@ export interface AliasSpectator extends Required<AliasWho> {
     nickname: string;
     connected: boolean;
 }
+/** The same engine plays two games: plain ალიასი, and ვოროვსკოი ალიასი (explain the MEANING of a thieves' slang word). */
+export type AliasPack = 'alias' | 'vor';
+/** ✓ guessed (+1) · ½ partly (+½) · ✗ skipped (the host's penalty, 0 or −1). */
+export type VorMark = 'ok' | 'half' | 'skip';
+export interface VorRoundCard extends VorCard {
+    status: VorMark;
+}
+export declare const VOR_ROUND_SECONDS: readonly [45, 60, 90];
+export declare const VOR_TARGETS: readonly [20, 30, 50];
+export declare const VOR_TEAM_NAME_MAX = 16;
+/** Everything ვოროვსკოი adds to a table. Lives on the match only when `pack === 'vor'`. */
+export interface VorState {
+    teamNames: [string, string];
+    /** What a skipped word costs the team: 0 or 1. */
+    skipPenalty: 0 | 1;
+    /** This room's own pool: the default, or the host's import (replacing or added to it). */
+    cards: VorCard[];
+    /** How many of `cards` came from an import (0 = the default pack as is). */
+    imported: number;
+    deck: number[];
+    deckPos: number;
+    /** The card on the table now — its meaning goes to the explainer only. */
+    current: VorCard | null;
+    /** Words settled in the running turn. */
+    round: VorRoundCard[];
+    /** After the clock: the turn laid open for the host to adjust and confirm. */
+    review: {
+        team: 0 | 1;
+        describerId: string;
+        cards: VorRoundCard[];
+    } | null;
+    kingPaid: boolean;
+}
 export interface AliasTurn {
     team: 0 | 1;
     describerId: string;
@@ -49,6 +83,8 @@ export interface AliasMatch {
     kicked: Set<string>;
     /** When each "wake up" was last sent, by `from>to`, so nobody can be buzzed over and over. */
     nudgedAt: Map<string, number>;
+    pack: AliasPack;
+    vor: VorState | null;
     settings: {
         targetScore: number;
         roundSeconds: number;
@@ -69,6 +105,7 @@ export interface AliasMatch {
 export interface AliasPublicState {
     id: string;
     code: string;
+    pack: AliasPack;
     status: AliasStatus;
     hostId: string;
     maxPlayers: number;
@@ -110,6 +147,27 @@ export interface AliasPublicState {
         word: string;
         got: boolean;
     }[] | null;
+    /** ვოროვსკოი only. The meaning of the card is in here for the explainer alone; the review is for the whole table. */
+    vor: {
+        teamNames: [string, string];
+        skipPenalty: 0 | 1;
+        packSize: number;
+        imported: number;
+        word: string | null;
+        meaning: string | null;
+        progress: {
+            ok: number;
+            half: number;
+            skip: number;
+        };
+        review: {
+            team: 0 | 1;
+            describerId: string;
+            describerName: string;
+            cards: VorRoundCard[];
+            delta: number;
+        } | null;
+    } | null;
     /** The word — only ever populated for the active describer. */
     myWord: string | null;
     amDescriber: boolean;
@@ -127,6 +185,7 @@ export interface AliasPublicState {
 export interface AliasListItem {
     id: string;
     code: string;
+    pack: AliasPack;
     hostName: string;
     playerCount: number;
     maxPlayers: number;
@@ -142,6 +201,7 @@ export declare function createMatch(hostId: string, socketId: string, nickname: 
     maxPlayers?: number;
     targetScore?: number;
     roundSeconds?: number;
+    pack?: string;
 }, who?: AliasWho): AliasMatch;
 export declare function getMatch(id: string): AliasMatch | null;
 export declare function getMatchByCode(code: string): AliasMatch | null;
@@ -198,6 +258,38 @@ export declare function resumeForUser(userId: string, socketId: string): AliasMa
 export declare function disconnectSocket(socketId: string): string | null;
 /** Explicit leave during active play — end the match for everyone. */
 export declare function dissolveMatch(matchId: string, leaverId: string): AliasMatch | null;
+/** The host sets the table up in the lobby: round length, target, the cost of a skip, the teams' names. */
+export declare function setVorSettings(matchId: string, byUserId: string, patch: {
+    roundSeconds?: unknown;
+    targetScore?: unknown;
+    skipPenalty?: unknown;
+    teamNames?: unknown;
+}): AliasMatch | null;
+/** The host brings a word pack of his own: it replaces the default or is added to it. Checked here, never taken on trust. */
+export declare function importVorWords(matchId: string, byUserId: string, raw: unknown, mode: unknown): {
+    match: AliasMatch;
+    added: number;
+    duplicates: number;
+} | {
+    error: string;
+};
+/** Back to the built-in pack. */
+export declare function resetVorWords(matchId: string, byUserId: string): AliasMatch | null;
+/** The explainer settles the card in hand — guessed, partly, or skipped — and gets the next one. */
+export declare function markVor(matchId: string, byUserId: string, mark: unknown): AliasMatch | null;
+/** What a settled word is worth, and a whole turn. */
+export declare const vorPoints: (status: VorMark, skipPenalty: number) => number;
+export declare const vorDelta: (cards: {
+    status: VorMark;
+}[], skipPenalty: number) => number;
+/** The host changes one word of the review with a tap: ✓ → ½ → ✗ → ✓. */
+export declare function flipVorCard(matchId: string, byUserId: string, index: unknown): AliasMatch | null;
+/**
+ * The host confirms the turn: its points are added, and either the next team plays or — a team having reached
+ * the target at the end of a full round, so both sides have had the same number of turns — the game is over.
+ * A host who has dropped out of the room cannot hold the table: a player may confirm for him.
+ */
+export declare function confirmVorReview(matchId: string, byUserId: string): AliasMatch | null;
 export declare function startMatch(matchId: string, byUserId: string): AliasMatch | null;
 /** The next describer of the active team starts their timed turn. */
 export declare function startTurn(matchId: string, byUserId: string): AliasMatch | null;

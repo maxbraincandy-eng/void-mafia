@@ -9,7 +9,7 @@ import type { Server, Socket } from 'socket.io';
 type AnyServer = Server<any, any, any, any>;
 type AnySocket = Socket<any, any, any, any>;
 /** The prefixes of the games' socket rooms (see each game's ROOM helper). */
-export declare const GAME_ROOM_PREFIXES: readonly ["alias", "auc", "blackout", "bx", "ck", "cn", "deathrun", "draw", "gal", "guess", "ice", "jk", "lies", "lk", "ld", "one", "gsp", "bnk", "sensei", "spyfall", "xm", "tel", "toko", "trust", "uno", "wp", "whosaid", "www", "yavela"];
+export declare const GAME_ROOM_PREFIXES: readonly ["alias", "auc", "blackout", "bx", "ck", "cn", "deathrun", "draw", "gal", "guess", "ice", "jk", "lies", "lk", "ld", "one", "gsp", "bnk", "sensei", "spyfall", "vor", "xm", "tel", "toko", "trust", "uno", "wp", "whosaid", "www", "yavela"];
 /**
  * Georgian titles for the prefixes (as in the Games hub / INVITABLE_GAMES). Prefixes of one game share a title
  * (`lk` and `ld` are both Ludo) and are merged where titles are shown.

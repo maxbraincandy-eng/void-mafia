@@ -195,12 +195,12 @@ export function registerTableLobbyChat(io, socket, a) {
         socket.setMaxListeners(40);
     /** 📡 A seated player dropped: the table is told once, and told when he is back (or the wait is over). */
     socket.on('disconnecting', () => {
-        const base = a.room('');
-        const rooms = [...socket.rooms].filter(r => r.startsWith(base) && r.length > base.length);
+        const bases = a.roomBases ?? [a.room('')];
+        const rooms = [...socket.rooms].filter(r => bases.some(b => r.startsWith(b) && r.length > b.length));
         const sid = socket.id;
         setTimeout(() => {
             for (const room of rooms) {
-                const id = room.slice(base.length);
+                const id = room.slice(room.indexOf(':') + 1);
                 const p = a.getMatch(id)?.players.find(x => x.socketId === sid && !x.connected);
                 if (!p)
                     continue;

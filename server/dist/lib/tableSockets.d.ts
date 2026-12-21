@@ -68,7 +68,10 @@ export interface TableAdapter<M extends Table> {
  */
 export declare function registerTableExtras<M extends Table>(io: AppServer, socket: AppSocket, a: TableAdapter<M>): void;
 /** What the lobby and chat events need of a game: it can be a game that does not use the rest of the kit (alias). */
-export type LobbyChatAdapter<M extends Table> = Pick<TableAdapter<M>, 'prefix' | 'room' | 'getMatch' | 'settle' | 'lobby' | 'noChat' | 'reactGate'>;
+export type LobbyChatAdapter<M extends Table> = Pick<TableAdapter<M>, 'prefix' | 'room' | 'getMatch' | 'settle' | 'lobby' | 'noChat' | 'reactGate'> & {
+    /** When a game's rooms are not all `room('')…` (a game with two room prefixes): every start a table's room can have. */
+    roomBases?: string[];
+};
 /** `<prefix>:terminate`, `:to_lobby` (and the return after a while), `:tchat`, `:tchat_hist`, `:tchat_mute`. */
 export declare function registerTableLobbyChat<M extends Table>(io: AppServer, socket: AppSocket, a: LobbyChatAdapter<M>): void;
 export {};
