@@ -12,7 +12,7 @@ import {
 import {
   setMatchRecorder, setChangeHook, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch,
   kickFromTable, transferHost, nudge, startMatch, advance, ready, reveal, endTurn, vote, useSpecial, setSettings, rematch, again, resumeForUser, disconnectSocket, sweepIdle, activeMatches,
-  stateFor, tableOf, ENGINE, addBot, removeBot, setBotChatHook, say, audience, history, chatMute, type BnkMatch, allMatches } from './services/bnkService.js';
+  stateFor, tableOf, voiceReady, voiceStall, voiceTick, ENGINE, addBot, removeBot, setBotChatHook, say, audience, history, chatMute, type BnkMatch, allMatches } from './services/bnkService.js';
 import { E } from './services/bnkStrings.js';
 import { kingRecord } from './services/kingStats.js';
 import { emitToPlayers } from './lib/liveSocket.js';
@@ -59,11 +59,23 @@ function tick(io: AppServer): void {
     broadcastState(io, m.id);
     if (m.status !== 'play') broadcastList(io);
   }
+  // the speaker's voice line (relay rooms: the server sees his packets): told to rebuild it, or the table gets a banner
+  for (const m of activeMatches()) {
+    const v = voiceTick(m, now);
+    if (v.rebuild) sendVoiceRebuild(io, m, v.rebuild);
+    if (v.changed || v.rebuild) broadcastState(io, m.id);
+  }
   if (now - lastSweep > 1000) {
     lastSweep = now;
     for (const id of sweepIdle(now)) { io.to(ROOM(id)).emit('bnk:gone' as any, { id }); broadcastList(io); }
   }
   if (activeMatches().length === 0 && loop) { clearInterval(loop); loop = null; }
+}
+
+/** Tell the speaker's own phone to make its voice line again (only his: the others' lines are healthy). */
+function sendVoiceRebuild(io: AppServer, m: BnkMatch, id: string): void {
+  const p = m.players.find(x => x.userId === id);
+  if (p) emitToPlayers(io, [p], 'bnk:voice_rebuild' as any, () => ({ id: m.id }));
 }
 
 function ensureLoop(io: AppServer): void {
@@ -165,6 +177,22 @@ export function registerBnkHandlers(io: AppServer, socket: AppSocket): void {
     ensureLoop(io);
     broadcastState(io, m.id);
     ack(ok(stateFor(m, uid())));
+  });
+
+  // The voice line of a one-person turn: a phone says it is ready (the next speaker, and the speaker at the start of his turn), or a listener hears nothing.
+  on('voice_ready', (d, ack) => {
+    const m = getMatch(String(d.matchId ?? ''));
+    const r = m ? voiceReady(m.id, uid(), d.ok !== false, d.why) : null;
+    if (m && r?.role === 'now') broadcastState(io, m.id);
+    ack(r ? ok(r) : err('not now'));
+  });
+  on('voice_stall', (d, ack) => {
+    const m = getMatch(String(d.matchId ?? ''));
+    if (!m) return ack(err('not now'));
+    const r = voiceStall(m.id, uid());
+    if (r.act === 'rebuild' && r.speaker) sendVoiceRebuild(io, m, r.speaker);
+    if (r.act === 'banner') broadcastState(io, m.id);
+    ack(ok({ act: r.act }));
   });
 
   // The table chat: a ghost chat while the game is on (see services/bnkService.ts).

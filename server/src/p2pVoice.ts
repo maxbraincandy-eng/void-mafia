@@ -12,7 +12,7 @@
  */
 import type { Server, Socket } from 'socket.io';
 import { gameVoiceRights, isPrivateRoom } from './routes/livekitRoutes.js';
-import { bnkVoiceNow } from './services/bnkService.js';
+import { bnkVoiceNow, bnkNoteAudio } from './services/bnkService.js';
 import { getRoom } from './services/roomService.js';
 import { factionVoiceRoom } from './services/voiceService.js';
 import { isInvisible, isWatchHidden } from './lib/stealth.js';
@@ -143,6 +143,7 @@ export function registerP2PVoice(io: AnyServer, socket: AnySocket, opts: P2POpti
     const turnRoom = room.startsWith('bnk_'); // Bunker: the speaker changes every few seconds, so ask more often
     if ((room.startsWith('one_') || room.startsWith('gsp_') || turnRoom) && now - rightsAt > (turnRoom ? 150 : 1000)) { rightsAt = now; rightsOpen = (turnRoom ? bnkVoiceNow(room, me.identity) : gameVoiceRights(room, me.identity))?.canPublish !== false; }
     if (!rightsOpen) return;
+    if (turnRoom) bnkNoteAudio(room, me.identity, now);   // the speaker of a Bunker turn: the server sees his packets when the sound goes through it
     credit = Math.min(40, credit + (now - last) / 20); last = now;
     if (credit < 1) return;
     const d = data?.d;

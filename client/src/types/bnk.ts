@@ -4,7 +4,7 @@ export type BnkCat = 'prof' | 'bio' | 'health' | 'hobby' | 'phobia' | 'bag' | 'f
 export type BnkSpecial = 'swap_card' | 'force_reveal' | 'random_reveal' | 'immunity' | 'swap_health' | 'double_vote' | 'cancel_vote' | 'veto' | 'peek' | 'fresh_start' | 'exchange';
 export type BnkStatus = 'lobby' | 'play' | 'results';
 export type BnkPhase = 'setup' | 'intro' | 'reveal' | 'speech' | 'discussion' | 'vote' | 'defense' | 'revote' | 'outcome' | 'last' | 'ending' | 'results';
-export interface BnkSettings { rounds: number | null; speech: number | null; discussion: number | null; special: boolean; narrate: boolean }
+export interface BnkSettings { rounds: number | null; speech: number | null; discussion: number | null; special: boolean; narrate: boolean; hideOwn: boolean }
 export interface BnkScenario { title: string; description: string; outside: string; years: number; bunker: { size: string; supplies: string; facilities: string[]; problem: string } }
 export interface BnkVotes { votes: Array<{ from: string; to: string }>; counts: Record<string, number> }
 export type BnkVerdict = 'survived' | 'partly' | 'failed';
@@ -23,6 +23,10 @@ export interface BnkState {
   aiAvailable: boolean;
   players: BnkPlayer[];
   speaker: { id: string; kind: 'speech' | 'defense' | 'last'; index: number; total: number } | null;
+  /** Who speaks after the current speaker (a person who is here): his phone gets its voice line ready. */
+  nextSpeaker: string | null;
+  /** The speaker whose voice line is being mended: the table is told. */
+  voiceTrouble: string | null;
   me: {
     playing: boolean; alive: boolean;
     cards: Array<{ cat: BnkCat; text: string; shown: boolean }>;

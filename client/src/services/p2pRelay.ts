@@ -60,6 +60,8 @@ let accN = 0;
 let hang = 0;
 const heard = new Map<string, number>();
 export const relayStats = { sent: 0, received: 0, lost: 0 };
+/** Packets received through the server, per sending phone (connection id): a listener's proof that a speaker's sound is arriving. */
+export const relayFrom = new Map<string, number>();
 
 const workletUrl = (code: string): string => URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
 
@@ -143,6 +145,7 @@ export function relayPlay(from: string, bytes: ArrayBuffer | Uint8Array): void {
   const pcm = decodeChunk(pkt);
   if (!pcm || !playNode) { relayStats.lost++; return; }
   relayStats.received++;
+  relayFrom.set(from, (relayFrom.get(from) ?? 0) + 1);
   let sum = 0;
   for (let k = 0; k < pcm.length; k++) sum += pcm[k]! * pcm[k]!;
   if (Math.sqrt(sum / pcm.length) > VOICE) heard.set(from, Date.now());

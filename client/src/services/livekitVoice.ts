@@ -35,11 +35,11 @@ import { setNativeVoiceActive } from '@/lib/nativeVoice';
 import type { Disguise } from '@/lib/voiceDisguise';
 import {
   p2pSetListenMuted, p2pSetListenOnly, p2pSetMaskTag, p2pJoin, p2pLeave, p2pSetMic, p2pStartAudio, p2pActive, p2pApplyMask, p2pSetCamera,
-  p2pWarmMic, p2pHasMic, p2pPublishing, p2pTakeMic, p2pAdoptMic, P2PRedirectError, CAMERA_CONSTRAINTS,
+  p2pWarmMic, p2pHasMic, p2pPublishing, p2pTakeMic, p2pAdoptMic, P2PRedirectError, CAMERA_CONSTRAINTS, p2pPrepare, p2pWake, p2pSpeakerPackets,
 } from '@/services/p2pVoice';
 import {
   cfSetListenMuted, cfSetListenOnly, cfJoin, cfLeave, cfActive, cfSetMic, cfStartAudio, cfApplyMask, cfSetMaskTag, cfSupported,
-  cfWarmMic, cfHasMic, cfPublishing, cfTakeMic, cfAdoptMic, CfFallbackError,
+  cfWarmMic, cfHasMic, cfPublishing, cfTakeMic, cfAdoptMic, CfFallbackError, cfPrepare, cfWake, cfSpeakerPackets,
 } from '@/services/cfSfuVoice';
 import { prefetchIceServers } from '@/services/voiceIce';
 import { parseRoomModeAck, pickTransport, shouldApplyMode, ROOM_MODE_ASK_MS, DEMOTE_WAIT_MS, MAX_HOPS, kindOf, type Transport, type RoomModeAck } from '@/lib/voiceTransport';
@@ -89,6 +89,8 @@ export interface LiveKitVoiceState {
   micNeedsTap: boolean;
   /** Why it waits for a tap: his turn has begun ('turn'), or he has just joined ('join'). */
   micTapWhy: 'turn' | 'join' | null;
+  /** The NEXT speaker's phone wants a finger to take the microphone BEFORE his turn (iOS): the game shows a prompt early, so his turn starts with a live line. */
+  micWarmTap: boolean;
   /**
    * How the voice line is doing, for the little dot in the voice bar (only the Cloudflare/p2p paths report anything but 'ok'):
    * 'reconnecting' = it is mending itself, 'p2p' = the SFU was given up and the room goes phone to phone, 'failed' = joining did not work (retry button).
@@ -100,7 +102,7 @@ export interface LiveKitVoiceState {
 }
 
 const INITIAL: LiveKitVoiceState = {
-  status: 'disconnected', room: null, micEnabled: false, dead: false, forceMuted: false, forceMuteReason: null, cameraOn: false, participants: 0, audioBlocked: false, micNeedsTap: false, micTapWhy: null, link: 'ok', rev: 0, error: null,
+  status: 'disconnected', room: null, micEnabled: false, dead: false, forceMuted: false, forceMuteReason: null, cameraOn: false, participants: 0, audioBlocked: false, micNeedsTap: false, micTapWhy: null, micWarmTap: false, link: 'ok', rev: 0, error: null,
 };
 
 // ── Module-level singleton ─────────────────────────────────────────────
@@ -777,6 +779,7 @@ function onTap(e?: Event): void {
   const now = Date.now();
   if (now - lastTapAt < 400 || !meshOn()) return;
   lastTapAt = now;
+  if (state.micWarmTap) void prepareToSpeak({});   // the early prompt asked for this finger
   const act = tapAction({ publishing: mPublishing(), dead: state.dead, forceMuted: state.forceMuted, micEnabled: state.micEnabled, micNeedsTap: state.micNeedsTap, hasStream: mHasMic(), intent: micIntent });
   if (act === 'open') {
     prepareCapture();
@@ -924,6 +927,93 @@ export async function setLiveKitForceMuted(muted: boolean, reason?: string | nul
       if (room) armLiveKitMicGestureRetry(room);
     }
   }
+}
+
+
+// ── The speaker's voice line (Bunker's one-person turns; see lib/bnkTurnVoice.ts) ──────────────────────────
+
+export type PrepareResult = 'ready' | 'needs_tap' | 'failed' | 'skip';
+let preparing: Promise<PrepareResult> | null = null;
+/**
+ * Make this phone's voice line ready to be HEARD: sound unlocked, a live microphone (asked again if the phone took it away while the page slept), the
+ * connections really connected and bytes really leaving — and a broken line rebuilt on the spot, in the same room, without disturbing the others
+ * ("force" rebuilds it whatever it looks like). `turn`: his turn is on, so the microphone is also opened when the game's lock is off.
+ * 'needs_tap': the phone wants a finger (an iPhone): `micWarmTap` (before his turn) or `micNeedsTap` (his turn) shows the prompt.
+ */
+export function prepareToSpeak(o: { force?: boolean; turn?: boolean } = {}): Promise<PrepareResult> {
+  if (preparing && !o.force) return preparing;
+  const prev = preparing;
+  const run: Promise<PrepareResult> = (async () => {
+    if (prev) await prev.catch(() => {});
+    return doPrepare(o);
+  })().catch(() => 'failed' as PrepareResult).finally(() => { if (preparing === run) preparing = null; });
+  preparing = run;
+  return run;
+}
+async function doPrepare(o: { force?: boolean; turn?: boolean }): Promise<PrepareResult> {
+  if (state.dead || !currentRoomId || state.status === 'disconnected') return 'skip';
+  const wantOpen = () => !!o.turn && !state.forceMuted && !state.dead;
+  if (meshOn()) {
+    const r = cfActive() ? await cfPrepare({ force: o.force }) : await p2pPrepare({ force: o.force });
+    if (r === 'needs_tap') { patch(o.turn && wantOpen() ? needsTapState('turn') : { micWarmTap: true }); return r; }
+    if (r === 'failed') return r;
+    patch({ micWarmTap: false });
+    if (wantOpen() && !state.micEnabled && micIntent) {
+      try {
+        prepareCapture();
+        const on = await mSetMic(true);
+        if (state.forceMuted) { await mSetMic(false).catch(() => {}); return 'ready'; }
+        if (on !== micLive) { setCaptureLive(on); micLive = on; }
+        patch({ micEnabled: on, ...noTapState, error: null });
+      } catch { patch(needsTapState('turn')); return 'needs_tap'; }
+    }
+    void mApplyMask(desired());   // the mask belongs to the line: put it on again after a rebuild
+    return 'ready';
+  }
+  // LiveKit
+  const r = room;
+  if (!r) return 'failed';
+  if (o.force || r.state !== ConnectionState.Connected) { await retryLiveKitVoice(); if (!room || room.state !== ConnectionState.Connected) return 'failed'; }
+  try { await room!.startAudio(); } catch { /* needs a tap: the voice bar says so */ }
+  try {
+    const pub = room!.localParticipant.getTrackPublication(Track.Source.Microphone);
+    const t = pub?.track?.mediaStreamTrack;
+    if (t && (t.readyState === 'ended' || t.muted) && !state.forceMuted) { await room!.localParticipant.setMicrophoneEnabled(false).catch(() => {}); patch({ micEnabled: false }); }
+    if (wantOpen() && (!state.micEnabled || !t || t.readyState === 'ended') && micIntent) {
+      prepareCapture();
+      await room!.localParticipant.setMicrophoneEnabled(true);
+      patch({ micEnabled: true, error: null });
+    }
+  } catch { patch(wantOpen() ? needsTapState('turn') : { micWarmTap: true }); return 'needs_tap'; }
+  patch({ micWarmTap: false });
+  return 'ready';
+}
+
+/** The early "tap to prepare the microphone" prompt is not wanted any more (the turn came, or went). */
+export function clearWarmTap(): void { if (state.micWarmTap) patch({ micWarmTap: false }); }
+
+/** The page is back in front: unlock the sound, start what the phone paused, and look at the lines at once (not when the next timer fires). */
+export function wakeVoice(): void {
+  if (cfActive()) cfWake();
+  else if (p2pActive()) p2pWake();
+  else if (room) void room.startAudio().catch(() => {});
+}
+
+/** Packets this phone has received from `identity` so far, on whichever transport the room travels (null: nothing to measure). */
+export async function speakerPackets(identity: string): Promise<number | null> {
+  if (cfActive()) return cfSpeakerPackets(identity);
+  if (p2pActive()) return p2pSpeakerPackets(identity);
+  const r = room;
+  if (!r) return null;
+  let n = 0;
+  const p = r.remoteParticipants.get(identity);
+  if (!p) return 0;
+  for (const pub of p.audioTrackPublications.values()) {
+    const rx: RTCRtpReceiver | undefined = (pub.track as any)?.receiver;
+    if (!rx) continue;
+    try { (await rx.getStats()).forEach((x: any) => { if (x.type === 'inbound-rtp' && x.kind === 'audio') n = Math.max(n, x.packetsReceived ?? 0); }); } catch { /* gone */ }
+  }
+  return n;
 }
 
 export async function toggleLiveKitMic(): Promise<void> {

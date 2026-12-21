@@ -7,6 +7,8 @@ import { useGameDock } from '@/store/gameDockStore';
 import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { useBnkVoiceGate } from './bnkVoiceGate';
+import { useBnkTurnVoice } from './bnkTurnVoice';
+import { prepareToSpeak } from '@/services/livekitVoice';
 import { voiceMode } from './bnkVoiceMode';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
@@ -42,7 +44,7 @@ function Settings({ room, isHost }: { room: BnkState; isHost: boolean }) {
     </div>
   );
   const rounds = Array.from({ length: r.roundsMax - r.roundsMin + 1 }, (_, i) => r.roundsMin + i);
-  const toggle = (title: string, key: 'special' | 'narrate', note?: string) => (
+  const toggle = (title: string, key: 'special' | 'narrate' | 'hideOwn', note?: string) => (
     <div>
       <p className="font-mono" style={{ fontSize: 11, color: C.mute, margin: '0 0 4px' }}>{title}</p>
       <div className="flex flex-wrap" style={{ gap: 6 }}>
@@ -56,7 +58,7 @@ function Settings({ room, isHost }: { room: BnkState; isHost: boolean }) {
       <button onClick={() => setOpen(o => !o)} aria-expanded={open} data-testid="bnk-settings-toggle" className="flex items-center w-full text-left" style={{ gap: 10, minHeight: 40 }}>
         <div className="flex-1 min-w-0">
           <Label>{isHost ? S.settingsHost : S.settingsGuest}</Label>
-          <p className="font-mono" style={{ fontSize: 11, margin: '3px 0 0', color: C.mute, lineHeight: 1.4 }} data-testid="bnk-settings-summary">{S.setSummary(r.rounds, r.speech1, r.speech, r.discussion, s.special)}</p>
+          <p className="font-mono" style={{ fontSize: 11, margin: '3px 0 0', color: C.mute, lineHeight: 1.4 }} data-testid="bnk-settings-summary">{S.setSummary(r.rounds, r.speech1, r.speech, r.discussion, s.special, s.hideOwn)}</p>
         </div>
         <span className="font-display font-bold" style={{ fontSize: 12.5, color: ACCENT, flexShrink: 0 }}>{open ? S.setClose : S.setChange} {open ? '▴' : '▾'}</span>
       </button>
@@ -64,6 +66,7 @@ function Settings({ room, isHost }: { room: BnkState; isHost: boolean }) {
         {row(S.setRounds, [{ v: null, label: S.setAuto }, ...rounds.map(n => ({ v: n, label: String(n) }))], 'rounds', S.roundsNow(r.rounds, r.schedule))}
         {row(S.setSpeech, [{ v: null, label: S.setAuto }, ...[20, 30, 45, 60, 90].map(v => ({ v, label: S.sec(v) }))], 'speech', S.speechNow(r.speech1, r.speech))}
         {row(S.setDisc, [{ v: null, label: S.setAuto }, ...[60, 90, 120, 180, 300].map(v => ({ v, label: S.sec(v) }))], 'discussion')}
+        {toggle(S.setHide, 'hideOwn', S.setHideNote)}
         {toggle(S.setSpecial, 'special')}
         {toggle(S.setNarrate, 'narrate', S.setNarrateNote)}
       </div>}
@@ -165,6 +168,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   const { enabled: voiceOn } = useLiveKitGate();
   const lk = useLivekitRoomVoice({ roomId: room ? `bnk_${room.id}` : null, identity: profile?.id ?? (meId || null), active: voiceOn && !!room, listenOnly: amSpectator });
   const gate = useBnkVoiceGate(room, meId, lk, amSpectator);
+  const { warmTap } = useBnkTurnVoice(room, meId, lk, amSpectator);
   const { wakeToast, watchToast } = useTableToasts({ nudgedBy, watchers: room?.spectators, myUserId: room?.myUserId, active: !!room });
   const status = room?.status;
   useEffect(() => { if (status === 'play' && !amSpectator && useGameDock.getState().minimized) useGameDock.getState().setMinimized(false); }, [status, amSpectator]);
@@ -211,6 +215,8 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     <div style={{ padding: '0 12px 8px' }}>
       <LiveKitVoiceBarView voice={lk} listenOnlyLabel={S.voiceListen} />
       {turnNote && <p className="font-display font-bold text-center" data-testid="bnk-voice-note" style={{ fontSize: 11.5, lineHeight: 1.35, margin: '5px 0 0', padding: '4px 10px', borderRadius: 12, color: gate.mayTalk ? '#0e2a12' : '#ffd9a0', background: gate.mayTalk ? 'rgba(126,224,129,.9)' : 'rgba(255,255,255,.08)', border: `1px solid ${gate.mayTalk ? 'rgba(126,224,129,.9)' : 'rgba(255,255,255,.18)'}` }}>{turnNote}</p>}
+      {room.status === 'play' && room.voiceTrouble && <p className="font-display font-bold text-center" data-testid="bnk-voice-trouble" role="status" style={{ fontSize: 11.5, margin: '4px 0 0', padding: '4px 10px', borderRadius: 12, color: '#ffe9b0', background: 'rgba(245,179,1,.18)', border: '1px solid rgba(245,179,1,.5)' }}>{S.voiceFixing(room.players.find(p => p.userId === room.voiceTrouble)?.nickname ?? '')}</p>}
+      {warmTap && !amSpectator && room.status === 'play' && <button type="button" data-testid="bnk-warm-tap" onClick={() => { void prepareToSpeak({ force: false }); }} className="font-display font-black w-full" style={{ fontSize: 13.5, margin: '6px 0 0', padding: '12px 14px', minHeight: 48, borderRadius: 14, color: '#fff', background: 'rgba(255,200,0,.22)', border: '2px solid #ffc800', animation: 'bnkGlow 1.6s infinite' }}>{S.voiceWarmTap}</button>}
       {vMode.kind === 'one' && !gate.mayTalk && room.status === 'play' && <p className="font-mono text-center" style={{ fontSize: 10.5, margin: '3px 0 0', color: 'rgba(255,255,255,.6)' }}>{S.voiceNowSpeaking(spName)}</p>}
     </div>
   ) : null;

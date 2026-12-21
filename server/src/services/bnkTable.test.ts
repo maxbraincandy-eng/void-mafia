@@ -86,11 +86,11 @@ test('the lobby: 4 to 12 players, only the host starts and sets things, 13th is 
 });
 
 test('timers by table size: 6+ -> speech 60/45 and discussion 2 min; 4-5 -> 45/30 and 90 s; the host can change them', () => {
-  const big = resolvedTimers({ rounds: null, speech: null, discussion: null, special: true, narrate: false }, 8);
+  const big = resolvedTimers({ rounds: null, speech: null, discussion: null, special: true, narrate: false, hideOwn: true }, 8);
   assert.deepEqual([big.speech1, big.speech, big.discussion, big.rounds], [60, 45, 120, 4]);
-  const small = resolvedTimers({ rounds: null, speech: null, discussion: null, special: true, narrate: false }, 4);
+  const small = resolvedTimers({ rounds: null, speech: null, discussion: null, special: true, narrate: false, hideOwn: true }, 4);
   assert.deepEqual([small.speech1, small.speech, small.discussion, small.rounds], [45, 30, 90, 3]);
-  const own = resolvedTimers({ rounds: 5, speech: 30, discussion: 60, special: true, narrate: false }, 8);
+  const own = resolvedTimers({ rounds: 5, speech: 30, discussion: 60, special: true, narrate: false, hideOwn: true }, 8);
   assert.deepEqual([own.speech, own.speech1, own.discussion, own.rounds], [30, 45, 60, 5]);
   assert.equal(own.schedule.reduce((a, b) => a + b, 0), 4);
 });
@@ -187,7 +187,9 @@ test('an eliminated player: every card is shown to everybody, they cannot vote o
 // ── no leak ──────────────────────────────────────────────────────────────────
 
 test('NO LEAK: a viewer gets their own cards and special card, others\' REVEALED cards only; votes stay hidden until the vote is closed; no final before the results', () => {
-  const m = started(5);
+  const m = table(5);
+  assert.ok(setSettings(m.id, 'u0', { hideOwn: false }).ok);
+  assert.ok(startMatch(m.id, 'u0', now).ok);
   rig(m);
   const g = m.game!;
   for (const id of g.seats) g.special[id] = { kind: 'peek', used: false };
@@ -610,7 +612,7 @@ test('soft leave and resume: a dropped player keeps the seat, cards and vote; th
   assert.equal(stateFor(m, 'u0').players.find(p => p.userId === 'u1')!.connected, false);
   const back = resumeForUser('u1', 'new-s1')!;
   assert.equal(back.id, m.id);
-  assert.ok(stateFor(m, 'u1').me.cards.some(c => c.text === 'S:u1:bag'), 'same cards after the reload');
+  assert.ok(stateFor(m, 'u1').me.cards.some(c => c.text === 'S:u1:prof') && stateFor(m, 'u1').me.cards.length === 7, 'same cards after the reload');
   assert.equal(stateFor(m, 'u1').phase, 'reveal');
   const l = table(3);
   disconnectSocket('s1');
@@ -927,4 +929,58 @@ test('waiting respects max players and is cleared on leaving', () => {
   assert.equal(listMatches().some(x => x.id === m.id), false, 'a full running room is not offered');
   leaveSpectator(m.id, 'w1');
   assert.ok(joinMatch(m.id, 'w2', 's2', 'W2'));
+});
+
+// ── hidden own cards ─────────────────────────────────────────────────────────
+
+test('hidden own cards: ON by default; the viewer\'s own unopened cards carry no text (anti-leak), the opened ones do; the final still has everything', () => {
+  const m = started(5);
+  assert.equal(m.settings.hideOwn, true);
+  rig(m);
+  until(m, 'reveal');
+  const mine = stateFor(m, 'u0').me.cards;
+  assert.equal(mine.length, 7);
+  for (const c of mine) assert.equal(c.text, c.shown ? `S:u0:${c.cat}` : '', c.cat);
+  assert.equal(mine.filter(c => c.shown).length, 1, 'round 1: the profession is open');
+  const all = JSON.stringify(stateFor(m, 'u0'));
+  for (const cat of CATS.slice(1)) assert.ok(!all.includes(`S:u0:${cat}`), `own hidden ${cat} not in the state`);
+  // opening blind: the player picks a category without knowing it, then everybody (and he) sees it
+  assert.ok(reveal(m.id, 'u0', 'bag').ok);
+  assert.equal(stateFor(m, 'u0').me.cards.find(c => c.cat === 'bag')!.text, 'S:u0:bag');
+  assert.ok(stateFor(m, 'u2').players.find(p => p.userId === 'u0')!.shown.some(c => c.text === 'S:u0:bag'));
+  assert.ok(!JSON.stringify(stateFor(m, 'u1')).includes('S:u0:health'));
+  playOut(m, firstOther);
+  const fin = stateFor(m, 'u0').final!;
+  assert.ok(fin.cards.u0!.every(c => c.text.startsWith('S:u0:')) || fin.cards.u0!.length === 7, 'full data at the end');
+});
+
+test('hidden own cards OFF: own unopened cards are in the state as before; the setting is host-only and cleaned', () => {
+  const m = table(5);
+  assert.equal(setSettings(m.id, 'u1', { hideOwn: false }).ok, false);
+  assert.ok(setSettings(m.id, 'u0', { hideOwn: 'no' as any }).ok);
+  assert.equal(m.settings.hideOwn, true, 'a non-boolean is ignored');
+  assert.ok(setSettings(m.id, 'u0', { hideOwn: false }).ok);
+  assert.ok(startMatch(m.id, 'u0', now).ok);
+  rig(m);
+  assert.ok(stateFor(m, 'u0').me.cards.every(c => c.text === `S:u0:${c.cat}`));
+});
+
+test('hidden own cards: blind swap / fresh start / exchange work; peek on myself is private and allowed only when hidden mode is on', () => {
+  let m = withSpecial(5, 'peek');
+  assert.ok(useSpecial(m.id, 'u0', { target: 'u0', cat: 'phobia' }).ok, 'self peek');
+  assert.deepEqual(stateFor(m, 'u0').me.intel.map(i => [i.target, i.text]), [['u0', 'S:u0:phobia']]);
+  assert.ok(!JSON.stringify(stateFor(m, 'u1')).includes('S:u0:phobia'));
+  assert.equal(stateFor(m, 'u0').me.cards.find(c => c.cat === 'phobia')!.text, '', 'the card itself stays face-down');
+  assert.equal(useSpecial(m.id, 'u0', { target: 'u0', cat: 'bag' }).ok, false, 'used once');
+  m = withSpecial(5, 'peek');
+  m.settings.hideOwn = false;
+  assert.equal(useSpecial(m.id, 'u0', { target: 'u0', cat: 'phobia' }).ok, false, 'no self peek when the cards are not hidden');
+  m = withSpecial(5, 'swap_card');
+  const before = m.game!.cards.u0![4]!.text;
+  assert.ok(useSpecial(m.id, 'u0', { cat: 'phobia' }).ok);
+  assert.notEqual(m.game!.cards.u0![4]!.text, before);
+  assert.equal(stateFor(m, 'u0').me.cards[4]!.text, '');
+  m = withSpecial(5, 'fresh_start');
+  assert.ok(useSpecial(m.id, 'u0', {}).ok);
+  assert.ok(stateFor(m, 'u0').me.cards.filter(c => !c.shown).every(c => c.text === ''));
 });

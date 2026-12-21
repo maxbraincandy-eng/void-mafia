@@ -20,7 +20,7 @@
 import { socket } from '@/lib/socket';
 import { voiceHeadcount } from '@/lib/voiceCount';
 import { VoiceMaskProcessor, type VoiceMaskPreset } from '@/lib/voiceMask';
-import { relayCtxState, relayStart, relaySetStream, relaySetMic, relayPlay, relaySpeaking, relayForget, relayStop, relayResume, relayStats } from '@/services/p2pRelay';
+import { relayCtxState, relayStart, relaySetStream, relaySetMic, relayPlay, relaySpeaking, relayForget, relayStop, relayResume, relayStats, relayFrom } from '@/services/p2pRelay';
 
 let ICE: RTCIceServer[] = [
   { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
@@ -375,7 +375,11 @@ function onPeer(msg: { room: string; sid: string; identity?: string; publish?: b
   // the newcomer will offer; remember who they are so the answer knows
   known.set(msg.sid, { identity: msg.identity ?? msg.sid, publish: msg.publish !== false, hidden: msg.hidden === true });
   const live = peers.get(msg.sid);
-  if (live) live.hidden = msg.hidden === true;   // a watcher who went unseen after joining
+  if (live) {
+    live.hidden = msg.hidden === true;   // a watcher who went unseen after joining
+    // an offer that came BEFORE this announcement made the peer under its connection id: now it has its name, so the game's "only this one is heard" rule can see who it is
+    if (msg.identity && live.identity !== msg.identity) { live.identity = msg.identity; live.publish = msg.publish !== false; if (live.audio) live.audio.muted = deaf(live.identity) || !live.publish; }
+  }
   report();
 }
 
@@ -385,10 +389,17 @@ function bind(): void {
   bound = true;
   socket.on('p2p:signal' as any, (m: { from: string; data: unknown }) => { void onSignal(m as any).catch(() => {}); });
   socket.on('p2p:peer' as any, onPeer);
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') p2pWake(); });
+    window.addEventListener('pageshow', () => p2pWake());
+  }
   socket.on('p2p:audio' as any, (m: { from: string; d: ArrayBuffer | Uint8Array }) => {
     if (!roomName) return;
     if (directOk(m.from)) return; // the direct line carries it
-    if (!deaf(identityOf(m.from) ?? m.from)) relayPlay(m.from, m.d);
+    // A packet from a phone whose name this one has not learned yet (it joined or came back a moment ago, the announcement is still on its way) is
+    // played unless everything is muted: the server only relays the one who may speak NOW, and treating its connection id as an identity muted the speaker.
+    const who = identityOf(m.from);
+    if (who === null ? !listenMuted : !deaf(who)) relayPlay(m.from, m.d);
   });
   // the socket came back with a new id: the voice room has forgotten us — go in again
   socket.on('connect', () => {
@@ -429,6 +440,7 @@ async function acquireMic(): Promise<MediaStream | null> {
     localStream = s;
     localAnalyser = analyserFor(localStream);
     relaySetStream(localStream);
+    s.getAudioTracks()[0]?.addEventListener('ended', () => { if (localStream === s) dropDeadMic(); });   // taken away by the phone: the next unmute asks again
     const t = myTrack();
     if (t) { t.enabled = micOn; peers.forEach(p => { const s = p.pc.getSenders()[0]; if (s) void s.replaceTrack(t).catch(() => {}); }); }
     if (wantMask) await p2pApplyMask(wantMask);   // a mask asked for before the microphone existed
@@ -469,6 +481,7 @@ export async function p2pJoin(identity: string, room: string, publish: boolean, 
 /** The microphone on or off (off sends silence). Returns whether it is on. */
 export async function p2pSetMic(on: boolean): Promise<boolean> {
   if (on && !wantPublish) return false;
+  if (on && deadMicStream()) dropDeadMic();   // its track ended while the page slept: it would only send silence
   if (on && !localStream) { if (!(await getMic())) throw new Error('NotAllowed'); }
   micOn = on;
   relaySetMic(on);
@@ -477,6 +490,13 @@ export async function p2pSetMic(on: boolean): Promise<boolean> {
   const raw = localStream?.getAudioTracks()[0];
   if (raw) raw.enabled = on;
   return on;
+}
+
+/** The microphone stream is held but its track has ended. */
+const deadMicStream = (): boolean => !!localStream && localStream.getAudioTracks().every(t => t.readyState === 'ended');
+function dropDeadMic(): void {
+  try { localStream?.getTracks().forEach(t => t.stop()); } catch { /* gone */ }
+  localStream = null; localAnalyser = null; relaySetStream(null); void dropMask();
 }
 
 /** Take the microphone now and keep it closed (a tap is when the phone allows it), so a later unmute needs no gesture. */
@@ -563,6 +583,57 @@ export async function p2pSetCamera(on: boolean, facing?: 'user' | 'environment',
 }
 
 /** A tap that lets the phone play the others (mobile browsers hold sound back until one). */
+
+/** Sound that came on again (a call ended, the page returned): the audio engines, the paused speakers, the microphone that the phone took, the lines that fell. */
+export function p2pWake(): void {
+  if (!roomName) return;
+  void audioCtx(); relayResume();
+  peers.forEach(p => { if (p.audio && p.audio.paused && p.audio.srcObject && !deaf(p.identity)) void p.audio.play().catch(() => {}); });
+  if (deadMicStream()) dropDeadMic();
+  if (wantPublish && micOn && !localStream) void getMic();
+  if (!socket.connected) return;
+  peers.forEach(p => { if (!p.hidden && (p.pc.connectionState === 'failed' || p.pc.connectionState === 'closed') && peers.get(p.sid) === p && p.restarts < 3) { p.restarts++; void offerTo(p.sid, p.identity, p.publish, p.restarts, p.hidden).catch(() => {}); } });
+}
+
+/** How many packets this phone has received from `identity`: direct (its connection's counter) plus through the server. Null when not in a room. */
+export async function p2pSpeakerPackets(identity: string): Promise<number | null> {
+  if (!roomName) return null;
+  let n = 0;
+  peers.forEach((p, sid) => { if (p.identity === identity) n = Math.max(n, Math.max(0, p.rtp.n) + (relayFrom.get(sid) ?? 0)); });
+  return n;
+}
+
+/**
+ * Make this phone's line ready for the speaker's turn: sound unlocked, a live microphone (asked again if the phone took it), the server still holding
+ * the room, the relay running, and the direct lines to the others looked at (a fallen one is offered again; the relay carries the sound meanwhile).
+ * `force` makes the whole line again (leave + join in the same room). 'needs_tap': the phone wants a finger for the microphone.
+ */
+export async function p2pPrepare(o: { force?: boolean } = {}): Promise<'ready' | 'needs_tap' | 'failed'> {
+  if (!roomName || !wantPublish || !hooks) return 'failed';
+  const room = roomName;
+  void audioCtx(); relayResume();
+  peers.forEach(p => { if (p.audio && p.audio.paused && p.audio.srcObject && !deaf(p.identity)) void p.audio.play().catch(() => {}); });
+  if (deadMicStream()) dropDeadMic();
+  if (!localStream && !(await getMic())) return 'needs_tap';
+  const raw = localStream?.getAudioTracks()[0];
+  if (raw?.muted) {
+    await new Promise(r => setTimeout(r, 500));
+    if (raw.muted || raw.readyState === 'ended') { dropDeadMic(); if (!(await getMic())) return 'needs_tap'; }
+  }
+  if (!socket.connected) return 'failed';
+  const down = () => [...peers.values()].filter(p => !p.hidden && p.pc.connectionState !== 'connected');
+  if (o.force) {
+    await rejoin(room, myIdentity, wantPublish, hooks);
+    if (roomName !== room) return 'failed';
+  } else if (down().length) {
+    down().forEach(p => { if (p.pc.connectionState === 'failed' || p.pc.connectionState === 'closed' || p.pc.connectionState === 'disconnected') void offerTo(p.sid, p.identity, p.publish, p.restarts, p.hidden).catch(() => {}); });
+    for (let i = 0; i < 12 && down().length; i++) await new Promise(r => setTimeout(r, 250));   // (a line that does not come up is carried by the server's relay)
+  }
+  if (localStream) { relaySetStream(sendStream()); relaySetMic(micOn); const t = myTrack(); if (t) t.enabled = micOn; }
+  if (wantMask) await p2pApplyMask(wantMask).catch(() => {});
+  return roomName === room ? 'ready' : 'failed';
+}
+
 export async function p2pStartAudio(): Promise<boolean> {
   void audioCtx();
   relayResume();

@@ -72,10 +72,10 @@ function applyDeaf(p: Pulled): void {
   const d = deaf(p.pub.identity);
   if (p.el) p.el.muted = d;
   try { if (p.receiver) p.receiver.track.enabled = !d; } catch { /* gone */ }
-  if (d) { try { p.el?.pause(); } catch { /* ignore */ } }
-  else {
+  // (a muted element is NOT paused: a phone refuses to start a paused element again without a tap, and the speaker of the next turn would be silent)
+  if (!d) {
     p.rx = { n: p.rx?.n ?? 0, since: Date.now() };   // judge the track afresh from now
-    if (p.el && p.el.srcObject) void playEl(p.el);
+    if (p.el && p.el.srcObject && p.el.paused) void playEl(p.el);
   }
 }
 export function cfSetListenMuted(m: boolean): void { listenMuted = m; pulled.forEach(applyDeaf); }
@@ -276,6 +276,7 @@ export function cfSetMaskTag(tag: string | null): void {
 
 export async function cfSetMic(on: boolean): Promise<boolean> {
   if (on && !wantPublish) return false;
+  if (on && deadMicStream()) dropDeadMic();   // the phone took it away while the page slept: ask again (the track would only send silence)
   if (on && !localStream) { if (!(await getMic())) throw new Error('NotAllowed'); }
   micOn = on;
   const t = myTrack();
@@ -285,6 +286,10 @@ export async function cfSetMic(on: boolean): Promise<boolean> {
   if (roomName) socket.emit('cf:mic' as any, { on });   // listeners judge a track silent only while its mic is on
   return on;
 }
+
+/** The microphone stream is held but its track has ended (a call, another app, the page slept): it sends nothing for ever. */
+const deadMicStream = (): boolean => !!localStream && localStream.getAudioTracks().every(t => t.readyState === 'ended');
+function dropDeadMic(): void { try { localStream?.getTracks().forEach(t => t.stop()); } catch { /* gone */ } localStream = null; localAnalyser = null; void dropMask(); }
 
 /** Take the microphone now and keep it closed (a tap is when a phone allows it), so a later unmute — a server event, not a finger — needs no gesture. */
 export async function cfWarmMic(): Promise<boolean> {
@@ -718,6 +723,64 @@ function wake(): void {
   const bad = (pc: RTCPeerConnection | null) => !!pc && (pc.connectionState === 'failed' || pc.connectionState === 'closed');
   if (wantPublish && bad(pushPc)) void recover('wakepush');
   else if (bad(pullPc)) void repairPull('wakepull');
+}
+
+
+/** The page came back (the Bunker game calls this on every return to the foreground, whoever's turn it is): the same as the module's own wake-up. */
+export function cfWake(): void { wake(); }
+
+/** How many packets this phone has received from `identity` on the SFU (0 when no track of his is attached yet; null when not in an SFU room). */
+export async function cfSpeakerPackets(identity: string): Promise<number | null> {
+  if (!roomName) return null;
+  let n = 0;
+  for (const p of pulled.values()) if (p.pub.identity === identity && p.receiver) { try { n = Math.max(n, await packetsOf(p.receiver)); } catch { /* gone */ } }
+  return n;
+}
+
+const sentBytes = async (pc: RTCPeerConnection): Promise<number> => {
+  let n = 0;
+  (await pc.getStats()).forEach((x: any) => { if (x.type === 'outbound-rtp' && x.kind === 'audio') n = Math.max(n, x.bytesSent ?? 0); });
+  return n;
+};
+/** Wait for a running recovery to end (at most `ms`). */
+async function settled(ms: number): Promise<void> { const t0 = Date.now(); while ((recovering || repairing) && Date.now() - t0 < ms) await sleep(150); }
+
+/**
+ * Make this phone's line ready for the speaker's turn: sound unlocked, a live microphone (opened again if the phone took it away), both connections really
+ * connected and — when the microphone is open — bytes really leaving. A broken line is REBUILT here (rejoin in the same room: the others are not disturbed,
+ * and it is a "benign" recovery: it says nothing about the SFU, so it never moves the room). 'needs_tap': the phone wants a finger for the microphone.
+ */
+export async function cfPrepare(o: { force?: boolean } = {}): Promise<'ready' | 'needs_tap' | 'failed'> {
+  if (!roomName || !wantPublish) return 'failed';
+  const room = roomName;
+  void audioCtx(); keepAudioAlive(true);
+  if (deadMicStream()) dropDeadMic();
+  if (!localStream && !(await getMic())) return 'needs_tap';
+  const raw = localStream?.getAudioTracks()[0];
+  if (raw?.muted) {   // an interruption (a call, Siri): it may come back by itself
+    await sleep(500);
+    if (raw.muted || raw.readyState === 'ended') { dropDeadMic(); if (!(await getMic())) return 'needs_tap'; }
+  }
+  await settled(8000);
+  if (roomName !== room) return 'failed';
+  const bad = (pc: RTCPeerConnection | null) => !pc || pc.connectionState !== 'connected';
+  let rebuild = !!o.force || bad(pushPc);
+  if (!rebuild && micOn && pushPc) {   // the microphone is open: its bytes must be growing
+    try { const a = await sentBytes(pushPc); await sleep(600); rebuild = (await sentBytes(pushPc)) <= a; } catch { rebuild = true; }
+  }
+  if (rebuild) {
+    dbg('prepare: rebuilding the line');
+    void recover('wakepush');
+    await sleep(50);
+    await settled(15000);
+    if (roomName !== room || bad(pushPc)) return 'failed';
+  } else if (bad(pullPc) && pullPc && pullPc.connectionState !== 'new') {
+    void repairPull('wakepull'); await sleep(50); await settled(10000);
+  }
+  if (micDead()) return 'needs_tap';
+  if (wantMask) await cfApplyMask(wantMask).catch(() => {});
+  if (localStream) { const t = myTrack(); if (t) t.enabled = micOn; }
+  return 'ready';
 }
 
 /** A tap is the moment phones allow sound and the microphone again: blocked <audio>, suspended WebAudio, an ended microphone. */

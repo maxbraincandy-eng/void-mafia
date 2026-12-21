@@ -78,7 +78,7 @@ export function MyCards({ room, canOpen }: { room: BnkState; canOpen: boolean })
     <div data-testid="bnk-mine">
       <p className="font-display font-black" style={{ fontSize: 13, margin: '0 2px 6px', color: ACCENT }}>{S.mineTitle}</p>
       <div className="flex overflow-x-auto" style={{ gap: 8, padding: '2px 2px 8px', scrollSnapType: 'x proximity' }}>
-        {room.me.cards.map(c => <MyCard key={c.cat} cat={c.cat} text={c.text} shown={c.shown} canOpen={canOpen && room.me.mustPick} onOpen={() => { void reveal(c.cat); }} label={{ hidden: S.hidden, open: S.open, btn: S.openBtn }} testId={`bnk-card-${c.cat}`} />)}
+        {room.me.cards.map(c => <MyCard key={c.cat} cat={c.cat} text={c.text} shown={c.shown} canOpen={canOpen && room.me.mustPick} onOpen={() => { void reveal(c.cat); }} label={{ hidden: S.hidden, open: S.open, btn: S.openBtn, blind: S.blindCard }} testId={`bnk-card-${c.cat}`} />)}
       </div>
     </div>
   );
@@ -389,7 +389,8 @@ export function SpecialSheet({ room, meId, onClose }: { room: BnkState; meId: st
   const [err, setErr] = useState<string | null>(null);
   if (!sp) return null;
   const meta = SPECIAL[sp.kind as BnkSpecial];
-  const others = room.players.filter(p => p.alive && p.userId !== meId);
+  const selfPeek = sp.kind === 'peek' && room.settings.hideOwn;
+  const others = room.players.filter(p => p.alive && (p.userId !== meId || selfPeek));
   const t = others.find(p => p.userId === target);
   const catsHere: BnkCat[] = meta.cat === 'mine' ? room.me.cards.filter(c => !c.shown).map(c => c.cat) : meta.cat === 'theirs' && t ? CAT_ORDER.filter(c => !t.shown.some(s => s.cat === c)) : [];
   const ready = (!meta.target || !!target) && (!meta.cat || !!cat);
@@ -411,7 +412,7 @@ export function SpecialSheet({ room, meId, onClose }: { room: BnkState; meId: st
       {!sp.used && !voting && !noVote && (<>
         {meta.target && (<>
           <p className="font-mono" style={{ fontSize: 11.5, color: C.mute, margin: '6px 0 4px' }}>{S.spPickTarget}</p>
-          <div className="flex flex-wrap" style={{ gap: 6 }}>{others.map(p => <button key={p.userId} onClick={() => { setTarget(p.userId); setCat(null); }} data-testid={`bnk-sp-target-${p.nickname}`} className="font-display font-bold" style={{ minHeight: 40, padding: '6px 12px', borderRadius: 12, fontSize: 13, color: target === p.userId ? '#1a1400' : '#fff', background: target === p.userId ? ACCENT : 'rgba(255,255,255,.09)', border: `1px solid ${target === p.userId ? ACCENT : C.line}` }}>{p.nickname}</button>)}</div>
+          <div className="flex flex-wrap" style={{ gap: 6 }}>{others.map(p => <button key={p.userId} onClick={() => { setTarget(p.userId); setCat(null); }} data-testid={`bnk-sp-target-${p.nickname}`} className="font-display font-bold" style={{ minHeight: 40, padding: '6px 12px', borderRadius: 12, fontSize: 13, color: target === p.userId ? '#1a1400' : '#fff', background: target === p.userId ? ACCENT : 'rgba(255,255,255,.09)', border: `1px solid ${target === p.userId ? ACCENT : C.line}` }}>{p.userId === meId ? `${S.blindMark} ${S.spSelf}` : p.nickname}</button>)}</div>
         </>)}
         {meta.cat && (meta.cat === 'mine' || target) && (<>
           <p className="font-mono" style={{ fontSize: 11.5, color: C.mute, margin: '8px 0 4px' }}>{meta.cat === 'mine' ? S.spPickMine : S.spPickTheirs}</p>
