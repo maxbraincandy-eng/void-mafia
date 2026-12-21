@@ -143,7 +143,7 @@ export function registerAliasHandlers(io: AppServer, socket: AppSocket): void {
   });
 
   registerTableLobbyChat<AliasMatch>(io, socket, {
-    prefix: 'alias', room: ROOM, roomBases: ['alias:', 'vor:'], getMatch, settle: (_io, id, m) => { if (m) { broadcastState(io, id); } broadcastList(io); },
+    prefix: 'alias', room: ROOM, getMatchByCode, roomBases: ['alias:', 'vor:'], getMatch, settle: (_io, id, m) => { if (m) { broadcastState(io, id); } broadcastList(io); },
     lobby: { all: allMatches, get: getMatch, over: 'finished', lobby: 'waiting', rematch },
   });
 

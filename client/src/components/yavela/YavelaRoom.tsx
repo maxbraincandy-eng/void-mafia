@@ -18,6 +18,7 @@ import { YavelaArena, type ArenaResult } from './YavelaArena';
 import { SpeechOverlay, lineFor, useSpeech } from './yavelaSpeech';
 import { LINES, pick } from './yavelaLines';
 import { Bubble, BigButton, Figure, Haul, RankStar, Shell, C } from './yavelaUi';
+import { PrivateToggle } from '@/components/ui/TablePrivacy';
 
 /**
  * ყაველას თავგადასავალი — the rooms: finding one, waiting in one, playing the same rain as
@@ -85,6 +86,7 @@ export function OnlineHome({ nickname, onBack }: { nickname: string; onBack: () 
           )}
 
           {mode === 'play' && (<>
+            <PrivateToggle />
             <BigButton tone="blue" onClick={() => { void createRoom(nickname); }} disabled={busy}>＋ ოთახის შექმნა</BigButton>
             {codeBox(join, 'შესვლა')}
             {error && <p className="font-mono" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError}>{error}</p>}

@@ -1,4 +1,6 @@
 import { useShallow } from 'zustand/react/shallow';
+import { PrivateToggle } from '@/components/ui/TablePrivacy';
+import { JOIN_BY_CODE } from '@/lib/tablePrivacy';
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { emitWithAck } from '@/lib/socket';
 import { createPortal } from 'react-dom';
@@ -793,7 +795,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
                       </div>
                       <button onClick={() => setSheet(null)} className="w-8 h-8 rounded-full flex items-center justify-center text-white/50" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>✕</button>
                     </div>
-                    <MatchLauncher cfg={cfg} onDone={() => setSheet(null)} onRecord={() => recordRecent(sheet)} />
+                    <MatchLauncher cfg={cfg} privacy={['uno', 'www', 'blackout', 'spyfall', 'lies', 'alias', 'vor', 'draw', 'codenames'].includes(sheet)} onDone={() => setSheet(null)} onRecord={() => recordRecent(sheet)} />
                   </>
                 );
               })()}
@@ -943,7 +945,7 @@ interface LauncherCfg {
   };
 }
 
-function MatchLauncher({ cfg, onDone, onRecord }: { cfg: LauncherCfg; onDone: () => void; onRecord: () => void }) {
+function MatchLauncher({ cfg, privacy, onDone, onRecord }: { cfg: LauncherCfg; privacy?: boolean; onDone: () => void; onRecord: () => void }) {
   const [mode, setMode] = useState<'choose' | 'play' | 'watch'>(cfg.watch ? 'choose' : 'play');
   if (cfg.custom) return cfg.custom({ onDone, onRecord });
   const create = () => { onRecord(); cfg.onCreate(); onDone(); };
@@ -954,16 +956,18 @@ function MatchLauncher({ cfg, onDone, onRecord }: { cfg: LauncherCfg; onDone: ()
     <div className="space-y-3">
       {cfg.watch && <button onClick={() => setMode('choose')} className="font-mono text-[12px] text-white/40">‹ უკან</button>}
       {cfg.extra}
+      {privacy && <PrivateToggle accent={cfg.accent} />}
       <button onClick={create} disabled={cfg.loading}
         className="w-full py-3 rounded-2xl font-display font-bold text-white text-sm disabled:opacity-50"
         style={{ background: `linear-gradient(135deg, ${cfg.accent}, #5e5ce6)` }}>
         {cfg.loading ? '…' : '＋ შექმნა'}
       </button>
+      <p className="font-mono text-[11px] uppercase tracking-widest text-white/25" style={{ marginBottom: -4 }}>{JOIN_BY_CODE}</p>
       <div className="flex gap-2">
         <input value={cfg.joinCode} onChange={e => cfg.setJoinCode(e.target.value.toUpperCase())} onKeyDown={e => { if (e.key === 'Enter') join(); }}
-          placeholder={cfg.codePh} maxLength={cfg.codeMax}
+          placeholder={cfg.codePh} maxLength={cfg.codeMax} aria-label={JOIN_BY_CODE} data-testid="join-code-input"
           className="flex-1 min-w-0 bg-transparent font-mono text-sm text-white placeholder-white/20 outline-none px-3 py-2.5 rounded-xl border border-white/15 focus:border-white/35 transition-colors tracking-widest" />
-        <button onClick={join} disabled={!cfg.joinCode.trim() || cfg.loading}
+        <button onClick={join} disabled={!cfg.joinCode.trim() || cfg.loading} data-testid="join-code-go"
           className="px-5 py-2.5 rounded-xl font-mono text-xs uppercase tracking-wider transition-all active:scale-95 disabled:opacity-40"
           style={{ background: `${cfg.accent}22`, border: `1px solid ${cfg.accent}66`, color: cfg.accent }}>
           შეუერთდი

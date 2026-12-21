@@ -1,5 +1,6 @@
 import { randomBytes } from 'crypto';
 import { visibleSocketIds } from '../lib/stealth.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 
 /**
  * A room is only open while somebody is still in it.
@@ -45,6 +46,9 @@ export interface UnoPlayer {
 export interface UnoMatch {
   id: string;
   code: string;
+  /** პირადი ოთახი (services/tablePrivacy.ts). */
+  isPrivate?: boolean;
+  allowWatch?: boolean;
   status: UnoStatus;
   hostId: string;
   players: UnoPlayer[];
@@ -181,7 +185,7 @@ export function createMatch(hostId: string, hostSocketId: string, nickname: stri
 
   const m: UnoMatch = {
     id,
-    code: code6(),
+    code: code6(), ...bornPrivate('uno', hostId),
     status: 'waiting',
     hostId,
     players: [host],
@@ -231,7 +235,7 @@ export function getMatchForSocket(socketId: string): UnoMatch | null {
 
 export function listMatches(): UnoListItem[] {
   return [...matches.values()]
-    .filter(m => m.status !== 'finished' && hasSomeoneIn(m.players))
+    .filter(m => isListed(m) && m.status !== 'finished' && hasSomeoneIn(m.players))
     .map(m => ({
       id: m.id,
       code: m.code,

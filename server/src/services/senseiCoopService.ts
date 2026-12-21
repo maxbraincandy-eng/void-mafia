@@ -13,6 +13,7 @@
  */
 
 import { visibleWatchers } from '../lib/stealth.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 
 export const MAX_PLAYERS = 2;
 /** People who may sit and watch one room. They are not players: no seat, no role, no say in the level. */
@@ -58,6 +59,9 @@ export interface Watcher {
 export interface Room {
   id: string;
   code: string;
+  /** პირადი ოთახი (services/tablePrivacy.ts). */
+  isPrivate?: boolean;
+  allowWatch?: boolean;
   hostId: string;
   status: Status;
   players: Seat[];
@@ -129,7 +133,7 @@ export function roomOf(userId: string): Room | null {
 export function createRoom(userId: string, socketId: string, nickname: string, who: Who = {}, level: unknown = 0, now: number = Date.now()): Room {
   prune(now);
   const r: Room = {
-    id: `sn_${now.toString(36)}${Math.random().toString(36).slice(2, 8)}`, code: newCode(), hostId: userId, status: 'lobby',
+    id: `sn_${now.toString(36)}${Math.random().toString(36).slice(2, 8)}`, code: newCode(), ...bornPrivate('sensei', userId), hostId: userId, status: 'lobby',
     players: [seat(userId, socketId, nickname, 'sensei', who, now)], spectators: [], lastFull: {}, level: cleanLevel(level) ?? 0, round: 0, createdAt: now, startedAt: 0,
   };
   rooms.set(r.id, r);
@@ -198,7 +202,7 @@ export function leaveRoom(roomId: string, userId: string): Room | null {
 /** Rooms with a free place that have not started: what the front door shows. */
 export function listRooms(): Array<{ id: string; code: string; hostName: string; level: number; playerCount: number; maxPlayers: number }> {
   return [...rooms.values()]
-    .filter(r => r.status === 'lobby' && r.players.length < MAX_PLAYERS)
+    .filter(r => isListed(r) && r.status === 'lobby' && r.players.length < MAX_PLAYERS)
     .map(r => ({ id: r.id, code: r.code, hostName: r.players.find(p => p.userId === r.hostId)?.nickname ?? '', level: r.level, playerCount: r.players.length, maxPlayers: MAX_PLAYERS }));
 }
 
@@ -206,7 +210,7 @@ export function listRooms(): Array<{ id: string; code: string; hostName: string;
 export interface WatchItem { id: string; code: string; hostName: string; level: number; status: Status; playerCount: number; maxPlayers: number; spectatorCount: number; names: string[] }
 export function listWatchable(): WatchItem[] {
   return [...rooms.values()]
-    .filter(r => r.players.some(p => p.connected) && r.spectators.length < MAX_SPECTATORS)
+    .filter(r => isListed(r) && r.players.some(p => p.connected) && r.spectators.length < MAX_SPECTATORS)
     .map(r => ({
       id: r.id, code: r.code, hostName: r.players.find(p => p.userId === r.hostId)?.nickname ?? '', level: r.level, status: r.status,
       playerCount: r.players.length, maxPlayers: MAX_PLAYERS, spectatorCount: visibleWatchers(r.spectators).length, names: r.players.map(p => p.nickname),

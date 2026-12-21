@@ -1,4 +1,5 @@
 import { io, Socket } from 'socket.io-client';
+import { withPrivacy } from './tablePrivacy';
 import { tNow } from '@/store/langStore';
 import { askWatchChoice } from '@/lib/watchChoice';
 
@@ -72,6 +73,7 @@ export function emitWithAck<TData, TRes>(
   data?: TData,
   timeoutMs = 10_000,
 ): Promise<TRes> {
+  data = withPrivacy(event, data);
   return new Promise((resolve, reject) => {
     if (!socket.connected) {
       reject(new Error(tNow().misc.connLost));

@@ -15,13 +15,14 @@ import {
   ServerToClientEvents, ClientToServerEvents, InterServerEvents, SocketData, ok, err,
 } from './types/index.js';
 import {
-  createMatch, joinMatch, spectateMatch, leaveMatch, getMatch, listMatches, listWatchable, startMatch, report, relayPos, finalize, rematch, allFinished, closesAt, live, sweepStale,
+  createMatch, joinMatch, spectateMatch, leaveMatch, getMatch, getMatchByCode, listMatches, listWatchable, startMatch, report, relayPos, finalize, rematch, allFinished, closesAt, live, sweepStale,
   resumeForUser, disconnectSocket, publicView, soloStart, soloFinish, tableOf, type Who,
 } from './services/yavelaService.js';
 import { recordRound, getMine, getBoard } from './services/yavelaStats.js';
 import { pointsOf } from './services/yavelaSchedule.js';
 import { getPlayer } from './services/playerService.js';
 import { lightAvatar } from './lib/avatarUrl.js';
+import { registerPrivacy } from './lib/tablePrivacySockets.js';
 
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 type AppServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
@@ -131,6 +132,7 @@ async function whoIs(profileId: string | null | undefined): Promise<Who & { name
 }
 
 export function registerYavelaHandlers(io: AppServer, socket: AppSocket): void {
+  registerPrivacy(io, socket, { prefix: 'yavela', getMatch: getMatch, getMatchByCode: getMatchByCode, room: ROOM, settle: (i, id) => { broadcastState(i, id); broadcastList(i); } });
   const uid = () => userId(socket);
   const saved = () => !!socket.data.profileId;
   const ackOf = (cb: unknown): Ack => (typeof cb === 'function' ? (cb as Ack) : () => {});

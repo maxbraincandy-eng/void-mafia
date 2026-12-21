@@ -14,6 +14,7 @@
  * 3h auto-GC.
  */
 import { randomBytes } from 'crypto';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 
 export type DrStatus = 'waiting' | 'countdown' | 'running' | 'duel' | 'over';
 export type DrRole = 'runner' | 'death';
@@ -51,6 +52,9 @@ export interface DrPlayer {
 export interface DrMatch {
   id: string;
   code: string;
+  /** პირადი ოთახი (services/tablePrivacy.ts). */
+  isPrivate?: boolean;
+  allowWatch?: boolean;
   status: DrStatus;
   hostId: string;
   maxPlayers: number;
@@ -104,7 +108,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
   const id = randomBytes(8).toString('hex');
   const m: DrMatch = {
     id,
-    code: code6(),
+    code: code6(), ...bornPrivate('deathrun', hostId),
     status: 'waiting',
     hostId,
     maxPlayers: clamp(Number(opts.maxPlayers ?? 10), MIN_PLAYERS, 16),
@@ -138,7 +142,7 @@ export function matchOfPlayer(userId: string): DrMatch | null {
 }
 export function listMatches(): DrListItem[] {
   return [...matches.values()]
-    .filter(m => m.status !== 'over' || m.players.some(p => p.connected))
+    .filter(m => isListed(m) && (m.status !== 'over' || m.players.some(p => p.connected)))
     .map(m => ({
       id: m.id, code: m.code, status: m.status,
       players: m.players.filter(p => p.connected).length,

@@ -17,6 +17,7 @@ import {
   queueAdd, queueRemove, queueNext, addChat, findBySocket, getSafeState,
   type WpMatch,
 } from './services/watchPartyService.js';
+import { registerPrivacy } from './lib/tablePrivacySockets.js';
 
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 type AppServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
@@ -41,6 +42,7 @@ function identity(socket: AppSocket, data: any): { name: string; avatar: string 
 }
 
 export function registerWatchPartyHandlers(io: AppServer, socket: AppSocket): void {
+  registerPrivacy(io, socket, { prefix: 'wp', getMatch: id => getMatch(id) ?? null, getMatchByCode: code => getMatchByCode(code) ?? null, room: ROOM, settle: (i, id) => { broadcastState(i, id); broadcastList(i); } });
   const emit = (cb: any, r: any) => { if (typeof cb === 'function') cb(r); };
 
   // ── Lobby ──────────────────────────────────────────────────────────

@@ -16,6 +16,7 @@ import { E, BOT_LINES } from './oneStrings.js';
 import { addBotSeat, removeBotSeat, isTableBot, withoutBots } from './tableBots.js';
 import { chatSay, chatHistory, chatMute, type ChatLine } from './tableChat.js';
 import { aiAvailable, generateStory, type StoryInput } from './oneAi.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
   nudgeTarget, waitAtTable, seatWaiting, canWait, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
@@ -137,7 +138,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
   const m: OneMatch = {
     id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, settings: { ...DEFAULT_SETTINGS, ...(fastMode() ? { night: 4, day: 25 } : {}) },
     phase: 'deal', deadline: 0, game: null, gameNo: 0, story: 'off', storyText: null, createdAt: now, idleSince: null,
-    players: [], spectators: [], kicked: new Set(), nudgedAt: new Map(),
+    players: [], spectators: [], kicked: new Set(), ...bornPrivate('one', hostId), nudgedAt: new Map(),
   };
   m.players.push(seatOf(hostId, socketId, nickname, who));
   matches.set(id, m);
@@ -269,8 +270,8 @@ const listItem = (m: OneMatch): OneListItem => ({
   id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
   playerCount: humans(m).length, bots: m.players.filter(p => p.bot).length, maxPlayers: m.maxPlayers, status: m.status,
 });
-export const listMatches = (): OneListItem[] => [...matches.values()].filter(m => hasSomeoneIn(real(m)) && (m.status === 'lobby' ? m.players.length < m.maxPlayers : canWait(m, m.maxPlayers))).map(listItem);
-export const listWatchable = (): OneWatchItem[] => [...matches.values()].filter(m => hasSomeoneIn(real(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
+export const listMatches = (): OneListItem[] => [...matches.values()].filter(m => isListed(m) && hasSomeoneIn(real(m)) && (m.status === 'lobby' ? m.players.length < m.maxPlayers : canWait(m, m.maxPlayers))).map(listItem);
+export const listWatchable = (): OneWatchItem[] => [...matches.values()].filter(m => isListed(m) && hasSomeoneIn(real(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
 
 // ── The lobby and the start ─────────────────────────────────────────────────────
 // ── The lobby and the start ─────────────────────────────────────────────────────

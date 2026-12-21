@@ -173,7 +173,7 @@ export function registerWhoSaidHandlers(io: AppServer, socket: AppSocket): void 
   });
 
   registerTableLobbyChat<any>(io, socket, {
-    prefix: 'ws', room: ROOM, getMatch, noChat: true, settle: (_io, id, m) => { if (m) broadcastState(io, id); broadcastList(io); },
+    prefix: 'ws', room: ROOM, getMatchByCode, getMatch, noChat: true, settle: (_io, id, m) => { if (m) broadcastState(io, id); broadcastList(io); },
     lobby: { all: allMatches, get: getMatch, over: 'finished', lobby: 'waiting', rematch: (id: string, by: string) => { const m = rematch(id, by); if (m) clearPhase(id); return m; } },
   });
 

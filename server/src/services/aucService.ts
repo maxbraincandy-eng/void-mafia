@@ -24,6 +24,7 @@ import {
 } from './tableKit.js';
 import { addBotSeat, removeBotSeat, peopleIn, botDue, isTableBot } from './tableBots.js';
 import { botBid, botVote } from './aucBot.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
 
@@ -157,7 +158,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
     captains: [], lots: new Map(), auction: null,
     phase: 'intro', deadline: 0, lastSale: null, nextLotAt: 0, handedOut: [], final: null, vote: null, voteResult: null,
     createdAt: now, emoteAt: new Map(), idleSince: null, potato: null, allyOffer: null, muted: new Set(), sayAt: new Map(), saySeq: 0, botAt: new Map(), botSig: new Map(),
-    players: [], spectators: [], kicked: new Set(), nudgedAt: new Map(),
+    players: [], spectators: [], kicked: new Set(), ...bornPrivate('auc', hostId), nudgedAt: new Map(),
   };
   m.players.push(seatOf(hostId, socketId, nickname, who));
   matches.set(id, m);
@@ -294,8 +295,8 @@ const listItem = (m: AucMatch): AucListItem => ({
   id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
   playerCount: humans(m).length, bots: m.players.filter(p => p.bot).length, maxPlayers: m.maxPlayers, status: m.status,
 });
-export const listMatches = (): AucListItem[] => [...matches.values()].filter(m => hasSomeoneIn(real(m)) && (m.status === 'lobby' ? m.players.length < m.maxPlayers : canWait(m, m.maxPlayers))).map(listItem);
-export const listWatchable = (): AucWatchItem[] => [...matches.values()].filter(m => hasSomeoneIn(real(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
+export const listMatches = (): AucListItem[] => [...matches.values()].filter(m => isListed(m) && hasSomeoneIn(real(m)) && (m.status === 'lobby' ? m.players.length < m.maxPlayers : canWait(m, m.maxPlayers))).map(listItem);
+export const listWatchable = (): AucWatchItem[] => [...matches.values()].filter(m => isListed(m) && hasSomeoneIn(real(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
 
 // ── The lobby and the start ─────────────────────────────────────────────────────
 

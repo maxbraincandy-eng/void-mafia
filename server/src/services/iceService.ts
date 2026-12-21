@@ -17,6 +17,7 @@
  */
 
 import { randomBytes } from 'crypto';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 import {
   newWorld, step, drain, pack, roundOver, botInput, newMind, forfeit, noInput, CHARS, CHAR_NAMES, WINS_TO_WIN, ROUND_SECS, DT, ENGINE,
   type World, type CharId, type Snap, type IceEvent, type BotMind, type Input,
@@ -170,7 +171,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
   const m: IceMatch = {
     id, code: code6(), status: 'lobby', hostId, mode: opts.mode === 'duo' ? 'duo' : 'solo', maxPlayers: MAX_PLAYERS, round: 0,
     wins: [0, 0, 0, 0], world: null, lastAt: now, acc: 0, lastWinner: null, scored: false, winnerTeam: null, results: null, createdAt: now,
-    players: [], spectators: [], kicked: new Set(), nudgedAt: new Map(), emoteAt: new Map(), idleSince: null,
+    players: [], spectators: [], kicked: new Set(), ...bornPrivate('ice', hostId), nudgedAt: new Map(), emoteAt: new Map(), idleSince: null,
   };
   m.players.push(seatOf(hostId, socketId, nickname, who, m));
   matches.set(id, m);
@@ -347,11 +348,11 @@ const listItem = (m: IceMatch): IceListItem => ({
 });
 /** Rooms somebody can walk into: still in their lobby, with a person in them, and a seat free. */
 export function listMatches(): IceListItem[] {
-  return [...matches.values()].filter(m => m.status === 'lobby' && hasSomeoneIn(humans(m)) && m.players.length < m.maxPlayers).map(listItem);
+  return [...matches.values()].filter(m => isListed(m) && m.status === 'lobby' && hasSomeoneIn(humans(m)) && m.players.length < m.maxPlayers).map(listItem);
 }
 /** Rooms somebody can sit down to watch: any with a person still on the line, whatever it is doing. */
 export function listWatchable(): IceWatchItem[] {
-  return [...matches.values()].filter(m => hasSomeoneIn(humans(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
+  return [...matches.values()].filter(m => isListed(m) && hasSomeoneIn(humans(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
 }
 
 // ── The lobby ───────────────────────────────────────────────────────────────────

@@ -36,6 +36,8 @@ import { RoomGuide } from '@/components/ui/GameGuide';
 import { GameResults } from '@/components/ui/GameResults';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { VoiceDisguiseButton } from '@/components/game/VoiceDisguiseButton';
+import { withPrivacy } from '@/lib/tablePrivacy';
+import { PrivateToggle } from '@/components/ui/TablePrivacy';
 
 const ACCENT = '#a855f7';
 const GOOD = '#4dd48a';
@@ -163,7 +165,7 @@ export function WhoSaidGame({ onClose, myName }: {
 
   const create = () => {
     setBusy(true);
-    socket.emit('ws:create' as any, { nickname: myName }, apply);
+    socket.emit('ws:create' as any, withPrivacy('ws:create', { nickname: myName }), apply);
   };
   const join = (c: string) => {
     setBusy(true);
@@ -234,6 +236,7 @@ export function WhoSaidGame({ onClose, myName }: {
               ხმის შეცვლას ცდილობს. დანარჩენები გამოიცნობენ ვინ იყო.
             </p>
 
+            <PrivateToggle />
             <button onClick={create} disabled={busy}
               className="w-full h-12 rounded-2xl font-display font-bold text-[15px] mb-3"
               style={{ background: ACCENT, color: '#0a0611' }}>
@@ -242,7 +245,7 @@ export function WhoSaidGame({ onClose, myName }: {
 
             <div className="flex gap-2 mb-5">
               <input value={code} onChange={e => setCode(e.target.value.toUpperCase().slice(0, 5))}
-                placeholder="კოდი" inputMode="text" aria-label="ოთახის კოდი"
+                placeholder="კოდი" inputMode="text" aria-label="შესვლა კოდით"
                 className="flex-1 h-11 rounded-xl px-3 font-mono text-[14px] text-white text-center tracking-widest"
                 style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.14)' }} />
               <button onClick={() => join(code)} disabled={busy || code.length < 4}

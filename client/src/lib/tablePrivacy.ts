@@ -1,0 +1,31 @@
+/**
+ * პირადი ოთახი — private rooms, the client half (the rules are the server's: services/tablePrivacy.ts).
+ *
+ * Making a room private is one switch on the screen where a room is made (`PrivateToggle`). It is carried by the
+ * next `<game>:create` that goes out (`withPrivacy`, called by emitWithAck) so no game's store has to know about it.
+ * Switching a room that exists is the host's `<game>:set_privacy` (`PrivacyChip` in the table dock).
+ */
+import { create } from 'zustand';
+
+/** The games whose server answers private rooms (every table game on the shared kit, and the few with a table of their own). */
+export const PRIVATE_PREFIXES: ReadonlySet<string> = new Set([
+  'alias', 'auc', 'blackout', 'bnk', 'bx', 'cn', 'deathrun', 'draw', 'gal', 'gsp', 'guess', 'ice', 'lies', 'lk', 'mfn', 'one',
+  'sensei', 'spy', 'tel', 'toko', 'trust', 'uno', 'wp', 'ws', 'www', 'xm', 'yavela',
+]);
+
+interface Draft { on: boolean; set: (on: boolean) => void }
+/** "The next room I make is private." */
+export const usePrivateDraft = create<Draft>(set => ({ on: false, set: on => set({ on }) }));
+
+/** What a create event carries: `isPrivate: true` when the person switched it on. Used once, then it is off again. */
+export function withPrivacy<T>(event: string, data: T): T {
+  const m = /^([a-z]+):create$/.exec(event);
+  if (!m || !PRIVATE_PREFIXES.has(m[1]!)) return data;
+  const { on, set } = usePrivateDraft.getState();
+  if (!on) return data;
+  set(false);
+  return { ...(data && typeof data === 'object' ? data : {}), isPrivate: true } as T;
+}
+
+/** The code box's words, the same in every game. */
+export const JOIN_BY_CODE = 'შესვლა კოდით';

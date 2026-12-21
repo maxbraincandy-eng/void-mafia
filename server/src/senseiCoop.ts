@@ -15,11 +15,12 @@
 import { Server, Socket } from 'socket.io';
 import { ServerToClientEvents, ClientToServerEvents, InterServerEvents, SocketData, ok, err } from './types/index.js';
 import {
-  createRoom, joinRoom, leaveRoom, getRoom, listRooms, listWatchable, spectateRoom, setConfig, startRound, backToLobby, roomOf, resumeForUser, disconnectSocket, sweepSeats,
+  createRoom, joinRoom, leaveRoom, getRoom, getRoomByCode, listRooms, listWatchable, spectateRoom, setConfig, startRound, backToLobby, roomOf, resumeForUser, disconnectSocket, sweepSeats,
   publicView, allowRelay, cleanState, cleanSync, rememberFull, type Who,
 } from './services/senseiCoopService.js';
 import { getPlayer } from './services/playerService.js';
 import { lightAvatar } from './lib/avatarUrl.js';
+import { registerPrivacy } from './lib/tablePrivacySockets.js';
 
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 type AppServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
@@ -75,6 +76,7 @@ function ensureSweeper(io: AppServer): void {
 }
 
 export function registerSenseiCoopHandlers(io: AppServer, socket: AppSocket): void {
+  registerPrivacy(io, socket, { prefix: 'sensei', getMatch: getRoom, getMatchByCode: getRoomByCode, room: ROOM, settle: (i, id) => { broadcastRoom(i, id); broadcastList(i); } });
   ensureSweeper(io);
   const uid = () => userId(socket);
   const ackOf = (cb: unknown): Ack => (typeof cb === 'function' ? (cb as Ack) : () => {});

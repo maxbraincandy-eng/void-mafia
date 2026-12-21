@@ -17,6 +17,7 @@ import { E } from './mfnStrings.js';
 import { newTurnVoice, nextVoiceSpeaker, stallVerdict, applyVerdict, relaySilent, relayVerdict, type TurnVoice, type StallVerdict } from './bnkVoiceHealth.js';
 import { addBotSeat, removeBotSeat, isTableBot, withoutBots } from './tableBots.js';
 import { chatSay, chatHistory, chatMute, type ChatLine } from './tableChat.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
   nudgeTarget, waitAtTable, seatWaiting, canWait, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher,
@@ -143,8 +144,9 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
   const settings = cleanSettings(opts, base);
   const m: MfnMatch = {
     id, code: code6(), status: 'lobby', hostId, maxPlayers: settings.maxPlayers, settings, phase: 'deal', deadline: 0, game: null, gameNo: 0, past: [], lastRoles: {},
-    createdAt: now, idleSince: null, players: [], spectators: [], kicked: new Set(), nudgedAt: new Map(),
+    createdAt: now, idleSince: null, players: [], spectators: [], kicked: new Set(), ...bornPrivate('mfn', hostId), nudgedAt: new Map(),
   };
+  m.isPrivate = !!m.isPrivate || settings.isPrivate; settings.isPrivate = m.isPrivate;   // one flag, two doors: the kit's and the lobby's settings
   m.players.push(seatOf(hostId, socketId, nickname, who));
   matches.set(id, m);
   playerMatch.set(hostId, id);
@@ -303,7 +305,7 @@ const listItem = (m: MfnMatch): MfnListItem => {
   };
 };
 /** Rooms that are public and have somebody in them: the rooms list (lobby, running and just finished). */
-export const listMatches = (): MfnListItem[] => [...matches.values()].filter(m => !m.settings.isPrivate && hasSomeoneIn(real(m))).map(listItem);
+export const listMatches = (): MfnListItem[] => [...matches.values()].filter(m => isListed(m) && !m.settings.isPrivate && hasSomeoneIn(real(m))).map(listItem);
 export const listWatchable = (): Array<MfnListItem> => listMatches();
 
 // ── The lobby and the start ─────────────────────────────────────────────────────
@@ -327,7 +329,7 @@ export function setSettings(matchId: string, byUserId: string, input: unknown): 
   if (m.status !== 'lobby') return no(E.started);
   const next = cleanSettings(input, m.settings);
   if (next.maxPlayers < m.players.length) next.maxPlayers = Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, m.players.length));
-  m.settings = next; m.maxPlayers = next.maxPlayers;
+  m.settings = next; m.maxPlayers = next.maxPlayers; m.isPrivate = next.isPrivate;
   return { ok: true, match: m };
 }
 

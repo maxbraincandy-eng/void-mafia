@@ -22,6 +22,7 @@ import { CHARS, CHAR_NAMES, WINS_TO_WIN, type CharId } from './iceCore';
 import { IceArena } from './IceArena';
 import type { HudInfo } from './iceStage';
 import { ACCENT, C, CHAR_COLOR, CHAR_MOUNT, IceIcon, Rider, SoundSwitches, TEAM_COLOR, TEAM_NAME, Trophy, type IceSound } from './iceUi';
+import { PrivateToggle } from '@/components/ui/TablePrivacy';
 
 /**
  * ყინულის ბიძგი — the rooms: finding one, waiting in one (choosing a rider, a side, filling a seat with a computer
@@ -56,7 +57,7 @@ export function OnlineHome({ nickname, onBack }: { nickname: string; onBack: () 
   const codeBox = (go: (c: string) => void, label: string) => (
     <div className="flex" style={{ gap: 8 }}>
       <input value={code} onChange={e => setCode(e.target.value.toUpperCase())} onKeyDown={e => { if (e.key === 'Enter') go(code); }}
-        placeholder="XXXXXX" maxLength={6} inputMode="text" autoCapitalize="characters" aria-label="ოთახის კოდი" data-testid="ice-code"
+        placeholder="XXXXXX" maxLength={6} inputMode="text" autoCapitalize="characters" aria-label="შესვლა კოდით" data-testid="ice-code"
         className="flex-1 min-w-0 font-mono outline-none" style={{ fontSize: 16, letterSpacing: 4, color: C.ink, background: 'rgba(255,255,255,0.08)', border: `1px solid ${C.line}`, borderRadius: 14, padding: '0 14px', height: 48 }} />
       <button onClick={() => go(code)} disabled={!code.trim() || busy} data-testid="ice-code-go" className="font-display font-bold disabled:opacity-40"
         style={{ height: 48, padding: '0 18px', borderRadius: 14, fontSize: 14, color: C.aqua, background: 'rgba(52,224,207,0.14)', border: '1px solid rgba(52,224,207,0.55)' }}>{label}</button>
@@ -90,6 +91,7 @@ export function OnlineHome({ nickname, onBack }: { nickname: string; onBack: () 
             </div>
           )}
           {mode === 'play' && (<>
+            <PrivateToggle />
             <BigButton tone="aqua" onClick={() => { void createRoom(nickname, 'solo'); }} disabled={busy} sub="ყველა თავისთვის თამაშობს">＋ ოთახი — ყველა თავისთვის</BigButton>
             <BigButton tone="sun" onClick={() => { void createRoom(nickname, 'duo'); }} disabled={busy} sub="ორი გუნდი: მოწინააღმდეგე გუნდი უნდა გადააგდოთ">＋ ოთახი — დუო (ორ გუნდად)</BigButton>
             {codeBox(join, 'შესვლა')}

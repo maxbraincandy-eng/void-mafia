@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { socket } from '@/lib/socket';
 import { TableName } from '@/components/ui/tableUi';
+import { PrivacyChip } from '@/components/ui/TablePrivacy';
 import { ReactionLayer, ReactionButton } from '@/components/ui/TableFx';
 import { fx, useTurnFx, useCountdownFx } from '@/lib/gameFx';
 import { bindTableChat, loadTableChat, muteAtTable, sayAtTable, terminateTable, toLobbyTable, useTableChat } from '@/store/tableChat';
@@ -124,7 +125,7 @@ export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing,
   ) : null;
   const topUi = slot ? (
     <>
-      {createPortal(<>{!noReact && <ReactionButton prefix={prefix} matchId={matchId} accent={accent} dir="down" size={34} top={`calc(env(safe-area-inset-top, 0px) + ${topOffset}px)`} />}{chatBtn}{!endSlot && endBtn}</>, slot)}
+      {createPortal(<><PrivacyChip prefix={prefix} matchId={matchId} meId={meId} hostId={hostId} accent={accent} />{!noReact && <ReactionButton prefix={prefix} matchId={matchId} accent={accent} dir="down" size={34} top={`calc(env(safe-area-inset-top, 0px) + ${topOffset}px)`} />}{chatBtn}{!endSlot && endBtn}</>, slot)}
       {endSlot && createPortal(endBtn, endSlot)}
       {open && !noChat && !readOnly && (
         <div className="fixed flex items-center" style={{ left: 10, right: 10, top: `calc(env(safe-area-inset-top, 0px) + ${topOffset}px)`, gap: 6, zIndex: 746, maxWidth: 460, margin: '0 auto' }} data-testid="tchat-panel">
@@ -172,6 +173,7 @@ export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing,
                 style={{ pointerEvents: 'auto', height: 34, padding: '0 10px', borderRadius: 17, fontSize: 12, color: '#fff', background: 'rgba(255,93,108,.25)', border: '1px solid rgba(255,93,108,.65)' }}>⛔ დასრულება</button>
             ) : over ? <ReturnButton prefix={prefix} matchId={matchId} accent={accent} /> : <span />}
             <span className="flex items-center" style={{ gap: 4, marginLeft: 'auto', marginRight: noChat || readOnly ? 0 : 4 }}>
+              <PrivacyChip prefix={prefix} matchId={matchId} meId={meId} hostId={hostId} accent={accent} size={36} />
               {!noReact && <ReactionButton prefix={prefix} matchId={matchId} accent={accent} />}
             </span>
             {!noChat && !readOnly && (

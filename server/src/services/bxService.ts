@@ -18,6 +18,7 @@
 
 import { randomBytes } from 'crypto';
 import type { MatchRecord } from './bxStats.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 import {
   newWorld, step, drain, pack, roundOver, botInput, newMind, forfeit, noInput, CHARS, CHAR_NAMES, TARGETS, DEFAULT_TARGET, ARENAS, DT, ENGINE,
   type World, type CharId, type Snap, type BxEvent, type BotMind, type Input, type ArenaId,
@@ -183,7 +184,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
     id, code: code6(), status: 'lobby', hostId, mode: opts.mode === 'duo' ? 'duo' : 'solo', maxPlayers: MAX_PLAYERS, round: 0,
     target: pickTargetValue(opts.target), arena: pickArenaValue(opts.arena),
     wins: [0, 0, 0, 0], world: null, lastAt: now, acc: 0, lastWinner: null, scored: false, winnerTeam: null, results: null, createdAt: now,
-    players: [], spectators: [], kicked: new Set(), nudgedAt: new Map(), emoteAt: new Map(), idleSince: null, tally: [],
+    players: [], spectators: [], kicked: new Set(), ...bornPrivate('bx', hostId), nudgedAt: new Map(), emoteAt: new Map(), idleSince: null, tally: [],
   };
   m.players.push(seatOf(hostId, socketId, nickname, who, m));
   matches.set(id, m);
@@ -360,11 +361,11 @@ const listItem = (m: BxMatch): BxListItem => ({
 });
 /** Rooms somebody can walk into: still in their lobby, with a person in them, and a seat free. */
 export function listMatches(): BxListItem[] {
-  return [...matches.values()].filter(m => m.status === 'lobby' && hasSomeoneIn(humans(m)) && m.players.length < m.maxPlayers).map(listItem);
+  return [...matches.values()].filter(m => isListed(m) && m.status === 'lobby' && hasSomeoneIn(humans(m)) && m.players.length < m.maxPlayers).map(listItem);
 }
 /** Rooms somebody can sit down to watch: any with a person still on the line, whatever it is doing. */
 export function listWatchable(): BxWatchItem[] {
-  return [...matches.values()].filter(m => hasSomeoneIn(humans(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
+  return [...matches.values()].filter(m => isListed(m) && hasSomeoneIn(humans(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
 }
 
 // ── The lobby ───────────────────────────────────────────────────────────────────

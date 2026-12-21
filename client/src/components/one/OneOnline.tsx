@@ -6,6 +6,7 @@ import { Panel as Card, RiteButton, SmallLabel as Label } from './oneUi';
 import type { OneWatchItem } from '@/types/one';
 import { S } from './oneStrings';
 import { C, ACCENT, BONE, OneIcon } from './oneUi';
+import { PrivateToggle } from '@/components/ui/TablePrivacy';
 
 const STATUS: Record<OneWatchItem['status'], { text: string; color: string }> = {
   lobby: { text: S.stLobby, color: C.mute }, play: { text: S.stPlay, color: C.red }, results: { text: S.stResults, color: C.gold },
@@ -53,6 +54,7 @@ export function OnlineHome({ nickname, onBack }: { nickname: string; onBack: () 
             </div>
           )}
           {mode === 'play' && (<>
+            <PrivateToggle />
             <RiteButton onClick={() => { void createRoom(nickname); }} disabled={busy} sub={S.newRoomSub} testId="one-new-room" style={{ width: '100%', minHeight: 56 }}>{S.newRoom}</RiteButton>
             {codeBox(join, S.join)}
             {error && <p className="font-mono" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError}>{error}</p>}

@@ -6,6 +6,7 @@
  * Everything is the server's real data (alias:list pushed over the socket, alias:watch_list polled while it is open).
  * Joining and watching are the existing store actions; nothing here can give a watcher a player's powers.
  */
+import { PrivateToggle } from '@/components/ui/TablePrivacy';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuthStore } from '@/store/authStore';
 import { useAliasStore } from '@/store/aliasStore';
@@ -230,9 +231,9 @@ function EntryCard({ icon, title, text, action, onClick, testId, primary }: { ic
 function CodeRow({ value, onChange, label, busy, onGo }: { value: string; onChange: (v: string) => void; label: string; busy: boolean; onGo: () => void }) {
   return (
     <div className="mt-4 pt-3" style={{ borderTop: '1px solid rgba(255,255,255,0.07)' }}>
-      <p className="font-mono text-[10.5px] text-white/30 uppercase tracking-widest mb-2">გაქვს კოდი?</p>
+      <p className="font-mono text-[10.5px] text-white/30 uppercase tracking-widest mb-2">შესვლა კოდით</p>
       <div className="flex gap-2">
-        <input value={value} onChange={e => onChange(e.target.value.toUpperCase())} onKeyDown={e => { if (e.key === 'Enter') onGo(); }} placeholder="XXXXXX" maxLength={6} aria-label="ოთახის კოდი" data-testid="alias-code-input"
+        <input value={value} onChange={e => onChange(e.target.value.toUpperCase())} onKeyDown={e => { if (e.key === 'Enter') onGo(); }} placeholder="XXXXXX" maxLength={6} aria-label="შესვლა კოდით" data-testid="alias-code-input"
           className="flex-1 min-w-0 bg-transparent font-mono text-[16px] text-white placeholder-white/20 outline-none px-3 h-11 rounded-xl border border-white/15 focus:border-white/35 transition-colors tracking-widest" />
         <button onClick={onGo} disabled={!value.trim() || busy} className="px-5 h-11 rounded-xl font-mono text-[12.5px] uppercase tracking-wider active:scale-95 transition-transform disabled:opacity-40" style={{ background: `${ACC}22`, border: `1px solid ${ACC}66`, color: ACC }}>{label}</button>
       </div>
@@ -252,6 +253,7 @@ function CreateRoom({ onBack, onCreate, busy, error }: { onBack: () => void; bus
         <Group label="მოთამაშეების მაქსიმუმი" icon={<IcUsers />} values={CREATE_OPTIONS.maxPlayers} value={maxPlayers} onChange={setMax} testId="max" />
         <Group label="მიზნის ქულა" icon={<IcTarget />} values={CREATE_OPTIONS.targetScore} value={targetScore} onChange={setTarget} testId="target" />
         <Group label="რაუნდის დრო (წმ)" icon={<IcClock />} values={CREATE_OPTIONS.roundSeconds} value={roundSeconds} onChange={setRound} testId="round" />
+        <PrivateToggle accent={ACC} />
       </div>
       {error && <div className="mt-3"><ErrorNote text={error} /></div>}
       <button onClick={() => void onCreate({ maxPlayers, targetScore, roundSeconds })} disabled={busy} data-testid="alias-create-submit" className="mt-3 w-full h-12 rounded-2xl font-display font-bold text-[14.5px] text-white active:scale-[0.98] transition-transform disabled:opacity-60" style={{ background: GRAD }}>

@@ -20,6 +20,7 @@ import {
   swordHit, duelResult, endRound, resetToLobby, move,
   OVER_MS,
 } from './services/deathrunService.js';
+import { registerPrivacy } from './lib/tablePrivacySockets.js';
 
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 type AppServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
@@ -103,6 +104,7 @@ function checkProgress(io: AppServer, matchId: string): void {
 }
 
 export function registerDeathrunHandlers(io: AppServer, socket: AppSocket): void {
+  registerPrivacy(io, socket, { prefix: 'deathrun', getMatch: getMatch, getMatchByCode: getMatchByCode, room: ROOM, settle: (i, id) => { broadcast(i, id); broadcastList(i); } });
   const uid = () => userId(socket);
 
   socket.on('deathrun:list' as any, (cb: (r: any) => void) => {

@@ -9,6 +9,7 @@ import { useFullscreenOverlay } from '@/lib/overlayGuard';
 import { DeathrunEngine, type DrHud } from './engine';
 import { temple } from './maps/temple';
 import { CS } from './physics';
+import { PrivateToggle } from '@/components/ui/TablePrivacy';
 
 interface DrPlayerView {
   userId: string; nickname: string; seat: number; connected: boolean;
@@ -317,6 +318,7 @@ export default function DeathrunGame({ nickname, onClose }: { nickname: string; 
           <div style={S.sub}>10 ხაფანგი · ბჰოპ სექცია · ხმალაობა ფინალში</div>
           {error && <div style={S.err}>{error}</div>}
           <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+            <PrivateToggle />
             <button style={S.btnMain} onClick={create}>ოთახის შექმნა</button>
             <button style={S.btnGhost} onClick={onClose}>დახურვა</button>
           </div>

@@ -12,6 +12,7 @@
  * in-memory Maps, reconnect-aware join, 3h auto-GC.
  */
 import { randomBytes } from 'crypto';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 
 /**
  * A room is only open while somebody is still in it.
@@ -110,6 +111,9 @@ export interface BlackoutEject {
 export interface BlackoutMatch {
   id: string;
   code: string;
+  /** პირადი ოთახი (services/tablePrivacy.ts). */
+  isPrivate?: boolean;
+  allowWatch?: boolean;
   status: BlackoutStatus;
   hostId: string;
   maxPlayers: number;
@@ -200,7 +204,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
     id,
     code: code6(),
     status: 'waiting',
-    hostId,
+    hostId, ...bornPrivate('blackout', hostId),
     maxPlayers: clamp(Number(opts.maxPlayers ?? 8), MIN_PLAYERS, 12),
     players: [{ userId: hostId, socketId, nickname, seat: 0, connected: true, alive: true, role: 'crew', specialty: null, x: SPAWN_CX, y: SPAWN_CY }],
     lightsOn: true,
@@ -240,7 +244,7 @@ export function getMatchForSocket(socketId: string): BlackoutMatch | null {
 
 export function listMatches(): BlackoutListItem[] {
   return [...matches.values()]
-    .filter(m => m.status === 'waiting' && hasSomeoneIn(m.players))
+    .filter(m => isListed(m) && m.status === 'waiting' && hasSomeoneIn(m.players))
     .map(m => ({
       id: m.id, code: m.code,
       hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',

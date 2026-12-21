@@ -24,6 +24,7 @@ import {
 import { createAccessToken, isLiveKitEnabled } from './services/livekitService.js';
 import { botName, isBot, isOwner, newBotId } from './services/testBots.js';
 import { tick as botTick, hasBots } from './services/xmBotDriver.js';
+import { registerPrivacy } from './lib/tablePrivacySockets.js';
 
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 type AppServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
@@ -151,6 +152,7 @@ function syncTimer(io: AppServer, matchId: string): void {
 }
 
 export function registerSxvaMafiaHandlers(io: AppServer, socket: AppSocket): void {
+  registerPrivacy(io, socket, { prefix: 'xm', getMatch: getMatch, getMatchByCode: getMatchByCode, room: ROOM, settle: (i, id) => { broadcastState(i, id); broadcastList(i); } });
   const uid = () => userId(socket);
   const after = (matchId: string) => {
     broadcastState(io, matchId);

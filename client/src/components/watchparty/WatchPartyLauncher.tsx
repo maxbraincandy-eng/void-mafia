@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { useAuthStore } from '@/store/authStore';
 import { useWatchPartyStore } from '@/store/watchPartyStore';
 import { haptic } from '@/lib/haptics';
+import { PrivateToggle } from '@/components/ui/TablePrivacy';
 
 const ACCENT = '#ff5d5d';
 const PROVIDER_ICON: Record<string, string> = { youtube: '▶️', video: '🎞️', vimeo: '🎬', twitch: '🟣', tiktok: '🎵', embed: '🌐' };
@@ -55,6 +56,7 @@ export function WatchPartyLauncher({ onClose }: { onClose: () => void }) {
           <input value={title} onChange={e => setTitle(e.target.value)} maxLength={60}
             placeholder="ოთახის სახელი (არასავალდებულო)"
             className="w-full bg-white/5 rounded-xl px-3 py-2.5 font-display text-[14px] text-white outline-none mb-2" style={{ border: '1px solid rgba(255,255,255,0.1)' }} />
+          <PrivateToggle />
           <button onClick={create} disabled={isLoading}
             className="w-full py-3 rounded-xl font-display font-bold text-white text-[14px] disabled:opacity-50" style={{ background: ACCENT }}>
             {isLoading ? '…' : '🎬 ოთახის შექმნა'}

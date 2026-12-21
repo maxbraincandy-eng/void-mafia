@@ -26,6 +26,7 @@ import {
 } from './tableKit.js';
 import { addBotSeat, removeBotSeat, peopleIn, botDue } from './tableBots.js';
 import { botBluff, botGuess } from './liesBot.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 
 
 export type LiesStatus = 'waiting' | 'writing' | 'guessing' | 'reveal' | 'finished';
@@ -81,6 +82,9 @@ export interface LiesDeparted {
 export interface LiesMatch {
   id: string;
   code: string;
+  /** პირადი ოთახი (services/tablePrivacy.ts). */
+  isPrivate?: boolean;
+  allowWatch?: boolean;
   status: LiesStatus;
   hostId: string;
   maxPlayers: number;
@@ -164,7 +168,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
     id, code: code6(), status: 'waiting', hostId,
     maxPlayers: Math.min(12, Math.max(3, Number(opts.maxPlayers ?? 8))),
     players: [{ userId: hostId, socketId, nickname, seat: 0, connected: true, score: 0, bluff: null, guessId: null, ...person(who) }],
-    spectators: [], kicked: new Set(), nudgedAt: new Map(), departed: [], orphanBluffs: [],
+    spectators: [], kicked: new Set(), ...bornPrivate('lies', hostId), nudgedAt: new Map(), departed: [], orphanBluffs: [],
     settings: {
       rounds: Math.min(12, Math.max(1, Number(opts.rounds ?? 5))),
       writeSeconds: 75,
@@ -191,12 +195,12 @@ const listItem = (m: LiesMatch): LiesListItem => ({
 });
 
 export function listMatches(): LiesListItem[] {
-  return [...matches.values()].filter(m => m.status !== 'finished' && !m.dissolved && hasSomeoneIn(peopleIn(m)) && (m.status === 'waiting' ? m.players.length < m.maxPlayers : canWait(m, m.maxPlayers))).map(listItem);
+  return [...matches.values()].filter(m => isListed(m) && m.status !== 'finished' && !m.dissolved && hasSomeoneIn(peopleIn(m)) && (m.status === 'waiting' ? m.players.length < m.maxPlayers : canWait(m, m.maxPlayers))).map(listItem);
 }
 
 /** Tables a viewer can sit down to watch: in the lobby or in play, with somebody still there. */
 export function listWatchable(): LiesWatchItem[] {
-  return [...matches.values()].filter(m => m.status !== 'finished' && hasSomeoneIn(peopleIn(m)))
+  return [...matches.values()].filter(m => isListed(m) && m.status !== 'finished' && hasSomeoneIn(peopleIn(m)))
     .map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
 }
 

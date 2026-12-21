@@ -17,6 +17,7 @@ import { E, BOT_LINES } from './gspStrings.js';
 import { addBotSeat, removeBotSeat, isTableBot, withoutBots } from './tableBots.js';
 import { chatSay, chatHistory, chatMute, type ChatLine } from './tableChat.js';
 import { aiAvailable, generateRecap, type RecapInput } from './gspAi.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
   nudgeTarget, waitAtTable, seatWaiting, canWait, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
@@ -141,7 +142,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
   const m: GspMatch = {
     id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, settings: { ...DEFAULT_SETTINGS, ...(fastMode() ? { night: 4, day: 25 } : {}) },
     phase: 'deal', deadline: 0, game: null, gameNo: 0, recap: 'off', recapText: null, createdAt: now, idleSince: null,
-    players: [], spectators: [], kicked: new Set(), nudgedAt: new Map(),
+    players: [], spectators: [], kicked: new Set(), ...bornPrivate('gsp', hostId), nudgedAt: new Map(),
   };
   m.players.push(seatOf(hostId, socketId, nickname, who));
   matches.set(id, m);
@@ -273,8 +274,8 @@ const listItem = (m: GspMatch): GspListItem => ({
   id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
   playerCount: humans(m).length, bots: m.players.filter(p => p.bot).length, maxPlayers: m.maxPlayers, status: m.status,
 });
-export const listMatches = (): GspListItem[] => [...matches.values()].filter(m => hasSomeoneIn(real(m)) && (m.status === 'lobby' ? m.players.length < m.maxPlayers : canWait(m, m.maxPlayers))).map(listItem);
-export const listWatchable = (): GspWatchItem[] => [...matches.values()].filter(m => hasSomeoneIn(real(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
+export const listMatches = (): GspListItem[] => [...matches.values()].filter(m => isListed(m) && hasSomeoneIn(real(m)) && (m.status === 'lobby' ? m.players.length < m.maxPlayers : canWait(m, m.maxPlayers))).map(listItem);
+export const listWatchable = (): GspWatchItem[] => [...matches.values()].filter(m => isListed(m) && hasSomeoneIn(real(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
 
 // ── The lobby and the start ─────────────────────────────────────────────────────
 

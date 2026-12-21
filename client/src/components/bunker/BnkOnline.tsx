@@ -5,6 +5,7 @@ import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
 import type { BnkWatchItem } from '@/types/bnk';
 import { S } from './bnkStrings';
 import { C, ACCENT, BnkIcon } from './bnkUi';
+import { PrivateToggle } from '@/components/ui/TablePrivacy';
 
 const STATUS: Record<BnkWatchItem['status'], { text: string; color: string }> = {
   lobby: { text: S.stLobby, color: C.mute }, play: { text: S.stPlay, color: C.green }, results: { text: S.stResults, color: C.gold },
@@ -52,6 +53,7 @@ export function OnlineHome({ nickname, onBack }: { nickname: string; onBack: () 
             </div>
           )}
           {mode === 'play' && (<>
+            <PrivateToggle />
             <BigButton tone="sun" onClick={() => { void createRoom(nickname); }} disabled={busy} sub={S.newRoomSub}>{S.newRoom}</BigButton>
             {codeBox(join, S.join)}
             {error && <p className="font-mono" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError}>{error}</p>}

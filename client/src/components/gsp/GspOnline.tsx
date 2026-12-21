@@ -5,6 +5,7 @@ import { Shell } from '@/components/toko/derbyUi';
 import type { GspWatchItem } from '@/types/gsp';
 import { S } from './gspStrings';
 import { C, Panel, Btn, SmallLabel, GspIcon } from './gspUi';
+import { PrivateToggle } from '@/components/ui/TablePrivacy';
 
 const STATUS: Record<GspWatchItem['status'], { text: string; color: string }> = {
   lobby: { text: S.stLobby, color: C.mute }, play: { text: S.stPlay, color: C.red }, results: { text: S.stResults, color: C.green },
@@ -52,6 +53,7 @@ export function OnlineHome({ nickname, onBack }: { nickname: string; onBack: () 
             </div>
           )}
           {mode === 'play' && (<>
+            <PrivateToggle />
             <Btn onClick={() => { void createRoom(nickname); }} disabled={busy} sub={S.newRoomSub} testId="gsp-new-room" style={{ width: '100%', minHeight: 56 }}>{S.newRoom}</Btn>
             {codeBox(join, S.join)}
             {error && <p className="font-mono" style={{ fontSize: 12, color: '#fff', margin: 0, padding: '6px 10px', borderRadius: 10, background: C.red }} onClick={clearError}>{error}</p>}

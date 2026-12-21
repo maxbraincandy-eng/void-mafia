@@ -10,6 +10,7 @@
 import { randomBytes } from 'crypto';
 import { type GuessSettings, ENGINE, DEFAULT_SETTINGS, cleanSettings, applyMark, namesFor, balanceTeams } from './guessCore.js';
 import type { MatchRecord } from './guessStats.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
   nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
@@ -111,7 +112,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
     chosen: {}, team: {}, order: { red: [], blue: [] }, turnIdx: { red: 0, blue: 0 }, deck: [], deckPos: 0, turnTeam: 'red', turnNo: 0, describer: null,
     phase: 'ready', deadline: 0, current: null, score: { red: 0, blue: 0 }, per: {}, log: [], event: null, final: null,
     createdAt: now, emoteAt: new Map(), idleSince: null,
-    players: [], spectators: [], kicked: new Set(), nudgedAt: new Map(),
+    players: [], spectators: [], kicked: new Set(), ...bornPrivate('guess', hostId), nudgedAt: new Map(),
   };
   m.players.push(seatOf(hostId, socketId, nickname, who));
   matches.set(id, m);
@@ -242,8 +243,8 @@ const listItem = (m: GuessMatch): GuessListItem => ({
   id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
   playerCount: humans(m).length, maxPlayers: m.maxPlayers, status: m.status,
 });
-export const listMatches = (): GuessListItem[] => [...matches.values()].filter(m => m.status === 'lobby' && hasSomeoneIn(humans(m)) && m.players.length < m.maxPlayers).map(listItem);
-export const listWatchable = (): GuessWatchItem[] => [...matches.values()].filter(m => hasSomeoneIn(humans(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
+export const listMatches = (): GuessListItem[] => [...matches.values()].filter(m => isListed(m) && m.status === 'lobby' && hasSomeoneIn(humans(m)) && m.players.length < m.maxPlayers).map(listItem);
+export const listWatchable = (): GuessWatchItem[] => [...matches.values()].filter(m => isListed(m) && hasSomeoneIn(humans(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
 
 // ── The lobby and the start ─────────────────────────────────────────────────────
 

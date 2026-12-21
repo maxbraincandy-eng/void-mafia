@@ -9,6 +9,7 @@ import { canDo, logKick } from '../services/moderationService.js';
 import type { Who, Seat, Table } from '../services/tableKit.js';
 import { chatSay, chatMute, chatHistory } from '../services/tableChat.js';
 import { reactSay, DropNotices } from '../services/tableFx.js';
+import { registerPrivacy } from './tablePrivacySockets.js';
 import { terminateToLobby, returnToLobby, sweepFinished, type LobbyOps } from '../services/tableLobby.js';
 
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
@@ -56,6 +57,8 @@ export interface TableAdapter<M extends Table> {
   lobby?: LobbyOps<any>;
   /** No shared chat (the game's own talk is enough). */
   noChat?: boolean;
+  /** A game that keeps its privacy flag in more than one place brings the rest in step when the host switches it. */
+  onPrivacy?(m: M): void;
   /** Why this person may not send a 😊 reaction right now (a Georgian text), or null. */
   reactGate?(m: M, userId: string): string | null;
   /** Host-only 🤖: `<prefix>:bot_add` / `:bot_remove`, for a game that seats bots (see services/tableBots.ts). */
@@ -168,6 +171,10 @@ export function registerTableExtras<M extends Table>(io: AppServer, socket: AppS
 export type LobbyChatAdapter<M extends Table> = Pick<TableAdapter<M>, 'prefix' | 'room' | 'getMatch' | 'settle' | 'lobby' | 'noChat' | 'reactGate'> & {
   /** When a game's rooms are not all `room('')…` (a game with two room prefixes): every start a table's room can have. */
   roomBases?: string[];
+  /** With it, the game also answers `<prefix>:privacy_get` / `:set_privacy` and guards its codes (lib/tablePrivacySockets.ts). */
+  getMatchByCode?(code: string): M | null;
+  /** A game that keeps its privacy flag in more than one place brings the rest in step when the host switches it. */
+  onPrivacy?(m: M): void;
 };
 
 /** `<prefix>:terminate`, `:to_lobby` (and the return after a while), `:tchat`, `:tchat_hist`, `:tchat_mute`. */
@@ -180,6 +187,7 @@ export function registerTableLobbyChat<M extends Table>(io: AppServer, socket: A
       try { handler(payload, reply); } catch (e: any) { reply(err(e?.message ?? 'error')); }
     });
   if (a.lobby) startSweeper(io, a as unknown as TableAdapter<M>);
+  if (a.getMatchByCode) registerPrivacy(io, socket, { prefix: a.prefix, getMatch: a.getMatch, getMatchByCode: a.getMatchByCode, room: a.room, onPrivacy: a.onPrivacy as any, settle: (i, id) => a.settle(i, id, a.getMatch(id)) });
 
   /** ⛔ The host ends the game that is going on: everybody is back in the lobby, seats and host kept. */
   if (a.lobby) {

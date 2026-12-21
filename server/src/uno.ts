@@ -19,6 +19,7 @@ import {
 } from './services/unoVoiceService.js';
 import { buildIceConfig } from './lib/iceConfig.js';
 import { trackCompletion, ADAPTERS } from './services/gameProgressService.js';
+import { registerPrivacy } from './lib/tablePrivacySockets.js';
 
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 type AppServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
@@ -52,6 +53,7 @@ function broadcastList(io: AppServer): void {
 }
 
 export function registerUnoHandlers(io: AppServer, socket: AppSocket): void {
+  registerPrivacy(io, socket, { prefix: 'uno', getMatch: getMatch, getMatchByCode: getMatchByCode, room: UNO_ROOM, settle: (i, id) => { broadcastState(i, id); broadcastList(i); } });
   const uid = () => userId(socket);
 
   // ── list ──────────────────────────────────────────────────────────────

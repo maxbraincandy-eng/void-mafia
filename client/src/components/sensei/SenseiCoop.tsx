@@ -16,6 +16,7 @@ import { levelAt, LEVEL_COUNT } from './senseiLevels';
 import type { Tally } from './senseiCoop';
 import { formatTime } from './senseiSave';
 import { C, Btn, Panel, Chip, Pic, Bar } from './senseiUi';
+import { PrivateToggle } from '@/components/ui/TablePrivacy';
 
 /**
  * სენსეის კუჭები, ორნი — the screens around a level played by two: finding a room, waiting in one
@@ -143,6 +144,7 @@ export function CoopHome({ nickname, level, onBack }: { nickname: string; level:
               <div style={{ fontSize: 13.5, lineHeight: 1.35 }}><b style={{ color: '#8ec5ff' }}>{T.YAVELA}</b> — {T.COOP.yavelaJob}</div>
             </div>
           </Panel>
+          <PrivateToggle />
           <Btn big disabled={busy} onClick={() => { void createRoom(nickname, level); }}>{T.COOP.create}</Btn>
           {codeBox(join, T.COOP.enter)}
           {error && <div role="alert" style={{ fontSize: 12.5, color: '#ff8a7a', cursor: 'pointer' }} onClick={clearError}>{error}</div>}

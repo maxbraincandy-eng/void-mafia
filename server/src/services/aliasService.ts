@@ -12,6 +12,7 @@ import { randomBytes } from 'crypto';
 import { ALIAS_WORDS } from './aliasWords.js';
 import { visibleWatchers } from '../lib/stealth.js';
 import { cleanText, defaultVorCards, parseVorImport, shuffledDeck, type VorCard } from './vorPack.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 
 /**
  * A room is only open while somebody is still in it.
@@ -102,6 +103,9 @@ export interface AliasTurn {
 export interface AliasMatch {
   id: string;
   code: string;
+  /** პირადი ოთახი (services/tablePrivacy.ts). */
+  isPrivate?: boolean;
+  allowWatch?: boolean;
   status: AliasStatus;
   hostId: string;
   maxPlayers: number;
@@ -225,7 +229,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
     maxPlayers: Math.min(12, Math.max(2, Number(opts.maxPlayers ?? 8))),
     players: [{ userId: hostId, socketId, nickname, seat: 0, connected: true, team: 0, ...person(who) }],
     spectators: [],
-    kicked: new Set(),
+    kicked: new Set(), ...bornPrivate('alias', hostId),
     nudgedAt: new Map(),
     settings: {
       targetScore: Math.min(100, Math.max(10, Number(opts.targetScore ?? 30))),
@@ -253,7 +257,7 @@ export function getMatchForSocket(socketId: string): AliasMatch | null { for (co
 function getWatchedMatchForSocket(socketId: string): AliasMatch | null { for (const m of matches.values()) if (m.spectators.some(s => s.socketId === socketId)) return m; return null; }
 export function isSpectator(m: AliasMatch, userId: string): boolean { return m.spectators.some(s => s.userId === userId); }
 export function listMatches(): AliasListItem[] {
-  return [...matches.values()].filter(m => m.status !== 'finished' && !m.dissolved && hasSomeoneIn(m.players) && (m.status === 'waiting' ? m.players.length < m.maxPlayers : canWait(m, m.maxPlayers))).map(m => ({
+  return [...matches.values()].filter(m => isListed(m) && m.status !== 'finished' && !m.dissolved && hasSomeoneIn(m.players) && (m.status === 'waiting' ? m.players.length < m.maxPlayers : canWait(m, m.maxPlayers))).map(m => ({
     id: m.id, code: m.code, pack: m.pack, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
     playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status,
     targetScore: m.settings.targetScore, roundSeconds: m.settings.roundSeconds,
@@ -262,7 +266,7 @@ export function listMatches(): AliasListItem[] {
 
 /** Tables a viewer can sit down to watch: in the lobby or in play, with somebody still there. */
 export function listWatchable(): AliasWatchItem[] {
-  return [...matches.values()].filter(m => m.status !== 'finished' && hasSomeoneIn(m.players)).map(m => ({
+  return [...matches.values()].filter(m => isListed(m) && m.status !== 'finished' && hasSomeoneIn(m.players)).map(m => ({
     id: m.id, code: m.code, pack: m.pack, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
     playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status, spectatorCount: visibleWatchers(m.spectators).length,
     targetScore: m.settings.targetScore, roundSeconds: m.settings.roundSeconds,

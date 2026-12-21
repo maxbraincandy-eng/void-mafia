@@ -1,4 +1,5 @@
 import { randomBytes } from 'crypto';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 import {
   type Who, type Seat, type Table, person, addWatcher, dropWatcher, kickTarget, nudgeTarget,
   lookOf, publicWatchers, watcherCount, viewerFlags, hasSomeoneIn,
@@ -94,6 +95,9 @@ export type WWWEndReason = 'host_left' | 'team_empty';
 export interface WWWMatch {
   id: string;
   code: string;
+  /** პირადი ოთახი (services/tablePrivacy.ts). */
+  isPrivate?: boolean;
+  allowWatch?: boolean;
   status: WWWStatus;
   hostId: string;
   players: Record<string, WWWPlayer>;
@@ -517,7 +521,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
     id, code: code6(), status: 'waiting', hostId,
     // The creator is the HOST / moderator — on no team. Participants pick Team A or Team B in the lobby.
     players: { [hostId]: { userId: hostId, socketId, nickname, teamId: null, isCaptain: false, connected: true, ...person(who) } },
-    spectators: [], kicked: new Set(), nudgedAt: new Map(),
+    spectators: [], kicked: new Set(), ...bornPrivate('www', hostId), nudgedAt: new Map(),
     settings, teams, questions: [],
     currentQuestionIndex: 0, answers: {}, scores,
     timerEndsAt: null, voiceSessionId: randomBytes(6).toString('hex'),
@@ -547,7 +551,7 @@ const open = (m: WWWMatch): boolean => m.status !== 'finished' && hasSomeoneIn(O
 /** The hub's list: tables still going, with somebody still at them. */
 export function listMatches(): WWWListItem[] {
   // To play: the tables still in the lobby (a game under way is watched, not joined — see listWatchable).
-  return [...matches.values()].filter(m => open(m) && m.status === 'waiting').map(m => ({
+  return [...matches.values()].filter(m => isListed(m) && open(m) && m.status === 'waiting').map(m => ({
     id: m.id, code: m.code, status: m.status,
     playerCount: teamPlayerCount(m),
     hostNickname: m.players[m.hostId]?.nickname ?? 'Host',
@@ -557,7 +561,7 @@ export function listMatches(): WWWListItem[] {
 
 /** Tables a viewer can sit down to watch: in the lobby or in play, with somebody still there. */
 export function listWatchable(): WWWWatchItem[] {
-  return [...matches.values()].filter(m => open(m) && m.settings.spectatorsAllowed).map(m => {
+  return [...matches.values()].filter(m => isListed(m) && open(m) && m.settings.spectatorsAllowed).map(m => {
     const hostName = m.players[m.hostId]?.nickname ?? 'Host';
     return {
       id: m.id, code: m.code, status: m.status,

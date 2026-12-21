@@ -28,6 +28,7 @@
  */
 
 import { randomBytes } from 'crypto';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 import {
   PHRASES, READ_SECONDS, VOTE_SECONDS, pickPhrase, pickReader, scoreRound,
 } from './whoSaidPhrases.js';
@@ -72,6 +73,9 @@ export interface WhoSaidReveal {
 export interface WhoSaidMatch {
   id: string;
   code: string;
+  /** პირადი ოთახი (services/tablePrivacy.ts). */
+  isPrivate?: boolean;
+  allowWatch?: boolean;
   hostId: string;
   status: WhoSaidStatus;
   players: WhoSaidPlayer[];
@@ -164,7 +168,7 @@ export function createMatch(
   const m: WhoSaidMatch = {
     id,
     code: newCode(),
-    hostId,
+    hostId, ...bornPrivate('ws', hostId),
     status: 'waiting',
     players: [{
       userId: hostId, socketId, nickname, seat: 0,
@@ -200,7 +204,7 @@ export function getMatchForSocket(socketId: string): WhoSaidMatch | null {
 export function listMatches(): WhoSaidListItem[] {
   sweep();
   return [...matches.values()]
-    .filter(m => m.status !== 'finished' && hasSomeoneIn(m.players))
+    .filter(m => isListed(m) && m.status !== 'finished' && hasSomeoneIn(m.players))
     .map(m => ({
       id: m.id, code: m.code,
       hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '—',

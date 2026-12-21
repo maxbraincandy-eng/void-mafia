@@ -25,6 +25,7 @@ import {
 } from './sportMafiaRules.js';
 import { limitsForSync } from './vipService.js';
 import { visibleWatchers } from '../lib/stealth.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 
 /**
  * The roles.
@@ -135,6 +136,9 @@ export interface XmAnnounce {
 export interface XmMatch {
   id: string;
   code: string;
+  /** პირადი ოთახი (services/tablePrivacy.ts). */
+  isPrivate?: boolean;
+  allowWatch?: boolean;
   phase: XmPhase;
   hostId: string;                // moderator, no role, sits centre
   hostSocketId: string;
@@ -453,7 +457,7 @@ export function effectiveCounts(m: XmMatch): XmRoleCounts {
 export function createMatch(hostId: string, socketId: string, nickname: string, opts: { maxSeats?: number }): XmMatch {
   const id = randomBytes(8).toString('hex');
   const m: XmMatch = {
-    id, code: code6(), phase: 'lobby',
+    id, code: code6(), ...bornPrivate('xm', hostId), phase: 'lobby',
     hostId, hostSocketId: socketId, hostName: nickname, hostConnected: true,
     maxSeats: Math.min(14, Math.max(4, Number(opts.maxSeats ?? 10))),
     seats: [],
@@ -491,7 +495,7 @@ export function getMatchForSocket(socketId: string): XmMatch | null {
   return null;
 }
 export function listMatches(): XmListItem[] {
-  return [...matches.values()].filter(m => m.phase !== 'finished').map(m => ({
+  return [...matches.values()].filter(m => isListed(m) && m.phase !== 'finished').map(m => ({
     id: m.id, code: m.code, hostName: m.hostName, seatCount: m.seats.length, maxSeats: m.maxSeats, phase: m.phase,
   }));
 }

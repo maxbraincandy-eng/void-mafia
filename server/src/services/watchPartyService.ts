@@ -12,6 +12,7 @@
  * lies/spyfall/sxvaMafia socket-module conventions.
  */
 import { generateId } from '../utils/helpers.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 
 // Which providers can we actually drive (play/pause/seek) from our own page?
 //  - youtube : YouTube IFrame Player API  → full control
@@ -49,6 +50,9 @@ export interface WpChatMsg {
 export interface WpMatch {
   id: string;
   code: string;
+  /** პირადი ოთახი (services/tablePrivacy.ts). */
+  isPrivate?: boolean;
+  allowWatch?: boolean;
   hostId: string;
   hostSocketId: string;
   hostName: string;
@@ -157,6 +161,7 @@ export function createMatch(
     createdAt: now,
     members: [host],
     source: null,
+    ...bornPrivate('wp', hostId),
     queue: [],
     playing: false,
     positionSec: 0,
@@ -176,7 +181,7 @@ export function getMatchByCode(code: string): WpMatch | undefined {
 }
 
 export function listMatches(): WpListItem[] {
-  return [...matches.values()]
+  return [...matches.values()].filter(m => isListed(m))
     .sort((a, b) => b.createdAt - a.createdAt)
     .map(m => ({
       id: m.id, code: m.code, hostName: m.hostName, title: m.title,

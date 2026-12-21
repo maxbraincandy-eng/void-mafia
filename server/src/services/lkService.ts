@@ -13,6 +13,7 @@ import {
   cleanSettings, newGame, rollDice, legalMoves, applyMove, passTurn, chooseMove, finishByProgress, unfinished,
 } from './lkCore.js';
 import type { MatchRecord } from './lkStats.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
   nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
@@ -121,7 +122,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
   const m: LkMatch = {
     id, code: code6(), status: 'lobby', hostId, settings: { ...DEFAULT_SETTINGS }, game: null, phase: 'roll', dead: false,
     actAt: null, deadline: 0, turnTotal: 0, rollSeq: 0, evSeq: 0, last: null, createdAt: now, emoteAt: new Map(), idleSince: null, results: null,
-    players: [], spectators: [], kicked: new Set(), nudgedAt: new Map(),
+    players: [], spectators: [], kicked: new Set(), ...bornPrivate('lk', hostId), nudgedAt: new Map(),
   };
   m.players.push(seatOf(hostId, socketId, nickname, who, SEAT_ORDER[0]!));
   matches.set(id, m);
@@ -261,8 +262,8 @@ const listItem = (m: LkMatch): LkListItem => ({
   id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
   playerCount: m.players.filter(p => !p.left).length, maxPlayers: MAX_PLAYERS, status: m.status,
 });
-export const listMatches = (): LkListItem[] => [...matches.values()].filter(m => m.status === 'lobby' && hasSomeoneIn(humans(m)) && m.players.length < MAX_PLAYERS).map(listItem);
-export const listWatchable = (): LkWatchItem[] => [...matches.values()].filter(m => hasSomeoneIn(humans(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
+export const listMatches = (): LkListItem[] => [...matches.values()].filter(m => isListed(m) && m.status === 'lobby' && hasSomeoneIn(humans(m)) && m.players.length < MAX_PLAYERS).map(listItem);
+export const listWatchable = (): LkWatchItem[] => [...matches.values()].filter(m => isListed(m) && hasSomeoneIn(humans(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
 
 // ── The lobby ───────────────────────────────────────────────────────────────────
 

@@ -18,6 +18,7 @@
 import { randomBytes } from 'crypto';
 import type { MatchRecord } from './galStats.js';
 import { PROMPTS, TWISTS, type Twist } from './galPrompts.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
   nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
@@ -160,7 +161,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
     id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, rounds: pickRounds(opts.rounds), drawSecs: pickTime(opts.time), twists: opts.twists !== false,
     round: 0, prompt: '', twist: 'normal', phase: 'count', deadline: 0, drawings: new Map(), votes: new Map(), order: [], last: null, history: [],
     usedPrompts: new Set(), winnerIds: [], createdAt: now, emoteAt: new Map(), idleSince: null, startedAt: 0,
-    players: [], spectators: [], kicked: new Set(), nudgedAt: new Map(),
+    players: [], spectators: [], kicked: new Set(), ...bornPrivate('gal', hostId), nudgedAt: new Map(),
   };
   m.players.push(seatOf(hostId, socketId, nickname, who));
   matches.set(id, m);
@@ -307,10 +308,10 @@ const listItem = (m: GalMatch): GalListItem => ({
   playerCount: present(m).length, maxPlayers: m.maxPlayers, status: m.status, rounds: m.rounds,
 });
 export function listMatches(): GalListItem[] {
-  return [...matches.values()].filter(m => m.status === 'lobby' && hasSomeoneIn(humans(m)) && m.players.length < m.maxPlayers).map(listItem);
+  return [...matches.values()].filter(m => isListed(m) && m.status === 'lobby' && hasSomeoneIn(humans(m)) && m.players.length < m.maxPlayers).map(listItem);
 }
 export function listWatchable(): GalWatchItem[] {
-  return [...matches.values()].filter(m => hasSomeoneIn(humans(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
+  return [...matches.values()].filter(m => isListed(m) && hasSomeoneIn(humans(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
 }
 
 // ── The lobby ───────────────────────────────────────────────────────────────────

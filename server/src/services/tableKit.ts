@@ -48,6 +48,10 @@ export interface Table<P extends Seat = Seat> {
   nudgedAt: Map<string, number>;
   /** Watchers who came in while a game was going on and take a seat when the next game starts (subset of `spectators`; made on first use). */
   waiting?: Set<string>;
+  /** პირადი ოთახი: left out of every public list; joined with the code, an invite or a link (services/tablePrivacy.ts). */
+  isPrivate?: boolean;
+  /** A private table that whoever has the code may also watch. */
+  allowWatch?: boolean;
 }
 
 /** A table has room for this many watchers; past it the screen is a crowd, not an audience. */

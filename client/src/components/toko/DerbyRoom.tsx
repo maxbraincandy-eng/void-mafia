@@ -21,6 +21,7 @@ import { TokoIcon } from './TokoIcon';
 import { ACCENT, BigButton, C, Card, Label, Shell, SoundSwitches, fmt, type DerbySound } from './derbyUi';
 import { toLobbyTable } from '@/store/tableChat';
 import { GameResults } from '@/components/ui/GameResults';
+import { PrivateToggle } from '@/components/ui/TablePrivacy';
 
 /**
  * ბადის დერბი — the rooms: finding one, waiting in one, playing the same lake as everyone else in it with their scores
@@ -54,7 +55,7 @@ export function OnlineHome({ nickname, onBack }: { nickname: string; onBack: () 
   const codeBox = (go: (c: string) => void, label: string) => (
     <div className="flex" style={{ gap: 8 }}>
       <input value={code} onChange={e => setCode(e.target.value.toUpperCase())} onKeyDown={e => { if (e.key === 'Enter') go(code); }}
-        placeholder="XXXXXX" maxLength={6} inputMode="text" autoCapitalize="characters" aria-label="ოთახის კოდი"
+        placeholder="XXXXXX" maxLength={6} inputMode="text" autoCapitalize="characters" aria-label="შესვლა კოდით"
         className="flex-1 min-w-0 font-mono outline-none" style={{ fontSize: 16, letterSpacing: 4, color: C.ink, background: 'rgba(255,255,255,0.08)', border: `1px solid ${C.line}`, borderRadius: 14, padding: '0 14px', height: 48 }} />
       <button onClick={() => go(code)} disabled={!code.trim() || busy} className="font-display font-bold disabled:opacity-40"
         style={{ height: 48, padding: '0 18px', borderRadius: 14, fontSize: 14, color: C.aqua, background: 'rgba(52,224,207,0.14)', border: '1px solid rgba(52,224,207,0.55)' }}>{label}</button>
@@ -88,6 +89,7 @@ export function OnlineHome({ nickname, onBack }: { nickname: string; onBack: () 
             </div>
           )}
           {mode === 'play' && (<>
+            <PrivateToggle />
             <BigButton tone="aqua" onClick={() => { void createRoom(nickname); }} disabled={busy} sub="2-დან 6 მოთამაშემდე">＋ ოთახის შექმნა</BigButton>
             <BigButton tone="ghost" onClick={() => { void createRoom(nickname, true); }} disabled={busy} sub="ერთი მეგობარი — ერთი ტბა — ერთი გამარჯვებული">⚔️ დუელი</BigButton>
             {codeBox(join, 'შესვლა')}

@@ -22,6 +22,7 @@
 
 import { Rain, arrived, pointsOf, emptyCounts, LIVES, ARENA_W, type Counts } from './yavelaSchedule.js';
 import { visibleWatchers } from '../lib/stealth.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 
 export const MAX_PLAYERS = 8;
 /** People who may sit and watch one room: no seat, no score, and nothing they do reaches the players. */
@@ -94,6 +95,9 @@ export interface YSpectator {
 export interface YMatch {
   id: string;
   code: string;
+  /** პირადი ოთახი (services/tablePrivacy.ts). */
+  isPrivate?: boolean;
+  allowWatch?: boolean;
   hostId: string;
   status: Status;
   maxPlayers: number;
@@ -211,7 +215,7 @@ export function tableOf(userId: string): YMatch | null {
 export function createMatch(userId: string, socketId: string, nickname: string, who: Who = {}, now: number = Date.now()): YMatch {
   prune(now);
   const m: YMatch = {
-    id: `yv_${now.toString(36)}${Math.random().toString(36).slice(2, 8)}`, code: newCode(), hostId: userId, status: 'lobby',
+    id: `yv_${now.toString(36)}${Math.random().toString(36).slice(2, 8)}`, code: newCode(), ...bornPrivate('yavela', userId), hostId: userId, status: 'lobby',
     maxPlayers: MAX_PLAYERS, players: [seat(userId, socketId, nickname, who)], spectators: [], createdAt: now, round: 0, seed: 0, startAt: 0,
     startedWith: 0, schedule: null, results: null,
   };
@@ -273,7 +277,7 @@ export function leaveMatch(matchId: string, userId: string): YMatch | null {
 
 export function listMatches(): Array<{ id: string; code: string; hostName: string; playerCount: number; maxPlayers: number }> {
   return [...matches.values()]
-    .filter(m => m.status === 'lobby')
+    .filter(m => isListed(m) && m.status === 'lobby')
     .map(m => ({
       id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '', playerCount: m.players.length, maxPlayers: m.maxPlayers,
     }));
@@ -283,7 +287,7 @@ export interface YWatchItem { id: string; code: string; hostName: string; status
 /** Rooms somebody can sit down to watch: any with a player still on the line, whatever it is doing. */
 export function listWatchable(): YWatchItem[] {
   return [...matches.values()]
-    .filter(m => m.players.some(p => p.connected) && m.spectators.length < MAX_SPECTATORS)
+    .filter(m => isListed(m) && m.players.some(p => p.connected) && m.spectators.length < MAX_SPECTATORS)
     .map(m => ({
       id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '', status: m.status,
       playerCount: m.players.length, maxPlayers: m.maxPlayers, spectatorCount: visibleWatchers(m.spectators).length, names: m.players.map(p => p.nickname),

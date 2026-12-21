@@ -18,6 +18,7 @@
 
 import { randomBytes } from 'crypto';
 import { Run, ROUND_MS, MAX_THROWS, ENGINE, type Cast, type Tally, type Throw } from './derbyCore.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
   nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
@@ -169,7 +170,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
   const id = randomBytes(8).toString('hex');
   const m: TkMatch = {
     id, code: code6(), status: 'lobby', hostId, maxPlayers: opts.duel ? 2 : MAX_PLAYERS, duel: !!opts.duel,
-    players: [seatOf(hostId, socketId, nickname, who, saved, 0)], spectators: [], kicked: new Set(), nudgedAt: new Map(),
+    players: [seatOf(hostId, socketId, nickname, who, saved, 0)], spectators: [], kicked: new Set(), ...bornPrivate('toko', hostId), nudgedAt: new Map(),
     round: 0, seed: 0, startAt: 0, startedWith: 0, results: null, createdAt: now, emoteAt: new Map(),
   };
   matches.set(id, m);
@@ -310,11 +311,11 @@ const listItem = (m: TkMatch): TkListItem => ({
 });
 /** Rooms somebody can walk into: still in their lobby, with somebody in them, and a seat free. */
 export function listMatches(): TkListItem[] {
-  return [...matches.values()].filter(m => m.status === 'lobby' && hasSomeoneIn(m.players) && m.players.length < m.maxPlayers).map(listItem);
+  return [...matches.values()].filter(m => isListed(m) && m.status === 'lobby' && hasSomeoneIn(m.players) && m.players.length < m.maxPlayers).map(listItem);
 }
 /** Rooms somebody can sit down to watch: any with a player still on the line, whatever it is doing. */
 export function listWatchable(): TkWatchItem[] {
-  return [...matches.values()].filter(m => hasSomeoneIn(m.players)).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
+  return [...matches.values()].filter(m => isListed(m) && hasSomeoneIn(m.players)).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
 }
 
 // ── A round ─────────────────────────────────────────────────────────────────────
