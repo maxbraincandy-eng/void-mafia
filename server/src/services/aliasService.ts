@@ -11,6 +11,7 @@ import { waitAtTable, seatWaiting, canWait } from './tableKit.js';
 import { randomBytes } from 'crypto';
 import { ALIAS_WORDS } from './aliasWords.js';
 import { visibleWatchers } from '../lib/stealth.js';
+import { cleanText, defaultVorCards, parseVorImport, shuffledDeck, type VorCard } from './vorPack.js';
 
 /**
  * A room is only open while somebody is still in it.
@@ -58,6 +59,36 @@ export interface AliasSpectator extends Required<AliasWho> {
 const person = (who: AliasWho = {}): Required<AliasWho> =>
   ({ avatar: who.avatar ?? '', avatarUrl: who.avatarUrl ?? null, frame: who.frame ?? null, staff: !!who.staff });
 
+/** The same engine plays two games: plain ალიასი, and ვოროვსკოი ალიასი (explain the MEANING of a thieves' slang word). */
+export type AliasPack = 'alias' | 'vor';
+/** ✓ guessed (+1) · ½ partly (+½) · ✗ skipped (the host's penalty, 0 or −1). */
+export type VorMark = 'ok' | 'half' | 'skip';
+export interface VorRoundCard extends VorCard { status: VorMark }
+
+export const VOR_ROUND_SECONDS = [45, 60, 90] as const;
+export const VOR_TARGETS = [20, 30, 50] as const;
+export const VOR_TEAM_NAME_MAX = 16;
+
+/** Everything ვოროვსკოი adds to a table. Lives on the match only when `pack === 'vor'`. */
+export interface VorState {
+  teamNames: [string, string];
+  /** What a skipped word costs the team: 0 or 1. */
+  skipPenalty: 0 | 1;
+  /** This room's own pool: the default, or the host's import (replacing or added to it). */
+  cards: VorCard[];
+  /** How many of `cards` came from an import (0 = the default pack as is). */
+  imported: number;
+  deck: number[];
+  deckPos: number;
+  /** The card on the table now — its meaning goes to the explainer only. */
+  current: VorCard | null;
+  /** Words settled in the running turn. */
+  round: VorRoundCard[];
+  /** After the clock: the turn laid open for the host to adjust and confirm. */
+  review: { team: 0 | 1; describerId: string; cards: VorRoundCard[] } | null;
+  kingPaid: boolean;
+}
+
 export interface AliasTurn {
   team: 0 | 1;
   describerId: string;
@@ -80,6 +111,8 @@ export interface AliasMatch {
   kicked: Set<string>;
   /** When each "wake up" was last sent, by `from>to`, so nobody can be buzzed over and over. */
   nudgedAt: Map<string, number>;
+  pack: AliasPack;
+  vor: VorState | null;
   settings: { targetScore: number; roundSeconds: number };
   scores: [number, number];
   deck: string[];
@@ -98,6 +131,7 @@ export interface AliasMatch {
 export interface AliasPublicState {
   id: string;
   code: string;
+  pack: AliasPack;
   status: AliasStatus;
   hostId: string;
   maxPlayers: number;
@@ -111,6 +145,17 @@ export interface AliasPublicState {
   /** When it's between turns, the player who may press "start" for the active team. */
   nextDescriberId: string | null;
   lastTurnLog: { word: string; got: boolean }[] | null;
+  /** ვოროვსკოი only. The meaning of the card is in here for the explainer alone; the review is for the whole table. */
+  vor: {
+    teamNames: [string, string];
+    skipPenalty: 0 | 1;
+    packSize: number;
+    imported: number;
+    word: string | null;
+    meaning: string | null;
+    progress: { ok: number; half: number; skip: number };
+    review: { team: 0 | 1; describerId: string; describerName: string; cards: VorRoundCard[]; delta: number } | null;
+  } | null;
   /** The word — only ever populated for the active describer. */
   myWord: string | null;
   amDescriber: boolean;
@@ -127,7 +172,7 @@ export interface AliasPublicState {
 }
 
 export interface AliasListItem {
-  id: string; code: string; hostName: string; playerCount: number; maxPlayers: number; status: AliasStatus;
+  id: string; code: string; pack: AliasPack; hostName: string; playerCount: number; maxPlayers: number; status: AliasStatus;
 }
 
 /** A table that can be watched: still in its lobby or being played. */
@@ -168,10 +213,11 @@ function freshDeck(): string[] {
   ];
 }
 
-export function createMatch(hostId: string, socketId: string, nickname: string, opts: { maxPlayers?: number; targetScore?: number; roundSeconds?: number }, who?: AliasWho): AliasMatch {
+export function createMatch(hostId: string, socketId: string, nickname: string, opts: { maxPlayers?: number; targetScore?: number; roundSeconds?: number; pack?: string }, who?: AliasWho): AliasMatch {
   const id = randomBytes(8).toString('hex');
+  const pack: AliasPack = opts.pack === 'vor' ? 'vor' : 'alias';
   const m: AliasMatch = {
-    id, code: code6(), status: 'waiting', hostId,
+    id, code: code6(), pack, vor: null, status: 'waiting', hostId,
     maxPlayers: Math.min(12, Math.max(2, Number(opts.maxPlayers ?? 8))),
     players: [{ userId: hostId, socketId, nickname, seat: 0, connected: true, team: 0, ...person(who) }],
     spectators: [],
@@ -181,9 +227,16 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
       targetScore: Math.min(100, Math.max(10, Number(opts.targetScore ?? 30))),
       roundSeconds: Math.min(120, Math.max(30, Number(opts.roundSeconds ?? 60))),
     },
-    scores: [0, 0], deck: freshDeck(), deckPos: 0,
+    scores: [0, 0], deck: pack === 'vor' ? [] : freshDeck(), deckPos: 0,
     describerIdx: [0, 0], activeTeam: 0, turn: null, currentWord: null, winner: null, dissolved: false, round: 0, createdAt: Date.now(),
   };
+  if (pack === 'vor') {
+    // Its own clock and goal: a round of 45/60/90 seconds, a target of 20/30/50.
+    const near = <T extends number>(list: readonly T[], v: number, d: T): T => list.reduce((b, x) => (Math.abs(x - v) < Math.abs(b - v) ? x : b), list.includes(d) ? d : list[0]!);
+    m.settings = { roundSeconds: near(VOR_ROUND_SECONDS, Number(opts.roundSeconds ?? 60), 60), targetScore: near(VOR_TARGETS, Number(opts.targetScore ?? 30), 30) };
+    const cards = defaultVorCards();
+    m.vor = { teamNames: ['ლურჯები', 'წითლები'], skipPenalty: 0, cards, imported: 0, deck: shuffledDeck(cards.length), deckPos: 0, current: null, round: [], review: null, kingPaid: false };
+  }
   matches.set(id, m);
   playerMatch.set(hostId, id);
   setTimeout(() => matches.delete(id), 3 * 60 * 60 * 1000).unref();
@@ -197,7 +250,7 @@ function getWatchedMatchForSocket(socketId: string): AliasMatch | null { for (co
 export function isSpectator(m: AliasMatch, userId: string): boolean { return m.spectators.some(s => s.userId === userId); }
 export function listMatches(): AliasListItem[] {
   return [...matches.values()].filter(m => m.status !== 'finished' && !m.dissolved && hasSomeoneIn(m.players) && (m.status === 'waiting' ? m.players.length < m.maxPlayers : canWait(m, m.maxPlayers))).map(m => ({
-    id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
+    id: m.id, code: m.code, pack: m.pack, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
     playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status,
   }));
 }
@@ -205,7 +258,7 @@ export function listMatches(): AliasListItem[] {
 /** Tables a viewer can sit down to watch: in the lobby or in play, with somebody still there. */
 export function listWatchable(): AliasWatchItem[] {
   return [...matches.values()].filter(m => m.status !== 'finished' && hasSomeoneIn(m.players)).map(m => ({
-    id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
+    id: m.id, code: m.code, pack: m.pack, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
     playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status, spectatorCount: visibleWatchers(m.spectators).length,
   }));
 }
@@ -269,7 +322,7 @@ function closeOrDelete(m: AliasMatch): AliasMatch | null {
   if (m.spectators.length === 0) { matches.delete(m.id); return null; }
   m.status = 'finished';
   m.dissolved = true;
-  m.turn = null; m.currentWord = null;
+  m.turn = null; m.currentWord = null; resetVorRound(m);
   return m;
 }
 
@@ -300,7 +353,7 @@ function removePlayer(m: AliasMatch, userId: string): AliasMatch | null {
   if (m.hostId === userId) m.hostId = (m.players.find(p => p.connected) ?? m.players[0]!).userId;
   if (m.status === 'play') {
     const bothTeams = [0, 1].every(t => m.players.some(p => p.team === t));
-    if (!bothTeams) { m.status = 'finished'; m.dissolved = true; m.turn = null; m.currentWord = null; return m; }
+    if (!bothTeams) { m.status = 'finished'; m.dissolved = true; m.turn = null; m.currentWord = null; resetVorRound(m); return m; }
     // The describer left: their clock stops now, and the other team's turn comes round.
     if (m.turn && m.turn.describerId === userId) m.turn.endsAt = Date.now();
   }
@@ -403,7 +456,7 @@ export function dissolveMatch(matchId: string, leaverId: string): AliasMatch | n
   if (m.hostId === leaverId) m.hostId = m.players[0]!.userId;
   m.status = 'finished';
   m.dissolved = true;
-  m.turn = null; m.currentWord = null;
+  m.turn = null; m.currentWord = null; resetVorRound(m);
   return m;
 }
 
@@ -412,6 +465,124 @@ function drawWord(m: AliasMatch): string {
   const word = m.deck[m.deckPos++]!;
   noteDealt(word);
   return word;
+}
+
+/** A fresh round of ვოროვსკოი: nothing in hand, nothing under review. The pool, the deck and the host's settings stay. */
+function resetVorRound(m: AliasMatch): void {
+  if (!m.vor) return;
+  m.vor.current = null; m.vor.round = []; m.vor.review = null; m.vor.kingPaid = false;
+}
+
+/** The next card of the room's pool. Every card is dealt once before any comes round again. */
+function drawVor(v: VorState): VorCard {
+  if (v.deckPos >= v.deck.length) { v.deck = shuffledDeck(v.cards.length); v.deckPos = 0; }
+  return v.cards[v.deck[v.deckPos++]!]!;
+}
+
+const vorHost = (matchId: string, byUserId: string): AliasMatch | null => {
+  const m = matches.get(matchId);
+  return m?.vor && m.hostId === byUserId ? m : null;
+};
+
+/** Cleaned team name, or the old one when what came is empty. */
+const teamName = (v: unknown, old: string): string => cleanText(String(v ?? '')).slice(0, VOR_TEAM_NAME_MAX).trim() || old;
+
+/** The host sets the table up in the lobby: round length, target, the cost of a skip, the teams' names. */
+export function setVorSettings(matchId: string, byUserId: string, patch: { roundSeconds?: unknown; targetScore?: unknown; skipPenalty?: unknown; teamNames?: unknown }): AliasMatch | null {
+  const m = vorHost(matchId, byUserId);
+  if (!m || !m.vor || m.status !== 'waiting') return null;
+  const r = Number(patch.roundSeconds), t = Number(patch.targetScore);
+  if ((VOR_ROUND_SECONDS as readonly number[]).includes(r)) m.settings.roundSeconds = r;
+  if ((VOR_TARGETS as readonly number[]).includes(t)) m.settings.targetScore = t;
+  if (patch.skipPenalty === 0 || patch.skipPenalty === 1) m.vor.skipPenalty = patch.skipPenalty;
+  if (Array.isArray(patch.teamNames)) m.vor.teamNames = [teamName(patch.teamNames[0], m.vor.teamNames[0]), teamName(patch.teamNames[1], m.vor.teamNames[1])];
+  return m;
+}
+
+/** The host brings a word pack of his own: it replaces the default or is added to it. Checked here, never taken on trust. */
+export function importVorWords(matchId: string, byUserId: string, raw: unknown, mode: unknown): { match: AliasMatch; added: number; duplicates: number } | { error: string } {
+  const m = vorHost(matchId, byUserId);
+  if (!m || !m.vor || m.status !== 'waiting') return { error: 'მხოლოდ ლობიში და მხოლოდ ჰოსტს შეუძლია' };
+  const md = mode === 'add' ? 'add' : 'replace';
+  const r = parseVorImport(raw, md);
+  if (!r.ok) return { error: r.error };
+  let cards = r.cards, duplicates = r.duplicates;
+  if (md === 'add') {
+    const have = new Set(m.vor.cards.map(c => `${c.word.toLowerCase()}|${c.meaning.toLowerCase()}`));
+    const fresh = r.cards.filter(c => !have.has(`${c.word.toLowerCase()}|${c.meaning.toLowerCase()}`));
+    duplicates += r.cards.length - fresh.length;
+    if (fresh.length === 0) return { error: 'ეს სიტყვები უკვე არის' };
+    if (m.vor.cards.length + fresh.length > 2600) return { error: 'ძალიან ბევრი სიტყვაა' };
+    cards = [...m.vor.cards, ...fresh];
+    m.vor.imported += fresh.length;
+  } else m.vor.imported = cards.length;
+  m.vor.cards = cards;
+  m.vor.deck = shuffledDeck(cards.length); m.vor.deckPos = 0;
+  return { match: m, added: r.cards.length - (duplicates - r.duplicates), duplicates };
+}
+
+/** Back to the built-in pack. */
+export function resetVorWords(matchId: string, byUserId: string): AliasMatch | null {
+  const m = vorHost(matchId, byUserId);
+  if (!m || !m.vor || m.status !== 'waiting') return null;
+  m.vor.cards = defaultVorCards(); m.vor.imported = 0; m.vor.deck = shuffledDeck(m.vor.cards.length); m.vor.deckPos = 0;
+  return m;
+}
+
+/** The explainer settles the card in hand — guessed, partly, or skipped — and gets the next one. */
+export function markVor(matchId: string, byUserId: string, mark: unknown): AliasMatch | null {
+  const m = matches.get(matchId);
+  if (!m?.vor || m.status !== 'play' || !m.turn || m.turn.describerId !== byUserId || !m.vor.current) return null;
+  if (mark !== 'ok' && mark !== 'half' && mark !== 'skip') return null;
+  if (m.turn.endsAt <= Date.now()) return null;
+  m.vor.round.push({ ...m.vor.current, status: mark });
+  m.turn.log.push({ word: m.vor.current.word, got: mark !== 'skip' });
+  if (mark === 'ok') m.turn.correct++; else if (mark === 'skip') m.turn.skipped++;
+  m.vor.current = drawVor(m.vor);
+  m.currentWord = m.vor.current.word;
+  return m;
+}
+
+/** What a settled word is worth, and a whole turn. */
+export const vorPoints = (status: VorMark, skipPenalty: number): number => status === 'ok' ? 1 : status === 'half' ? 0.5 : -skipPenalty;
+export const vorDelta = (cards: { status: VorMark }[], skipPenalty: number): number => cards.reduce((n, c) => n + vorPoints(c.status, skipPenalty), 0);
+const NEXT_MARK: Record<VorMark, VorMark> = { ok: 'half', half: 'skip', skip: 'ok' };
+
+/** The host changes one word of the review with a tap: ✓ → ½ → ✗ → ✓. */
+export function flipVorCard(matchId: string, byUserId: string, index: unknown): AliasMatch | null {
+  const m = vorHost(matchId, byUserId);
+  const rv = m?.vor?.review;
+  const i = Number(index);
+  if (!m || !rv || m.status !== 'play' || !Number.isInteger(i) || i < 0 || i >= rv.cards.length) return null;
+  const c = rv.cards[i]!;
+  c.status = NEXT_MARK[c.status];
+  return m;
+}
+
+/**
+ * The host confirms the turn: its points are added, and either the next team plays or — a team having reached
+ * the target at the end of a full round, so both sides have had the same number of turns — the game is over.
+ * A host who has dropped out of the room cannot hold the table: a player may confirm for him.
+ */
+export function confirmVorReview(matchId: string, byUserId: string): AliasMatch | null {
+  const m = matches.get(matchId);
+  const v = m?.vor, rv = v?.review;
+  if (!m || !v || !rv || m.status !== 'play') return null;
+  const host = m.players.find(p => p.userId === m.hostId);
+  const asHost = m.hostId === byUserId;
+  if (!asHost && !(host && !host.connected && m.players.some(p => p.userId === byUserId && p.connected))) return null;
+  m.scores[rv.team] = Math.max(0, m.scores[rv.team] + vorDelta(rv.cards, v.skipPenalty));
+  v.review = null;
+  m.describerIdx[rv.team]++;
+  const reached = m.scores[0] >= m.settings.targetScore || m.scores[1] >= m.settings.targetScore;
+  if (reached && rv.team === 1 && m.scores[0] !== m.scores[1]) {
+    m.winner = m.scores[0] > m.scores[1] ? 0 : 1;
+    m.status = 'finished';
+    return m;
+  }
+  m.activeTeam = rv.team === 0 ? 1 : 0;
+  m.round++;
+  return m;
 }
 
 export function startMatch(matchId: string, byUserId: string): AliasMatch | null {
@@ -427,13 +598,14 @@ export function startMatch(matchId: string, byUserId: string): AliasMatch | null
   m.turn = null;
   m.currentWord = null;
   m.winner = null;
+  resetVorRound(m);
   return m;
 }
 
 /** The next describer of the active team starts their timed turn. */
 export function startTurn(matchId: string, byUserId: string): AliasMatch | null {
   const m = matches.get(matchId);
-  if (!m || m.status !== 'play' || m.turn) return null;
+  if (!m || m.status !== 'play' || m.turn || m.vor?.review) return null;
   const team = m.activeTeam;
   const teamPlayers = m.players.filter(p => p.team === team && p.connected);
   if (teamPlayers.length === 0) return null;
@@ -441,14 +613,15 @@ export function startTurn(matchId: string, byUserId: string): AliasMatch | null 
   // Only the designated describer may start.
   if (describer.userId !== byUserId) return null;
   m.turn = { team, describerId: describer.userId, endsAt: Date.now() + m.settings.roundSeconds * 1000, correct: 0, skipped: 0, log: [] };
-  m.currentWord = drawWord(m);
+  if (m.vor) { m.vor.round = []; m.vor.current = drawVor(m.vor); m.currentWord = m.vor.current.word; }
+  else m.currentWord = drawWord(m);
   return m;
 }
 
 /** Describer marks the current word. got=true → +1, got=false → skip (−1, min 0). */
 export function markWord(matchId: string, byUserId: string, got: boolean): AliasMatch | null {
   const m = matches.get(matchId);
-  if (!m || m.status !== 'play' || !m.turn || m.turn.describerId !== byUserId) return null;
+  if (!m || m.vor || m.status !== 'play' || !m.turn || m.turn.describerId !== byUserId) return null;
   if (m.turn.endsAt <= Date.now()) return null;
   const word = m.currentWord ?? '';
   m.turn.log.push({ word, got });
@@ -468,6 +641,13 @@ export function markWord(matchId: string, byUserId: string, got: boolean): Alias
 export function endTurn(matchId: string): AliasMatch | null {
   const m = matches.get(matchId);
   if (!m || m.status !== 'play' || !m.turn) return null;
+  if (m.vor) {
+    // The clock is out: the turn is laid open for the host. The card still in hand was never settled and is not counted.
+    m.vor.review = { team: m.turn.team, describerId: m.turn.describerId, cards: m.vor.round };
+    m.vor.round = []; m.vor.current = null;
+    m.turn = null; m.currentWord = null;
+    return m;
+  }
   m.describerIdx[m.turn.team]++;
   (m as any)._lastTurnLog = m.turn.log;
   m.turn = null;
@@ -491,6 +671,7 @@ export function rematch(matchId: string, byUserId: string): AliasMatch | null {
   m.scores = [0, 0];
   m.describerIdx = [0, 0]; m.activeTeam = 0; m.turn = null; m.currentWord = null; m.winner = null; m.dissolved = false; m.round = 0;
   (m as any)._lastTurnLog = null;
+  resetVorRound(m);
   return m;
 }
 
@@ -499,12 +680,21 @@ export function getSafeState(m: AliasMatch, viewerUserId: string): AliasPublicSt
   const amDescriber = !!(m.turn && m.turn.describerId === viewerUserId);
   const describerName = m.turn ? (m.players.find(p => p.userId === m.turn!.describerId)?.nickname ?? '?') : '';
   let nextDescriberId: string | null = null;
-  if (m.status === 'play' && !m.turn) {
+  if (m.status === 'play' && !m.turn && !m.vor?.review) {
     const tp = m.players.filter(p => p.team === m.activeTeam && p.connected);
     if (tp.length) nextDescriberId = tp[m.describerIdx[m.activeTeam] % tp.length]!.userId;
   }
+  const v = m.vor;
+  const vorView: AliasPublicState['vor'] = v ? {
+    teamNames: v.teamNames, skipPenalty: v.skipPenalty, packSize: v.cards.length, imported: v.imported,
+    // The word is for the whole table; the meaning is for the explainer's own socket and for no one else.
+    word: m.turn ? v.current?.word ?? null : null,
+    meaning: amDescriber ? v.current?.meaning ?? null : null,
+    progress: { ok: v.round.filter(c => c.status === 'ok').length, half: v.round.filter(c => c.status === 'half').length, skip: v.round.filter(c => c.status === 'skip').length },
+    review: v.review ? { team: v.review.team, describerId: v.review.describerId, describerName: m.players.find(p => p.userId === v.review!.describerId)?.nickname ?? '?', cards: v.review.cards.map(c => ({ ...c })), delta: vorDelta(v.review.cards, v.skipPenalty) } : null,
+  } : null;
   return {
-    id: m.id, code: m.code, status: m.status, hostId: m.hostId, maxPlayers: m.maxPlayers,
+    id: m.id, code: m.code, pack: m.pack, vor: vorView, status: m.status, hostId: m.hostId, maxPlayers: m.maxPlayers,
     players: m.players.map(p => ({ userId: p.userId, nickname: p.nickname, seat: p.seat, connected: p.connected, team: p.team, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame })),
     // The owner who watches in stealth is not listed, nor counted anywhere (lib/stealth.ts) — they still get this state.
     spectators: visibleWatchers(m.spectators.filter(sp => sp.connected)).map(sp => ({ userId: sp.userId, nickname: sp.nickname, avatar: sp.avatar, avatarUrl: sp.avatarUrl, frame: sp.frame })),

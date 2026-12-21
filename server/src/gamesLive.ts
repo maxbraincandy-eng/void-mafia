@@ -15,7 +15,7 @@ type AnySocket = Socket<any, any, any, any>;
 /** The prefixes of the games' socket rooms (see each game's ROOM helper). */
 export const GAME_ROOM_PREFIXES = [
   'alias', 'auc', 'blackout', 'bx', 'ck', 'cn', 'deathrun', 'draw', 'gal', 'guess', 'ice', 'jk', 'lies', 'lk', 'ld', 'one', 'gsp', 'bnk',
-  'sensei', 'spyfall', 'xm', 'tel', 'toko', 'trust', 'uno', 'wp', 'whosaid', 'www', 'yavela',
+  'sensei', 'spyfall', 'vor', 'xm', 'tel', 'toko', 'trust', 'uno', 'wp', 'whosaid', 'www', 'yavela',
 ] as const;
 
 /**
@@ -23,7 +23,7 @@ export const GAME_ROOM_PREFIXES = [
  * (`lk` and `ld` are both Ludo) and are merged where titles are shown.
  */
 export const GAME_TITLES: Record<string, { title: string; emoji: string }> = {
-  mafia: { title: 'მაფია', emoji: '🎭' }, alias: { title: 'ალიასი', emoji: '🗣' }, auc: { title: 'მაფიის აუქციონი', emoji: '💰' },
+  mafia: { title: 'მაფია', emoji: '🎭' }, alias: { title: 'ალიასი', emoji: '🗣' }, vor: { title: 'ვოროვსკოი ალიასი', emoji: '✯' }, auc: { title: 'მაფიის აუქციონი', emoji: '💰' },
   blackout: { title: 'ბლექაუთი', emoji: '🌑' }, bx: { title: 'ბალისტიქსი', emoji: '⚽' }, ck: { title: 'შაშკი', emoji: '⚪' },
   cn: { title: 'Codenames', emoji: '🔤' }, deathrun: { title: 'დეზრანი', emoji: '🏃' }, draw: { title: 'დახაზე & გამოიცანი', emoji: '🎨' },
   gal: { title: 'გალერეა', emoji: '🖼' }, guess: { title: 'გამოიცანი მოთამაშე', emoji: '🕵️' }, ice: { title: 'ყინულის ბიძგი', emoji: '🧊' },

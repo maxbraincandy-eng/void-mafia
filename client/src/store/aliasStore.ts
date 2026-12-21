@@ -43,7 +43,7 @@ interface AliasStore {
 
   fetchList: () => Promise<void>;
   fetchWatchList: () => Promise<void>;
-  createMatch: (nickname: string, opts?: { maxPlayers?: number; targetScore?: number; roundSeconds?: number }) => Promise<void>;
+  createMatch: (nickname: string, opts?: { maxPlayers?: number; targetScore?: number; roundSeconds?: number; pack?: 'alias' | 'vor' }) => Promise<void>;
   joinMatch: (code: string, nickname: string) => Promise<void>;
   /** Sit down to watch a table. Resolves true when the viewer is in. */
   spectateMatch: (code: string, nickname: string) => Promise<boolean>;
@@ -61,6 +61,13 @@ interface AliasStore {
   startTurn: () => Promise<void>;
   mark: (got: boolean) => Promise<void>;
   rematch: () => Promise<void>;
+  /** ვოროვსკოი — the host's lobby settings, his word list, the explainer's marks, the host's review. */
+  vorSettings: (patch: { roundSeconds?: number; targetScore?: number; skipPenalty?: 0 | 1; teamNames?: [string, string] }) => Promise<void>;
+  vorImport: (json: string, mode: 'replace' | 'add') => Promise<{ ok: true; added: number; duplicates: number; total: number } | { ok: false; error: string }>;
+  vorResetWords: () => Promise<void>;
+  vorMark: (mark: 'ok' | 'half' | 'skip') => Promise<void>;
+  vorFlip: (index: number) => Promise<void>;
+  vorConfirm: () => Promise<void>;
   sendGuess: (text: string, nickname: string) => void;
   clearError: () => void;
 }
@@ -98,6 +105,16 @@ export const useAliasStore = create<AliasStore>((set, get) => ({
   startTurn: async () => { const { match } = get(); if (!match) return; try { await emitWithAck<any, any>('alias:start_turn', { matchId: match.id }); } catch { /* ignore */ } },
   mark: async (got) => { const { match } = get(); if (!match) return; try { await emitWithAck<any, any>('alias:mark', { matchId: match.id, got }); } catch { /* ignore */ } },
   rematch: async () => { const { match } = get(); if (!match) return; try { const r = await emitWithAck<any, any>('alias:rematch', { matchId: match.id }); if (!r.ok) set({ error: r.error }); } catch (e: any) { set({ error: e.message }); } },
+  vorSettings: async patch => { const { match } = get(); if (!match) return; try { const r = await emitWithAck<any, any>('alias:vor_settings', { matchId: match.id, ...patch }); if (!r.ok) set({ error: r.error }); } catch (e: any) { set({ error: e.message }); } },
+  vorImport: async (json, mode) => {
+    const { match } = get(); if (!match) return { ok: false, error: 'no table' };
+    try { const r = await emitWithAck<any, any>('alias:vor_import', { matchId: match.id, json, mode }); return r.ok ? { ok: true, ...r.data } : { ok: false, error: String(r.error ?? 'error') }; }
+    catch (e: any) { return { ok: false, error: String(e?.message ?? 'error') }; }
+  },
+  vorResetWords: async () => { const { match } = get(); if (!match) return; try { await emitWithAck<any, any>('alias:vor_reset_words', { matchId: match.id }); } catch { /* ignore */ } },
+  vorMark: async mark => { const { match } = get(); if (!match) return; try { await emitWithAck<any, any>('alias:vor_mark', { matchId: match.id, mark }); } catch { /* ignore */ } },
+  vorFlip: async index => { const { match } = get(); if (!match) return; try { await emitWithAck<any, any>('alias:vor_flip', { matchId: match.id, index }); } catch { /* ignore */ } },
+  vorConfirm: async () => { const { match } = get(); if (!match) return; try { await emitWithAck<any, any>('alias:vor_confirm', { matchId: match.id }); } catch { /* ignore */ } },
   sendGuess: (text, nickname) => { const { match } = get(); if (!match) return; try { (socket as any).emit('alias:guess', { matchId: match.id, text, nickname }); } catch { /* ignore */ } },
   clearError: () => set({ error: null }),
 }));

@@ -62,6 +62,7 @@ import { useAliasStore } from '@/store/aliasStore';
 import { useGameDock } from '@/store/gameDockStore';
 import type { AliasListItem, AliasWatchItem } from '@/types/alias';
 import { EyeIcon } from '@/components/alias/EyeIcon';
+import { VorStar } from '@/components/alias/vorUi';
 import { TableWatchRow } from '@/components/ui/tableUi';
 import { useSpyfallStore } from '@/store/spyfallStore';
 import { usePokerStore } from '@/store/pokerStore';
@@ -112,6 +113,8 @@ const SECTIONS: SectionDef[] = [
   {
     id: 'fun', title: 'გართობა', emoji: '🎉', accent: '#ff8c26',
     ids: [
+      // ვოროვსკოი ალიასი is the newest: first tile of the hub, paired with ბუნკერი.
+      'vor',
       // The newest joke games go first: the top of the hub is the first thing anybody sees.
       'bnk', 'one', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk',
       // ჭორიანი სოფელი pairs with ალიასი in its own row, right after ლუდო.
@@ -155,7 +158,7 @@ interface GameDef {
   kind: 'match' | 'launch';
   accent: string;
   emoji?: string;
-  logo?: 'iq' | 'logic' | 'ganab' | 'vspace' | 'philosophy' | 'uno' | 'codenames' | 'sage' | 'maxseal' | 'liar' | 'mafianight' | 'skittles' | 'yavela' | 'sensei' | 'toko' | 'ice' | 'bx' | 'gal' | 'tel' | 'auc' | 'trust' | 'one' | 'gsp' | 'bnk' | 'guess' | 'lk';
+  logo?: 'iq' | 'logic' | 'ganab' | 'vspace' | 'philosophy' | 'uno' | 'codenames' | 'sage' | 'maxseal' | 'liar' | 'mafianight' | 'skittles' | 'yavela' | 'sensei' | 'toko' | 'ice' | 'bx' | 'gal' | 'tel' | 'auc' | 'trust' | 'one' | 'gsp' | 'bnk' | 'guess' | 'lk' | 'vor';
   badge?: boolean;
   keywords: string;
   launch?: () => void;
@@ -172,7 +175,7 @@ function pushRecent(id: string): string[] {
 
 /** The hub tile of a game → the socket-room prefixes of the server's tables for it (server/src/gamesLive.ts). */
 const LIVE_PREFIXES: Record<string, string[]> = {
-  alias: ['alias'], auc: ['auc'], bx: ['bx'], checkers: ['ck'], codenames: ['cn'], draw: ['draw'], gal: ['gal'], guess: ['guess'],
+  alias: ['alias'], vor: ['vor'], auc: ['auc'], bx: ['bx'], checkers: ['ck'], codenames: ['cn'], draw: ['draw'], gal: ['gal'], guess: ['guess'],
   ice: ['ice'], joker: ['jk'], lies: ['lies'], lk: ['lk', 'ld'], ludo: ['ld'], sensei: ['sensei'], spyfall: ['spyfall'], sxvamafia: ['xm'],
   bnk: ['bnk'], one: ['one'], gsp: ['gsp'], tel: ['tel'], toko: ['toko'], trust: ['trust'], uno: ['uno'], watchparty: ['wp'], whosaid: ['whosaid'], www: ['www'], yavela: ['yavela'],
   blackout: ['blackout'], deathrun: ['deathrun'], mafia: ['mafia'],
@@ -404,6 +407,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   const handleBoCreate = () => boCreate(playerName, 8);
   const handleBoJoin = () => { if (boJoinCode.trim()) { boJoin(boJoinCode.trim().toUpperCase(), playerName); setBoJoinCode(''); } };
   const handleAlCreate = () => alCreate(playerName);
+  const handleVorCreate = () => alCreate(playerName, { pack: 'vor' });
   const handleAlJoin = () => { if (alJoinCode.trim()) { alJoin(alJoinCode.trim().toUpperCase(), playerName); setAlJoinCode(''); } };
   const handlePkCreate = () => pkCreate({
     smallBlind: pkBlind, bigBlind: pkBlind * 2, buyIn: pkBlind * 200, maxSeats: pkSeats,
@@ -509,13 +513,23 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     },
     alias: {
       accent: '#4d9fff', onCreate: handleAlCreate, loading: alLoading, joinCode: alJoinCode, setJoinCode: setAlJoinCode,
-      onJoin: handleAlJoin, codeMax: 6, codePh: 'XXXXXX', list: alList, error: alError, clearError: alClear,
+      onJoin: handleAlJoin, codeMax: 6, codePh: 'XXXXXX', list: alList.filter(m => m.pack !== 'vor'), error: alError, clearError: alClear,
       renderRow: (m, done) => <AliasRow key={m.id} match={m} onJoin={code => { recordRecent('alias'); alJoin(code, playerName); done(); }} />,
       // Asked first, in the middle of the screen: play, or watch.
       watch: {
-        list: alWatch, refresh: alWatchFetch,
+        list: alWatch.filter(m => m.pack !== 'vor'), refresh: alWatchFetch,
         onWatch: code => alSpectate(code, playerName),
         renderRow: (m, watch) => <AliasWatchRow key={m.id} match={m} onWatch={watch} />,
+      },
+    },
+    vor: {
+      accent: '#c0272d', onCreate: handleVorCreate, loading: alLoading, joinCode: alJoinCode, setJoinCode: setAlJoinCode,
+      onJoin: handleAlJoin, codeMax: 6, codePh: 'XXXXXX', list: alList.filter(m => m.pack === 'vor'), error: alError, clearError: alClear,
+      renderRow: (m, done) => <AliasRow key={m.id} match={m} accent="#c0272d" onJoin={code => { recordRecent('vor'); alJoin(code, playerName); done(); }} />,
+      watch: {
+        list: alWatch.filter(m => m.pack === 'vor'), refresh: alWatchFetch,
+        onWatch: code => alSpectate(code, playerName),
+        renderRow: (m, watch) => <AliasWatchRow key={m.id} match={m} accent="#c0272d" onWatch={watch} />,
       },
     },
     draw: {
@@ -562,6 +576,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
 
     { id: 'lies', title: 'ტყუილების ოსტატი', sub: 'მოატყუე ან იპოვე სიმართლე · 3-12 მოთ.', kind: 'match', accent: '#a855f7', logo: 'liar', emoji: '🎭', badge: true, keywords: 'lies ტყუილი fibbage ბლეფი bluff სიმართლე' },
     { id: 'alias', title: 'ალიასი', sub: 'გუნდური სიტყვების თამაში · 4-12 მოთ.', kind: 'match', accent: '#4d9fff', emoji: '🗣', badge: true, keywords: 'alias სიტყვები taboo' },
+    { id: 'vor', title: 'ვოროვსკოი ალიასი', sub: 'ქურდული სიტყვების მნიშვნელობა · 4-12 მოთ.', kind: 'match', accent: '#c0272d', logo: 'vor', emoji: '✯', badge: true, keywords: 'vor ვოროვსკოი ალიასი ქურდული ჟარგონი სლენგი ციხე alias' },
     { id: 'draw', title: 'დახაზე & გამოიცანი', sub: 'ხატავ და გამოიცნობ · 2-12 მოთ.', kind: 'match', accent: '#ff8c26', emoji: '🎨', badge: true, keywords: 'draw ხატვა pictionary' },
 
     { id: 'checkers', title: t.games.checkers.title, sub: t.games.checkers.subtitle, kind: 'match', accent: '#b06cff', emoji: '♟', keywords: 'checkers დამკა' },
@@ -609,18 +624,21 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   const matchesQ = (d: GameDef) => !q || d.title.toLowerCase().includes(q) || d.keywords.toLowerCase().includes(q) || d.sub.toLowerCase().includes(q);
   const liveCount = (d: GameDef) => d.kind === 'match' ? (MATCH[d.id]?.list.length ?? 0) : 0;
   const live = useGamesLive();
-  const atAlias = useAliasStore(x => !!x.match), atLies = useLiesStore(x => !!x.match), atDraw = useDrawStore(x => !!x.match),
+  const atAliasPack = useAliasStore(x => x.match?.pack ?? null), atLies = useLiesStore(x => !!x.match), atDraw = useDrawStore(x => !!x.match),
     atCn = useCodenamesStore(x => !!x.match), atSpy = useSpyfallStore(x => !!x.match), atWww = useWWWStore(x => !!x.match);
-  const myTable: Record<string, boolean> = { alias: atAlias, lies: atLies, draw: atDraw, codenames: atCn, spyfall: atSpy, www: atWww };
+  const atAlias = atAliasPack === 'alias', atVor = atAliasPack === 'vor';
+  const myTable: Record<string, boolean> = { alias: atAlias, vor: atVor, lies: atLies, draw: atDraw, codenames: atCn, spyfall: atSpy, www: atWww };
 
   /** The party games that can be put aside while their table is kept: back to the table, if this person is at one. */
   // @returnToTable
   const returnToTable = (id: string): boolean => {
     const stores: Record<string, { getState: () => { match: unknown; setMinimized: (minimized: boolean) => void } }> = {
-      alias: useAliasStore, lies: useLiesStore, draw: useDrawStore, codenames: useCodenamesStore, spyfall: useSpyfallStore, www: useWWWStore,
+      alias: useAliasStore, vor: useAliasStore, lies: useLiesStore, draw: useDrawStore, codenames: useCodenamesStore, spyfall: useSpyfallStore, www: useWWWStore,
     };
     const st = stores[id]?.getState();
     if (!st?.match) return false;
+    // One table store plays both games: a ვოროვსკოი table is not an ალიასი one.
+    if ((id === 'alias' || id === 'vor') && ((st.match as { pack?: string }).pack === 'vor') !== (id === 'vor')) return false;
     st.setMinimized(false);
     return true;
   };
@@ -1054,6 +1072,7 @@ function GameArt({ d, size }: { d: GameDef; size: number }) {
     case 'bnk':        return <BnkIcon size={size + 2} />;
     case 'one':        return <OneIcon size={size + 2} />;
     case 'gsp':        return <GspIcon size={size + 2} />;
+    case 'vor':        return <VorStar size={size + 2} />;
     case 'lk':         return <LkIcon size={size + 2} />;
     case 'guess':      return <GuessIcon size={size + 2} />;
     case 'ganab':      return <img src="/ganab-star.png" alt="" style={{ width: size * 0.72, height: size * 0.72, objectFit: 'contain' }} />;
@@ -1066,7 +1085,7 @@ function GameArt({ d, size }: { d: GameDef; size: number }) {
  * carried the badge, which is the same as none of them carrying it. Keep this
  * list short and prune it as things stop being new.
  */
-const NEW_GAMES = new Set(['bnk', 'one', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk', 'gsp', 'noir', 'mergeevo', 'logic', 'poker', 'trickortreat']);
+const NEW_GAMES = new Set(['vor', 'bnk', 'one', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk', 'gsp', 'noir', 'mergeevo', 'logic', 'poker', 'trickortreat']);
 
 function NumPicker({ label, values, value, onChange, accent }: { label: string; values: number[]; value: number; onChange: (n: number) => void; accent: string }) {
   return (
@@ -1214,7 +1233,7 @@ function LiesRow({ match, onJoin }: { match: LiesListItem; onJoin: (code: string
   );
 }
 
-function AliasRow({ match, onJoin }: { match: AliasListItem; onJoin: (code: string) => void }) {
+function AliasRow({ match, onJoin, accent = '#4d9fff' }: { match: AliasListItem; onJoin: (code: string) => void; accent?: string }) {
   return (
     <div className="flex items-center gap-3 px-2 py-2 rounded-xl" style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}>
       <div className="flex-1 min-w-0">
@@ -1227,14 +1246,14 @@ function AliasRow({ match, onJoin }: { match: AliasListItem; onJoin: (code: stri
       </div>
       <button onClick={() => onJoin(match.code)}
         className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
-        style={{ background: 'rgba(77,159,255,0.1)', border: '1px solid rgba(77,159,255,0.25)', color: '#4d9fff' }}>
+        style={{ background: `${accent}1a`, border: `1px solid ${accent}40`, color: accent }}>
         შეუერთდი
       </button>
     </div>
   );
 }
 
-function AliasWatchRow({ match, onWatch }: { match: AliasWatchItem; onWatch: (code: string) => void }) {
+function AliasWatchRow({ match, onWatch, accent = '#4d9fff' }: { match: AliasWatchItem; onWatch: (code: string) => void; accent?: string }) {
   const live = match.status === 'play';
   return (
     <div className="flex items-center gap-3 px-2 py-2 rounded-xl" style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}>
@@ -1251,7 +1270,7 @@ function AliasWatchRow({ match, onWatch }: { match: AliasWatchItem; onWatch: (co
       </div>
       <button onClick={() => onWatch(match.code)}
         className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
-        style={{ background: 'rgba(77,159,255,0.1)', border: '1px solid rgba(77,159,255,0.25)', color: '#4d9fff' }}>
+        style={{ background: `${accent}1a`, border: `1px solid ${accent}40`, color: accent }}>
         ყურება
       </button>
     </div>

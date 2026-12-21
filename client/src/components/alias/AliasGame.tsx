@@ -19,6 +19,8 @@ import { EyeIcon } from './EyeIcon';
 import { CrownIcon, DoorIcon } from './icons';
 import { PlayerAvatar } from './PlayerAvatar';
 import { PlayerMenu, type MenuTarget } from './PlayerMenu';
+import { VOR, VorStar, VorScoreStrip, VorExplainer, VorGuesser, VorReview, VorLobby, vorTeams } from './vorUi';
+import { fmtPts, type TeamLook } from './vorFormat';
 
 /**
  * ალიასი — team word game. Describer sees the word + ✓/skip; teammates guess
@@ -30,7 +32,7 @@ import { PlayerMenu, type MenuTarget } from './PlayerMenu';
  * finger), the clock and the chat redraw only themselves, and the voice state is read where it is shown.
  */
 // `gen` is "…'s turn" (ლურჯების რიგია), `erg` is "…won" (ლურჯებმა მოიგო): a name cannot just be given an ending.
-const TEAM = [
+const TEAM: TeamLook[] = [
   { name: 'ლურჯები', gen: 'ლურჯების', erg: 'ლურჯებმა', color: '#4d9fff', bg: 'rgba(77,159,255,0.12)', border: 'rgba(77,159,255,0.5)' },
   { name: 'წითლები', gen: 'წითლების', erg: 'წითლებმა', color: '#ff5d6c', bg: 'rgba(255,93,108,0.12)', border: 'rgba(255,93,108,0.5)' },
 ];
@@ -89,15 +91,16 @@ const AliasVoiceBar = memo(function AliasVoiceBar({ spectator }: { spectator: bo
  * here, not inside the table) and redraws only when what it shows changes, so a tap on a face is never aimed
  * at something that is rebuilt a moment later.
  */
-const Scoreboard = memo(function Scoreboard({ players, scores, activeTeam, playing, describerId, hostId, onPick }: {
-  players: Player[]; scores: AliasPublicState['scores']; activeTeam: number; playing: boolean; describerId: string | undefined; hostId: string; onPick: (p: Player) => void;
+const Scoreboard = memo(function Scoreboard({ players, scores, activeTeam, playing, describerId, hostId, onPick, teams }: {
+  players: Player[]; scores: AliasPublicState['scores']; activeTeam: number; playing: boolean; describerId: string | undefined; hostId: string; onPick: (p: Player) => void; teams: TeamLook[];
 }) {
+  const TEAM = teams;
   return (
     <div className="flex gap-2 justify-center">
       {[0, 1].map(t => (
         <div key={t} className="flex-1 rounded-xl px-3 py-2 text-center" style={{ background: TEAM[t]!.bg, border: `1px solid ${activeTeam === t && playing ? TEAM[t]!.color : 'transparent'}` }}>
-          <p className="font-mono text-[11px]" style={{ color: TEAM[t]!.color }}>{TEAM[t]!.name}</p>
-          <p className="font-display font-bold text-2xl" style={{ color: TEAM[t]!.color }}>{scores[t]}</p>
+          <p className="font-mono text-[11px] truncate" style={{ color: TEAM[t]!.color }}>{TEAM[t]!.name}</p>
+          <p className="font-display font-bold text-2xl" style={{ color: TEAM[t]!.color }}>{fmtPts(scores[t]!)}</p>
           <div className="flex flex-wrap justify-center gap-1 mt-1.5">
             {players.filter(p => p.team === t).map(p => (
               <button key={p.userId} onClick={() => onPick(p)} aria-label={p.nickname} className="relative active:scale-90 transition-transform"
@@ -114,13 +117,13 @@ const Scoreboard = memo(function Scoreboard({ players, scores, activeTeam, playi
 });
 
 /** What has been typed at the table. It follows the chat itself, so a new line redraws this list and nothing else. */
-const GuessChat = memo(function GuessChat() {
+const GuessChat = memo(function GuessChat({ teams }: { teams: TeamLook[] }) {
   const guesses = useAliasStore(s => s.guesses);
   const players = useAliasStore(s => s.match?.players);
   return (
     <div className="max-h-40 overflow-y-auto space-y-1 mb-2 px-1">
       {guesses.slice(-20).map((g, i) => (
-        <p key={i} className="font-mono text-[13px]"><span style={{ color: TEAM[g.team]!.color }}><TableName userId={players?.find(q => q.nickname === g.nickname)?.userId} name={g.nickname} />:</span> <span className="text-white/70">{g.text}</span></p>
+        <p key={i} className="font-mono text-[13px]"><span style={{ color: teams[g.team]!.color }}><TableName userId={players?.find(q => q.nickname === g.nickname)?.userId} name={g.nickname} />:</span> <span className="text-white/70">{g.text}</span></p>
       ))}
     </div>
   );
@@ -277,6 +280,10 @@ export function AliasGame() {
   const myId = match.myUserId;
   const amSpectator = match.amSpectator;
   const isHost = match.hostId === myId;
+  const vor = match.pack === 'vor' && !!match.vor;
+  const teams: TeamLook[] = vor ? vorTeams(match.vor!.teamNames) : TEAM;
+  const accent = vor ? VOR.red : '#4d9fff';
+  const turnOf = (t: number) => vor ? `რიგია: ${teams[t]!.name}` : `${teams[t]!.gen} რიგია`;
 
   const pickWatcher = (w: AliasPublicState['spectators'][number]) => {
     setShowWatchers(false);
@@ -292,10 +299,10 @@ export function AliasGame() {
   if (minimized) {
     return createPortal(
       <div className="fixed left-1/2 -translate-x-1/2 z-[330] flex items-center gap-1.5" style={{ top: 'calc(env(safe-area-inset-top, 0px) + 4px)', width: 'max-content', maxWidth: '96vw' }}>
-        <button onClick={() => setMinimized(false)} aria-label="ალიასში დაბრუნება"
+        <button onClick={() => setMinimized(false)} aria-label={vor ? 'ვოროვსკოი ალიასში დაბრუნება' : 'ალიასში დაბრუნება'}
           className="flex items-center rounded-full active:scale-95 transition-transform"
-          style={{ height: 32, gap: 6, padding: '0 12px 0 10px', whiteSpace: 'nowrap', background: 'linear-gradient(135deg, rgba(77,159,255,0.96), rgba(124,58,237,0.96))', boxShadow: '0 4px 16px rgba(77,159,255,0.4)', border: '1px solid rgba(255,255,255,0.25)' }}>
-          <span style={{ fontSize: 14, lineHeight: 1 }}>🗣</span>
+          style={{ height: 32, gap: 6, padding: '0 12px 0 10px', whiteSpace: 'nowrap', background: vor ? 'linear-gradient(135deg, rgba(143,29,36,0.97), rgba(40,10,14,0.97))' : 'linear-gradient(135deg, rgba(77,159,255,0.96), rgba(124,58,237,0.96))', boxShadow: vor ? '0 4px 16px rgba(192,39,45,0.45)' : '0 4px 16px rgba(77,159,255,0.4)', border: '1px solid rgba(255,255,255,0.25)' }}>
+          {vor ? <VorStar size={18} /> : <span style={{ fontSize: 14, lineHeight: 1 }}>🗣</span>}
           <PillStatus wake={wakeToast} finished={match.status === 'finished'} waiting={match.status === 'waiting'} endsAt={match.turn?.endsAt ?? null} />
           <span className="font-display font-bold" style={{ fontSize: 12, lineHeight: 1, color: '#fff' }}>· დაბრუნება ›</span>
         </button>
@@ -306,7 +313,7 @@ export function AliasGame() {
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-[500] flex flex-col select-none" style={{ background: '#0a0a18' }}
+    <div className="fixed inset-0 z-[500] flex flex-col select-none" style={{ background: vor ? VOR.ink : '#0a0a18' }} data-pack={match.pack}
       onTouchStart={e => e.stopPropagation()} onTouchEnd={e => e.stopPropagation()}>
       {/* Top bar */}
       <div className="flex items-center justify-between px-4 pt-[calc(env(safe-area-inset-top,0px)+10px)] pb-2 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
@@ -317,7 +324,7 @@ export function AliasGame() {
             <DoorIcon size={17} />
             <span className="font-mono text-[12px]">უკან</span>
           </button>
-          <span className="text-[14px] font-display font-bold tracking-wide text-white">🗣 ალიასი</span>
+          <span className="flex items-center gap-1.5 text-[14px] font-display font-bold tracking-wide text-white">{vor ? <><VorStar size={22} /> <span className="whitespace-nowrap">ვოროვსკოი</span></> : '🗣 ალიასი'}</span>
         </div>
         <div className="flex items-center gap-2">
           <AdminsHere ids={[...match.players.map(p => p.userId), ...match.spectators.map(w => w.userId)]} />
@@ -342,11 +349,12 @@ export function AliasGame() {
 
       {livekitEnabled && match.status !== 'finished' && <AliasVoiceBar spectator={amSpectator} />}
 
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="flex-1 overflow-y-auto p-4" style={vor ? { paddingBottom: 96 } : undefined}>
         <div className="max-w-md mx-auto">
 
           {/* ══ LOBBY ══ */}
-          {match.status === 'waiting' && (
+          {match.status === 'waiting' && vor && <VorLobby match={match} teams={teams} pickPlayer={pickPlayer} spectator={amSpectator} />}
+          {match.status === 'waiting' && !vor && (
             <div className="pt-2">
               <p className="text-center text-4xl mb-2">🗣</p>
               <p className="text-center font-mono text-[12px] text-white/40 mb-1">გაუზიარე კოდი მეგობრებს</p>
@@ -357,8 +365,8 @@ export function AliasGame() {
 
               <div className="flex gap-2 mb-4">
                 {[0, 1].map(t => (
-                  <div key={t} className="flex-1 rounded-xl p-3" style={{ background: TEAM[t]!.bg, border: `1px solid ${TEAM[t]!.border}` }}>
-                    <p className="font-display font-bold text-sm mb-2 text-center" style={{ color: TEAM[t]!.color }}>{TEAM[t]!.name}</p>
+                  <div key={t} className="flex-1 rounded-xl p-3" style={{ background: teams[t]!.bg, border: `1px solid ${teams[t]!.border}` }}>
+                    <p className="font-display font-bold text-sm mb-2 text-center" style={{ color: teams[t]!.color }}>{teams[t]!.name}</p>
                     <div className="space-y-1">
                       {match.players.filter(p => p.team === t).map(p => (
                         <button key={p.userId} onClick={() => pickPlayer(p)} className="w-full flex items-center justify-center gap-2 py-1 rounded-lg active:scale-[0.98] transition-transform">
@@ -398,11 +406,12 @@ export function AliasGame() {
           {match.status === 'play' && (
             <div className="pt-1">
               <div className="mb-4">
-                <Scoreboard players={match.players} scores={match.scores} activeTeam={match.activeTeam} playing describerId={match.turn?.describerId} hostId={match.hostId} onPick={pickPlayer} />
+                {vor && match.turn ? <VorScoreStrip teams={teams} scores={match.scores} activeTeam={match.activeTeam} endsAt={match.turn.endsAt} /> : <Scoreboard players={match.players} scores={match.scores} activeTeam={match.activeTeam} playing describerId={match.turn?.describerId} hostId={match.hostId} onPick={pickPlayer} teams={teams} />}
               </div>
 
               {/* Between turns — waiting for the next describer to start */}
-              {!match.turn && (
+              {!match.turn && vor && match.vor!.review && <VorReview match={match} teams={teams} />}
+              {!match.turn && !(vor && match.vor!.review) && (
                 <div className="text-center pt-6">
                   {match.lastTurnLog && match.lastTurnLog.length > 0 && (
                     <div className="mb-6 rounded-xl p-3" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
@@ -416,16 +425,16 @@ export function AliasGame() {
                       </div>
                     </div>
                   )}
-                  <p className="font-display font-bold text-lg mb-1" style={{ color: TEAM[match.activeTeam]!.color }}>{TEAM[match.activeTeam]!.gen} რიგია</p>
+                  <p className="font-display font-bold text-lg mb-1" style={{ color: teams[match.activeTeam]!.color }}>{turnOf(match.activeTeam)}</p>
                   {match.nextDescriberId === myId ? (
                     <>
-                      <p className="font-mono text-[13px] text-white/50 mb-6">შენ აღწერ სიტყვებს — შენი გუნდი გამოიცნობს</p>
-                      <button onClick={() => { startTurn(); haptic('success'); }} className="px-10 py-4 rounded-2xl font-display font-bold text-lg text-white" style={{ background: `linear-gradient(135deg, ${TEAM[match.activeTeam]!.color}, #7c3aed)` }}>
+                      <p className="font-mono text-[13px] text-white/50 mb-6">{vor ? 'შენ ხსნი მნიშვნელობას — შენი გუნდი გამოიცნობს' : 'შენ აღწერ სიტყვებს — შენი გუნდი გამოიცნობს'}</p>
+                      <button onClick={() => { startTurn(); haptic('success'); }} data-testid="alias-start-turn" className="px-10 py-4 rounded-2xl font-display font-bold text-lg text-white" style={{ background: `linear-gradient(135deg, ${teams[match.activeTeam]!.color}, ${vor ? '#7d1419' : '#7c3aed'})` }}>
                         დაწყება ▶
                       </button>
                     </>
                   ) : (
-                    <p className="font-mono text-[14px] text-white/50 mt-4">აღწერს: <b style={{ color: TEAM[match.activeTeam]!.color }}>{(() => { const d = match.players.find(p => p.userId === match.nextDescriberId); return d ? <TableName userId={d.userId} name={d.nickname} /> : '…'; })()}</b></p>
+                    <p className="font-mono text-[14px] text-white/50 mt-4">{vor ? 'ხსნის' : 'აღწერს'}: <b style={{ color: teams[match.activeTeam]!.color }}>{(() => { const d = match.players.find(p => p.userId === match.nextDescriberId); return d ? <TableName userId={d.userId} name={d.nickname} /> : '…'; })()}</b></p>
                   )}
                 </div>
               )}
@@ -434,14 +443,15 @@ export function AliasGame() {
               {match.turn && (
                 <>
                   {/* Timer */}
-                  <div className="text-center mb-4">
-                    <TurnClock endsAt={match.turn.endsAt} />
-                  </div>
+                  {!vor && <div className="text-center mb-4"><TurnClock endsAt={match.turn.endsAt} /></div>}
 
-                  {match.amDescriber ? (
+                  {vor ? (match.amDescriber
+                    ? <VorExplainer vor={match.vor!} color={teams[match.turn.team]!.color} />
+                    : <VorGuesser vor={match.vor!} teamColor={teams[match.turn.team]!.color} describerName={match.turn.describerName} myTeamPlays={match.myTeam === match.turn.team} spectator={amSpectator} />
+                  ) : match.amDescriber ? (
                     <div className="text-center">
                       <p className="font-mono text-[12px] text-white/40 mb-3">აღწერე ეს სიტყვა (თავად სიტყვა არ თქვა!):</p>
-                      <div className="rounded-2xl py-10 px-4 mb-6" style={{ background: 'rgba(255,255,255,0.05)', border: `2px solid ${TEAM[match.turn.team]!.color}66` }}>
+                      <div className="rounded-2xl py-10 px-4 mb-6" style={{ background: 'rgba(255,255,255,0.05)', border: `2px solid ${teams[match.turn.team]!.color}66` }}>
                         <p className="font-display font-bold text-white break-words" style={{ fontSize: wordSize(match.myWord), lineHeight: 1.15 }}>{match.myWord}</p>
                       </div>
                       <div className="flex gap-3">
@@ -456,7 +466,7 @@ export function AliasGame() {
                     </div>
                   ) : (
                     <div className="text-center">
-                      <p className="font-mono text-[13px] text-white/50 mb-1">აღწერს: <b style={{ color: TEAM[match.turn.team]!.color }}>{match.turn.describerName}</b></p>
+                      <p className="font-mono text-[13px] text-white/50 mb-1">აღწერს: <b style={{ color: teams[match.turn.team]!.color }}>{match.turn.describerName}</b></p>
                       {amSpectator
                         ? <p className="font-display font-bold text-lg text-white/80 mb-4">🎧 უსმენ — გამოიცანი გონებაში</p>
                         : match.myTeam === match.turn.team
@@ -468,7 +478,7 @@ export function AliasGame() {
 
                   {/* Guess chat */}
                   <div className="mt-6">
-                    <GuessChat />
+                    <GuessChat teams={teams} />
                     {!match.amDescriber && !amSpectator && <GuessBox nickname={nickname} />}
                   </div>
                 </>
@@ -478,17 +488,17 @@ export function AliasGame() {
 
           {/* ══ FINISHED ══ */}
           {match.status === 'finished' && !match.dissolved && (
-            <GameResults title="ალიასი" accent="#4d9fff" mine={myId} isHost={isHost} spectator={amSpectator} onRematch={() => rematch()} onLobby={() => { void toLobbyTable('alias', match.id); }} onExit={() => leaveMatch()} shareTitle="ალიასი · voidmafia.one" testId="alias-results"
-              highlights={[{ icon: '🏆', label: `${TEAM[match.winner ?? 0]!.erg} მოიგო`, who: `${match.scores[0]} : ${match.scores[1]}` }]}
-              rows={match.players.map(p => ({ userId: p.userId, name: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, place: match.winner === null || match.winner === p.team ? 1 : 2, extra: TEAM[p.team]!.erg }))} />
+            <GameResults title={vor ? 'ვოროვსკოი ალიასი' : 'ალიასი'} accent={accent} mine={myId} isHost={isHost} spectator={amSpectator} onRematch={() => rematch()} onLobby={() => { void toLobbyTable('alias', match.id); }} onExit={() => leaveMatch()} shareTitle={vor ? 'ვოროვსკოი ალიასი · voidmafia.one' : 'ალიასი · voidmafia.one'} testId="alias-results"
+              highlights={[{ icon: '🏆', label: vor ? `${teams[match.winner ?? 0]!.name} — გამარჯვებული` : `${teams[match.winner ?? 0]!.erg} მოიგო`, who: `${fmtPts(match.scores[0])} : ${fmtPts(match.scores[1])}` }]}
+              rows={match.players.map(p => ({ userId: p.userId, name: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, place: match.winner === null || match.winner === p.team ? 1 : 2, extra: teams[p.team]!.erg }))} />
           )}
           {match.status === 'finished' && match.dissolved && (
             <div className="text-center pt-10">
               <p className="text-5xl mb-3">{match.dissolved ? '🚪' : '🏆'}</p>
               {match.dissolved
                 ? <p className="font-display font-bold text-xl mb-2 text-white">თამაში დასრულდა — მოთამაშემ დატოვა</p>
-                : <p className="font-display font-bold text-2xl mb-2" style={{ color: TEAM[match.winner ?? 0]!.color }}>{TEAM[match.winner ?? 0]!.erg} მოიგო!</p>}
-              <p className="font-mono text-[14px] text-white/50 mb-8">{match.scores[0]} : {match.scores[1]}</p>
+                : <p className="font-display font-bold text-2xl mb-2" style={{ color: teams[match.winner ?? 0]!.color }}>{teams[match.winner ?? 0]!.erg} მოიგო!</p>}
+              <p className="font-mono text-[14px] text-white/50 mb-8">{fmtPts(match.scores[0])} : {fmtPts(match.scores[1])}</p>
               <div className="flex flex-col gap-2.5 items-stretch max-w-[280px] mx-auto">
                 {isHost && <button onClick={() => rematch()} className="py-3 rounded-xl font-display font-bold text-sm text-white" style={{ background: 'linear-gradient(135deg,#4d9fff,#7c3aed)' }}>თავიდან</button>}
                 <button onClick={() => leaveMatch()} className="py-3 rounded-xl font-mono text-sm text-white/50" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>გასვლა</button>
@@ -498,8 +508,8 @@ export function AliasGame() {
         </div>
       </div>
 
-      <RoomGuide game="alias" accent={"#4d9fff"} spectator={amSpectator} phase={match.status === 'waiting' ? 'lobby' : match.status === 'finished' ? 'over' : 'playing'} />
-      <TableDock prefix="alias" matchId={match.id} meId={myId} hostId={match.hostId} canModerate={!!match.canModerate} playing={match.status !== 'waiting' && match.status !== 'finished'} over={match.status === 'finished'} myTurn={match.turn?.describerId === myId} />
+      <RoomGuide game={vor ? 'vor' : 'alias'} accent={accent} spectator={amSpectator} phase={match.status === 'waiting' ? 'lobby' : match.status === 'finished' ? 'over' : 'playing'} />
+      <TableDock prefix="alias" accent={accent} matchId={match.id} meId={myId} hostId={match.hostId} canModerate={!!match.canModerate} playing={match.status !== 'waiting' && match.status !== 'finished'} over={match.status === 'finished'} myTurn={match.turn?.describerId === myId} />
       {showWatchers && <WatchersSheet watchers={match.spectators} myId={myId} onPick={pickWatcher} onClose={() => setShowWatchers(false)} />}
 
       {watchToast && (

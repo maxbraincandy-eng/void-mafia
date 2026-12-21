@@ -165,7 +165,10 @@ export function registerTableExtras<M extends Table>(io: AppServer, socket: AppS
 }
 
 /** What the lobby and chat events need of a game: it can be a game that does not use the rest of the kit (alias). */
-export type LobbyChatAdapter<M extends Table> = Pick<TableAdapter<M>, 'prefix' | 'room' | 'getMatch' | 'settle' | 'lobby' | 'noChat' | 'reactGate'>;
+export type LobbyChatAdapter<M extends Table> = Pick<TableAdapter<M>, 'prefix' | 'room' | 'getMatch' | 'settle' | 'lobby' | 'noChat' | 'reactGate'> & {
+  /** When a game's rooms are not all `room('')…` (a game with two room prefixes): every start a table's room can have. */
+  roomBases?: string[];
+};
 
 /** `<prefix>:terminate`, `:to_lobby` (and the return after a while), `:tchat`, `:tchat_hist`, `:tchat_mute`. */
 export function registerTableLobbyChat<M extends Table>(io: AppServer, socket: AppSocket, a: LobbyChatAdapter<M>): void {
@@ -215,12 +218,12 @@ export function registerTableLobbyChat<M extends Table>(io: AppServer, socket: A
   if (socket.getMaxListeners() < 40) socket.setMaxListeners(40);
   /** 📡 A seated player dropped: the table is told once, and told when he is back (or the wait is over). */
   socket.on('disconnecting', () => {
-    const base = a.room('');
-    const rooms = [...socket.rooms].filter(r => r.startsWith(base) && r.length > base.length);
+    const bases = a.roomBases ?? [a.room('')];
+    const rooms = [...socket.rooms].filter(r => bases.some(b => r.startsWith(b) && r.length > b.length));
     const sid = socket.id;
     setTimeout(() => {
       for (const room of rooms) {
-        const id = room.slice(base.length);
+        const id = room.slice(room.indexOf(':') + 1);
         const p = a.getMatch(id)?.players.find(x => x.socketId === sid && !x.connected);
         if (!p) continue;
         drops.drop(`${a.prefix}:${id}:${p.userId}`, p.nickname,

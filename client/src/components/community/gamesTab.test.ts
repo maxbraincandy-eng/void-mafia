@@ -83,12 +83,13 @@ test('the games added most recently are reachable', () => {
   }
 });
 
-test('ბუნკერი is the first thing in the hub (and the first of the NEW ones), აზაზელი right after it', () => {
-  assert.equal(SECTION[0], 'bnk');
-  assert.equal(SECTION[1], 'one');
+test('ვოროვსკოი ალიასი is the first thing in the hub, ბუნკერი second (its row-mate), აზაზელი after it', () => {
+  assert.equal(SECTION[0], 'vor');
+  assert.equal(SECTION[1], 'bnk');
+  assert.equal(SECTION[2], 'one');
   assert.ok(CATALOGUE.includes('bnk'));
   const newGames = /const NEW_GAMES = new Set\(\[([^\]]*)\]/.exec(src)?.[1] ?? '';
-  assert.ok(/^\s*'bnk'/.test(newGames), 'it leads the NEW rail');
+  assert.ok(/^\s*'vor',\s*'bnk'/.test(newGames), 'ვოროვსკოი leads the NEW rail, ბუნკერი follows');
   assert.ok(/'one'/.test(newGames));
 });
 
@@ -106,18 +107,18 @@ test('ჭორიანი სოფელი sits right after ლუდო, in
 });
 
 test('დაასწარი სკიტლსებს follows them, and the other games keep their order', () => {
-  assert.equal(SECTION[2], 'skittles');
+  assert.equal(SECTION[3], 'skittles');
   assert.ok(SECTION.indexOf('skittles') < SECTION.indexOf('checkers'));
 });
 
 test('ყაველას თავგადასავალი sits right beside it, fourth in the hub', () => {
-  assert.equal(SECTION[3], 'yavela');
+  assert.equal(SECTION[4], 'yavela');
   assert.ok(SECTION.indexOf('yavela') < SECTION.indexOf('checkers'));
 });
 
 test('სენსეის კუჭები comes fifth, right after the other two', () => {
   // Asked for in this order: დაასწარი სკიტლსებს, then ყაველას თავგადასავალი, and then this one.
-  assert.equal(SECTION[4], 'sensei');
+  assert.equal(SECTION[5], 'sensei');
   assert.ok(SECTION.indexOf('sensei') < SECTION.indexOf('checkers'));
 });
 
@@ -148,4 +149,22 @@ test('მაფიის აუქციონი is right after გატეხ
   assert.ok(CATALOGUE.includes('trust'));
   assert.equal(SECTION[SECTION.indexOf('trust') + 1], 'guess');
   assert.ok(CATALOGUE.includes('guess'));
+});
+
+test('ვოროვსკოი ალიასი is the very first tile, NEW, and leaves no lone tile in the middle of the grid', () => {
+  assert.equal(SECTION.indexOf('vor'), 0);
+  assert.equal(SECTION.filter(x => x === 'vor').length, 1);
+  assert.ok(CATALOGUE.includes('vor'));
+  const newGames = /const NEW_GAMES = new Set\(\[([^\]]*)\]/.exec(src)?.[1] ?? '';
+  assert.ok(/'vor'/.test(newGames), 'it carries the NEW badge');
+  // Two to a row: out of season (no October tile) the games section is an even number, so only the very last tile
+  // could ever stand alone; ბუნკერი is vor's row-mate.
+  const fun = SECTION.slice(0, SECTION.indexOf('word')).filter(id => id !== 'trickortreat');
+  assert.equal(fun.length % 2, 0, `the games section has ${fun.length} tiles: one would stand alone`);
+});
+
+test('the hub knows how to count and open a ვოროვსკოი table', () => {
+  assert.ok(/vor: \['vor'\]/.test(src), 'no live-count prefix for it');
+  assert.ok(/pack: 'vor'/.test(src), 'the tile does not create a vor table');
+  assert.ok(/logo: 'vor'/.test(src) && /case 'vor':/.test(src), 'it has no icon');
 });

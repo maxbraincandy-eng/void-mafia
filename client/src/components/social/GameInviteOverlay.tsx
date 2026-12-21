@@ -36,12 +36,12 @@ interface GameInvite { game: string; code: string; fromName: string; fromAvatar:
 
 const GAME_LABEL: Record<string, string> = {
   checkers: 'შაშკი', ludo: 'ლუდო', uno: 'UNO', joker: 'ჯოკერი', www: 'ვინ იქნება მილიონერი',
-  lies: 'ტყუილების ოსტატი', spyfall: 'ჯაშუში', codenames: 'Codenames', alias: 'ალიასი', draw: 'დახაზე & გამოიცანი',
+  lies: 'ტყუილების ოსტატი', spyfall: 'ჯაშუში', codenames: 'Codenames', alias: 'ალიასი', vor: 'ვოროვსკოი ალიასი', draw: 'დახაზე & გამოიცანი',
   sxvamafia: 'მაფია ჰოსტით', poker: 'სოციალური პოკერი', sensei: 'სენსეის კუჭები', yavela: 'ყაველას თავგადასავალი', toko: 'თოკო და ქაშაყუნები', ice: 'ყინულის ბიძგი', bx: 'ბალისტიქსი', gal: 'გალერეა', tel: 'გატეხილი ტელეფონი', auc: 'მაფიის აუქციონი', trust: 'ნდობა თუ ღალატი', bnk: 'ბუნკერი', one: 'აზაზელი', gsp: 'ჭორიანი სოფელი', lk: 'ლუდო', guess: 'გამოიცანი მოთამაშე',
 };
 const GAME_EMOJI: Record<string, string> = {
   checkers: '⚪', ludo: '🎲', uno: '🎴', joker: '🃏', www: '❓',
-  lies: '🎭', spyfall: '🕵️', codenames: '🔤', alias: '🗣', draw: '🎨', sxvamafia: '🎬',
+  lies: '🎭', spyfall: '🕵️', codenames: '🔤', alias: '🗣', vor: '✯', draw: '🎨', sxvamafia: '🎬',
   poker: '♠️', sensei: '🥟', yavela: '🏆', toko: '🎣', ice: '🧊', bx: '⚽', gal: '🎨', tel: '📞', auc: '💰', trust: '🤝', bnk: '☢️', one: '😈', gsp: '🗣️', lk: '🎲', guess: '🕵️',
 };
 
@@ -106,7 +106,7 @@ export function GameInviteOverlay() {
       game === 'lies' ? useLiesStore.getState().joinMatch :
       game === 'spyfall' ? useSpyfallStore.getState().joinMatch :
       game === 'codenames' ? useCodenamesStore.getState().joinMatch :
-      game === 'alias' ? useAliasStore.getState().joinMatch :
+      game === 'alias' || game === 'vor' ? useAliasStore.getState().joinMatch :
       game === 'draw' ? useDrawStore.getState().joinMatch :
       game === 'sxvamafia' ? useSxvaMafiaStore.getState().joinMatch :
       // Poker joins by code with no nickname argument, so the shared

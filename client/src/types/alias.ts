@@ -1,5 +1,20 @@
 // ალიასი — client mirrors of server/src/services/aliasService.ts.
 export type AliasStatus = 'waiting' | 'play' | 'finished';
+/** The same table engine plays two games: ალიასი and ვოროვსკოი ალიასი. */
+export type AliasPack = 'alias' | 'vor';
+export type VorMark = 'ok' | 'half' | 'skip';
+export interface VorRoundCard { word: string; meaning: string; status: VorMark }
+/** ვოროვსკოი: the meaning is in here for the explainer only; the review is for the whole table. */
+export interface VorView {
+  teamNames: [string, string];
+  skipPenalty: 0 | 1;
+  packSize: number;
+  imported: number;
+  word: string | null;
+  meaning: string | null;
+  progress: { ok: number; half: number; skip: number };
+  review: { team: 0 | 1; describerId: string; describerName: string; cards: VorRoundCard[]; delta: number } | null;
+}
 
 /** How someone looks at the table. `avatar` is the emoji they chose; `avatarUrl` the picture, if they set one. */
 export interface AliasLook { avatar: string; avatarUrl: string | null; frame: string | null }
@@ -9,6 +24,8 @@ export interface AliasPublicPlayer extends AliasLook { userId: string; nickname:
 export interface AliasPublicState {
   id: string;
   code: string;
+  pack: AliasPack;
+  vor: VorView | null;
   status: AliasStatus;
   hostId: string;
   maxPlayers: number;
@@ -34,7 +51,7 @@ export interface AliasPublicState {
   round: number;
 }
 
-export interface AliasListItem { id: string; code: string; hostName: string; playerCount: number; maxPlayers: number; status: AliasStatus }
+export interface AliasListItem { id: string; code: string; pack: AliasPack; hostName: string; playerCount: number; maxPlayers: number; status: AliasStatus }
 /** A table that can be watched: in its lobby or in play. */
 export interface AliasWatchItem extends AliasListItem { spectatorCount: number }
 export interface AliasGuess { nickname: string; team: 0 | 1; text: string; ts: number }

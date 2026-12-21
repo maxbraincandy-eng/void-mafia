@@ -1382,6 +1382,7 @@ const INVITABLE_GAMES: Record<string, { name: string; emoji: string }> = {
   spyfall:   { name: 'ჯაშუში',                emoji: '🕵️' },
   codenames: { name: 'Codenames',             emoji: '🔤' },
   alias:     { name: 'ალიასი',                emoji: '🗣' },
+  vor:       { name: 'ვოროვსკოი ალიასი',      emoji: '✯' },
   draw:      { name: 'დახაზე & გამოიცანი',    emoji: '🎨' },
   sxvamafia: { name: 'მაფია ჰოსტით',          emoji: '🎬' },
   poker:     { name: 'სოციალური პოკერი',      emoji: '♠️' },

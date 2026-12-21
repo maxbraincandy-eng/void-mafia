@@ -10,6 +10,7 @@ import {
   leaveMatch, startMatch, startTurn, markWord, endTurn, rematch, disconnectSocket, getSafeState,
   resumeForUser, allMatches, spectateMatch, leaveSpectator, isSpectator, listWatchable,
   kickFromTable, transferHost, nudge, tableOf, type AliasMatch, type AliasWho,
+  setVorSettings, importVorWords, resetVorWords, markVor, flipVorCard, confirmVorReview,
 } from './services/aliasService.js';
 import { registerTableLobbyChat } from './lib/tableSockets.js';
 import { emitToPlayers, socketForUser } from './lib/liveSocket.js';
@@ -17,17 +18,28 @@ import { trackCompletion, ADAPTERS } from './services/gameProgressService.js';
 import { getPlayer, getActiveMute } from './services/playerService.js';
 import { lightAvatar } from './lib/avatarUrl.js';
 import { canDo, logKick } from './services/moderationService.js';
+import { kingRecord } from './services/kingStats.js';
 
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 type AppServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 
-const ROOM = (id: string) => `alias:${id}`;
+/**
+ * The socket room of a table. ვოროვსკოი tables sit in `vor:<id>` so the Games hub counts their people apart
+ * from ალიასი's; the events are the same `alias:*` ones for both.
+ */
+const ROOM = (id: string) => `${getMatch(id)?.pack === 'vor' ? 'vor' : 'alias'}:${id}`;
+const leaveRooms = (socket: AppSocket, id: string) => { socket.leave(`alias:${id}`); socket.leave(`vor:${id}`); };
 function userId(socket: AppSocket): string { return socket.data.profileId ?? socket.id; }
 
 function broadcastState(io: AppServer, matchId: string): void {
   const m = getMatch(matchId);
   if (!m) return;
   trackCompletion(ADAPTERS.alias, m);
+  // ვოროვსკოი pays King points once a game: two teams, the winners and the losers.
+  if (m.vor && m.status === 'finished' && m.winner !== null && !m.dissolved && !m.vor.kingPaid) {
+    m.vor.kingPaid = true;
+    void kingRecord('vor', { at: Date.now(), players: m.players.map(p => ({ userId: p.userId, won: p.team === m.winner })), teams: 2 });
+  }
   // Resolved by identity so a reconnected player keeps receiving state — see
   // lib/liveSocket. The audience gets the same broadcast, each viewer's own version of it.
   emitToPlayers(io, [...m.players, ...m.spectators], 'alias:state', p => getSafeState(m, p.userId), (p, sid) => {
@@ -83,7 +95,7 @@ function standUp(io: AppServer, socket: AppSocket, matchId: string): void {
   if (!cur) return;
   const me = userId(socket);
   const m = isSpectator(cur, me) ? leaveSpectator(matchId, me) : leaveMatch(matchId, me);
-  socket.leave(ROOM(matchId));
+  leaveRooms(socket, matchId);
   settle(io, matchId, m);
 }
 
@@ -102,12 +114,12 @@ export function registerAliasHandlers(io: AppServer, socket: AppSocket): void {
 
   socket.on('alias:list' as any, (cb: (r: any) => void) => { try { cb(ok(listMatches())); } catch (e: any) { cb(err(e.message)); } });
 
-  socket.on('alias:create' as any, async (data: { nickname?: string; maxPlayers?: number; targetScore?: number; roundSeconds?: number }, cb: (r: any) => void) => {
+  socket.on('alias:create' as any, async (data: { nickname?: string; maxPlayers?: number; targetScore?: number; roundSeconds?: number; pack?: string }, cb: (r: any) => void) => {
     try {
       const nickname = String(data?.nickname ?? 'Host').trim().slice(0, 24) || 'Host';
       leaveOtherTable(io, socket);
       const who = await whoIs(uid());
-      const m = createMatch(uid(), socket.id, nickname, { maxPlayers: Number(data?.maxPlayers ?? 8), targetScore: Number(data?.targetScore ?? 30), roundSeconds: Number(data?.roundSeconds ?? 60) }, who);
+      const m = createMatch(uid(), socket.id, nickname, { maxPlayers: Number(data?.maxPlayers ?? 8), targetScore: Number(data?.targetScore ?? 30), roundSeconds: Number(data?.roundSeconds ?? 60), pack: data?.pack === 'vor' ? 'vor' : 'alias' }, who);
       socket.join(ROOM(m.id));
       broadcastList(io);
       cb(ok(getSafeState(m, uid())));
@@ -131,7 +143,7 @@ export function registerAliasHandlers(io: AppServer, socket: AppSocket): void {
   });
 
   registerTableLobbyChat<AliasMatch>(io, socket, {
-    prefix: 'alias', room: ROOM, getMatch, settle: (_io, id, m) => { if (m) { broadcastState(io, id); } broadcastList(io); },
+    prefix: 'alias', room: ROOM, roomBases: ['alias:', 'vor:'], getMatch, settle: (_io, id, m) => { if (m) { broadcastState(io, id); } broadcastList(io); },
     lobby: { all: allMatches, get: getMatch, over: 'finished', lobby: 'waiting', rematch },
   });
 
@@ -193,7 +205,7 @@ export function registerAliasHandlers(io: AppServer, socket: AppSocket): void {
       if (!res) return cb(err('Cannot remove them'));
       const gone = socketForUser(io, res.target.userId, res.target.socketId);
       gone?.emit('alias:kicked' as any, { by: asHost ? 'host' : 'staff' });
-      gone?.leave(ROOM(matchId));
+      if (gone) leaveRooms(gone, matchId);
       // Staff acting on a table they do not run leave a trace in the moderation log, like a kick anywhere else.
       if (!asHost) void logKick(uid(), actorName, res.target.userId, res.target.nickname, matchId, 'Alias — removed from the table').catch(() => {});
       settle(io, matchId, res.match);
@@ -245,6 +257,53 @@ export function registerAliasHandlers(io: AppServer, socket: AppSocket): void {
       if (!m) return cb(err('Cannot mark'));
       broadcastState(io, matchId);
       if (m.status === 'finished') { clearTurnTimer(matchId); broadcastList(io); }
+      cb(ok(null));
+    } catch (e: any) { cb(err(e.message)); }
+  });
+
+  // ── ვოროვსკოი ალიასი ──────────────────────────────────────────────
+  // Every one of these is checked in the service against who the sender really is; the client's say-so counts for nothing.
+
+  /** The host sets the table up in the lobby. */
+  socket.on('alias:vor_settings' as any, (data: { matchId: string; roundSeconds?: number; targetScore?: number; skipPenalty?: number; teamNames?: string[] }, cb: (r: any) => void) => {
+    try { const m = setVorSettings(String(data?.matchId), uid(), data ?? {}); if (!m) return cb(err('Cannot change')); broadcastState(io, m.id); cb(ok(null)); }
+    catch (e: any) { cb(err(e.message)); }
+  });
+
+  /** The host brings his own word list (JSON) — replacing the default or added to it. */
+  socket.on('alias:vor_import' as any, (data: { matchId: string; json: string; mode?: string }, cb: (r: any) => void) => {
+    try {
+      const r = importVorWords(String(data?.matchId), uid(), data?.json, data?.mode);
+      if ('error' in r) return cb(err(r.error));
+      broadcastState(io, r.match.id);
+      cb(ok({ added: r.added, duplicates: r.duplicates, total: r.match.vor?.cards.length ?? 0 }));
+    } catch (e: any) { cb(err(e.message)); }
+  });
+
+  socket.on('alias:vor_reset_words' as any, (data: { matchId: string }, cb: (r: any) => void) => {
+    try { const m = resetVorWords(String(data?.matchId), uid()); if (!m) return cb(err('Cannot reset')); broadcastState(io, m.id); cb(ok(null)); }
+    catch (e: any) { cb(err(e.message)); }
+  });
+
+  /** The explainer settles the card: ok · half · skip. */
+  socket.on('alias:vor_mark' as any, (data: { matchId: string; mark: string }, cb: (r: any) => void) => {
+    try { const m = markVor(String(data?.matchId), uid(), data?.mark); if (!m) return cb(err('Cannot mark')); broadcastState(io, m.id); cb(ok(null)); }
+    catch (e: any) { cb(err(e.message)); }
+  });
+
+  /** The host flips one word of the review. */
+  socket.on('alias:vor_flip' as any, (data: { matchId: string; index: number }, cb: (r: any) => void) => {
+    try { const m = flipVorCard(String(data?.matchId), uid(), data?.index); if (!m) return cb(err('Cannot change')); broadcastState(io, m.id); cb(ok(null)); }
+    catch (e: any) { cb(err(e.message)); }
+  });
+
+  /** The host confirms the points; the next team's turn begins (or the game ends). */
+  socket.on('alias:vor_confirm' as any, (data: { matchId: string }, cb: (r: any) => void) => {
+    try {
+      const m = confirmVorReview(String(data?.matchId), uid());
+      if (!m) return cb(err('Cannot confirm'));
+      broadcastState(io, m.id);
+      if (m.status === 'finished') broadcastList(io);
       cb(ok(null));
     } catch (e: any) { cb(err(e.message)); }
   });
