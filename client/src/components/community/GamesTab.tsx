@@ -1,5 +1,6 @@
 import { useShallow } from 'zustand/react/shallow';
 import { PrivateToggle } from '@/components/ui/TablePrivacy';
+import { Button, IconButton, Icon, Modal, RoomRow, StatusPill, CodeInput, Toast, Chip } from '@/components/ui/kit';
 import { JOIN_BY_CODE } from '@/lib/tablePrivacy';
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { emitWithAck } from '@/lib/socket';
@@ -680,19 +681,19 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
       <div className="flex items-center" style={{ gap: 8 }}>
         {searchOpen ? (
           <>
-            <div className="flex-1 min-w-0 flex items-center" style={{ height: 56, gap: 8, padding: '0 14px', borderRadius: 16, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(124,156,255,0.5)' }}>
-              <span aria-hidden className="text-white/40" style={{ fontSize: 15 }}>🔍</span>
-              <input autoFocus data-testid="games-search" value={query} onChange={e => setQuery(e.target.value)} placeholder="მოძებნე თამაში…"
-                className="flex-1 min-w-0 bg-transparent font-mono text-white placeholder-white/30 outline-none" style={{ fontSize: 14 }} />
-              {query && <button onClick={() => setQuery('')} aria-label="გასუფთავება" className="text-white/50" style={{ width: 32, height: 44 }}>✕</button>}
+            <div className="flex-1 min-w-0 flex items-center" style={{ height: 56, gap: 8, padding: '0 6px 0 14px', borderRadius: 16, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(124,156,255,0.5)' }}>
+              <Icon name="search" size={18} style={{ opacity: 0.5, flexShrink: 0 }} />
+              <input autoFocus data-testid="games-search" value={query} onChange={e => setQuery(e.target.value)} placeholder="მოძებნე თამაში…" aria-label="თამაშის ძიება"
+                className="flex-1 min-w-0 bg-transparent font-mono text-white placeholder-white/30 outline-none" style={{ fontSize: 16 }} />
+              {query && <IconButton icon="close" label="გასუფთავება" size="sm" onClick={() => setQuery('')} />}
             </div>
-            <button onClick={() => { setSearchOpen(false); setQuery(''); }} aria-label="ძიების დახურვა" className="font-mono" style={{ ...iconBtn, fontSize: 12 }}>დახ.</button>
+            <button onClick={() => { setSearchOpen(false); setQuery(''); }} aria-label="ძიების დახურვა" className="flex items-center justify-center active:scale-95 transition-transform" style={iconBtn}><Icon name="close" size={20} /></button>
           </>
         ) : (
           <>
             <div className="flex-1 min-w-0"><KingOfGamesCard /></div>
             <button onClick={() => setSearchOpen(true)} aria-label="ძიება" data-testid="games-search-btn" className="flex items-center justify-center active:scale-95 transition-transform" style={iconBtn}>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+              <Icon name="search" size={22} />
             </button>
           </>
         )}
@@ -772,38 +773,19 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
       {/* ── Centered launcher modal for match games ───────────────────── */}
       {/* Portaled to <body>: an ancestor transform would otherwise re-anchor
           the fixed overlay to the page (forcing the user to scroll to it). */}
-      {createPortal(
-      <AnimatePresence>
-        {sheet && MATCH[sheet] && (
-          <motion.div className="fixed inset-0 z-[520] flex items-center justify-center px-4 py-6 overflow-y-auto" style={{ background: 'rgba(4,4,10,0.72)' }}
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setSheet(null)}
-            onTouchStart={e => e.stopPropagation()} onTouchEnd={e => e.stopPropagation()}>
-            <motion.div className="w-full max-w-lg rounded-3xl p-5 my-auto max-h-[calc(100vh-48px)] overflow-y-auto" onClick={e => e.stopPropagation()}
-              initial={{ y: 24, scale: 0.96, opacity: 0 }} animate={{ y: 0, scale: 1, opacity: 1 }} exit={{ y: 24, scale: 0.96, opacity: 0 }}
-              style={{ background: 'rgba(12,10,24,0.99)', border: `1px solid ${MATCH[sheet].accent}55`, boxShadow: `0 18px 60px rgba(0,0,0,0.6), 0 0 40px ${MATCH[sheet].accent}18` }}>
-              {(() => {
-                const d = byId(sheet)!; const cfg = MATCH[sheet];
-                return (
-                  <>
-                    <div className="flex items-center gap-3 mb-4">
-                      <div className="w-11 h-11 rounded-xl flex items-center justify-center overflow-hidden" style={{ background: `${cfg.accent}1f` }}>
-                        {d.logo === 'mafianight' ? <img src="/mafia-night.webp" alt="" className="w-11 h-11 object-contain" /> : d.logo === 'logic' ? <LogicLogo size={42} label={false} /> : <span className="text-2xl">{d.emoji}</span>}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="font-display font-bold text-white text-base leading-tight">{d.title}</p>
-                        <p className="font-mono text-[11px] text-white/40 truncate">{d.sub}</p>
-                      </div>
-                      <button onClick={() => setSheet(null)} className="w-8 h-8 rounded-full flex items-center justify-center text-white/50" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>✕</button>
-                    </div>
-                    <MatchLauncher cfg={cfg} privacy={['uno', 'www', 'blackout', 'spyfall', 'lies', 'alias', 'vor', 'draw', 'codenames'].includes(sheet)} onDone={() => setSheet(null)} onRecord={() => recordRecent(sheet)} />
-                  </>
-                );
-              })()}
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>,
-      document.body)}
+      {sheet && MATCH[sheet] && (() => {
+        const d = byId(sheet)!; const cfg = MATCH[sheet];
+        return (
+          <Modal open onClose={() => setSheet(null)} accent={cfg.accent} size="lg" title={d.title} subtitle={d.sub}
+            lead={<div className="w-11 h-11 rounded-xl flex items-center justify-center overflow-hidden flex-shrink-0" style={{ background: `${cfg.accent}1f` }}>
+              {d.logo === 'mafianight' ? <img src="/mafia-night.webp" alt="" className="w-11 h-11 object-contain" /> : d.logo === 'logic' ? <LogicLogo size={42} label={false} /> : <span className="text-2xl">{d.emoji}</span>}
+            </div>}>
+            <div style={{ paddingBottom: 8 }}>
+              <MatchLauncher cfg={cfg} privacy={['uno', 'www', 'blackout', 'spyfall', 'lies', 'alias', 'vor', 'draw', 'codenames'].includes(sheet)} onDone={() => setSheet(null)} onRecord={() => recordRecent(sheet)} />
+            </div>
+          </Modal>
+        );
+      })()}
 
       {/* Overlays */}
       {voidIqOpen && <Suspense fallback={null}><VoidIQHub onClose={() => setVoidIqOpen(false)} /></Suspense>}
@@ -867,10 +849,10 @@ function GameTile({ d, at, open, isNew, onOpen }: { d: GameDef; at: number; open
       <span className="flex-1 min-w-0">
         <span className="block font-display font-bold text-white" style={{ fontSize: 12.5, lineHeight: 1.2, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' }}>{d.title}</span>
         {at > 0
-          ? <span className="flex items-center font-mono font-bold" style={{ gap: 5, fontSize: 10, marginTop: 2, color: '#ff6b85' }}><span className="vm-gh-dot" />{at} თამაშობს</span>
+          ? <span className="flex items-center font-mono font-bold" style={{ gap: 5, fontSize: 11, marginTop: 2, color: '#ff6b85' }}><span className="vm-gh-dot" />{at} თამაშობს</span>
           : open > 0
-          ? <span className="block font-mono truncate" style={{ fontSize: 10, marginTop: 2, color: '#7fe0a0' }}>● {open} ღია</span>
-          : <span className="block font-mono truncate text-white/35" style={{ fontSize: 10, marginTop: 2 }}>{d.sub}</span>}
+          ? <span className="block font-mono truncate" style={{ fontSize: 11, marginTop: 2, color: '#7fe0a0' }}>● {open} ღია</span>
+          : <span className="block font-mono truncate text-white/35" style={{ fontSize: 11, marginTop: 2 }}>{d.sub}</span>}
       </span>
     </button>
   );
@@ -954,29 +936,21 @@ function MatchLauncher({ cfg, privacy, onDone, onRecord }: { cfg: LauncherCfg; p
   if (cfg.watch && mode === 'watch') return <WatchScreen cfg={cfg} watch={cfg.watch} onBack={() => setMode('choose')} onDone={onDone} onRecord={onRecord} />;
   return (
     <div className="space-y-3">
-      {cfg.watch && <button onClick={() => setMode('choose')} className="font-mono text-[12px] text-white/40">‹ უკან</button>}
+      {cfg.watch && <Button variant="ghost" size="sm" icon="back" onClick={() => setMode('choose')} style={{ marginLeft: -8 }}>უკან</Button>}
       {cfg.extra}
       {privacy && <PrivateToggle accent={cfg.accent} />}
-      <button onClick={create} disabled={cfg.loading}
-        className="w-full py-3 rounded-2xl font-display font-bold text-white text-sm disabled:opacity-50"
-        style={{ background: `linear-gradient(135deg, ${cfg.accent}, #5e5ce6)` }}>
-        {cfg.loading ? '…' : '＋ შექმნა'}
-      </button>
-      <p className="font-mono text-[11px] uppercase tracking-widest text-white/25" style={{ marginBottom: -4 }}>{JOIN_BY_CODE}</p>
+      <Button block size="lg" accent={cfg.accent} loading={cfg.loading} icon="plus" onClick={create}>შექმნა</Button>
+      <p className="vmk-over">{JOIN_BY_CODE}</p>
       <div className="flex gap-2">
-        <input value={cfg.joinCode} onChange={e => cfg.setJoinCode(e.target.value.toUpperCase())} onKeyDown={e => { if (e.key === 'Enter') join(); }}
-          placeholder={cfg.codePh} maxLength={cfg.codeMax} aria-label={JOIN_BY_CODE} data-testid="join-code-input"
-          className="flex-1 min-w-0 bg-transparent font-mono text-sm text-white placeholder-white/20 outline-none px-3 py-2.5 rounded-xl border border-white/15 focus:border-white/35 transition-colors tracking-widest" />
-        <button onClick={join} disabled={!cfg.joinCode.trim() || cfg.loading} data-testid="join-code-go"
-          className="px-5 py-2.5 rounded-xl font-mono text-xs uppercase tracking-wider transition-all active:scale-95 disabled:opacity-40"
-          style={{ background: `${cfg.accent}22`, border: `1px solid ${cfg.accent}66`, color: cfg.accent }}>
-          შეუერთდი
-        </button>
+        <div className="flex-1 min-w-0">
+          <CodeInput value={cfg.joinCode} onChange={cfg.setJoinCode} onSubmit={join} placeholder={cfg.codePh} length={cfg.codeMax} accent={cfg.accent} aria-label={JOIN_BY_CODE} data-testid="join-code-input" />
+        </div>
+        <Button variant="tonal" accent={cfg.accent} onClick={join} disabled={!cfg.joinCode.trim() || cfg.loading} data-testid="join-code-go" style={{ height: 48 }}>შეუერთდი</Button>
       </div>
-      {cfg.error && <p className="font-mono text-[12px] text-neon-red" onClick={cfg.clearError}>{cfg.error}</p>}
+      {cfg.error && <div onClick={cfg.clearError}><Toast inline tone="danger">{String(cfg.error)}</Toast></div>}
       {cfg.list.length > 0 && (
-        <div className="space-y-1 max-h-56 overflow-y-auto pt-1">
-          <p className="font-mono text-[11px] uppercase tracking-widest text-white/25">ღია თამაშები</p>
+        <div className="space-y-2 overflow-y-auto pt-1" style={{ maxHeight: '38dvh' }}>
+          <p className="vmk-over">ღია თამაშები</p>
           {cfg.list.map((m: any) => cfg.renderRow(m, onDone))}
         </div>
       )}
@@ -988,17 +962,17 @@ function MatchLauncher({ cfg, privacy, onDone, onRecord }: { cfg: LauncherCfg; p
 function PlayOrWatch({ accent, onPlay, onWatch }: { accent: string; onPlay: () => void; onWatch: () => void }) {
   return (
     <div className="space-y-3 py-1">
-      <button onClick={onPlay} className="w-full py-5 rounded-2xl text-center active:scale-[0.98] transition-transform"
+      <button onClick={onPlay} className="vmk w-full py-5 rounded-2xl text-center active:scale-[0.98] transition-transform"
         style={{ background: `linear-gradient(135deg, ${accent}, #5e5ce6)` }}>
-        <span className="block text-3xl leading-none mb-1.5">🎮</span>
+        <span className="flex justify-center mb-1.5 text-white"><Icon name="gamepad" size={32} /></span>
         <span className="block font-display font-bold text-white text-lg">თამაში</span>
-        <span className="block font-mono text-[11px] text-white/75 mt-0.5">შექმენი ან შეუერთდი</span>
+        <span className="block font-mono text-[12px] text-white/80 mt-0.5">შექმენი ან შეუერთდი</span>
       </button>
-      <button onClick={onWatch} className="w-full py-5 rounded-2xl text-center active:scale-[0.98] transition-transform"
+      <button onClick={onWatch} className="vmk w-full py-5 rounded-2xl text-center active:scale-[0.98] transition-transform"
         style={{ background: 'rgba(255,255,255,0.04)', border: `1px solid ${accent}66` }}>
         <span className="flex justify-center mb-1.5"><EyeIcon size={30} color={accent} /></span>
         <span className="block font-display font-bold text-white text-lg">ყურება</span>
-        <span className="block font-mono text-[11px] text-white/50 mt-0.5">უყურე და მოუსმინე</span>
+        <span className="block font-mono text-[12px] text-white/60 mt-0.5">უყურე და მოუსმინე</span>
       </button>
     </div>
   );
@@ -1028,26 +1002,20 @@ function WatchScreen({ cfg, watch, onBack, onDone, onRecord }: {
 
   return (
     <div className="space-y-3">
-      <button onClick={onBack} className="font-mono text-[12px] text-white/40">‹ უკან</button>
+      <Button variant="ghost" size="sm" icon="back" onClick={onBack} style={{ marginLeft: -8 }}>უკან</Button>
       <div className="flex items-center gap-2">
         <EyeIcon size={18} color={cfg.accent} />
-        <p className="font-mono text-[12px] text-white/50">უყურე და მოუსმინე — შენი ხმა არავის ესმის</p>
+        <p className="font-mono text-[12px] text-white/60">უყურე და მოუსმინე — შენი ხმა არავის ესმის</p>
       </div>
       <div className="flex gap-2">
-        <input value={cfg.joinCode} onChange={e => cfg.setJoinCode(e.target.value.toUpperCase())} onKeyDown={e => { if (e.key === 'Enter') byCode(); }}
-          placeholder={cfg.codePh} maxLength={cfg.codeMax}
-          className="flex-1 min-w-0 bg-transparent font-mono text-sm text-white placeholder-white/20 outline-none px-3 py-2.5 rounded-xl border border-white/15 focus:border-white/35 transition-colors tracking-widest" />
-        <button onClick={byCode} disabled={!cfg.joinCode.trim() || busy}
-          className="px-5 py-2.5 rounded-xl font-mono text-xs uppercase tracking-wider transition-all active:scale-95 disabled:opacity-40"
-          style={{ background: `${cfg.accent}22`, border: `1px solid ${cfg.accent}66`, color: cfg.accent }}>
-          ყურება
-        </button>
+        <div className="flex-1 min-w-0"><CodeInput value={cfg.joinCode} onChange={cfg.setJoinCode} onSubmit={byCode} placeholder={cfg.codePh} length={cfg.codeMax} accent={cfg.accent} aria-label="კოდი" /></div>
+        <Button variant="tonal" accent={cfg.accent} onClick={byCode} disabled={!cfg.joinCode.trim() || busy} style={{ height: 48 }}>ყურება</Button>
       </div>
-      {cfg.error && <p className="font-mono text-[12px] text-neon-red" onClick={cfg.clearError}>{cfg.error}</p>}
-      <div className="space-y-1 max-h-56 overflow-y-auto pt-1">
-        <p className="font-mono text-[11px] uppercase tracking-widest text-white/25">თამაშები</p>
+      {cfg.error && <div onClick={cfg.clearError}><Toast inline tone="danger">{String(cfg.error)}</Toast></div>}
+      <div className="space-y-2 overflow-y-auto pt-1" style={{ maxHeight: '38dvh' }}>
+        <p className="vmk-over">თამაშები</p>
         {watch.list.length === 0
-          ? <p className="font-mono text-[12px] text-white/30 py-3 text-center">ახლა ყურებადი თამაში არ არის</p>
+          ? <p className="font-mono text-[13px] text-white/45 py-4 text-center">ახლა ყურებადი თამაში არ არის</p>
           : watch.list.map((m: any) => watch.renderRow(m, code => { void go(code); }))}
       </div>
     </div>
@@ -1106,82 +1074,34 @@ const NEW_GAMES = new Set(['mfn', 'vor', 'bnk', 'one', 'skittles', 'yavela', 'se
 function NumPicker({ label, values, value, onChange, accent }: { label: string; values: number[]; value: number; onChange: (n: number) => void; accent: string }) {
   return (
     <div className="flex items-center gap-2 flex-wrap">
-      <span className="font-mono text-[12px] text-white/30 uppercase tracking-wider">{label}:</span>
-      {values.map(n => (
-        <button key={n} onClick={() => onChange(n)} className="px-2.5 py-0.5 rounded-full font-mono text-[12px] transition-all"
-          style={{ background: value === n ? `${accent}33` : 'rgba(255,255,255,0.03)', border: `1px solid ${value === n ? accent : 'rgba(255,255,255,0.08)'}`, color: value === n ? accent : 'rgba(255,255,255,0.35)' }}>
-          {n}
-        </button>
-      ))}
+      <span className="vmk-over" style={{ margin: 0 }}>{label}:</span>
+      {values.map(n => <Chip key={n} selected={value === n} accent={accent} onClick={() => onChange(n)}>{n}</Chip>)}
     </div>
   );
 }
+
+/** The hub's room-list row — one layout for every game (kit RoomRow): host/title, spaced code, players, status; one clear 44px action in the game's colour. */
+const Players = ({ n, max, suffix }: { n: number; max?: number; suffix?: string }) => <><Icon name="users" size={13} />{n}{max ? `/${max}` : ''}{suffix ? ` ${suffix}` : ''}</>;
+const RowAction = ({ accent, onClick, quiet, children }: { accent: string; onClick: () => void; quiet?: boolean; children: React.ReactNode }) => (
+  <Button size="sm" variant={quiet ? 'secondary' : 'tonal'} accent={accent} onClick={onClick}>{children}</Button>
+);
+const LIVE = <StatusPill tone="live">მიმდინარეობს</StatusPill>;
 
 function CheckersRow({ match, onJoin }: { match: CheckersMatchListItem; onJoin: (code: string) => void }) {
   const t = useT();
   return (
-    <div className="flex items-center gap-3 px-2 py-2 rounded-xl"
-      style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}>
-      <div className="flex-1 min-w-0">
-        <p className="font-mono text-xs text-white">
-          {match.redName} vs {match.blackName ?? <span className="text-white/30">{t.games.checkers.waiting}</span>}
-        </p>
-        <span className="font-mono text-[12px] text-white/25 tracking-widest">{match.code}</span>
-      </div>
-      {match.status === 'waiting' && (
-        <button onClick={() => onJoin(match.code)}
-          className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
-          style={{ background: 'rgba(0,245,255,0.1)', border: '1px solid rgba(0,245,255,0.25)', color: '#00f5ff' }}>
-          {t.games.checkers.join}
-        </button>
-      )}
-      {match.status === 'active' && (
-        <button onClick={() => onJoin(match.code)}
-          className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
-          style={{ background: 'rgba(155,0,255,0.08)', border: '1px solid rgba(155,0,255,0.2)', color: '#c084fc' }}>
-          {t.games.checkers.spectate}
-        </button>
-      )}
-    </div>
+    <RoomRow accent="#00f5ff" title={<>{match.redName} vs {match.blackName ?? <span style={{ opacity: 0.5 }}>{t.games.checkers.waiting}</span>}</>} code={match.code}
+      action={match.status === 'waiting' ? <RowAction accent="#00f5ff" onClick={() => onJoin(match.code)}>{t.games.checkers.join}</RowAction>
+        : match.status === 'active' ? <RowAction accent="#c084fc" quiet onClick={() => onJoin(match.code)}>{t.games.checkers.spectate}</RowAction> : undefined} />
   );
 }
 
 function CodenamesRow({ match, onJoin }: { match: CnListItem; onJoin: (code: string) => void }) {
-  return (
-    <div className="flex items-center gap-3 px-2 py-2 rounded-xl" style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}>
-      <div className="flex-1 min-w-0">
-        <p className="font-mono text-xs text-white truncate">{match.hostName}</p>
-        <div className="flex items-center gap-2 mt-0.5">
-          <span className="font-mono text-[12px] text-white/25 tracking-widest">{match.code}</span>
-          <span className="font-mono text-[12px] text-white/20">{match.playerCount}/{match.maxPlayers}</span>
-        </div>
-      </div>
-      <button onClick={() => onJoin(match.code)}
-        className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
-        style={{ background: 'rgba(155,0,255,0.1)', border: '1px solid rgba(155,0,255,0.25)', color: '#c084fc' }}>
-        შეუერთდი
-      </button>
-    </div>
-  );
+  return <RoomRow accent="#25c8f2" title={match.hostName} code={match.code} meta={[<Players n={match.playerCount} max={match.maxPlayers} />]} action={<RowAction accent="#25c8f2" onClick={() => onJoin(match.code)}>შეუერთდი</RowAction>} />;
 }
 
 function DrawRow({ match, onJoin }: { match: DrawListItem; onJoin: (code: string) => void }) {
-  return (
-    <div className="flex items-center gap-3 px-2 py-2 rounded-xl" style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}>
-      <div className="flex-1 min-w-0">
-        <p className="font-mono text-xs text-white truncate">{match.hostName}</p>
-        <div className="flex items-center gap-2 mt-0.5">
-          <span className="font-mono text-[12px] text-white/25 tracking-widest">{match.code}</span>
-          <span className="font-mono text-[12px] text-white/20">{match.playerCount}/{match.maxPlayers}</span>
-        </div>
-      </div>
-      <button onClick={() => onJoin(match.code)}
-        className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
-        style={{ background: 'rgba(255,140,38,0.1)', border: '1px solid rgba(255,140,38,0.25)', color: '#ff8c26' }}>
-        შეუერთდი
-      </button>
-    </div>
-  );
+  return <RoomRow accent="#ff8c26" title={match.hostName} code={match.code} meta={[<Players n={match.playerCount} max={match.maxPlayers} />]} action={<RowAction accent="#ff8c26" onClick={() => onJoin(match.code)}>შეუერთდი</RowAction>} />;
 }
 
 /**
@@ -1191,224 +1111,63 @@ function DrawRow({ match, onJoin }: { match: DrawListItem; onJoin: (code: string
  * A lobby row is where a social product either reads as social or does not.
  */
 function PokerRow({ table, onJoin }: { table: any; onJoin: (code: string) => void }) {
-  return (
-    <div className="flex items-center gap-3 px-2 py-2 rounded-xl" style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}>
-      <div className="flex-1 min-w-0">
-        <p className="font-mono text-xs text-white truncate">{table.name}</p>
-        <div className="flex items-center gap-2 mt-0.5">
-          <span className="font-mono text-[12px] text-white/25 tracking-widest">{table.code}</span>
-          <span className="font-mono text-[12px] text-white/20">{table.seated}/{table.maxSeats}</span>
-          <span className="font-mono text-[12px] text-white/20">{table.smallBlind}/{table.bigBlind}</span>
-        </div>
-      </div>
-      <button onClick={() => onJoin(table.code)}
-        className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
-        style={{ background: 'rgba(56,189,248,0.1)', border: '1px solid rgba(56,189,248,0.25)', color: '#38bdf8' }}>
-        შესვლა
-      </button>
-    </div>
-  );
+  return <RoomRow accent="#38bdf8" title={table.name} code={table.code} meta={[<Players n={table.seated} max={table.maxSeats} />, <>{table.smallBlind}/{table.bigBlind}</>]} action={<RowAction accent="#38bdf8" onClick={() => onJoin(table.code)}>შესვლა</RowAction>} />;
 }
 
 function SpyfallRow({ match, onJoin }: { match: SpyfallListItem; onJoin: (code: string) => void }) {
-  return (
-    <div className="flex items-center gap-3 px-2 py-2 rounded-xl" style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}>
-      <div className="flex-1 min-w-0">
-        <p className="font-mono text-xs text-white truncate">{match.hostName}</p>
-        <div className="flex items-center gap-2 mt-0.5">
-          <span className="font-mono text-[12px] text-white/25 tracking-widest">{match.code}</span>
-          <span className="font-mono text-[12px] text-white/20">{match.playerCount}/{match.maxPlayers}</span>
-        </div>
-      </div>
-      <button onClick={() => onJoin(match.code)}
-        className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
-        style={{ background: 'rgba(255,45,85,0.1)', border: '1px solid rgba(255,45,85,0.25)', color: '#ff5d6c' }}>
-        შეუერთდი
-      </button>
-    </div>
-  );
+  return <RoomRow accent="#ff5d6c" title={match.hostName} code={match.code} meta={[<Players n={match.playerCount} max={match.maxPlayers} />]} action={<RowAction accent="#ff5d6c" onClick={() => onJoin(match.code)}>შეუერთდი</RowAction>} />;
 }
 
 function LiesRow({ match, onJoin }: { match: LiesListItem; onJoin: (code: string) => void }) {
-  return (
-    <div className="flex items-center gap-3 px-2 py-2 rounded-xl" style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}>
-      <div className="flex-1 min-w-0">
-        <p className="font-mono text-xs text-white truncate">{match.hostName}</p>
-        <div className="flex items-center gap-2 mt-0.5">
-          <span className="font-mono text-[12px] text-white/25 tracking-widest">{match.code}</span>
-          <span className="font-mono text-[12px] text-white/20">{match.playerCount}/{match.maxPlayers}</span>
-          {match.status !== 'waiting' && <span className="font-mono text-[12px]" style={{ color: '#7fe0a0' }}>● მიმდინარეობს</span>}
-        </div>
-      </div>
-      <button onClick={() => onJoin(match.code)}
-        className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
-        style={{ background: 'rgba(168,85,247,0.12)', border: '1px solid rgba(168,85,247,0.3)', color: '#c084fc' }}>
-        შეუერთდი
-      </button>
-    </div>
-  );
+  return <RoomRow accent="#c084fc" title={match.hostName} code={match.code} meta={[<Players n={match.playerCount} max={match.maxPlayers} />]} status={match.status !== 'waiting' ? LIVE : undefined} action={<RowAction accent="#c084fc" onClick={() => onJoin(match.code)}>შეუერთდი</RowAction>} />;
 }
 
 function AliasRow({ match, onJoin, accent = '#4d9fff' }: { match: AliasListItem; onJoin: (code: string) => void; accent?: string }) {
-  return (
-    <div className="flex items-center gap-3 px-2 py-2 rounded-xl" style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}>
-      <div className="flex-1 min-w-0">
-        <p className="font-mono text-xs text-white truncate">{match.hostName}</p>
-        <div className="flex items-center gap-2 mt-0.5">
-          <span className="font-mono text-[12px] text-white/25 tracking-widest">{match.code}</span>
-          <span className="font-mono text-[12px] text-white/20">{match.playerCount}/{match.maxPlayers}</span>
-          {match.status !== 'waiting' && <span className="font-mono text-[12px]" style={{ color: '#7fe0a0' }}>● მიმდინარეობს</span>}
-        </div>
-      </div>
-      <button onClick={() => onJoin(match.code)}
-        className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
-        style={{ background: `${accent}1a`, border: `1px solid ${accent}40`, color: accent }}>
-        შეუერთდი
-      </button>
-    </div>
-  );
+  return <RoomRow accent={accent} title={match.hostName} code={match.code} meta={[<Players n={match.playerCount} max={match.maxPlayers} />]} status={match.status !== 'waiting' ? LIVE : undefined} action={<RowAction accent={accent} onClick={() => onJoin(match.code)}>შეუერთდი</RowAction>} />;
 }
 
 function AliasWatchRow({ match, onWatch, accent = '#4d9fff' }: { match: AliasWatchItem; onWatch: (code: string) => void; accent?: string }) {
   const live = match.status === 'play';
   return (
-    <div className="flex items-center gap-3 px-2 py-2 rounded-xl" style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}>
-      <div className="flex-1 min-w-0">
-        <p className="font-mono text-xs text-white truncate">{match.hostName}</p>
-        <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-          <span className="font-mono text-[12px] text-white/25 tracking-widest">{match.code}</span>
-          <span className="font-mono text-[12px] text-white/20">{match.playerCount}/{match.maxPlayers}</span>
-          <span className="font-mono text-[11px]" style={{ color: live ? '#7fe0a0' : 'rgba(255,255,255,0.35)' }}>{live ? '● მიმდინარეობს' : 'ლობი'}</span>
-          {match.spectatorCount > 0 && (
-            <span className="inline-flex items-center gap-1 font-mono text-[11px] text-white/40"><EyeIcon size={11} color="rgba(255,255,255,0.4)" />{match.spectatorCount}</span>
-          )}
-        </div>
-      </div>
-      <button onClick={() => onWatch(match.code)}
-        className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
-        style={{ background: `${accent}1a`, border: `1px solid ${accent}40`, color: accent }}>
-        ყურება
-      </button>
-    </div>
+    <RoomRow accent={accent} title={match.hostName} code={match.code}
+      meta={[<Players n={match.playerCount} max={match.maxPlayers} />, ...(match.spectatorCount > 0 ? [<><Icon name="eye" size={13} />{match.spectatorCount}</>] : [])]}
+      status={live ? LIVE : <StatusPill dot={false}>ლობი</StatusPill>} action={<RowAction accent={accent} onClick={() => onWatch(match.code)}>ყურება</RowAction>} />
   );
 }
 
 function BlackoutRow({ match, onJoin }: { match: BlackoutListItem; onJoin: (code: string) => void }) {
   const t = useT();
-  return (
-    <div className="flex items-center gap-3 px-2 py-2 rounded-xl"
-      style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}>
-      <div className="flex-1 min-w-0">
-        <p className="font-mono text-xs text-white truncate">{match.hostName}</p>
-        <div className="flex items-center gap-2 mt-0.5">
-          <span className="font-mono text-[12px] text-white/25 tracking-widest">{match.code}</span>
-          <span className="font-mono text-[12px] text-white/20">{match.playerCount}/{match.maxPlayers} {t.commB.plAbbr}</span>
-        </div>
-      </div>
-      <button onClick={() => onJoin(match.code)}
-        className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
-        style={{ background: 'rgba(255,211,77,0.1)', border: '1px solid rgba(255,211,77,0.25)', color: '#ffd34d' }}>
-        {t.games.blackout.join}
-      </button>
-    </div>
-  );
+  return <RoomRow accent="#ffd34d" title={match.hostName} code={match.code} meta={[<Players n={match.playerCount} max={match.maxPlayers} suffix={t.commB.plAbbr} />]} action={<RowAction accent="#ffd34d" onClick={() => onJoin(match.code)}>{t.games.blackout.join}</RowAction>} />;
 }
 
 function WWWRow({ match, onJoin, onWatch }: { match: WWWListItem; onJoin: (code: string) => void; onWatch: (code: string) => void }) {
   const t = useT();
-  const isWaiting = match.status === 'waiting';
   return (
-    <div className="flex items-center gap-3 px-2 py-2 rounded-xl"
-      style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}>
-      <div className="flex-1 min-w-0">
-        <p className="font-mono text-xs text-white truncate">{match.hostNickname}</p>
-        <div className="flex items-center gap-2 mt-0.5">
-          <span className="font-mono text-[12px] text-white/25 tracking-widest">{match.code}</span>
-          <span className="font-mono text-[12px] text-white/20">{match.playerCount} {t.commB.plAbbr}</span>
-          <span className="font-mono text-[12px] text-white/20">{match.questionsCount} {t.commB.qAbbr}</span>
-        </div>
-      </div>
-      {isWaiting ? (
-        <button onClick={() => onJoin(match.code)}
-          className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
-          style={{ background: 'rgba(168,85,247,0.1)', border: '1px solid rgba(168,85,247,0.25)', color: '#c084fc' }}>
-          {t.games.www.join}
-        </button>
-      ) : (
-        <button onClick={() => onWatch(match.code)}
-          className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
-          style={{ background: 'rgba(168,85,247,0.06)', border: '1px solid rgba(168,85,247,0.15)', color: 'rgba(192,132,252,0.6)' }}>
-          {t.games.www.spectate}
-        </button>
-      )}
-    </div>
+    <RoomRow accent="#c084fc" title={match.hostNickname} code={match.code} meta={[<Players n={match.playerCount} suffix={t.commB.plAbbr} />, <>{match.questionsCount} {t.commB.qAbbr}</>]}
+      action={match.status === 'waiting'
+        ? <RowAction accent="#c084fc" onClick={() => onJoin(match.code)}>{t.games.www.join}</RowAction>
+        : <RowAction accent="#c084fc" quiet onClick={() => onWatch(match.code)}>{t.games.www.spectate}</RowAction>} />
   );
 }
 
 function UnoRow({ match, onJoin, onSpectate }: { match: UnoListItem; onJoin: (code: string) => void; onSpectate: (code: string) => void }) {
   const t = useT();
   const canJoin = match.status === 'waiting' && match.playerCount < match.maxPlayers;
-  const isActive = match.status === 'active';
   return (
-    <div className="flex items-center gap-3 px-2 py-2 rounded-xl"
-      style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}>
-      <div className="flex-1 min-w-0">
-        <p className="font-mono text-xs text-white truncate">
-          {match.playerNicknames.length > 0 ? match.playerNicknames.join(', ') : '—'}
-        </p>
-        <div className="flex items-center gap-2 mt-0.5">
-          <span className="font-mono text-[12px] text-white/25 tracking-widest">{match.code}</span>
-          <span className="font-mono text-[12px] text-white/20">{match.playerCount}/{match.maxPlayers}</span>
-          {match.status === 'waiting' && <span className="font-mono text-[12px] text-white/20">{t.games.uno.waitingForPlayers}</span>}
-        </div>
-      </div>
-      {canJoin && (
-        <button onClick={() => onJoin(match.code)}
-          className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
-          style={{ background: 'rgba(255,100,0,0.12)', border: '1px solid rgba(255,100,0,0.3)', color: '#fb923c' }}>
-          {t.games.uno.join}
-        </button>
-      )}
-      {isActive && (
-        <button onClick={() => onSpectate(match.code)}
-          className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
-          style={{ background: 'rgba(155,0,255,0.08)', border: '1px solid rgba(155,0,255,0.2)', color: '#c084fc' }}>
-          {t.games.uno.spectate}
-        </button>
-      )}
-    </div>
+    <RoomRow accent="#fb923c" title={match.playerNicknames.length > 0 ? match.playerNicknames.join(', ') : '—'} code={match.code}
+      meta={[<Players n={match.playerCount} max={match.maxPlayers} />]} status={match.status === 'waiting' ? <StatusPill tone="open" dot={false}>{t.games.uno.waitingForPlayers}</StatusPill> : undefined}
+      action={canJoin ? <RowAction accent="#fb923c" onClick={() => onJoin(match.code)}>{t.games.uno.join}</RowAction>
+        : match.status === 'active' ? <RowAction accent="#c084fc" quiet onClick={() => onSpectate(match.code)}>{t.games.uno.spectate}</RowAction> : undefined} />
   );
 }
 
 function JokerRow({ match, onJoin }: { match: JokerMatchListItem; onJoin: (code: string) => void }) {
   const t = useT();
-  const isWaiting = match.status === 'waiting';
   const isActive = ['declaration', 'playing', 'round_end'].includes(match.status);
   return (
-    <div className="flex items-center gap-3 px-2 py-2 rounded-xl"
-      style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}>
-      <div className="flex-1 min-w-0">
-        <p className="font-mono text-xs text-white truncate">{match.playerNames.join(', ') || '—'}</p>
-        <div className="flex items-center gap-2 mt-0.5">
-          <span className="font-mono text-[12px] text-white/25 tracking-widest">{match.code}</span>
-          <span className="font-mono text-[12px] text-white/20">{match.playerCount}/4</span>
-          <span className="font-mono text-[12px] text-white/20">{match.mode === 'classic' ? t.games.joker.modeClassic : t.games.joker.modeNines}</span>
-        </div>
-      </div>
-      {isWaiting && match.playerCount < 4 && (
-        <button onClick={() => onJoin(match.code)}
-          className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
-          style={{ background: 'rgba(255,165,0,0.12)', border: '1px solid rgba(255,165,0,0.3)', color: '#fbbf24' }}>
-          {t.games.joker.join}
-        </button>
-      )}
-      {isActive && (
-        <button onClick={() => onJoin(match.code)}
-          className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
-          style={{ background: 'rgba(155,0,255,0.08)', border: '1px solid rgba(155,0,255,0.2)', color: '#c084fc' }}>
-          {t.games.joker.spectate}
-        </button>
-      )}
-    </div>
+    <RoomRow accent="#fbbf24" title={match.playerNames.join(', ') || '—'} code={match.code}
+      meta={[<Players n={match.playerCount} max={4} />, <>{match.mode === 'classic' ? t.games.joker.modeClassic : t.games.joker.modeNines}</>]}
+      action={match.status === 'waiting' && match.playerCount < 4 ? <RowAction accent="#fbbf24" onClick={() => onJoin(match.code)}>{t.games.joker.join}</RowAction>
+        : isActive ? <RowAction accent="#c084fc" quiet onClick={() => onJoin(match.code)}>{t.games.joker.spectate}</RowAction> : undefined} />
   );
 }

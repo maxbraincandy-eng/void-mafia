@@ -37,10 +37,15 @@ document.addEventListener('touchstart', (e) => {
   }
 }, { passive: false });
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
-  </React.StrictMode>,
-);
+// DEV only: `/?uikit` shows every UI-kit primitive (docs/ui-polish.md). Removed from production builds.
+if (import.meta.env.DEV && new URLSearchParams(location.search).has('uikit')) {
+  void import('./components/ui/kit/KitShowcase').then(m => m.mountShowcase());
+} else {
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
+    </React.StrictMode>,
+  );
+}

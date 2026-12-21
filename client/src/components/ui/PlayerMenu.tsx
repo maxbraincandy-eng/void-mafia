@@ -7,6 +7,7 @@ import type { TableStore } from '@/store/tableExtras';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
 import { MenuGifts } from '@/components/gifts/ProfileGifts';
+import { Button, Icon, Modal, type IconName } from '@/components/ui/kit';
 
 export interface MenuTarget {
   userId: string; nickname: string; avatar: string; avatarUrl: string | null; frame: string | null;
@@ -51,7 +52,7 @@ export function PlayerMenu({ target, viewer, actions, tone = 'rgba(77,159,255,0.
     const r = await actions.nudge(target.userId);
     setBusy(false);
     haptic('selection');
-    if (r === 'ok') { setNote('გაიგზავნა ✓'); setTimeout(onClose, 700); }
+    if (r === 'ok') { setNote('გაიგზავნა'); setTimeout(onClose, 700); }
     else setNote(r === 'cooldown' ? 'ახლახან გააღვიძე — ცოტა ხანს დაელოდე' : 'ვერ გაიგზავნა');
   };
   const remove = async () => {
@@ -68,43 +69,27 @@ export function PlayerMenu({ target, viewer, actions, tone = 'rgba(77,159,255,0.
     if (ok) onClose(); else setNote('ვერ მოხერხდა');
   };
 
-  const row = (label: string, onClick: () => void, color = '#fff', border = 'rgba(255,255,255,0.12)', bg = 'rgba(255,255,255,0.04)') => (
-    <button key={label} onClick={onClick} disabled={busy}
-      className="w-full py-3 rounded-xl font-display font-bold text-[14px] active:scale-[0.98] transition-transform disabled:opacity-50"
-      style={{ color, background: bg, border: `1px solid ${border}` }}>
-      {label}
-    </button>
+  const row = (icon: IconName, label: string, onClick: () => void, variant: 'secondary' | 'tonal' | 'danger' = 'secondary', accent?: string) => (
+    <Button key={label} block variant={variant} accent={accent} icon={icon} disabled={busy} onClick={onClick}>{label}</Button>
   );
+  const role = isMe ? 'შენ' : isBot ? 'ბოტი' : target.isHost ? 'ჰოსტი' : target.isPlayer ? 'მოთამაშე' : 'მაყურებელი';
 
   return (
     <>
-    <div role="dialog" aria-label={target.nickname} className="absolute inset-0 z-30 flex items-center justify-center p-6" style={{ background: 'rgba(5,4,10,0.8)' }} onClick={onClose}>
-      <div className="w-full max-w-xs rounded-2xl p-5 overflow-y-auto" style={{ maxHeight: '100%', background: 'rgba(14,12,26,0.98)', border: `1px solid ${tone}` }} onClick={e => e.stopPropagation()}>
-        <div className="flex items-center gap-3 mb-4">
-          <PlayerAvatar name={target.nickname} avatar={target.avatar} avatarUrl={target.avatarUrl} frame={target.frame} size={46} />
-          <div className="flex-1 min-w-0">
-            <p className="flex items-center gap-1.5 font-display font-bold text-white text-base">
-              <TableName userId={target.userId} name={target.nickname} className="truncate" />
-              {target.isHost && <CrownIcon size={16} />}
-            </p>
-            <p className="font-mono text-[11px] text-white/40">
-              {isMe ? 'შენ' : isBot ? '🤖 ბოტი' : target.isHost ? 'ჰოსტი' : target.isPlayer ? 'მოთამაშე' : 'მაყურებელი'}
-            </p>
-          </div>
-          <button onClick={onClose} aria-label="დახურვა" className="w-7 h-7 rounded-full flex items-center justify-center text-white/50 text-sm" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>✕</button>
-        </div>
-
-        <div className="space-y-2">
-          {canWake && row('⏰ მოფხიზლება', wake, '#8fc2ff', 'rgba(77,159,255,0.4)', 'rgba(77,159,255,0.1)')}
-          {canHand && row('👑 ჰოსტის გადაცემა', hand, '#f5c542', 'rgba(245,197,66,0.4)', 'rgba(245,197,66,0.08)')}
-          {canKick && row(confirmKick ? '🚫 დაადასტურე გაქიქვა' : '🚫 გაქიქვა', remove, '#ff8ca3', 'rgba(255,93,108,0.45)', confirmKick ? 'rgba(255,45,85,0.22)' : 'rgba(255,93,108,0.08)')}
-          {canReport && row('🚩 ჩივილი', () => setReporting(true), '#ffb3bd', 'rgba(255,93,108,0.35)', 'rgba(255,93,108,0.06)')}
-          {!isBot && row('👤 პროფილი', () => { onClose(); onProfile(target.userId); })}
-        </div>
-        <MenuGifts userId={target.userId} nickname={target.nickname} avatar={target.avatar} avatarUrl={target.avatarUrl} isMe={isMe} isBot={isBot} onClose={onClose} />
-        {note && <p className="font-mono text-[12px] text-center text-white/60 mt-3">{note}</p>}
+    <Modal open={!reporting} onClose={onClose} accent={tone} testId="player-menu"
+      lead={<PlayerAvatar name={target.nickname} avatar={target.avatar} avatarUrl={target.avatarUrl} frame={target.frame} size={46} />}
+      title={<span className="flex items-center gap-1.5"><TableName userId={target.userId} name={target.nickname} className="truncate" />{target.isHost && <CrownIcon size={16} />}</span>}
+      subtitle={<span className="flex items-center gap-1">{isBot && <Icon name="bot" size={12} />}{role}</span>}>
+      <div className="space-y-2">
+        {canWake && row('bell', 'მოფხიზლება', wake, 'tonal', '#8fc2ff')}
+        {canHand && row('crown', 'ჰოსტის გადაცემა', hand, 'tonal', '#f5c542')}
+        {canKick && row('ban', confirmKick ? 'დაადასტურე გაქიქვა' : 'გაქიქვა', remove, 'danger')}
+        {canReport && row('flag', 'ჩივილი', () => setReporting(true))}
+        {!isBot && row('user', 'პროფილი', () => { onClose(); onProfile(target.userId); })}
       </div>
-    </div>
+      <MenuGifts userId={target.userId} nickname={target.nickname} avatar={target.avatar} avatarUrl={target.avatarUrl} isMe={isMe} isBot={isBot} onClose={onClose} />
+      {note && <p role="status" className="font-mono text-[13px] text-center text-white/70 mt-3">{note}</p>}
+    </Modal>
     {reporting && <ReportModal targetProfileId={target.userId} targetName={target.nickname} roomId={null} onClose={() => setReporting(false)} onSuccess={m => { setReporting(false); setNote(m); }} />}
     </>
   );

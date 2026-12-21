@@ -9,6 +9,7 @@ import { STAFF_GREEN, STAFF_GREEN_GLOW } from '@/constants/cosmetics';
 import type { Nudge, TableNotice as Notice } from '@/store/tableExtras';
 import { isBotId } from '@/store/tableExtras';
 import type { SeatOffer } from '@/lib/tableSeat';
+import { Icon, Modal, Button, IconButton, Toast, RoomRow, StatusPill } from '@/components/ui/kit';
 
 /**
  * The pieces of a table that are the same in every table game: the eye with how many are watching and the sheet
@@ -60,7 +61,7 @@ export function AdminsHere({ ids }: { ids: ReadonlyArray<string | null | undefin
 export function WatchBadge({ count, onClick, accent = '#4d9fff', ids }: { count: number; onClick: () => void; accent?: string; ids?: ReadonlyArray<string | null | undefined> }) {
   const eye = count > 0 ? (
     <button onClick={onClick} aria-label={`მაყურებლები: ${count}`}
-      className="flex items-center gap-1.5 px-2.5 h-8 rounded-full active:scale-95 transition-transform"
+      className="vmk vmk-hit flex items-center gap-1.5 px-2.5 h-8 rounded-full active:scale-95 transition-transform"
       style={{ background: `${accent}1f`, border: `1px solid ${accent}66` }}>
       <EyeIcon size={15} color={accent} />
       <span className="font-mono text-[12px] text-white">{count}</span>
@@ -99,25 +100,18 @@ export function WatchersSheet({ watchers, myId, onPick, onClose, accent = '#4d9f
   watchers: Watcher[]; myId: string; onPick: (w: Watcher) => void; onClose: () => void; accent?: string;
 }) {
   return (
-    <div className="absolute inset-0 z-20 flex items-center justify-center p-6" style={{ background: 'rgba(5,4,10,0.8)' }} onClick={onClose}>
-      <div className="w-full max-w-xs rounded-2xl p-5" style={{ background: 'rgba(14,12,26,0.98)', border: `1px solid ${accent}59` }} onClick={e => e.stopPropagation()}>
-        <div className="flex items-center gap-2 mb-3">
-          <EyeIcon size={20} color={accent} />
-          <p className="font-display font-bold text-white text-base flex-1">უყურებენ · {watchers.length}</p>
-          <button onClick={onClose} aria-label="დახურვა" className="w-7 h-7 rounded-full flex items-center justify-center text-white/50 text-sm" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>✕</button>
-        </div>
-        <div className="space-y-1.5 max-h-64 overflow-y-auto">
-          {watchers.map(w => (
-            <button key={w.userId} onClick={() => onPick(w)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left active:scale-[0.98] transition-transform" style={{ background: 'rgba(255,255,255,0.04)' }}>
-              <PlayerAvatar name={w.nickname} avatar={w.avatar} avatarUrl={w.avatarUrl} frame={w.frame} size={28} />
-              <TableName userId={w.userId} name={w.nickname} className="font-mono text-[13px] text-white/85 truncate flex-1" />
-              {w.userId === myId && <span className="font-mono text-[11px] text-neon-cyan">შენ</span>}
-            </button>
-          ))}
-        </div>
-        <p className="font-mono text-[11px] text-white/35 mt-3 text-center">უყურებენ და უსმენენ — თქვენ მათ ვერ გაიგებთ</p>
+    <Modal open onClose={onClose} accent={accent} testId="watchers-sheet" title={`უყურებენ · ${watchers.length}`} lead={<EyeIcon size={22} color={accent} />}>
+      <div className="space-y-2">
+        {watchers.map(w => (
+          <button key={w.userId} onClick={() => onPick(w)} className="w-full flex items-center gap-3 px-3 rounded-xl text-left active:scale-[0.98] transition-transform" style={{ minHeight: 52, background: 'rgba(255,255,255,0.05)' }}>
+            <PlayerAvatar name={w.nickname} avatar={w.avatar} avatarUrl={w.avatarUrl} frame={w.frame} size={32} />
+            <TableName userId={w.userId} name={w.nickname} className="font-display font-bold text-[15px] text-white truncate flex-1" />
+            {w.userId === myId && <span className="font-mono text-[12px] text-neon-cyan">შენ</span>}
+          </button>
+        ))}
       </div>
-    </div>
+      <p className="font-mono text-[12px] text-white/50 mt-3 text-center">უყურებენ და უსმენენ — თქვენ მათ ვერ გაიგებთ</p>
+    </Modal>
   );
 }
 
@@ -126,7 +120,7 @@ export function SpectatorBanner({ accent = '#4d9fff', waiting = false }: { accen
   return (
     <div className="mx-3 mt-2 px-3 py-2 rounded-xl flex items-center gap-2 flex-shrink-0" style={{ background: `${accent}14`, border: `1px solid ${accent}4d` }}>
       <EyeIcon size={16} color={accent} />
-      <p className="font-mono text-[12px] text-white/70">{waiting ? 'ელოდები შემდეგ თამაშს — ახლა უყურებ, შემდეგ ხელზე მაგიდასთან დაგსვამთ' : 'უყურებ და უსმენ — შენი ხმა არავის ესმის'}</p>
+      <p className="font-mono text-[12.5px] text-white/80">{waiting ? 'ელოდები შემდეგ თამაშს — ახლა უყურებ, შემდეგ ხელზე მაგიდასთან დაგსვამთ' : 'უყურებ და უსმენ — შენი ხმა არავის ესმის'}</p>
     </div>
   );
 }
@@ -146,14 +140,11 @@ export function TakeSeatBar({ offer, accent = '#4d9fff', busy = false, error, on
   return (
     <div className="mx-3 mt-2 px-3 py-2.5 rounded-2xl flex flex-wrap items-center gap-x-3 gap-y-2 flex-shrink-0" data-testid="seat-bar" style={{ background: `${accent}14`, border: `1px solid ${accent}4d` }}>
       <EyeIcon size={16} color={accent} />
-      <p className="font-mono text-[12px] text-white/75 flex-1" style={{ minWidth: 150 }}>{text}</p>
+      <p className="font-mono text-[12.5px] text-white/80 flex-1" style={{ minWidth: 150 }}>{text}</p>
       {offer.kind === 'take' && (
-        <button onClick={onSeat} disabled={busy} data-testid="seat-take" className="px-4 h-9 rounded-full font-display font-bold text-[13px] text-white active:scale-95 transition-transform disabled:opacity-60"
-          style={{ background: `linear-gradient(135deg, ${accent}, #7c3aed)`, boxShadow: `0 4px 14px ${accent}55` }}>
-          {busy ? '…' : offer.now ? 'ადგილის დაკავება' : 'შემდეგ თამაშში ჩაჯდომა'}
-        </button>
+        <Button size="sm" accent={accent} loading={busy} onClick={onSeat} data-testid="seat-take">{offer.now ? 'ადგილის დაკავება' : 'შემდეგ თამაშში ჩაჯდომა'}</Button>
       )}
-      {error && <p className="w-full font-mono text-[11.5px]" style={{ color: '#ff8ca3' }} role="alert">{error}</p>}
+      {error && <p className="w-full font-mono text-[12.5px]" style={{ color: '#ff8ca3' }} role="alert">{error}</p>}
     </div>
   );
 }
@@ -194,21 +185,11 @@ export function useTableToasts(opts: { nudgedBy: Nudge | null; watchers: Array<{
 
 /** Laid over the table (which must be positioned): the watcher's arrival, and the wake-up. */
 export function TableToasts({ wakeToast, watchToast, accent = '#4d9fff' }: { wakeToast: string | null; watchToast: string | null; accent?: string }) {
+  const at = { top: 'calc(env(safe-area-inset-top, 0px) + 58px)' };
   return (
     <>
-      {watchToast && (
-        <div className="absolute left-1/2 -translate-x-1/2 z-20 px-3.5 py-2 rounded-full flex items-center gap-2 pointer-events-none whitespace-nowrap"
-          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 58px)', background: 'rgba(14,12,26,0.96)', border: `1px solid ${accent}80`, boxShadow: '0 6px 24px rgba(0,0,0,0.5)' }}>
-          <EyeIcon size={14} color={accent} />
-          <span className="font-mono text-[12px] text-white">{watchToast}</span>
-        </div>
-      )}
-      {wakeToast && (
-        <div className="absolute left-1/2 -translate-x-1/2 z-40 px-4 py-2.5 rounded-full flex items-center gap-2 pointer-events-none whitespace-nowrap"
-          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 58px)', background: 'rgba(14,12,26,0.97)', border: '1px solid rgba(245,197,66,0.6)', boxShadow: '0 6px 26px rgba(0,0,0,0.55)' }}>
-          <span className="font-display font-bold text-[13px]" style={{ color: '#f5c542' }}>{wakeToast}</span>
-        </div>
-      )}
+      {watchToast && <div className="absolute left-1/2 -translate-x-1/2 z-20 pointer-events-none" style={at}><Toast inline icon="eye" accent={accent}>{watchToast}</Toast></div>}
+      {wakeToast && <div className="absolute left-1/2 -translate-x-1/2 z-40 pointer-events-none" style={at}><Toast inline tone="warn" icon="bell">{wakeToast}</Toast></div>}
     </>
   );
 }
@@ -225,12 +206,8 @@ export function TableNotice({ notice, clear }: { notice: Notice | null; clear: (
   }, [notice, clear]);
   if (!notice) return null;
   return createPortal(
-    <div className="fixed left-1/2 -translate-x-1/2 z-[600] px-4 py-3 rounded-2xl flex items-center gap-2.5" onClick={clear} role="alert"
-      style={{ top: 'calc(env(safe-area-inset-top, 0px) + 14px)', width: 'max-content', maxWidth: '92vw', background: 'rgba(14,12,26,0.98)', border: '1px solid rgba(255,93,108,0.5)', boxShadow: '0 8px 30px rgba(0,0,0,0.55)' }}>
-      <span className="text-lg">🚫</span>
-      <span className="font-mono text-[13px] text-white">
-        {notice === 'kicked-staff' ? 'ადმინისტრატორმა გაგაგდო ოთახიდან' : 'ჰოსტმა გაგაგდო ოთახიდან'}
-      </span>
+    <div className="fixed left-1/2 -translate-x-1/2 z-[600]" onClick={clear} style={{ top: 'calc(env(safe-area-inset-top, 0px) + 14px)', width: 'max-content', maxWidth: '92vw' }}>
+      <Toast inline tone="danger" icon="ban">{notice === 'kicked-staff' ? 'ადმინისტრატორმა გაგაგდო ოთახიდან' : 'ჰოსტმა გაგაგდო ოთახიდან'}</Toast>
     </div>,
     document.body,
   );
@@ -241,24 +218,10 @@ export function TableWatchRow({ hostName, code, playerCount, maxPlayers, live, s
   hostName: string; code: string; playerCount: number; maxPlayers?: number; live: boolean; spectatorCount: number; accent: string; onWatch: () => void;
 }) {
   return (
-    <div className="flex items-center gap-3 px-2 py-2 rounded-xl" style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}>
-      <div className="flex-1 min-w-0">
-        <p className="font-mono text-xs text-white truncate">{hostName}</p>
-        <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-          <span className="font-mono text-[12px] text-white/25 tracking-widest">{code}</span>
-          <span className="font-mono text-[12px] text-white/20">{playerCount}{maxPlayers ? `/${maxPlayers}` : ''}</span>
-          <span className="font-mono text-[11px]" style={{ color: live ? '#7fe0a0' : 'rgba(255,255,255,0.35)' }}>{live ? '● მიმდინარეობს' : 'ლობი'}</span>
-          {spectatorCount > 0 && (
-            <span className="inline-flex items-center gap-1 font-mono text-[11px] text-white/40"><EyeIcon size={11} color="rgba(255,255,255,0.4)" />{spectatorCount}</span>
-          )}
-        </div>
-      </div>
-      <button onClick={onWatch}
-        className="px-2.5 py-1 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all active:scale-95"
-        style={{ background: `${accent}1a`, border: `1px solid ${accent}40`, color: accent }}>
-        ყურება
-      </button>
-    </div>
+    <RoomRow accent={accent} title={hostName} code={code}
+      meta={[<><Icon name="users" size={13} />{playerCount}{maxPlayers ? `/${maxPlayers}` : ''}</>, ...(spectatorCount > 0 ? [<><Icon name="eye" size={13} />{spectatorCount}</>] : [])]}
+      status={live ? <StatusPill tone="live">მიმდინარეობს</StatusPill> : <StatusPill dot={false}>ლობი</StatusPill>}
+      action={<Button size="sm" variant="tonal" accent={accent} onClick={onWatch}>ყურება</Button>} />
   );
 }
 
@@ -270,25 +233,18 @@ export function AddBotButton({ onAdd, full, accent = '#4d9fff', testId = 'add-bo
   const [busy, setBusy] = useState(false);
   if (full) return null;
   return (
-    <button type="button" data-testid={testId} disabled={busy} onClick={async () => { setBusy(true); try { await onAdd(); } finally { setBusy(false); } }}
-      className="font-display font-bold active:scale-95 transition-transform disabled:opacity-50"
-      style={{ minHeight: 36, padding: '0 12px', borderRadius: 12, fontSize: 12.5, color: accent, background: `${accent}1f`, border: `1px solid ${accent}80` }}>
-      🤖 ბოტის დამატება
-    </button>
+    <Button variant="tonal" size="sm" icon="bot" accent={accent} loading={busy} data-testid={testId} onClick={async () => { setBusy(true); try { await onAdd(); } finally { setBusy(false); } }}>ბოტის დამატება</Button>
   );
 }
 
 /** ✕ on a bot's row, for the host. */
 export function BotRemove({ onRemove, testId = 'remove-bot' }: { onRemove: () => Promise<boolean>; testId?: string }) {
-  return (
-    <button type="button" data-testid={testId} aria-label="ბოტის მოშორება" onClick={() => { void onRemove(); }}
-      style={{ width: 36, height: 36, borderRadius: 18, fontSize: 14, color: '#ff5d6c', background: 'rgba(255,93,108,.1)', border: '1px solid rgba(255,93,108,.4)' }}>✕</button>
-  );
+  return <IconButton icon="close" size="sm" variant="soft" label="ბოტის მოშორება" data-testid={testId} style={{ color: '#ff8ca3', borderColor: 'rgba(255,93,108,.45)' }} onClick={() => { void onRemove(); }} />;
 }
 
-/** "🤖 2 ბოტი ოთახშია" — shown in a lobby (and on the results) when a table has bots. */
+/** "2 ბოტი ოთახშია" — shown in a lobby (and on the results) when a table has bots. */
 export function BotLine({ players }: { players: Array<{ userId: string; bot?: boolean }> }) {
   const n = players.filter(p => p.bot || isBotId(p.userId)).length;
   if (!n) return null;
-  return <p data-testid="bot-line" className="font-mono text-center" style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>🤖 {n} ბოტი ოთახშია · ამ თამაშის შედეგი არ ითვლება</p>;
+  return <p data-testid="bot-line" className="font-mono text-center flex items-center justify-center gap-1.5" style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.65)' }}><Icon name="bot" size={14} />{n} ბოტი ოთახშია · ამ თამაშის შედეგი არ ითვლება</p>;
 }

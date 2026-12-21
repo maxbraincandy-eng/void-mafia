@@ -33,6 +33,7 @@ import { useLkStore } from '@/store/lkStore';
 import { useGuessStore } from '@/store/guessStore';
 import { useGameDock } from '@/store/gameDockStore';
 import { tNow } from '@/store/langStore';
+import { Button, Icon, Toast } from '@/components/ui/kit';
 
 interface GameInvite { game: string; code: string; fromName: string; fromAvatar: string }
 
@@ -121,9 +122,7 @@ export function GameInviteOverlay() {
     <>
     {missed && (
       <div role="alert" style={{ position: 'fixed', left: 0, right: 0, top: 'calc(env(safe-area-inset-top, 0px) + 56px)', zIndex: 2950, display: 'flex', justifyContent: 'center', padding: '0 16px', pointerEvents: 'none' }}>
-        <div style={{ maxWidth: 340, padding: '10px 16px', borderRadius: 14, background: 'rgba(10,4,26,0.98)', border: '1px solid rgba(255,45,85,0.5)', boxShadow: '0 10px 30px rgba(0,0,0,0.6)', fontFamily: 'monospace', fontSize: 12.5, color: '#ff8ca3', textAlign: 'center', lineHeight: 1.4 }}>
-          ვერ შეხვედი — ოთახი სავსეა, უკვე დაიწყო ან დაიხურა.
-        </div>
+        <Toast inline tone="danger">ვერ შეხვედი — ოთახი სავსეა, უკვე დაიწყო ან დაიხურა.</Toast>
       </div>
     )}
     {invite && (
@@ -136,14 +135,12 @@ export function GameInviteOverlay() {
         <motion.div initial={{ width: '100%' }} animate={{ width: '0%' }} transition={{ duration: 15, ease: 'linear' }}
           style={{ position: 'absolute', top: 0, left: 0, height: 3, background: 'linear-gradient(90deg,#00e5ff,#9b00ff)' }} />
         <div style={{ fontSize: 40, marginBottom: 6 }}>{GAME_EMOJI[invite.game] ?? '🎮'}</div>
-        <p style={{ fontFamily: 'monospace', fontSize: 11, color: 'rgba(255,255,255,0.4)', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 4 }}>🎮 Game Invite</p>
+        <p className="vmk-over" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 4 }}><Icon name="gamepad" size={14} />მოწვევა თამაშში</p>
         <p style={{ fontFamily: '"Space Grotesk",sans-serif', fontWeight: 700, fontSize: 16, color: 'white', lineHeight: 1.3 }}><b>{invite.fromName}</b> {tNow().misc.invitesYou}</p>
-        <p style={{ fontFamily: 'monospace', fontSize: 13, color: '#00e5ff', marginBottom: 20 }}>{GAME_LABEL[invite.game] ?? invite.game}</p>
+        <p style={{ fontFamily: 'monospace', fontSize: 14, color: '#00e5ff', marginBottom: 20 }}>{GAME_LABEL[invite.game] ?? invite.game}</p>
         <div style={{ display: 'flex', gap: 10 }}>
-          <button onClick={() => setInvite(null)}
-            style={{ flex: 1, padding: '13px', borderRadius: 14, fontFamily: 'monospace', fontSize: 14, background: 'rgba(255,45,85,0.12)', border: '1px solid rgba(255,45,85,0.4)', color: '#ff2d55', cursor: 'pointer' }}>✕ Reject</button>
-          <button onClick={accept}
-            style={{ flex: 1, padding: '13px', borderRadius: 14, fontFamily: 'monospace', fontSize: 14, fontWeight: 700, background: 'rgba(0,255,136,0.16)', border: '1px solid rgba(0,255,136,0.45)', color: '#00ff88', cursor: 'pointer' }}>✓ Accept</button>
+          <Button block variant="danger" icon="close" onClick={() => setInvite(null)} data-testid="invite-reject">უარყოფა</Button>
+          <Button block variant="primary" icon="check" accent="#00e5ff" onClick={accept} data-testid="invite-accept">მიღება</Button>
         </div>
       </motion.div>
     </div>
