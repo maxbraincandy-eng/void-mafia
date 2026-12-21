@@ -35,6 +35,8 @@ export interface LiesPublicState {
   spectators: { userId: string; nickname: string; avatar: string; avatarUrl: string | null; frame: string | null }[];
   /** The viewer is watching, not playing. */
   amWaiting?: boolean; amSpectator: boolean;
+  /** Seats a watcher could still take (0 = none); only meaningful to a watcher. */
+  seatsFree?: number;
   /** The viewer may remove people from this table: the host, or staff. */
   canModerate: boolean;
   settings: { rounds: number; writeSeconds: number; guessSeconds: number };
@@ -53,7 +55,7 @@ export interface LiesPublicState {
 }
 
 export interface LiesListItem {
-  id: string; code: string; hostName: string; playerCount: number; maxPlayers: number; status: LiesStatus;
+  id: string; code: string; hostName: string; playerCount: number; maxPlayers: number; status: LiesStatus; bots?: number; rounds?: number;
 }
 
 /** A table that can be watched: in its lobby (`status: 'waiting'`) or being played. */

@@ -71,6 +71,7 @@ import type { AliasListItem, AliasWatchItem } from '@/types/alias';
 import { EyeIcon } from '@/components/alias/EyeIcon';
 import { VorStar } from '@/components/alias/vorUi';
 import { AliasEntry } from '@/components/alias/AliasEntry';
+import { LiesEntry } from '@/components/lies/liesEntry';
 import { TableWatchRow } from '@/components/ui/tableUi';
 import { useSpyfallStore } from '@/store/spyfallStore';
 import { usePokerStore } from '@/store/pokerStore';
@@ -511,6 +512,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     lies: {
       accent: '#a855f7', onCreate: handleLiCreate, loading: liLoading, joinCode: liJoinCode, setJoinCode: setLiJoinCode,
       onJoin: handleLiJoin, codeMax: 6, codePh: 'XXXXXX', list: liList, error: liError, clearError: liClear,
+      custom: ({ onDone, onRecord }) => <LiesEntry onDone={onDone} onRecord={onRecord} />,
       renderRow: (m, done) => <LiesRow key={m.id} match={m} onJoin={code => { recordRecent('lies'); liJoin(code, playerName); done(); }} />,
       // Asked first, in the middle of the screen: play, or watch.
       watch: {

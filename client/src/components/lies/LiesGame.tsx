@@ -15,8 +15,11 @@ import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
-import { Countdown, WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName, TableNameList, AddBotButton, BotRemove, BotLine } from '@/components/ui/tableUi';
+import { Countdown, WatchBadge, WatchersSheet, TakeSeatBar, TableToasts, useTableToasts, type Watcher, TableName, TableNameList, AddBotButton, BotRemove, BotLine } from '@/components/ui/tableUi';
 import { Button } from '@/components/ui/kit';
+import { TableWaitingRoom } from '@/components/ui/tableEntry';
+import { seatOffer } from '@/lib/tableSeat';
+import { geError } from '@/components/ui/tableEntry/entryLogic';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
 import type { LiesPublicState } from '@/types/lies';
@@ -52,6 +55,8 @@ export function LiesGame() {
   const [showWatchers, setShowWatchers] = useState(false);
   const [menuFor, setMenuFor] = useState<MenuTarget | null>(null);
   const [profileId, setProfileId] = useState<string | null>(null);
+  const [seatBusy, setSeatBusy] = useState(false);
+  const [seatError, setSeatError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const prevStatus = useRef<string>('');
@@ -100,6 +105,16 @@ export function LiesGame() {
   const live = match.status === 'writing' || match.status === 'guessing' || match.status === 'reveal';
   // The host moves the table on from the reveal — or, while the host's phone is away, anybody who is there.
   const hostAway = !match.players.find(p => p.userId === match.hostId)?.connected;
+  const offer = seatOffer({ amSpectator, amWaiting: match.amWaiting, status: match.status, dissolved: match.dissolved, seatsFree: match.seatsFree });
+  /** A watcher asks for a seat: the table's own join (the lobby seats them, a running game puts them on the waiting list). */
+  const takeSeat = async () => {
+    if (seatBusy) return;
+    setSeatBusy(true); setSeatError(null); clearError();
+    await useLiesStore.getState().joinMatch(match.code, profile?.username ?? 'Player');
+    setSeatBusy(false);
+    const e = useLiesStore.getState().error;
+    if (e) { setSeatError(geError(e)); clearError(); }
+  };
   const canAdvance = !!me && (isHost || (hostAway && me.connected));
 
   /*
@@ -206,7 +221,7 @@ export function LiesGame() {
         </div>
       </div>
 
-      {amSpectator && match.status !== 'finished' && <SpectatorBanner accent={ACCENT} waiting={!!match?.amWaiting} />}
+      <TakeSeatBar offer={offer} accent={ACCENT} busy={seatBusy} error={seatError} onSeat={() => void takeSeat()} />
 
       {/* Voice — the bar, and the verified voice changer beside it. A watcher only listens, so no changer. */}
       {livekitEnabled && match.status !== 'finished' && (
@@ -233,36 +248,14 @@ export function LiesGame() {
                   </div>
                 </div>
 
-                {/* Three players minimum, and a code alone only reaches people
-                    already in the room with you. */}
-                {!amSpectator && (
-                  <div className="flex justify-center mb-4">
-                    <GameInviteButton game="lies" code={match.code} />
-                  </div>
-                )}
-
-                <p className="font-mono text-[12px] uppercase tracking-widest text-white/55 mb-2">მოთამაშეები {match.players.length}/{match.maxPlayers}</p>
-                {isHost && !amSpectator && match.players.length < match.maxPlayers && <div className="flex justify-center mb-2"><AddBotButton onAdd={() => useLiesStore.getState().addBot()} accent={ACCENT} testId="lies-add-bot" /></div>}
-                <BotLine players={match.players} />
-                <div className="space-y-1.5">
-                  {sorted.map(p => (<div key={p.userId} className="flex items-center gap-2">
-                    <button onClick={() => pickPlayer(p)} className="flex-1 min-w-0 flex items-center gap-3 px-3 py-2 min-h-[48px] rounded-xl text-left active:scale-[0.98] transition-transform" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}>
-                      <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={28} dim={!p.connected} />
-                      <span className="flex-1 font-mono text-[13px] text-white truncate"><TableName userId={p.userId} name={p.nickname} />{p.userId === match.myUserId && ' (შენ)'}</span>
-                      {p.userId === match.hostId && <CrownIcon size={15} />}
-                      {!p.connected && <span className="font-mono text-[12px] text-white/55">გასული</span>}
-                    </button>
-                    {isHost && p.bot && !amSpectator && <BotRemove onRemove={() => useLiesStore.getState().removeBot(p.userId)} testId="lies-remove-bot" />}
-                  </div>))}
-                </div>
-
-                {isHost ? (
-                  <Button accent={ACCENT} size="lg" block icon={match.players.length < 3 ? undefined : 'play'} className="mt-5" onClick={() => { SFX.click?.(); startMatch(); }} disabled={match.players.length < 3}>
-                    {match.players.length < 3 ? `საჭიროა კიდევ ${3 - match.players.length} მოთამაშე` : 'დაწყება'}
-                  </Button>
-                ) : (
-                  <p className="mt-5 text-center font-mono text-[13px] text-white/60 animate-pulse">{amSpectator ? 'ჰოსტი დაიწყებს თამაშს…' : 'ველოდებით, სანამ ჰოსტი დაიწყებს…'}</p>
-                )}
+                <TableWaitingRoom<Player>
+                  prefix="lies" accent={ACCENT} accent2="#6d28d9" layout="seats" rule={{ minPlayers: 3 }}
+                  code={match.code} hostId={match.hostId} myUserId={match.myUserId} maxPlayers={match.maxPlayers} players={match.players}
+                  chips={[{ icon: 'repeat', label: `${match.settings.rounds} რაუნდი` }]}
+                  amSpectator={amSpectator} isHost={isHost} error={error} onClearError={clearError} onPick={pickPlayer} onStart={() => { SFX.click?.(); startMatch(); }}
+                  hostExtras={match.players.length < match.maxPlayers ? <div className="flex justify-center"><AddBotButton onAdd={() => useLiesStore.getState().addBot()} accent={ACCENT} testId="lies-add-bot" /></div> : null}
+                  belowPlayers={<BotLine players={match.players} />}
+                  rowExtra={p => isHost && p.bot && !amSpectator ? <BotRemove onRemove={() => useLiesStore.getState().removeBot(p.userId)} testId="lies-remove-bot" /> : null} />
               </motion.div>
             )}
 

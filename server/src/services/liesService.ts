@@ -22,7 +22,7 @@ import { randomBytes } from 'crypto';
 import { LIES_QUESTIONS, normalizeAnswer, type LiesQuestion } from '../liesQuestions.js';
 import {
   type Who, type Seat, person, hasSomeoneIn, addWatcher, dropWatcher, isWatcher, kickTarget, handOver, nextHost,
-  nudgeTarget, waitAtTable, seatWaiting, canWait, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights,
+  nudgeTarget, waitAtTable, seatWaiting, canWait, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, freeSeats,
 } from './tableKit.js';
 import { addBotSeat, removeBotSeat, peopleIn, botDue } from './tableBots.js';
 import { botBluff, botGuess } from './liesBot.js';
@@ -127,6 +127,8 @@ export interface LiesPublicState {
   spectators: { userId: string; nickname: string; avatar: string; avatarUrl: string | null; frame: string | null }[];
   /** The viewer is watching, not playing. */
   amSpectator: boolean;
+  /** Seats a watcher could still take (0 = none); only meaningful to a watcher (the shared "take a seat" bar). */
+  seatsFree: number;
   /** The viewer may remove people from this table: the host, or staff. */
   canModerate: boolean;
   settings: { rounds: number; writeSeconds: number; guessSeconds: number };
@@ -145,7 +147,7 @@ export interface LiesPublicState {
 }
 
 export interface LiesListItem {
-  id: string; code: string; hostName: string; playerCount: number; bots: number; maxPlayers: number; status: LiesStatus;
+  id: string; code: string; hostName: string; playerCount: number; bots: number; maxPlayers: number; status: LiesStatus; rounds: number;
 }
 
 /** A table that can be watched: in its lobby or being played. */
@@ -191,7 +193,7 @@ export function isSpectator(m: LiesMatch, userId: string): boolean { return isWa
 
 const listItem = (m: LiesMatch): LiesListItem => ({
   id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
-  playerCount: m.players.length, bots: m.players.filter(p => p.bot).length, maxPlayers: m.maxPlayers, status: m.status,
+  playerCount: m.players.length, bots: m.players.filter(p => p.bot).length, maxPlayers: m.maxPlayers, status: m.status, rounds: m.settings.rounds,
 });
 
 export function listMatches(): LiesListItem[] {
@@ -691,6 +693,7 @@ export function getSafeState(m: LiesMatch, viewerUserId: string): LiesPublicStat
     departed: m.departed.map(d => ({ ...d })),
     spectators: publicWatchers(m),
     ...viewerFlags(m, viewerUserId),
+    seatsFree: m.status === 'finished' || m.dissolved ? 0 : freeSeats(m as never, m.maxPlayers, m.status === 'waiting'),
     settings: m.settings,
     round: m.round,
     prompt: (m.status === 'writing' || m.status === 'guessing') ? (m.question?.prompt ?? null) : null,
