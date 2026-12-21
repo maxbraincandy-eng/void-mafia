@@ -3,7 +3,9 @@ import { toLobbyTable } from '@/store/tableChat';
 import { GameResults } from '@/components/ui/GameResults';
 import { RoomGuide } from '@/components/ui/GameGuide';
 import { TableDock } from '@/components/ui/TableDock';
-import { TableName, AdminsHere } from '@/components/ui/tableUi';
+import { TableName, AdminsHere, TakeSeatBar } from '@/components/ui/tableUi';
+import { seatOffer } from '@/lib/tableSeat';
+import { AliasWaitingRoom } from './AliasWaitingRoom';
 import { createPortal } from 'react-dom';
 import { SFX } from '@/lib/audioEngine';
 import { haptic } from '@/lib/haptics';
@@ -12,7 +14,6 @@ import { useAliasStore } from '@/store/aliasStore';
 import { useLiveKitGate, useLivekitRoomJoin, useLivekitState } from '@/hooks/useLivekitVoice';
 import { useSecondsLeft } from '@/hooks/useSecondsLeft';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
-import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import type { AliasPublicState } from '@/types/alias';
 import { EyeIcon } from './EyeIcon';
@@ -21,6 +22,7 @@ import { PlayerAvatar } from './PlayerAvatar';
 import { PlayerMenu, type MenuTarget } from './PlayerMenu';
 import { VOR, VorStar, VorScoreStrip, VorExplainer, VorGuesser, VorReview, VorLobby, vorTeams } from './vorUi';
 import { fmtPts, type TeamLook } from './vorFormat';
+import { geError } from './aliasRooms';
 
 /**
  * ალიასი — team word game. Describer sees the word + ✓/skip; teammates guess
@@ -207,6 +209,11 @@ export function AliasGame() {
   const { setMinimized, leaveMatch, switchTeam, startMatch, startTurn, mark, rematch, clearError } = useAliasStore.getState();
 
   const [showExit, setShowExit] = useState(false);
+  // The top bar's own slots (opt-in table-kit placement): 😊 / 💬 go to `barSlot`, the host's end-game icon to `endSlot`, beside the leave button.
+  const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
+  const [endSlot, setEndSlot] = useState<HTMLElement | null>(null);
+  const [seatBusy, setSeatBusy] = useState(false);
+  const [seatError, setSeatError] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<MenuTarget | null>(null);
   const [profileId, setProfileId] = useState<string | null>(null);
   const [wakeToast, setWakeToast] = useState<string | null>(null);
@@ -283,6 +290,19 @@ export function AliasGame() {
   const vor = match.pack === 'vor' && !!match.vor;
   const teams: TeamLook[] = vor ? vorTeams(match.vor!.teamNames) : TEAM;
   const accent = vor ? VOR.red : '#4d9fff';
+  /** The refined table chrome (top-bar actions, seat button, waiting room) is Alias's; ვოროვსკოი keeps its own for now. */
+  const kit = !vor;
+  const offer = seatOffer({ amSpectator, amWaiting: match.amWaiting, status: match.status, dissolved: match.dissolved, seatsFree: match.seatsFree });
+  /** A watcher asks for a seat: the table's own join (the lobby seats them, a running game puts them on the waiting list). */
+  const takeSeat = async () => {
+    if (seatBusy) return;
+    setSeatBusy(true); setSeatError(null);
+    useAliasStore.getState().clearError();
+    await useAliasStore.getState().joinMatch(match.code, nickname);
+    setSeatBusy(false);
+    const e = useAliasStore.getState().error;
+    if (e) { setSeatError(geError(e)); useAliasStore.getState().clearError(); }
+  };
   const turnOf = (t: number) => vor ? `რიგია: ${teams[t]!.name}` : `${teams[t]!.gen} რიგია`;
 
   const pickWatcher = (w: AliasPublicState['spectators'][number]) => {
@@ -324,9 +344,11 @@ export function AliasGame() {
             <DoorIcon size={17} />
             <span className="font-mono text-[12px]">უკან</span>
           </button>
-          <span className="flex items-center gap-1.5 text-[14px] font-display font-bold tracking-wide text-white">{vor ? <><VorStar size={22} /> <span className="whitespace-nowrap">ვოროვსკოი</span></> : '🗣 ალიასი'}</span>
+          {kit && <span ref={setEndSlot} className="flex items-center" data-testid="bar-end-slot" />}
+          <span className={`items-center gap-1.5 text-[14px] font-display font-bold tracking-wide text-white ${kit ? 'hidden min-[400px]:flex' : 'flex'}`}>{vor ? <><VorStar size={22} /> <span className="whitespace-nowrap">ვოროვსკოი</span></> : '🗣 ალიასი'}</span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          {kit && <span ref={setBarSlot} className="flex items-center gap-1.5" data-testid="bar-slot" />}
           <AdminsHere ids={[...match.players.map(p => p.userId), ...match.spectators.map(w => w.userId)]} />
           {match.spectators.length > 0 && (
             <button onClick={() => setShowWatchers(true)} aria-label={`მაყურებლები: ${match.spectators.length}`}
@@ -336,11 +358,12 @@ export function AliasGame() {
               <span className="font-mono text-[12px] text-white">{match.spectators.length}</span>
             </button>
           )}
-          {match.status === 'play' && <span className="font-mono text-[12px] text-white/40">{match.settings.targetScore}-მდე</span>}
+          {match.status === 'play' && <span className={`font-mono text-[12px] text-white/40 ${kit ? 'hidden min-[400px]:inline' : ''}`}>{match.settings.targetScore}-მდე</span>}
         </div>
       </div>
 
-      {amSpectator && match.status !== 'finished' && (
+      {kit && <TakeSeatBar offer={offer} accent={accent} busy={seatBusy} error={seatError} onSeat={() => void takeSeat()} />}
+      {!kit && amSpectator && match.status !== 'finished' && (
         <div className="mx-3 mt-2 px-3 py-2 rounded-xl flex items-center gap-2 flex-shrink-0" style={{ background: 'rgba(77,159,255,0.08)', border: '1px solid rgba(77,159,255,0.3)' }}>
           <EyeIcon size={16} />
           <p className="font-mono text-[12px] text-white/70">უყურებ და უსმენ — შენი ხმა არავის ესმის</p>
@@ -354,52 +377,8 @@ export function AliasGame() {
 
           {/* ══ LOBBY ══ */}
           {match.status === 'waiting' && vor && <VorLobby match={match} teams={teams} pickPlayer={pickPlayer} spectator={amSpectator} />}
-          {match.status === 'waiting' && !vor && (
-            <div className="pt-2">
-              <p className="text-center text-4xl mb-2">🗣</p>
-              <p className="text-center font-mono text-[12px] text-white/40 mb-1">გაუზიარე კოდი მეგობრებს</p>
-              <button onClick={() => { try { navigator.clipboard?.writeText(match.code); } catch { /* ignore */ } }}
-                className="font-mono font-bold text-3xl tracking-[0.3em] text-neon-cyan mb-4 mx-auto block">{match.code}</button>
-              {/* A code only reaches whoever is already listening. */}
-              {!amSpectator && <div className="flex justify-center mb-4"><GameInviteButton game="alias" code={match.code} /></div>}
-
-              <div className="flex gap-2 mb-4">
-                {[0, 1].map(t => (
-                  <div key={t} className="flex-1 rounded-xl p-3" style={{ background: teams[t]!.bg, border: `1px solid ${teams[t]!.border}` }}>
-                    <p className="font-display font-bold text-sm mb-2 text-center" style={{ color: teams[t]!.color }}>{teams[t]!.name}</p>
-                    <div className="space-y-1">
-                      {match.players.filter(p => p.team === t).map(p => (
-                        <button key={p.userId} onClick={() => pickPlayer(p)} className="w-full flex items-center justify-center gap-2 py-1 rounded-lg active:scale-[0.98] transition-transform">
-                          <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={26} dim={!p.connected} />
-                          <span className="font-mono text-[13px] text-white/85 truncate"><TableName userId={p.userId} name={p.nickname} /></span>
-                          {p.userId === match.hostId && <CrownIcon size={14} />}
-                          {p.userId === myId && <span aria-label="შენ" style={{ width: 6, height: 6, borderRadius: '50%', background: '#00e5ff', flexShrink: 0 }} />}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {!amSpectator && (
-                <button onClick={() => switchTeam()} className="w-full py-2.5 rounded-xl font-mono text-[13px] text-white/60 mb-2" style={{ border: '1px solid rgba(255,255,255,0.15)' }}>
-                  🔄 გუნდის შეცვლა
-                </button>
-              )}
-              <p className="text-center font-mono text-[12px] text-white/35 mb-4">{match.players.length}/{match.maxPlayers} · {match.settings.roundSeconds}წმ რაუნდი</p>
-
-              {isHost ? (
-                <button onClick={() => startMatch()}
-                  disabled={match.players.filter(p => p.team === 0).length < 1 || match.players.filter(p => p.team === 1).length < 1}
-                  className="w-full py-3 rounded-xl font-display font-bold text-sm text-white disabled:opacity-40"
-                  style={{ background: 'linear-gradient(135deg,#4d9fff,#7c3aed)' }}>
-                  თამაშის დაწყება
-                </button>
-              ) : (
-                <p className="text-center font-mono text-[13px] text-white/40">{amSpectator ? 'ჰოსტი დაიწყებს თამაშს…' : 'ჰოსტს ელოდები…'}</p>
-              )}
-              {error && <p className="mt-3 text-center font-mono text-[12px] text-neon-red" onClick={clearError}>{error}</p>}
-            </div>
+          {match.status === 'waiting' && kit && (
+            <AliasWaitingRoom match={match} teams={teams} amSpectator={amSpectator} isHost={isHost} error={error} onClearError={clearError} onPick={pickPlayer} onSwitchTeam={() => void switchTeam()} onStart={() => void startMatch()} />
           )}
 
           {/* ══ PLAY ══ */}
@@ -509,7 +488,7 @@ export function AliasGame() {
       </div>
 
       <RoomGuide game={vor ? 'vor' : 'alias'} accent={accent} spectator={amSpectator} phase={match.status === 'waiting' ? 'lobby' : match.status === 'finished' ? 'over' : 'playing'} />
-      <TableDock prefix="alias" accent={accent} matchId={match.id} meId={myId} hostId={match.hostId} canModerate={!!match.canModerate} playing={match.status !== 'waiting' && match.status !== 'finished'} over={match.status === 'finished'} myTurn={match.turn?.describerId === myId} />
+      <TableDock prefix="alias" accent={accent} slot={kit ? barSlot : undefined} endSlot={kit ? endSlot : undefined} topOffset={kit ? 52 : undefined} matchId={match.id} meId={myId} hostId={match.hostId} canModerate={!!match.canModerate} playing={match.status !== 'waiting' && match.status !== 'finished'} over={match.status === 'finished'} myTurn={match.turn?.describerId === myId} />
       {showWatchers && <WatchersSheet watchers={match.spectators} myId={myId} onPick={pickWatcher} onClose={() => setShowWatchers(false)} />}
 
       {watchToast && (

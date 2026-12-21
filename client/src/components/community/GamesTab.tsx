@@ -44,6 +44,7 @@ import { AucIcon } from '@/components/auction/aucUi';
 import { TrustIcon } from '@/components/trust/trustUi';
 import { OneIcon } from '@/components/one/oneUi';
 import { GspIcon } from '@/components/gsp/gspUi';
+import { MFN_VISIBLE } from '@/lib/featureFlags';
 import { MfnIcon } from '@/components/mfn/mfnArt';
 import { S as MFN_S } from '@/components/mfn/mfnStrings';
 import { BnkIcon } from '@/components/bunker/bnkUi';
@@ -65,6 +66,7 @@ import { useGameDock } from '@/store/gameDockStore';
 import type { AliasListItem, AliasWatchItem } from '@/types/alias';
 import { EyeIcon } from '@/components/alias/EyeIcon';
 import { VorStar } from '@/components/alias/vorUi';
+import { AliasEntry } from '@/components/alias/AliasEntry';
 import { TableWatchRow } from '@/components/ui/tableUi';
 import { useSpyfallStore } from '@/store/spyfallStore';
 import { usePokerStore } from '@/store/pokerStore';
@@ -516,6 +518,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     alias: {
       accent: '#4d9fff', onCreate: handleAlCreate, loading: alLoading, joinCode: alJoinCode, setJoinCode: setAlJoinCode,
       onJoin: handleAlJoin, codeMax: 6, codePh: 'XXXXXX', list: alList.filter(m => m.pack !== 'vor'), error: alError, clearError: alClear,
+      custom: ({ onDone, onRecord }) => <AliasEntry onDone={onDone} onRecord={onRecord} />,
       renderRow: (m, done) => <AliasRow key={m.id} match={m} onJoin={code => { recordRecent('alias'); alJoin(code, playerName); done(); }} />,
       // Asked first, in the middle of the screen: play, or watch.
       watch: {
@@ -608,7 +611,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   defs.push({ id: 'tel', title: 'გატეხილი ტელეფონი', sub: 'ფრაზა → ნახატი → ფრაზა · 4–12 მოთამაშე, ხმით', kind: 'launch', accent: '#4cc4ff', logo: 'tel', emoji: '📞', badge: true, keywords: 'გატეხილი ტელეფონი ტელეფონი ხატვა ფრაზა გაიცინე ბმა სასაცილო ბევრი მოთამაშე გართობა telephone pictionary broken chain draw', launch: () => useGameDock.getState().show('tel') });
   defs.push({ id: 'auc', title: 'მაფიის აუქციონი', sub: 'იყიდე სამეული · 20 ქოინი · ფარული ძალა · 2–12', kind: 'launch', accent: '#ffd24a', logo: 'auc', emoji: '💰', badge: true, keywords: 'მაფიის აუქციონი აუქციონი მაფია ბიდი ქოინი ყიდვა გუნდი კაპიტანი ლოტი სამეული ძალა ლიდერბორდი auction mafia bid coins team', launch: () => useGameDock.getState().show('auc') });
   defs.push({ id: 'lk', title: 'ლუდო', sub: '🎲 კლასიკური ლუდო · ბოტები · ხმა · მაყურებლები · 2–4', kind: 'launch', accent: '#3ddc84', logo: 'lk', emoji: '🎲', badge: true, keywords: 'ludo ლუდო კამათელი ფიგურები ბოტი მაყურებელი ludo king dice', launch: () => useGameDock.getState().show('lk') });
-  defs.push({ id: 'mfn', title: MFN_S.title, sub: MFN_S.hubSub, kind: 'launch', accent: '#e8b923', logo: 'mfn', emoji: '🌙', badge: true, keywords: MFN_S.keywords, launch: () => useGameDock.getState().show('mfn') });
+  if (MFN_VISIBLE) defs.push({ id: 'mfn', title: MFN_S.title, sub: MFN_S.hubSub, kind: 'launch', accent: '#e8b923', logo: 'mfn', emoji: '🌙', badge: true, keywords: MFN_S.keywords, launch: () => useGameDock.getState().show('mfn') });
   defs.push({ id: 'gsp', title: GSP_S.title, sub: GSP_S.hubSub, kind: 'launch', accent: '#ff9f1c', logo: 'gsp', emoji: '🗣️', badge: true, keywords: GSP_S.keywords, launch: () => useGameDock.getState().show('gsp') });
   defs.push({ id: 'bnk', title: BNK_S.title, sub: BNK_S.hubSub, kind: 'launch', accent: '#f5b301', logo: 'bnk', emoji: '☢️', badge: true, keywords: BNK_S.keywords, launch: () => useGameDock.getState().show('bnk') });
   defs.push({ id: 'one', title: ONE_S.title, sub: ONE_S.hubSub, kind: 'launch', accent: '#a78bfa', logo: 'one', emoji: '😈', badge: true, keywords: ONE_S.keywords, launch: () => useGameDock.getState().show('one') });
@@ -927,6 +930,8 @@ interface LauncherCfg {
   /** `done` closes the launcher — a row that takes you into a game must call it. */
   renderRow: (m: any, done: () => void) => JSX.Element;
   extra?: JSX.Element;
+  /** A game with its own entry flow (opt-in): drawn instead of the generic play / watch / create screens. */
+  custom?: (p: { onDone: () => void; onRecord: () => void }) => JSX.Element;
   /** A game that can be watched asks first whether you came to play or to watch. */
   watch?: {
     /** Tables that can be watched. */
@@ -940,6 +945,7 @@ interface LauncherCfg {
 
 function MatchLauncher({ cfg, onDone, onRecord }: { cfg: LauncherCfg; onDone: () => void; onRecord: () => void }) {
   const [mode, setMode] = useState<'choose' | 'play' | 'watch'>(cfg.watch ? 'choose' : 'play');
+  if (cfg.custom) return cfg.custom({ onDone, onRecord });
   const create = () => { onRecord(); cfg.onCreate(); onDone(); };
   const join = () => { if (!cfg.joinCode.trim()) return; onRecord(); cfg.onJoin(); onDone(); };
   if (cfg.watch && mode === 'choose') return <PlayOrWatch accent={cfg.accent} onPlay={() => setMode('play')} onWatch={() => setMode('watch')} />;

@@ -43,6 +43,10 @@ export interface AliasPublicState {
   myTeam: 0 | 1 | null;
   /** The viewer is watching, not playing: no seat, no word, no say, and no voice. */
   amSpectator: boolean;
+  /** A watcher who asked for a seat: they sit down when the next game is set up. */
+  amWaiting?: boolean;
+  /** Seats a watcher could still take (0 = none). */
+  seatsFree?: number;
   /** The viewer may remove people from this table: the host, or a moderator/admin. */
   canModerate: boolean;
   winner: 0 | 1 | null;
@@ -51,7 +55,7 @@ export interface AliasPublicState {
   round: number;
 }
 
-export interface AliasListItem { id: string; code: string; pack: AliasPack; hostName: string; playerCount: number; maxPlayers: number; status: AliasStatus }
+export interface AliasListItem { id: string; code: string; pack: AliasPack; hostName: string; playerCount: number; maxPlayers: number; status: AliasStatus; targetScore?: number; roundSeconds?: number }
 /** A table that can be watched: in its lobby or in play. */
 export interface AliasWatchItem extends AliasListItem { spectatorCount: number }
 export interface AliasGuess { nickname: string; team: 0 | 1; text: string; ts: number }

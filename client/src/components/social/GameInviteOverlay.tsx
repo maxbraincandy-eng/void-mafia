@@ -26,6 +26,7 @@ import { useAucStore } from '@/store/aucStore';
 import { useTrustStore } from '@/store/trustStore';
 import { useOneStore } from '@/store/oneStore';
 import { useGspStore } from '@/store/gspStore';
+import { MFN_VISIBLE } from '@/lib/featureFlags';
 import { useMfnStore } from '@/store/mfnStore';
 import { useBnkStore } from '@/store/bnkStore';
 import { useLkStore } from '@/store/lkStore';
@@ -70,7 +71,7 @@ export function GameInviteOverlay() {
   const [missed, setMissed] = useState(false);
 
   useEffect(() => {
-    const onInvite = (data: GameInvite) => setInvite(data);
+    const onInvite = (data: GameInvite) => { if (!MFN_VISIBLE && (data as { game?: string }).game === 'mfn') return; setInvite(data); };
     (socket as any).on('game:invite_received', onInvite);
     return () => { (socket as any).off('game:invite_received', onInvite); };
   }, []);

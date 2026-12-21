@@ -7,7 +7,7 @@
  * Pure logic — no socket.io. Follows the UNO/Blackout service conventions:
  * in-memory Maps, reconnect-aware join, per-viewer safe state, 3h GC.
  */
-import { waitAtTable, seatWaiting, canWait } from './tableKit.js';
+import { waitAtTable, seatWaiting, canWait, dropWatcher, isWaiting, freeSeats } from './tableKit.js';
 import { randomBytes } from 'crypto';
 import { ALIAS_WORDS } from './aliasWords.js';
 import { visibleWatchers } from '../lib/stealth.js';
@@ -163,6 +163,8 @@ export interface AliasPublicState {
   /** The viewer is watching, not playing. */
   amSpectator: boolean;
   amWaiting?: boolean;
+  /** Seats a watcher could still take (0 = none); only meaningful to a watcher. */
+  seatsFree: number;
   /** The viewer may remove people from this table: they are the host, or staff. */
   canModerate: boolean;
   winner: 0 | 1 | null;
@@ -173,6 +175,8 @@ export interface AliasPublicState {
 
 export interface AliasListItem {
   id: string; code: string; pack: AliasPack; hostName: string; playerCount: number; maxPlayers: number; status: AliasStatus;
+  /** The room's rules, as the host set them. */
+  targetScore: number; roundSeconds: number;
 }
 
 /** A table that can be watched: still in its lobby or being played. */
@@ -252,6 +256,7 @@ export function listMatches(): AliasListItem[] {
   return [...matches.values()].filter(m => m.status !== 'finished' && !m.dissolved && hasSomeoneIn(m.players) && (m.status === 'waiting' ? m.players.length < m.maxPlayers : canWait(m, m.maxPlayers))).map(m => ({
     id: m.id, code: m.code, pack: m.pack, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
     playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status,
+    targetScore: m.settings.targetScore, roundSeconds: m.settings.roundSeconds,
   }));
 }
 
@@ -260,6 +265,7 @@ export function listWatchable(): AliasWatchItem[] {
   return [...matches.values()].filter(m => m.status !== 'finished' && hasSomeoneIn(m.players)).map(m => ({
     id: m.id, code: m.code, pack: m.pack, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
     playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status, spectatorCount: visibleWatchers(m.spectators).length,
+    targetScore: m.settings.targetScore, roundSeconds: m.settings.roundSeconds,
   }));
 }
 
@@ -270,12 +276,16 @@ export function joinMatch(matchId: string, userId: string, socketId: string, nic
   if (ex) { ex.socketId = socketId; ex.connected = true; playerMatch.set(userId, matchId); return { match: m, isNew: false }; }
   if (m.status !== 'waiting') {   // a game is going on: watch it, and sit down when the next one starts
     if (m.status === 'finished' || m.dissolved) return null;
+    const was = isWaiting(m, userId);
     const w = waitAtTable(m, m.maxPlayers, userId, socketId, nickname, who);
     if (!w) return null;
     playerMatch.set(userId, matchId);
-    return { match: m, isNew: w.isNew };
+    // A watcher who asks for a seat is news too (the state they see changes to "waiting for the next game").
+    return { match: m, isNew: w.isNew || !was };
   }
   if (m.players.length >= m.maxPlayers) return null;
+  // A watcher who takes a seat in the lobby stops being one: no seat and a place in the audience at once would be two people.
+  dropWatcher(m as never, userId);
   // Auto-balance onto the smaller team.
   const t0 = m.players.filter(p => p.team === 0).length, t1 = m.players.filter(p => p.team === 1).length;
   m.players.push({ userId, socketId, nickname, seat: m.players.length, connected: true, team: t0 <= t1 ? 0 : 1, ...person(who) });
@@ -707,6 +717,7 @@ export function getSafeState(m: AliasMatch, viewerUserId: string): AliasPublicSt
     myTeam: viewer?.team ?? null,
     amSpectator: !viewer && isSpectator(m, viewerUserId),
     amWaiting: !viewer && isSpectator(m, viewerUserId) && !!(m as { waiting?: Set<string> }).waiting?.has(viewerUserId),
+    seatsFree: m.status === 'finished' || m.dissolved ? 0 : freeSeats(m as never, m.maxPlayers, m.status === 'waiting'),
     canModerate: viewerUserId === m.hostId || !!(viewer?.staff || m.spectators.find(sp => sp.userId === viewerUserId)?.staff),
     winner: m.winner,
     dissolved: m.dissolved,

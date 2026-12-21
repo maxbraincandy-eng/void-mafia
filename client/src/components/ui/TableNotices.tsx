@@ -12,6 +12,7 @@ import { useAucStore } from '@/store/aucStore';
 import { useTrustStore } from '@/store/trustStore';
 import { useOneStore } from '@/store/oneStore';
 import { useGspStore } from '@/store/gspStore';
+import { MFN_VISIBLE } from '@/lib/featureFlags';
 import { useMfnStore } from '@/store/mfnStore';
 import { useBnkStore } from '@/store/bnkStore';
 import { useLkStore } from '@/store/lkStore';
@@ -23,6 +24,8 @@ import { TableNotice } from '@/components/ui/tableUi';
  * somebody (ალიასი has its own, AliasNotice). The table's own screen is gone by then, so it cannot say it.
  */
 export function TableNotices() {
+  const mfnNotice = useMfnStore(s => (MFN_VISIBLE ? s.notice : null));
+  const clearMfnNotice = useMfnStore(s => s.clearNotice);
   return (
     <>
       <TableNotice notice={useLiesStore(s => s.notice)} clear={useLiesStore(s => s.clearNotice)} />
@@ -39,7 +42,7 @@ export function TableNotices() {
       <TableNotice notice={useTrustStore(s => s.notice)} clear={useTrustStore(s => s.clearNotice)} />
       <TableNotice notice={useOneStore(s => s.notice)} clear={useOneStore(s => s.clearNotice)} />
       <TableNotice notice={useGspStore(s => s.notice)} clear={useGspStore(s => s.clearNotice)} />
-      <TableNotice notice={useMfnStore(s => s.notice)} clear={useMfnStore(s => s.clearNotice)} />
+      <TableNotice notice={mfnNotice} clear={clearMfnNotice} />
       <TableNotice notice={useBnkStore(s => s.notice)} clear={useBnkStore(s => s.clearNotice)} />
       <TableNotice notice={useLkStore(s => s.notice)} clear={useLkStore(s => s.clearNotice)} />
       <TableNotice notice={useGuessStore(s => s.notice)} clear={useGuessStore(s => s.clearNotice)} />

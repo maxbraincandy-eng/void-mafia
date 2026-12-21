@@ -171,3 +171,9 @@ test('the hub knows how to count and open a ვოროვსკოი table', 
   assert.ok(/pack: 'vor'/.test(src), 'the tile does not create a vor table');
   assert.ok(/logo: 'vor'/.test(src) && /case 'vor':/.test(src), 'it has no icon');
 });
+
+test('მაფიის ღამე is hidden behind the single MFN_VISIBLE flag (code and server stay intact)', () => {
+  assert.ok(/if \(MFN_VISIBLE\) defs\.push\(\{ id: 'mfn'/.test(src), 'the tile is not gated by the flag');
+  const flag = readFileSync(path.join(here, '..', '..', 'lib', 'featureFlags.ts'), 'utf8');
+  assert.ok(/export const MFN_VISIBLE = (true|false);/.test(flag));
+});

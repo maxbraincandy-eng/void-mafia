@@ -37,7 +37,11 @@ export function ReactionLayer({ prefix, matchId }: { prefix: string; matchId: st
 }
 
 /** 😊 A small button; opens a row of six emojis above itself. Hidden (unseen) watchers get a refusal from the server and nothing floats. */
-export function ReactionButton({ prefix, matchId, accent }: { prefix: string; matchId: string; accent: string }) {
+export function ReactionButton({ prefix, matchId, accent, dir = 'up', size = 40, top }: {
+  prefix: string; matchId: string; accent: string;
+  /** 'down' (opt-in, for a button in a top bar): the row opens as a fixed strip at `top` instead of above the button. */
+  dir?: 'up' | 'down'; size?: number; top?: string;
+}) {
   const [open, setOpen] = useState(false);
   const gap = useRef(0);
   const send = (e: string) => {
@@ -49,14 +53,20 @@ export function ReactionButton({ prefix, matchId, accent }: { prefix: string; ma
   const PANEL = 'rgba(14,12,26,0.96)';
   return (
     <span className="relative" style={{ pointerEvents: 'auto' }}>
+      {open && dir === 'down' && <span className="fixed inset-0" style={{ zIndex: 746 }} onClick={() => setOpen(false)} aria-hidden />}
       {open && (
-        <span className="absolute flex items-center" style={{ bottom: 46, right: 0, gap: 2, padding: '4px 6px', borderRadius: 22, background: PANEL, border: `1.5px solid ${accent}80`, boxShadow: '0 4px 14px rgba(0,0,0,.4)' }} data-testid="react-row">
-          {REACTIONS.map(e => <button key={e} onClick={() => send(e)} aria-label={`რეაქცია ${e}`} data-testid="react-emoji" className="active:scale-90 transition-transform" style={{ width: 38, height: 38, fontSize: 22 }}>{e}</button>)}
+        <span className={dir === 'down' ? 'fixed flex items-center' : 'absolute flex items-center'}
+          style={dir === 'down'
+            ? { top, left: '50%', transform: 'translateX(-50%)', maxWidth: 'calc(100vw - 12px)', zIndex: 747, gap: 0, padding: '4px 6px', borderRadius: 22, background: PANEL, border: `1.5px solid ${accent}80`, boxShadow: '0 6px 18px rgba(0,0,0,.5)' }
+            : { bottom: 46, right: 0, gap: 2, padding: '4px 6px', borderRadius: 22, background: PANEL, border: `1.5px solid ${accent}80`, boxShadow: '0 4px 14px rgba(0,0,0,.4)' }} data-testid="react-row">
+          {REACTIONS.map(e => <button key={e} onClick={() => send(e)} aria-label={`რეაქცია ${e}`} data-testid="react-emoji" className="active:scale-90 transition-transform" style={{ width: dir === 'down' ? 34 : 38, height: 38, fontSize: dir === 'down' ? 20 : 22 }}>{e}</button>)}
           <span style={{ width: 1, height: 24, background: 'rgba(255,255,255,.18)', margin: '0 3px' }} />
           <FxToggles accent={accent} />
         </span>
       )}
-      <button onClick={() => setOpen(o => !o)} aria-label="რეაქცია" data-testid="react-open" style={{ width: 40, height: 40, borderRadius: 20, fontSize: 18, background: PANEL, border: `1.5px solid ${accent}80`, boxShadow: '0 4px 14px rgba(0,0,0,.4)' }}>😊</button>
+      <button onClick={() => setOpen(o => !o)} aria-label="რეაქცია" data-testid="react-open" style={dir === 'down'
+        ? { width: size, height: size, borderRadius: size / 2, fontSize: 16, lineHeight: 1, background: open ? `${accent}26` : 'rgba(255,255,255,0.05)', border: `1px solid ${open ? accent : 'rgba(255,255,255,0.2)'}` }
+        : { width: 40, height: 40, borderRadius: 20, fontSize: 18, background: PANEL, border: `1.5px solid ${accent}80`, boxShadow: '0 4px 14px rgba(0,0,0,.4)' }}>😊</button>
     </span>
   );
 }

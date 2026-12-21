@@ -8,6 +8,7 @@ import { countAdmins } from '@/lib/countAdmins';
 import { STAFF_GREEN, STAFF_GREEN_GLOW } from '@/constants/cosmetics';
 import type { Nudge, TableNotice as Notice } from '@/store/tableExtras';
 import { isBotId } from '@/store/tableExtras';
+import type { SeatOffer } from '@/lib/tableSeat';
 
 /**
  * The pieces of a table that are the same in every table game: the eye with how many are watching and the sheet
@@ -126,6 +127,33 @@ export function SpectatorBanner({ accent = '#4d9fff', waiting = false }: { accen
     <div className="mx-3 mt-2 px-3 py-2 rounded-xl flex items-center gap-2 flex-shrink-0" style={{ background: `${accent}14`, border: `1px solid ${accent}4d` }}>
       <EyeIcon size={16} color={accent} />
       <p className="font-mono text-[12px] text-white/70">{waiting ? 'ელოდები შემდეგ თამაშს — ახლა უყურებ, შემდეგ ხელზე მაგიდასთან დაგსვამთ' : 'უყურებ და უსმენ — შენი ხმა არავის ესმის'}</p>
+    </div>
+  );
+}
+
+/**
+ * OPT-IN "ადგილის დაკავება" for a watcher (the banner above, with a button). Drawn from `seatOffer` (lib/tableSeat): the
+ * button exists only when the table really has a seat to give. `onSeat` is the table's own join (the lobby seats them at
+ * once; in a running game they wait for the next one — the server's waiting list). To enable it in another game: pass the
+ * viewer's state to `seatOffer` and render this instead of `SpectatorBanner`.
+ */
+export function TakeSeatBar({ offer, accent = '#4d9fff', busy = false, error, onSeat }: { offer: SeatOffer; accent?: string; busy?: boolean; error?: string | null; onSeat: () => void }) {
+  if (offer.kind === 'none') return null;
+  const text = offer.kind === 'take'
+    ? (offer.now ? 'უყურებ და უსმენ — თავისუფალი ადგილი არის' : 'თამაში მიმდინარეობს — შეგიძლია შემდეგ თამაშში ჩაჯდე')
+    : offer.kind === 'waiting' ? 'ადგილი დაგიჭირეს — შემდეგ თამაშში ჩაგსვამთ, ჯერ უყურებ'
+    : 'უყურებ და უსმენ — ყველა ადგილი დაკავებულია';
+  return (
+    <div className="mx-3 mt-2 px-3 py-2.5 rounded-2xl flex flex-wrap items-center gap-x-3 gap-y-2 flex-shrink-0" data-testid="seat-bar" style={{ background: `${accent}14`, border: `1px solid ${accent}4d` }}>
+      <EyeIcon size={16} color={accent} />
+      <p className="font-mono text-[12px] text-white/75 flex-1" style={{ minWidth: 150 }}>{text}</p>
+      {offer.kind === 'take' && (
+        <button onClick={onSeat} disabled={busy} data-testid="seat-take" className="px-4 h-9 rounded-full font-display font-bold text-[13px] text-white active:scale-95 transition-transform disabled:opacity-60"
+          style={{ background: `linear-gradient(135deg, ${accent}, #7c3aed)`, boxShadow: `0 4px 14px ${accent}55` }}>
+          {busy ? '…' : offer.now ? 'ადგილის დაკავება' : 'შემდეგ თამაშში ჩაჯდომა'}
+        </button>
+      )}
+      {error && <p className="w-full font-mono text-[11.5px]" style={{ color: '#ff8ca3' }} role="alert">{error}</p>}
     </div>
   );
 }

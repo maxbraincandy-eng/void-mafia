@@ -95,6 +95,13 @@ export const waitingCount = (m: Pick<Table, 'spectators'> & { waiting?: Set<stri
 export const canWait = (m: Table, max: number): boolean => m.players.length + waitingCount(m) < max;
 
 /**
+ * How many seats a watcher could still take: in the lobby the seats not yet sat in, in a running game the seats of the
+ * next one not yet spoken for (players + people already waiting). The client's "take a seat" button is shown when > 0.
+ */
+export const freeSeats = (m: Table, max: number, inLobby: boolean): number =>
+  Math.max(0, max - m.players.length - (inLobby ? 0 : waitingCount(m)));
+
+/**
  * Coming into a table whose game is going on: watch it like a spectator, and wait for a seat in the next game. Null when removed from this
  * table, the crowd is full, or the seats of the next game are already all spoken for. Somebody already waiting is simply back.
  */
