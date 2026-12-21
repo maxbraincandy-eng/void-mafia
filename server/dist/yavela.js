@@ -10,11 +10,12 @@
  * player's thumb as well, which no player is sent.
  */
 import { ok, err, } from './types/index.js';
-import { createMatch, joinMatch, spectateMatch, leaveMatch, getMatch, listMatches, listWatchable, startMatch, report, relayPos, finalize, rematch, allFinished, closesAt, live, sweepStale, resumeForUser, disconnectSocket, publicView, soloStart, soloFinish, tableOf, } from './services/yavelaService.js';
+import { createMatch, joinMatch, spectateMatch, leaveMatch, getMatch, getMatchByCode, listMatches, listWatchable, startMatch, report, relayPos, finalize, rematch, allFinished, closesAt, live, sweepStale, resumeForUser, disconnectSocket, publicView, soloStart, soloFinish, tableOf, } from './services/yavelaService.js';
 import { recordRound, getMine, getBoard } from './services/yavelaStats.js';
 import { pointsOf } from './services/yavelaSchedule.js';
 import { getPlayer } from './services/playerService.js';
 import { lightAvatar } from './lib/avatarUrl.js';
+import { registerPrivacy } from './lib/tablePrivacySockets.js';
 const ROOM = (id) => `yavela:${id}`;
 /** The watchers' own socket room: they hear the room's news and where the players' thumbs are, and no player hears them. */
 const WROOM = (id) => `yavela:${id}:w`;
@@ -149,6 +150,7 @@ async function whoIs(profileId) {
     }
 }
 export function registerYavelaHandlers(io, socket) {
+    registerPrivacy(io, socket, { prefix: 'yavela', getMatch: getMatch, getMatchByCode: getMatchByCode, room: ROOM, settle: (i, id) => { broadcastState(i, id); broadcastList(i); } });
     const uid = () => userId(socket);
     const saved = () => !!socket.data.profileId;
     const ackOf = (cb) => (typeof cb === 'function' ? cb : () => { });

@@ -8,6 +8,7 @@ import { play, sfxDiceRoll, sfxCapture, sfxPieceHome, sfxVictory, vibrate, isSou
 import { useLudoVoice } from '@/hooks/useLudoVoice';
 import { LudoPTTButton } from './LudoPTTButton';
 import { useAuthStore } from '@/store/authStore';
+import { Button } from '@/components/ui/kit';
 import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
@@ -834,8 +835,8 @@ export function LudoGame() {
                                     color:COLOR_VALS[color],lineHeight:1}}>
                           {homeCount[color]}<span style={{fontSize:12,opacity:0.6}}>/4</span>
                         </p>
-                        <p style={{fontFamily:'monospace',fontSize: 12,color:'rgba(255,255,255,0.3)',marginTop:2}}>
-                          pieces home
+                        <p style={{fontFamily:'monospace',fontSize: 12,color:'rgba(255,255,255,0.6)',marginTop:2}}>
+                          სახლშია
                         </p>
                       </div>
                     );
@@ -844,22 +845,9 @@ export function LudoGame() {
 
               <div style={{display:'flex',gap:10,justifyContent:'center'}}>
                 {isPlayer && match.playerOrder.length >= 2 && (
-                  <motion.button whileTap={{scale:0.94}} onClick={rematch} disabled={isLoading}
-                    style={{padding:'12px 22px',minHeight:48,borderRadius:14,fontFamily:'monospace',fontSize:12,
-                            fontWeight:900,letterSpacing:2,textTransform:'uppercase',cursor:'pointer',
-                            background:'linear-gradient(135deg,rgba(0,245,255,0.18),rgba(0,245,255,0.08))',
-                            border:'1.5px solid rgba(0,245,255,0.5)',color:'#00f5ff',
-                            opacity:isLoading?0.4:1,touchAction:'manipulation'}}>
-                    {t.games.ludo.rematch}
-                  </motion.button>
+                  <Button accent="#00f5ff" icon="refresh" onClick={rematch} disabled={isLoading}>{t.games.ludo.rematch}</Button>
                 )}
-                <motion.button whileTap={{scale:0.94}} onClick={leaveMatch}
-                  style={{padding:'12px 22px',minHeight:48,borderRadius:14,fontFamily:'monospace',fontSize:12,
-                          fontWeight:900,letterSpacing:2,textTransform:'uppercase',cursor:'pointer',
-                          background:'rgba(255,255,255,0.06)',border:'1px solid rgba(255,255,255,0.14)',
-                          color:'rgba(255,255,255,0.65)',touchAction:'manipulation'}}>
-                  {t.games.ludo.backToGames}
-                </motion.button>
+                <Button variant="secondary" onClick={leaveMatch}>{t.games.ludo.backToGames}</Button>
               </div>
             </motion.div>
           </motion.div>

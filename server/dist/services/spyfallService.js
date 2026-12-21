@@ -18,6 +18,7 @@
  */
 import { randomBytes } from 'crypto';
 import { SPYFALL_LOCATIONS, SPYFALL_LOCATION_NAMES } from './spyfallLocations.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, } from './tableKit.js';
 /** A round needs this many players at the table: a spy and at least two who know where they are. */
 export const MIN_PLAYERS = 3;
@@ -42,7 +43,7 @@ export function createMatch(hostId, socketId, nickname, opts, who) {
         id, code: code6(), status: 'waiting', hostId,
         maxPlayers: Math.min(10, Math.max(3, Number(opts.maxPlayers ?? 8))),
         players: [newPlayer(hostId, socketId, nickname, 0, who)],
-        spectators: [], kicked: new Set(), nudgedAt: new Map(),
+        spectators: [], kicked: new Set(), ...bornPrivate('spy', hostId), nudgedAt: new Map(),
         settings: {
             rounds: Math.min(10, Math.max(1, Number(opts.rounds ?? 3))),
             discussSeconds: Math.min(600, Math.max(120, Number(opts.discussSeconds ?? 300))),
@@ -68,14 +69,14 @@ function getWatchedMatchForSocket(socketId) { for (const m of matches.values())
 export function isSpectator(m, userId) { return m.spectators.some(s => s.userId === userId); }
 const hostName = (m) => m.players.find(p => p.userId === m.hostId)?.nickname ?? '?';
 export function listMatches() {
-    return [...matches.values()].filter(m => m.status === 'waiting' && hasSomeoneIn(m.players)).map(m => ({
+    return [...matches.values()].filter(m => isListed(m) && m.status === 'waiting' && hasSomeoneIn(m.players)).map(m => ({
         id: m.id, code: m.code, hostName: hostName(m),
         playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status,
     }));
 }
 /** Tables a viewer can sit down to watch: in the lobby or in play, with somebody still there. */
 export function listWatchable() {
-    return [...matches.values()].filter(m => m.status !== 'finished' && hasSomeoneIn(m.players)).map(m => ({
+    return [...matches.values()].filter(m => isListed(m) && m.status !== 'finished' && hasSomeoneIn(m.players)).map(m => ({
         id: m.id, code: m.code, hostName: hostName(m),
         playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status, spectatorCount: watcherCount(m),
     }));

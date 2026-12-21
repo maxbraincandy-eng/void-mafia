@@ -1,3 +1,4 @@
+import '@/styles/kit.css';
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useIncognitoStore } from '@/store/incognitoStore';
@@ -40,9 +41,9 @@ export function VoiceDisguiseButton({ compact = false, unlocked = false }: {
     <>
       <button
         onClick={() => (allowed ? setOpen(o => !o) : setPitch(true))}
-        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full font-mono transition-all active:scale-95 flex-shrink-0"
+        className="vmk-hit flex items-center gap-1.5 px-3 py-2 rounded-full font-mono transition-all active:scale-95 flex-shrink-0"
         style={{
-          fontSize: 11,
+          fontSize: 12, minHeight: 40,
           border: `1px solid ${voice ? 'rgba(167,139,250,0.55)' : 'rgba(255,255,255,0.12)'}`,
           background: voice ? 'rgba(167,139,250,0.16)' : 'rgba(255,255,255,0.04)',
           color: voice ? '#c4b5fd' : 'rgba(255,255,255,0.5)',

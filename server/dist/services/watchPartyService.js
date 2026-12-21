@@ -12,6 +12,7 @@
  * lies/spyfall/sxvaMafia socket-module conventions.
  */
 import { generateId } from '../utils/helpers.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 const matches = new Map();
 const codes = new Map(); // code → matchId
 const MAX_CHAT = 120;
@@ -92,6 +93,7 @@ export function createMatch(hostId, socketId, name, avatar, title) {
         createdAt: now,
         members: [host],
         source: null,
+        ...bornPrivate('wp', hostId),
         queue: [],
         playing: false,
         positionSec: 0,
@@ -109,7 +111,7 @@ export function getMatchByCode(code) {
     return id ? matches.get(id) : undefined;
 }
 export function listMatches() {
-    return [...matches.values()]
+    return [...matches.values()].filter(m => isListed(m))
         .sort((a, b) => b.createdAt - a.createdAt)
         .map(m => ({
         id: m.id, code: m.code, hostName: m.hostName, title: m.title,

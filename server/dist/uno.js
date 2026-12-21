@@ -3,6 +3,7 @@ import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, spectate
 import { voiceJoin as unoVoiceJoin, voiceLeave as unoVoiceLeave, voiceGetMatchId as unoVoiceGetMatchId, } from './services/unoVoiceService.js';
 import { buildIceConfig } from './lib/iceConfig.js';
 import { trackCompletion, ADAPTERS } from './services/gameProgressService.js';
+import { registerPrivacy } from './lib/tablePrivacySockets.js';
 const UNO_ROOM = (id) => `uno:${id}`;
 function userId(socket) {
     return socket.data.profileId ?? socket.id;
@@ -29,6 +30,7 @@ function broadcastList(io) {
     io.emit('uno:list_update', listMatches());
 }
 export function registerUnoHandlers(io, socket) {
+    registerPrivacy(io, socket, { prefix: 'uno', getMatch: getMatch, getMatchByCode: getMatchByCode, room: UNO_ROOM, settle: (i, id) => { broadcastState(i, id); broadcastList(i); } });
     const uid = () => userId(socket);
     // ── list ──────────────────────────────────────────────────────────────
     socket.on('uno:list', (cb) => {

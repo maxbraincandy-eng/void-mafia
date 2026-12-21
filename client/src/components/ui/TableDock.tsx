@@ -110,7 +110,7 @@ export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing,
   const bottom = 'calc(env(safe-area-inset-bottom, 0px) + 10px)';
 
   // ── "top" placement (opt-in, see DockProps.slot): the buttons live in the game's own top bar ──
-  const chip: React.CSSProperties = { position: 'relative', width: 34, height: 34, borderRadius: 17, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: '#fff', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.2)' };
+  const chip: React.CSSProperties = { position: 'relative', width: 40, height: 40, borderRadius: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: '#fff', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.2)' };
   const endBtn = isHost && playing ? (
     <button onClick={() => setAsk(true)} aria-label="თამაშის დასრულება" title="თამაშის დასრულება" data-testid="table-terminate" className="vmk vmk-hit active:scale-90 transition-transform"
       style={{ ...chip, color: '#ff8ca3', background: 'rgba(255,93,108,.14)', border: '1px solid rgba(255,93,108,.6)' }}>
@@ -171,7 +171,7 @@ export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing,
           <>
             {isHost && playing ? (
               <button onClick={() => setAsk(true)} aria-label="თამაშის დასრულება" data-testid="table-terminate" className="font-display font-black active:scale-90 transition-transform whitespace-nowrap"
-                style={{ pointerEvents: 'auto', height: 36, padding: '0 12px', borderRadius: 18, fontSize: 13, color: '#fff', background: 'rgba(255,93,108,.25)', border: '1px solid rgba(255,93,108,.65)' }}><Icon name="close" size={14} style={{ display: 'inline', marginRight: 4, verticalAlign: -2 }} />დასრულება</button>
+                style={{ pointerEvents: 'auto', height: 40, padding: '0 14px', borderRadius: 20, fontSize: 13, color: '#fff', background: 'rgba(255,93,108,.25)', border: '1px solid rgba(255,93,108,.65)' }}><Icon name="close" size={14} style={{ display: 'inline', marginRight: 4, verticalAlign: -2 }} />დასრულება</button>
             ) : over ? <ReturnButton prefix={prefix} matchId={matchId} accent={accent} /> : <span />}
             <span className="flex items-center" style={{ gap: 4, marginLeft: 'auto', marginRight: noChat || readOnly ? 0 : 4 }}>
               <PrivacyChip prefix={prefix} matchId={matchId} meId={meId} hostId={hostId} accent={accent} size={36} />
@@ -207,6 +207,6 @@ function ReturnButton({ prefix, matchId, accent }: { prefix: string; matchId: st
   return (
     <button onClick={() => { setBusy(true); void toLobbyTable(prefix, matchId).finally(() => setBusy(false)); }} disabled={busy} data-testid="table-to-lobby"
       className="font-display font-black active:scale-95 transition-transform whitespace-nowrap text-white"
-      style={{ pointerEvents: 'auto', height: 36, padding: '0 14px', borderRadius: 18, fontSize: 13, background: `${accent}33`, border: `1px solid ${accent}b3` }}>ლობიში დაბრუნება</button>
+      style={{ pointerEvents: 'auto', height: 40, padding: '0 16px', borderRadius: 20, fontSize: 13, background: `${accent}33`, border: `1px solid ${accent}b3` }}>ლობიში დაბრუნება</button>
   );
 }

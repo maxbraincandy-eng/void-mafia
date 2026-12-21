@@ -16,6 +16,7 @@
  * in memory, like the other table games: a restart ends the match in progress.
  */
 import { randomBytes } from 'crypto';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 import { newWorld, step, drain, pack, roundOver, botInput, newMind, forfeit, noInput, CHARS, CHAR_NAMES, TARGETS, DEFAULT_TARGET, ARENAS, DT, ENGINE, } from './bxCore.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE, TARGETS, DEFAULT_TARGET, ARENAS };
@@ -94,7 +95,7 @@ export function createMatch(hostId, socketId, nickname, opts = {}, who, now = Da
         id, code: code6(), status: 'lobby', hostId, mode: opts.mode === 'duo' ? 'duo' : 'solo', maxPlayers: MAX_PLAYERS, round: 0,
         target: pickTargetValue(opts.target), arena: pickArenaValue(opts.arena),
         wins: [0, 0, 0, 0], world: null, lastAt: now, acc: 0, lastWinner: null, scored: false, winnerTeam: null, results: null, createdAt: now,
-        players: [], spectators: [], kicked: new Set(), nudgedAt: new Map(), emoteAt: new Map(), idleSince: null, tally: [],
+        players: [], spectators: [], kicked: new Set(), ...bornPrivate('bx', hostId), nudgedAt: new Map(), emoteAt: new Map(), idleSince: null, tally: [],
     };
     m.players.push(seatOf(hostId, socketId, nickname, who, m));
     matches.set(id, m);
@@ -312,11 +313,11 @@ const listItem = (m) => ({
 });
 /** Rooms somebody can walk into: still in their lobby, with a person in them, and a seat free. */
 export function listMatches() {
-    return [...matches.values()].filter(m => m.status === 'lobby' && hasSomeoneIn(humans(m)) && m.players.length < m.maxPlayers).map(listItem);
+    return [...matches.values()].filter(m => isListed(m) && m.status === 'lobby' && hasSomeoneIn(humans(m)) && m.players.length < m.maxPlayers).map(listItem);
 }
 /** Rooms somebody can sit down to watch: any with a person still on the line, whatever it is doing. */
 export function listWatchable() {
-    return [...matches.values()].filter(m => hasSomeoneIn(humans(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
+    return [...matches.values()].filter(m => isListed(m) && hasSomeoneIn(humans(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
 }
 const no = (error) => ({ ok: false, error });
 /** Take another of the four riders. A rider who is taken cannot be had — except from a computer player, who takes yours. */

@@ -1,6 +1,7 @@
 import { useShallow } from 'zustand/react/shallow';
 import { PrivateToggle } from '@/components/ui/TablePrivacy';
-import { Button, IconButton, Icon, Modal, RoomRow, StatusPill, CodeInput, Toast, Chip } from '@/components/ui/kit';
+import { Button, IconButton, Icon, Modal, RoomRow, StatusPill, CodeInput, Toast, Chip, EmptyState } from '@/components/ui/kit';
+import { friendlyError } from '@/styles/uiTokens';
 import { JOIN_BY_CODE } from '@/lib/tablePrivacy';
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { emitWithAck } from '@/lib/socket';
@@ -452,7 +453,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
           </div>
           {/* ხიშტი: what a broken word costs. The host decides, once. */}
           <div className="flex gap-1.5 items-center flex-wrap">
-            <span className="font-mono text-[11px] text-white/35">ხიშტი:</span>
+            <span className="font-mono text-[11px] text-white/55">ხიშტი:</span>
             {[0, 100, 200, 500].map(v => (
               <button key={v} onClick={() => setJkKhishti(v)} className="px-2.5 py-1 rounded-full font-mono text-[11px] transition-all"
                 style={{ background: jkKhishti === v ? 'rgba(255,165,0,0.2)' : 'rgba(255,255,255,0.03)', border: `1px solid ${jkKhishti === v ? 'rgba(255,165,0,0.5)' : 'rgba(255,255,255,0.08)'}`, color: jkKhishti === v ? '#fbbf24' : 'rgba(255,255,255,0.35)' }}>
@@ -704,7 +705,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
           const items = defs.filter(matchesQ).sort((x, y) => live.people(y.id) - live.people(x.id));
           return items.length
             ? <div><SecLabel text={`შედეგი · ${items.length}`} />{grid(items)}</div>
-            : <p className="text-center font-mono text-[12px] text-white/35" style={{ padding: '40px 0' }}>ვერაფერი მოიძებნა „{query}"</p>;
+            : <EmptyState icon="search" title="ვერაფერი მოიძებნა" text={`„${query}" — სცადე სხვა სიტყვა`} />;
         })()
       ) : (
         <>
@@ -717,7 +718,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
             {!live.loaded && liveDefs.length === 0 ? (
               <div className="vm-gh-live-grid">{[0, 1].map(i => <div key={i} className="vm-gh-skel" style={{ height: 84, borderRadius: 18 }} />)}</div>
             ) : liveDefs.length === 0 ? (
-              <p className="font-mono text-center text-white/45" style={{ fontSize: 12.5, margin: 0, padding: '14px 12px', borderRadius: 16, border: '1px dashed rgba(255,255,255,0.12)' }}>ახლა ცოცხალი მაგიდა არ არის — იყავი პირველი 🎲</p>
+              <EmptyState icon="gamepad" title="ახლა ცოცხალი მაგიდა არ არის" text="იყავი პირველი — შექმენი ოთახი და დაპატიჟე მეგობრები." />
             ) : (
               <div className="vm-gh-live-grid">
                 {liveDefs.map(({ d, n }) => (
@@ -739,7 +740,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
                       <GameArt d={d} size={34} />
                       {NEW_GAMES.has(d.id) && <span aria-label="ახალი" style={{ position: 'absolute', top: -3, right: -3, width: 9, height: 9, borderRadius: 5, background: '#a855f7', boxShadow: '0 0 0 2px #0c0a18, 0 0 8px #a855f7' }} />}
                     </span>
-                    <span className="font-display font-semibold text-white/75 text-center" style={{ fontSize: 10.5, lineHeight: 1.2, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', width: '100%' }}>{d.title}</span>
+                    <span className="font-display font-semibold text-white/85 text-center" style={{ fontSize: 11.5, lineHeight: 1.2, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', width: '100%' }}>{d.title}</span>
                   </button>
                 ))}
               </div>
@@ -834,7 +835,7 @@ function SecLabel({ text, count, accent = '#9aa3ff', grow, dot }: { text: string
     <div className="flex items-center" style={{ gap: 8, marginBottom: grow ? 0 : 8, flex: grow ? 1 : undefined, minWidth: 0 }}>
       {dot && <span className="vm-gh-dot" />}
       <span className="font-display font-bold truncate" style={{ fontSize: 13, letterSpacing: 0.2, background: `linear-gradient(90deg, #fff, ${accent})`, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>{text}</span>
-      {count != null && <span className="font-mono font-bold" style={{ fontSize: 10.5, padding: '2px 8px', borderRadius: 999, color: accent, background: `${accent}22` }}>{count}</span>}
+      {count != null && <span className="font-mono font-bold" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, color: accent, background: `${accent}22` }}>{count}</span>}
       <span aria-hidden className="flex-1" style={{ height: 1, background: `linear-gradient(90deg, ${accent}44, transparent)` }} />
     </div>
   );
@@ -852,7 +853,7 @@ function GameTile({ d, at, open, isNew, onOpen }: { d: GameDef; at: number; open
           ? <span className="flex items-center font-mono font-bold" style={{ gap: 5, fontSize: 11, marginTop: 2, color: '#ff6b85' }}><span className="vm-gh-dot" />{at} თამაშობს</span>
           : open > 0
           ? <span className="block font-mono truncate" style={{ fontSize: 11, marginTop: 2, color: '#7fe0a0' }}>● {open} ღია</span>
-          : <span className="block font-mono truncate text-white/35" style={{ fontSize: 11, marginTop: 2 }}>{d.sub}</span>}
+          : <span className="block font-mono truncate text-white/55" style={{ fontSize: 11, marginTop: 2 }}>{d.sub}</span>}
       </span>
     </button>
   );
@@ -867,7 +868,7 @@ function LiveTile({ d, n, tables, mine, reduce, wide, onOpen, onReturn }: { wide
       <button onClick={onOpen} className="relative flex items-center text-left active:scale-[0.98] transition-transform min-w-0" style={{ minHeight: 84, gap: 12, padding: '12px 12px' }}>
         <span className="flex-shrink-0 flex items-center justify-center" style={{ width: 52, height: 52, borderRadius: 16, background: `${d.accent}26`, border: `1px solid ${d.accent}55` }}><GameArt d={d} size={38} /></span>
         <span className="flex-1 min-w-0">
-          <span className="flex items-center font-mono font-bold" style={{ gap: 5, fontSize: 9, letterSpacing: 1, color: '#ff8da1', marginBottom: 3 }}>
+          <span className="flex items-center font-mono font-bold" style={{ gap: 5, fontSize: 11, letterSpacing: 1, color: '#ff8da1', marginBottom: 3 }}>
             <span className="vm-gh-dot" />LIVE
           </span>
           <span className="block font-display font-bold text-white" style={{ fontSize: 14, lineHeight: 1.2, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{d.title}</span>
@@ -890,8 +891,8 @@ function SectionHeader({ sec, count, liveIn, open, onToggle }: { sec: SectionDef
       style={{ minHeight: 48, gap: 12, padding: '0 12px', borderRadius: 16, background: `linear-gradient(100deg, ${sec.accent}${open ? '2e' : '16'}, rgba(255,255,255,0.02) 70%)`, border: `1px solid ${sec.accent}${open ? '66' : '2e'}` }}>
       <span aria-hidden className="flex-shrink-0 flex items-center justify-center" style={{ width: 32, height: 32, borderRadius: 10, fontSize: 16, background: `${sec.accent}22` }}>{sec.emoji}</span>
       <span className="flex-1 min-w-0 text-left font-display font-bold truncate" style={{ fontSize: 14, color: open ? '#fff' : 'rgba(255,255,255,0.75)' }}>{sec.title}</span>
-      {liveIn > 0 && <span className="flex items-center font-mono font-bold" style={{ gap: 4, fontSize: 10.5, color: '#ff6b85' }}><span className="vm-gh-dot" />{liveIn}</span>}
-      <span className="font-mono font-bold" style={{ fontSize: 10.5, padding: '2px 8px', borderRadius: 999, color: sec.accent, background: `${sec.accent}22` }}>{count}</span>
+      {liveIn > 0 && <span className="flex items-center font-mono font-bold" style={{ gap: 4, fontSize: 11, color: '#ff6b85' }}><span className="vm-gh-dot" />{liveIn}</span>}
+      <span className="font-mono font-bold" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, color: sec.accent, background: `${sec.accent}22` }}>{count}</span>
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0"
         style={{ color: open ? sec.accent : 'rgba(255,255,255,0.3)', transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 180ms ease' }}><path d="M6 9l6 6 6-6" /></svg>
     </button>
@@ -947,7 +948,7 @@ function MatchLauncher({ cfg, privacy, onDone, onRecord }: { cfg: LauncherCfg; p
         </div>
         <Button variant="tonal" accent={cfg.accent} onClick={join} disabled={!cfg.joinCode.trim() || cfg.loading} data-testid="join-code-go" style={{ height: 48 }}>შეუერთდი</Button>
       </div>
-      {cfg.error && <div onClick={cfg.clearError}><Toast inline tone="danger">{String(cfg.error)}</Toast></div>}
+      {cfg.error && <div onClick={cfg.clearError}><Toast inline tone="danger">{friendlyError(cfg.error)}</Toast></div>}
       {cfg.list.length > 0 && (
         <div className="space-y-2 overflow-y-auto pt-1" style={{ maxHeight: '38dvh' }}>
           <p className="vmk-over">ღია თამაშები</p>
@@ -1011,11 +1012,11 @@ function WatchScreen({ cfg, watch, onBack, onDone, onRecord }: {
         <div className="flex-1 min-w-0"><CodeInput value={cfg.joinCode} onChange={cfg.setJoinCode} onSubmit={byCode} placeholder={cfg.codePh} length={cfg.codeMax} accent={cfg.accent} aria-label="კოდი" /></div>
         <Button variant="tonal" accent={cfg.accent} onClick={byCode} disabled={!cfg.joinCode.trim() || busy} style={{ height: 48 }}>ყურება</Button>
       </div>
-      {cfg.error && <div onClick={cfg.clearError}><Toast inline tone="danger">{String(cfg.error)}</Toast></div>}
+      {cfg.error && <div onClick={cfg.clearError}><Toast inline tone="danger">{friendlyError(cfg.error)}</Toast></div>}
       <div className="space-y-2 overflow-y-auto pt-1" style={{ maxHeight: '38dvh' }}>
         <p className="vmk-over">თამაშები</p>
         {watch.list.length === 0
-          ? <p className="font-mono text-[13px] text-white/45 py-4 text-center">ახლა ყურებადი თამაში არ არის</p>
+          ? <EmptyState icon="eye" title="ყურებადი თამაში ახლა არ არის" text="ცოტა ხანში სცადე ან შედი კოდით." />
           : watch.list.map((m: any) => watch.renderRow(m, code => { void go(code); }))}
       </div>
     </div>

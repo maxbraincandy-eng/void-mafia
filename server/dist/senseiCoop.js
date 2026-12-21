@@ -12,9 +12,10 @@
  * player" to assume — and what they say themselves goes nowhere. The level itself runs on the phones.
  */
 import { ok, err } from './types/index.js';
-import { createRoom, joinRoom, leaveRoom, getRoom, listRooms, listWatchable, spectateRoom, setConfig, startRound, backToLobby, roomOf, resumeForUser, disconnectSocket, sweepSeats, publicView, allowRelay, cleanState, cleanSync, rememberFull, } from './services/senseiCoopService.js';
+import { createRoom, joinRoom, leaveRoom, getRoom, getRoomByCode, listRooms, listWatchable, spectateRoom, setConfig, startRound, backToLobby, roomOf, resumeForUser, disconnectSocket, sweepSeats, publicView, allowRelay, cleanState, cleanSync, rememberFull, } from './services/senseiCoopService.js';
 import { getPlayer } from './services/playerService.js';
 import { lightAvatar } from './lib/avatarUrl.js';
+import { registerPrivacy } from './lib/tablePrivacySockets.js';
 const ROOM = (id) => `sensei:${id}`;
 /** The watchers' own socket room: they hear the room's news and both players, and no player hears them. */
 const WROOM = (id) => `sensei:${id}:w`;
@@ -70,6 +71,7 @@ function ensureSweeper(io) {
     sweeper.unref?.();
 }
 export function registerSenseiCoopHandlers(io, socket) {
+    registerPrivacy(io, socket, { prefix: 'sensei', getMatch: getRoom, getMatchByCode: getRoomByCode, room: ROOM, settle: (i, id) => { broadcastRoom(i, id); broadcastList(i); } });
     ensureSweeper(io);
     const uid = () => userId(socket);
     const ackOf = (cb) => (typeof cb === 'function' ? cb : () => { });

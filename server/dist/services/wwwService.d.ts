@@ -47,6 +47,9 @@ export type WWWEndReason = 'host_left' | 'team_empty';
 export interface WWWMatch {
     id: string;
     code: string;
+    /** პირადი ოთახი (services/tablePrivacy.ts). */
+    isPrivate?: boolean;
+    allowWatch?: boolean;
     status: WWWStatus;
     hostId: string;
     players: Record<string, WWWPlayer>;

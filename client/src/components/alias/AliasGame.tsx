@@ -312,7 +312,7 @@ export function AliasGame() {
       <div className="fixed left-1/2 -translate-x-1/2 z-[330] flex items-center gap-1.5" style={{ top: 'calc(env(safe-area-inset-top, 0px) + 4px)', width: 'max-content', maxWidth: '96vw' }}>
         <button onClick={() => setMinimized(false)} aria-label={vor ? 'ვოროვსკოი ალიასში დაბრუნება' : 'ალიასში დაბრუნება'}
           className="flex items-center rounded-full vmk-hit active:scale-95 transition-transform"
-          style={{ height: 32, gap: 6, padding: '0 12px 0 10px', whiteSpace: 'nowrap', background: vor ? 'linear-gradient(135deg, rgba(143,29,36,0.97), rgba(40,10,14,0.97))' : 'linear-gradient(135deg, rgba(77,159,255,0.96), rgba(124,58,237,0.96))', boxShadow: vor ? '0 4px 16px rgba(192,39,45,0.45)' : '0 4px 16px rgba(77,159,255,0.4)', border: '1px solid rgba(255,255,255,0.25)' }}>
+          style={{ height: 40, gap: 6, padding: '0 14px 0 12px', whiteSpace: 'nowrap', background: vor ? 'linear-gradient(135deg, rgba(143,29,36,0.97), rgba(40,10,14,0.97))' : 'linear-gradient(135deg, rgba(77,159,255,0.96), rgba(124,58,237,0.96))', boxShadow: vor ? '0 4px 16px rgba(192,39,45,0.45)' : '0 4px 16px rgba(77,159,255,0.4)', border: '1px solid rgba(255,255,255,0.25)' }}>
           {vor ? <VorStar size={18} /> : <span style={{ fontSize: 14, lineHeight: 1 }}>🗣</span>}
           <PillStatus wake={wakeToast} finished={match.status === 'finished'} waiting={match.status === 'waiting'} endsAt={match.turn?.endsAt ?? null} />
           <span className="font-display font-bold" style={{ fontSize: 12, lineHeight: 1, color: '#fff' }}>· დაბრუნება ›</span>

@@ -3,6 +3,7 @@ import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, leaveMat
 import { createAccessToken, isLiveKitEnabled } from './services/livekitService.js';
 import { botName, isBot, isOwner, newBotId } from './services/testBots.js';
 import { tick as botTick, hasBots } from './services/xmBotDriver.js';
+import { registerPrivacy } from './lib/tablePrivacySockets.js';
 const ROOM = (id) => `xm:${id}`;
 function userId(socket) { return socket.data.profileId ?? socket.id; }
 /**
@@ -140,6 +141,7 @@ function syncTimer(io, matchId) {
     timers.set(matchId, t);
 }
 export function registerSxvaMafiaHandlers(io, socket) {
+    registerPrivacy(io, socket, { prefix: 'xm', getMatch: getMatch, getMatchByCode: getMatchByCode, room: ROOM, settle: (i, id) => { broadcastState(i, id); broadcastList(i); } });
     const uid = () => userId(socket);
     const after = (matchId) => {
         broadcastState(io, matchId);

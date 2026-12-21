@@ -103,7 +103,7 @@ export function registerMfnHandlers(io, socket) {
     registerTableExtras(io, socket, {
         lobby: { all: allMatches, get: getMatch, over: 'results', lobby: 'lobby', rematch, returnMs: RESULTS_MS },
         prefix: 'mfn', bots: { add: addBot, remove: removeBot }, label: 'მაფიის ღამე', room: ROOM, getMatch, getMatchByCode, spectate: spectateMatch, kick: kickFromTable, transferHost, nudge,
-        listWatchable, stateFor, broadcast: broadcastState, settle, leaveOther: leaveOtherTable, onWatch: () => { }, noChat: true, reactGate,
+        listWatchable, stateFor, broadcast: broadcastState, settle, leaveOther: leaveOtherTable, onWatch: () => { }, noChat: true, reactGate, onPrivacy: m => { m.settings.isPrivate = !!m.isPrivate; },
     });
     const on = (event, handler) => socket.on(`mfn:${event}`, (a, b) => {
         const [data, ack] = unpack(a, b);

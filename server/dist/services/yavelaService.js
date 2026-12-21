@@ -21,6 +21,7 @@
  */
 import { Rain, arrived, pointsOf, emptyCounts, LIVES, ARENA_W } from './yavelaSchedule.js';
 import { visibleWatchers } from '../lib/stealth.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 export const MAX_PLAYERS = 8;
 /** People who may sit and watch one room: no seat, no score, and nothing they do reaches the players. */
 export const MAX_SPECTATORS = 30;
@@ -128,7 +129,7 @@ export function tableOf(userId) {
 export function createMatch(userId, socketId, nickname, who = {}, now = Date.now()) {
     prune(now);
     const m = {
-        id: `yv_${now.toString(36)}${Math.random().toString(36).slice(2, 8)}`, code: newCode(), hostId: userId, status: 'lobby',
+        id: `yv_${now.toString(36)}${Math.random().toString(36).slice(2, 8)}`, code: newCode(), ...bornPrivate('yavela', userId), hostId: userId, status: 'lobby',
         maxPlayers: MAX_PLAYERS, players: [seat(userId, socketId, nickname, who)], spectators: [], createdAt: now, round: 0, seed: 0, startAt: 0,
         startedWith: 0, schedule: null, results: null,
     };
@@ -212,7 +213,7 @@ export function leaveMatch(matchId, userId) {
 }
 export function listMatches() {
     return [...matches.values()]
-        .filter(m => m.status === 'lobby')
+        .filter(m => isListed(m) && m.status === 'lobby')
         .map(m => ({
         id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '', playerCount: m.players.length, maxPlayers: m.maxPlayers,
     }));
@@ -220,7 +221,7 @@ export function listMatches() {
 /** Rooms somebody can sit down to watch: any with a player still on the line, whatever it is doing. */
 export function listWatchable() {
     return [...matches.values()]
-        .filter(m => m.players.some(p => p.connected) && m.spectators.length < MAX_SPECTATORS)
+        .filter(m => isListed(m) && m.players.some(p => p.connected) && m.spectators.length < MAX_SPECTATORS)
         .map(m => ({
         id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '', status: m.status,
         playerCount: m.players.length, maxPlayers: m.maxPlayers, spectatorCount: visibleWatchers(m.spectators).length, names: m.players.map(p => p.nickname),

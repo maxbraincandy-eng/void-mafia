@@ -1,4 +1,5 @@
 import { randomBytes } from 'crypto';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 import { person, addWatcher, dropWatcher, kickTarget, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, hasSomeoneIn, } from './tableKit.js';
 // ── Question Bank (35 Georgian questions) ─────────────────────────────────
 const QUESTIONS = [
@@ -329,7 +330,7 @@ export function createMatch(hostId, socketId, nickname, opts = {}, who) {
         id, code: code6(), status: 'waiting', hostId,
         // The creator is the HOST / moderator — on no team. Participants pick Team A or Team B in the lobby.
         players: { [hostId]: { userId: hostId, socketId, nickname, teamId: null, isCaptain: false, connected: true, ...person(who) } },
-        spectators: [], kicked: new Set(), nudgedAt: new Map(),
+        spectators: [], kicked: new Set(), ...bornPrivate('www', hostId), nudgedAt: new Map(),
         settings, teams, questions: [],
         currentQuestionIndex: 0, answers: {}, scores,
         timerEndsAt: null, voiceSessionId: randomBytes(6).toString('hex'),
@@ -358,7 +359,7 @@ const open = (m) => m.status !== 'finished' && hasSomeoneIn(Object.values(m.play
 /** The hub's list: tables still going, with somebody still at them. */
 export function listMatches() {
     // To play: the tables still in the lobby (a game under way is watched, not joined — see listWatchable).
-    return [...matches.values()].filter(m => open(m) && m.status === 'waiting').map(m => ({
+    return [...matches.values()].filter(m => isListed(m) && open(m) && m.status === 'waiting').map(m => ({
         id: m.id, code: m.code, status: m.status,
         playerCount: teamPlayerCount(m),
         hostNickname: m.players[m.hostId]?.nickname ?? 'Host',
@@ -367,7 +368,7 @@ export function listMatches() {
 }
 /** Tables a viewer can sit down to watch: in the lobby or in play, with somebody still there. */
 export function listWatchable() {
-    return [...matches.values()].filter(m => open(m) && m.settings.spectatorsAllowed).map(m => {
+    return [...matches.values()].filter(m => isListed(m) && open(m) && m.settings.spectatorsAllowed).map(m => {
         const hostName = m.players[m.hostId]?.nickname ?? 'Host';
         return {
             id: m.id, code: m.code, status: m.status,

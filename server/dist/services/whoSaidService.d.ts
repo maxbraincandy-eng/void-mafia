@@ -63,6 +63,9 @@ export interface WhoSaidReveal {
 export interface WhoSaidMatch {
     id: string;
     code: string;
+    /** პირადი ოთახი (services/tablePrivacy.ts). */
+    isPrivate?: boolean;
+    allowWatch?: boolean;
     hostId: string;
     status: WhoSaidStatus;
     players: WhoSaidPlayer[];

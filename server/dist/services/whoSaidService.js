@@ -27,6 +27,7 @@
  * safe state, three-hour sweep, as the Alias/UNO/Spyfall services do.
  */
 import { randomBytes } from 'crypto';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 import { PHRASES, READ_SECONDS, VOTE_SECONDS, pickPhrase, pickReader, scoreRound, } from './whoSaidPhrases.js';
 export const MIN_PLAYERS = 3;
 const SWEEP_AFTER_MS = 3 * 60 * 60 * 1000;
@@ -56,7 +57,7 @@ export function createMatch(hostId, socketId, nickname, opts = {}) {
     const m = {
         id,
         code: newCode(),
-        hostId,
+        hostId, ...bornPrivate('ws', hostId),
         status: 'waiting',
         players: [{
                 userId: hostId, socketId, nickname, seat: 0,
@@ -92,7 +93,7 @@ export function getMatchForSocket(socketId) {
 export function listMatches() {
     sweep();
     return [...matches.values()]
-        .filter(m => m.status !== 'finished' && hasSomeoneIn(m.players))
+        .filter(m => isListed(m) && m.status !== 'finished' && hasSomeoneIn(m.players))
         .map(m => ({
         id: m.id, code: m.code,
         hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '—',

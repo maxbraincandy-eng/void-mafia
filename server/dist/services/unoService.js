@@ -1,5 +1,6 @@
 import { randomBytes } from 'crypto';
 import { visibleSocketIds } from '../lib/stealth.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 /**
  * A room is only open while somebody is still in it.
  *
@@ -70,7 +71,7 @@ export function createMatch(hostId, hostSocketId, nickname, opts = {}) {
     };
     const m = {
         id,
-        code: code6(),
+        code: code6(), ...bornPrivate('uno', hostId),
         status: 'waiting',
         hostId,
         players: [host],
@@ -116,7 +117,7 @@ export function getMatchForSocket(socketId) {
 }
 export function listMatches() {
     return [...matches.values()]
-        .filter(m => m.status !== 'finished' && hasSomeoneIn(m.players))
+        .filter(m => isListed(m) && m.status !== 'finished' && hasSomeoneIn(m.players))
         .map(m => ({
         id: m.id,
         code: m.code,

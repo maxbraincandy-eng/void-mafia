@@ -64,6 +64,9 @@ export interface BlackoutEject {
 export interface BlackoutMatch {
     id: string;
     code: string;
+    /** პირადი ოთახი (services/tablePrivacy.ts). */
+    isPrivate?: boolean;
+    allowWatch?: boolean;
     status: BlackoutStatus;
     hostId: string;
     maxPlayers: number;

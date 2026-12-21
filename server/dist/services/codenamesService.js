@@ -10,6 +10,7 @@
  */
 import { randomBytes } from 'crypto';
 import { CODENAMES_WORDS } from './codenamesWords.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS };
 const matches = new Map();
@@ -26,7 +27,7 @@ export function createMatch(hostId, socketId, nickname, opts, who) {
         id, code: code6(), status: 'waiting', hostId,
         maxPlayers: Math.min(16, Math.max(4, Number(opts.maxPlayers ?? 8))),
         players: [{ userId: hostId, socketId, nickname, seat: 0, connected: true, team: 0, isSpymaster: false, ...person(who) }],
-        spectators: [], kicked: new Set(), nudgedAt: new Map(),
+        spectators: [], kicked: new Set(), ...bornPrivate('cn', hostId), nudgedAt: new Map(),
         board: [], startingTeam: 0, turnTeam: 0, clue: null, guessesLeft: 0, remaining: [0, 0], winner: null, assassinFired: false, dissolved: false, log: [], createdAt: Date.now(),
     };
     matches.set(id, m);
@@ -49,10 +50,10 @@ const listItem = (m) => ({
     id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
     playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status,
 });
-export function listMatches() { return [...matches.values()].filter(m => m.status === 'waiting' && hasSomeoneIn(m.players)).map(listItem); }
+export function listMatches() { return [...matches.values()].filter(m => isListed(m) && m.status === 'waiting' && hasSomeoneIn(m.players)).map(listItem); }
 /** Tables a viewer can sit down to watch: in the lobby or in play, with somebody still there. */
 export function listWatchable() {
-    return [...matches.values()].filter(m => m.status !== 'finished' && hasSomeoneIn(m.players))
+    return [...matches.values()].filter(m => isListed(m) && m.status !== 'finished' && hasSomeoneIn(m.players))
         .map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
 }
 export function joinMatch(matchId, userId, socketId, nickname, who) {

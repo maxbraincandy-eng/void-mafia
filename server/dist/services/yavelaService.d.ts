@@ -88,6 +88,9 @@ export interface YSpectator {
 export interface YMatch {
     id: string;
     code: string;
+    /** პირადი ოთახი (services/tablePrivacy.ts). */
+    isPrivate?: boolean;
+    allowWatch?: boolean;
     hostId: string;
     status: Status;
     maxPlayers: number;

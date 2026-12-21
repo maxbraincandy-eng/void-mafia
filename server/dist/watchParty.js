@@ -1,5 +1,6 @@
 import { ok, err, } from './types/index.js';
 import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, leaveMatch, transferHost, setSource, clearSource, play, pause, seek, setRate, queueAdd, queueRemove, queueNext, addChat, findBySocket, getSafeState, } from './services/watchPartyService.js';
+import { registerPrivacy } from './lib/tablePrivacySockets.js';
 const ROOM = (id) => `wp:${id}`;
 function uid(socket) { return socket.data.profileId ?? socket.id; }
 function broadcastState(io, matchId) {
@@ -19,6 +20,7 @@ function identity(socket, data) {
     return { name, avatar };
 }
 export function registerWatchPartyHandlers(io, socket) {
+    registerPrivacy(io, socket, { prefix: 'wp', getMatch: id => getMatch(id) ?? null, getMatchByCode: code => getMatchByCode(code) ?? null, room: ROOM, settle: (i, id) => { broadcastState(i, id); broadcastList(i); } });
     const emit = (cb, r) => { if (typeof cb === 'function')
         cb(r); };
     // ── Lobby ──────────────────────────────────────────────────────────

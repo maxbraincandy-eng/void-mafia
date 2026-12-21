@@ -33,7 +33,7 @@ function Overlay({ kind, open, onClose, title, accent, footer, children, dismiss
           <div className="vmk-ovhead" style={kind === 'modal' ? { paddingTop: 12 } : undefined}>
             {lead}
             <div style={{ flex: 1, minWidth: 0 }}><h2 id={tid}>{title}</h2>{subtitle && <small className="vmk-sub">{subtitle}</small>}</div>
-            {!hideClose && <IconButton icon="close" label="დახურვა" variant="soft" size="sm" onClick={onClose} />}
+            {!hideClose && <IconButton icon="close" label="დახურვა" variant="soft" onClick={onClose} />}
           </div>
         )}
         <div className="vmk-ovbody">{children}</div>

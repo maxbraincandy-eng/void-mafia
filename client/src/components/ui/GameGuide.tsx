@@ -1,3 +1,4 @@
+import '@/styles/kit.css';
 import { useEffect, useRef, useState } from 'react';
 import { GAME_GUIDES } from '@/components/ui/gameGuides';
 import { hasSeenGuide, markGuideSeen } from '@/store/guideSeen';
@@ -94,12 +95,14 @@ function useInviteSlot(active: boolean): { left: number; top: number } | null {
       document.querySelectorAll('button[data-game-invite]').forEach(el => {
         if (found) return;
         const r = el.getBoundingClientRect();
-        if (r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight) found = r;
+        if (!(r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight)) return;
+        const hit = document.elementFromPoint(r.left + r.width / 2, Math.min(window.innerHeight - 1, Math.max(0, r.top + r.height / 2)));
+        if (hit && (hit === el || el.contains(hit))) found = r; // under a sticky bar / another layer: the ? must not float over it
       });
       const r = found as DOMRect | null;
       setPos(prev => {
         if (!r) return prev === null ? prev : null;
-        const n = { left: Math.round(r.right + 8), top: Math.round(r.top + (r.height - 28) / 2) };
+        const n = { left: Math.min(Math.round(r.right + 8), window.innerWidth - 40), top: Math.round(r.top + (r.height - 32) / 2) };
         return prev && prev.left === n.left && prev.top === n.top ? prev : n;
       });
     };
@@ -126,8 +129,8 @@ export function RoomGuide({ game, accent, spectator, phase }: { game: string; ac
   return (
     <>
       {!open && phase === 'lobby' && inv && (
-        <button onClick={() => setOpen(true)} aria-label="როგორ ვთამაშობთ" data-testid="guide-open" className="fixed font-display font-black text-white flex items-center justify-center"
-          style={inv ? { left: inv.left, top: inv.top, zIndex: 746, width: 28, height: 28, minWidth: 0, minHeight: 0, padding: 0, borderRadius: 14, fontSize: 13, lineHeight: 1, background: 'rgba(14,12,26,0.96)', border: `1.5px solid ${accent ?? '#4d9fff'}80`, boxShadow: '0 2px 8px rgba(0,0,0,.35)' } : { right: slot.right, top: slot.top ?? 'calc(env(safe-area-inset-top, 0px) + 14px)', zIndex: 746, width: 28, height: 28, minWidth: 0, minHeight: 0, padding: 0, borderRadius: 14, fontSize: 13, lineHeight: 1, background: 'rgba(14,12,26,0.96)', border: `1.5px solid ${accent ?? '#4d9fff'}80`, boxShadow: '0 2px 8px rgba(0,0,0,.35)' }}>❓</button>
+        <button onClick={() => setOpen(true)} aria-label="როგორ ვთამაშობთ" data-testid="guide-open" className="fixed vmk-hitf font-display font-black text-white flex items-center justify-center"
+          style={inv ? { left: inv.left, top: inv.top, zIndex: 746, width: 32, height: 32, minWidth: 0, minHeight: 0, padding: 0, borderRadius: 16, fontSize: 15, lineHeight: 1, background: 'rgba(14,12,26,0.96)', border: `1.5px solid ${accent ?? '#4d9fff'}80`, boxShadow: '0 2px 8px rgba(0,0,0,.35)' } : { right: slot.right, top: slot.top ?? 'calc(env(safe-area-inset-top, 0px) + 14px)', zIndex: 746, width: 32, height: 32, minWidth: 0, minHeight: 0, padding: 0, borderRadius: 16, fontSize: 15, lineHeight: 1, background: 'rgba(14,12,26,0.96)', border: `1.5px solid ${accent ?? '#4d9fff'}80`, boxShadow: '0 2px 8px rgba(0,0,0,.35)' }}>?</button>
       )}
       {open && <GameGuide game={game} accent={accent} onClose={close} />}
     </>

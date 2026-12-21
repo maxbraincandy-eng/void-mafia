@@ -6,6 +6,7 @@ import { ReactNode, useEffect, useRef } from 'react';
 import { useMentions, MentionPicker } from '@/components/community/MentionPicker';
 import { useLiveStore } from '@/store/liveStore';
 import { createPortal } from 'react-dom';
+import { SkeletonRow, EmptyState as KitEmptyState } from '@/components/ui/kit';
 import { motion } from 'framer-motion';
 
 export type Accent = 'purple' | 'cyan';
@@ -28,15 +29,11 @@ export const ACCENT_COLORS: Record<Accent, { solid: string; bg: string; border: 
 };
 
 export function Spinner({ color = '#9b00ff' }: { color?: string }) {
-  return (
-    <div className="flex justify-center py-12">
-      <div className="w-6 h-6 rounded-full animate-spin" style={{ border: `2px solid ${color}33`, borderTopColor: color }} />
-    </div>
-  );
+  return <div className="px-4 py-6 space-y-2" role="status" aria-label="იტვირთება" style={{ ['--ui-accent' as string]: color }}><SkeletonRow count={3} /></div>;
 }
 
 export function EmptyState({ text }: { text: string }) {
-  return <div className="text-center py-12 text-white/20 font-mono text-sm px-6">{text}</div>;
+  return <KitEmptyState title={text} />;
 }
 
 export function SectionHeader({ label, action }: { label: string; action?: ReactNode }) {

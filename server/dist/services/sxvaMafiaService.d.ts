@@ -99,6 +99,9 @@ export interface XmAnnounce {
 export interface XmMatch {
     id: string;
     code: string;
+    /** პირადი ოთახი (services/tablePrivacy.ts). */
+    isPrivate?: boolean;
+    allowWatch?: boolean;
     phase: XmPhase;
     hostId: string;
     hostSocketId: string;

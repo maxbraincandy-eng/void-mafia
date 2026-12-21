@@ -53,6 +53,9 @@ export interface LiesDeparted {
 export interface LiesMatch {
     id: string;
     code: string;
+    /** პირადი ოთახი (services/tablePrivacy.ts). */
+    isPrivate?: boolean;
+    allowWatch?: boolean;
     status: LiesStatus;
     hostId: string;
     maxPlayers: number;

@@ -5,6 +5,7 @@ import { lightAvatar } from './avatarUrl.js';
 import { canDo, logKick } from '../services/moderationService.js';
 import { chatSay, chatMute, chatHistory } from '../services/tableChat.js';
 import { reactSay, DropNotices } from '../services/tableFx.js';
+import { registerPrivacy } from './tablePrivacySockets.js';
 import { terminateToLobby, returnToLobby, sweepFinished } from '../services/tableLobby.js';
 /**
  * How somebody looks at a table, and whether they are staff — from their profile. A guest has no profile, so a
@@ -154,6 +155,8 @@ export function registerTableLobbyChat(io, socket, a) {
     });
     if (a.lobby)
         startSweeper(io, a);
+    if (a.getMatchByCode)
+        registerPrivacy(io, socket, { prefix: a.prefix, getMatch: a.getMatch, getMatchByCode: a.getMatchByCode, room: a.room, onPrivacy: a.onPrivacy, settle: (i, id) => a.settle(i, id, a.getMatch(id)) });
     /** ⛔ The host ends the game that is going on: everybody is back in the lobby, seats and host kept. */
     if (a.lobby) {
         const lobby = a.lobby;

@@ -61,6 +61,11 @@ export const waitingCount = (m) => m.spectators.filter(s => m.waiting?.has(s.use
 /** Is there a place for one more waiting person? The seats taken plus the people waiting must stay within the table's size. */
 export const canWait = (m, max) => m.players.length + waitingCount(m) < max;
 /**
+ * How many seats a watcher could still take: in the lobby the seats not yet sat in, in a running game the seats of the
+ * next one not yet spoken for (players + people already waiting). The client's "take a seat" button is shown when > 0.
+ */
+export const freeSeats = (m, max, inLobby) => Math.max(0, max - m.players.length - (inLobby ? 0 : waitingCount(m)));
+/**
  * Coming into a table whose game is going on: watch it like a spectator, and wait for a seat in the next game. Null when removed from this
  * table, the crowd is full, or the seats of the next game are already all spoken for. Somebody already waiting is simply back.
  */

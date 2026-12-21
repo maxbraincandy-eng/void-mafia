@@ -17,6 +17,7 @@
  */
 import { randomBytes } from 'crypto';
 import { Run, ROUND_MS, MAX_THROWS, ENGINE } from './derbyCore.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
 export const MAX_PLAYERS = 6;
@@ -77,7 +78,7 @@ export function createMatch(hostId, socketId, nickname, opts = {}, who, saved = 
     const id = randomBytes(8).toString('hex');
     const m = {
         id, code: code6(), status: 'lobby', hostId, maxPlayers: opts.duel ? 2 : MAX_PLAYERS, duel: !!opts.duel,
-        players: [seatOf(hostId, socketId, nickname, who, saved, 0)], spectators: [], kicked: new Set(), nudgedAt: new Map(),
+        players: [seatOf(hostId, socketId, nickname, who, saved, 0)], spectators: [], kicked: new Set(), ...bornPrivate('toko', hostId), nudgedAt: new Map(),
         round: 0, seed: 0, startAt: 0, startedWith: 0, results: null, createdAt: now, emoteAt: new Map(),
     };
     matches.set(id, m);
@@ -248,11 +249,11 @@ const listItem = (m) => ({
 });
 /** Rooms somebody can walk into: still in their lobby, with somebody in them, and a seat free. */
 export function listMatches() {
-    return [...matches.values()].filter(m => m.status === 'lobby' && hasSomeoneIn(m.players) && m.players.length < m.maxPlayers).map(listItem);
+    return [...matches.values()].filter(m => isListed(m) && m.status === 'lobby' && hasSomeoneIn(m.players) && m.players.length < m.maxPlayers).map(listItem);
 }
 /** Rooms somebody can sit down to watch: any with a player still on the line, whatever it is doing. */
 export function listWatchable() {
-    return [...matches.values()].filter(m => hasSomeoneIn(m.players)).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
+    return [...matches.values()].filter(m => isListed(m) && hasSomeoneIn(m.players)).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
 }
 // ── A round ─────────────────────────────────────────────────────────────────────
 /**

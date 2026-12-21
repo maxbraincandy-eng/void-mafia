@@ -61,7 +61,7 @@ export function AdminsHere({ ids }: { ids: ReadonlyArray<string | null | undefin
 export function WatchBadge({ count, onClick, accent = '#4d9fff', ids }: { count: number; onClick: () => void; accent?: string; ids?: ReadonlyArray<string | null | undefined> }) {
   const eye = count > 0 ? (
     <button onClick={onClick} aria-label={`მაყურებლები: ${count}`}
-      className="vmk vmk-hit flex items-center gap-1.5 px-2.5 h-8 rounded-full active:scale-95 transition-transform"
+      className="vmk vmk-hit flex items-center gap-1.5 px-3 h-10 rounded-full active:scale-95 transition-transform"
       style={{ background: `${accent}1f`, border: `1px solid ${accent}66` }}>
       <EyeIcon size={15} color={accent} />
       <span className="font-mono text-[12px] text-white">{count}</span>

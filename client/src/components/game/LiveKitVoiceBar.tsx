@@ -1,3 +1,4 @@
+import '@/styles/kit.css';
 /**
  * LiveKitVoiceBar — minimal mic UI for LiveKit voice.
  *
@@ -31,7 +32,7 @@ function VoiceDebug() {
   if (!p2pSnapshot() && !open) return null;
   return (
     <>
-      <button onClick={() => setOpen(o => !o)} aria-label="ხმის დიაგნოსტიკა" data-testid="voice-debug-toggle" style={{ fontSize: 13, padding: '6px 8px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.15)', background: open ? 'rgba(255,255,255,0.15)' : 'rgba(255,255,255,0.05)' }}>🔧</button>
+      <button className="vmk-hit" onClick={() => setOpen(o => !o)} aria-label="ხმის დიაგნოსტიკა" data-testid="voice-debug-toggle" style={{ fontSize: 13, padding: '6px 8px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.15)', background: open ? 'rgba(255,255,255,0.15)' : 'rgba(255,255,255,0.05)' }}>🔧</button>
       {open && (
         <div data-testid="voice-debug" style={{ flexBasis: '100%', fontFamily: 'monospace', fontSize: 11.5, lineHeight: 1.6, color: 'rgba(255,255,255,0.8)', padding: '6px 4px 0' }}>
           {!snap ? 'ხმა გამორთულია' : (<>
@@ -94,8 +95,8 @@ export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only
       {link === 'failed' && voice.retry && (
         <button
           onClick={voice.retry}
-          data-testid="voice-retry"
-          style={{ fontFamily: 'monospace', fontSize: 13, padding: '6px 12px', borderRadius: 10, border: '1px solid rgba(255,90,90,0.5)', background: 'rgba(255,90,90,0.16)', color: '#ff8a8a' }}
+          className="vmk-hit" data-testid="voice-retry"
+          style={{ fontFamily: 'monospace', fontSize: 13, padding: '8px 12px', minHeight: 36, borderRadius: 10, border: '1px solid rgba(255,90,90,0.5)', background: 'rgba(255,90,90,0.16)', color: '#ff8a8a' }}
         >
           თავიდან ცდა
         </button>
@@ -109,19 +110,19 @@ export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only
       )}
       {voice.audioBlocked && voice.connected && (
         <button
-          onClick={voice.unlockAudio}
-          style={{ fontFamily: 'monospace', fontSize: 13, padding: '6px 12px', borderRadius: 10, border: '1px solid rgba(245,197,66,0.5)', background: 'rgba(245,197,66,0.18)', color: '#f5c542' }}
+          className="vmk-hit" onClick={voice.unlockAudio}
+          style={{ fontFamily: 'monospace', fontSize: 13, padding: '8px 12px', minHeight: 36, borderRadius: 10, border: '1px solid rgba(245,197,66,0.5)', background: 'rgba(245,197,66,0.18)', color: '#f5c542' }}
         >
           {t.gamePanels.enableSound}
         </button>
       )}
       {voice.toggleCamera && (
         <button
-          onClick={voice.toggleCamera}
+          className="vmk-hit" onClick={voice.toggleCamera}
           disabled={!voice.connected}
           title={voice.cameraOn ? t.gamePanels.camOff : t.gamePanels.camOn}
           style={{
-            fontFamily: 'monospace', fontSize: 13, padding: '6px 10px', borderRadius: 10,
+            fontFamily: 'monospace', fontSize: 13, padding: '8px 10px', minHeight: 36, borderRadius: 10,
             border: '1px solid rgba(255,255,255,0.15)',
             background: voice.cameraOn ? 'rgba(0,229,255,0.18)' : 'rgba(255,255,255,0.05)',
             color: voice.cameraOn ? '#00e5ff' : 'rgba(255,255,255,0.6)',
@@ -138,10 +139,10 @@ export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only
         <span style={{ fontFamily: 'monospace', fontSize: 12, color: '#f5c542' }} title={voice.forceMuteReason ?? t.gamePanels.mutedLabel}>🔒 {t.gamePanels.mutedLabel}</span>
       ) : (
         <button
-          onClick={voice.toggleMic}
+          className="vmk-hit" onClick={voice.toggleMic}
           disabled={!voice.connected}
           style={{
-            fontFamily: 'monospace', fontSize: 13, padding: '6px 12px', borderRadius: 10,
+            fontFamily: 'monospace', fontSize: 13, padding: '8px 12px', minHeight: 36, borderRadius: 10,
             border: '1px solid rgba(255,255,255,0.15)',
             background: voice.micEnabled ? 'rgba(34,211,107,0.18)' : 'rgba(255,255,255,0.05)',
             color: voice.micEnabled ? '#22d36b' : 'rgba(255,255,255,0.6)',

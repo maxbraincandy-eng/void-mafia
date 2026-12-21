@@ -74,6 +74,9 @@ export interface AliasTurn {
 export interface AliasMatch {
     id: string;
     code: string;
+    /** პირადი ოთახი (services/tablePrivacy.ts). */
+    isPrivate?: boolean;
+    allowWatch?: boolean;
     status: AliasStatus;
     hostId: string;
     maxPlayers: number;
@@ -175,6 +178,8 @@ export interface AliasPublicState {
     /** The viewer is watching, not playing. */
     amSpectator: boolean;
     amWaiting?: boolean;
+    /** Seats a watcher could still take (0 = none); only meaningful to a watcher. */
+    seatsFree: number;
     /** The viewer may remove people from this table: they are the host, or staff. */
     canModerate: boolean;
     winner: 0 | 1 | null;
@@ -190,6 +195,9 @@ export interface AliasListItem {
     playerCount: number;
     maxPlayers: number;
     status: AliasStatus;
+    /** The room's rules, as the host set them. */
+    targetScore: number;
+    roundSeconds: number;
 }
 /** A table that can be watched: still in its lobby or being played. */
 export interface AliasWatchItem extends AliasListItem {

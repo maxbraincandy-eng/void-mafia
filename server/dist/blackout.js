@@ -270,7 +270,7 @@ export function registerBlackoutHandlers(io, socket) {
         }
     });
     registerTableLobbyChat(io, socket, {
-        prefix: 'blackout', room: ROOM, getMatch, noChat: true, settle: (_io, id, m) => { if (m)
+        prefix: 'blackout', room: ROOM, getMatchByCode, getMatch, noChat: true, settle: (_io, id, m) => { if (m)
             broadcastState(io, id); broadcastList(io); },
         lobby: { all: allMatches, get: getMatch, over: 'finished', lobby: 'waiting', rematch: rematch },
     });

@@ -16,6 +16,7 @@
 import { randomBytes } from 'crypto';
 import { cleanStrokes } from './galService.js';
 import { STARTERS } from './telPrompts.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS };
 export const ENGINE = 1;
@@ -69,7 +70,7 @@ export function createMatch(hostId, socketId, nickname, opts = {}, who, now = Da
     const m = {
         id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, steps: pickSteps(opts.steps), drawSecs: pickTime(opts.time),
         order: [], totalSteps: 0, step: 0, phase: 'count', deadline: 0, chains: [], pending: new Map(), ri: 0, ei: 0, laughs: new Map(), winnerIds: [],
-        createdAt: now, emoteAt: new Map(), idleSince: null, players: [], spectators: [], kicked: new Set(), nudgedAt: new Map(),
+        createdAt: now, emoteAt: new Map(), idleSince: null, players: [], spectators: [], kicked: new Set(), ...bornPrivate('tel', hostId), nudgedAt: new Map(),
     };
     m.players.push(seatOf(hostId, socketId, nickname, who));
     matches.set(id, m);
@@ -237,8 +238,8 @@ const listItem = (m) => ({
     id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
     playerCount: humans(m).length, maxPlayers: m.maxPlayers, status: m.status, steps: m.steps,
 });
-export const listMatches = () => [...matches.values()].filter(m => m.status === 'lobby' && hasSomeoneIn(humans(m)) && m.players.length < m.maxPlayers).map(listItem);
-export const listWatchable = () => [...matches.values()].filter(m => hasSomeoneIn(humans(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
+export const listMatches = () => [...matches.values()].filter(m => isListed(m) && m.status === 'lobby' && hasSomeoneIn(humans(m)) && m.players.length < m.maxPlayers).map(listItem);
+export const listWatchable = () => [...matches.values()].filter(m => isListed(m) && hasSomeoneIn(humans(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
 const no = (error) => ({ ok: false, error });
 export function setOptions(matchId, byUserId, o) {
     const m = matches.get(matchId);

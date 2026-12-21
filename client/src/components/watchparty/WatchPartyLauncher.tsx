@@ -5,6 +5,8 @@ import { useAuthStore } from '@/store/authStore';
 import { useWatchPartyStore } from '@/store/watchPartyStore';
 import { haptic } from '@/lib/haptics';
 import { PrivateToggle } from '@/components/ui/TablePrivacy';
+import { TopBar, Card, Input, CodeInput, Button, Toast, RoomRow, SkeletonRow, EmptyState, Icon } from '@/components/ui/kit';
+import { friendlyError } from '@/styles/uiTokens';
 
 const ACCENT = '#ff5d5d';
 const PROVIDER_ICON: Record<string, string> = { youtube: '▶️', video: '🎞️', vimeo: '🎬', twitch: '🟣', tiktok: '🎵', embed: '🌐' };
@@ -22,8 +24,9 @@ export function WatchPartyLauncher({ onClose }: { onClose: () => void }) {
 
   const [title, setTitle] = useState('');
   const [code, setCode] = useState('');
+  const [loaded, setLoaded] = useState(false);
 
-  useEffect(() => { fetchList(); const iv = setInterval(fetchList, 5000); return () => clearInterval(iv); }, [fetchList]);
+  useEffect(() => { fetchList().finally(() => setLoaded(true)); const iv = setInterval(fetchList, 5000); return () => clearInterval(iv); }, [fetchList]);
   // Once we're in a room, hand off to the full-screen room and close the lobby.
   useEffect(() => { if (match) onClose(); }, [match, onClose]);
   useEffect(() => { if (error) { const t = setTimeout(clearError, 3500); return () => clearTimeout(t); } }, [error, clearError]);
@@ -34,63 +37,40 @@ export function WatchPartyLauncher({ onClose }: { onClose: () => void }) {
   return createPortal(
     <motion.div className="fixed inset-0 z-[190] flex flex-col overflow-y-auto"
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-      style={{ background: 'radial-gradient(120% 80% at 50% 0%, #241016 0%, #0a0709 60%)' }}>
-      {/* Header */}
-      <div className="flex items-center justify-between px-4 h-14 flex-shrink-0">
-        <div className="flex items-center gap-2">
-          <span className="text-2xl">🎬</span>
-          <div>
-            <p className="font-display font-bold text-white text-[16px] leading-none">კინო სივრცე</p>
-            <p className="font-mono text-[10px] text-white/40 tracking-widest mt-0.5">ერთად უყურეთ · სინქრონში</p>
+      style={{ background: 'radial-gradient(120% 80% at 50% 0%, #241016 0%, #0a0709 60%)' }} data-testid="watchparty-launcher">
+      <TopBar sticky safeTop accent={ACCENT} onBack={onClose} backLabel="დახურვა" title="კინო სივრცე" subtitle="ერთად უყურეთ · სინქრონში" />
+
+      <div className="px-4 pb-8 pt-2 space-y-4 max-w-md w-full mx-auto" style={{ paddingBottom: 'max(32px, env(safe-area-inset-bottom))' }}>
+        {error && <Toast inline tone="danger">{friendlyError(error)}</Toast>}
+
+        <Card pad="md" accent={ACCENT}>
+          <p className="font-display font-bold text-white text-[15px] mb-3">ახალი ოთახი</p>
+          <div className="space-y-3">
+            <Input value={title} onChange={e => setTitle(e.target.value)} maxLength={60} placeholder="ოთახის სახელი (არასავალდებულო)" aria-label="ოთახის სახელი" accent={ACCENT} />
+            <PrivateToggle />
+            <Button block size="lg" accent={ACCENT} loading={isLoading} icon="play" onClick={create} data-testid="wp-create">ოთახის შექმნა</Button>
           </div>
-        </div>
-        <button onClick={onClose} className="w-9 h-9 rounded-xl flex items-center justify-center text-white/50" style={{ background: 'rgba(255,255,255,0.06)' }}>✕</button>
-      </div>
+        </Card>
 
-      {error && <div className="mx-4 mb-2 px-3 py-2 rounded-lg font-mono text-[11px] text-center" style={{ background: 'rgba(255,60,70,0.15)', color: '#ff9aa2' }}>{error}</div>}
-
-      <div className="px-4 pb-8 space-y-4 max-w-md w-full mx-auto">
-        {/* Create */}
-        <div className="rounded-2xl p-4" style={{ background: 'rgba(255,255,255,0.03)', border: `1px solid ${ACCENT}33` }}>
-          <p className="font-display font-bold text-white text-[14px] mb-2">ახალი ოთახი</p>
-          <input value={title} onChange={e => setTitle(e.target.value)} maxLength={60}
-            placeholder="ოთახის სახელი (არასავალდებულო)"
-            className="w-full bg-white/5 rounded-xl px-3 py-2.5 font-display text-[14px] text-white outline-none mb-2" style={{ border: '1px solid rgba(255,255,255,0.1)' }} />
-          <PrivateToggle />
-          <button onClick={create} disabled={isLoading}
-            className="w-full py-3 rounded-xl font-display font-bold text-white text-[14px] disabled:opacity-50" style={{ background: ACCENT }}>
-            {isLoading ? '…' : '🎬 ოთახის შექმნა'}
-          </button>
-        </div>
-
-        {/* Join by code */}
-        <div className="rounded-2xl p-4" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
-          <p className="font-display font-bold text-white text-[14px] mb-2">კოდით შესვლა</p>
-          <div className="flex gap-2">
-            <input value={code} onChange={e => setCode(e.target.value.toUpperCase().slice(0, 4))} onKeyDown={e => e.key === 'Enter' && join(code)}
-              placeholder="ABCD" maxLength={4}
-              className="flex-1 bg-white/5 rounded-xl px-3 py-2.5 font-mono text-[18px] tracking-[0.4em] text-center text-white outline-none" style={{ border: '1px solid rgba(255,255,255,0.1)' }} />
-            <button onClick={() => join(code)} disabled={code.trim().length < 4}
-              className="px-5 rounded-xl font-display font-bold text-white text-[14px] disabled:opacity-40" style={{ background: 'rgba(255,255,255,0.1)' }}>შესვლა</button>
+        <Card pad="md">
+          <p className="font-display font-bold text-white text-[15px] mb-3">კოდით შესვლა</p>
+          <div className="flex gap-2 items-start">
+            <div className="flex-1 min-w-0"><CodeInput value={code} onChange={v => setCode(v.slice(0, 4))} onSubmit={() => join(code)} length={4} placeholder="ABCD" accent={ACCENT} aria-label="ოთახის კოდი" /></div>
+            <Button variant="secondary" disabled={code.trim().length < 4} onClick={() => join(code)}>შესვლა</Button>
           </div>
-        </div>
+        </Card>
 
-        {/* Live rooms */}
         <div>
-          <p className="font-mono text-[11px] text-white/40 uppercase tracking-widest mb-2 px-1">ღია ოთახები · {matchList.length}</p>
-          <div className="space-y-1.5">
-            {matchList.length === 0 && <p className="text-center font-mono text-[11px] text-white/25 py-6">ჯერ ღია ოთახი არაა — შექმენი პირველი!</p>}
+          <p className="font-mono text-[11px] text-white/60 uppercase tracking-widest mb-2 px-1">ღია ოთახები · {matchList.length}</p>
+          <div className="space-y-2">
+            {!loaded && matchList.length === 0 && <SkeletonRow count={2} />}
+            {loaded && matchList.length === 0 && <EmptyState icon="play" accent={ACCENT} title="ღია ოთახი ჯერ არაა" text="შექმენი პირველი და დაპატიჟე მეგობრები." />}
             {matchList.map(m => (
-              <button key={m.id} onClick={() => join(m.code)}
-                className="w-full flex items-center gap-3 p-3 rounded-xl text-left transition-all active:scale-[0.99]"
-                style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}>
-                <span className="text-xl">{m.provider ? PROVIDER_ICON[m.provider] : '🎬'}</span>
-                <div className="flex-1 min-w-0">
-                  <p className="font-display font-bold text-[13px] text-white/90 truncate">{m.title}</p>
-                  <p className="font-mono text-[10px] text-white/40 truncate">{m.nowPlaying ?? 'ვიდეო არ უკრავს'} · {m.hostName}</p>
-                </div>
-                <span className="font-mono text-[11px] text-white/50 flex-shrink-0">👥 {m.memberCount}</span>
-              </button>
+              <RoomRow key={m.id} accent={ACCENT} testId="wp-room-row"
+                lead={<span className="text-xl" aria-hidden>{m.provider ? PROVIDER_ICON[m.provider] : '🎬'}</span>}
+                title={m.title} code={m.code}
+                meta={[<span key="p" className="truncate">{m.nowPlaying ?? 'ვიდეო არ უკრავს'}</span>, <span key="u" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}><Icon name="users" size={13} />{m.memberCount}</span>]}
+                action={<Button size="sm" variant="tonal" accent={ACCENT} onClick={() => join(m.code)}>შესვლა</Button>} />
             ))}
           </div>
         </div>

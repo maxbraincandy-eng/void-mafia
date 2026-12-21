@@ -33,6 +33,9 @@ export interface DrPlayer {
 export interface DrMatch {
     id: string;
     code: string;
+    /** პირადი ოთახი (services/tablePrivacy.ts). */
+    isPrivate?: boolean;
+    allowWatch?: boolean;
     status: DrStatus;
     hostId: string;
     maxPlayers: number;

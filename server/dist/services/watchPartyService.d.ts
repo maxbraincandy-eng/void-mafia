@@ -23,6 +23,9 @@ export interface WpChatMsg {
 export interface WpMatch {
     id: string;
     code: string;
+    /** პირადი ოთახი (services/tablePrivacy.ts). */
+    isPrivate?: boolean;
+    allowWatch?: boolean;
     hostId: string;
     hostSocketId: string;
     hostName: string;

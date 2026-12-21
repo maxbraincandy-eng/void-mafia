@@ -25,6 +25,9 @@ export interface UnoPlayer {
 export interface UnoMatch {
     id: string;
     code: string;
+    /** პირადი ოთახი (services/tablePrivacy.ts). */
+    isPrivate?: boolean;
+    allowWatch?: boolean;
     status: UnoStatus;
     hostId: string;
     players: UnoPlayer[];

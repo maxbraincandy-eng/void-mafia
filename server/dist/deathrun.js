@@ -1,5 +1,6 @@
 import { ok, err, } from './types/index.js';
 import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, leaveMatch, disconnectSocket, getState, startRound, beginRun, fireTrap, reportDeath, reportFinish, runOver, toDuel, swordHit, duelResult, endRound, resetToLobby, move, OVER_MS, } from './services/deathrunService.js';
+import { registerPrivacy } from './lib/tablePrivacySockets.js';
 const ROOM = (id) => `deathrun:${id}`;
 const userId = (s) => s.data.profileId ?? s.id;
 function broadcast(io, matchId) {
@@ -87,6 +88,7 @@ function checkProgress(io, matchId) {
     broadcast(io, matchId);
 }
 export function registerDeathrunHandlers(io, socket) {
+    registerPrivacy(io, socket, { prefix: 'deathrun', getMatch: getMatch, getMatchByCode: getMatchByCode, room: ROOM, settle: (i, id) => { broadcast(i, id); broadcastList(i); } });
     const uid = () => userId(socket);
     socket.on('deathrun:list', (cb) => {
         try {

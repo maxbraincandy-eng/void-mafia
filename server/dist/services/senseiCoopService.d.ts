@@ -52,6 +52,9 @@ export interface Watcher {
 export interface Room {
     id: string;
     code: string;
+    /** პირადი ოთახი (services/tablePrivacy.ts). */
+    isPrivate?: boolean;
+    allowWatch?: boolean;
     hostId: string;
     status: Status;
     players: Seat[];

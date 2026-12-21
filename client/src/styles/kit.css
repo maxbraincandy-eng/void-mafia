@@ -38,6 +38,7 @@
 
 /* Visually small control, 44px to the finger. */
 .vmk-hit { position: relative; }
+.vmk-hitf::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, var(--ui-touch, 44px)); height: max(100%, var(--ui-touch, 44px)); transform: translate(-50%, -50%); }
 .vmk-hit::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, var(--ui-touch)); height: max(100%, var(--ui-touch)); transform: translate(-50%, -50%); }
 
 /* ── Button ── */

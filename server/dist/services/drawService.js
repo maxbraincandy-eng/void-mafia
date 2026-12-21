@@ -10,6 +10,7 @@
  */
 import { randomBytes } from 'crypto';
 import { DRAW_WORDS } from './drawWords.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 import { person, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, hasSomeoneIn, isWatcher, isPlayer, } from './tableKit.js';
 const matches = new Map();
 /** Which table somebody is at — as a player or as a watcher. */
@@ -30,7 +31,7 @@ export function createMatch(hostId, socketId, nickname, opts, who) {
         id, code: code6(), status: 'waiting', hostId,
         maxPlayers: Math.min(12, Math.max(2, Number(opts.maxPlayers ?? 8))),
         players: [newPlayer(hostId, socketId, nickname, 0, who)],
-        spectators: [], kicked: new Set(), nudgedAt: new Map(), left: [],
+        spectators: [], kicked: new Set(), ...bornPrivate('draw', hostId), nudgedAt: new Map(), left: [],
         settings: { rounds: Math.min(8, Math.max(1, Number(opts.rounds ?? 3))), drawSeconds: Math.min(120, Math.max(30, Number(opts.drawSeconds ?? 70))) },
         deck: shuffle(DRAW_WORDS), deckPos: 0,
         turnOrder: [], turnIdx: -1, round: 1,
@@ -56,11 +57,11 @@ export function isSpectator(m, userId) { return isWatcher(m, userId); }
 export function tableOf(userId) { const id = playerMatch.get(userId); return id ? matches.get(id) ?? null : null; }
 const hostName = (m) => m.players.find(p => p.userId === m.hostId)?.nickname ?? '?';
 export function listMatches() {
-    return [...matches.values()].filter(m => m.status === 'waiting' && hasSomeoneIn(m.players)).map(m => ({ id: m.id, code: m.code, hostName: hostName(m), playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status }));
+    return [...matches.values()].filter(m => isListed(m) && m.status === 'waiting' && hasSomeoneIn(m.players)).map(m => ({ id: m.id, code: m.code, hostName: hostName(m), playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status }));
 }
 /** Tables a viewer can sit down to watch: in the lobby or in play, with somebody still there. */
 export function listWatchable() {
-    return [...matches.values()].filter(m => m.status !== 'finished' && hasSomeoneIn(m.players)).map(m => ({
+    return [...matches.values()].filter(m => isListed(m) && m.status !== 'finished' && hasSomeoneIn(m.players)).map(m => ({
         id: m.id, code: m.code, hostName: hostName(m), playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status, spectatorCount: watcherCount(m),
     }));
 }

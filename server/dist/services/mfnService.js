@@ -13,6 +13,7 @@ import { E } from './mfnStrings.js';
 import { newTurnVoice, nextVoiceSpeaker, stallVerdict, applyVerdict, relaySilent, relayVerdict } from './bnkVoiceHealth.js';
 import { addBotSeat, removeBotSeat, isTableBot, withoutBots } from './tableBots.js';
 import { chatSay, chatHistory, chatMute } from './tableChat.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, waitAtTable, seatWaiting, canWait, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, } from './tableKit.js';
 export { ENGINE };
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS } from './tableKit.js';
@@ -74,8 +75,10 @@ export function createMatch(hostId, socketId, nickname, who, opts = {}, now = Da
     const settings = cleanSettings(opts, base);
     const m = {
         id, code: code6(), status: 'lobby', hostId, maxPlayers: settings.maxPlayers, settings, phase: 'deal', deadline: 0, game: null, gameNo: 0, past: [], lastRoles: {},
-        createdAt: now, idleSince: null, players: [], spectators: [], kicked: new Set(), nudgedAt: new Map(),
+        createdAt: now, idleSince: null, players: [], spectators: [], kicked: new Set(), ...bornPrivate('mfn', hostId), nudgedAt: new Map(),
     };
+    m.isPrivate = !!m.isPrivate || settings.isPrivate;
+    settings.isPrivate = m.isPrivate; // one flag, two doors: the kit's and the lobby's settings
     m.players.push(seatOf(hostId, socketId, nickname, who));
     matches.set(id, m);
     playerMatch.set(hostId, id);
@@ -281,7 +284,7 @@ const listItem = (m) => {
     };
 };
 /** Rooms that are public and have somebody in them: the rooms list (lobby, running and just finished). */
-export const listMatches = () => [...matches.values()].filter(m => !m.settings.isPrivate && hasSomeoneIn(real(m))).map(listItem);
+export const listMatches = () => [...matches.values()].filter(m => isListed(m) && !m.settings.isPrivate && hasSomeoneIn(real(m))).map(listItem);
 export const listWatchable = () => listMatches();
 const no = (error) => ({ ok: false, error });
 export function startBlock(m) {
@@ -306,6 +309,7 @@ export function setSettings(matchId, byUserId, input) {
         next.maxPlayers = Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, m.players.length));
     m.settings = next;
     m.maxPlayers = next.maxPlayers;
+    m.isPrivate = next.isPrivate;
     return { ok: true, match: m };
 }
 const aliveIds = (g) => g.seats.filter(s => !g.out.some(o => o.id === s));

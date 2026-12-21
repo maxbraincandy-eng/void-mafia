@@ -41,6 +41,10 @@ export interface Table<P extends Seat = Seat> {
     nudgedAt: Map<string, number>;
     /** Watchers who came in while a game was going on and take a seat when the next game starts (subset of `spectators`; made on first use). */
     waiting?: Set<string>;
+    /** პირადი ოთახი: left out of every public list; joined with the code, an invite or a link (services/tablePrivacy.ts). */
+    isPrivate?: boolean;
+    /** A private table that whoever has the code may also watch. */
+    allowWatch?: boolean;
 }
 /** A table has room for this many watchers; past it the screen is a crowd, not an audience. */
 export declare const MAX_SPECTATORS = 30;
@@ -75,6 +79,11 @@ export declare const waitingCount: (m: Pick<Table, "spectators"> & {
 }) => number;
 /** Is there a place for one more waiting person? The seats taken plus the people waiting must stay within the table's size. */
 export declare const canWait: (m: Table, max: number) => boolean;
+/**
+ * How many seats a watcher could still take: in the lobby the seats not yet sat in, in a running game the seats of the
+ * next one not yet spoken for (players + people already waiting). The client's "take a seat" button is shown when > 0.
+ */
+export declare const freeSeats: (m: Table, max: number, inLobby: boolean) => number;
 /**
  * Coming into a table whose game is going on: watch it like a spectator, and wait for a seat in the next game. Null when removed from this
  * table, the crowd is full, or the seats of the next game are already all spoken for. Somebody already waiting is simply back.

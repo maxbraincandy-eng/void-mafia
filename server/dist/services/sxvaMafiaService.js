@@ -22,6 +22,7 @@ import { randomBytes } from 'crypto';
 import { SPORT_ROLES, SPORT_TIMES, canStartSport, sheriffSees, agreedTarget, teamHasActed, tribunalElectorate, tribunalVerdict, } from './sportMafiaRules.js';
 import { limitsForSync } from './vipService.js';
 import { visibleWatchers } from '../lib/stealth.js';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 export const XM_FOULS_TO_ELIMINATE = 4;
 const matches = new Map();
 function code6() {
@@ -117,7 +118,7 @@ export function effectiveCounts(m) {
 export function createMatch(hostId, socketId, nickname, opts) {
     const id = randomBytes(8).toString('hex');
     const m = {
-        id, code: code6(), phase: 'lobby',
+        id, code: code6(), ...bornPrivate('xm', hostId), phase: 'lobby',
         hostId, hostSocketId: socketId, hostName: nickname, hostConnected: true,
         maxSeats: Math.min(14, Math.max(4, Number(opts.maxSeats ?? 10))),
         seats: [],
@@ -159,7 +160,7 @@ export function getMatchForSocket(socketId) {
     return null;
 }
 export function listMatches() {
-    return [...matches.values()].filter(m => m.phase !== 'finished').map(m => ({
+    return [...matches.values()].filter(m => isListed(m) && m.phase !== 'finished').map(m => ({
         id: m.id, code: m.code, hostName: m.hostName, seatCount: m.seats.length, maxSeats: m.maxSeats, phase: m.phase,
     }));
 }

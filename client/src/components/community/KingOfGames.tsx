@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { Modal, BottomSheet, Button, ErrorState, EmptyState, SkeletonRow } from '@/components/ui/kit';
 import { emitWithAck } from '@/lib/socket';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { useAuthStore } from '@/store/authStore';
@@ -26,16 +26,16 @@ function Row({ r, me, onPick }: { r: KingRow; me: boolean; onPick: (r: KingRow) 
         <PlayerAvatar name={r.username} avatar={r.avatar} avatarUrl={r.avatarUrl} frame={null} size={34} />
         <div className="flex-1 min-w-0">
           <p className="font-display font-bold truncate text-white" style={{ fontSize: 14, margin: 0 }}>{r.username}{me ? ' · შენ' : ''}</p>
-          <p className="font-mono text-white/45" style={{ fontSize: 10.5, margin: 0 }}>{r.games} თამაში · 🥇 {r.wins}</p>
+          <p className="font-mono text-white/45" style={{ fontSize: 11, margin: 0 }}>{r.games} თამაში · 🥇 {r.wins}</p>
         </div>
         <div className="flex flex-col items-center" style={{ minWidth: 48 }}>
           <span className="font-display font-black" style={{ fontSize: 20, lineHeight: 1, color: GOLD }}>{r.points}</span>
-          <span className="font-mono text-white/40" style={{ fontSize: 9 }}>ქულა</span>
+          <span className="font-mono text-white/60" style={{ fontSize: 11 }}>ქულა</span>
         </div>
       </div>
       {chips.length > 0 && (
         <div className="flex flex-wrap" style={{ gap: 4, marginTop: 6, paddingLeft: 40 }}>
-          {chips.map(([g, p]) => <span key={g} className="font-mono" style={{ fontSize: 10, padding: '2px 7px', borderRadius: 999, background: 'rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.7)' }}>{GAME_NAME[g] ?? g} · {p}</span>)}
+          {chips.map(([g, p]) => <span key={g} className="font-mono" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: 'rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.7)' }}>{GAME_NAME[g] ?? g} · {p}</span>)}
         </div>
       )}
     </div>
@@ -47,6 +47,7 @@ function KingModal({ onClose }: { onClose: () => void }) {
   const [data, setData] = useState<Partial<Record<'season' | 'all', KingBoard>>>({});
   const [err, setErr] = useState<string | null>(null);
   const [picked, setPicked] = useState<KingRow | null>(null);
+  const [retryN, setRetryN] = useState(0);
   const meId = useAuthStore(s => s.profile?.id) ?? '';
   const board = data[scope];
   useEffect(() => {
@@ -55,56 +56,41 @@ function KingModal({ onClose }: { onClose: () => void }) {
       .then(r => { if (!live) return; if (r?.ok && r.data) { setData(d => ({ ...d, [scope]: r.data })); setErr(null); if (scope === 'season') meCache = { at: Date.now(), me: r.data.me }; } else setErr(r?.error ?? 'ვერ ჩაიტვირთა'); })
       .catch(() => { if (live) setErr('კავშირი არ არის'); });
     return () => { live = false; };
-  }, [scope]);
+  }, [scope, retryN]);
   const tab = (s: 'season' | 'all', text: string) => (
     <button key={s} onClick={() => setScope(s)} aria-pressed={scope === s} data-testid={`king-tab-${s}`} className="flex-1 font-display font-bold"
-      style={{ height: 36, borderRadius: 12, fontSize: 12, color: scope === s ? '#2a1d00' : '#fff', background: scope === s ? `linear-gradient(135deg,${GOLD},#f59e0b)` : 'transparent' }}>{text}</button>
+      style={{ height: 44, borderRadius: 12, fontSize: 13, color: scope === s ? '#2a1d00' : '#fff', background: scope === s ? `linear-gradient(135deg,${GOLD},#f59e0b)` : 'transparent' }}>{text}</button>
   );
-  return createPortal(
-    <div className="fixed inset-0 flex items-end sm:items-center justify-center" style={{ zIndex: 9000, background: 'rgba(0,0,0,0.7)' }} onClick={onClose} data-testid="king-modal">
-      <div className="w-full flex flex-col" onClick={e => e.stopPropagation()} style={{ maxWidth: 460, maxHeight: '88vh', background: '#0c0a18', border: '1px solid rgba(255,210,74,0.3)', borderRadius: 20 }}>
-        <div className="flex items-center justify-between" style={{ padding: '14px 16px 6px' }}>
-          <div>
-            <p className="font-display font-black" style={{ fontSize: 17, margin: 0, color: GOLD }}>👑 თამაშების მეფე</p>
-            <p className="font-mono text-white/50" style={{ fontSize: 10.5, margin: 0 }}>ყველა სუფრის თამაშის ერთი რეიტინგი</p>
-          </div>
-          <button onClick={onClose} aria-label="დახურვა" className="text-white/60 text-lg" style={{ width: 36, height: 36 }}>✕</button>
-        </div>
-        <div className="overflow-y-auto flex flex-col" style={{ padding: '4px 16px 18px', gap: 8 }}>
-          <div className="flex" style={{ gap: 4, padding: 4, borderRadius: 14, background: 'rgba(255,255,255,0.08)' }}>{tab('season', '📅 სეზონი')}{tab('all', '🏆 სულ')}</div>
+  const retry = () => { setErr(null); setRetryN(n => n + 1); };
+  return (
+    <>
+      <Modal open onClose={onClose} accent={GOLD} size="md" testId="king-modal" lead={<span aria-hidden style={{ fontSize: 26, lineHeight: 1 }}>👑</span>} title="თამაშების მეფე" subtitle="ყველა თამაშის ერთი რეიტინგი">
+        <div className="flex flex-col" style={{ padding: '4px 16px 18px', gap: 10 }}>
+          <div className="flex" style={{ gap: 4, padding: 4, borderRadius: 14, background: 'rgba(255,255,255,0.08)' }}>{tab('season', 'სეზონი')}{tab('all', 'სულ')}</div>
           {board && scope === 'season' && (
             <p className="font-mono text-center" data-testid="king-countdown" style={{ fontSize: 12, margin: 0, color: GOLD }}>სეზონი მთავრდება {board.daysLeft} დღეში · 🥇 {board.prizes[0]} · 🥈 {board.prizes[1]} · 🥉 {board.prizes[2]} მონეტა</p>
           )}
-          <p className="font-mono text-center text-white/40" style={{ fontSize: 10, margin: 0 }}>მონაწილეობა +2, ადგილი +10/6/4, გუნდურში მოგება +10. დღეში მაქს. {board?.cap ?? 800} ქულა.</p>
-          {!meId && <p className="font-mono text-center" style={{ fontSize: 11.5, color: GOLD, margin: 0 }}>სტუმრის ქულები არ ინახება — შედი ანგარიშით.</p>}
-          {err && <p className="font-mono text-center" style={{ fontSize: 12, color: '#ff6b85', margin: 0 }}>{err}</p>}
-          {!board && !err && <p className="font-mono text-center text-white/40" style={{ fontSize: 12, padding: 20 }}>იტვირთება…</p>}
-          {board && board.rows.length === 0 && <p className="font-mono text-center text-white/45" style={{ fontSize: 12.5, padding: '24px 0' }}>ჯერ ქულები არავის აქვს. ითამაშე და გახდი მეფე! 👑</p>}
+          <p className="font-mono text-center text-white/60" style={{ fontSize: 11, margin: 0 }}>მონაწილეობა +2, ადგილი +10/6/4, გუნდურში მოგება +10. დღეში მაქს. {board?.cap ?? 800} ქულა.</p>
+          {!meId && <p className="font-mono text-center" style={{ fontSize: 12, color: GOLD, margin: 0 }}>სტუმრის ქულები არ ინახება — შედი ანგარიშით.</p>}
+          {err && !board && <ErrorState error={err} accent={GOLD} onRetry={retry} />}
+          {!board && !err && <SkeletonRow count={4} />}
+          {board && board.rows.length === 0 && <EmptyState icon="trophy" accent={GOLD} title="ჯერ ქულები არავის აქვს" text="ითამაშე და გახდი მეფე!" />}
           {board?.rows.map(r => <Row key={r.userId} r={r} me={r.userId === meId} onPick={setPicked} />)}
-          {board?.me && (<><p className="font-mono text-center text-white/40" style={{ fontSize: 11, margin: '2px 0' }}>· · ·</p><Row r={board.me} me onPick={setPicked} /></>)}
+          {board?.me && (<><p className="font-mono text-center text-white/55" style={{ fontSize: 11, margin: '2px 0' }}>· · ·</p><Row r={board.me} me onPick={setPicked} /></>)}
         </div>
-      </div>
-      {picked && (
-        <div className="fixed inset-0 flex items-end justify-center" style={{ zIndex: 9100, background: 'rgba(0,0,0,0.6)' }} onClick={e => { e.stopPropagation(); setPicked(null); }} data-testid="king-player-sheet">
-          <div className="w-full flex flex-col" onClick={e => e.stopPropagation()} style={{ maxWidth: 460, maxHeight: '82vh', background: '#0c0a18', border: '1px solid rgba(255,210,74,0.3)', borderBottom: 'none', borderRadius: '20px 20px 0 0' }}>
-            <div className="flex items-center" style={{ gap: 10, padding: '14px 14px 10px' }}>
-              <PlayerAvatar name={picked.username} avatar={picked.avatar} avatarUrl={picked.avatarUrl} frame={null} size={44} />
-              <div className="flex-1 min-w-0">
-                <p className="font-display font-black text-white truncate" style={{ fontSize: 16, margin: 0 }}>{picked.username}</p>
-                <p className="font-mono text-white/45" style={{ fontSize: 11, margin: 0 }}>#{picked.rank} · {picked.points} ქულა · {picked.games} თამაში</p>
-              </div>
-              <button onClick={() => setPicked(null)} aria-label="დახურვა" className="text-white/60 text-lg" style={{ width: 36, height: 36 }}>✕</button>
-            </div>
-            <div className="flex flex-col" style={{ gap: 8, padding: '0 14px 10px' }}>
-              <button type="button" data-testid="king-open-profile" onClick={() => { useSocialStore.getState().openProfile(picked.userId); setPicked(null); onClose(); }} className="w-full h-11 rounded-2xl font-display font-bold text-[14px] text-white active:scale-[0.98]" style={{ background: 'rgba(77,159,255,0.16)', border: '1px solid rgba(77,159,255,0.4)' }}>👤 პროფილის გახსნა</button>
-            </div>
-            <div className="overflow-y-auto" style={{ padding: '0 14px 18px' }}>
-              <ProfileGifts variant="menu" target={{ id: picked.userId, name: picked.username, avatar: picked.avatar, avatarUrl: picked.avatarUrl }} onBeforeSend={() => { setPicked(null); onClose(); }} />
-            </div>
+      </Modal>
+      <BottomSheet open={!!picked} onClose={() => setPicked(null)} accent={GOLD} testId="king-player-sheet"
+        lead={picked ? <PlayerAvatar name={picked.username} avatar={picked.avatar} avatarUrl={picked.avatarUrl} frame={null} size={44} /> : undefined}
+        title={picked?.username} subtitle={picked ? `#${picked.rank} · ${picked.points} ქულა · ${picked.games} თამაში` : undefined}>
+        {picked && (
+          <div className="flex flex-col" style={{ gap: 10, padding: '0 16px 12px' }}>
+            <Button variant="tonal" block icon="user" data-testid="king-open-profile" onClick={() => { useSocialStore.getState().openProfile(picked.userId); setPicked(null); onClose(); }}>პროფილის ნახვა</Button>
+            <ProfileGifts variant="menu" target={{ id: picked.userId, name: picked.username, avatar: picked.avatar, avatarUrl: picked.avatarUrl }} onBeforeSend={() => { setPicked(null); onClose(); }} />
           </div>
-        </div>
-      )}
-    </div>, document.body);
+        )}
+      </BottomSheet>
+    </>
+  );
 }
 
 /** My row of the season board, cached for a minute so the slim hub row can show "ჩემი ადგილი" without a request per visit. */
@@ -128,7 +114,7 @@ export function KingOfGamesCard() {
         <span aria-hidden style={{ fontSize: 24, lineHeight: 1 }}>👑</span>
         <span className="flex-1 min-w-0">
           <span className="block font-display font-black text-white truncate" style={{ fontSize: 14, lineHeight: 1.2 }}>თამაშების მეფე</span>
-          <span className="block font-mono truncate" style={{ fontSize: 10.5, lineHeight: 1.3, color: me ? GOLD : 'rgba(255,255,255,0.55)' }}>
+          <span className="block font-mono truncate" style={{ fontSize: 11, lineHeight: 1.3, color: me ? GOLD : 'rgba(255,255,255,0.7)' }}>
             {me ? `ჩემი ადგილი #${me.rank} · ${me.points} ქულა` : 'თვიური რეიტინგი · 1000 მონეტა'}
           </span>
         </span>

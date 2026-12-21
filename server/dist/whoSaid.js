@@ -200,7 +200,7 @@ export function registerWhoSaidHandlers(io, socket) {
         }
     });
     registerTableLobbyChat(io, socket, {
-        prefix: 'ws', room: ROOM, getMatch, noChat: true, settle: (_io, id, m) => { if (m)
+        prefix: 'ws', room: ROOM, getMatchByCode, getMatch, noChat: true, settle: (_io, id, m) => { if (m)
             broadcastState(io, id); broadcastList(io); },
         lobby: { all: allMatches, get: getMatch, over: 'finished', lobby: 'waiting', rematch: (id, by) => { const m = rematch(id, by); if (m)
                 clearPhase(id); return m; } },

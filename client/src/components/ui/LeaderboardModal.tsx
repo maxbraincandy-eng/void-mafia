@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { PlayerProfilePublic } from '@/types/index';
 import { useGameStore } from '@/store/gameStore';
 import { useT } from '@/store/langStore';
+import { SkeletonRow, EmptyState } from '@/components/ui/kit';
 
 interface Props {
   open: boolean;
@@ -51,13 +52,11 @@ export function LeaderboardModal({ open, onClose }: Props) {
             </div>
 
             {loading && (
-              <div className="text-center py-8 text-white/40 font-mono text-sm">{t.common.loading}</div>
+              <div className="py-2"><SkeletonRow count={5} /></div>
             )}
 
             {!loading && players.length === 0 && (
-              <div className="text-center py-8 text-white/30 font-mono text-sm">
-                {t.leaderboard.noPlayers}
-              </div>
+              <EmptyState icon="trophy" title={t.leaderboard.noPlayers} />
             )}
 
             {!loading && players.length > 0 && (

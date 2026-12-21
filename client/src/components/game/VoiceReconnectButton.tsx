@@ -1,3 +1,4 @@
+import '@/styles/kit.css';
 import { useEffect, useRef, useState } from 'react';
 
 /**
@@ -20,9 +21,9 @@ export function VoiceReconnectButton({ retry, compact = false, testId = 'voice-r
   return (
     <button
       type="button" onClick={go} disabled={busy} data-testid={testId} aria-label="ხმის თავიდან დაკავშირება" title="ხმის თავიდან დაკავშირება"
-      className="font-mono active:scale-95 transition-transform"
+      className="vmk-hit font-mono active:scale-95 transition-transform"
       style={{
-        minHeight: compact ? 40 : 34, minWidth: compact ? 40 : 0, padding: compact ? '0 8px' : '0 10px', borderRadius: 12, fontSize: compact ? 15 : 12.5,
+        minHeight: 40, minWidth: compact ? 40 : 0, padding: compact ? '0 8px' : '0 10px', borderRadius: 12, fontSize: compact ? 15 : 12.5,
         color: busy ? 'rgba(255,255,255,.45)' : '#9cc9ff', border: '1px solid rgba(120,180,255,.4)', background: busy ? 'rgba(255,255,255,.04)' : 'rgba(77,159,255,.14)',
         whiteSpace: 'nowrap', flexShrink: 0,
       }}

@@ -14,6 +14,7 @@
  * 3h auto-GC.
  */
 import { randomBytes } from 'crypto';
+import { isListed, bornPrivate } from './tablePrivacy.js';
 const MIN_PLAYERS = 2;
 export const COUNTDOWN_MS = 5000;
 export const ROUND_MS = 240000; // 4 minutes to run the temple
@@ -51,7 +52,7 @@ export function createMatch(hostId, socketId, nickname, opts) {
     const id = randomBytes(8).toString('hex');
     const m = {
         id,
-        code: code6(),
+        code: code6(), ...bornPrivate('deathrun', hostId),
         status: 'waiting',
         hostId,
         maxPlayers: clamp(Number(opts.maxPlayers ?? 10), MIN_PLAYERS, 16),
@@ -86,7 +87,7 @@ export function matchOfPlayer(userId) {
 }
 export function listMatches() {
     return [...matches.values()]
-        .filter(m => m.status !== 'over' || m.players.some(p => p.connected))
+        .filter(m => isListed(m) && (m.status !== 'over' || m.players.some(p => p.connected)))
         .map(m => ({
         id: m.id, code: m.code, status: m.status,
         players: m.players.filter(p => p.connected).length,
