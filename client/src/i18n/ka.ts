@@ -34,6 +34,7 @@ const ka = {
     clans: 'კლანები',
     leaderboard: 'ტოპი',
     worlds: '3D სივრცე',
+    chat: 'ჩათი',
     profile: 'პროფილი',
     mod: 'მოდ',
     more: 'მეტი',

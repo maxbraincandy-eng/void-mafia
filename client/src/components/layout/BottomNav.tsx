@@ -9,16 +9,14 @@ import communityMark from '@/assets/nav/community.webp';
 import communityIdle from '@/assets/nav/community-idle.webp';
 import gamesMark from '@/assets/nav/games.webp';
 import gamesIdle from '@/assets/nav/games-idle.webp';
-import worldsMark from '@/assets/nav/worlds.webp';
-import worldsIdle from '@/assets/nav/worlds-idle.webp';
 import profileMark from '@/assets/nav/profile.webp';
 import profileIdle from '@/assets/nav/profile-idle.webp';
 import moreIdle from '@/assets/nav/more-idle.webp';
 import { haptic } from '@/lib/haptics';
 
-// 'worlds' is not a page — it opens the 3D spaces over whatever is behind it.
+// 'chat' is not a page — it opens the messages over whatever is behind it.
 // It is in this union because the nav addresses it like any other destination.
-export type NavTab = 'rooms' | 'games' | 'community' | 'clans' | 'leaderboard' | 'profile' | 'worlds' | 'mod' | 'economy' | 'replays';
+export type NavTab = 'rooms' | 'games' | 'community' | 'clans' | 'leaderboard' | 'profile' | 'chat' | 'mod' | 'economy' | 'replays';
 
 interface Props {
   active: NavTab;
@@ -83,6 +81,18 @@ function VoidMafiaIcon({ size = 18, active = false, color = 'currentColor' }: { 
   );
 }
 
+/** Two speech bubbles, in the set's weight: lavender when the messages are open, grey otherwise. */
+export function ChatMark(active: boolean) {
+  const back = active ? '#8b7cf0' : '#5d5b6b', front = active ? '#c9bcff' : '#8d8a9c';
+  return (
+    <svg width={32} height={32} viewBox="0 0 32 32" aria-hidden style={{ display: 'block', filter: active ? 'drop-shadow(0 0 8px rgba(167,139,250,0.55))' : 'none' }}>
+      <path d="M13 4h11a5 5 0 0 1 5 5v5a5 5 0 0 1-5 5v4l-5-4h-6a5 5 0 0 1-5-5V9a5 5 0 0 1 5-5z" fill={back} />
+      <path d="M8 11h10a5 5 0 0 1 5 5v4a5 5 0 0 1-5 5h-5l-6 5v-5.3A5 5 0 0 1 3 20v-4a5 5 0 0 1 5-5z" fill={front} />
+      <g fill="#17132b"><circle cx="8.5" cy="18" r="1.6" /><circle cx="13" cy="18" r="1.6" /><circle cx="17.5" cy="18" r="1.6" /></g>
+    </svg>
+  );
+}
+
 // ── Tab definitions ─────────────────────────────────────────────────────────
 type TabDef = { id: NavTab; label: string } & (
   | { kind: 'emoji'; icon: string }
@@ -91,7 +101,7 @@ type TabDef = { id: NavTab; label: string } & (
   | { kind: 'svg'; renderIcon: (active: boolean, color: string) => React.ReactElement }
 );
 
-// ვოიდგრამი · თამაშები · მაფია · 3D სივრცე · პროფილი · მეტი
+// ვოიდგრამი · თამაშები · მაფია · ჩათი · პროფილი · მეტი
 //
 // One size for all six, and one weight.
 //
@@ -113,7 +123,7 @@ const LEFT_TABS: TabDef[] = [
   // an anonymous shape at 32px; 🎩 is the one mark here people recognise
   // instantly, which is worth more than a perfectly uniform set.
   { id: 'rooms',     kind: 'emoji', icon: '🎩', label: 'მაფია' },
-  { id: 'worlds',    kind: 'art', src: worldsMark,    idle: worldsIdle,    label: '3D სივრცე' },
+  { id: 'chat',      kind: 'svg', renderIcon: ChatMark, label: 'ჩათი' },
 ];
 
 const RIGHT_TABS: TabDef[] = [
@@ -123,13 +133,13 @@ const RIGHT_TABS: TabDef[] = [
 // Each flagship's glow is taken from its own artwork — the mafia plate's gold
 // leaf, the hexagon's violet.
 const NEON_TAB_COLORS: Record<string, string> = {
-  community: '#9b00ff', games: '#f59e0b', rooms: '#e0b64a', worlds: '#a78bfa', profile: '#00e5ff',
+  community: '#9b00ff', games: '#f59e0b', rooms: '#e0b64a', chat: '#a78bfa', profile: '#00e5ff',
 };
 const GLASS_TAB_COLORS: Record<string, string> = {
-  community: '#8b5cf6', games: '#fbbf24', rooms: '#e8c76b', worlds: '#c4b5fd', profile: '#67e8f9',
+  community: '#8b5cf6', games: '#fbbf24', rooms: '#e8c76b', chat: '#c4b5fd', profile: '#67e8f9',
 };
 const GRAPHITE_TAB_COLORS: Record<string, string> = {
-  community: '#7c93ff', games: '#d0a95a', rooms: '#c8a95e', worlds: '#a89ad0', profile: '#6bc4c4',
+  community: '#7c93ff', games: '#d0a95a', rooms: '#c8a95e', chat: '#a89ad0', profile: '#6bc4c4',
 };
 
 /** One size for every mark in the bar — see the note on the tab lists. */
@@ -141,11 +151,11 @@ const ICON = 32;
 // letter-spacing; keep the roomier style for en/ru.
 function labelStyle(ka: boolean, long = false): React.CSSProperties {
   return ka
-    ? { fontSize: long ? 'clamp(7.5px, 2.05vw, 9px)' : 'clamp(8px, 2.35vw, 9.5px)', fontWeight: 600, letterSpacing: 0, display: 'block', paddingInline: long ? 1 : 3 }
+    ? { fontSize: long ? 'clamp(6.8px, 2.05vw, 9px)' : 'clamp(8px, 2.35vw, 9.5px)', fontWeight: 600, letterSpacing: 0, display: 'block', paddingInline: long ? 0 : 3 }
     : { fontSize: 'clamp(8.5px, 2.6vw, 10.5px)', fontWeight: 600, letterSpacing: '0.02em', display: 'block', paddingInline: 3 };
 }
 
-function NavItem({ tab, active, color, onPress, label, ka }: { tab: TabDef; active: boolean; color: string; onPress: (id: NavTab) => void; label: string; ka: boolean }) {
+function NavItem({ tab, active, color, onPress, label, ka, badge = 0 }: { tab: TabDef; active: boolean; color: string; onPress: (id: NavTab) => void; label: string; ka: boolean; badge?: number }) {
   return (
     <button
       onClick={() => onPress(tab.id)}
@@ -159,7 +169,11 @@ function NavItem({ tab, active, color, onPress, label, ka }: { tab: TabDef; acti
         />
       )}
 
-      <span className="flex items-center justify-center" style={{ height: ICON }}>
+      {badge > 0 && (
+        <span data-testid="nav-unread" className="absolute min-w-[16px] h-4 rounded-full bg-neon-pink text-void text-[9px] font-bold flex items-center justify-center px-1 leading-none"
+          style={{ top: 22, left: '50%', marginLeft: 7, boxShadow: '0 0 6px rgba(255,0,204,0.6)', zIndex: 1 }}>{badge > 9 ? '9+' : badge}</span>
+      )}
+      <span className="relative flex items-center justify-center" style={{ height: ICON }}>
         {tab.kind === 'svg' ? tab.renderIcon(active, color)
           : tab.kind === 'art' ? (
             <img
@@ -197,7 +211,7 @@ function NavItem({ tab, active, color, onPress, label, ka }: { tab: TabDef; acti
       </span>
 
       <span
-        className="font-mono leading-none text-center w-full overflow-hidden whitespace-nowrap"
+        className="relative font-mono leading-none text-center w-full overflow-hidden whitespace-nowrap"
         style={{ ...labelStyle(ka, label.length > 8), textOverflow: 'ellipsis' }}
       >
         {label}
@@ -208,7 +222,7 @@ function NavItem({ tab, active, color, onPress, label, ka }: { tab: TabDef; acti
 
 // ── BottomNav ───────────────────────────────────────────────────────────────
 export function BottomNav({ active, onChange, onMoreClick }: Props) {
-  const { unreadDmCount } = useSocialStore();
+  const { unreadDmCount, dmPanelOpen } = useSocialStore();
   const themeMode = useSettingsStore(s => s.themeMode) ?? 'void-neon';
   const TAB_COLORS = themeMode === 'minimal-glass' ? GLASS_TAB_COLORS : themeMode === 'graphite' ? GRAPHITE_TAB_COLORS : NEON_TAB_COLORS;
   const t = useT();
@@ -236,7 +250,7 @@ export function BottomNav({ active, onChange, onMoreClick }: Props) {
 
         {/* Left tabs */}
         {LEFT_TABS.map(tab => (
-          <NavItem key={tab.id} tab={tab} ka={ka} label={navLabel(tab.id)} active={active === tab.id} color={TAB_COLORS[tab.id] ?? '#ffffff'} onPress={go} />
+          <NavItem key={tab.id} tab={tab} ka={ka} label={navLabel(tab.id)} active={tab.id === 'chat' ? dmPanelOpen : !dmPanelOpen && active === tab.id} color={TAB_COLORS[tab.id] ?? '#ffffff'} onPress={go} badge={tab.id === 'chat' ? unreadDmCount : 0} />
         ))}
 
         {/* Right tabs */}
@@ -263,14 +277,6 @@ export function BottomNav({ active, onChange, onMoreClick }: Props) {
           </span>
           <span className="font-mono uppercase leading-none text-center relative" style={labelStyle(ka)}>
             {t.nav.more}
-            {unreadDmCount > 0 && (
-              <span
-                className="absolute -top-1 -right-2 min-w-[13px] h-3 rounded-full bg-neon-pink text-void text-[8px] font-bold flex items-center justify-center px-0.5 leading-none"
-                style={{ boxShadow: '0 0 6px rgba(255,0,204,0.6)' }}
-              >
-                {unreadDmCount > 9 ? '9+' : unreadDmCount}
-              </span>
-            )}
           </span>
         </button>
 

@@ -128,7 +128,7 @@ export function CommunityPage() {
   return (
     <div className="min-h-screen pb-20 relative overflow-hidden" style={{ background: 'var(--bg-main)' }}>
       {/* New Year: lights, snow, a tree and a gift behind the page, in season only. */}
-      {isMafiaNewYear() && <NewYearLayer phase="day" />}
+      {isMafiaNewYear() && <NewYearLayer phase="day" overNav />}
       <div className="absolute top-0 right-0 w-80 h-80 rounded-full blur-[120px] pointer-events-none" style={{ background: 'var(--vm-orb-1)' }} />
       <div className="absolute bottom-0 left-0 w-64 h-64 rounded-full blur-[100px] pointer-events-none" style={{ background: 'var(--vm-orb-2)' }} />
 

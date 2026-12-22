@@ -34,6 +34,7 @@ const ru = {
     clans: 'Кланы',
     leaderboard: 'Топ',
     worlds: '3D Space',
+    chat: 'Чат',
     profile: 'Профиль',
     mod: 'MOD',
     more: 'Ещё',

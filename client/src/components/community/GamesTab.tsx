@@ -163,7 +163,7 @@ const SECTIONS: SectionDef[] = [
   {
     id: 'spaces', title: 'სივრცეები', emoji: '🌐', accent: '#4a76c4',
     ids: [
-      'space', 'watchparty',
+      'worlds3d', 'space', 'watchparty',
       'backrooms', 'mars',
       'sky', 'camera',
     ],
@@ -259,7 +259,7 @@ function useStableLiveOrder(items: { id: string; n: number }[]): { id: string; n
 const SEC_KEY = 'vm-games-sections';
 function loadSecs(): Record<string, boolean> { try { const v = JSON.parse(localStorage.getItem(SEC_KEY) ?? '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } }
 
-export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () => void; onOpenBackrooms?: () => void }) {
+export function GamesTab({ onOpenSpace, onOpenBackrooms, onOpenWorlds }: { onOpenSpace?: () => void; onOpenBackrooms?: () => void; onOpenWorlds?: () => void }) {
   const t = useT();
   const profile = useAuthStore(s => s.profile);
   const playerName = profile?.username ?? 'Player';
@@ -613,6 +613,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
 
     { id: 'ganab', title: t.games.ganab.title, sub: t.games.ganab.subtitle, kind: 'launch', accent: '#d9a24a', logo: 'ganab', badge: true, keywords: 'ganab განაბ roguelike', launch: () => useSocialStore.getState().requestOpenGanab() },
   ];
+  if (onOpenWorlds) defs.push({ id: 'worlds3d', title: '3D სივრცე', sub: t.commB.premiumSub ?? '3D სამყაროები', kind: 'launch', accent: '#a78bfa', emoji: '🪐', keywords: '3d სივრცე worlds სამყარო premium', launch: onOpenWorlds });
   if (onOpenSpace) defs.push({ id: 'space', title: 'Virtual Space', sub: t.commB.spaceSub, kind: 'launch', accent: '#4a76c4', logo: 'vspace', emoji: '🌐', keywords: 'space virtual სივრცე vr', launch: onOpenSpace });
   if (onOpenBackrooms) defs.push({ id: 'backrooms', title: 'Backrooms', sub: t.commB.backroomsSub, kind: 'launch', accent: '#f5de80', emoji: '🟨', keywords: 'backrooms horror', launch: onOpenBackrooms });
   defs.push({ id: 'mergeevo', title: 'Merge Evolution', sub: 'გაზარდე ციფრული ორგანიზმი · ყუთები · შერწყმა', kind: 'launch', accent: '#4dd4c4', emoji: '🧬', badge: true, keywords: 'merge evolution ევოლუცია შერწყმა dna დნმ ორგანიზმი ყუთი chest idle კლიკერი განვითარება', launch: () => setMergeOpen(true) });

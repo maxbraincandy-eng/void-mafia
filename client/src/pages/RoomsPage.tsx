@@ -441,7 +441,7 @@ export function RoomsPage({ onOpenClans, onOpenLeaderboard }: { onOpenClans?: ()
       />
 
       {/* New Year: lights, snow, a tree and a gift behind the page, in season only. */}
-      {isMafiaNewYear() && <NewYearLayer phase="day" />}
+      {isMafiaNewYear() && <NewYearLayer phase="day" overNav />}
 
       <MorePanel />
       <LobbyChatPanel />

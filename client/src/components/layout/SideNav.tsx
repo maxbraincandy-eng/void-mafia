@@ -1,3 +1,4 @@
+import { ChatMark } from '@/components/layout/BottomNav';
 import { useSocialStore } from '@/store/socialStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useT } from '@/store/langStore';
@@ -6,8 +7,6 @@ import communityIdle from '@/assets/nav/community-idle.webp';
 import gamesMark from '@/assets/nav/games.webp';
 import gamesIdle from '@/assets/nav/games-idle.webp';
 import mafiaMark from '@/assets/nav/mafia.webp';
-import worldsMark from '@/assets/nav/worlds.webp';
-import worldsIdle from '@/assets/nav/worlds-idle.webp';
 import profileMark from '@/assets/nav/profile.webp';
 import profileIdle from '@/assets/nav/profile-idle.webp';
 import moreIdle from '@/assets/nav/more-idle.webp';
@@ -30,15 +29,15 @@ type Item = { id: NavTab; label: string; color: string } & (
 );
 
 const NEON_COLORS: Record<string, string> = {
-  rooms: '#9b00ff', community: '#9b00ff', games: '#f59e0b', worlds: '#ff8c3c',
+  rooms: '#9b00ff', community: '#9b00ff', games: '#f59e0b', chat: '#ff8c3c',
   clans: '#ef4444', leaderboard: '#facc15', profile: '#00e5ff',
 };
 const GLASS_COLORS: Record<string, string> = {
-  rooms: '#8b5cf6', community: '#8b5cf6', games: '#fbbf24', worlds: '#fdba74',
+  rooms: '#8b5cf6', community: '#8b5cf6', games: '#fbbf24', chat: '#fdba74',
   clans: '#f87171', leaderboard: '#fde68a', profile: '#67e8f9',
 };
 const GRAPHITE_COLORS: Record<string, string> = {
-  rooms: '#7c93ff', community: '#7c93ff', games: '#d0a95a', worlds: '#d09a6a',
+  rooms: '#7c93ff', community: '#7c93ff', games: '#d0a95a', chat: '#d09a6a',
   clans: '#d97a7a', leaderboard: '#d8c47a', profile: '#6bc4c4',
 };
 
@@ -50,7 +49,8 @@ function items(colors: Record<string, string>): Item[] {
     { id: 'rooms', kind: 'emoji', icon: '🎩', label: 'rooms', color: colors.rooms },
     { id: 'community', kind: 'art', src: communityMark, idle: communityIdle, label: 'community', color: colors.community },
     { id: 'games', kind: 'art', src: gamesMark, idle: gamesIdle, label: 'games', color: colors.games },
-    { id: 'worlds', kind: 'art', src: worldsMark, idle: worldsIdle, label: 'worlds', color: colors.worlds },
+    { id: 'chat', kind: 'svg', label: 'chat', color: colors.chat,
+      renderIcon: ChatMark },
     { id: 'clans', kind: 'svg', label: 'clans', color: colors.clans,
       renderIcon: (a, c) => <VoidClansIcon size={22} active={a} color={c} /> },
     { id: 'leaderboard', kind: 'svg', label: 'leaderboard', color: colors.leaderboard,

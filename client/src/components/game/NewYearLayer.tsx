@@ -15,7 +15,9 @@ const reducedMotion = () =>
 
 const LIGHTS = ['#ff4d4d', '#ffd24a', '#34e0cf', '#7cf29a', '#ff8ad8'];
 
-export function NewYearLayer({ phase }: { phase: Phase }) {
+/** `overNav`: the page has the bottom bar — on a phone the corner tree and gift would sit under its marks, so they are left out. */
+export function NewYearLayer({ phase, overNav = false }: { phase: Phase; overNav?: boolean }) {
+  const corner = overNav ? ' hidden lg:block' : '';
   const night = NIGHTISH.includes(phase);
   const still = reducedMotion();
 
@@ -37,10 +39,10 @@ export function NewYearLayer({ phase }: { phase: Phase }) {
         <style>{`@keyframes nyFall{0%{transform:translate3d(0,-8vh,0)}100%{transform:translate3d(var(--dx),108vh,0)}}@keyframes nyBlink{0%,100%{opacity:1}50%{opacity:.25}}`}</style>
         {!still && <Snow count={night ? 22 : 14} />}
         {/* a tree and a gift in each lower corner — the right ones stay in view when a side menu covers the left */}
-        <span className="absolute bottom-3 left-2 text-[28px] select-none" style={{ filter: 'drop-shadow(0 0 10px rgba(52,224,207,0.45))', opacity: 0.8 }}>🎄</span>
-        <span className="absolute bottom-3 left-11 text-[20px] select-none" style={{ filter: 'drop-shadow(0 0 8px rgba(255,210,74,0.5))', opacity: 0.75 }}>🎁</span>
-        <span className="absolute bottom-3 select-none" style={{ right: 92, fontSize: 28, filter: 'drop-shadow(0 0 10px rgba(52,224,207,0.45))', opacity: 0.8 }}>🎄</span>
-        <span className="absolute bottom-3 select-none" style={{ right: 62, fontSize: 20, filter: 'drop-shadow(0 0 8px rgba(255,210,74,0.5))', opacity: 0.75 }}>🎁</span>
+        <span className={`absolute bottom-3 left-2 text-[28px] select-none${corner}`} style={{ filter: 'drop-shadow(0 0 10px rgba(52,224,207,0.45))', opacity: 0.8 }}>🎄</span>
+        <span className={`absolute bottom-3 left-11 text-[20px] select-none${corner}`} style={{ filter: 'drop-shadow(0 0 8px rgba(255,210,74,0.5))', opacity: 0.75 }}>🎁</span>
+        <span className={`absolute bottom-3 select-none${corner}`} style={{ right: 92, fontSize: 28, filter: 'drop-shadow(0 0 10px rgba(52,224,207,0.45))', opacity: 0.8 }}>🎄</span>
+        <span className={`absolute bottom-3 select-none${corner}`} style={{ right: 62, fontSize: 20, filter: 'drop-shadow(0 0 8px rgba(255,210,74,0.5))', opacity: 0.75 }}>🎁</span>
         {/* on a wide screen the empty margin beside the page gets a tree and a gift too */}
         <span className="absolute hidden xl:block select-none" style={{ right: 26, bottom: 150, fontSize: 44, filter: 'drop-shadow(0 0 12px rgba(52,224,207,0.5))', opacity: 0.85 }}>🎄</span>
         <span className="absolute hidden xl:block select-none" style={{ right: 38, bottom: 118, fontSize: 24, filter: 'drop-shadow(0 0 8px rgba(255,210,74,0.5))', opacity: 0.8 }}>🎁</span>

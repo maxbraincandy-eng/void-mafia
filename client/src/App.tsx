@@ -606,15 +606,15 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
   const swipeLocked = useRef(false);
 
   const navigate = useCallback((tab: NavTab) => {
-    // 3D სივრცე is an overlay, not a page: it opens on top of wherever you
+    // ჩათი is an overlay, not a page: it opens on top of wherever you
     // were, and closing it puts you back there rather than on a blank tab.
-    if (tab === 'worlds') { setPremiumOpen(true); return; }
+    if (tab === 'chat') { openDmList(); return; }
     const from = NAV_ORDER.indexOf(page);
     const to   = NAV_ORDER.indexOf(tab);
     setDirection(to >= from ? 1 : -1);
     if (tab !== 'replays') setInitialReplayId(undefined);
     setPage(tab);
-  }, [page]);
+  }, [page, openDmList]);
 
   function navigateToReplay(gameId: string) {
     setInitialReplayId(gameId);
@@ -660,7 +660,7 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
       {page === 'rooms' && <PWAInstallBanner />}
       <AnimatePresence mode="wait">
         {page === 'rooms'       && <PageTransition key="rooms"        direction={direction}><RoomsPage onOpenClans={() => navigate('clans')} onOpenLeaderboard={() => navigate('leaderboard')} /></PageTransition>}
-        {page === 'games'       && <PageTransition key="games"        direction={direction}><GamesPage onOpenSpace={() => setSpaceOpen(true)} onOpenBackrooms={() => setBackroomsOpen(true)} /></PageTransition>}
+        {page === 'games'       && <PageTransition key="games"        direction={direction}><GamesPage onOpenSpace={() => setSpaceOpen(true)} onOpenBackrooms={() => setBackroomsOpen(true)} onOpenWorlds={() => setPremiumOpen(true)} /></PageTransition>}
         {page === 'community'   && <PageTransition key="community"    direction={direction}><CommunityPage /></PageTransition>}
         {page === 'clans'       && <PageTransition key="clans"        direction={direction}><ClansPage onBack={() => navigate('rooms')} /></PageTransition>}
         {page === 'replays'     && <PageTransition key={`replays-${initialReplayId ?? ''}`} direction={direction}><ReplaysPage initialReplayId={initialReplayId} /></PageTransition>}
@@ -668,8 +668,8 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
         {page === 'profile'     && <PageTransition key="profile"      direction={direction}><ProfilePage onViewReplay={navigateToReplay} /></PageTransition>}
 {page === 'economy' && isAdminUp && <PageTransition key="economy" direction={direction}><EconomyAdminPage /></PageTransition>}
       </AnimatePresence>
-      {!inGame && <SideNav active={premiumOpen ? 'worlds' : page} isMod={isMod} onChange={tab => navigate(tab)} onMoreClick={openMoreMenu} />}
-      {!inGame && <div className="lg:hidden">{<BottomNav active={premiumOpen ? 'worlds' : page} isMod={isMod} onChange={tab => navigate(tab)} onMoreClick={openMoreMenu} />}</div>}
+      {!inGame && <SideNav active={page} isMod={isMod} onChange={tab => navigate(tab)} onMoreClick={openMoreMenu} />}
+      {!inGame && <div className="lg:hidden">{<BottomNav active={page} isMod={isMod} onChange={tab => navigate(tab)} onMoreClick={openMoreMenu} />}</div>}
 
       {/* Game overlays — rendered outside PageTransition so fixed inset-0 works correctly */}
       <AnimatePresence>{checkersMatch && <CheckersGame />}</AnimatePresence>

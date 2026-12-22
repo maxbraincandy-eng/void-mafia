@@ -34,6 +34,7 @@ const en = {
     clans: 'Clans',
     leaderboard: 'Top',
     worlds: '3D Space',
+    chat: 'Chat',
     profile: 'Profile',
     mod: 'MOD',
     more: 'More',

@@ -6,7 +6,7 @@ import { VoidGamesIcon } from '@/components/ui/VoidGamesIcon';
 import { isMafiaNewYear } from '@/lib/newYear';
 import { NewYearLayer } from '@/components/game/NewYearLayer';
 
-export function GamesPage({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () => void; onOpenBackrooms?: () => void }) {
+export function GamesPage({ onOpenSpace, onOpenBackrooms, onOpenWorlds }: { onOpenSpace?: () => void; onOpenBackrooms?: () => void; onOpenWorlds?: () => void }) {
   const t = useT();
 
   return (
@@ -19,7 +19,7 @@ export function GamesPage({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =
       style={{ background: 'var(--bg-main)' }}
     >
       {/* New Year: lights, snow, a tree and a gift behind the page, in season only. */}
-      {isMafiaNewYear() && <NewYearLayer phase="day" />}
+      {isMafiaNewYear() && <NewYearLayer phase="day" overNav />}
       {/* Header */}
       <div
         className="sticky z-10 px-4 pt-4 pb-3 safe-top-pos"
@@ -49,7 +49,7 @@ export function GamesPage({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =
       </div>
 
       <div className="vm-page">
-        <GamesTab onOpenSpace={onOpenSpace} onOpenBackrooms={onOpenBackrooms} />
+        <GamesTab onOpenSpace={onOpenSpace} onOpenBackrooms={onOpenBackrooms} onOpenWorlds={onOpenWorlds} />
       </div>
     </motion.div>
   );
