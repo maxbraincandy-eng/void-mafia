@@ -679,7 +679,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     else setSheet(d.id);
   };
 
-  const liveItems = useStableLiveOrder(defs.map(d => ({ id: d.id, n: Math.max(live.people(d.id), myTable[d.id] ? 1 : 0) })).filter(i => i.n > 0));
+  const liveItems = useStableLiveOrder(defs.map(d => ({ id: d.id, n: Math.max(live.people(d.id), live.open(d.id), myTable[d.id] ? 1 : 0) })).filter(i => i.n > 0));
   const liveDefs = liveItems.map(i => ({ d: byId(i.id)!, n: i.n })).filter(x => x.d);
   const flat = SECTIONS.flatMap(sectionGames);
   const quick = [...recent.map(byId).filter(Boolean) as GameDef[], ...flat.filter(d => NEW_GAMES.has(d.id) && !recent.includes(d.id))].slice(0, 12);
@@ -739,7 +739,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
             ) : (
               <div className="vm-gh-live-grid">
                 {liveDefs.map(({ d, n }) => (
-                  <LiveTile key={d.id} wide={liveDefs.length === 1} d={d} n={n} tables={live.tables(d.id)} open={live.open(d.id)} mine={!!myTable[d.id]} reduce={reduce}
+                  <LiveTile key={d.id} wide={liveDefs.length === 1} d={d} n={Math.max(live.people(d.id), myTable[d.id] ? 1 : 0)} tables={live.tables(d.id)} open={live.open(d.id)} mine={!!myTable[d.id]} reduce={reduce}
                     onOpen={() => openGame(d)} onReturn={() => returnToTable(d.id)} />
                 ))}
               </div>
@@ -880,7 +880,7 @@ function LiveTile({ d, n, tables, open, mine, reduce, wide, onOpen, onReturn }: 
             <span className="vm-gh-dot" />LIVE
           </span>
           <span className="block font-display font-bold text-white" style={{ fontSize: 14, lineHeight: 1.2, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{d.title}</span>
-          <span className="block font-mono font-bold truncate" style={{ fontSize: 11, marginTop: 3, color: '#ff8da1' }}>👥 {n}{tables > 0 ? ` · ${tables} მაგიდა` : ''}</span>
+          {n > 0 && <span className="block font-mono font-bold truncate" style={{ fontSize: 11, marginTop: 3, color: '#ff8da1' }}>👥 {n}{tables > 0 ? ` · ${tables} მაგიდა` : ''}</span>}
           {open > 0 && <span className="block font-mono font-bold truncate" data-testid={`live-open-${d.id}`} style={{ fontSize: 11, marginTop: 2, color: '#9fe8b8' }}>ღია ოთახი · {open}</span>}
         </span>
       </button>

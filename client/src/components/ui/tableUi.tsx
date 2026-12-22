@@ -56,13 +56,12 @@ export function AdminsHere({ ids }: { ids: ReadonlyArray<string | null | undefin
 }
 
 /**
- * The eye and how many are looking, for everybody at the table: the count rides on the room menu's button and the list is a
- * row of that menu (see `ExitMenu`). With `ids` the admins-here pill still sits in the header (even when nobody is watching).
+ * The eye and how many are looking, for everybody at the table, in the header beside 😊 / 💬 (also a row of `ExitMenu`). With `ids` the admins-here pill still sits in the header (even when nobody is watching).
  */
 export function WatchBadge({ count, onClick, ids }: { count: number; onClick: () => void; accent?: string; ids?: ReadonlyArray<string | null | undefined> }) {
-  // The eye itself lives in the room menu (and as a count on its button): this hands it the count and the way to open the list.
+  // The eye button (also a row of the room menu); admins pill before it.
   // It is also where the top bar keeps 😊 / 💬 (`DockSlot`), so every room's header has them at its right edge.
-  return <><WatchReg count={count} onOpen={onClick} />{ids && <AdminsHere ids={ids} />}<DockSlot /></>;
+  return <>{ids && <AdminsHere ids={ids} />}<WatchReg count={count} onOpen={onClick} /><DockSlot /></>;
 }
 
 /**
@@ -96,6 +95,7 @@ export function WatchersSheet({ watchers, myId, onPick, onClose, accent = '#4d9f
   return (
     <Modal open onClose={onClose} accent={accent} testId="watchers-sheet" title={`უყურებენ · ${watchers.length}`} lead={<EyeIcon size={22} color={accent} />}>
       <div className="space-y-2">
+        {watchers.length === 0 && <p className="font-mono text-[13px] text-white/60 text-center py-3">ჯერ არავინ უყურებს</p>}
         {watchers.map(w => (
           <button key={w.userId} onClick={() => onPick(w)} className="w-full flex items-center gap-3 px-3 rounded-xl text-left active:scale-[0.98] transition-transform" style={{ minHeight: 52, background: 'rgba(255,255,255,0.05)' }}>
             <PlayerAvatar name={w.nickname} avatar={w.avatar} avatarUrl={w.avatarUrl} frame={w.frame} size={32} />

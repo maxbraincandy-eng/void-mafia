@@ -58,7 +58,7 @@ export function countLive(rooms: ReadonlyMap<string, ReadonlySet<string>>, hidde
 }
 
 /** A game's list event name -> the prefix its socket rooms (and the hub tile) use, where they differ. */
-const LIST_PREFIX: Record<string, string> = { spy: 'spyfall', ws: 'whosaid', joker: 'jk', ludo: 'ld' };
+const LIST_PREFIX: Record<string, string> = { spy: 'spyfall', ws: 'whosaid', joker: 'jk', ludo: 'ld', checkers: 'ck' };
 const openByPrefix = new Map<string, number>();
 
 /**
@@ -69,8 +69,11 @@ export function noteList(event: string, payload: unknown): void {
   if (!event.endsWith(':list_update')) return;
   const ev = event.slice(0, -':list_update'.length);
   const prefix = LIST_PREFIX[ev] ?? ev;
-  const n = Array.isArray(payload) ? payload.filter((r: any) => r && (r.status === undefined || r.status === 'lobby' || r.status === 'waiting')).length : 0;
-  if (n > 0) openByPrefix.set(prefix, n); else openByPrefix.delete(prefix);
+  const open = Array.isArray(payload) ? payload.filter((r: any) => r && (r.status === undefined || r.status === 'lobby' || r.status === 'waiting')) : [];
+  const set = (p: string, n: number) => { if (n > 0) openByPrefix.set(p, n); else openByPrefix.delete(p); };
+  // ვოროვსკოი ალიასი shares ალიასი's list but has its own tile.
+  if (prefix === 'alias') { const vor = open.filter((r: any) => r.pack === 'vor').length; set('vor', vor); set('alias', open.length - vor); }
+  else set(prefix, open.length);
   cache = null;
 }
 

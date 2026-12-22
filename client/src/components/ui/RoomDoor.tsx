@@ -1,3 +1,4 @@
+import { EyeIcon } from '@/components/alias/EyeIcon';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { BottomSheet, Icon } from '@/components/ui/kit';
@@ -48,11 +49,6 @@ export function DoorButton({ onClick, label = 'მენიუ', style }: { onCl
       className="vmk vmk-hit relative flex items-center justify-center active:scale-95 transition-transform"
       style={{ flexShrink: 0, borderRadius: 999, color: 'rgba(255,255,255,0.9)', border: '1px solid rgba(255,255,255,0.24)', background: 'rgba(255,255,255,0.08)', cursor: 'pointer', ...style, width: 44, height: 44, padding: 0 }}>
       <Icon name="menu" size={22} />
-      {watch && watch.count > 0 && (
-        <span className="absolute font-mono flex items-center justify-center" data-testid="room-menu-eye" style={{ top: -3, right: -3, minWidth: 18, height: 18, padding: '0 4px', borderRadius: 9, fontSize: 10.5, lineHeight: 1, color: '#fff', background: '#2b6fd6', border: '1.5px solid #0a0a18' }}>
-          {watch.count > 9 ? '9+' : watch.count}
-        </span>
-      )}
     </button>
   );
 }
@@ -86,7 +82,7 @@ export function SlotMic({ on, enabled, toggle }: { on: boolean; enabled: boolean
     </button>, slot);
 }
 
-/** Tells the room menu how many are watching and how to open the list (the eye badge and Alias's own bar do this). */
+/** The room's eye button; it also tells the room menu how many are watching and how to open the list. */
 export function WatchReg({ count, onOpen }: { count: number; onOpen: () => void }) {
   const open = useRef(onOpen);
   open.current = onOpen;
@@ -95,7 +91,15 @@ export function WatchReg({ count, onOpen }: { count: number; onOpen: () => void 
     useRoomChrome.getState().setWatch(me);
     return () => { if (useRoomChrome.getState().watch === me) useRoomChrome.getState().setWatch(null); };
   }, [count]);
-  return null;
+  // The eye in the top bar, beside the mic / chat buttons: how many are watching, and a tap opens who.
+  return (
+    <button type="button" onClick={() => open.current()} aria-label={`მაყურებლები: ${count}`} data-testid="watch-eye"
+      className="vmk vmk-hit flex items-center justify-center gap-1 h-10 min-w-10 px-2 rounded-full flex-shrink-0 active:scale-95 transition-transform"
+      style={{ background: 'rgba(77,159,255,0.12)', border: '1px solid rgba(77,159,255,0.4)' }}>
+      <EyeIcon size={17} color="#4d9fff" />
+      <span className="font-mono text-[12px] leading-none" style={{ color: count > 0 ? '#fff' : 'rgba(255,255,255,0.5)' }}>{count}</span>
+    </button>
+  );
 }
 
 /**

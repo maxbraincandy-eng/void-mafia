@@ -46,7 +46,7 @@ export function countLive(rooms, hidden = () => false) {
     return { people, tables };
 }
 /** A game's list event name -> the prefix its socket rooms (and the hub tile) use, where they differ. */
-const LIST_PREFIX = { spy: 'spyfall', ws: 'whosaid', joker: 'jk', ludo: 'ld' };
+const LIST_PREFIX = { spy: 'spyfall', ws: 'whosaid', joker: 'jk', ludo: 'ld', checkers: 'ck' };
 const openByPrefix = new Map();
 /**
  * Every game broadcasts its PUBLIC list (`<prefix>:list_update`: private tables are never in it). The hub's "open tables" are
@@ -57,11 +57,19 @@ export function noteList(event, payload) {
         return;
     const ev = event.slice(0, -':list_update'.length);
     const prefix = LIST_PREFIX[ev] ?? ev;
-    const n = Array.isArray(payload) ? payload.filter((r) => r && (r.status === undefined || r.status === 'lobby' || r.status === 'waiting')).length : 0;
-    if (n > 0)
-        openByPrefix.set(prefix, n);
+    const open = Array.isArray(payload) ? payload.filter((r) => r && (r.status === undefined || r.status === 'lobby' || r.status === 'waiting')) : [];
+    const set = (p, n) => { if (n > 0)
+        openByPrefix.set(p, n);
     else
-        openByPrefix.delete(prefix);
+        openByPrefix.delete(p); };
+    // ვოროვსკოი ალიასი shares ალიასი's list but has its own tile.
+    if (prefix === 'alias') {
+        const vor = open.filter((r) => r.pack === 'vor').length;
+        set('vor', vor);
+        set('alias', open.length - vor);
+    }
+    else
+        set(prefix, open.length);
     cache = null;
 }
 let cache = null;
