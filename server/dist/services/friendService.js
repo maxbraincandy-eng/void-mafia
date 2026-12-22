@@ -11,8 +11,18 @@ const onlineProfiles = new Set();
 // else, so the games can ask without pulling the database in); toggled only by
 // the owner-only mod handler. Ghost Mode extends Invisible: enabling it forces
 // invisible on.
-export { setInvisible, isInvisible, setGhost, isGhost } from '../lib/stealth.js';
-import { isInvisible } from '../lib/stealth.js';
+export { setInvisible, isInvisible, setGhost, isGhost, setOffline, isOffline, appearsOffline } from '../lib/stealth.js';
+import { appearsOffline, isOffline, setOffline, isUnseen } from '../lib/stealth.js';
+/** The stored "Offline" switches, back into memory when the server starts. */
+export async function loadAppearOffline() {
+    const rows = await sql `SELECT id FROM players WHERE appear_offline = TRUE`;
+    for (const r of rows)
+        setOffline(r.id, true);
+}
+export async function saveAppearOffline(profileId, on) {
+    await sql `UPDATE players SET appear_offline = ${on} WHERE id = ${profileId}`;
+    setOffline(profileId, on);
+}
 // Lounge presence — set by the socket layer when a player joins/leaves a space.
 const loungePresence = new Map();
 export function setLoungePresence(profileId, info) { loungePresence.set(profileId, info); }
@@ -27,25 +37,25 @@ export function markOnline(profileId) {
 }
 export function markOffline(profileId) { onlineProfiles.delete(profileId); loungePresence.delete(profileId); }
 // Invisible owners read as offline to everyone (internally still online).
-export function isOnline(profileId) { return onlineProfiles.has(profileId) && !isInvisible(profileId); }
+export function isOnline(profileId) { return onlineProfiles.has(profileId) && !appearsOffline(profileId); }
 export function getOnlineCount() {
     let n = 0;
     for (const p of onlineProfiles)
-        if (!isInvisible(p))
+        if (!appearsOffline(p))
             n++;
     return n;
 }
 // RAW (unmasked) — for owner/mod tools only, which must see the true online
 // state including invisible owners. Never used for user-facing surfaces.
-export function isOnlineRaw(profileId) { return onlineProfiles.has(profileId); }
-export function getOnlineCountRaw() { return onlineProfiles.size; }
+export function isOnlineRaw(profileId) { return onlineProfiles.has(profileId) && !isOffline(profileId); }
+export function getOnlineCountRaw() { return [...onlineProfiles].filter(p => !isOffline(p)).length; }
 export function getPlayerStatus(profileId) {
-    if (!onlineProfiles.has(profileId) || isInvisible(profileId))
+    if (!onlineProfiles.has(profileId) || appearsOffline(profileId))
         return 'offline';
     const rooms = getAllRooms();
     for (const room of rooms) {
         for (const [, player] of room.players) {
-            if (player.profileId === profileId && player.isConnected) {
+            if (player.profileId === profileId && player.isConnected && !(player.isSpectator && isUnseen(profileId))) {
                 return player.isSpectator ? 'spectating' : 'in_game';
             }
         }
@@ -56,7 +66,7 @@ export function getPlayerStatus(profileId) {
 }
 // Full presence (with a join target) for showing "in Mafia / in Lounge X" + Join.
 export function getPlayerPresence(profileId) {
-    if (!onlineProfiles.has(profileId) || isInvisible(profileId))
+    if (!onlineProfiles.has(profileId) || appearsOffline(profileId))
         return null;
     for (const room of getAllRooms()) {
         // Private rooms must never be exposed to friends — no visibility, no join.
@@ -97,7 +107,7 @@ export function getActiveStatusMapRaw() {
 export function getActiveStatusMap() {
     const map = getActiveStatusMapRaw();
     for (const id of [...map.keys()])
-        if (isInvisible(id))
+        if (appearsOffline(id))
             map.delete(id);
     return map;
 }
@@ -105,7 +115,7 @@ export function getSpectatingCount() {
     let count = 0;
     for (const room of getAllRooms()) {
         for (const [, player] of room.players) {
-            if (player.isSpectator && player.isConnected)
+            if (player.isSpectator && player.isConnected && !isUnseen(player.profileId))
                 count++;
         }
     }
@@ -185,7 +195,7 @@ export async function getInvitablePeople(playerId) {
       SELECT follower_id  FROM follows WHERE following_id = ${playerId}
     )
   `;
-    return rows.map((r) => ({
+    return rows.filter((r) => !appearsOffline(r.id)).map((r) => ({
         profileId: r.id, username: r.username, avatar: r.avatar,
         avatarUrl: r.avatar_url ?? null,
         publicId: r.public_id != null ? Number(r.public_id) : null,
@@ -195,7 +205,7 @@ export async function getInvitablePeople(playerId) {
 }
 /** Everyone online right now, invisible owners excluded. */
 export function getOnlineProfileIds() {
-    return [...onlineProfiles].filter(id => !isInvisible(id));
+    return [...onlineProfiles].filter(id => !appearsOffline(id));
 }
 /**
  * Who this player can invite to a match: ANYONE, not just their friends.
@@ -242,7 +252,7 @@ export async function getPeopleToInvite(playerId, q = '', limit = 40) {
         FROM players WHERE id = ANY(${ids}) LIMIT 300
     `;
     }
-    const people = rows.map((r) => ({
+    const people = rows.filter((r) => !appearsOffline(r.id)).map((r) => ({
         profileId: r.id,
         username: r.username,
         avatar: r.avatar,

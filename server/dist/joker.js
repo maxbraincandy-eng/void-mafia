@@ -2,7 +2,7 @@ import { ok, err, } from './types/index.js';
 import { createMatch, getMatch, getMatchByCode, getMatchForSocket, getOpenMatches, dealRound, validateCardPlay, resolveTrick, applyRoundScores, finishMatch, forbiddenBid, bidTension, KHISHTI_PENALTIES, getJokerRoundPlan, computePulkaIds, } from './services/jokerService.js';
 import { getPlayer } from './services/playerService.js';
 import { award } from './services/legacyService.js';
-import { visibleSocketIds } from './lib/stealth.js';
+import { visibleSocketIds, hasWatchPass } from './lib/stealth.js';
 import { voiceJoin as jokerVoiceJoin, voiceLeave as jokerVoiceLeave, voiceGetMatchId as jokerVoiceGetMatchId, } from './services/jokerVoiceService.js';
 import { buildIceConfig } from './lib/iceConfig.js';
 const JOKER_ROOM = (id) => `jk:${id}`;
@@ -333,7 +333,8 @@ export function registerJokerHandlers(io, socket) {
             if (existing && existing.id !== match.id && existing.status !== 'finished') {
                 return cb(err('You are already in another Joker match.'));
             }
-            if (match.players.length < 4 && match.status === 'waiting') {
+            const passOnly = hasWatchPass(playerId, `joker:${match.id}`); // the owner watching a private table takes no seat
+            if (match.players.length < 4 && match.status === 'waiting' && !passOnly) {
                 const nextSeat = match.players.length;
                 const joiner = socket.data.profileId ? await getPlayer(socket.data.profileId) : null;
                 const newPlayer = {
@@ -357,7 +358,7 @@ export function registerJokerHandlers(io, socket) {
                 io.emit('joker:list_update', getOpenMatches().map(toListItem));
                 cb(ok(toPublic(match)));
             }
-            else if (match.settings.spectatorsAllowed && !match.spectatorSocketIds.includes(socket.id)) {
+            else if ((match.settings.spectatorsAllowed || passOnly) && !match.spectatorSocketIds.includes(socket.id)) {
                 match.spectatorSocketIds.push(socket.id);
                 socket.join(JOKER_ROOM(match.id));
                 cb(ok(toPublic(match)));

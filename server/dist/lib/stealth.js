@@ -12,6 +12,53 @@ const invisible = new Set();
 const ghost = new Set();
 /** Admins and the owner can choose, each time they sit down to watch a table, whether the others see them there. */
 const watchHidden = new Set();
+/** The owner's "Offline" status (Mod Control → Stealth): not online anywhere. Stored in players.appear_offline. It hides presence only. */
+const offline = new Set();
+export function setOffline(profileId, on) {
+    if (on)
+        offline.add(profileId);
+    else
+        offline.delete(profileId);
+}
+export function isOffline(profileId) {
+    return !!profileId && offline.has(profileId);
+}
+/** Not to be shown online, nor offered in any invite picker. */
+export const appearsOffline = (profileId) => isOffline(profileId) || isInvisible(profileId);
+const records = new Map();
+export function recordWatch(profileId, tableKey, record) {
+    let m = records.get(profileId);
+    if (!m)
+        records.set(profileId, m = new Map());
+    m.set(tableKey, { ...record, sticky: record.sticky || m.get(tableKey)?.sticky });
+}
+/** Was this person let into this private room to watch? */
+export function hasWatchPass(profileId, tableKey) {
+    return !!records.get(profileId)?.get(tableKey)?.sticky;
+}
+export function isPrivateWatching(profileId) {
+    const m = profileId ? records.get(profileId) : undefined;
+    if (!m)
+        return false;
+    let found = false;
+    for (const [key, r] of m) {
+        if (!r.exists()) {
+            m.delete(key);
+            continue;
+        }
+        if (!r.present())
+            continue;
+        if (r.isPrivate())
+            r.sticky = true;
+        if (r.sticky)
+            found = true;
+    }
+    return found;
+}
+/** Not to be listed, counted or announced among the people at a table. */
+export const isUnseen = (profileId) => isInvisible(profileId) || isWatchHidden(profileId) || isPrivateWatching(profileId);
+/** May not do anything the players would see or hear: chat, reactions, wake-ups, the microphone. */
+export const isSilenced = (profileId) => isInvisible(profileId) || isPrivateWatching(profileId);
 export function setWatchHidden(profileId, on) {
     if (on)
         watchHidden.add(profileId);
@@ -48,19 +95,19 @@ export function isGhost(profileId) {
  * — while they still get the table's screen and sound like any watcher.
  */
 export function visibleWatchers(list) {
-    return list.filter(w => !invisible.has(w.userId) && !watchHidden.has(w.userId));
+    return list.filter(w => !isUnseen(w.userId));
 }
 let server = null;
 /** Hand over the socket server once, when it starts, so a socket id can be traced back to a profile. */
 export function bindStealthIo(io) { server = io; }
 export function isHiddenSocket(socketId) {
     const profileId = server?.sockets.sockets.get(socketId)?.data?.profileId;
-    return !!profileId && (invisible.has(profileId) || watchHidden.has(profileId));
+    return isUnseen(profileId);
 }
 /** Of the sockets watching a table, those the others are allowed to count. */
 export function visibleSocketIds(ids) {
     return ids.filter(id => !isHiddenSocket(id));
 }
 /** Tests only. */
-export function _resetStealthForTests() { invisible.clear(); ghost.clear(); watchHidden.clear(); server = null; }
+export function _resetStealthForTests() { invisible.clear(); ghost.clear(); watchHidden.clear(); offline.clear(); records.clear(); server = null; }
 //# sourceMappingURL=stealth.js.map

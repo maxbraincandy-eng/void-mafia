@@ -6,4 +6,10 @@
 type Asker = () => Promise<void>;
 let asker: Asker | null = null;
 export function setWatchChoiceAsker(fn: Asker | null): void { asker = fn; }
-export function askWatchChoice(): Promise<void> { return asker ? asker() : Promise.resolve(); }
+let settled = false;
+export function askWatchChoice(): Promise<void> { return asker && !settled ? asker() : Promise.resolve(); }
+/** Nothing to choose (the owner entering a private room is always unseen): run `fn` without the question. */
+export async function withoutWatchChoice<T>(fn: () => Promise<T>): Promise<T> {
+  settled = true;
+  try { return await fn(); } finally { settled = false; }
+}

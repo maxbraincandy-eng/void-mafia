@@ -1,5 +1,6 @@
 import type { Server, Socket } from 'socket.io';
 import { ok, err } from '../types/index.js';
+import { hasWatchPass } from './stealth.js';
 import {
   CodeGuard, E_HOST_ONLY, E_NO_WATCH, E_TOO_MANY, E_WRONG_CODE, isMember, markCreatePrivate, mayWatchByCode,
   normalizeCode, privacyView, setPrivacy, type PrivacyTable,
@@ -22,6 +23,8 @@ export interface PrivacyGame {
 }
 
 const games = new Map<string, PrivacyGame>();
+/** Every game that has private rooms (for the owner's list, ownerRooms.ts). */
+export const privacyGames = (): ReadonlyMap<string, PrivacyGame> => games;
 const installed = new WeakSet<AnySocket>();
 /** One guard for every game: guessing codes of one game does not buy more tries at another. */
 export const codeGuard = new CodeGuard();
@@ -59,7 +62,7 @@ export function registerPrivacy(io: AnyServer, socket: AnySocket, g: PrivacyGame
         codeGuard.miss(socket.id);
         return refuse(E_WRONG_CODE);
       }
-      if (name === 'spectate' && !mayWatchByCode(m, who(socket))) return refuse(E_NO_WATCH);
+      if (name === 'spectate' && !mayWatchByCode(m, who(socket)) && !hasWatchPass(who(socket), `${game.prefix}:${m.id}`)) return refuse(E_NO_WATCH);
       return next();
     });
   }

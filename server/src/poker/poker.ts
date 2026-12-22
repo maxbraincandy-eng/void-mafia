@@ -32,6 +32,7 @@
  *   never assembles a payload containing a card.
  */
 
+import { hasWatchPass } from '../lib/stealth.js';
 import type { Server, Socket } from 'socket.io';
 import type {
   ServerToClientEvents, ClientToServerEvents, InterServerEvents, SocketData,
@@ -195,7 +196,11 @@ export function registerPokerHandlers(io: AppServer, socket: AppSocket): void {
   }));
 
   socket.on('poker:join' as any, handle('join', (me, d) => {
-    const table = svc.joinTable(text(d.code, 8).toUpperCase(), me, text(d.password, 32));
+    const code = text(d.code, 8).toUpperCase();
+    // The owner let in to a private table (ownerRooms.ts) comes in to watch without its password.
+    const known = svc.getTableByCode(code);
+    const pass = known && hasWatchPass(me.playerId, `poker:${known.id}`) ? known.config.password : null;
+    const table = svc.joinTable(code, me, pass ?? text(d.password, 32));
     join(table.id);
     return svc.viewFor(table, me.playerId);
   }));

@@ -1,3 +1,4 @@
+import { useSilenced } from '@/store/ownerStore';
 import { useEffect, useRef, useState } from 'react';
 import { Icon, Modal, Button } from '@/components/ui/kit';
 import { createPortal } from 'react-dom';
@@ -67,6 +68,8 @@ export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing,
   const [seen, setSeen] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
+  const silent = useSilenced();   // the owner unseen: reads, but neither writes nor reacts
+  if (silent) { readOnly = true; noReact = true; }
   const isHost = meId === hostId;
   const storeSlot = useRoomChrome(s => s.slot);
   const slot = slotProp !== undefined ? slotProp : storeSlot;

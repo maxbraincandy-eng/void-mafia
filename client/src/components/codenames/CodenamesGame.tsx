@@ -91,7 +91,7 @@ export function CodenamesGame() {
     listenOnly: !!match?.amSpectator,
   });
 
-  const { wakeToast, watchToast } = useTableToasts({ nudgedBy, watchers: match?.spectators, myUserId: match?.myUserId, active: !!match });
+  const { wakeToast, watchToast } = useTableToasts({ nudgedBy, players: match?.players, watchers: match?.spectators, myUserId: match?.myUserId, active: !!match });
 
   useEffect(() => {
     if (!match) return;

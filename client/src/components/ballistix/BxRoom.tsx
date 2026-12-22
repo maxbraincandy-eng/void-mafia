@@ -180,7 +180,7 @@ export function RoomScreen({ onLeft, hidden, sound }: { onLeft: () => void; hidd
   // only watching hears all of it and is never heard: the server gives them a token that cannot publish at all.
   const { enabled: voiceOn } = useLiveKitGate();
   const lk = useLivekitRoomVoice({ roomId: room ? `bx_${room.id}` : null, identity: profile?.id ?? null, active: voiceOn && !!room, listenOnly: amSpectator });
-  const { wakeToast, watchToast } = useTableToasts({ nudgedBy, watchers: room?.spectators, myUserId: room?.myUserId, active: !!room });
+  const { wakeToast, watchToast } = useTableToasts({ nudgedBy, players: room?.players, watchers: room?.spectators, myUserId: room?.myUserId, active: !!room });
 
   const status = room?.status;
   // The way to the server and back, measured once a match begins and every so often during it: the bumper is shown that far ahead.

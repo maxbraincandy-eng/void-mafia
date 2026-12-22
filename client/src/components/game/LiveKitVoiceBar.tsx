@@ -1,3 +1,4 @@
+import { useSilenced } from '@/store/ownerStore';
 import '@/styles/kit.css';
 /**
  * LiveKitVoiceBar — minimal mic UI for LiveKit voice.
@@ -80,6 +81,7 @@ export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only
 
   // Re-read on every change of the mask (mine, from the store) and of the others' (voice.rev).
   useIncognitoStore(st => st.voice);
+  const silent = useSilenced();   // the owner unseen: listens only
   const myMask = getLiveKitVoiceMask();
   const myMaskLabel = myMask ? (DISGUISE_LABEL[myMask as Disguise] ?? (VOICE_LABEL as Record<string, string>)[myMask] ?? myMask) : null;
   const othersMasked = voice.connected ? getLiveKitMasks().size : 0;
@@ -116,7 +118,7 @@ export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only
           {t.gamePanels.enableSound}
         </button>
       )}
-      {voice.toggleCamera && (
+      {voice.toggleCamera && !silent && (
         <button
           className="vmk-hit" onClick={voice.toggleCamera}
           disabled={!voice.connected}
@@ -132,8 +134,8 @@ export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only
           {voice.cameraOn ? '📹' : '📷'}
         </button>
       )}
-      {!voice.dead && voice.connected && <VoiceDisguiseButton compact unlocked />}
-      {voice.dead ? (
+      {!silent && !voice.dead && voice.connected && <VoiceDisguiseButton compact unlocked />}
+      {silent ? null : voice.dead ? (
         <span style={{ fontFamily: 'monospace', fontSize: 12, color: '#ff6b6b' }} title={t.gamePanels.deadListenOnly}>{listenOnlyLabel}</span>
       ) : voice.forceMuted ? (
         <span style={{ fontFamily: 'monospace', fontSize: 12, color: '#f5c542' }} title={voice.forceMuteReason ?? t.gamePanels.mutedLabel}>🔒 {t.gamePanels.mutedLabel}</span>
@@ -156,7 +158,7 @@ export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only
         <span style={{ fontFamily: 'monospace', fontSize: 11, color: '#ff6b6b' }}>{voice.error}</span>
       )}
       {/* The microphone should be on (it is his turn / he has just joined) but the phone wants a tap first: a big pulsing button, never a silent speaker */}
-      {voice.micNeedsTap && voice.connected && !voice.dead && !voice.forceMuted && (
+      {!silent && voice.micNeedsTap && voice.connected && !voice.dead && !voice.forceMuted && (
         <div style={{ flexBasis: '100%' }}><MicTapButton why={voice.micTapWhy} onTap={voice.unlockAudio} /></div>
       )}
       <VoiceDebug />

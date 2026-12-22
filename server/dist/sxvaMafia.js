@@ -1,3 +1,13 @@
+/**
+ * სხვა მაფია (Other Mafia) — socket handlers + phase timers.
+ *
+ * Independent module for the from-scratch video-table mafia. Video/voice is
+ * handled entirely by the shared LiveKit room (`sxvamafia_<matchId>`) on the
+ * client via the generic hook + the existing /livekit/token route, so there is
+ * no media code here — only game state and the speech/vote/last-words deadlines.
+ * Follows the lies/spyfall socket-module conventions.
+ */
+import { hasWatchPass } from './lib/stealth.js';
 import { ok, err, } from './types/index.js';
 import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, leaveMatch, dissolveMatch, transferHost, startMatch, reshuffleRoles, setRoleConfig, setSettings, pickCard, beginMafiaMeet, endMafiaMeet, beginNight, mafiaVote, setHostShot, donCheck, sheriffCheck, endPlanNight, nextTribunalDefense, tribunalVote, endTribunalVote, endNight, advanceNightAuto, beginDay, nextSpeaker, advanceSpeakerAuto, extendSpeech, nominate, grabFloor, doctorHeal, maniacKill, cultConvert, castVote, endVote, nextCandidate, advanceCandidateAuto, giveFoul, endLastWords, rematch, endGame, disconnectSocket, getSafeState, kickPlayer, recipients, resumeForUser, joinMatchAsBot, mafiaChannelRole, mafiaRoomFor, } from './services/sxvaMafiaService.js';
 import { createAccessToken, isLiveKitEnabled } from './services/livekitService.js';
@@ -5,6 +15,17 @@ import { botName, isBot, isOwner, newBotId } from './services/testBots.js';
 import { tick as botTick, hasBots } from './services/xmBotDriver.js';
 import { registerPrivacy } from './lib/tablePrivacySockets.js';
 const ROOM = (id) => `xm:${id}`;
+function watchOnly(id, userId, socketId, nickname) {
+    const match = getMatch(id);
+    if (!match || match.hostId === userId || match.seats.some(s => s.userId === userId))
+        return null;
+    const there = match.spectators.find(s => s.userId === userId);
+    if (there)
+        Object.assign(there, { socketId, connected: true });
+    else
+        match.spectators.push({ userId, socketId, nickname, connected: true });
+    return { match, isNew: !there };
+}
 function userId(socket) { return socket.data.profileId ?? socket.id; }
 /**
  * Send the state to everyone still in the room.
@@ -208,7 +229,8 @@ export function registerSxvaMafiaHandlers(io, socket) {
             const found = getMatchByCode(code);
             if (!found)
                 return cb(err('თამაში ვერ მოიძებნა'));
-            const res = joinMatch(found.id, uid(), socket.id, nickname);
+            // The owner let in to a private room watches: never a seat.
+            const res = hasWatchPass(uid(), `xm:${found.id}`) ? watchOnly(found.id, uid(), socket.id, nickname) : joinMatch(found.id, uid(), socket.id, nickname);
             if (!res)
                 return cb(err('ვერ შეუერთდი'));
             socket.join(ROOM(found.id));

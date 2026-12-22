@@ -782,7 +782,7 @@ export function WWWGame() {
   const [profileId, setProfileId] = useState<string | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const { wakeToast, watchToast } = useTableToasts({ nudgedBy, watchers: match?.spectators, myUserId: myId, active: !!match });
+  const { wakeToast, watchToast } = useTableToasts({ nudgedBy, players: match?.players, watchers: match?.spectators, myUserId: myId, active: !!match });
 
   // Auto-join the legacy mesh voice — skipped when LiveKit owns voice. A watcher is never on the mesh: a mesh
   // cannot let somebody listen without being part of it, and the server turns them away.

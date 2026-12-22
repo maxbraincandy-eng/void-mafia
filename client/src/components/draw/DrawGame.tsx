@@ -147,7 +147,7 @@ export function DrawGame() {
     listenOnly: !!match?.amSpectator,
   });
 
-  const { wakeToast, watchToast } = useTableToasts({ nudgedBy, watchers: match?.spectators, myUserId: match?.myUserId, active: !!match });
+  const { wakeToast, watchToast } = useTableToasts({ nudgedBy, players: match?.players, watchers: match?.spectators, myUserId: match?.myUserId, active: !!match });
 
   if (!match) return null;
   const myId = match.myUserId;

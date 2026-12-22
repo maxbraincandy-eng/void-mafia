@@ -82,7 +82,7 @@ export function LiesGame() {
   });
 
   // "Somebody woke you up" and "somebody sat down to watch" — said over the table.
-  const { wakeToast, watchToast } = useTableToasts({ nudgedBy, watchers: match?.spectators, myUserId: match?.myUserId, active: !!match });
+  const { wakeToast, watchToast } = useTableToasts({ nudgedBy, players: match?.players, watchers: match?.spectators, myUserId: match?.myUserId, active: !!match });
 
   // SFX + per-phase resets on transitions
   useEffect(() => {

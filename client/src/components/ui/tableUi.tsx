@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useWatchOnly } from '@/store/ownerStore';
 import { createPortal } from 'react-dom';
 import { useSecondsLeft } from '@/hooks/useSecondsLeft';
 import { EyeIcon } from '@/components/alias/EyeIcon';
@@ -126,7 +127,8 @@ export function SpectatorBanner({ accent = '#4d9fff', waiting = false }: { accen
  * viewer's state to `seatOffer` and render this instead of `SpectatorBanner`.
  */
 export function TakeSeatBar({ offer, accent = '#4d9fff', busy = false, error, onSeat }: { offer: SeatOffer; accent?: string; busy?: boolean; error?: string | null; onSeat: () => void }) {
-  if (offer.kind === 'none') return null;
+  const watchOnly = useWatchOnly();   // the owner in a private room: never a seat
+  if (offer.kind === 'none' || watchOnly) return null;
   const text = offer.kind === 'take'
     ? (offer.now ? 'უყურებ და უსმენ — თავისუფალი ადგილი არის' : 'თამაში მიმდინარეობს — შეგიძლია შემდეგ თამაშში ჩაჯდე')
     : offer.kind === 'waiting' ? 'ადგილი დაგიჭირეს — შემდეგ თამაშში ჩაგსვამთ, ჯერ უყურებ'
@@ -143,13 +145,45 @@ export function TakeSeatBar({ offer, accent = '#4d9fff', busy = false, error, on
   );
 }
 
+type Seat = { userId?: string; nickname?: string; left?: boolean };
+type SeatList = ReadonlyArray<Seat> | Readonly<Record<string, Seat>>;
+
+/** "<name> შემოვიდა ოთახში", for a second: somebody new took a seat (a watcher pressing join included). */
+export function useJoinToast(players: SeatList | undefined, myUserId: string | undefined, active: boolean): string | null {
+  const [toast, setToast] = useState<string | null>(null);
+  const seen = useRef<Set<string> | null>(null);
+  const list: Array<{ id: string; name: string }> = [];
+  if (players) {
+    for (const [k, p] of Object.entries(players as Record<string, Seat>)) {
+      const id = p.userId ?? k;
+      if (id && p.nickname && !p.left) list.push({ id, name: p.nickname });
+    }
+  }
+  const key = list.map(p => p.id).join(',');
+  useEffect(() => {
+    if (!active || !players) { seen.current = null; return; }
+    const before = seen.current;
+    seen.current = new Set(list.map(p => p.id));
+    if (!before) return;   // who was already there when the screen opened is not news
+    const fresh = list.filter(p => !before.has(p.id) && p.id !== myUserId);
+    if (fresh.length) setToast(fresh.length === 1 ? `${fresh[0]!.name} შემოვიდა ოთახში` : `${fresh.map(p => p.name).join(', ')} შემოვიდნენ ოთახში`);
+  }, [key, active, myUserId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 1200);
+    return () => clearTimeout(t);
+  }, [toast]);
+  return toast;
+}
+
 /**
  * The small announcements over a table. "Wake up": the sound has already played (the store does that); this says
  * who it was from. A watcher: the players are told when somebody sits down to watch — what was already there
  * when this screen opened is not news.
  */
-export function useTableToasts(opts: { nudgedBy: Nudge | null; watchers: Array<{ userId: string; nickname: string }> | undefined; myUserId: string | undefined; active: boolean }): { wakeToast: string | null; watchToast: string | null } {
-  const { nudgedBy, watchers, myUserId, active } = opts;
+export function useTableToasts(opts: { nudgedBy: Nudge | null; players?: SeatList; watchers: Array<{ userId: string; nickname: string }> | undefined; myUserId: string | undefined; active: boolean }): { wakeToast: string | null; watchToast: string | null } {
+  const { nudgedBy, players, watchers, myUserId, active } = opts;
+  const joinToast = useJoinToast(players, myUserId, active);
   const [wakeToast, setWakeToast] = useState<string | null>(null);
   const [watchToast, setWatchToast] = useState<string | null>(null);
   const seen = useRef<Set<string> | null>(null);
@@ -174,7 +208,7 @@ export function useTableToasts(opts: { nudgedBy: Nudge | null; watchers: Array<{
   }, [watchers, myUserId, active]);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
-  return { wakeToast, watchToast };
+  return { wakeToast, watchToast: joinToast ?? watchToast };
 }
 
 /** Laid over the table (which must be positioned): the watcher's arrival, and the wake-up. */
@@ -182,7 +216,7 @@ export function TableToasts({ wakeToast, watchToast, accent = '#4d9fff' }: { wak
   const at = { top: 'calc(env(safe-area-inset-top, 0px) + 58px)' };
   return (
     <>
-      {watchToast && <div className="absolute left-1/2 -translate-x-1/2 z-20 pointer-events-none" style={at}><Toast inline icon="eye" accent={accent}>{watchToast}</Toast></div>}
+      {watchToast && <div className="absolute left-1/2 -translate-x-1/2 z-20 pointer-events-none" style={at}><Toast inline icon={/ოთახში$/.test(watchToast) ? 'users' : 'eye'} accent={accent}>{watchToast}</Toast></div>}
       {wakeToast && <div className="absolute left-1/2 -translate-x-1/2 z-40 pointer-events-none" style={at}><Toast inline tone="warn" icon="bell">{wakeToast}</Toast></div>}
     </>
   );

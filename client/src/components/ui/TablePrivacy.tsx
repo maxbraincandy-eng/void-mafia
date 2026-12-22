@@ -11,6 +11,8 @@ import { Icon, Modal, Button, Toggle, Card } from '@/components/ui/kit';
  *    switch to make the room private or public again, at any time, and to let the code-holders watch.
  */
 
+const ADMIN_NOTE = 'ადმინისტრაციას შეუძლია ოთახის ნახვა მოდერაციისთვის';
+
 /** "🔒 პირადი ოთახი" — on the screen where a room is made. Off again when the person leaves the screen. */
 export function PrivateToggle({ accent = '#4d9fff', testId = 'private-toggle' }: { accent?: string; testId?: string }) {
   const on = usePrivateDraft(s => s.on);
@@ -20,6 +22,7 @@ export function PrivateToggle({ accent = '#4d9fff', testId = 'private-toggle' }:
     <Card variant="flat" pad="none" accent={accent} style={{ padding: '2px 12px', borderColor: on ? accent : undefined }}>
       <Toggle checked={on} onChange={set} testId={testId} accent={accent} icon="lock" label="პირადი ოთახი"
         hint={on ? 'სიაში არ გამოჩნდება — შესვლა მხოლოდ კოდით ან მოწვევით' : 'ყველას ხილული ღია ოთახი'} />
+      <p className="font-mono text-white/50" style={{ fontSize: 11, margin: '0 0 6px' }}>{ADMIN_NOTE}</p>
     </Card>
   );
 }
@@ -83,6 +86,7 @@ export function PrivacyChip({ prefix, matchId, meId, hostId, accent = '#4d9fff',
           <>
             <Toggle checked={v.isPrivate} disabled={busy} onChange={on => void set({ isPrivate: on })} testId="privacy-switch" accent={accent} label="პირადი ოთახი"
               hint={v.isPrivate ? 'არ ჩანს სიებში; შესვლა კოდით ან მოწვევით' : 'ღიაა — ყველას ხედავს სიაში'} />
+            <p className="font-mono text-white/50" style={{ fontSize: 11, margin: '0 0 6px' }}>{ADMIN_NOTE}</p>
             {v.isPrivate && (
               <Toggle checked={v.allowWatch} disabled={busy} onChange={on => void set({ allowWatch: on })} testId="privacy-watch-switch" accent={accent} label="ყურება კოდით" hint="კოდის მქონეს ყურებაც შეეძლება" />
             )}

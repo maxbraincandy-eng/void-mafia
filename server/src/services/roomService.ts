@@ -2,6 +2,7 @@ import {
   Room, Player, GameSettings, RoomPublic, PlayerPublic, Phase, RoomListItem,
   DEFAULT_DYNAMIC_EVENTS, SpectatorQueueSettings, DonModeStatePublic,
 } from '../types/index.js';
+import { isUnseen } from '../lib/stealth.js';
 import { generateId, generateRoomCode, nameToAvatar } from '../utils/helpers.js';
 import { isVipSync } from './vipService.js';
 import { resetSanta } from './newYear.js';
@@ -605,7 +606,7 @@ export function toPublicRoom(room: Room, viewerPlayerId: string): RoomPublic {
   // for every viewer except themselves. They still get full state (they ARE a
   // viewer), they just don't appear in anyone else's player/spectator list.
   const isHiddenFrom = (p: Player): boolean =>
-    !!p.invisibleSpectator && p.isSpectator && p.id !== viewerPlayerId;
+    (!!p.invisibleSpectator || isUnseen(p.profileId)) && p.isSpectator && p.id !== viewerPlayerId;
 
   const players: PlayerPublic[] = [...room.players.values()]
     .filter(p => !isHiddenFrom(p))
@@ -641,7 +642,7 @@ export function toPublicRoom(room: Room, viewerPlayerId: string): RoomPublic {
     daySkipVoteCount: room.daySkipVotes.length,
     // Invisible spectators are not counted for anyone but themselves — the
     // count must match the list, which hides them.
-    spectatorCount: [...room.players.values()].filter(p => p.isSpectator && (!p.invisibleSpectator || p.id === viewerPlayerId)).length,
+    spectatorCount: [...room.players.values()].filter(p => p.isSpectator && ((!p.invisibleSpectator && !isUnseen(p.profileId)) || p.id === viewerPlayerId)).length,
     isPaused: room.isPaused,
     nominations: Object.fromEntries(room.nominations),
     tribunalCandidates: room.tribunalCandidates,
@@ -692,7 +693,7 @@ export function toRoomListItem(room: Room): RoomListItem {
     // Invisible spectators are excluded here too. This list is public, so
     // leaving them in would let anyone watch the count tick up by one at the
     // exact moment someone vanished from the room's own list.
-    playerCount: [...room.players.values()].filter(p => !(p.invisibleSpectator && p.isSpectator)).length,
+    playerCount: [...room.players.values()].filter(p => !((p.invisibleSpectator || isUnseen(p.profileId)) && p.isSpectator)).length,
     phase: room.phase,
     createdAt: room.createdAt,
     // The browser is the most public surface there is, so a masked host is

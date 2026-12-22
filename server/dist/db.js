@@ -1840,6 +1840,8 @@ export async function initializeDatabase() {
   `;
     // Country is needed for the national board; nullable, set by the player.
     await sql `ALTER TABLE players ADD COLUMN IF NOT EXISTS country TEXT`;
+    // The owner's "Offline" status (lib/stealth.ts).
+    await sql `ALTER TABLE players ADD COLUMN IF NOT EXISTS appear_offline BOOLEAN NOT NULL DEFAULT FALSE`;
     /*
      * Going live.
      *

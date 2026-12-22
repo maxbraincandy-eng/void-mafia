@@ -30,7 +30,7 @@ import {
 } from './services/liveService.js';
 import { getPlayer, findSocketByProfile } from './services/playerService.js';
 import { createNotification, getFollowerIds } from './services/communityService.js';
-import { isInvisible } from './services/friendService.js';
+import { appearsOffline } from './services/friendService.js';
 import { sendPushToUser } from './pushService.js';
 import { award } from './services/legacyService.js';
 
@@ -332,7 +332,7 @@ async function notifyFollowersOfLive(
   io: AnyServer, hostId: string, sessionId: string, title: string,
 ): Promise<void> {
   try {
-    if (isInvisible(hostId)) return;
+    if (appearsOffline(hostId)) return;
     const now = Date.now();
     if (now - (_liveNotifiedAt.get(hostId) ?? 0) < LIVE_NOTIFY_COOLDOWN) return;
     _liveNotifiedAt.set(hostId, now);

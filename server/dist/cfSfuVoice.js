@@ -1,7 +1,7 @@
 import { gameVoiceRights, isPrivateRoom, voiceMode } from './routes/livekitRoutes.js';
 import { getRoom } from './services/roomService.js';
 import { factionVoiceRoom } from './services/voiceService.js';
-import { isInvisible, isWatchHidden } from './lib/stealth.js';
+import { isUnseen, isSilenced } from './lib/stealth.js';
 import { cfCreateSession, cfPushTrack, cfPullTracks, cfRenegotiate, cfCloseTracks, CfSfuError, cfIsAmbiguous } from './services/cfSfuService.js';
 import { roomMode, noteTrouble, noteJoinAttempt, registerVoiceMemberSource, onRoomDemoted, makeLimiter } from './voiceRoomMode.js';
 const rooms = new Map();
@@ -15,7 +15,7 @@ const ANNOUNCE_AFTER_MS = 6000;
 const REBUILD_AFTER_MS = 10000;
 const REBUILD_EVERY_MS = 20000;
 function isHiddenWatcher(pid, publish) {
-    return !publish && !!pid && (isInvisible(pid) || isWatchHidden(pid));
+    return !publish && isUnseen(pid);
 }
 const sdpOk = (v) => typeof v === 'string' && v.length > 20 && v.length <= MAX_SDP && v.startsWith('v=');
 const log = (what, e) => console.warn(`[cfsfu] ${what}:`, e instanceof CfSfuError ? `${e.status} ${e.code ?? ''} ${e.message}` : 'failed');
@@ -69,6 +69,16 @@ export function refreshCfHidden(io, pid) {
         for (const [sid, m] of members) {
             if (m.pid !== pid)
                 continue;
+            if (m.publish && isSilenced(pid)) { // the microphone is taken away: the published track is closed
+                m.publish = false;
+                if (m.pushSession && m.pushMid)
+                    void cfCloseTracks(m.pushSession, [m.pushMid]).catch(e => log('close push', e));
+                for (const other of visibleOthers(members, sid))
+                    io.to(other).emit('cf:left', { room, sid, identity: m.identity });
+                m.pushSession = undefined;
+                m.pushMid = undefined;
+                m.announced = false;
+            }
             const hidden = isHiddenWatcher(pid, m.publish);
             if (m.hidden === hidden)
                 continue;
@@ -126,6 +136,8 @@ export function registerCfSfuVoice(io, socket, opts = { privateRoomFor: factionR
             if (game)
                 publish = game.canPublish;
         }
+        if (isSilenced(socket.data?.profileId))
+            publish = false; // the owner unseen: listens only
         const v2 = Number(data?.v) >= 2;
         noteJoinAttempt(socket.id, room, publish, cid ?? (typeof socket.data?.profileId === 'string' ? socket.data.profileId : identity)); // so a phone whose join fails may still ask for the room to be moved (voice:demote); `who` = the key its membership will carry
         leave(io, socket.id);

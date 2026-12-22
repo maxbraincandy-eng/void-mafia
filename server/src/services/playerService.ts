@@ -5,7 +5,7 @@ import {
 } from '../types/index.js';
 import { nameToAvatar } from '../utils/helpers.js';
 import { sql } from '../db.js';
-import { isOnline, getPlayerStatus, getActiveStatusMap, isOnlineRaw, getActiveStatusMapRaw } from './friendService.js';
+import { isOnline, appearsOffline, getPlayerStatus, getActiveStatusMap, isOnlineRaw, getActiveStatusMapRaw } from './friendService.js';
 
 // ── Moderator config from env ─────────────────────────────────────────
 const parseIds     = (s: string) => s.split(',').map(n => n.trim()).filter(Boolean);
@@ -384,7 +384,7 @@ export async function getLeaderboard(): Promise<PlayerProfilePublic[]> {
     moderatorBadgeVisible: r.moderator_badge_visible === 1 || r.moderator_badge_visible === true,
     moderatorPermissions:  JSON.parse(r.moderator_permissions ?? '[]'),
     joinedAt:              Number(r.joined_at),
-    lastSeenAt:            Number(r.last_seen_at ?? r.joined_at ?? 0),
+    lastSeenAt:            appearsOffline(r.id) ? 0 : Number(r.last_seen_at ?? r.joined_at ?? 0),
     xp:                    Number(r.xp ?? 0),
     level:                 Number(r.level ?? 1),
     cosmetics:             (() => { try { return JSON.parse(r.cosmetics ?? '{}'); } catch { return { equippedNameColor: null, equippedFrame: null, unlockedItems: [] }; } })(),
@@ -454,7 +454,7 @@ export function toPublicProfile(p: PlayerProfile): PlayerProfilePublic {
     moderatorBadgeVisible: p.moderatorBadgeVisible,
     moderatorPermissions:  p.moderatorPermissions ?? [],
     joinedAt:              p.joinedAt,
-    lastSeenAt:            p.lastSeenAt,
+    lastSeenAt:            appearsOffline(p.id) ? 0 : p.lastSeenAt,
     xp:                    p.xp,
     level:                 p.level,
     cosmetics:             p.cosmetics,

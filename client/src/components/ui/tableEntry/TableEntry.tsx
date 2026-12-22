@@ -7,6 +7,7 @@
  * it is open). Joining and watching are the store's actions; nothing here can give a watcher a player's powers.
  * A game adopts it with an adapter object (see docs/table-entry.md).
  */
+import { OwnerPrivateRooms } from '@/components/owner/OwnerPrivateRooms';
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { PrivateToggle } from '@/components/ui/TablePrivacy';
@@ -189,6 +190,7 @@ function EntryBody({ adapter, onDone, onRecord, host }: { adapter: AnyAdapter; o
         <div className="flex items-center gap-2 mb-3 px-3 py-2 rounded-xl font-mono text-[12px] text-white/70" style={{ background: `${accent}10`, border: `1px solid ${accent}30` }}>
           <IcEye size={15} />უყურებ და უსმენ — შენი ხმა არავის ესმის.
         </div>
+        <div className="mb-3 empty:hidden"><OwnerPrivateRooms game={prefix} onEntered={() => { onRecord(); onDone(); }} /></div>
         {say && <div className="mb-3"><ErrorNote text={say} onRetry={() => void refresh()} /></div>}
         {!loaded ? <Skeleton rows={2} /> : live.length === 0 ? (
           <EmptyState icon={<IcEye size={24} />} title="ამჟამად ღია ოთახები არ არის" text="როგორც კი ვინმე ოთახს შექმნის ან თამაშს დაიწყებს, აქ გამოჩნდება." />

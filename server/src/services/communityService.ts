@@ -1,4 +1,5 @@
 import { lightPostMedia, lightStoryImage } from '../lib/mediaUrl.js';
+import { appearsOffline } from '../lib/stealth.js';
 import { extractMentionIds, extractLegacyNames, mentionsToPlain, MAX_MENTIONS } from './mentionCore.js';
 import { likeEscape } from './modQuickCore.js';
 import { sql } from '../db.js';
@@ -1653,7 +1654,7 @@ export async function getOnlineMembers(): Promise<Array<{ playerId: string; user
     ORDER BY ol.last_seen DESC
     LIMIT 100
   `;
-  return rows.map(r => ({ playerId: r.player_id, username: r.username, avatar: r.avatar, avatarUrl: r.avatar_url ?? null }));
+  return rows.filter(r => !appearsOffline(r.player_id)).map(r => ({ playerId: r.player_id, username: r.username, avatar: r.avatar, avatarUrl: r.avatar_url ?? null }));
 }
 
 // Trending computation

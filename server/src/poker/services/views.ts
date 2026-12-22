@@ -20,7 +20,7 @@ import { cardToString, type Card } from '../engine/cards.js';
 import { actionsFor, potTotal, type HandState, type SeatState } from '../engine/state.js';
 import type { LegalActions } from '../engine/betting.js';
 import type { PokerTable, Seat, TableSummary } from './types.js';
-import { isInvisible } from '../../lib/stealth.js';
+import { isUnseen } from '../../lib/stealth.js';
 
 export interface SeatView {
   seat: number;
@@ -205,7 +205,7 @@ export function buildTableView(table: PokerTable, viewerId: string | null, deadl
     },
     seats: table.seats.map(s => seatView(table, s, viewerId, deadline)),
     // The owner who watches in stealth is not counted among the observers.
-    observers: [...table.observers.keys()].filter(id => !isInvisible(id)).length,
+    observers: [...table.observers.keys()].filter(id => !isUnseen(id)).length,
     handNo: table.handNo,
     actionSeq: table.actionSeq,
     hand: hand ? handView(table, hand, deadline) : null,

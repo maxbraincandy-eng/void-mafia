@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import { createHash } from 'crypto';
 import { nameToAvatar } from '../utils/helpers.js';
 import { sql } from '../db.js';
-import { isOnline, getPlayerStatus, getActiveStatusMap, isOnlineRaw, getActiveStatusMapRaw } from './friendService.js';
+import { isOnline, appearsOffline, getPlayerStatus, getActiveStatusMap, isOnlineRaw, getActiveStatusMapRaw } from './friendService.js';
 // ── Moderator config from env ─────────────────────────────────────────
 const parseIds = (s) => s.split(',').map(n => n.trim()).filter(Boolean);
 const parseName = (s) => s.split(',').map(n => n.trim().toLowerCase()).filter(Boolean);
@@ -357,7 +357,7 @@ export async function getLeaderboard() {
         moderatorBadgeVisible: r.moderator_badge_visible === 1 || r.moderator_badge_visible === true,
         moderatorPermissions: JSON.parse(r.moderator_permissions ?? '[]'),
         joinedAt: Number(r.joined_at),
-        lastSeenAt: Number(r.last_seen_at ?? r.joined_at ?? 0),
+        lastSeenAt: appearsOffline(r.id) ? 0 : Number(r.last_seen_at ?? r.joined_at ?? 0),
         xp: Number(r.xp ?? 0),
         level: Number(r.level ?? 1),
         cosmetics: (() => { try {
@@ -433,7 +433,7 @@ export function toPublicProfile(p) {
         moderatorBadgeVisible: p.moderatorBadgeVisible,
         moderatorPermissions: p.moderatorPermissions ?? [],
         joinedAt: p.joinedAt,
-        lastSeenAt: p.lastSeenAt,
+        lastSeenAt: appearsOffline(p.id) ? 0 : p.lastSeenAt,
         xp: p.xp,
         level: p.level,
         cosmetics: p.cosmetics,

@@ -1,4 +1,5 @@
 import { Server, Socket } from 'socket.io';
+import { registerOwnerRooms } from './ownerRooms.js';
 import { mentionsToPlain } from './services/mentionCore.js';
 import { z } from 'zod';
 import { randomUUID } from 'crypto';
@@ -42,7 +43,7 @@ import { registerBxHandlers, handleBxDisconnect } from './bx.js';
 import { registerGalHandlers, handleGalDisconnect } from './gal.js';
 import { registerTelHandlers, handleTelDisconnect } from './tel.js';
 import { registerAucHandlers, handleAucDisconnect } from './auc.js';
-import { setWatchHidden, isWatchHidden } from './lib/stealth.js';
+import { setWatchHidden, isUnseen, hasWatchPass } from './lib/stealth.js';
 import { coalesceEmit, isListEvent } from './lib/emitCoalesce.js';
 import { registerGamesLive, noteList } from './gamesLive.js';
 import { registerTrustHandlers, handleTrustDisconnect } from './trust.js';
@@ -93,7 +94,7 @@ import {
   markOnline, markOffline, sendFriendRequest, acceptFriend, declineFriend,
   removeFriend, getFriends, getInvitablePeople, getPendingRequests, getOnlineCount, getFriendshipStatus, isOnline, getSpectatingCount,
   setLoungePresence, clearLoungePresence, getFriendIds, getPlayerStatus,
-  setInvisible, isInvisible, setGhost, isGhost, getPeakOnline, getOnlineCountRaw,
+  setInvisible, isInvisible, setGhost, isGhost, appearsOffline, isOffline, saveAppearOffline, getPeakOnline, getOnlineCountRaw,
   getFriendSuggestions, getPeopleToInvite,
 } from './services/friendService.js';
 import {
@@ -477,7 +478,7 @@ function shown(p: Player): string { return p.anonAlias ?? p.name; }
 async function applySpectatorInvisibility(player: Player, profileId: string | null): Promise<boolean> {
   if (!player.isSpectator) return false;
   // The saved default (a bought perk) — or the owner's stealth, which hides them from every game's spectator list.
-  try { player.invisibleSpectator = (await resolveSpectatorInvisible(profileId)) || isInvisible(profileId) || isWatchHidden(profileId); } catch { /* non-fatal */ }
+  try { player.invisibleSpectator = (await resolveSpectatorInvisible(profileId)) || isUnseen(profileId); } catch { /* non-fatal */ }
   return !!player.invisibleSpectator;
 }
 
@@ -1441,7 +1442,7 @@ async function notifyFriendsActive(
   payload: { kind: 'game' | 'lounge'; code: string; label: string; fromName: string },
 ): Promise<void> {
   try {
-    if (isInvisible(actorId)) return; // invisible owners never ping friends
+    if (appearsOffline(actorId)) return; // invisible owners never ping friends
     const now = Date.now();
     if (now - (_activeNotifyAt.get(actorId) ?? 0) < 5 * 60_000) return; // ≤1 ping / 5 min
     _activeNotifyAt.set(actorId, now);
@@ -2272,6 +2273,9 @@ export function attachSocketHandlers(io: AppServer): void {
       next();
     });
 
+    // The owner's private-room watching, and the silence that goes with being unseen (ownerRooms.ts).
+    registerOwnerRooms(io, socket);
+
     // ── Auth ─────────────────────────────────────────────────────────
     socket.on('player:auth', async (data, cb) => {
       // A restart: give the database a few seconds instead of bouncing the player back to the login screen.
@@ -2678,6 +2682,22 @@ export function attachSocketHandlers(io: AppServer): void {
 
         const room = getRoomByCode(parsed.code);
         if (!room) throw new Error('Room not found. Check the code and try again.');
+
+        // The owner let in to a private room (ownerRooms.ts): a watcher and nothing else — no password, no seat,
+        // no queue, nobody told.
+        if (profileId && hasWatchPass(profileId, `mafia:${room.id}`) && ![...room.players.values()].some(p => p.profileId === profileId && !p.isSpectator)) {
+          const me = await getPlayer(profileId);
+          let player = [...room.players.values()].find(p => p.profileId === profileId);
+          if (!player) player = addSpectatorPlayer(room, socket.id, me?.username ?? parsed.name, profileId);
+          Object.assign(player, { socketId: socket.id, isConnected: true, invisibleSpectator: true, avatarUrl: me?.avatarUrl ?? null, isModerator: me?.isModerator, moderatorLevel: me?.moderatorLevel });
+          socket.join(room.id);
+          socket.join(`spec:${room.id}`);
+          socket.data.playerId = player.id;
+          socket.data.roomId = room.id;
+          broadcastRoom(io, room);
+          cb(ok(toPublicRoom(room, player.id)));
+          return;
+        }
 
         // Password check
         if (room.settings.password) {
@@ -4567,6 +4587,28 @@ export function attachSocketHandlers(io: AppServer): void {
       } catch (e: any) { cb(err(e.message)); }
     });
 
+    // ── Owner stealth: "Offline" status (presence only; stored) ───────
+    socket.on('mod:set_offline' as any, async ({ enabled }: { enabled: boolean }, cb: any) => {
+      try {
+        const pid = socket.data.profileId;
+        const mod = pid ? await getPlayer(pid) : null;
+        if (!mod || mod.moderatorLevel !== 'owner') throw new Error('Owner only.');
+        await saveAppearOffline(pid!, !!enabled);
+        broadcastOnlineCount(io);
+        await addModLog('broadcast', pid!, mod.username, 'system', 'system', null, `Offline status: ${enabled ? 'ON' : 'OFF'}`);
+        cb?.(ok({ enabled: isOffline(pid!) }));
+      } catch (e: any) { cb?.(err(e.message)); }
+    });
+
+    socket.on('mod:get_offline' as any, async (cb: any) => {
+      try {
+        const pid = socket.data.profileId;
+        const mod = pid ? await getPlayer(pid) : null;
+        if (!mod || mod.moderatorLevel !== 'owner') throw new Error('Owner only.');
+        cb?.(ok({ enabled: isOffline(pid!) }));
+      } catch (e: any) { cb?.(err(e.message)); }
+    });
+
     // ── Owner stealth: Ghost Mode (extends Invisible) ─────────────────
     socket.on('mod:set_ghost' as any, async ({ enabled }: { enabled: boolean }, cb: any) => {
       try {
@@ -4574,6 +4616,7 @@ export function attachSocketHandlers(io: AppServer): void {
         const mod = pid ? await getPlayer(pid) : null;
         if (!mod || mod.moderatorLevel !== 'owner') throw new Error('Owner only.');
         setGhost(pid!, !!enabled);            // enabling also forces invisible on
+        refreshP2PHidden(io, pid!); refreshCfHidden(io, pid!);
         broadcastOnlineCount(io);
         await addModLog('broadcast', pid!, mod.username, 'system', 'system', null, `Ghost Mode: ${enabled ? 'ON' : 'OFF'}`);
         cb(ok({ ghost: isGhost(pid!), invisible: isInvisible(pid!) }));
@@ -6563,7 +6606,7 @@ export function attachSocketHandlers(io: AppServer): void {
         if (!profileId) throw new Error('Missing profileId.');
         const status = getPlayerStatus(profileId);
         let lastSeenAt: number | null = null;
-        if (status === 'offline') {
+        if (status === 'offline' && !appearsOffline(profileId)) {
           const p = await getPlayer(profileId);
           lastSeenAt = p?.lastSeenAt ?? null;
         }
@@ -10353,7 +10396,7 @@ function handlePlayerLeave(io: AppServer, socket: AppSocket, roomId: string, pla
         return;
       }
 
-      broadcastSystemMsg(io, room, `${shown(player)} left the room.`);
+      if (!(player.isSpectator && player.invisibleSpectator)) broadcastSystemMsg(io, room, `${shown(player)} left the room.`);
       broadcastRoom(io, room);
       promoteFromQueue(io, room);
     } else {
@@ -10369,7 +10412,7 @@ function handlePlayerLeave(io: AppServer, socket: AppSocket, roomId: string, pla
         startHostGrace(io, room, shown(player), profileId);
         spectateQueues.delete(roomId);
       } else {
-        broadcastSystemMsg(io, room, `${shown(player)} disconnected.`);
+        if (!(player.isSpectator && player.invisibleSpectator)) broadcastSystemMsg(io, room, `${shown(player)} disconnected.`);
         broadcastRoom(io, room);
       }
 
@@ -10391,7 +10434,7 @@ function handlePlayerLeave(io: AppServer, socket: AppSocket, roomId: string, pla
             return;
           }
           if (!wasStillHost) {
-            broadcastSystemMsg(io, currentRoom, `${shown(stillPlayer)} left the room.`);
+            if (!(stillPlayer.isSpectator && stillPlayer.invisibleSpectator)) broadcastSystemMsg(io, currentRoom, `${shown(stillPlayer)} left the room.`);
             broadcastRoom(io, currentRoom);
             promoteFromQueue(io, currentRoom);
           }
@@ -10434,7 +10477,7 @@ function handlePlayerLeave(io: AppServer, socket: AppSocket, roomId: string, pla
       // Mid-game disconnect or non-game_over explicit leave — keep slot for reconnect.
       player.isConnected = false;
       player.socketId = '';
-      broadcastSystemMsg(io, room, `${shown(player)} disconnected.`);
+      if (!(player.isSpectator && player.invisibleSpectator)) broadcastSystemMsg(io, room, `${shown(player)} disconnected.`);
       broadcastRoom(io, room);
       promoteFromQueue(io, room);
     }

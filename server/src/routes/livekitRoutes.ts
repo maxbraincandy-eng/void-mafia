@@ -32,7 +32,8 @@ import { mfnVoiceRights } from '../services/mfnService.js';
 import { bnkVoiceRights } from '../services/bnkService.js';
 import { lkVoiceRights } from '../services/lkService.js';
 import { guessVoiceRights } from '../services/guessService.js';
-import { isInvisible, isWatchHidden } from '../lib/stealth.js';
+import { isUnseen, isSilenced } from '../lib/stealth.js';
+import { getRoom } from '../services/roomService.js';
 
 /**
  * Who may be heard in a game's own voice room, for the games that decide it themselves: the players,
@@ -176,7 +177,11 @@ export function createLiveKitRouter(): Router {
 
     // canPublish defaults to true; pass canPublish=0/false for dead/listen-only.
     const cp = String(req.query.canPublish ?? '').toLowerCase();
-    const canPublish = !(cp === '0' || cp === 'false' || cp === 'no');
+    let canPublish = !(cp === '0' || cp === 'false' || cp === 'no');
+    // The owner unseen (lib/stealth.ts) gets a listening token only. A classic mafia room names people by their seat id.
+    const account = getRoom(room)?.players.get(identity)?.profileId ?? identity;
+    const silenced = isSilenced(account);
+    if (silenced) canPublish = false;
 
     // An Alias table, a Sensei room or a Yavela room decides for itself who may be heard in its room: its
     // players. A spectator, or a stranger with the id, gets a token that can only listen — whatever the
@@ -190,7 +195,8 @@ export function createLiveKitRouter(): Router {
 
     try {
       // A listener who is the owner in stealth is not shown to the others in the room either (lib/stealth.ts).
-      const { token, url } = await createAccessToken(identity, room, game ? { subscribeOnly: !game.canPublish, hidden: !game.canPublish && (isInvisible(identity) || isWatchHidden(identity)) } : { canPublish });
+      const { token, url } = await createAccessToken(identity, room, silenced ? { subscribeOnly: true, hidden: true }
+        : game ? { subscribeOnly: !game.canPublish, hidden: !game.canPublish && isUnseen(identity) } : { canPublish });
       res.json({ ok: true, token, url });
     } catch (e: any) {
       console.error('[LiveKit] token error:', e?.message);

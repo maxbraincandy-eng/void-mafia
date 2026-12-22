@@ -271,7 +271,7 @@ export function RoomScreen({ onLeft, hidden, sound }: { onLeft: () => void; hidd
   // only watching hears all of it and is never heard: the server gives them a token that cannot publish at all.
   const { enabled: voiceOn } = useLiveKitGate();
   const lk = useLivekitRoomVoice({ roomId: room ? `toko_${room.id}` : null, identity: profile?.id ?? null, active: voiceOn && !!room, listenOnly: amSpectator });
-  const { wakeToast, watchToast } = useTableToasts({ nudgedBy, watchers: room?.spectators, myUserId: room?.myUserId, active: !!room });
+  const { wakeToast, watchToast } = useTableToasts({ nudgedBy, players: room?.players, watchers: room?.spectators, myUserId: room?.myUserId, active: !!room });
 
   const key = room ? `${room.id}:${room.round}` : '';
   // A round begins: the clock is made right (a few pings), and then fixed for the whole round — a later state must not move it under the player.

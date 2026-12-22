@@ -1,3 +1,4 @@
+import { OwnerPrivateRooms } from '@/components/owner/OwnerPrivateRooms';
 import { rememberStealth } from '@/lib/stealthPref';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -112,6 +113,7 @@ export function ModPanel({ open, onClose }: { open: boolean; onClose: () => void
   const [maintenance, setMaintenance] = useState(false);
   const [invisible, setInvisible] = useState(false);
   const [ghost, setGhost] = useState(false);
+  const [offline, setOffline] = useState(false);
 
   // UI state
   const [expandedRoom, setExpandedRoom] = useState<string | null>(null);
@@ -294,8 +296,15 @@ export function ModPanel({ open, onClose }: { open: boolean; onClose: () => void
   };
 
   const loadStealth = () => {
+    socket.emit('mod:get_offline' as any, (res: Res<{ enabled: boolean }>) => { if (res.ok) setOffline(res.data.enabled); });
     socket.emit('mod:get_ghost' as any, (res: Res<{ ghost: boolean; invisible: boolean }>) => {
       if (res.ok) { setGhost(res.data.ghost); setInvisible(res.data.invisible); rememberStealth(res.data); }
+    });
+  };
+  const toggleOffline = (newVal: boolean) => {
+    socket.emit('mod:set_offline' as any, { enabled: newVal }, (res: Res<{ enabled: boolean }>) => {
+      if (res.ok) { setOffline(res.data.enabled); addToast(`Offline სტატუსი ${res.data.enabled ? 'ON' : 'OFF'}`, 'success'); }
+      else addToast((res as any).error ?? 'Failed', 'error');
     });
   };
   const toggleInvisible = (newVal: boolean) => {
@@ -1398,6 +1407,24 @@ export function ModPanel({ open, onClose }: { open: boolean; onClose: () => void
 
         {tab === 'stealth' && (
           <div className="space-y-4">
+            <div className="glass-panel border border-white/5 rounded-xl p-4">
+              <div className="flex items-center justify-between mb-2">
+                <div>
+                  <p className="font-mono text-sm text-white font-bold">📴 Offline სტატუსი</p>
+                  <p className="text-white/30 font-mono text-xs">არსად ჩანხარ ონლაინ</p>
+                </div>
+                <button onClick={() => toggleOffline(!offline)} data-testid="stealth-offline" aria-pressed={offline}
+                  className={`relative w-12 h-6 rounded-full transition-colors ${offline ? 'bg-neon-green/50' : 'bg-white/10'}`}>
+                  <div className={`absolute top-1 w-4 h-4 rounded-full transition-transform ${offline ? 'left-7 bg-neon-green' : 'left-1 bg-white/30'}`} />
+                </button>
+              </div>
+              <p className="text-white/30 font-mono text-[11px] leading-relaxed">
+                ონლაინ მთვლელი, სიები, მეგობრების სტატუსი, ბოლო ვიზიტი და მოწვევის სიები. ჩატს არ ზღუდავს. ინახება სერვერზე.
+              </p>
+            </div>
+
+            <OwnerPrivateRooms onEntered={onClose} />
+
             <div className="glass-panel border border-white/5 rounded-xl p-4">
               <div className="flex items-center justify-between mb-2">
                 <div>

@@ -185,7 +185,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   // The ghosts' chat is a channel of its own: whoever becomes a ghost (or stops being one) is given the lines of his channel.
   const chatKey = `${ghost ? 'g' : 'l'}:${room?.status ?? ''}`;
   useEffect(() => { if (room?.id) void loadTableChat('one', room.id); }, [chatKey, room?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { wakeToast, watchToast } = useTableToasts({ nudgedBy, watchers: room?.spectators, myUserId: room?.myUserId, active: !!room });
+  const { wakeToast, watchToast } = useTableToasts({ nudgedBy, players: room?.players, watchers: room?.spectators, myUserId: room?.myUserId, active: !!room });
   const status = room?.status;
   useEffect(() => { if (status === 'play' && !amSpectator && useGameDock.getState().minimized) useGameDock.getState().setMinimized(false); }, [status, amSpectator]);
   useEffect(() => { if (!error || status !== 'play') return; const t = setTimeout(clearError, 2500); return () => clearTimeout(t); }, [error, status, clearError]);

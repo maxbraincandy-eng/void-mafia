@@ -16,7 +16,7 @@ import { bnkVoiceNow, bnkNoteAudio } from './services/bnkService.js';
 import { mfnVoiceNow, mfnNoteAudio, mfnMayHear } from './services/mfnService.js';
 import { getRoom } from './services/roomService.js';
 import { factionVoiceRoom } from './services/voiceService.js';
-import { isInvisible, isWatchHidden } from './lib/stealth.js';
+import { isUnseen, isSilenced } from './lib/stealth.js';
 import { voiceMode } from './services/voiceModeConfig.js';
 import { roomMode, demoteRoom, noteJoinAttempt, registerVoiceMemberSource } from './voiceRoomMode.js';
 
@@ -28,7 +28,7 @@ interface Member { identity: string; publish: boolean; hidden?: boolean; pid?: s
 
 /** A listener who is the owner/admin in stealth is not counted among the others in the room. */
 function isHiddenWatcher(pid: string | undefined, publish: boolean): boolean {
-  return !publish && !!pid && (isInvisible(pid) || isWatchHidden(pid));
+  return !publish && isUnseen(pid);
 }
 
 /**
@@ -39,6 +39,7 @@ export function refreshP2PHidden(io: AnyServer, pid: string): void {
   for (const [room, members] of rooms) {
     for (const [sid, m] of members) {
       if (m.pid !== pid) continue;
+      if (m.publish && isSilenced(pid)) { m.publish = false; m.hidden = undefined; }   // the microphone is taken away
       const hidden = isHiddenWatcher(pid, m.publish);
       if (!!m.hidden === hidden) continue;
       m.hidden = hidden;
@@ -99,6 +100,7 @@ export function registerP2PVoice(io: AnyServer, socket: AnySocket, opts: P2POpti
     }
     // The transport of a room is the server's decision (voiceRoomMode.ts), never a phone's: while the Cloudflare SFU is the chosen way,
     // a room that is still on the SFU is NOT joined phone-to-phone by one phone alone — those phones could never hear the others.
+    if (isSilenced(socket.data?.profileId)) publish = false;   // the owner unseen: listens only
     noteJoinAttempt(socket.id, room, publish, typeof socket.data?.profileId === 'string' ? socket.data.profileId as string : identity);
     if (voiceMode() === 'cfsfu') {
       const rm = roomMode(room, { create: true });

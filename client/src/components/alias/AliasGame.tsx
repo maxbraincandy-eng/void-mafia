@@ -1,3 +1,4 @@
+import { useJoinToast } from '@/components/ui/tableUi';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { toLobbyTable } from '@/store/tableChat';
 import { GameResults } from '@/components/ui/GameResults';
@@ -229,6 +230,7 @@ export function AliasGame() {
     toastTimer.current = setTimeout(() => setWatchToast(null), 3200);
   }, [match?.spectators, match?.myUserId]);
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
+  const joinToast = useJoinToast(match?.players, match?.myUserId, !!match);
 
   // "Wake up": the sound has already played (the store does that); this says who it was from.
   useEffect(() => {
@@ -445,11 +447,11 @@ export function AliasGame() {
       <TableDock prefix="alias" accent={accent} matchId={match.id} meId={myId} hostId={match.hostId} canModerate={!!match.canModerate} playing={match.status !== 'waiting' && match.status !== 'finished'} over={match.status === 'finished'} myTurn={match.turn?.describerId === myId} />
       {showWatchers && <WatchersSheet watchers={match.spectators} myId={myId} onPick={pickWatcher} onClose={() => setShowWatchers(false)} />}
 
-      {watchToast && (
+      {(joinToast ?? watchToast) && (
         <div className="absolute left-1/2 -translate-x-1/2 z-20 px-3.5 py-2 rounded-full flex items-center gap-2 pointer-events-none whitespace-nowrap"
           style={{ top: 'calc(env(safe-area-inset-top, 0px) + 58px)', background: 'rgba(14,12,26,0.96)', border: '1px solid rgba(77,159,255,0.5)', boxShadow: '0 6px 24px rgba(0,0,0,0.5)' }}>
-          <EyeIcon size={14} />
-          <span className="font-mono text-[12px] text-white">{watchToast}</span>
+          {!joinToast && <EyeIcon size={14} />}
+          <span className="font-mono text-[12px] text-white">{joinToast ?? watchToast}</span>
         </div>
       )}
 

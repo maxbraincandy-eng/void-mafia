@@ -1,5 +1,8 @@
 import type { Friend, FriendRequest, PlayerStatus, PlayerPresence } from '../types/index.js';
-export { setInvisible, isInvisible, setGhost, isGhost } from '../lib/stealth.js';
+export { setInvisible, isInvisible, setGhost, isGhost, setOffline, isOffline, appearsOffline } from '../lib/stealth.js';
+/** The stored "Offline" switches, back into memory when the server starts. */
+export declare function loadAppearOffline(): Promise<void>;
+export declare function saveAppearOffline(profileId: string, on: boolean): Promise<void>;
 export declare function setLoungePresence(profileId: string, info: {
     spaceId: string;
     name: string;

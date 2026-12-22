@@ -7,6 +7,7 @@
  * no media code here — only game state and the speech/vote/last-words deadlines.
  * Follows the lies/spyfall socket-module conventions.
  */
+import { hasWatchPass } from './lib/stealth.js';
 import { Server, Socket } from 'socket.io';
 import {
   ServerToClientEvents, ClientToServerEvents, InterServerEvents, SocketData, ok, err,
@@ -30,6 +31,15 @@ type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerE
 type AppServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 
 const ROOM = (id: string) => `xm:${id}`;
+
+function watchOnly(id: string, userId: string, socketId: string, nickname: string) {
+  const match = getMatch(id);
+  if (!match || match.hostId === userId || match.seats.some(s => s.userId === userId)) return null;
+  const there = match.spectators.find(s => s.userId === userId);
+  if (there) Object.assign(there, { socketId, connected: true });
+  else match.spectators.push({ userId, socketId, nickname, connected: true });
+  return { match, isNew: !there };
+}
 function userId(socket: AppSocket): string { return socket.data.profileId ?? socket.id; }
 
 /**
@@ -208,7 +218,8 @@ export function registerSxvaMafiaHandlers(io: AppServer, socket: AppSocket): voi
       const nickname = String(data?.nickname ?? 'Player').trim().slice(0, 24) || 'Player';
       const found = getMatchByCode(code);
       if (!found) return cb(err('თამაში ვერ მოიძებნა'));
-      const res = joinMatch(found.id, uid(), socket.id, nickname);
+      // The owner let in to a private room watches: never a seat.
+      const res = hasWatchPass(uid(), `xm:${found.id}`) ? watchOnly(found.id, uid(), socket.id, nickname) : joinMatch(found.id, uid(), socket.id, nickname);
       if (!res) return cb(err('ვერ შეუერთდი'));
       socket.join(ROOM(found.id));
       if (res.isNew) broadcastState(io, found.id);

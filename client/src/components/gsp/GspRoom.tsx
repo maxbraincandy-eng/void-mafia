@@ -175,7 +175,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   useLivekitRoomJoin({ roomId: room ? `gsp_${room.id}` : null, identity: profile?.id ?? null, active: voiceOn && !!room && !rejoin && !gate.rejoin, listenOnly });
   const chatKey = `${ghost ? 'g' : 'l'}:${room?.status ?? ''}`;
   useEffect(() => { if (room?.id) void loadTableChat('gsp', room.id); }, [chatKey, room?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { wakeToast, watchToast } = useTableToasts({ nudgedBy, watchers: room?.spectators, myUserId: room?.myUserId, active: !!room });
+  const { wakeToast, watchToast } = useTableToasts({ nudgedBy, players: room?.players, watchers: room?.spectators, myUserId: room?.myUserId, active: !!room });
   const status = room?.status;
   useEffect(() => { if (status === 'play' && !amSpectator && useGameDock.getState().minimized) useGameDock.getState().setMinimized(false); }, [status, amSpectator]);
   useEffect(() => { if (!error || status !== 'play') return; const t = setTimeout(clearError, 2500); return () => clearTimeout(t); }, [error, status, clearError]);

@@ -14,8 +14,18 @@ const onlineProfiles = new Set<string>();
 // else, so the games can ask without pulling the database in); toggled only by
 // the owner-only mod handler. Ghost Mode extends Invisible: enabling it forces
 // invisible on.
-export { setInvisible, isInvisible, setGhost, isGhost } from '../lib/stealth.js';
-import { isInvisible } from '../lib/stealth.js';
+export { setInvisible, isInvisible, setGhost, isGhost, setOffline, isOffline, appearsOffline } from '../lib/stealth.js';
+import { appearsOffline, isOffline, setOffline, isUnseen } from '../lib/stealth.js';
+
+/** The stored "Offline" switches, back into memory when the server starts. */
+export async function loadAppearOffline(): Promise<void> {
+  const rows = await sql`SELECT id FROM players WHERE appear_offline = TRUE` as any[];
+  for (const r of rows) setOffline(r.id as string, true);
+}
+export async function saveAppearOffline(profileId: string, on: boolean): Promise<void> {
+  await sql`UPDATE players SET appear_offline = ${on} WHERE id = ${profileId}`;
+  setOffline(profileId, on);
+}
 
 // Lounge presence — set by the socket layer when a player joins/leaves a space.
 const loungePresence = new Map<string, { spaceId: string; name: string; code: string }>();
@@ -31,23 +41,23 @@ export function markOnline(profileId: string): void {
 }
 export function markOffline(profileId: string): void { onlineProfiles.delete(profileId); loungePresence.delete(profileId); }
 // Invisible owners read as offline to everyone (internally still online).
-export function isOnline(profileId: string): boolean { return onlineProfiles.has(profileId) && !isInvisible(profileId); }
+export function isOnline(profileId: string): boolean { return onlineProfiles.has(profileId) && !appearsOffline(profileId); }
 export function getOnlineCount(): number {
   let n = 0;
-  for (const p of onlineProfiles) if (!isInvisible(p)) n++;
+  for (const p of onlineProfiles) if (!appearsOffline(p)) n++;
   return n;
 }
 // RAW (unmasked) — for owner/mod tools only, which must see the true online
 // state including invisible owners. Never used for user-facing surfaces.
-export function isOnlineRaw(profileId: string): boolean { return onlineProfiles.has(profileId); }
-export function getOnlineCountRaw(): number { return onlineProfiles.size; }
+export function isOnlineRaw(profileId: string): boolean { return onlineProfiles.has(profileId) && !isOffline(profileId); }
+export function getOnlineCountRaw(): number { return [...onlineProfiles].filter(p => !isOffline(p)).length; }
 
 export function getPlayerStatus(profileId: string): PlayerStatus {
-  if (!onlineProfiles.has(profileId) || isInvisible(profileId)) return 'offline';
+  if (!onlineProfiles.has(profileId) || appearsOffline(profileId)) return 'offline';
   const rooms = getAllRooms();
   for (const room of rooms) {
     for (const [, player] of room.players) {
-      if (player.profileId === profileId && player.isConnected) {
+      if (player.profileId === profileId && player.isConnected && !(player.isSpectator && isUnseen(profileId))) {
         return player.isSpectator ? 'spectating' : 'in_game';
       }
     }
@@ -58,7 +68,7 @@ export function getPlayerStatus(profileId: string): PlayerStatus {
 
 // Full presence (with a join target) for showing "in Mafia / in Lounge X" + Join.
 export function getPlayerPresence(profileId: string): PlayerPresence | null {
-  if (!onlineProfiles.has(profileId) || isInvisible(profileId)) return null;
+  if (!onlineProfiles.has(profileId) || appearsOffline(profileId)) return null;
   for (const room of getAllRooms()) {
     // Private rooms must never be exposed to friends — no visibility, no join.
     if (room.settings.isPrivate) continue;
@@ -93,7 +103,7 @@ export function getActiveStatusMapRaw(): Map<string, 'in_game' | 'spectating'> {
 // Masked version (hides invisible owners) — for user-facing surfaces.
 export function getActiveStatusMap(): Map<string, 'in_game' | 'spectating'> {
   const map = getActiveStatusMapRaw();
-  for (const id of [...map.keys()]) if (isInvisible(id)) map.delete(id);
+  for (const id of [...map.keys()]) if (appearsOffline(id)) map.delete(id);
   return map;
 }
 
@@ -101,7 +111,7 @@ export function getSpectatingCount(): number {
   let count = 0;
   for (const room of getAllRooms()) {
     for (const [, player] of room.players) {
-      if (player.isSpectator && player.isConnected) count++;
+      if (player.isSpectator && player.isConnected && !isUnseen(player.profileId)) count++;
     }
   }
   return count;
@@ -182,7 +192,7 @@ export async function getInvitablePeople(playerId: string): Promise<Friend[]> {
       SELECT follower_id  FROM follows WHERE following_id = ${playerId}
     )
   ` as any[];
-  return rows.map((r: any) => ({
+  return rows.filter((r: any) => !appearsOffline(r.id)).map((r: any) => ({
     profileId: r.id, username: r.username, avatar: r.avatar,
     avatarUrl: r.avatar_url ?? null,
     publicId: r.public_id != null ? Number(r.public_id) : null,
@@ -193,7 +203,7 @@ export async function getInvitablePeople(playerId: string): Promise<Friend[]> {
 
 /** Everyone online right now, invisible owners excluded. */
 export function getOnlineProfileIds(): string[] {
-  return [...onlineProfiles].filter(id => !isInvisible(id));
+  return [...onlineProfiles].filter(id => !appearsOffline(id));
 }
 
 export interface InvitePerson extends Friend {
@@ -247,7 +257,7 @@ export async function getPeopleToInvite(playerId: string, q = '', limit = 40): P
     ` as any[];
   }
 
-  const people: InvitePerson[] = rows.map((r: any) => ({
+  const people: InvitePerson[] = rows.filter((r: any) => !appearsOffline(r.id)).map((r: any) => ({
     profileId: r.id,
     username: r.username,
     avatar: r.avatar,

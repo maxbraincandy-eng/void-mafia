@@ -14,6 +14,8 @@ export interface PrivacyGame {
     /** After the host switched the table: a game that keeps the flag elsewhere too (mfn's settings) brings it in step. */
     onPrivacy?(m: any): void;
 }
+/** Every game that has private rooms (for the owner's list, ownerRooms.ts). */
+export declare const privacyGames: () => ReadonlyMap<string, PrivacyGame>;
 /** One guard for every game: guessing codes of one game does not buy more tries at another. */
 export declare const codeGuard: CodeGuard;
 /**

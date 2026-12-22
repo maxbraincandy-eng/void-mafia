@@ -31,6 +31,7 @@
  * * The state a client receives is built per viewer by `views.ts`. This file
  *   never assembles a payload containing a card.
  */
+import { hasWatchPass } from '../lib/stealth.js';
 import { ok, err } from '../types/index.js';
 import { PokerTableService, TableError } from './services/tableService.js';
 import { RateLimiter } from './services/rateLimit.js';
@@ -169,7 +170,11 @@ export function registerPokerHandlers(io, socket) {
         return svc.viewFor(table, me.playerId);
     }));
     socket.on('poker:join', handle('join', (me, d) => {
-        const table = svc.joinTable(text(d.code, 8).toUpperCase(), me, text(d.password, 32));
+        const code = text(d.code, 8).toUpperCase();
+        // The owner let in to a private table (ownerRooms.ts) comes in to watch without its password.
+        const known = svc.getTableByCode(code);
+        const pass = known && hasWatchPass(me.playerId, `poker:${known.id}`) ? known.config.password : null;
+        const table = svc.joinTable(code, me, pass ?? text(d.password, 32));
         join(table.id);
         return svc.viewFor(table, me.playerId);
     }));

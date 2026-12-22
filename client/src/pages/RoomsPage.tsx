@@ -732,6 +732,7 @@ export function RoomsPage({ onOpenClans, onOpenLeaderboard }: { onOpenClans?: ()
                   </button>
                 ))}
               </div>
+              {isPrivate && <p className="text-[11px] font-mono text-white/40 -mt-3 mb-5">ადმინისტრაციას შეუძლია ოთახის ნახვა მოდერაციისთვის</p>}
 
               {/* Style selector — Sports is temporarily locked (coming soon) */}
               <p className="text-[12px] font-mono text-white/28 uppercase tracking-widest mb-2 mt-1">{t.misc.styleLabel}</p>

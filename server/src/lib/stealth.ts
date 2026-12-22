@@ -14,6 +14,60 @@ const ghost = new Set<string>();
 /** Admins and the owner can choose, each time they sit down to watch a table, whether the others see them there. */
 const watchHidden = new Set<string>();
 
+/** The owner's "Offline" status (Mod Control → Stealth): not online anywhere. Stored in players.appear_offline. It hides presence only. */
+const offline = new Set<string>();
+export function setOffline(profileId: string, on: boolean): void {
+  if (on) offline.add(profileId); else offline.delete(profileId);
+}
+export function isOffline(profileId: string | null | undefined): boolean {
+  return !!profileId && offline.has(profileId);
+}
+/** Not to be shown online, nor offered in any invite picker. */
+export const appearsOffline = (profileId: string | null | undefined): boolean => isOffline(profileId) || isInvisible(profileId);
+
+/**
+ * The owner watching a private room (see ownerRooms.ts). Such a watcher is always unseen, whatever the switches say.
+ * A record lasts as long as its table; it counts only while the person is a watcher there, so it ends when they leave
+ * and holds again when they come back.
+ */
+export interface WatchRecord {
+  /** Is this person at the table as a watcher right now? */
+  present(): boolean;
+  isPrivate(): boolean;
+  /** Does the table still exist? */
+  exists(): boolean;
+  /** Came in while the room was private: stays unseen even if the host makes it public. */
+  sticky?: boolean;
+}
+const records = new Map<string, Map<string, WatchRecord>>();
+
+export function recordWatch(profileId: string, tableKey: string, record: WatchRecord): void {
+  let m = records.get(profileId);
+  if (!m) records.set(profileId, m = new Map());
+  m.set(tableKey, { ...record, sticky: record.sticky || m.get(tableKey)?.sticky });
+}
+/** Was this person let into this private room to watch? */
+export function hasWatchPass(profileId: string, tableKey: string): boolean {
+  return !!records.get(profileId)?.get(tableKey)?.sticky;
+}
+export function isPrivateWatching(profileId: string | null | undefined): boolean {
+  const m = profileId ? records.get(profileId) : undefined;
+  if (!m) return false;
+  let found = false;
+  for (const [key, r] of m) {
+    if (!r.exists()) { m.delete(key); continue; }
+    if (!r.present()) continue;
+    if (r.isPrivate()) r.sticky = true;
+    if (r.sticky) found = true;
+  }
+  return found;
+}
+/** Not to be listed, counted or announced among the people at a table. */
+export const isUnseen = (profileId: string | null | undefined): boolean =>
+  isInvisible(profileId) || isWatchHidden(profileId) || isPrivateWatching(profileId);
+/** May not do anything the players would see or hear: chat, reactions, wake-ups, the microphone. */
+export const isSilenced = (profileId: string | null | undefined): boolean => isInvisible(profileId) || isPrivateWatching(profileId);
+
 export function setWatchHidden(profileId: string, on: boolean): void {
   if (on) watchHidden.add(profileId); else watchHidden.delete(profileId);
 }
@@ -42,7 +96,7 @@ export function isGhost(profileId: string | null | undefined): boolean {
  * — while they still get the table's screen and sound like any watcher.
  */
 export function visibleWatchers<T extends { userId: string }>(list: readonly T[]): T[] {
-  return list.filter(w => !invisible.has(w.userId) && !watchHidden.has(w.userId));
+  return list.filter(w => !isUnseen(w.userId));
 }
 
 // ── Games that keep their watchers as socket ids (UNO, Joker, Checkers, Ludo) ─────────────────────────────────
@@ -57,7 +111,7 @@ export function bindStealthIo(io: unknown): void { server = io as ServerLike; }
 
 export function isHiddenSocket(socketId: string): boolean {
   const profileId = server?.sockets.sockets.get(socketId)?.data?.profileId;
-  return !!profileId && (invisible.has(profileId) || watchHidden.has(profileId));
+  return isUnseen(profileId);
 }
 /** Of the sockets watching a table, those the others are allowed to count. */
 export function visibleSocketIds(ids: readonly string[]): string[] {
@@ -65,4 +119,4 @@ export function visibleSocketIds(ids: readonly string[]): string[] {
 }
 
 /** Tests only. */
-export function _resetStealthForTests(): void { invisible.clear(); ghost.clear(); watchHidden.clear(); server = null; }
+export function _resetStealthForTests(): void { invisible.clear(); ghost.clear(); watchHidden.clear(); offline.clear(); records.clear(); server = null; }

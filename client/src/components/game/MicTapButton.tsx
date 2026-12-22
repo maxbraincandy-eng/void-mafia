@@ -6,6 +6,7 @@
  *  - GlobalMicTapPrompt: mounted once in App.tsx, for every game that has its own little mic strip (Bunker, Azazel, Gossip Village…) — it hides itself
  *    while a voice bar is on screen, which shows the same button, so there is never a second one. See lib/micTurn.ts.
  */
+import { useSilenced } from '@/store/ownerStore';
 import { useEffect, useSyncExternalStore } from 'react';
 import { motion } from 'framer-motion';
 import { getLiveKitState, subscribeLiveKit, setLiveKitMic } from '@/services/livekitVoice';
@@ -14,6 +15,7 @@ export const MIC_TAP_TURN = '🎙 შენი ჯერია — დააჭ�
 export const MIC_TAP_JOIN = '🎙 დააჭირე მიკროფონის ჩასართავად';
 
 export function MicTapButton({ why, onTap, style }: { why: 'turn' | 'join' | null; onTap?: () => void; style?: React.CSSProperties }) {
+  if (useSilenced()) return null;
   return (
     <motion.button
       type="button"

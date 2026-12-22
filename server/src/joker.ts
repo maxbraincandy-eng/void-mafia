@@ -15,7 +15,7 @@ import {
 } from './services/jokerService.js';
 import { getPlayer } from './services/playerService.js';
 import { award } from './services/legacyService.js';
-import { visibleSocketIds } from './lib/stealth.js';
+import { visibleSocketIds, hasWatchPass } from './lib/stealth.js';
 import {
   voiceJoin as jokerVoiceJoin,
   voiceLeave as jokerVoiceLeave,
@@ -376,7 +376,8 @@ export function registerJokerHandlers(io: AppServer, socket: AppSocket): void {
         return cb(err('You are already in another Joker match.'));
       }
 
-      if (match.players.length < 4 && match.status === 'waiting') {
+      const passOnly = hasWatchPass(playerId, `joker:${match.id}`);   // the owner watching a private table takes no seat
+      if (match.players.length < 4 && match.status === 'waiting' && !passOnly) {
         const nextSeat = match.players.length;
 
         const joiner = socket.data.profileId ? await getPlayer(socket.data.profileId) : null;
@@ -402,7 +403,7 @@ export function registerJokerHandlers(io: AppServer, socket: AppSocket): void {
         broadcastState(io, match);
         io.emit('joker:list_update' as any, getOpenMatches().map(toListItem));
         cb(ok(toPublic(match)));
-      } else if (match.settings.spectatorsAllowed && !match.spectatorSocketIds.includes(socket.id)) {
+      } else if ((match.settings.spectatorsAllowed || passOnly) && !match.spectatorSocketIds.includes(socket.id)) {
         match.spectatorSocketIds.push(socket.id);
         socket.join(JOKER_ROOM(match.id));
         cb(ok(toPublic(match)));
