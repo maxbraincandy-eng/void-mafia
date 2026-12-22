@@ -10,7 +10,7 @@
  */
 import { useState, type ReactNode } from 'react';
 import type { StoreApi, UseBoundStore } from 'zustand';
-import { TableEntry, TableWaitingRoom, type EntryStoreHook, type EntryStoreState, type StatusRules, type RoomChip, type TableEntryAdapter, type WaitPlayer } from '@/components/ui/tableEntry';
+import { TableEntry, TableWaitingRoom, useEntryHost, type EntryStoreHook, type EntryStoreState, type StatusRules, type RoomChip, type TableEntryAdapter, type WaitPlayer } from '@/components/ui/tableEntry';
 import { geError } from '@/components/ui/tableEntry/entryLogic';
 import { SpectatorBanner, TakeSeatBar, AddBotButton, BotRemove, BotLine } from '@/components/ui/tableUi';
 import { seatOffer } from '@/lib/tableSeat';
@@ -49,9 +49,10 @@ export function VgEntryScreen({ adapter, store, onBack, sub, ink = '#fff', mute,
   adapter: TableEntryAdapter<any, any>; store: UseBoundStore<StoreApi<any>>; onBack: () => void; sub: string; ink?: string; mute?: string; plate?: boolean;
 }) {
   const closed = store((s: { closed: boolean }) => s.closed);
-  const entry = <TableEntry adapter={adapter} onDone={() => { /* the room is in the store: the game switches to it */ }} onRecord={() => { /* no "recent" list for dock games */ }} />;
+  const eh = useEntryHost({ title: 'ოთახები', sub }, onBack);
+  const entry = <TableEntry host={eh.host} adapter={adapter} onDone={() => { /* the room is in the store: the game switches to it */ }} onRecord={() => { /* no "recent" list for dock games */ }} />;
   return (
-    <VgShell title="ოთახები" sub={sub} onClose={onBack} back ink={ink} mute={mute}>
+    <VgShell title={eh.title} sub={eh.sub} onClose={eh.onBack} back ink={ink} mute={mute}>
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '8px 16px 24px', gap: 12 }} data-testid={`${adapter.prefix}-rooms`}>
           {closed && <p className="font-mono text-center" role="alert" onClick={() => store.getState().clearClosed()} style={{ fontSize: 13, color: '#ffe9b0', margin: 0, padding: '10px 12px', borderRadius: 12, background: 'rgba(40,28,4,.82)', border: '1px solid rgba(255,210,74,.5)' }}>ოთახი დაიხურა — ბოლო მოთამაშემაც დატოვა.</p>}

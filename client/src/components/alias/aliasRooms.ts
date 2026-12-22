@@ -6,7 +6,7 @@ import type { AliasListItem, AliasWatchItem } from '@/types/alias';
 import * as L from '../ui/tableEntry/entryLogic';
 
 export type { RoomState, RoomFilter } from '../ui/tableEntry/entryLogic';
-export { FILTERS, STATE_LABEL, capacityPct, roomState, isJoinable, NO_ROOM_MESSAGE, geError } from '../ui/tableEntry/entryLogic';
+export { FILTERS, STATE_LABEL, capacityPct, roomState, isJoinable, geError } from '../ui/tableEntry/entryLogic';
 
 export type BrowseRoom = L.BrowseRoom<AliasListItem>;
 
@@ -16,8 +16,7 @@ export const notVor = (r: { pack?: string }): boolean => r.pack !== 'vor';
 export const mergeRooms = (joinable: AliasListItem[], watchable: AliasWatchItem[]): BrowseRoom[] => L.mergeRooms(joinable, watchable, { accept: notVor });
 export const filterRooms = (rooms: BrowseRoom[], f: L.RoomFilter): BrowseRoom[] => L.filterRooms(rooms, f);
 export const sortRooms = (rooms: BrowseRoom[]): BrowseRoom[] => L.sortRooms(rooms);
-export const pickQuickJoin = (rooms: BrowseRoom[], opts: { excludeCode?: string | null } = {}): BrowseRoom | null => L.pickQuickJoin(rooms, opts);
-export const liveToWatch = (watchable: AliasWatchItem[]): AliasWatchItem[] => L.liveToWatch(watchable, { accept: notVor, isLive: s => s === 'play' });
+export const roomsToWatch = (watchable: AliasWatchItem[]): AliasWatchItem[] => L.roomsToWatch(watchable, { accept: notVor, isLive: s => s === 'play' });
 
 /** The settings the engine accepts (aliasService.createMatch clamps to the same ranges). */
 export const CREATE_OPTIONS = {

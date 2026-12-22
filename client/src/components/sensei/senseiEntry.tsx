@@ -3,7 +3,7 @@
  * its accent, its store (room-family, mirrored by roomEntryStore) and what its list item carries (the level). `sensei:create`
  * takes only the level the host is on; the host moves it in the lobby, so the create screen is the private switch.
  */
-import { TableEntry, type TableEntryAdapter } from '@/components/ui/tableEntry';
+import { TableEntry, type EntryHost, type TableEntryAdapter } from '@/components/ui/tableEntry';
 import { roomEntryStore } from '@/components/toko/roomEntryStore';
 import { useSenseiCoopStore } from '@/store/senseiCoopStore';
 import type { CoopListItem, CoopWatchItem } from '@/types/senseiCoop';
@@ -36,7 +36,7 @@ export const senseiAdapter: TableEntryAdapter<Room, Watch> = {
 };
 
 /** The entry itself; the frame around it (the Scrim with its back button) is the game's. */
-export function SenseiEntry({ level }: { level: number }) {
+export function SenseiEntry({ level, host }: { level: number; host?: EntryHost }) {
   hostLevel = level;
-  return <TableEntry adapter={senseiAdapter} onDone={() => {}} onRecord={() => {}} />;
+  return <TableEntry host={host} adapter={senseiAdapter} onDone={() => {}} onRecord={() => {}} />;
 }

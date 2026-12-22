@@ -3,7 +3,7 @@
  * adapter: its accent, its store (room-family, mirrored by roomEntryStore) and the one setting `toko:create` takes
  * (a duel: two players, one lake).
  */
-import { TableEntry, type TableEntryAdapter } from '@/components/ui/tableEntry';
+import { TableEntry, useEntryHost, type TableEntryAdapter } from '@/components/ui/tableEntry';
 import { useTokoStore } from '@/store/tokoStore';
 import type { TkListItem, TkWatchItem } from '@/types/toko';
 import { roomEntryStore } from './roomEntryStore';
@@ -31,9 +31,10 @@ export const tokoAdapter: TableEntryAdapter<Room, Watch> = {
 
 /** The online page inside Derby's own frame: back goes to its menu. */
 export function TokoEntry({ onBack }: { onBack: () => void }) {
+  const eh = useEntryHost({ title: 'ოთახები', sub: 'ერთი ტბა ყველასთვის · ხმით' }, onBack);
   const closed = useTokoStore(s => s.closed);
   return (
-    <Shell title="ოთახები" sub="ერთი ტბა ყველასთვის · ხმით" onClose={onBack} back>
+    <Shell title={eh.title} sub={eh.sub} onClose={eh.onBack} back>
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="mx-auto w-full" style={{ maxWidth: 460, padding: '8px 16px 16px' }}>
           {closed && (
@@ -41,7 +42,7 @@ export function TokoEntry({ onBack }: { onBack: () => void }) {
               ოთახი დაიხურა — ბოლო მოთამაშემაც დატოვა.
             </p>
           )}
-          <TableEntry adapter={tokoAdapter} onDone={() => {}} onRecord={() => {}} />
+          <TableEntry host={eh.host} adapter={tokoAdapter} onDone={() => {}} onRecord={() => {}} />
         </div>
       </div>
     </Shell>

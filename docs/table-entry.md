@@ -5,8 +5,8 @@ with one adapter object; the flow, the states and the pure rules are not copied 
 
 | File | What |
 | --- | --- |
-| `entryLogic.ts` (+ `.test.ts`) | pure rules: merge lists, status mapping, filters, sort, quick-join pick, live-to-watch, create-form defaults/clamp, start rule, Georgian errors. Private rooms are dropped here too. |
-| `TableEntry.tsx` | entry modal (play / watch / quick), room browser (filter chips, cards, preview-before-join, join by code), watch browser, create screen (+ private switch), skeleton/empty/error states |
+| `entryLogic.ts` (+ `.test.ts`) | pure rules: merge lists, status mapping, filters, sort, `roomsToWatch` (the watch list),  create-form defaults/clamp, start rule, Georgian errors. Private rooms are dropped here too. |
+| `TableEntry.tsx` | entry modal (play / watch), room browser (filter chips, create button, cards, preview-before-join, join by code), watch browser (every public open room: lobbies AND running games), create screen (+ private switch), skeleton/empty/error states |
 | `TableWaitingRoom.tsx` | lobby: copyable code, invite, capacity bar, settings chips, players as list / numbered seats / teams, owner-only start with the reason when blocked |
 | `ui.tsx` | cards, badges (state, private), capacity bar, icons; accent comes from the adapter (`EntryTheme`) |
 | `adapter.ts` | the types below |
@@ -40,8 +40,24 @@ slots are `TableDock`. A game that shows `seatsFree` in its state gets the bar b
 `TableWaitingRoom` props: `prefix, accent, layout: 'none' | 'seats' | 'teams', teams?, code, hostId, myUserId, maxPlayers, players (WaitPlayer: team?/seat?), chips, rule: { minPlayers, minPerTeam? }`,
 `amSpectator, isHost, onPick, onStart, onSwitchTeam?`, slots `intro, hostExtras, belowPlayers, rowExtra`.
 
-Quick join = the fullest open public lobby; none -> Georgian message + offer to create (never auto-creates). Private rooms
-are never in the lists, never quick-joined.
+There is no quick join (removed on purpose): a person joins from the list or by code, creates a room, or watches.
+
+Watching: the watch browser lists every public open room — a lobby (ლოდინი) and a running game (თამაშშია) — with players x/y and the
+audience; only finished and private rooms are left out. A spectator may enter a lobby (the server's `:spectate` allows it in
+every game that has it; the watcher gets the take-a-seat bar when a seat is free). A game without `:watch_list` (UNO) shows
+the rooms of its play list there (`watchableRooms`). Private rooms are never in any list.
+
+### Inside a game's own shell (one header only)
+
+A game whose entry sits in its own full-screen frame (voice games via `VgEntryScreen`, Yavela, Toko, Ice, Ballistix, Mafia Night,
+Sensei co-op) must not show the entry's own title + back button on top of the frame's. It calls
+`const eh = useEntryHost({ title, sub }, onExit)`, draws its frame with `eh.title / eh.sub / eh.onBack` and gives the entry
+`host={eh.host}`: the entry then draws no header, the frame shows the title of the current step, and the frame's back button goes one
+step back inside the entry first (watch/browse -> entry, create/preview -> browse) and leaves the game only from the root.
+Entries in the hub's launcher sheet keep their own step header (the sheet shows the game, the step header the screen).
+
+Hub 'ახლა ცოცხალია': tiles come from `games:live` (people in `<prefix>:*` socket rooms, so a lobby with its host counts);
+`open` = public rooms still gathering players (taken from each game's public `<prefix>:list_update`), shown as 'ღია ოთახი · N'.
 
 ## Engine settings per game (what `createFields` may offer) and step-2 feasibility
 

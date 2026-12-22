@@ -3,7 +3,7 @@
  * its accent, its store (room-family, mirrored by roomEntryStore) and the three settings its `bx:create` takes
  * (mode solo/duo, the target score from TARGETS, the arena from ARENAS: bxCore clamps them the same way on the server).
  */
-import { TableEntry, type TableEntryAdapter } from '@/components/ui/tableEntry';
+import { TableEntry, useEntryHost, type TableEntryAdapter } from '@/components/ui/tableEntry';
 import { roomEntryStore } from '@/components/toko/roomEntryStore';
 import { useBxStore } from '@/store/bxStore';
 import type { BxListItem, BxMode, BxWatchItem } from '@/types/bx';
@@ -39,9 +39,10 @@ export const bxAdapter: TableEntryAdapter<Room, Watch> = {
 
 /** The online page inside Ballistix's own frame: back goes to its menu. */
 export function BxEntry({ onBack }: { onBack: () => void }) {
+  const eh = useEntryHost({ title: 'ოთახები', sub: '2–4 მოთამაშე · ხმით' }, onBack);
   const closed = useBxStore(s => s.closed);
   return (
-    <Shell title="ოთახები" sub="2–4 მოთამაშე · ხმით" onClose={onBack} back>
+    <Shell title={eh.title} sub={eh.sub} onClose={eh.onBack} back>
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="mx-auto w-full" style={{ maxWidth: 460, padding: '8px 16px 16px' }}>
           {closed && (
@@ -49,7 +50,7 @@ export function BxEntry({ onBack }: { onBack: () => void }) {
               ოთახი დაიხურა — ბოლო მოთამაშემაც დატოვა.
             </p>
           )}
-          <TableEntry adapter={bxAdapter} onDone={() => {}} onRecord={() => {}} />
+          <TableEntry host={eh.host} adapter={bxAdapter} onDone={() => {}} onRecord={() => {}} />
         </div>
       </div>
     </Shell>

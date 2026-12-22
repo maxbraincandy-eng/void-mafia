@@ -3,7 +3,7 @@
  * Yavela's adapter: its accent and its store (room-family, mirrored by roomEntryStore). The engine has no settings of
  * its own (a room is a nickname and a seat), so the create screen is only the private switch.
  */
-import { TableEntry, type TableEntryAdapter } from '@/components/ui/tableEntry';
+import { TableEntry, useEntryHost, type TableEntryAdapter } from '@/components/ui/tableEntry';
 import { roomEntryStore } from '@/components/toko/roomEntryStore';
 import { useYavelaStore } from '@/store/yavelaStore';
 import type { YListItem, YWatchItem } from '@/types/yavela';
@@ -30,9 +30,10 @@ export const yavelaAdapter: TableEntryAdapter<Room, Watch> = {
 
 /** The online page inside Yavela's own frame: back goes to its menu. */
 export function YavelaEntry({ onBack }: { onBack: () => void }) {
+  const eh = useEntryHost({ title: 'ონლაინი', sub: 'ერთსა და იმავე წვიმაში · ხმით' }, onBack);
   const closed = useYavelaStore(s => s.notice === 'closed');
   return (
-    <Shell title="ონლაინი" sub="ერთსა და იმავე წვიმაში · ხმით" onClose={onBack} back>
+    <Shell title={eh.title} sub={eh.sub} onClose={eh.onBack} back>
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="mx-auto w-full" style={{ maxWidth: 460, padding: '8px 16px 16px' }}>
           {closed && (
@@ -40,7 +41,7 @@ export function YavelaEntry({ onBack }: { onBack: () => void }) {
               ოთახი დაიხურა — ბოლო მოთამაშემაც დატოვა.
             </p>
           )}
-          <TableEntry adapter={yavelaAdapter} onDone={() => {}} onRecord={() => {}} />
+          <TableEntry host={eh.host} adapter={yavelaAdapter} onDone={() => {}} onRecord={() => {}} />
         </div>
       </div>
     </Shell>

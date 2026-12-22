@@ -2,7 +2,7 @@
  * დახაზე და გამოიცანი — the way in, on the shared table entry (components/ui/tableEntry). Draw's adapter: its accent, what its
  * list item carries, and the settings its engine takes (drawService.createMatch: 2-12 players, 1-8 rounds, 30-120 s of drawing).
  */
-import { TableEntry, type TableEntryAdapter } from '@/components/ui/tableEntry';
+import { TableEntry, type TableEntryAdapter, type EntryHost } from '@/components/ui/tableEntry';
 import { useDrawStore } from '@/store/drawStore';
 import type { DrawListItem, DrawWatchItem } from '@/types/draw';
 
@@ -23,6 +23,6 @@ export const drawAdapter: TableEntryAdapter<DrawListItem, DrawWatchItem> = {
   ],
 };
 
-export function DrawEntry({ onDone, onRecord }: { onDone: () => void; onRecord: () => void }) {
-  return <TableEntry adapter={drawAdapter} onDone={onDone} onRecord={onRecord} />;
+export function DrawEntry({ onDone, onRecord, host }: { onDone: () => void; onRecord: () => void; host?: EntryHost }) {
+  return <TableEntry host={host} adapter={drawAdapter} onDone={onDone} onRecord={onRecord} />;
 }

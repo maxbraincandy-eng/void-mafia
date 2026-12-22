@@ -3,7 +3,7 @@
  * its engine takes (codenamesService.createMatch: 4-16 players; the two teams are made in the lobby).
  * `prefix` is 'codenames' (the invite id and the test ids); the socket events are the store's own `cn:*`.
  */
-import { TableEntry, type TableEntryAdapter } from '@/components/ui/tableEntry';
+import { TableEntry, type TableEntryAdapter, type EntryHost } from '@/components/ui/tableEntry';
 import { useCodenamesStore } from '@/store/codenamesStore';
 import type { CnListItem, CnWatchItem } from '@/types/codenames';
 
@@ -19,6 +19,6 @@ export const codenamesAdapter: TableEntryAdapter<CnListItem, CnWatchItem> = {
   ],
 };
 
-export function CodenamesEntry({ onDone, onRecord }: { onDone: () => void; onRecord: () => void }) {
-  return <TableEntry adapter={codenamesAdapter} onDone={onDone} onRecord={onRecord} />;
+export function CodenamesEntry({ onDone, onRecord, host }: { onDone: () => void; onRecord: () => void; host?: EntryHost }) {
+  return <TableEntry host={host} adapter={codenamesAdapter} onDone={onDone} onRecord={onRecord} />;
 }

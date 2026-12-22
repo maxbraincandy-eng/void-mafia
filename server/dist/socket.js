@@ -25,7 +25,7 @@ import { registerTelHandlers, handleTelDisconnect } from './tel.js';
 import { registerAucHandlers, handleAucDisconnect } from './auc.js';
 import { setWatchHidden, isWatchHidden } from './lib/stealth.js';
 import { coalesceEmit, isListEvent } from './lib/emitCoalesce.js';
-import { registerGamesLive } from './gamesLive.js';
+import { registerGamesLive, noteList } from './gamesLive.js';
 import { registerTrustHandlers, handleTrustDisconnect } from './trust.js';
 import { registerOneHandlers, handleOneDisconnect } from './one.js';
 import { registerGspHandlers, handleGspDisconnect } from './gsp.js';
@@ -2087,7 +2087,8 @@ const DM_REACTION_EMOJIS = new Set(['❤️', '🔥', '😂', '👍', '😮', '�
 // ── Main ──────────────────────────────────────────────────────────────
 export function attachSocketHandlers(io) {
     // Lists and the online count go to everybody: merge the ones that come in a burst (see lib/emitCoalesce.ts).
-    io.emit = coalesceEmit(io.emit.bind(io), isListEvent, 600);
+    const coalesced = coalesceEmit(io.emit.bind(io), isListEvent, 600);
+    io.emit = (event, ...args) => { noteList(event, args[0]); return coalesced(event, ...args); };
     io.on('connection', (socket) => {
         socket.data.playerId = null;
         socket.data.roomId = null;

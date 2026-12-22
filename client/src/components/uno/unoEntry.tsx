@@ -3,7 +3,7 @@
  * `createMatch(nickname, maxPlayers)`), mirrored by roomEntryStore. The server has no watch list, so the watch browser is
  * the running games of the list (their audience size is not known: 0) and `uno:spectate` takes the code.
  */
-import { TableEntry, type TableEntryAdapter } from '@/components/ui/tableEntry';
+import { TableEntry, type TableEntryAdapter, type EntryHost } from '@/components/ui/tableEntry';
 import { roomEntryStore } from '@/components/toko/roomEntryStore';
 import { useUnoStore } from '@/store/unoStore';
 import type { UnoListItem } from '@/types/uno';
@@ -32,6 +32,6 @@ export const unoAdapter: TableEntryAdapter<Room, Watch> = {
   codeLength: 7,
 };
 
-export function UnoEntry({ onDone, onRecord }: { onDone: () => void; onRecord: () => void }) {
-  return <TableEntry adapter={unoAdapter} onDone={onDone} onRecord={onRecord} />;
+export function UnoEntry({ onDone, onRecord, host }: { onDone: () => void; onRecord: () => void; host?: EntryHost }) {
+  return <TableEntry host={host} adapter={unoAdapter} onDone={onDone} onRecord={onRecord} />;
 }

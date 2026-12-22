@@ -20,10 +20,16 @@ export declare const GAME_TITLES: Record<string, {
 }>;
 export interface LiveCounts {
     people: Record<string, number>;
-    tables: Record<string, number>;
+    tables: Record<string, number>; /** public rooms still gathering players (a human at them): the "open tables" of the hub */
+    open?: Record<string, number>;
 }
 /** Count the sockets in the rooms `prefix:*`. A socket in two rooms of one game counts once. */
 export declare function countLive(rooms: ReadonlyMap<string, ReadonlySet<string>>, hidden?: (sid: string) => boolean): LiveCounts;
+/**
+ * Every game broadcasts its PUBLIC list (`<prefix>:list_update`: private tables are never in it). The hub's "open tables" are
+ * the rooms in the latest such list that are still gathering players and have somebody at them.
+ */
+export declare function noteList(event: string, payload: unknown): void;
 /** The counts, cached 4 s: the Games hub and every moderator panel ask. */
 export declare function getLiveCounts(io: AnyServer): LiveCounts;
 export interface LiveRow {

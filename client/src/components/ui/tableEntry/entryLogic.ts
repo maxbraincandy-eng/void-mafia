@@ -53,7 +53,7 @@ export function roomState(r: Pick<BrowseRoom, 'full' | 'status'>, rules?: Status
   return lobby(rules, r.status) ? 'waiting' : 'playing';
 }
 
-export const STATE_LABEL: Record<RoomState, string> = { waiting: 'ლოდინი', playing: 'მიმდინარეობს', full: 'შევსებულია' };
+export const STATE_LABEL: Record<RoomState, string> = { waiting: 'ლოდინი', playing: 'თამაშშია', full: 'შევსებულია' };
 
 export const capacityPct = (r: Pick<BaseRoom, 'playerCount' | 'maxPlayers'>): number =>
   r.maxPlayers > 0 ? Math.max(0, Math.min(100, Math.round((r.playerCount / r.maxPlayers) * 100))) : 0;
@@ -72,24 +72,22 @@ export function sortRooms<R extends BaseRoom>(rooms: Array<BrowseRoom<R>>, rules
 export const isJoinable = (r: Pick<BrowseRoom, 'full'>): boolean => !r.full;
 
 /**
- * სწრაფი შესვლა: a room in its lobby with a free seat, the one closest to starting (most players). Never a running
- * game (that would be a wait for the next one), never a full room, never a room the caller is already at, and never a
- * made-up one: null means "none", and the screen offers to create a room — it never creates one by itself.
+ * What the watch browser lists: EVERY public open room of the game — a lobby (waiting for players) and a running game —
+ * with its status, players x/y and audience. Only finished games, private rooms and rooms the game hides are left out.
+ * A lobby can be watched too (the watcher sees the take-a-seat bar when a seat is free). Running games first, most watched first.
  */
-export function pickQuickJoin<R extends BaseRoom>(rooms: Array<BrowseRoom<R>>, opts: { excludeCode?: string | null } & StatusRules = {}): BrowseRoom<R> | null {
-  const open = rooms.filter(r => !r.full && !r.isPrivate && lobby(opts, r.status) && r.playerCount < r.maxPlayers && r.code !== opts.excludeCode);
-  if (open.length === 0) return null;
-  return [...open].sort((a, b) => b.playerCount - a.playerCount || a.code.localeCompare(b.code))[0]!;
-}
-
-/** Live rooms that can be watched: a game that is going on. A lobby is not a game to watch (and has nothing to see yet). */
-export function liveToWatch<W extends WatchRoom>(watchable: W[], opts: MergeOpts<W> & StatusRules = {}): W[] {
+export function roomsToWatch<W extends WatchRoom>(watchable: W[], opts: MergeOpts<W> & StatusRules = {}): W[] {
+  const rank = (w: W) => (live(opts, w.status) ? 0 : 1);
   return watchable
-    .filter(w => !w.isPrivate && (opts.accept ? opts.accept(w) : true) && live(opts, w.status))
-    .sort((a, b) => b.spectatorCount - a.spectatorCount || b.playerCount - a.playerCount || a.code.localeCompare(b.code));
+    .filter(w => !w.isPrivate && (opts.accept ? opts.accept(w) : true) && (lobby(opts, w.status) || live(opts, w.status)))
+    .sort((a, b) => rank(a) - rank(b) || b.spectatorCount - a.spectatorCount || b.playerCount - a.playerCount || a.code.localeCompare(b.code));
 }
 
-export const NO_ROOM_MESSAGE = 'ამჟამად თავისუფალი ოთახი ვერ მოიძებნა.';
+/** The watch list the game's server gave, plus open rooms only the play list knows (a game without `:watch_list`); one entry per room. */
+export function watchableRooms<R extends BaseRoom, W extends R & { spectatorCount: number }>(joinable: R[], watchable: W[]): W[] {
+  const have = new Set(watchable.map(w => w.id));
+  return [...watchable, ...joinable.filter(r => !have.has(r.id)).map(r => ({ ...r, spectatorCount: 0 }) as W)];
+}
 
 /** What the server says (English, for the log) → what the person reads. Anything unknown is the generic line, never raw text. */
 export function geError(msg: string | null | undefined): string | null {

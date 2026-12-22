@@ -2,7 +2,7 @@
  * ტყუილების ოსტატი — the way in, on the shared table entry (components/ui/tableEntry). Lies's adapter: its accent,
  * what its list item carries, and the two settings its engine takes (liesService.createMatch: 3-12 players, 1-12 rounds).
  */
-import { TableEntry, type TableEntryAdapter } from '@/components/ui/tableEntry';
+import { TableEntry, type TableEntryAdapter, type EntryHost } from '@/components/ui/tableEntry';
 import { useLiesStore } from '@/store/liesStore';
 import type { LiesListItem, LiesWatchItem } from '@/types/lies';
 
@@ -19,6 +19,6 @@ export const liesAdapter: TableEntryAdapter<LiesListItem, LiesWatchItem> = {
   ],
 };
 
-export function LiesEntry({ onDone, onRecord }: { onDone: () => void; onRecord: () => void }) {
-  return <TableEntry adapter={liesAdapter} onDone={onDone} onRecord={onRecord} />;
+export function LiesEntry({ onDone, onRecord, host }: { onDone: () => void; onRecord: () => void; host?: EntryHost }) {
+  return <TableEntry host={host} adapter={liesAdapter} onDone={onDone} onRecord={onRecord} />;
 }

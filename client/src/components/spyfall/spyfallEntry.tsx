@@ -3,7 +3,7 @@
  * list item carries, and the settings its engine takes (spyfallService.createMatch: 3-10 players, 1-10 rounds, 120-600 s of talk).
  * `prefix` is 'spyfall' (the invite id and the test ids); the socket events are the store's own `spy:*`.
  */
-import { TableEntry, type TableEntryAdapter } from '@/components/ui/tableEntry';
+import { TableEntry, type TableEntryAdapter, type EntryHost } from '@/components/ui/tableEntry';
 import { useSpyfallStore } from '@/store/spyfallStore';
 import type { SpyfallListItem, SpyfallWatchItem } from '@/types/spyfall';
 
@@ -24,6 +24,6 @@ export const spyfallAdapter: TableEntryAdapter<SpyfallListItem, SpyfallWatchItem
   ],
 };
 
-export function SpyfallEntry({ onDone, onRecord }: { onDone: () => void; onRecord: () => void }) {
-  return <TableEntry adapter={spyfallAdapter} onDone={onDone} onRecord={onRecord} />;
+export function SpyfallEntry({ onDone, onRecord, host }: { onDone: () => void; onRecord: () => void; host?: EntryHost }) {
+  return <TableEntry host={host} adapter={spyfallAdapter} onDone={onDone} onRecord={onRecord} />;
 }

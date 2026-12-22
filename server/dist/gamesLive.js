@@ -45,12 +45,32 @@ export function countLive(rooms, hidden = () => false) {
         people[p] = set.size;
     return { people, tables };
 }
+/** A game's list event name -> the prefix its socket rooms (and the hub tile) use, where they differ. */
+const LIST_PREFIX = { spy: 'spyfall', ws: 'whosaid', joker: 'jk', ludo: 'ld' };
+const openByPrefix = new Map();
+/**
+ * Every game broadcasts its PUBLIC list (`<prefix>:list_update`: private tables are never in it). The hub's "open tables" are
+ * the rooms in the latest such list that are still gathering players and have somebody at them.
+ */
+export function noteList(event, payload) {
+    if (!event.endsWith(':list_update'))
+        return;
+    const ev = event.slice(0, -':list_update'.length);
+    const prefix = LIST_PREFIX[ev] ?? ev;
+    const n = Array.isArray(payload) ? payload.filter((r) => r && (r.status === undefined || r.status === 'lobby' || r.status === 'waiting')).length : 0;
+    if (n > 0)
+        openByPrefix.set(prefix, n);
+    else
+        openByPrefix.delete(prefix);
+    cache = null;
+}
 let cache = null;
 /** The counts, cached 4 s: the Games hub and every moderator panel ask. */
 export function getLiveCounts(io) {
     const now = Date.now();
     if (!cache || now - cache.at > 4000) {
         const data = countLive(io.sockets.adapter.rooms, isHiddenSocket);
+        data.open = Object.fromEntries(openByPrefix);
         // Classic mafia: people sitting in rooms, bots and the empty not counted.
         try {
             const rooms = getAllRooms();

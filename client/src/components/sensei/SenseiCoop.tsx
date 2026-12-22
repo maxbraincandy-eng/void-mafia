@@ -16,6 +16,7 @@ import { formatTime } from './senseiSave';
 import { C, Btn, Panel, Chip, Pic, Bar } from './senseiUi';
 import { TableWaitingRoom } from '@/components/ui/tableEntry';
 import { SenseiEntry, levelName } from './senseiEntry';
+import { useEntryHost } from '@/components/ui/tableEntry';
 
 /**
  * სენსეის კუჭები, ორნი — the screens around a level played by two: finding a room, waiting in one
@@ -79,13 +80,14 @@ function Veil({ children }: { children: ReactNode }) {
 export function CoopHome({ level, onBack }: { nickname?: string; level: number; onBack: () => void }) {
   const notice = useSenseiCoopStore(s => s.notice);
   const clearNotice = useSenseiCoopStore(s => s.clearNotice);
+  const eh = useEntryHost({ title: T.COOP.homeTitle, sub: T.COOP.homeSub }, onBack);
   return (
-    <Scrim title={T.COOP.homeTitle} sub={T.COOP.homeSub} onBack={onBack}>
+    <Scrim title={eh.title} sub={eh.sub} onBack={eh.onBack}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {notice === 'closed' && (
           <div role="alert" onClick={clearNotice} style={{ fontSize: 12.5, color: C.gold, textAlign: 'center', cursor: 'pointer', padding: '8px 10px', borderRadius: 12, background: 'rgba(255,201,74,0.1)', border: `1px solid ${C.line}` }}>{T.COOP.watchClosed}</div>
         )}
-        <SenseiEntry level={level} />
+        <SenseiEntry level={level} host={eh.host} />
       </div>
     </Scrim>
   );

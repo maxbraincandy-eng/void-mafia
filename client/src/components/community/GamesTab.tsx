@@ -71,6 +71,7 @@ import type { AliasListItem, AliasWatchItem } from '@/types/alias';
 import { EyeIcon } from '@/components/alias/EyeIcon';
 import { VorStar } from '@/components/alias/vorUi';
 import { AliasEntry } from '@/components/alias/AliasEntry';
+import { useEntryHost, type EntryHost } from '@/components/ui/tableEntry';
 import { LiesEntry } from '@/components/lies/liesEntry';
 import { UnoEntry } from '@/components/uno/unoEntry';
 import { BlackoutEntry } from '@/components/blackout/blackoutEntry';
@@ -197,18 +198,18 @@ const LIVE_PREFIXES: Record<string, string[]> = {
   blackout: ['blackout'], deathrun: ['deathrun'], mafia: ['mafia'],
 };
 
-interface LiveNow { loaded: boolean; people: (id: string) => number; tables: (id: string) => number }
+interface LiveNow { loaded: boolean; people: (id: string) => number; tables: (id: string) => number; open: (id: string) => number }
 
 /** How many people / open tables are at each game right now; refreshed every 10 s while the hub is on screen. */
 function useGamesLive(): LiveNow {
-  const [data, setData] = useState<{ people: Record<string, number>; tables: Record<string, number> }>({ people: {}, tables: {} });
+  const [data, setData] = useState<{ people: Record<string, number>; tables: Record<string, number>; open: Record<string, number> }>({ people: {}, tables: {}, open: {} });
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     let alive = true;
     const load = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      emitWithAck<undefined, { ok: boolean; data?: { people: Record<string, number>; tables?: Record<string, number> } }>('games:live')
-        .then(r => { if (alive && r?.ok && r.data) setData({ people: r.data.people, tables: r.data.tables ?? {} }); })
+      emitWithAck<undefined, { ok: boolean; data?: { people: Record<string, number>; tables?: Record<string, number>; open?: Record<string, number> } }>('games:live')
+        .then(r => { if (alive && r?.ok && r.data) setData({ people: r.data.people, tables: r.data.tables ?? {}, open: r.data.open ?? {} }); })
         .catch(() => { /* the numbers are a nicety */ })
         .finally(() => { if (alive) setLoaded(true); });
     };
@@ -217,7 +218,7 @@ function useGamesLive(): LiveNow {
     return () => { alive = false; window.clearInterval(iv); };
   }, []);
   const sum = (m: Record<string, number>, id: string) => (LIVE_PREFIXES[id] ?? []).reduce((n, p) => n + (m[p] ?? 0), 0);
-  return { loaded, people: id => sum(data.people, id), tables: id => sum(data.tables, id) };
+  return { loaded, people: id => sum(data.people, id), tables: id => sum(data.tables, id), open: id => sum(data.open, id) };
 }
 
 /** Last time a finger / pointer touched the page: the live list does not re-sort under it for 1.5 s. */
@@ -448,7 +449,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     joker: {
       accent: '#fbbf24', onCreate: handleJkCreate, loading: jkLoading, joinCode: jkJoinCode, setJoinCode: setJkJoinCode,
       onJoin: handleJkJoin, codeMax: 7, codePh: 'JK-0000', list: jkList, error: jkError, clearError: jkClear,
-      custom: ({ onDone, onRecord }) => <JokerEntry onDone={onDone} onRecord={onRecord} />,
+      custom: ({ onDone, onRecord, host }) => <JokerEntry onDone={onDone} onRecord={onRecord} host={host} />,
       renderRow: (m, done) => <JokerRow key={m.id} match={m} onJoin={code => { recordRecent('joker'); jkJoin(code, playerName); done(); }} />,
       extra: (
         <div className="flex flex-col gap-2">
@@ -476,14 +477,14 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     uno: {
       accent: '#fb923c', onCreate: handleUnoCreate, loading: unoLoading, joinCode: unoJoinCode, setJoinCode: setUnoJoinCode,
       onJoin: handleUnoJoin, codeMax: 7, codePh: 'UN-0000', list: unoList, error: unoError, clearError: unoClear,
-      custom: ({ onDone, onRecord }) => <UnoEntry onDone={onDone} onRecord={onRecord} />,
+      custom: ({ onDone, onRecord, host }) => <UnoEntry onDone={onDone} onRecord={onRecord} host={host} />,
       renderRow: (m, done) => <UnoRow key={m.id} match={m} onJoin={code => { recordRecent('uno'); unoJoin(code, playerName); done(); }} onSpectate={code => { unoSpectate(code); done(); }} />,
       extra: <NumPicker label={t.games.uno.maxPlayers} accent="#fb923c" values={[2, 3, 4, 6, 8, 10]} value={unoMaxPlayers} onChange={setUnoMaxPlayers} />,
     },
     www: {
       accent: '#c084fc', onCreate: handleWwCreate, loading: wwLoading, joinCode: wwJoinCode, setJoinCode: setWwJoinCode,
       onJoin: handleWwJoin, codeMax: 6, codePh: 'XXXXXX', list: wwList, error: wwError, clearError: wwClear,
-      custom: ({ onDone, onRecord }) => <WWWEntry onDone={onDone} onRecord={onRecord} />,
+      custom: ({ onDone, onRecord, host }) => <WWWEntry onDone={onDone} onRecord={onRecord} host={host} />,
       renderRow: (m, done) => <WWWRow key={m.id} match={m} onJoin={code => { recordRecent('www'); wwJoin(code, playerName); done(); }} onWatch={code => { wwSpectate(code, playerName); done(); }} />,
       // Asked first, in the middle of the screen: play, or watch.
       watch: {
@@ -495,7 +496,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     blackout: {
       accent: '#ffd34d', onCreate: handleBoCreate, loading: boLoading, joinCode: boJoinCode, setJoinCode: setBoJoinCode,
       onJoin: handleBoJoin, codeMax: 6, codePh: 'XXXXXX', list: boList, error: boError, clearError: boClear,
-      custom: ({ onDone, onRecord }) => <BlackoutEntry onDone={onDone} onRecord={onRecord} />,
+      custom: ({ onDone, onRecord, host }) => <BlackoutEntry onDone={onDone} onRecord={onRecord} host={host} />,
       renderRow: (m, done) => <BlackoutRow key={m.id} match={m} onJoin={code => { recordRecent('blackout'); boJoin(code, playerName); done(); }} />,
     },
     poker: {
@@ -512,7 +513,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     spyfall: {
       accent: '#ff5d6c', onCreate: handleSpCreate, loading: spLoading, joinCode: spJoinCode, setJoinCode: setSpJoinCode,
       onJoin: handleSpJoin, codeMax: 6, codePh: 'XXXXXX', list: spList, error: spError, clearError: spClear,
-      custom: ({ onDone, onRecord }) => <SpyfallEntry onDone={onDone} onRecord={onRecord} />,
+      custom: ({ onDone, onRecord, host }) => <SpyfallEntry onDone={onDone} onRecord={onRecord} host={host} />,
       renderRow: (m, done) => <SpyfallRow key={m.id} match={m} onJoin={code => { recordRecent('spyfall'); spJoin(code, playerName); done(); }} />,
       // Asked first, in the middle of the screen: play, or watch.
       watch: {
@@ -524,7 +525,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     lies: {
       accent: '#a855f7', onCreate: handleLiCreate, loading: liLoading, joinCode: liJoinCode, setJoinCode: setLiJoinCode,
       onJoin: handleLiJoin, codeMax: 6, codePh: 'XXXXXX', list: liList, error: liError, clearError: liClear,
-      custom: ({ onDone, onRecord }) => <LiesEntry onDone={onDone} onRecord={onRecord} />,
+      custom: ({ onDone, onRecord, host }) => <LiesEntry onDone={onDone} onRecord={onRecord} host={host} />,
       renderRow: (m, done) => <LiesRow key={m.id} match={m} onJoin={code => { recordRecent('lies'); liJoin(code, playerName); done(); }} />,
       // Asked first, in the middle of the screen: play, or watch.
       watch: {
@@ -536,7 +537,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     alias: {
       accent: '#4d9fff', onCreate: handleAlCreate, loading: alLoading, joinCode: alJoinCode, setJoinCode: setAlJoinCode,
       onJoin: handleAlJoin, codeMax: 6, codePh: 'XXXXXX', list: alList.filter(m => m.pack !== 'vor'), error: alError, clearError: alClear,
-      custom: ({ onDone, onRecord }) => <AliasEntry onDone={onDone} onRecord={onRecord} />,
+      custom: ({ onDone, onRecord, host }) => <AliasEntry onDone={onDone} onRecord={onRecord} host={host} />,
       renderRow: (m, done) => <AliasRow key={m.id} match={m} onJoin={code => { recordRecent('alias'); alJoin(code, playerName); done(); }} />,
       // Asked first, in the middle of the screen: play, or watch.
       watch: {
@@ -558,7 +559,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     draw: {
       accent: '#ff8c26', onCreate: handleDrCreate, loading: drLoading, joinCode: drJoinCode, setJoinCode: setDrJoinCode,
       onJoin: handleDrJoin, codeMax: 6, codePh: 'XXXXXX', list: drList, error: drError, clearError: drClear,
-      custom: ({ onDone, onRecord }) => <DrawEntry onDone={onDone} onRecord={onRecord} />,
+      custom: ({ onDone, onRecord, host }) => <DrawEntry onDone={onDone} onRecord={onRecord} host={host} />,
       renderRow: (m, done) => <DrawRow key={m.id} match={m} onJoin={code => { recordRecent('draw'); drJoin(code, playerName); done(); }} />,
       // Asked first, in the middle of the screen: play, or watch.
       watch: {
@@ -570,7 +571,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     codenames: {
       accent: '#c084fc', onCreate: handleCnCreate, loading: cnLoading, joinCode: cnJoinCode, setJoinCode: setCnJoinCode,
       onJoin: handleCnJoin, codeMax: 6, codePh: 'XXXXXX', list: cnList, error: cnError, clearError: cnClear,
-      custom: ({ onDone, onRecord }) => <CodenamesEntry onDone={onDone} onRecord={onRecord} />,
+      custom: ({ onDone, onRecord, host }) => <CodenamesEntry onDone={onDone} onRecord={onRecord} host={host} />,
       renderRow: (m, done) => <CodenamesRow key={m.id} match={m} onJoin={code => { recordRecent('codenames'); cnJoin(code, playerName); done(); }} />,
       // Asked first, in the middle of the screen: play, or watch.
       watch: {
@@ -683,7 +684,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   const flat = SECTIONS.flatMap(sectionGames);
   const quick = [...recent.map(byId).filter(Boolean) as GameDef[], ...flat.filter(d => NEW_GAMES.has(d.id) && !recent.includes(d.id))].slice(0, 12);
   const tileOf = (d: GameDef) => {
-    const tile = <GameTile key={d.id} d={d} at={live.people(d.id)} open={liveCount(d)} isNew={NEW_GAMES.has(d.id)} onOpen={() => openGame(d)} />;
+    const tile = <GameTile key={d.id} d={d} at={live.people(d.id)} open={Math.max(liveCount(d), live.open(d.id))} isNew={NEW_GAMES.has(d.id)} onOpen={() => openGame(d)} />;
     // მაფიის ღამე is the newest: a full-width first tile, so the two-to-a-row pairing of every other game stays as it was.
     return d.id === 'mfn' ? <div key={d.id} style={{ gridColumn: '1 / -1' }}>{tile}</div> : tile;
   };
@@ -738,7 +739,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
             ) : (
               <div className="vm-gh-live-grid">
                 {liveDefs.map(({ d, n }) => (
-                  <LiveTile key={d.id} wide={liveDefs.length === 1} d={d} n={n} tables={live.tables(d.id)} mine={!!myTable[d.id]} reduce={reduce}
+                  <LiveTile key={d.id} wide={liveDefs.length === 1} d={d} n={n} tables={live.tables(d.id)} open={live.open(d.id)} mine={!!myTable[d.id]} reduce={reduce}
                     onOpen={() => openGame(d)} onReturn={() => returnToTable(d.id)} />
                 ))}
               </div>
@@ -790,19 +791,10 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
       {/* ── Centered launcher modal for match games ───────────────────── */}
       {/* Portaled to <body>: an ancestor transform would otherwise re-anchor
           the fixed overlay to the page (forcing the user to scroll to it). */}
-      {sheet && MATCH[sheet] && (() => {
-        const d = byId(sheet)!; const cfg = MATCH[sheet];
-        return (
-          <Modal open onClose={() => setSheet(null)} accent={cfg.accent} size="lg" title={d.title} subtitle={d.sub}
-            lead={<div className="w-11 h-11 rounded-xl flex items-center justify-center overflow-hidden flex-shrink-0" style={{ background: `${cfg.accent}1f` }}>
-              {d.logo === 'mafianight' ? <img src="/mafia-night.webp" alt="" className="w-11 h-11 object-contain" /> : d.logo === 'logic' ? <LogicLogo size={42} label={false} /> : <span className="text-2xl">{d.emoji}</span>}
-            </div>}>
-            <div style={{ paddingBottom: 8 }}>
-              <MatchLauncher cfg={cfg} privacy={['uno', 'www', 'blackout', 'spyfall', 'lies', 'alias', 'vor', 'draw', 'codenames'].includes(sheet)} onDone={() => setSheet(null)} onRecord={() => recordRecent(sheet)} />
-            </div>
-          </Modal>
-        );
-      })()}
+      {sheet && MATCH[sheet] && (
+        <LauncherSheet key={sheet} d={byId(sheet)!} cfg={MATCH[sheet]} onClose={() => setSheet(null)}
+          privacy={['uno', 'www', 'blackout', 'spyfall', 'lies', 'alias', 'vor', 'draw', 'codenames'].includes(sheet)} onRecord={() => recordRecent(sheet)} />
+      )}
 
       {/* Overlays */}
       {voidIqOpen && <Suspense fallback={null}><VoidIQHub onClose={() => setVoidIqOpen(false)} /></Suspense>}
@@ -876,7 +868,7 @@ function GameTile({ d, at, open, isNew, onOpen }: { d: GameDef; at: number; open
 }
 
 /** A big tile for a game people are at right now. The wrapper is a div so the "back to my table" chip is not a button inside a button. */
-function LiveTile({ d, n, tables, mine, reduce, wide, onOpen, onReturn }: { wide: boolean; d: GameDef; n: number; tables: number; mine: boolean; reduce: boolean; onOpen: () => void; onReturn: () => void }) {
+function LiveTile({ d, n, tables, open, mine, reduce, wide, onOpen, onReturn }: { wide: boolean; d: GameDef; n: number; tables: number; open: number; mine: boolean; reduce: boolean; onOpen: () => void; onReturn: () => void }) {
   return (
     <motion.div layout={!reduce} transition={{ type: 'spring', stiffness: 380, damping: 34 }}
       className={`flex flex-col overflow-hidden${wide ? ' vm-gh-wide' : ''}`}
@@ -889,6 +881,7 @@ function LiveTile({ d, n, tables, mine, reduce, wide, onOpen, onReturn }: { wide
           </span>
           <span className="block font-display font-bold text-white" style={{ fontSize: 14, lineHeight: 1.2, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{d.title}</span>
           <span className="block font-mono font-bold truncate" style={{ fontSize: 11, marginTop: 3, color: '#ff8da1' }}>👥 {n}{tables > 0 ? ` · ${tables} მაგიდა` : ''}</span>
+          {open > 0 && <span className="block font-mono font-bold truncate" data-testid={`live-open-${d.id}`} style={{ fontSize: 11, marginTop: 2, color: '#9fe8b8' }}>ღია ოთახი · {open}</span>}
         </span>
       </button>
       {mine && (
@@ -932,7 +925,7 @@ interface LauncherCfg {
   renderRow: (m: any, done: () => void) => JSX.Element;
   extra?: JSX.Element;
   /** A game with its own entry flow (opt-in): drawn instead of the generic play / watch / create screens. */
-  custom?: (p: { onDone: () => void; onRecord: () => void }) => JSX.Element;
+  custom?: (p: { onDone: () => void; onRecord: () => void; host?: EntryHost }) => JSX.Element;
   /** A game that can be watched asks first whether you came to play or to watch. */
   watch?: {
     /** Tables that can be watched. */
@@ -944,9 +937,25 @@ interface LauncherCfg {
   };
 }
 
-function MatchLauncher({ cfg, privacy, onDone, onRecord }: { cfg: LauncherCfg; privacy?: boolean; onDone: () => void; onRecord: () => void }) {
+/** The launcher sheet: one title row and one control. A game with its own entry shows the entry's step in the title and the control goes one step back before it closes. */
+function LauncherSheet({ d, cfg, onClose, privacy, onRecord }: { d: GameDef; cfg: LauncherCfg; onClose: () => void; privacy: boolean; onRecord: () => void }) {
+  const eh = useEntryHost({ title: d.title, sub: d.sub }, onClose);
+  const own = !!cfg.custom;
+  return (
+    <Modal open onClose={own ? eh.onBack : onClose} backArrow={own && eh.title !== d.title} accent={cfg.accent} size="lg" title={own ? eh.title : d.title} subtitle={own ? eh.sub : d.sub}
+      lead={<div className="w-11 h-11 rounded-xl flex items-center justify-center overflow-hidden flex-shrink-0" style={{ background: `${cfg.accent}1f` }}>
+        {d.logo === 'mafianight' ? <img src="/mafia-night.webp" alt="" className="w-11 h-11 object-contain" /> : d.logo === 'logic' ? <LogicLogo size={42} label={false} /> : <span className="text-2xl">{d.emoji}</span>}
+      </div>}>
+      <div style={{ paddingBottom: 8 }}>
+        <MatchLauncher cfg={cfg} privacy={privacy} onDone={onClose} onRecord={onRecord} host={own ? eh.host : undefined} />
+      </div>
+    </Modal>
+  );
+}
+
+function MatchLauncher({ cfg, privacy, onDone, onRecord, host }: { cfg: LauncherCfg; privacy?: boolean; onDone: () => void; onRecord: () => void; host?: EntryHost }) {
   const [mode, setMode] = useState<'choose' | 'play' | 'watch'>(cfg.watch ? 'choose' : 'play');
-  if (cfg.custom) return cfg.custom({ onDone, onRecord });
+  if (cfg.custom) return cfg.custom({ onDone, onRecord, host });
   const create = () => { onRecord(); cfg.onCreate(); onDone(); };
   const join = () => { if (!cfg.joinCode.trim()) return; onRecord(); cfg.onJoin(); onDone(); };
   if (cfg.watch && mode === 'choose') return <PlayOrWatch accent={cfg.accent} onPlay={() => setMode('play')} onWatch={() => setMode('watch')} />;

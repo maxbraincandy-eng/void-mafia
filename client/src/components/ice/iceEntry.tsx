@@ -3,7 +3,7 @@
  * adapter: its accent, its store (room-family, mirrored by roomEntryStore) and the one setting `ice:create` takes
  * (solo, or two teams).
  */
-import { TableEntry, type TableEntryAdapter } from '@/components/ui/tableEntry';
+import { TableEntry, useEntryHost, type TableEntryAdapter } from '@/components/ui/tableEntry';
 import { roomEntryStore } from '@/components/toko/roomEntryStore';
 import { useIceStore } from '@/store/iceStore';
 import type { IceListItem, IceMode, IceWatchItem } from '@/types/ice';
@@ -32,9 +32,10 @@ export const iceAdapter: TableEntryAdapter<Room, Watch> = {
 
 /** The online page inside Polar Push's own frame: back goes to its menu. */
 export function IceEntry({ onBack }: { onBack: () => void }) {
+  const eh = useEntryHost({ title: 'ოთახები', sub: '4 მოთამაშემდე · ხმით' }, onBack);
   const closed = useIceStore(s => s.closed);
   return (
-    <Shell title="ოთახები" sub="4 მოთამაშემდე · ხმით" onClose={onBack} back>
+    <Shell title={eh.title} sub={eh.sub} onClose={eh.onBack} back>
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="mx-auto w-full" style={{ maxWidth: 460, padding: '8px 16px 16px' }}>
           {closed && (
@@ -42,7 +43,7 @@ export function IceEntry({ onBack }: { onBack: () => void }) {
               ოთახი დაიხურა — ბოლო მოთამაშემაც დატოვა.
             </p>
           )}
-          <TableEntry adapter={iceAdapter} onDone={() => {}} onRecord={() => {}} />
+          <TableEntry host={eh.host} adapter={iceAdapter} onDone={() => {}} onRecord={() => {}} />
         </div>
       </div>
     </Shell>

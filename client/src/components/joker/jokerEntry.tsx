@@ -4,7 +4,7 @@
  * Joker's private table is its own setting (`privateTable`, which the server's open-tables list leaves out), so the shared
  * private switch is carried into it here. The server has no spectating: no watch.
  */
-import { TableEntry, type TableEntryAdapter } from '@/components/ui/tableEntry';
+import { TableEntry, type TableEntryAdapter, type EntryHost } from '@/components/ui/tableEntry';
 import { roomEntryStore } from '@/components/toko/roomEntryStore';
 import { usePrivateDraft } from '@/lib/tablePrivacy';
 import { useJokerStore } from '@/store/jokerStore';
@@ -37,6 +37,6 @@ export const jokerAdapter: TableEntryAdapter<Room, Room & { spectatorCount: numb
   codeLength: 7,
 };
 
-export function JokerEntry({ onDone, onRecord }: { onDone: () => void; onRecord: () => void }) {
-  return <TableEntry adapter={jokerAdapter} onDone={onDone} onRecord={onRecord} />;
+export function JokerEntry({ onDone, onRecord, host }: { onDone: () => void; onRecord: () => void; host?: EntryHost }) {
+  return <TableEntry host={host} adapter={jokerAdapter} onDone={onDone} onRecord={onRecord} />;
 }

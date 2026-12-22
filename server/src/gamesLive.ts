@@ -34,7 +34,7 @@ export const GAME_TITLES: Record<string, { title: string; emoji: string }> = {
   whosaid: { title: 'ვინ თქვა?', emoji: '💬' }, www: { title: 'ვინ იქნება მილიონერი', emoji: '❓' }, yavela: { title: 'ყაველას თავგადასავალი', emoji: '🏆' },
 };
 
-export interface LiveCounts { people: Record<string, number>; tables: Record<string, number> }
+export interface LiveCounts { people: Record<string, number>; tables: Record<string, number>; /** public rooms still gathering players (a human at them): the "open tables" of the hub */ open?: Record<string, number> }
 
 /** Count the sockets in the rooms `prefix:*`. A socket in two rooms of one game counts once. */
 export function countLive(rooms: ReadonlyMap<string, ReadonlySet<string>>, hidden: (sid: string) => boolean = () => false): LiveCounts {
@@ -57,6 +57,23 @@ export function countLive(rooms: ReadonlyMap<string, ReadonlySet<string>>, hidde
   return { people, tables };
 }
 
+/** A game's list event name -> the prefix its socket rooms (and the hub tile) use, where they differ. */
+const LIST_PREFIX: Record<string, string> = { spy: 'spyfall', ws: 'whosaid', joker: 'jk', ludo: 'ld' };
+const openByPrefix = new Map<string, number>();
+
+/**
+ * Every game broadcasts its PUBLIC list (`<prefix>:list_update`: private tables are never in it). The hub's "open tables" are
+ * the rooms in the latest such list that are still gathering players and have somebody at them.
+ */
+export function noteList(event: string, payload: unknown): void {
+  if (!event.endsWith(':list_update')) return;
+  const ev = event.slice(0, -':list_update'.length);
+  const prefix = LIST_PREFIX[ev] ?? ev;
+  const n = Array.isArray(payload) ? payload.filter((r: any) => r && (r.status === undefined || r.status === 'lobby' || r.status === 'waiting')).length : 0;
+  if (n > 0) openByPrefix.set(prefix, n); else openByPrefix.delete(prefix);
+  cache = null;
+}
+
 let cache: { at: number; data: LiveCounts } | null = null;
 
 /** The counts, cached 4 s: the Games hub and every moderator panel ask. */
@@ -64,6 +81,7 @@ export function getLiveCounts(io: AnyServer): LiveCounts {
   const now = Date.now();
   if (!cache || now - cache.at > 4000) {
     const data = countLive(io.sockets.adapter.rooms as unknown as Map<string, Set<string>>, isHiddenSocket);
+    data.open = Object.fromEntries(openByPrefix);
     // Classic mafia: people sitting in rooms, bots and the empty not counted.
     try {
       const rooms = getAllRooms();

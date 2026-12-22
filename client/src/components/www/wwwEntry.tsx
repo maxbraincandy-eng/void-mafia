@@ -3,7 +3,7 @@
  * list item carries, and the settings its engine takes (wwwService.createMatch: 10 or 15 questions, 20-120 s of discussion,
  * whether the table may be watched). The two teams are picked in the lobby; the creator is the host, on no team.
  */
-import { TableEntry, type TableEntryAdapter } from '@/components/ui/tableEntry';
+import { TableEntry, type TableEntryAdapter, type EntryHost } from '@/components/ui/tableEntry';
 import { useWWWStore } from '@/store/wwwStore';
 import type { WWWListItem, WWWWatchItem } from '@/types/www';
 
@@ -24,6 +24,6 @@ export const wwwAdapter: TableEntryAdapter<WWWListItem, WWWWatchItem> = {
   ],
 };
 
-export function WWWEntry({ onDone, onRecord }: { onDone: () => void; onRecord: () => void }) {
-  return <TableEntry adapter={wwwAdapter} onDone={onDone} onRecord={onRecord} />;
+export function WWWEntry({ onDone, onRecord, host }: { onDone: () => void; onRecord: () => void; host?: EntryHost }) {
+  return <TableEntry host={host} adapter={wwwAdapter} onDone={onDone} onRecord={onRecord} />;
 }

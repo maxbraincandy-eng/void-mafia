@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { strict as assert } from 'assert';
 import {
-  mergeRooms, roomState, filterRooms, sortRooms, pickQuickJoin, liveToWatch, filtersFor, defaultsOf, clampValue, buildCreateOptions, startBlock, geError, capacityPct,
+  mergeRooms, roomState, filterRooms, sortRooms, roomsToWatch, watchableRooms, filtersFor, defaultsOf, clampValue, buildCreateOptions, startBlock, geError, capacityPct,
   type BaseRoom, type WatchRoom, type CreateField,
 } from './entryLogic';
 
@@ -40,20 +40,25 @@ test('filters and order are the same for every game', () => {
   assert.deepEqual(filtersFor(['waiting', 'playing']).map(f => f.id), ['all', 'waiting', 'playing']);
 });
 
-test('quick join: the fullest open lobby, never running/full/private/mine; none -> null', () => {
-  assert.equal(pickQuickJoin(rooms)!.code, 'W5');
-  assert.equal(pickQuickJoin(rooms, { excludeCode: 'W5' })!.code, 'W2');
-  assert.equal(pickQuickJoin(rooms.filter(r => r.code === 'G1' || r.code === 'F8')), null);
-  assert.equal(pickQuickJoin([]), null);
-  const priv = mergeRooms([room({ code: 'P', isPrivate: true })], []);
-  assert.equal(pickQuickJoin(priv), null);
-  const lobbyFull = [{ ...room({ code: 'X', playerCount: 8 }), spectatorCount: 0, full: false }];
-  assert.equal(pickQuickJoin(lobbyFull), null, 'a lobby with no free seat is not joinable');
+test('REGRESSION: a public lobby with ONE player is in the play list for others (and is the host\'s own room too); private is not', () => {
+  const merged = mergeRooms([room({ code: 'ONE', playerCount: 1, status: 'lobby' }), room({ code: 'PRV', playerCount: 1, status: 'lobby', isPrivate: true })], [], {});
+  assert.deepEqual(merged.map(r => r.code), ['ONE']);
+  assert.equal(roomState(merged[0]!, { isLobby: s => s === 'lobby' }), 'waiting');
+  assert.equal(filterRooms(merged, 'waiting', { isLobby: s => s === 'lobby' }).length, 1);
+  assert.equal(filterRooms(merged, 'all').length, 1, 'the default chip shows it');
 });
 
-test('watch browser: only live games, most watched first; a lobby is not a game', () => {
-  const l = liveToWatch([watch({ code: 'L', status: 'waiting' }), watch({ code: 'A', status: 'writing', spectatorCount: 1 }), watch({ code: 'B', status: 'reveal', spectatorCount: 4 }), watch({ code: 'D', status: 'finished' }), watch({ code: 'Q', status: 'writing', isPrivate: true })]);
-  assert.deepEqual(l.map(r => r.code), ['B', 'A']);
+test('watch browser: every public open room — lobby and running — most useful first; finished/private/hidden are left out', () => {
+  const l = roomsToWatch([watch({ code: 'L', status: 'waiting' }), watch({ code: 'A', status: 'writing', spectatorCount: 1 }), watch({ code: 'B', status: 'reveal', spectatorCount: 4 }), watch({ code: 'D', status: 'finished' }), watch({ code: 'Q', status: 'writing', isPrivate: true }), watch({ code: 'H', status: 'writing' })], { accept: r => r.code !== 'H' });
+  assert.deepEqual(l.map(r => r.code), ['B', 'A', 'L']);
+  const own = roomsToWatch([watch({ code: 'ONE', playerCount: 1, status: 'lobby' })], { isLobby: s => s === 'lobby', isLive: s => s === 'play' });
+  assert.deepEqual(own.map(r => r.code), ['ONE'], 'a lobby with a single player can be watched');
+});
+
+test('watchableRooms: a game without a watch list still shows its open rooms to watch', () => {
+  const w = watchableRooms([room({ code: 'X' }), room({ code: 'Y' })], [watch({ code: 'Y', spectatorCount: 2 })]);
+  assert.deepEqual(w.map(r => r.code).sort(), ['X', 'Y']);
+  assert.equal(w.find(r => r.code === 'Y')!.spectatorCount, 2);
 });
 
 test('capacity', () => {

@@ -12,10 +12,12 @@ interface OverlayProps {
   /** Tapping the dimmed background closes it (default true). */
   dismissible?: boolean; testId?: string; hideClose?: boolean;
   /** Art/avatar shown before the title (a game logo, an icon). */
-  lead?: ReactNode; subtitle?: ReactNode; size?: 'sm' | 'md' | 'lg';
+  lead?: ReactNode; subtitle?: ReactNode;
+  /** The one control at the head is a back arrow (it still calls onClose): a sheet showing a step of a flow. */
+  backArrow?: boolean; size?: 'sm' | 'md' | 'lg';
 }
 
-function Overlay({ kind, open, onClose, title, accent, footer, children, dismissible = true, testId, hideClose, lead, subtitle, size }: OverlayProps & { kind: 'sheet' | 'modal' }) {
+function Overlay({ kind, open, onClose, title, accent, footer, children, dismissible = true, testId, hideClose, lead, subtitle, size, backArrow }: OverlayProps & { kind: 'sheet' | 'modal' }) {
   const { mounted, closing } = usePresence(open);
   const ref = useOverlay(mounted && !closing, onClose);
   const vh = useVisualViewportHeight(mounted);
@@ -33,7 +35,7 @@ function Overlay({ kind, open, onClose, title, accent, footer, children, dismiss
           <div className="vmk-ovhead" style={kind === 'modal' ? { paddingTop: 12 } : undefined}>
             {lead}
             <div style={{ flex: 1, minWidth: 0 }}><h2 id={tid}>{title}</h2>{subtitle && <small className="vmk-sub">{subtitle}</small>}</div>
-            {!hideClose && <IconButton icon="close" label="დახურვა" variant="soft" onClick={onClose} />}
+            {!hideClose && <IconButton icon={backArrow ? 'back' : 'close'} label={backArrow ? 'უკან' : 'დახურვა'} variant="soft" onClick={onClose} />}
           </div>
         )}
         <div className="vmk-ovbody">{children}</div>

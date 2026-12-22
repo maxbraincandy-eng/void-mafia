@@ -2,7 +2,7 @@
  * ალიასი — the way in. The flow itself is the shared table entry (components/ui/tableEntry); this file is Alias's adapter:
  * its accent, what its list item carries, and the settings its engine takes (aliasService.createMatch clamps to the same ranges).
  */
-import { TableEntry, type TableEntryAdapter } from '@/components/ui/tableEntry';
+import { TableEntry, type TableEntryAdapter, type EntryHost } from '@/components/ui/tableEntry';
 import { useAliasStore } from '@/store/aliasStore';
 import type { AliasListItem, AliasWatchItem } from '@/types/alias';
 import { CREATE_OPTIONS, notVor } from './aliasRooms';
@@ -22,6 +22,6 @@ export const aliasAdapter: TableEntryAdapter<AliasListItem, AliasWatchItem> = {
   ],
 };
 
-export function AliasEntry({ onDone, onRecord }: { onDone: () => void; onRecord: () => void }) {
-  return <TableEntry adapter={aliasAdapter} onDone={onDone} onRecord={onRecord} />;
+export function AliasEntry({ onDone, onRecord, host }: { onDone: () => void; onRecord: () => void; host?: EntryHost }) {
+  return <TableEntry host={host} adapter={aliasAdapter} onDone={onDone} onRecord={onRecord} />;
 }

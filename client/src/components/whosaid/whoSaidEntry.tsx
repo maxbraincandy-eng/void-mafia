@@ -7,7 +7,7 @@
 import { create } from 'zustand';
 import { socket } from '@/lib/socket';
 import { withPrivacy } from '@/lib/tablePrivacy';
-import { TableEntry, type TableEntryAdapter } from '@/components/ui/tableEntry';
+import { TableEntry, type TableEntryAdapter, type EntryHost } from '@/components/ui/tableEntry';
 import type { BaseRoom, WatchRoom } from '@/components/ui/tableEntry';
 
 interface WsListItem { id: string; code: string; hostName: string; players: number; maxPlayers: number; status: string }
@@ -53,6 +53,6 @@ export const whoSaidAdapter: TableEntryAdapter<BaseRoom, WatchRoom> = {
   createFields: [],
 };
 
-export function WhoSaidEntry({ onDone, onRecord }: { onDone: () => void; onRecord: () => void }) {
-  return <TableEntry adapter={whoSaidAdapter} onDone={onDone} onRecord={onRecord} />;
+export function WhoSaidEntry({ onDone, onRecord, host }: { onDone: () => void; onRecord: () => void; host?: EntryHost }) {
+  return <TableEntry host={host} adapter={whoSaidAdapter} onDone={onDone} onRecord={onRecord} />;
 }

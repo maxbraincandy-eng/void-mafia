@@ -1,24 +1,24 @@
 /**
  * TableEntry — the one way into a table game, drawn inside the hub's launcher sheet:
- *   entry (play / watch / quick) → room browser (filters, quick join, join by code) → room preview → join
+ *   entry (play / watch) → room browser (filters, create, join by code) → room preview → join
  *                                → watch browser (live games) → watch
  *                                → create room (only the settings the game's engine takes + the private switch)
  * Everything shown is the server's real data (`<prefix>:list` pushed over the socket, `<prefix>:watch_list` polled while
  * it is open). Joining and watching are the store's actions; nothing here can give a watcher a player's powers.
  * A game adopts it with an adapter object (see docs/table-entry.md).
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { PrivateToggle } from '@/components/ui/TablePrivacy';
 import { NumberStepper, SegmentedControl, Toggle } from '@/components/ui/kit';
 import { useAuthStore } from '@/store/authStore';
 import type { AnyAdapter, EntryTexts } from './adapter';
 import {
-  NO_ROOM_MESSAGE, buildCreateOptions, defaultsOf, filterRooms, filtersFor, geError, liveToWatch, mergeRooms, pickQuickJoin, roomState, sortRooms,
+  buildCreateOptions, defaultsOf, filterRooms, filtersFor, geError, mergeRooms, roomState, roomsToWatch, sortRooms, watchableRooms,
   type BrowseRoom, type CreateField, type CreateValues, type RoomChip, type RoomFilter,
 } from './entryLogic';
 import {
-  CapacityBar, Chips, ChipGlyph, EmptyState, ErrorNote, EntryThemeProvider, IcBolt, IcChevron, IcEye, IcGamepad, IcPlus, IcUsers, Meta, OnlineDot, RoomCard, ScreenHeader, Skeleton, StatusBadge, PrivateBadge, useEntryTheme,
+  CapacityBar, Chips, ChipGlyph, EmptyState, ErrorNote, EntryThemeProvider, IcChevron, IcEye, IcGamepad, IcPlus, IcUsers, Meta, OnlineDot, RoomCard, ScreenHeader, Skeleton, StatusBadge, PrivateBadge, useEntryTheme,
 } from './ui';
 
 type View = 'entry' | 'browse' | 'preview' | 'watch' | 'create';
@@ -30,16 +30,37 @@ const defaultTexts = (name: string): EntryTexts => ({
   createTitle: 'ახალი ოთახის შექმნა',
 });
 
-export function TableEntry({ adapter, onDone, onRecord }: { adapter: AnyAdapter; onDone: () => void; onRecord: () => void }) {
+/** What a game's own shell (a full-screen frame with its own header and back button) needs to host the entry without a second header. */
+export interface EntryNav {
+  /** One step back inside the entry (watch/browse/create/preview -> the step before). False at the root: the shell then leaves the game overlay. */
+  back: () => boolean;
+}
+export interface EntryHost {
+  /** The entry draws no header of its own (title + back); the shell shows `onStep` and calls `nav.current.back()` from its back button. */
+  bare: true;
+  nav: MutableRefObject<EntryNav | null>;
+  /** The title/subtitle of the step now on screen; null at the root step. */
+  onStep: (s: { title: string; sub?: string } | null) => void;
+}
+
+export function TableEntry({ adapter, onDone, onRecord, host }: { adapter: AnyAdapter; onDone: () => void; onRecord: () => void; host?: EntryHost }) {
   const accent2 = adapter.accent2 ?? '#7c3aed';
   return (
     <EntryThemeProvider value={{ prefix: adapter.prefix, accent: adapter.accent, accent2 }}>
-      <EntryBody adapter={adapter} onDone={onDone} onRecord={onRecord} />
+      <EntryBody adapter={adapter} onDone={onDone} onRecord={onRecord} host={host} />
     </EntryThemeProvider>
   );
 }
 
-function EntryBody({ adapter, onDone, onRecord }: { adapter: AnyAdapter; onDone: () => void; onRecord: () => void }) {
+/** The state a shell keeps to host an entry: its header text follows the step, its back button goes one step back first. */
+export function useEntryHost(root: { title: string; sub?: string }, onExit: () => void): { host: EntryHost; title: string; sub?: string; onBack: () => void } {
+  const nav = useRef<EntryNav | null>(null);
+  const [step, setStep] = useState<{ title: string; sub?: string } | null>(null);
+  const host = useMemo<EntryHost>(() => ({ bare: true, nav, onStep: setStep }), []);
+  return { host, title: step?.title ?? root.title, sub: step ? step.sub : root.sub, onBack: () => { if (!nav.current?.back()) onExit(); } };
+}
+
+function EntryBody({ adapter, onDone, onRecord, host }: { adapter: AnyAdapter; onDone: () => void; onRecord: () => void; host?: EntryHost }) {
   const { prefix, accent, grad, card } = useEntryTheme();
   const T = { ...defaultTexts(adapter.name), ...adapter.texts };
   const canWatch = adapter.canWatch !== false;
@@ -55,11 +76,10 @@ function EntryBody({ adapter, onDone, onRecord }: { adapter: AnyAdapter; onDone:
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [noRoom, setNoRoom] = useState(false);
   const [code, setCode] = useState('');
 
   const rooms = useMemo(() => merge(matchList, watchList), [merge, matchList, watchList]);
-  const live = useMemo(() => liveToWatch(watchList, { accept: adapter.accept, ...rules }), [watchList, adapter, rules]);
+  const live = useMemo(() => roomsToWatch(watchableRooms(matchList, watchList), { accept: adapter.accept, ...rules }), [matchList, watchList, adapter, rules]);
   const chipsOf = (r: BrowseRoom<any>): RoomChip[] => adapter.roomChips(r);
 
   // The rooms are pushed (`<prefix>:list_update`); the watch list (which also knows the full rooms and the audience) is asked for.
@@ -72,8 +92,26 @@ function EntryBody({ adapter, onDone, onRecord }: { adapter: AnyAdapter; onDone:
     return () => window.clearInterval(iv);
   }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const go = (v: View) => { st().clearError(); setNote(null); setNoRoom(false); setView(v); };
+  const go = (v: View) => { st().clearError(); setNote(null); setView(v); };
   const say = geError(note ?? error);
+
+  // Inside a game's own shell the shell owns the header and the back button: this reports the step, answers `back()`, and draws no header.
+  const parent: Record<View, View | null> = { entry: null, browse: 'entry', watch: 'entry', preview: 'browse', create: 'browse' };
+  useEffect(() => {
+    if (!host) return;
+    host.nav.current = { back: () => { const p = parent[view]; if (!p) return false; go(p); return true; } };
+    return () => { host.nav.current = null; };
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!host) return;
+    const t: Record<View, { title: string; sub?: string } | null> = {
+      entry: null, browse: { title: T.browseTitle, sub: T.browseSub }, watch: { title: 'მიმდინარე თამაშები', sub: `უყურე ${adapter.name}-ის ღია ოთახებს და თამაშებს.` },
+      preview: { title: 'ოთახის დეტალები', sub: 'გადაამოწმე და შეუერთდი.' }, create: { title: T.createTitle, sub: 'შენ იქნები ოთახის მფლობელი.' },
+    };
+    host.onStep(t[view]);
+  }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
+  const head = (title: string, subtitle: string, onBack: () => void, right?: React.ReactNode) =>
+    host ? null : <ScreenHeader title={title} subtitle={subtitle} onBack={onBack} right={right} />;
 
   /** Sit down at a room (or on its waiting list). Stays open when it did not work, so the reason can be read. */
   const join = async (r: { code: string }) => {
@@ -92,30 +130,19 @@ function EntryBody({ adapter, onDone, onRecord }: { adapter: AnyAdapter; onDone:
     setBusy(null);
     if (ok) { onRecord(); onDone(); } else { setNote(st().error ?? 'Cannot watch'); void refresh(); }
   };
-  const quickJoin = async () => {
-    setNote(null); setNoRoom(false);
-    await refresh();
-    const pick = pickQuickJoin(merge(st().matchList, st().watchList), rules);
-    if (!pick) { setNoRoom(true); return; }
-    await join(pick);
-  };
-
   // ── entry ──
   if (view === 'entry') {
     return (
       <div className="space-y-3" data-testid={`${prefix}-entry`}>
         <EntryCard icon={<IcGamepad />} title={T.playTitle} text={T.playText} action={T.playAction} onClick={() => go('browse')} testId={`${prefix}-entry-play`} primary />
         {canWatch && <EntryCard icon={<IcEye />} title={T.watchTitle} text={T.watchText} action={T.watchAction} onClick={() => go('watch')} testId={`${prefix}-entry-watch`} />}
-        <button onClick={() => { go('browse'); void quickJoin(); }} data-testid={`${prefix}-entry-quick`} className="w-full h-11 rounded-2xl flex items-center justify-center gap-2 font-display font-bold text-[13.5px] text-white/85 active:scale-[0.98] transition-transform" style={{ ...card, borderRadius: 16 }}>
-          <span style={{ color: accent }}><IcBolt /></span>სწრაფი შესვლა
-        </button>
       </div>
     );
   }
 
   // ── create ──
   if (view === 'create') {
-    return <CreateRoom adapter={adapter} title={T.createTitle} onBack={() => go('browse')} busy={isLoading} error={say}
+    return <CreateRoom adapter={adapter} title={T.createTitle} bare={!!host} onBack={() => go('browse')} busy={isLoading} error={say}
       onCreate={async o => { st().clearError(); await st().createMatch(name, o); if (!st().error) { onRecord(); onDone(); } }} />;
   }
 
@@ -125,7 +152,7 @@ function EntryBody({ adapter, onDone, onRecord }: { adapter: AnyAdapter; onDone:
     const s = roomState(cur, rules);
     return (
       <div data-testid={`${prefix}-preview`}>
-        <ScreenHeader title="ოთახის დეტალები" subtitle="გადაამოწმე და შეუერთდი." onBack={() => go('browse')} />
+        {head('ოთახის დეტალები', 'გადაამოწმე და შეუერთდი.', () => go('browse'))}
         <div className="p-4 space-y-3.5" style={card}>
           <div className="flex items-start gap-2">
             <div className="flex-1 min-w-0">
@@ -158,17 +185,17 @@ function EntryBody({ adapter, onDone, onRecord }: { adapter: AnyAdapter; onDone:
   if (view === 'watch') {
     return (
       <div data-testid={`${prefix}-watch-browser`}>
-        <ScreenHeader title="მიმდინარე თამაშები" subtitle={`უყურე ${adapter.name}-ის მიმდინარე თამაშებს.`} onBack={() => go('entry')} right={<OnlineDot />} />
+        {head('მიმდინარე თამაშები', `უყურე ${adapter.name}-ის ღია ოთახებს და თამაშებს.`, () => go('entry'), <OnlineDot />)}
         <div className="flex items-center gap-2 mb-3 px-3 py-2 rounded-xl font-mono text-[12px] text-white/70" style={{ background: `${accent}10`, border: `1px solid ${accent}30` }}>
           <IcEye size={15} />უყურებ და უსმენ — შენი ხმა არავის ესმის.
         </div>
         {say && <div className="mb-3"><ErrorNote text={say} onRetry={() => void refresh()} /></div>}
         {!loaded ? <Skeleton rows={2} /> : live.length === 0 ? (
-          <EmptyState icon={<IcEye size={24} />} title="ამჟამად თამაშები არ მიმდინარეობს" text="როგორც კი თამაში დაიწყება, აქ გამოჩნდება მიმდინარე ოთახები." />
+          <EmptyState icon={<IcEye size={24} />} title="ამჟამად ღია ოთახები არ არის" text="როგორც კი ვინმე ოთახს შექმნის ან თამაშს დაიწყებს, აქ გამოჩნდება." />
         ) : (
           <div className="space-y-2.5">
             {live.map(w => (
-              <RoomCard key={w.id} room={{ ...w, full: false }} chips={chipsOf({ ...w, full: false } as any)} rules={rules} actionLabel={busy === w.code ? '…' : 'თამაშის ყურება'} disabledAction={!!busy} onAction={() => void watch(w.code)} />
+              <RoomCard key={w.id} room={{ ...w, full: false }} chips={chipsOf({ ...w, full: false } as any)} rules={rules} actionLabel={busy === w.code ? '…' : 'ყურება'} disabledAction={!!busy} onAction={() => void watch(w.code)} />
             ))}
           </div>
         )}
@@ -182,21 +209,10 @@ function EntryBody({ adapter, onDone, onRecord }: { adapter: AnyAdapter; onDone:
   const counts = (f: RoomFilter) => filterRooms(rooms, f, rules).length;
   return (
     <div data-testid={`${prefix}-browser`}>
-      <ScreenHeader title={T.browseTitle} subtitle={T.browseSub} onBack={() => go('entry')} right={<OnlineDot />} />
-      <div className="flex gap-2 mb-3">
-        <button onClick={() => void quickJoin()} disabled={!!busy} data-testid={`${prefix}-quick-join`} className="flex-1 h-11 rounded-2xl flex items-center justify-center gap-2 font-display font-bold text-[13.5px] text-white active:scale-[0.98] transition-transform disabled:opacity-60" style={{ background: grad }}>
-          <IcBolt />სწრაფი შესვლა
-        </button>
-        <button onClick={() => go('create')} data-testid={`${prefix}-create-open`} className="px-4 h-11 rounded-2xl flex items-center justify-center gap-1.5 font-display font-bold text-[13.5px] text-white active:scale-[0.98] transition-transform" style={{ border: `1px solid ${accent}80`, background: `${accent}14` }}>
-          <IcPlus />შექმნა
-        </button>
-      </div>
-      {noRoom && (
-        <div className="mb-3 px-3.5 py-3 rounded-2xl" data-testid={`${prefix}-no-room`} style={{ background: 'rgba(245,197,66,0.08)', border: '1px solid rgba(245,197,66,0.4)' }}>
-          <p className="font-mono text-[12.5px]" style={{ color: '#f5d77a' }}>{NO_ROOM_MESSAGE}</p>
-          <button onClick={() => go('create')} className="mt-2 px-4 h-11 rounded-full font-display font-bold text-[13px] text-white" style={{ background: grad }}>ახალი ოთახის შექმნა</button>
-        </div>
-      )}
+      {head(T.browseTitle, T.browseSub, () => go('entry'), <OnlineDot />)}
+      <button onClick={() => go('create')} data-testid={`${prefix}-create-open`} className="w-full mb-3 h-11 rounded-2xl flex items-center justify-center gap-1.5 font-display font-bold text-[13.5px] text-white active:scale-[0.98] transition-transform" style={{ background: grad }}>
+        <IcPlus />შექმნა
+      </button>
       <div className="flex gap-1.5 mb-3 overflow-x-auto pb-1 -mx-1 px-1" style={{ scrollbarWidth: 'none' }} role="tablist" aria-label="ოთახების ფილტრი" data-testid={`${prefix}-filters`}>
         {filtersFor(adapter.filters).map(f => {
           const on = filter === f.id;
@@ -274,14 +290,14 @@ function CodeRow({ value, onChange, label, busy, onGo, max = 6 }: { value: strin
   );
 }
 
-function CreateRoom({ adapter, title, onBack, onCreate, busy, error }: { adapter: AnyAdapter; title: string; onBack: () => void; busy: boolean; error: string | null; onCreate: (o: CreateValues) => Promise<void> }) {
+function CreateRoom({ adapter, title, bare, onBack, onCreate, busy, error }: { adapter: AnyAdapter; title: string; bare: boolean; onBack: () => void; busy: boolean; error: string | null; onCreate: (o: CreateValues) => Promise<void> }) {
   const { prefix, accent, grad, card } = useEntryTheme();
   const fields = adapter.createFields as readonly CreateField[];
   const [values, setValues] = useState<CreateValues>(() => defaultsOf(fields));
   const set = (k: string, v: number | string | boolean) => setValues(p => ({ ...p, [k]: v }));
   return (
     <div data-testid={`${prefix}-create`}>
-      <ScreenHeader title={title} subtitle="შენ იქნები ოთახის მფლობელი." onBack={onBack} />
+      {!bare && <ScreenHeader title={title} subtitle="შენ იქნები ოთახის მფლობელი." onBack={onBack} />}
       <div className="space-y-4 p-4" style={card}>
         {fields.map(f => <FieldRow key={f.key} f={f} value={values[f.key]} onChange={v => set(f.key, v)} />)}
         <PrivateToggle accent={accent} />

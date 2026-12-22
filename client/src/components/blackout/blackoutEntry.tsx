@@ -2,7 +2,7 @@
  * Blackout — the way in, on the shared table entry (components/ui/tableEntry). Match-family store, mirrored by
  * roomEntryStore. `blackout:create` takes the seat count (4-12, 8 by default); the server has no spectating, so no watch.
  */
-import { TableEntry, type TableEntryAdapter } from '@/components/ui/tableEntry';
+import { TableEntry, type TableEntryAdapter, type EntryHost } from '@/components/ui/tableEntry';
 import { roomEntryStore } from '@/components/toko/roomEntryStore';
 import { useBlackoutStore } from '@/store/blackoutStore';
 import type { BlackoutListItem } from '@/types/blackout';
@@ -26,6 +26,6 @@ export const blackoutAdapter: TableEntryAdapter<Room, Room & { spectatorCount: n
   ],
 };
 
-export function BlackoutEntry({ onDone, onRecord }: { onDone: () => void; onRecord: () => void }) {
-  return <TableEntry adapter={blackoutAdapter} onDone={onDone} onRecord={onRecord} />;
+export function BlackoutEntry({ onDone, onRecord, host }: { onDone: () => void; onRecord: () => void; host?: EntryHost }) {
+  return <TableEntry host={host} adapter={blackoutAdapter} onDone={onDone} onRecord={onRecord} />;
 }

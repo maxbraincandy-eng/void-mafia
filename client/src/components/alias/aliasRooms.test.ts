@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'assert';
-import { mergeRooms, roomState, capacityPct, filterRooms, sortRooms, pickQuickJoin, liveToWatch, CREATE_OPTIONS, geError, type BrowseRoom } from './aliasRooms';
+import { mergeRooms, roomState, capacityPct, filterRooms, sortRooms, roomsToWatch, CREATE_OPTIONS, geError, type BrowseRoom } from './aliasRooms';
 import { seatOffer, canTakeSeat } from '../../lib/tableSeat';
 import type { AliasListItem, AliasWatchItem } from '@/types/alias';
 
@@ -40,16 +40,9 @@ test('filters', () => {
   assert.deepEqual(sortRooms(rooms).map(r => r.code), ['W5', 'W2', 'R4', 'F8']);
 });
 
-test('quick join: the fullest lobby with a seat; none -> null (never creates); not the room I am in; not running, not full', () => {
-  assert.equal(pickQuickJoin(rooms)!.code, 'W5');
-  assert.equal(pickQuickJoin(rooms, { excludeCode: 'W5' })!.code, 'W2');
-  assert.equal(pickQuickJoin(rooms.filter(r => r.code === 'R4' || r.code === 'F8')), null);
-  assert.equal(pickQuickJoin([]), null);
-});
-
-test('watch browser: only games in play, the most watched first', () => {
-  const l = liveToWatch([watch({ code: 'L1', status: 'waiting' }), watch({ code: 'P1', status: 'play', spectatorCount: 1 }), watch({ code: 'P2', status: 'play', spectatorCount: 4 }), watch({ code: 'V', pack: 'vor', status: 'play' })]);
-  assert.deepEqual(l.map(r => r.code), ['P2', 'P1']);
+test('watch browser: lobbies AND games in play (not finished, not vor), running first then most watched', () => {
+  const l = roomsToWatch([watch({ code: 'L1', status: 'waiting' }), watch({ code: 'P1', status: 'play', spectatorCount: 1 }), watch({ code: 'P2', status: 'play', spectatorCount: 4 }), watch({ code: 'V', pack: 'vor', status: 'play' }), watch({ code: 'D', status: 'finished' })]);
+  assert.deepEqual(l.map(r => r.code), ['P2', 'P1', 'L1']);
 });
 
 test('create options stay inside what the engine accepts', () => {
