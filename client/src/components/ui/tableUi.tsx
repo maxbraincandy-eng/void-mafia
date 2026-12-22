@@ -10,6 +10,7 @@ import type { Nudge, TableNotice as Notice } from '@/store/tableExtras';
 import { isBotId } from '@/store/tableExtras';
 import type { SeatOffer } from '@/lib/tableSeat';
 import { Icon, Modal, Button, IconButton, Toast, RoomRow, StatusPill } from '@/components/ui/kit';
+import { WatchReg, DockSlot } from '@/components/ui/RoomDoor';
 
 /**
  * The pieces of a table that are the same in every table game: the eye with how many are watching and the sheet
@@ -55,20 +56,13 @@ export function AdminsHere({ ids }: { ids: ReadonlyArray<string | null | undefin
 }
 
 /**
- * The eye and how many are looking: shown to everybody at the table, the players above all. With `ids` the
- * admins-here pill sits right before it (and stays even when nobody is watching).
+ * The eye and how many are looking, for everybody at the table: the count rides on the room menu's button and the list is a
+ * row of that menu (see `ExitMenu`). With `ids` the admins-here pill still sits in the header (even when nobody is watching).
  */
-export function WatchBadge({ count, onClick, accent = '#4d9fff', ids }: { count: number; onClick: () => void; accent?: string; ids?: ReadonlyArray<string | null | undefined> }) {
-  const eye = count > 0 ? (
-    <button onClick={onClick} aria-label={`მაყურებლები: ${count}`}
-      className="vmk vmk-hit flex items-center gap-1.5 px-3 h-10 rounded-full active:scale-95 transition-transform"
-      style={{ background: `${accent}1f`, border: `1px solid ${accent}66` }}>
-      <EyeIcon size={15} color={accent} />
-      <span className="font-mono text-[12px] text-white">{count}</span>
-    </button>
-  ) : null;
-  if (!ids) return eye;
-  return <>{<AdminsHere ids={ids} />}{eye}</>;
+export function WatchBadge({ count, onClick, ids }: { count: number; onClick: () => void; accent?: string; ids?: ReadonlyArray<string | null | undefined> }) {
+  // The eye itself lives in the room menu (and as a count on its button): this hands it the count and the way to open the list.
+  // It is also where the top bar keeps 😊 / 💬 (`DockSlot`), so every room's header has them at its right edge.
+  return <><WatchReg count={count} onOpen={onClick} />{ids && <AdminsHere ids={ids} />}<DockSlot /></>;
 }
 
 /**

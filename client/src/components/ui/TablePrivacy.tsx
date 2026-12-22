@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { socket, emitWithAck } from '@/lib/socket';
 import { usePrivateDraft } from '@/lib/tablePrivacy';
+import { MenuRow } from '@/components/ui/MenuRow';
 import { Icon, Modal, Button, Toggle, Card } from '@/components/ui/kit';
 
 /**
@@ -40,7 +41,7 @@ export function useTablePrivacy(prefix: string, matchId: string, hostId?: string
   return v;
 }
 
-export function PrivacyChip({ prefix, matchId, meId, hostId, accent = '#4d9fff', size = 34 }: { prefix: string; matchId: string; meId: string; hostId: string; accent?: string; size?: number }) {
+export function PrivacyChip({ prefix, matchId, meId, hostId, accent = '#4d9fff', size = 34, row }: { prefix: string; matchId: string; meId: string; hostId: string; accent?: string; size?: number; /** A row of the room menu instead of a round chip. */ row?: boolean }) {
   const v = useTablePrivacy(prefix, matchId, hostId);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -59,11 +60,16 @@ export function PrivacyChip({ prefix, matchId, meId, hostId, accent = '#4d9fff',
   const copy = () => { try { void navigator.clipboard?.writeText(v.code ?? ''); setCopied(true); window.setTimeout(() => setCopied(false), 1500); } catch { /* no clipboard */ } };
   return (
     <>
+      {row ? (
+        <MenuRow testId="privacy-chip" icon={v.isPrivate ? 'lock' : 'globe'} title={v.isPrivate ? 'პირადი ოთახი' : 'ღია ოთახი'} onClick={() => setOpen(true)}
+          hint={v.isPrivate ? 'კოდი და პარამეტრები' : 'პირადად გადაქცევა'} />
+      ) : (
       <button onClick={() => setOpen(true)} data-testid="privacy-chip" aria-label={v.isPrivate ? 'პირადი ოთახი' : 'ღია ოთახი — პირადად გადაქცევა'} title={v.isPrivate ? 'პირადი ოთახი' : 'ღია ოთახი'}
         className="vmk vmk-hit flex items-center justify-center active:scale-90 transition-transform"
         style={{ width: size, height: size, borderRadius: size / 2, flexShrink: 0, color: v.isPrivate ? accent : 'rgba(255,255,255,0.75)', background: v.isPrivate ? `${accent}26` : 'rgba(255,255,255,0.05)', border: `1px solid ${v.isPrivate ? accent : 'rgba(255,255,255,0.2)'}`, pointerEvents: 'auto' }}>
         <Icon name={v.isPrivate ? 'lock' : 'globe'} size={size > 36 ? 20 : 17} />
       </button>
+      )}
       <Modal open={open} onClose={() => setOpen(false)} accent={accent} testId="privacy-sheet" title={v.isPrivate ? 'პირადი ოთახი' : 'ღია ოთახი'}
         lead={<span style={{ color: accent, display: 'inline-flex' }}><Icon name={v.isPrivate ? 'lock' : 'globe'} size={22} /></span>}
         footer={<Button variant="secondary" onClick={() => setOpen(false)} data-testid="privacy-close">დახურვა</Button>}>

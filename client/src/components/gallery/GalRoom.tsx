@@ -7,7 +7,7 @@ import { useGameDock } from '@/store/gameDockStore';
 import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
-import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
+import { DoorButton, ExitMenu, RoomPill, SlotMic, toneOf } from '@/components/ui/RoomDoor';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { WatchBadge, WatchersSheet, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
@@ -387,9 +387,10 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     <div className="flex flex-col h-full min-h-0" data-testid="gal-round">
       <div className="flex items-center flex-shrink-0" style={{ gap: 8, padding: 'calc(env(safe-area-inset-top, 0px) + 8px) 12px 4px' }}>
         <DoorButton onClick={() => setExit(true)} style={{ flexShrink: 0 }} />
-        <div className="flex-1 min-w-0">{room.phase !== 'count' && <Banner room={room} />}</div>
+        <div className="flex-1 min-w-0" />
         {eye}
       </div>
+      {room.phase !== 'count' && <div style={{ padding: '0 12px 4px' }}><Banner room={room} /></div>}
       <Faces room={room} emotes={emotes} meId={meId} onPick={pickPlayer} />
       <div className="flex-1 min-h-0 overflow-y-auto">
         {room.phase === 'count' && <Count room={room} stateAt={stateAt} />}
@@ -398,12 +399,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
         {room.phase === 'reveal' && <Reveal room={room} stateAt={stateAt} meId={meId} />}
         {canPlay && <div style={{ padding: '0 12px 16px' }}><EmoteDock onShout={shout} /></div>}
       </div>
-      {voiceOn && !amSpectator && (
-        <button onClick={lk.toggleMic} disabled={!lk.connected || lk.dead || lk.forceMuted} aria-label="მიკროფონი" className="absolute disabled:opacity-40"
-          style={{ right: 10, bottom: 'calc(env(safe-area-inset-bottom, 0px) + 70px)', width: 44, height: 44, borderRadius: 22, fontSize: 19, background: lk.micEnabled ? 'rgba(34,211,107,0.92)' : 'rgba(18,8,29,0.9)', border: `1px solid ${C.line}`, zIndex: 5 }}>
-          {lk.micEnabled ? '🎙' : '🔇'}
-        </button>
-      )}
+      {voiceOn && !amSpectator && <SlotMic on={lk.micEnabled} enabled={lk.connected && !lk.dead && !lk.forceMuted} toggle={lk.toggleMic} />}
     </div>,
   );
 }

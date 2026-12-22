@@ -37,8 +37,11 @@ Ranked by how visible they are:
 11. **320 px layout**: UNO lobby (`uno-320-2step.png`) renders its room code as a vertical column of single letters and
     the logo overlaps the status dot; Alias create step needs inner scroll (fine) but chips wrap to 3 lines.
     No horizontal page overflow was found in any game at 320 (all `overflowX 0`).
-12. **Floating elements over inputs**: fixed bottom chat/emoji bar vs. in-game inputs (Alias already moved to the top
-    bar; other games still use the bottom bar through `TableDock` when `slot` is not given).
+12. **Floating elements over inputs**: fixed bottom chat/emoji bar and the red "დასრულება" pill vs. in-game inputs.
+    Fixed: every room has ONE top-left menu button (`DoorButton` -> `ExitMenu` in `ui/RoomDoor.tsx`: home, watchers list,
+    privacy, return to lobby, end game (host), leave) and `TableDock` draws 😊 / 💬 into the `DockSlot` that the shared
+    `WatchBadge` puts at the right of every room header (`store/roomChrome.ts` links dock, eye and slot). The bottom
+    cluster only remains as a fallback for a screen that has no slot.
 
 ### Per game (top finding first)
 
@@ -90,8 +93,7 @@ swallows touch events so tab-swipe handlers behind it do not fire), `TopBar`, `S
 - **Hub (`GamesTab`)**: launcher is a kit `Modal` (was a hand-built framer overlay); create / join-by-code use
   `Button` + `CodeInput` (48 px, 16 px); all 14 room rows are `RoomRow` + one 44 px action (status pills, players icon,
   readable code); numeric pickers are `Chip`; search field uses line icons and a 44 px clear; tile captions 10 -> 11 px.
-- **Shared table kit**: `PrivateToggle` / `PrivacyChip` (+ its sheet), `TableDock` (chat/emoji/end/return chips get a
-  44 px hit area, 44 px chat inputs, terminate-confirm is a `Modal`, emoji glyphs -> icons), `WatchersSheet`,
+- **Shared table kit**: `PrivateToggle` / `PrivacyChip` (+ its sheet), `TableDock` (chat/emoji chips live in the top bar, end / return / privacy are rows of the room menu, 44 px chat inputs, terminate-confirm is a `Modal`, emoji glyphs -> icons), `WatchersSheet`,
   `SpectatorBanner` / `TakeSeatBar`, `TableToasts`, `TableNotice` (host-removed), `PlayerMenu`, `TableWatchRow`,
   bot add / remove / line, and `GameInviteOverlay` (now Georgian, kit buttons).
 - Added `data-testid`s: `invite-accept`, `invite-reject`, `watchers-sheet`, `player-menu`.

@@ -402,8 +402,6 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   const [profileId, setProfileId] = useState<string | null>(null);
   const [say, setSay] = useState<string | null>(null);
   // The top bar's own slots for the table dock (chat / reactions / host's end-game): nothing floats over the dice row.
-  const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
-  const [endSlot, setEndSlot] = useState<HTMLElement | null>(null);
 
   const { enabled: voiceOn } = useLiveKitGate();
   const lk = useLivekitRoomVoice({ roomId: room ? `lk_${room.id}` : null, identity: profile?.id ?? null, active: voiceOn && !!room, listenOnly: amSpectator });
@@ -418,7 +416,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   const isHost = room.hostId === meId;
   const canAct = !amSpectator && room.myColor !== null;
 
-  const eye = <><WatchBadge count={room.spectators.length} ids={[...room.seats.map(p => p.userId), ...room.spectators.map(w => w.userId)]} onClick={() => setWatchers(true)} accent={ACCENT} /><span ref={setBarSlot} className="flex items-center" style={{ gap: 6 }} /><span ref={setEndSlot} className="flex items-center" /></>;
+  const eye = <><WatchBadge count={room.spectators.length} ids={[...room.seats.map(p => p.userId), ...room.spectators.map(w => w.userId)]} onClick={() => setWatchers(true)} accent={ACCENT} /></>;
   const voiceBar = voiceOn ? <div style={{ padding: '0 12px 6px' }}><LiveKitVoiceBarView voice={lk} listenOnlyLabel="🎧 მხოლოდ მოსმენა" /></div> : null;
   const pickPerson = (p: Person & { bot?: boolean }, isPlayer: boolean) =>
     setMenuFor({ userId: p.userId, nickname: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, isPlayer, isHost: p.userId === room.hostId });
@@ -438,7 +436,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     <>
       <style>{LK_CSS}</style>
       <RoomGuide game="lk" accent={ACCENT} spectator={amSpectator} phase={room.status === 'lobby' ? 'lobby' : room.status === 'results' ? 'over' : 'playing'} />
-      <TableDock prefix="lk" matchId={room.id} meId={meId} hostId={room.hostId} canModerate={!!room.canModerate} playing={room.status !== 'lobby' && room.status !== 'results'} over={room.status === 'results'} accent={ACCENT} slot={barSlot} endSlot={endSlot} topOffset={56} />
+      <TableDock prefix="lk" matchId={room.id} meId={meId} hostId={room.hostId} canModerate={!!room.canModerate} playing={room.status !== 'lobby' && room.status !== 'results'} over={room.status === 'results'} accent={ACCENT} />
       {watchers && <WatchersSheet watchers={room.spectators} myId={meId} onPick={pickWatcher} onClose={() => setWatchers(false)} accent={ACCENT} />}
       <TableToasts wakeToast={wakeToast} watchToast={watchToast} accent={ACCENT} />
       {say && <div className="absolute left-1/2 -translate-x-1/2 z-40 pointer-events-none font-mono" role="status" style={{ top: 'calc(env(safe-area-inset-top, 0px) + 100px)', padding: '8px 14px', borderRadius: 14, fontSize: 12.5, background: 'rgba(14,18,30,.97)', border: `1px solid ${C.line}`, color: '#fff', maxWidth: '90%', textAlign: 'center' }}>{say}</div>}

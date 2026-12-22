@@ -7,7 +7,7 @@ import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import type { LivekitVoice } from '@/hooks/useLivekitVoice';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { EyeIcon } from '@/components/alias/EyeIcon';
-import { DoorButton, ExitMenu, SENSEI_TONE } from '@/components/ui/RoomDoor';
+import { DoorButton, ExitMenu, WatchReg, SENSEI_TONE } from '@/components/ui/RoomDoor';
 import type { CoopRoomView, CoopRole } from '@/types/senseiCoop';
 import * as T from './senseiText';
 import { LEVEL_COUNT } from './senseiLevels';
@@ -48,16 +48,12 @@ function Scrim({ children, onBack, title, sub, door, right }: { children: ReactN
 /** The eye and how many are looking: shown to everybody in the room, the players above all. Tap for who. */
 export function WatchersChip({ room }: { room: CoopRoomView }) {
   const [open, setOpen] = useState(false);
-  if (room.spectators.length === 0) return null;
   return (
-    <div style={{ position: 'relative', flexShrink: 0 }}>
-      <button type="button" onClick={() => setOpen(o => !o)} aria-label={`${T.COOP.watchers}: ${room.spectators.length}`}
-        style={{ display: 'flex', alignItems: 'center', gap: 6, height: 44, padding: '0 12px', borderRadius: 999, background: 'rgba(255,201,74,0.12)', border: `1px solid ${C.line}`, color: C.ink, cursor: 'pointer' }}>
-        <EyeIcon size={15} color={C.gold} />
-        <span style={{ fontSize: 12.5, fontWeight: 800 }}>{room.spectators.length}</span>
-      </button>
+    <>
+      <WatchReg count={room.spectators.length} onOpen={() => setOpen(true)} />
+      {open && <div style={{ position: 'fixed', inset: 0, zIndex: 789 }} onClick={() => setOpen(false)} aria-hidden />}
       {open && (
-        <div style={{ position: 'absolute', right: 0, top: 38, zIndex: 30, width: 220, maxHeight: 240, overflowY: 'auto', borderRadius: 14, padding: 8, background: '#2a1410', border: `1px solid ${C.line}`, boxShadow: C.shadow }}>
+        <div style={{ position: 'fixed', right: 12, top: 'calc(env(safe-area-inset-top, 0px) + 58px)', zIndex: 790, width: 220, maxHeight: 240, overflowY: 'auto', borderRadius: 14, padding: 8, background: '#2a1410', border: `1px solid ${C.line}`, boxShadow: C.shadow }}>
           <div style={{ fontSize: 11.5, color: C.mute, margin: '2px 4px 6px', lineHeight: 1.3 }}>{T.COOP.watchersHint}</div>
           {room.spectators.map(w => (
             <div key={w.userId} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 6px' }}>
@@ -67,7 +63,7 @@ export function WatchersChip({ room }: { room: CoopRoomView }) {
           ))}
         </div>
       )}
-    </div>
+    </>
   );
 }
 

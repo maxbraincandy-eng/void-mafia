@@ -77,7 +77,7 @@ export function MyCards({ room, canOpen }: { room: BnkState; canOpen: boolean })
   return (
     <div data-testid="bnk-mine">
       <p className="font-display font-black" style={{ fontSize: 13, margin: '0 2px 6px', color: ACCENT }}>{S.mineTitle}</p>
-      <div className="flex overflow-x-auto" style={{ gap: 8, padding: '2px 2px 8px', scrollSnapType: 'x proximity' }}>
+      <div className="flex overflow-x-auto" style={{ gap: 8, margin: '0 -12px', padding: '2px 12px 8px', scrollPaddingInline: 12, scrollSnapType: 'x proximity' }}>
         {room.me.cards.map(c => <MyCard key={c.cat} cat={c.cat} text={c.text} shown={c.shown} canOpen={canOpen && room.me.mustPick} onOpen={() => { void reveal(c.cat); }} label={{ hidden: S.hidden, open: S.open, btn: S.openBtn, blind: S.blindCard }} testId={`bnk-card-${c.cat}`} />)}
       </div>
     </div>

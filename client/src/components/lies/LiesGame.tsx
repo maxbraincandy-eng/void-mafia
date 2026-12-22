@@ -203,20 +203,18 @@ export function LiesGame() {
           <DoorButton onClick={() => setShowExit(true)} style={{ height: 44 }} />
           <div className="min-w-0 flex-1">
             <p className="font-display font-black text-white leading-none truncate" style={{ fontSize: 15 }}>ტყუილების ოსტატი 🎭</p>
-            <p className="font-mono text-[12px] mt-1 leading-snug" style={{ color: 'rgba(255,255,255,0.62)' }}>
-              კოდი <span style={{ color: ACCENT, letterSpacing: 2 }}>{match.code}</span>
-              {match.status !== 'waiting' && match.status !== 'finished' && <> · რაუნდი {match.round}/{match.settings.rounds}</>}
+            <p className="font-mono text-[12px] mt-1 leading-snug truncate" style={{ color: 'rgba(255,255,255,0.62)' }}>
+              {(match.status === 'writing' || match.status === 'guessing') && (
+                <Countdown endsAt={match.endsAt}>{secLeft => (
+                  <span style={{ color: secLeft <= 10 ? '#ff6b6b' : '#fff', fontVariantNumeric: 'tabular-nums' }}>⏱ {fmtTime(secLeft)} · </span>
+                )}</Countdown>
+              )}
+              <span style={{ color: ACCENT, letterSpacing: 1 }}>{match.code}</span>
+              {match.status !== 'waiting' && match.status !== 'finished' && <> · {match.round}/{match.settings.rounds}</>}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1">
             <WatchBadge count={match.spectators.length} ids={[...match.players.map(p => p.userId), ...match.spectators.map(w => w.userId)]} onClick={() => setShowWatchers(true)} accent={ACCENT} />
-            {(match.status === 'writing' || match.status === 'guessing') && (
-              <Countdown endsAt={match.endsAt}>{secLeft => (
-                <span className="font-mono text-[13px] px-2.5 py-1 rounded-lg whitespace-nowrap" style={{ color: secLeft <= 10 ? '#ff6b6b' : '#fff', background: 'rgba(255,255,255,0.06)', fontVariantNumeric: 'tabular-nums' }}>
-                  ⏱ {fmtTime(secLeft)}
-                </span>
-              )}</Countdown>
-            )}
           </div>
         </div>
       </div>

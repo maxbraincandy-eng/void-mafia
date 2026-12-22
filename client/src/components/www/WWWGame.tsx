@@ -889,9 +889,9 @@ export function WWWGame() {
           <div className="flex items-center gap-2">
             <span className="text-base">🧠</span>
             <span className="font-display font-bold text-sm truncate" style={{ color: ACCENT }}>{t.wwwGame.gameTitle}</span>
-            <StatusBadge status={match.status} />
           </div>
-          <p className="font-mono text-[12px] text-white/60 mt-0.5 flex items-center gap-1.5 min-w-0">
+          <p className="font-mono text-[12px] text-white/60 mt-0.5 flex items-center gap-1.5 min-w-0 flex-wrap">
+            <StatusBadge status={match.status} />
             {host && match.status !== 'waiting' && (
               <button type="button" onClick={() => pick(host.userId)} className="flex items-center gap-1 min-w-0 vmk-hit active:opacity-70" aria-label={host.nickname}>
                 <CrownIcon size={11} />

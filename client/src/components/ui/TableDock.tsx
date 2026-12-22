@@ -3,15 +3,16 @@ import { Icon, Modal, Button } from '@/components/ui/kit';
 import { createPortal } from 'react-dom';
 import { socket } from '@/lib/socket';
 import { TableName } from '@/components/ui/tableUi';
-import { PrivacyChip } from '@/components/ui/TablePrivacy';
+import { useRoomChrome, useSlotBottom } from '@/store/roomChrome';
 import { ReactionLayer, ReactionButton } from '@/components/ui/TableFx';
 import { fx, useTurnFx, useCountdownFx } from '@/lib/gameFx';
 import { bindTableChat, loadTableChat, muteAtTable, sayAtTable, terminateTable, toLobbyTable, useTableChat } from '@/store/tableChat';
 
 /**
- * What every table game has at its edge, the same way: 💬 the table's talk (players and watchers), ⛔ the host ending
- * a game that is going on (after a yes / no), and, once a game is over, "ლობიში დაბრუნება" for everybody — the room
- * and the seats stay, nobody makes a new room. Fixed to the bottom corners and sized small, so it covers no game control.
+ * What every table game has at its edge, the same way: 😊 reactions and 💬 the table's talk (players and watchers), drawn into
+ * the game's top bar (the `<DockSlot />` beside its menu button) so nothing floats over the game; the host's "end the game"
+ * (after a yes / no) and "ლობიში დაბრუნება" live in the room menu (`ExitMenu`), which this dock feeds through `roomChrome`.
+ * A screen with no slot falls back to small buttons at the bottom corners.
  */
 export interface DockProps {
   /** The game's event prefix (`guess`, `lies`, `cn`, …). */
@@ -40,13 +41,12 @@ export interface DockProps {
   /** Seconds left on the clock the player is waiting on: the last five tick. */
   secsLeft?: number;
   /**
-   * OPT-IN "top" placement. When a game gives an element of its top action bar here, the 😊 and 💬 buttons (and ⛔ end game,
-   * unless `endSlot` is given) are drawn INTO it instead of floating over the table's bottom corners, the chat opens as a panel
-   * under the bar, and the lines of the table's talk appear under the bar too. Nothing is then fixed over the game's inputs.
-   * Without it the dock is exactly what it always was.
+   * Where the 😊 and 💬 buttons are drawn. By default the `<DockSlot />` on screen (see RoomDoor) — the chat opens as a panel
+   * under the bar and the lines of the table's talk appear under it too; a game may give its own element instead. With
+   * neither, the buttons sit at the bottom corners.
    */
   slot?: HTMLElement | null;
-  /** With `slot`: where the host's ⛔ end-game icon goes (next to the leave button). */
+  /** Deprecated, ignored: ending the game is a row of the room menu now. */
   endSlot?: HTMLElement | null;
   /** With `slot`: the height of the game's top bar in px (below the safe area) — where the panels start. */
   topOffset?: number;
@@ -57,7 +57,7 @@ export interface DockProps {
 const PANEL = 'rgba(14,12,26,0.96)';
 const all0 = (l: Array<{ n: number; u: string }> | undefined) => (l && l.length ? l[l.length - 1] : undefined);
 
-export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing, over, noChat, readOnly, noReact, chatHint, accent = '#4d9fff', myTurn, secsLeft, won, slot, endSlot, topOffset = 56 }: DockProps) {
+export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing, over, noChat, readOnly, noReact, chatHint, accent = '#4d9fff', myTurn, secsLeft, won, slot: slotProp, topOffset = 56 }: DockProps) {
   const key = `${prefix}:${matchId}`;
   const lines = useTableChat(s => s.lines[key]);
   const [open, setOpen] = useState(false);
@@ -68,6 +68,14 @@ export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing,
   const [notice, setNotice] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
   const isHost = meId === hostId;
+  const storeSlot = useRoomChrome(s => s.slot);
+  const slot = slotProp !== undefined ? slotProp : storeSlot;
+  // The first line under the top bar: measured from the slot, so a tall or wrapped header never hides the panels.
+  const topPx = useSlotBottom(slot, topOffset);
+  useEffect(() => {
+    useRoomChrome.getState().setDock({ prefix, matchId, meId, hostId, accent, canEnd: isHost && playing, playing, over, askEnd: () => setAsk(true) });
+    return () => { useRoomChrome.getState().setDock(null); };
+  }, [prefix, matchId, meId, hostId, accent, isHost, playing, over]);
 
   useEffect(() => { if (!noChat) { bindTableChat(prefix); void loadTableChat(prefix, matchId); } }, [prefix, matchId, noChat]);
   useEffect(() => {
@@ -111,12 +119,6 @@ export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing,
 
   // ── "top" placement (opt-in, see DockProps.slot): the buttons live in the game's own top bar ──
   const chip: React.CSSProperties = { position: 'relative', width: 40, height: 40, borderRadius: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: '#fff', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.2)' };
-  const endBtn = isHost && playing ? (
-    <button onClick={() => setAsk(true)} aria-label="თამაშის დასრულება" title="თამაშის დასრულება" data-testid="table-terminate" className="vmk vmk-hit active:scale-90 transition-transform"
-      style={{ ...chip, color: '#ff8ca3', background: 'rgba(255,93,108,.14)', border: '1px solid rgba(255,93,108,.6)' }}>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="5" y="5" width="14" height="14" rx="3" /></svg>
-    </button>
-  ) : null;
   const chatBtn = !noChat && !readOnly ? (
     <button onClick={() => setOpen(o => !o)} data-testid="tchat-open" aria-label="ჩატი" aria-expanded={open} className="vmk vmk-hit active:scale-90 transition-transform"
       style={{ ...chip, borderColor: open ? accent : 'rgba(255,255,255,0.2)', background: open ? `${accent}26` : chip.background }}>
@@ -126,10 +128,9 @@ export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing,
   ) : null;
   const topUi = slot ? (
     <>
-      {createPortal(<><PrivacyChip prefix={prefix} matchId={matchId} meId={meId} hostId={hostId} accent={accent} />{!noReact && <ReactionButton prefix={prefix} matchId={matchId} accent={accent} dir="down" size={34} top={`calc(env(safe-area-inset-top, 0px) + ${topOffset}px)`} />}{chatBtn}{!endSlot && endBtn}</>, slot)}
-      {endSlot && createPortal(endBtn, endSlot)}
+      {createPortal(<>{!noReact && <ReactionButton prefix={prefix} matchId={matchId} accent={accent} dir="down" size={40} top={`${topPx}px`} />}{chatBtn}</>, slot)}
       {open && !noChat && !readOnly && (
-        <div className="fixed flex items-center" style={{ left: 10, right: 10, top: `calc(env(safe-area-inset-top, 0px) + ${topOffset}px)`, gap: 6, zIndex: 746, maxWidth: 460, margin: '0 auto' }} data-testid="tchat-panel">
+        <div className="fixed flex items-center" style={{ left: 10, right: 10, top: topPx, gap: 6, zIndex: 746, maxWidth: 460, margin: '0 auto' }} data-testid="tchat-panel">
           <input value={text} onChange={e => setText(e.target.value.slice(0, 200))} onKeyDown={e => { if (e.key === 'Enter') void send(); }} autoFocus placeholder={chatHint ?? 'დაწერე ჩატში…'} maxLength={200} data-testid="tchat-input"
             style={{ flex: 1, minWidth: 0, height: 44, borderRadius: 22, padding: '0 16px', fontSize: 16, color: '#fff', background: PANEL, border: `1.5px solid ${note ? '#ff5d6c' : `${accent}80`}`, outline: 'none', boxShadow: '0 6px 18px rgba(0,0,0,.45)' }} />
           <button onClick={() => { void send(); }} disabled={!text.trim()} data-testid="tchat-send" aria-label="გაგზავნა" className="font-display font-black text-white" style={{ width: 44, height: 44, borderRadius: 22, background: accent, opacity: text.trim() ? 1 : 0.4, flexShrink: 0 }}><Icon name="send" size={20} style={{ margin: '0 auto' }} /></button>
@@ -141,10 +142,10 @@ export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing,
 
   return (
     <>
-      {notice && <div className="fixed left-1/2 -translate-x-1/2 z-[748] px-3.5 py-2 rounded-full font-mono text-[13px] text-white pointer-events-none" style={{ top: 'calc(env(safe-area-inset-top, 0px) + 58px)', background: PANEL, border: `1px solid ${accent}80` }}>{notice}</div>}
+      {notice && <div className="fixed left-1/2 -translate-x-1/2 z-[748] px-3.5 py-2 rounded-full font-mono text-[13px] text-white pointer-events-none" style={{ top: slot ? topPx : 'calc(env(safe-area-inset-top, 0px) + 58px)', background: PANEL, border: `1px solid ${accent}80` }}>{notice}</div>}
 
       {!noChat && recent.length > 0 && (
-        <div className="fixed pointer-events-none flex flex-col items-start" style={slot !== undefined ? { left: 10, right: 10, top: `calc(env(safe-area-inset-top, 0px) + ${topOffset + (open ? 52 : 6)}px)`, gap: 4, zIndex: 745 } : { left: 10, right: 60, bottom: `calc(env(safe-area-inset-bottom, 0px) + ${open ? 62 : 58}px)`, gap: 4, zIndex: 745 }} data-testid="tchat-feed">
+        <div className="fixed pointer-events-none flex flex-col items-start" style={slot ? { left: 10, right: 10, top: topPx + (open ? 52 : 0), gap: 4, zIndex: 745 } : { left: 10, right: 60, bottom: `calc(env(safe-area-inset-bottom, 0px) + ${open ? 62 : 58}px)`, gap: 4, zIndex: 745 }} data-testid="tchat-feed">
           {recent.map(l => (
             <div key={l.n} className="flex items-center" style={{ gap: 6, maxWidth: '100%', padding: '4px 10px', borderRadius: 14, fontSize: 12.5, background: PANEL, border: `1px solid ${l.watcher ? 'rgba(165,139,255,.5)' : `${accent}59`}`, pointerEvents: canModerate ? 'auto' : 'none', opacity: now - l.at > 8500 ? 0.35 : 1, transition: 'opacity .8s ease' }}>
               <span className="font-display font-bold flex-shrink-0 text-white/90">{l.watcher && <Icon name="eye" size={13} style={{ display: 'inline', marginRight: 4, verticalAlign: -2 }} />}<TableName userId={l.u} name={l.name} />:</span>
@@ -158,7 +159,7 @@ export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing,
       )}
 
       <ReactionLayer prefix={prefix} matchId={matchId} />
-      {slot === undefined && (
+      {!slot && (
       <div className="fixed flex items-center" style={{ left: 10, right: 10, bottom, gap: 6, zIndex: 746, pointerEvents: 'none', justifyContent: open ? 'stretch' : 'space-between' }}>
         {open ? (
           <div className="flex items-center flex-1" style={{ gap: 6, pointerEvents: 'auto', maxWidth: 460, margin: '0 auto', minWidth: 0 }}>
@@ -169,12 +170,8 @@ export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing,
           </div>
         ) : (
           <>
-            {isHost && playing ? (
-              <button onClick={() => setAsk(true)} aria-label="თამაშის დასრულება" data-testid="table-terminate" className="font-display font-black active:scale-90 transition-transform whitespace-nowrap"
-                style={{ pointerEvents: 'auto', height: 40, padding: '0 14px', borderRadius: 20, fontSize: 13, color: '#fff', background: 'rgba(255,93,108,.25)', border: '1px solid rgba(255,93,108,.65)' }}><Icon name="close" size={14} style={{ display: 'inline', marginRight: 4, verticalAlign: -2 }} />დასრულება</button>
-            ) : over ? <ReturnButton prefix={prefix} matchId={matchId} accent={accent} /> : <span />}
+            {over ? <ReturnButton prefix={prefix} matchId={matchId} accent={accent} /> : <span />}
             <span className="flex items-center" style={{ gap: 4, marginLeft: 'auto', marginRight: noChat || readOnly ? 0 : 4 }}>
-              <PrivacyChip prefix={prefix} matchId={matchId} meId={meId} hostId={hostId} accent={accent} size={36} />
               {!noReact && <ReactionButton prefix={prefix} matchId={matchId} accent={accent} />}
             </span>
             {!noChat && !readOnly && (

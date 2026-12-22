@@ -274,19 +274,25 @@ export function SpyfallGame() {
 
       {/* Top bar */}
       <div className="flex items-center justify-between px-4 pt-[calc(env(safe-area-inset-top,0px)+10px)] pb-2 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
           <DoorButton onClick={() => setShowExit(true)} style={{ height: 44 }} />
-          <span className="text-[14px] font-display font-bold tracking-wide text-white">🕵️ ჯაშუში</span>
+          <div className="min-w-0">
+            <span className="block text-[14px] font-display font-bold tracking-wide text-white whitespace-nowrap">🕵️ ჯაშუში</span>
+            {(inRound || match.status === 'play') && (
+              <span className="flex items-center gap-2 whitespace-nowrap">
+                {inRound && <span className="font-mono text-[12px] text-white/65">რაუნდი {match.round}/{match.settings.rounds}</span>}
+                {match.status === 'play' && (
+                  <Countdown endsAt={clockEnd}>{secs => {
+                    const secondsLeft = paused ? frozenSecs : secs;
+                    return <span className="font-display font-bold text-[13px]" style={{ color: paused ? '#ffd34d' : secondsLeft <= 30 ? '#ff5d6c' : '#fff' }}>{paused ? '⏸' : '⏱'} {fmtTime(secondsLeft)}</span>;
+                  }}</Countdown>
+                )}
+              </span>
+            )}
+          </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-shrink-0">
           <WatchBadge count={match.spectators.length} ids={[...match.players.map(p => p.userId), ...match.spectators.map(w => w.userId)]} onClick={() => setShowWatchers(true)} accent={ACCENT} />
-          {inRound && <span className="font-mono text-[12px] text-white/65">რაუნდი {match.round}/{match.settings.rounds}</span>}
-          {match.status === 'play' && (
-            <Countdown endsAt={clockEnd}>{secs => {
-              const secondsLeft = paused ? frozenSecs : secs;
-              return <span className="font-display font-bold text-[15px]" style={{ color: paused ? '#ffd34d' : secondsLeft <= 30 ? '#ff5d6c' : '#fff' }}>{paused ? '⏸' : '⏱'} {fmtTime(secondsLeft)}</span>;
-            }}</Countdown>
-          )}
         </div>
       </div>
 

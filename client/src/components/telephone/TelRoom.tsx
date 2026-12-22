@@ -7,7 +7,7 @@ import { useGameDock } from '@/store/gameDockStore';
 import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
-import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
+import { DoorButton, ExitMenu, RoomPill, SlotMic, toneOf } from '@/components/ui/RoomDoor';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { WatchBadge, WatchersSheet, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
@@ -364,12 +364,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
         {room.phase === 'reveal' && <Reveal room={room} stateAt={stateAt} meId={meId} canPlay={canPlay} isHost={isHost} />}
         {canPlay && <div style={{ padding: '0 12px 16px' }}><EmoteDock onShout={shout} /></div>}
       </div>
-      {voiceOn && !amSpectator && (
-        <button onClick={lk.toggleMic} disabled={!lk.connected || lk.dead || lk.forceMuted} aria-label="მიკროფონი" className="absolute disabled:opacity-40"
-          style={{ right: 10, bottom: 'calc(env(safe-area-inset-bottom, 0px) + 70px)', width: 44, height: 44, borderRadius: 22, fontSize: 19, background: lk.micEnabled ? 'rgba(34,211,107,0.92)' : 'rgba(14,18,51,0.9)', border: `1px solid ${C.line}`, zIndex: 5 }}>
-          {lk.micEnabled ? '🎙' : '🔇'}
-        </button>
-      )}
+      {voiceOn && !amSpectator && <SlotMic on={lk.micEnabled} enabled={lk.connected && !lk.dead && !lk.forceMuted} toggle={lk.toggleMic} />}
     </div>,
   );
 }

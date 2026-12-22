@@ -119,10 +119,10 @@ function PhaseBanner({ room }: { room: BnkState }) {
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!shown) return null;
   return (
-    <div key={shown.k} className="fixed left-0 right-0 flex justify-center pointer-events-none" style={{ top: '30%', zIndex: 780 }} data-testid="bnk-banner" aria-live="polite">
-      <div className="text-center" style={{ padding: '12px 22px', borderRadius: 20, background: 'rgba(12,15,11,.92)', border: `1.5px solid ${ACCENT}`, boxShadow: `0 0 30px ${ACCENT}55`, animation: 'bnkBanner 2s both', maxWidth: '86%' }}>
-        <p className="font-display font-black" style={{ fontSize: 21, margin: 0, color: ACCENT }}>{shown.emoji} {shown.title}</p>
-        <p className="font-mono" style={{ fontSize: 12, margin: '3px 0 0', color: '#fff' }}>{shown.sub}</p>
+    <div key={shown.k} className="absolute left-0 right-0 flex justify-center pointer-events-none" style={{ top: 'calc(env(safe-area-inset-top, 0px) + 56px)', padding: '0 12px', zIndex: 40 }} data-testid="bnk-banner" aria-live="polite">
+      <div className="text-center" style={{ padding: '7px 16px', borderRadius: 16, background: 'rgba(12,15,11,.92)', border: `1.5px solid ${ACCENT}`, boxShadow: `0 0 30px ${ACCENT}55`, animation: 'bnkBanner 2s both', maxWidth: '100%' }}>
+        <p className="font-display font-black" style={{ fontSize: 16, margin: 0, color: ACCENT }}>{shown.emoji} {shown.title}</p>
+        <p className="font-mono" style={{ fontSize: 12, margin: '2px 0 0', color: '#fff' }}>{shown.sub}</p>
       </div>
     </div>
   );
@@ -280,12 +280,12 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     <div className="relative flex flex-col h-full min-h-0" data-testid="bnk-play" data-phase={phase} style={{ background: dark ? DARK_BG : PAGE_BG }}>
       <Dust n={14} />
       <PhaseBanner room={room} />
-      <div className="relative flex items-center flex-shrink-0" style={{ gap: 6, padding: 'calc(env(safe-area-inset-top, 0px) + 8px) 12px 2px' }}>
+      <div className="relative flex items-center flex-shrink-0 flex-wrap" style={{ gap: 6, padding: 'calc(env(safe-area-inset-top, 0px) + 8px) 12px 2px' }}>
         <DoorButton onClick={() => setExit(true)} style={{ flexShrink: 0, height: 44 }} />
         <span className="flex-1" />
-        {room.settings.narrate && <button onClick={() => { setVoice(v => !v); stopNarration(); }} aria-label="ნარაცია" style={{ fontSize: 16, width: 44, height: 44, borderRadius: 20, background: 'rgba(255,255,255,.1)' }}>{voice ? S.narrateOn : S.narrateOff}</button>}
-        {room.scenario && <button onClick={() => setInfo(true)} data-testid="bnk-info-btn" aria-label={S.infoBtn} style={{ fontSize: 15, width: 44, height: 44, borderRadius: 20, background: 'rgba(255,255,255,.12)' }}><Icon name="info" size={20} /></button>}
-        <button onClick={() => setLogOpen(true)} data-testid="bnk-log-btn" aria-label={S.logBtn} style={{ fontSize: 14, width: 44, height: 44, borderRadius: 20, background: 'rgba(255,255,255,.12)' }}><Icon name="clock" size={20} /></button>
+        {room.settings.narrate && <button onClick={() => { setVoice(v => !v); stopNarration(); }} aria-label="ნარაცია" style={{ flexShrink: 0, fontSize: 16, width: 44, height: 44, borderRadius: 20, background: 'rgba(255,255,255,.1)' }}>{voice ? S.narrateOn : S.narrateOff}</button>}
+        {room.scenario && <button onClick={() => setInfo(true)} data-testid="bnk-info-btn" aria-label={S.infoBtn} style={{ flexShrink: 0, fontSize: 15, width: 44, height: 44, borderRadius: 20, background: 'rgba(255,255,255,.12)' }}><Icon name="info" size={20} /></button>}
+        <button onClick={() => setLogOpen(true)} data-testid="bnk-log-btn" aria-label={S.logBtn} style={{ flexShrink: 0, fontSize: 14, width: 44, height: 44, borderRadius: 20, background: 'rgba(255,255,255,.12)' }}><Icon name="clock" size={20} /></button>
         {eye}
       </div>
       <div className="relative text-center flex-shrink-0" style={{ padding: '2px 12px 2px' }}>

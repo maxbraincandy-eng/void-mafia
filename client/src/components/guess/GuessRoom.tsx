@@ -75,10 +75,10 @@ function Teams({ room, emotes, meId, onPick }: { room: GuessState; emotes: Emote
 
 function Score({ room }: { room: GuessState }) {
   return (
-    <div className="flex items-center justify-center" style={{ gap: 14 }} data-testid="guess-score">
-      <span className="font-display font-black" style={{ fontSize: 26, color: TEAM.red.color }}>🔴 {room.score.red}</span>
-      <span className="font-mono" style={{ fontSize: 12, color: C.mute }}>{room.settings.target}-მდე</span>
-      <span className="font-display font-black" style={{ fontSize: 26, color: TEAM.blue.color }}>{room.score.blue} 🔵</span>
+    <div className="flex items-center justify-center whitespace-nowrap" style={{ gap: 8 }} data-testid="guess-score">
+      <span className="font-display font-black" style={{ fontSize: 21, color: TEAM.red.color }}>🔴 {room.score.red}</span>
+      <span className="font-mono" style={{ fontSize: 11.5, color: C.mute }}>{room.settings.target}-მდე</span>
+      <span className="font-display font-black" style={{ fontSize: 21, color: TEAM.blue.color }}>{room.score.blue} 🔵</span>
     </div>
   );
 }

@@ -312,13 +312,13 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
       <Mist strong={night} />
       <PhaseBanner room={room} />
       <Descent room={room} stateAt={stateAt} />
-      <div className="relative flex items-center flex-shrink-0" style={{ gap: 6, padding: 'calc(env(safe-area-inset-top, 0px) + 8px) 12px 2px' }}>
+      <div className="relative flex items-center flex-shrink-0 flex-wrap" style={{ gap: 6, padding: 'calc(env(safe-area-inset-top, 0px) + 8px) 12px 2px' }}>
         <DoorButton onClick={() => setExit(true)} style={{ flexShrink: 0, height: 44 }} />
         <span className="flex-1" />
-        <button onClick={() => { const v = !music; setMusic(v); oneAudio.setMusic(v); }} data-testid="one-music" aria-label={S.musicBtn} aria-pressed={music} style={{ fontSize: 17, width: 44, height: 44, borderRadius: 20, background: 'rgba(234,223,206,.1)', opacity: music && voice ? 1 : 0.4 }}>🎼</button>
-        <button onClick={() => { setVoice(v => !v); stopNarration(); }} data-testid="one-sound" aria-label={S.soundBtn} aria-pressed={voice} style={{ fontSize: 17, width: 44, height: 44, borderRadius: 20, background: 'rgba(234,223,206,.1)' }}>{voice ? '🔊' : '🔇'}</button>
-        <button onClick={() => setPeople(true)} data-testid="one-people-btn" aria-label={S.people} style={{ fontSize: 16, width: 44, height: 44, borderRadius: 20, background: 'rgba(234,223,206,.12)' }}>👥</button>
-        <button onClick={() => setRoles(true)} data-testid="one-roles-btn" className="font-display font-bold" style={{ height: 44, padding: '0 12px', borderRadius: 20, fontSize: 12.5, color: BONE, background: 'rgba(234,223,206,.12)', border: `1px solid ${C.line}`, whiteSpace: 'nowrap' }}>{S.rolesShort}</button>
+        <button onClick={() => { const v = !music; setMusic(v); oneAudio.setMusic(v); }} data-testid="one-music" aria-label={S.musicBtn} aria-pressed={music} style={{ flexShrink: 0, fontSize: 17, width: 44, height: 44, borderRadius: 20, background: 'rgba(234,223,206,.1)', opacity: music && voice ? 1 : 0.4 }}>🎼</button>
+        <button onClick={() => { setVoice(v => !v); stopNarration(); }} data-testid="one-sound" aria-label={S.soundBtn} aria-pressed={voice} style={{ flexShrink: 0, fontSize: 17, width: 44, height: 44, borderRadius: 20, background: 'rgba(234,223,206,.1)' }}>{voice ? '🔊' : '🔇'}</button>
+        <button onClick={() => setPeople(true)} data-testid="one-people-btn" aria-label={S.people} style={{ flexShrink: 0, fontSize: 16, width: 44, height: 44, borderRadius: 20, background: 'rgba(234,223,206,.12)' }}>👥</button>
+        <button onClick={() => setRoles(true)} data-testid="one-roles-btn" className="font-display font-bold" style={{ flexShrink: 0, height: 44, padding: '0 12px', borderRadius: 20, fontSize: 12.5, color: BONE, background: 'rgba(234,223,206,.12)', border: `1px solid ${C.line}`, whiteSpace: 'nowrap' }}>{S.rolesShort}</button>
         {eye}
       </div>
       <div className="relative text-center flex-shrink-0" style={{ padding: '2px 12px 6px' }}>

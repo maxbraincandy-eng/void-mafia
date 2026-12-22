@@ -275,12 +275,12 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   return withExit(
     <div className="relative flex flex-col h-full min-h-0" data-testid="gsp-play" data-phase={room.phase} data-n={room.n} style={{ background: night ? NIGHT_BG : PAGE_BG }}>
       <PhaseBanner room={room} />
-      <div className="relative flex items-center flex-shrink-0" style={{ gap: 6, padding: 'calc(env(safe-area-inset-top, 0px) + 8px) 12px 2px' }}>
+      <div className="relative flex items-center flex-shrink-0 flex-wrap" style={{ gap: 6, padding: 'calc(env(safe-area-inset-top, 0px) + 8px) 12px 2px' }}>
         <DoorButton onClick={() => setExit(true)} style={{ flexShrink: 0, height: 44 }} />
         <span className="flex-1" />
-        <button onClick={() => setSound(v => !v)} data-testid="gsp-sound" aria-label={S.soundBtn} aria-pressed={sound} style={{ fontSize: 17, width: 44, height: 44, borderRadius: 20, background: 'rgba(255,255,255,.7)' }}>{sound ? '🔊' : '🔇'}</button>
-        <button onClick={() => setPeople(true)} data-testid="gsp-people-btn" aria-label={S.people} style={{ fontSize: 16, width: 44, height: 44, borderRadius: 20, background: 'rgba(255,255,255,.7)' }}>👥</button>
-        <button onClick={() => setRoles(true)} data-testid="gsp-roles-btn" className="font-display font-bold" style={{ height: 44, padding: '0 12px', borderRadius: 20, fontSize: 12.5, color: C.ink, background: 'rgba(255,255,255,.8)', border: `1.5px solid ${C.line}`, whiteSpace: 'nowrap' }}>{S.rolesShort}</button>
+        <button onClick={() => setSound(v => !v)} data-testid="gsp-sound" aria-label={S.soundBtn} aria-pressed={sound} style={{ flexShrink: 0, fontSize: 17, width: 44, height: 44, borderRadius: 20, background: 'rgba(255,255,255,.7)' }}>{sound ? '🔊' : '🔇'}</button>
+        <button onClick={() => setPeople(true)} data-testid="gsp-people-btn" aria-label={S.people} style={{ flexShrink: 0, fontSize: 16, width: 44, height: 44, borderRadius: 20, background: 'rgba(255,255,255,.7)' }}>👥</button>
+        <button onClick={() => setRoles(true)} data-testid="gsp-roles-btn" className="font-display font-bold" style={{ flexShrink: 0, height: 44, padding: '0 12px', borderRadius: 20, fontSize: 12.5, color: C.ink, background: 'rgba(255,255,255,.8)', border: `1.5px solid ${C.line}`, whiteSpace: 'nowrap' }}>{S.rolesShort}</button>
         {eye}
       </div>
       <div className="relative text-center flex-shrink-0" style={{ padding: '2px 12px 6px' }}>

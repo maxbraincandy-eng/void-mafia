@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '@/components/ui/kit';
 import { useAuthStore } from '@/store/authStore';
@@ -8,6 +9,7 @@ import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
+import { useRoomChrome, useSlotBottom } from '@/store/roomChrome';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { WatchBadge, WatchersSheet, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
@@ -643,6 +645,8 @@ function AbortAsk({ onYes, onNo }: { onYes: () => void; onNo: () => void }) {
  */
 function ChatDock({ chat, canModerate, meId, hostId }: { chat: AucChatLine[]; canModerate: boolean; meId: string; hostId: string }) {
   const { say, mute } = useAucStore.getState();
+  const slot = useRoomChrome(s => s.slot);
+  const topPx = useSlotBottom(slot);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const [note, setNote] = useState<string | null>(null);
@@ -659,7 +663,7 @@ function ChatDock({ chat, canModerate, meId, hostId }: { chat: AucChatLine[]; ca
   };
   return (
     <>
-      <div className="fixed pointer-events-none flex flex-col" style={{ left: 10, right: 60, bottom: `calc(env(safe-area-inset-bottom, 0px) + ${open ? 62 : 14}px)`, gap: 4, zIndex: 745, alignItems: 'flex-start' }} data-testid="auc-chat-feed">
+      <div className="fixed pointer-events-none flex flex-col" style={slot ? { left: 10, right: 10, top: topPx + (open ? 52 : 0), gap: 4, zIndex: 745, alignItems: 'flex-start' } : { left: 10, right: 60, bottom: `calc(env(safe-area-inset-bottom, 0px) + ${open ? 62 : 14}px)`, gap: 4, zIndex: 745, alignItems: 'flex-start' }} data-testid="auc-chat-feed">
         {recent.map(l => (
           <div key={l.n} className="flex items-center" style={{ gap: 6, maxWidth: '100%', padding: '5px 10px', borderRadius: 14, fontSize: 12.5, background: 'rgba(10,31,22,0.92)', border: `1px solid ${l.watcher ? 'rgba(165,139,255,.5)' : C.line}`, animation: 'aucIn .3s ease-out', pointerEvents: 'auto' }}>
             <span className="font-display font-bold" style={{ color: l.watcher ? '#a58bff' : C.gold, flexShrink: 0 }}>{l.watcher ? '👁 ' : ''}<TableName userId={l.u} name={l.name} />:</span>
@@ -670,7 +674,12 @@ function ChatDock({ chat, canModerate, meId, hostId }: { chat: AucChatLine[]; ca
           </div>
         ))}
       </div>
-      <div className="fixed flex items-center" style={{ left: 10, right: 10, bottom: 'calc(env(safe-area-inset-bottom, 0px) + 10px)', gap: 6, zIndex: 746, pointerEvents: 'none', justifyContent: open ? 'stretch' : 'flex-end' }}>
+      {slot && createPortal(
+        <button onClick={() => setOpen(o => !o)} data-testid="auc-chat-open" aria-label="ჩატი" aria-expanded={open} className="vmk vmk-hit flex items-center justify-center active:scale-90 transition-transform"
+          style={{ width: 40, height: 40, borderRadius: 20, flexShrink: 0, color: '#fff', background: open ? 'rgba(255,210,74,.18)' : 'rgba(255,255,255,0.05)', border: `1px solid ${open ? C.gold : 'rgba(255,255,255,0.2)'}` }}>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg>
+        </button>, slot)}
+      <div className="fixed flex items-center" style={{ left: 10, right: 10, ...(slot ? { top: topPx } : { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 10px)' }), gap: 6, zIndex: 746, pointerEvents: 'none', justifyContent: open ? 'stretch' : 'flex-end' }}>
         {open ? (
           <div className="flex items-center flex-1" style={{ gap: 6, pointerEvents: 'auto', maxWidth: 460, margin: '0 auto' }}>
             <input value={text} onChange={e => setText(e.target.value.slice(0, 90))} onKeyDown={e => { if (e.key === 'Enter') void send(); }} autoFocus onBlur={e => { const to = e.relatedTarget as HTMLElement | null; if (!text.trim() && !to?.closest?.('[data-testid^="auc-chat-"]')) window.setTimeout(() => setOpen(false), 150); }} placeholder={note ?? 'დაწერე ყველასთვის…'} data-testid="auc-chat-input" maxLength={90}
@@ -678,7 +687,7 @@ function ChatDock({ chat, canModerate, meId, hostId }: { chat: AucChatLine[]; ca
             <button onClick={() => { void send(); }} disabled={!text.trim()} data-testid="auc-chat-send" aria-label="გაგზავნა" className="font-display font-black" style={{ width: 44, height: 44, borderRadius: 21, color: '#2a1204', background: 'linear-gradient(135deg,#ffd24a,#ff9f1c)', opacity: text.trim() ? 1 : 0.5 }}>➤</button>
             <button onClick={() => setOpen(false)} aria-label="ჩატის დახურვა" data-testid="auc-chat-close" style={{ height: 44, padding: '0 12px', borderRadius: 21, color: '#fff', fontSize: 12.5, whiteSpace: 'nowrap', background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.3)' }} className="font-display font-bold">▾ დახურვა</button>
           </div>
-        ) : (
+        ) : slot ? null : (
           <button onClick={() => setOpen(true)} data-testid="auc-chat-open" aria-label="ჩატი" style={{ pointerEvents: 'auto', width: 46, height: 46, borderRadius: 23, fontSize: 20, background: 'rgba(10,31,22,0.94)', border: `1.5px solid ${C.line}`, boxShadow: '0 4px 14px rgba(0,0,0,.4)' }}>💬</button>
         )}
       </div>
@@ -750,7 +759,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     <>
       {screen}
       {layer}
-      {exit && <ExitMenu tone={TONE} watching={amSpectator} onClose={() => setExit(false)} onStay={() => { setExit(false); useGameDock.getState().setMinimized(true); }} onLeave={() => { setExit(false); void leave(); }} />}
+      {exit && <ExitMenu tone={TONE} watching={amSpectator} onClose={() => setExit(false)} onStay={() => { setExit(false); useGameDock.getState().setMinimized(true); }} onLeave={() => { setExit(false); void leave(); }} onEnd={isHost && !amSpectator && room.status === 'play' ? () => setAbortAsk(true) : undefined} />}
     </>
   );
 
@@ -788,9 +797,6 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     <div className="flex flex-col h-full min-h-0" data-testid="auc-round">
       <div className="flex items-center flex-shrink-0 flex-wrap" style={{ gap: 8, padding: 'calc(env(safe-area-inset-top, 0px) + 8px) 12px 4px' }}>
         <DoorButton onClick={() => setExit(true)} style={{ flexShrink: 0, height: 44 }} />
-        {isHost && !amSpectator && (
-          <button onClick={() => setAbortAsk(true)} aria-label="თამაშის დასრულება" data-testid="auc-abort" className="font-display font-black active:scale-90 transition-transform" style={{ flexShrink: 0, height: 44, padding: '0 10px', borderRadius: 18, fontSize: 12.5, color: '#fff', background: 'rgba(255,93,108,.25)', border: '1px solid rgba(255,93,108,.65)' }}>⛔ დასრულება</button>
-        )}
         <div className="flex-1 min-w-[6rem] text-center">
           <p className="font-display font-black" style={{ fontSize: 16, margin: 0, color: '#fff' }} data-testid="auc-title">💰 {title}</p>
         </div>

@@ -1,6 +1,10 @@
-import type { ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { DoorIcon } from '@/components/alias/icons';
+import { BottomSheet, Icon } from '@/components/ui/kit';
+import { PrivacyChip } from '@/components/ui/TablePrivacy';
+import { MenuRow } from '@/components/ui/MenuRow';
+import { useRoomChrome } from '@/store/roomChrome';
+import { toLobbyTable } from '@/store/tableChat';
 
 /**
  * The way out of a room that is not leaving it: the same "back" door, the same question and the same
@@ -32,44 +36,105 @@ export function toneOf(hex: string): RoomTone {
 export const SENSEI_TONE: RoomTone = { a: 'rgba(255,176,46,0.96)', b: 'rgba(232,89,12,0.96)', ring: 'rgba(255,201,74,0.55)', ink: '#ffd98a' };
 export const YAVELA_TONE: RoomTone = { a: 'rgba(61,139,255,0.96)', b: 'rgba(106,92,255,0.96)', ring: 'rgba(61,139,255,0.55)', ink: '#9cc4ff' };
 
-/** The "უკან" door at the top-left of a room. */
-export function DoorButton({ onClick, label = 'უკან', style }: { onClick: () => void; label?: string; style?: React.CSSProperties }) {
+/**
+ * The ONE control at the top-left of a room: opens the room menu (`ExitMenu`) — main page, who is watching, ending the
+ * game, leaving. A round 44 px button (icon only, so a cramped header at 320 px keeps its room); the eye's count rides on
+ * its corner so the watchers are always one glance away.
+ */
+export function DoorButton({ onClick, label = 'მენიუ', style }: { onClick: () => void; label?: string; style?: React.CSSProperties }) {
+  const watch = useRoomChrome(s => s.watch);
   return (
-    <button type="button" onClick={onClick} aria-label={label}
-      className="flex items-center active:scale-95 transition-transform"
-      style={{ gap: 6, height: 32, padding: '0 12px 0 8px', borderRadius: 999, color: 'rgba(255,255,255,0.85)', border: '1px solid rgba(255,255,255,0.22)', background: 'rgba(255,255,255,0.07)', whiteSpace: 'nowrap', cursor: 'pointer', ...style }}>
-      <DoorIcon size={17} />
-      <span className="font-mono" style={{ fontSize: 12, lineHeight: 1 }}>{label}</span>
+    <button type="button" onClick={onClick} aria-label={label || 'მენიუ'} data-testid="room-menu-btn"
+      className="vmk vmk-hit relative flex items-center justify-center active:scale-95 transition-transform"
+      style={{ flexShrink: 0, borderRadius: 999, color: 'rgba(255,255,255,0.9)', border: '1px solid rgba(255,255,255,0.24)', background: 'rgba(255,255,255,0.08)', cursor: 'pointer', ...style, width: 44, height: 44, padding: 0 }}>
+      <Icon name="menu" size={22} />
+      {watch && watch.count > 0 && (
+        <span className="absolute font-mono flex items-center justify-center" data-testid="room-menu-eye" style={{ top: -3, right: -3, minWidth: 18, height: 18, padding: '0 4px', borderRadius: 9, fontSize: 10.5, lineHeight: 1, color: '#fff', background: '#2b6fd6', border: '1.5px solid #0a0a18' }}>
+          {watch.count > 9 ? '9+' : watch.count}
+        </span>
+      )}
     </button>
   );
 }
 
-/** "Where are you going?" — the app's front page with the room kept, or out of the room. */
-export function ExitMenu({ tone, watching, leaveHint, onStay, onLeave, onClose }: {
-  tone: RoomTone; watching: boolean; leaveHint?: string; onStay: () => void; onLeave: () => void; onClose: () => void;
+/**
+ * Where a room's top bar keeps its quick buttons (😊 reactions, 💬 table chat): put one `<DockSlot />` at the right of the
+ * header row; the table dock draws them into it, so nothing floats over the game. Without one on screen the dock falls back
+ * to the bottom corners.
+ */
+export function DockSlot({ style }: { style?: React.CSSProperties }) {
+  const setSlot = useRoomChrome(s => s.setSlot);
+  const mine = useRef<HTMLElement | null>(null);
+  const ref = useCallback((el: HTMLSpanElement | null) => {
+    if (el) { mine.current = el; setSlot(el); }
+    else { const was = mine.current; mine.current = null; if (was && useRoomChrome.getState().slot === was) setSlot(null); }
+  }, [setSlot]);
+  return <span ref={ref} className="flex items-center flex-shrink-0" style={{ gap: 4, marginLeft: 'auto', ...style }} data-testid="dock-slot" />;
+}
+
+/**
+ * The microphone switch of a room, drawn into the top bar's `DockSlot` (a button floating over the table's bottom corner
+ * would cover its buttons). Draws nothing when no slot is on screen.
+ */
+export function SlotMic({ on, enabled, toggle }: { on: boolean; enabled: boolean; toggle: () => void }) {
+  const slot = useRoomChrome(s => s.slot);
+  if (!slot) return null;
+  return createPortal(
+    <button type="button" onClick={toggle} disabled={!enabled} aria-label="მიკროფონი" data-testid="slot-mic" className="vmk vmk-hit flex items-center justify-center active:scale-90 transition-transform disabled:opacity-40"
+      style={{ width: 40, height: 40, borderRadius: 20, flexShrink: 0, fontSize: 17, color: '#fff', background: on ? 'rgba(34,211,107,0.92)' : 'rgba(255,255,255,0.05)', border: `1px solid ${on ? 'rgba(34,211,107,1)' : 'rgba(255,255,255,0.2)'}` }}>
+      {on ? '🎙' : '🔇'}
+    </button>, slot);
+}
+
+/** Tells the room menu how many are watching and how to open the list (the eye badge and Alias's own bar do this). */
+export function WatchReg({ count, onOpen }: { count: number; onOpen: () => void }) {
+  const open = useRef(onOpen);
+  open.current = onOpen;
+  useEffect(() => {
+    const me = { count, open: () => open.current() };
+    useRoomChrome.getState().setWatch(me);
+    return () => { if (useRoomChrome.getState().watch === me) useRoomChrome.getState().setWatch(null); };
+  }, [count]);
+  return null;
+}
+
+/**
+ * The room menu — "where are you going?": the app's front page with the room kept, who is watching, the host's end of the
+ * game, the way out. Everything a room has at its edge, opened from the one top-left button.
+ */
+export function ExitMenu({ tone = toneOf('#4d9fff'), watching, leaveHint, onStay, onLeave, onClose, onEnd }: {
+  tone?: RoomTone; watching: boolean; leaveHint?: string; onStay: () => void; onLeave: () => void; onClose: () => void;
+  /** A game without a table dock (its own end-game confirm): the host's "end the game" row. */
+  onEnd?: () => void;
 }) {
+  const dock = useRoomChrome(s => s.dock);
+  const watch = useRoomChrome(s => s.watch);
+  const endRow = dock?.canEnd ? () => { onClose(); dock.askEnd(); } : onEnd ? () => { onClose(); onEnd(); } : null;
+  const accent = tone.ink.startsWith('#') ? tone.ink : '#9cc4ff';
+  const [lobbyBusy, setLobbyBusy] = useState(false);
   return (
-    <div role="dialog" aria-label="სად მიდიხარ?" onClick={onClose}
-      style={{ position: 'absolute', inset: 0, zIndex: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, background: 'rgba(5,4,10,0.84)' }}>
-      <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 320, borderRadius: 18, padding: 18, background: 'rgba(14,12,26,0.98)', border: `1px solid ${tone.ring}`, color: '#fff' }}>
-        <p className="font-display font-bold" style={{ fontSize: 16, margin: '0 0 12px', textAlign: 'center' }}>სად მიდიხარ?</p>
-        <button type="button" onClick={onStay} className="w-full text-left active:scale-[0.98] transition-transform"
-          style={{ display: 'block', borderRadius: 14, padding: 14, marginBottom: 10, background: `linear-gradient(135deg, ${tone.a.replace('0.96', '0.24')}, ${tone.b.replace('0.96', '0.2')})`, border: `1px solid ${tone.ring}`, cursor: 'pointer', color: '#fff' }}>
-          <p className="font-display font-bold" style={{ fontSize: 15, margin: 0 }}>🏠 მთავარი გვერდი</p>
-          <p className="font-mono" style={{ fontSize: 11.5, lineHeight: 1.4, margin: '4px 0 0', color: 'rgba(255,255,255,0.62)' }}>
-            {watching ? 'ოთახში რჩები — ხმა გრძელდება, აპს ათვალიერებ. ზედა ღილაკით დაბრუნდები.' : 'ოთახში რჩები — გესმით ერთმანეთის და ისაუბრებ, აპს კი ათვალიერებ. ზედა ღილაკით დაბრუნდები.'}
-          </p>
-        </button>
-        <button type="button" onClick={onLeave} className="w-full text-left active:scale-[0.98] transition-transform"
-          style={{ display: 'block', borderRadius: 14, padding: 14, background: 'rgba(255,45,85,0.1)', border: '1px solid rgba(255,93,108,0.45)', cursor: 'pointer' }}>
-          <p className="font-display font-bold" style={{ fontSize: 15, margin: 0, color: '#ff8ca3' }}>🚪 გასვლა</p>
-          <p className="font-mono" style={{ fontSize: 11.5, lineHeight: 1.4, margin: '4px 0 0', color: 'rgba(255,255,255,0.55)' }}>
-            {leaveHint ?? (watching ? 'გახვალ ოთახიდან — აღარ უყურებ და აღარ გესმის.' : 'გახვალ ოთახიდან — არც შენ გესმის, არც შენ გისმენენ. თამაში დანარჩენებისთვის გრძელდება.')}
-          </p>
-        </button>
-        <button type="button" onClick={onClose} className="w-full font-mono" style={{ marginTop: 12, padding: '8px 0', fontSize: 12, color: 'rgba(255,255,255,0.4)', cursor: 'pointer' }}>გაუქმება</button>
+    <BottomSheet open onClose={onClose} accent={accent} title="მენიუ" testId="room-menu" hideClose={false}>
+      <div className="flex flex-col" style={{ gap: 8 }} role="menu" aria-label="სად მიდიხარ?">
+        <MenuRow testId="room-menu-main" icon="home" title="მთავარი გვერდი" onClick={onStay}
+          hint={watching ? 'ოთახში რჩები — ხმა გრძელდება, აპს ათვალიერებ. ზედა ღილაკით დაბრუნდები.' : 'ოთახში რჩები — გესმით ერთმანეთის და ისაუბრებ, აპს კი ათვალიერებ. ზედა ღილაკით დაბრუნდები.'}
+          bg={`linear-gradient(135deg, ${tone.a.replace('0.96', '0.24')}, ${tone.b.replace('0.96', '0.2')})`} line={tone.ring} />
+        {watch && (
+          <MenuRow testId="room-menu-watchers" icon="eye" title={`ყურებელთა სია · ${watch.count}`} disabled={watch.count === 0}
+            hint={watch.count === 0 ? 'ჯერ არავინ უყურებს' : 'ვინ უყურებს ამ თამაშს'} onClick={() => { onClose(); watch.open(); }} />
+        )}
+        {dock && <PrivacyChip row prefix={dock.prefix} matchId={dock.matchId} meId={dock.meId} hostId={dock.hostId} accent={dock.accent} />}
+        {dock?.over && (
+          <MenuRow testId="room-menu-lobby" icon="refresh" title="ლობიში დაბრუნება" hint="ოთახი და ადგილები რჩება" disabled={lobbyBusy}
+            onClick={() => { setLobbyBusy(true); void toLobbyTable(dock.prefix, dock.matchId).finally(() => { setLobbyBusy(false); onClose(); }); }} />
+        )}
+        {endRow && (
+          <MenuRow testId="room-menu-end" icon="stop" title="თამაშის დასრულება" hint="ყველა ლობიში დაბრუნდება" danger onClick={endRow} />
+        )}
+        <MenuRow testId="room-menu-leave" icon="logout" danger title="გასვლა"
+          hint={leaveHint ?? (watching ? 'გახვალ ოთახიდან — აღარ უყურებ და აღარ გესმის.' : 'გახვალ ოთახიდან — არც შენ გესმის, არც შენ გისმენენ. თამაში დანარჩენებისთვის გრძელდება.')}
+          onClick={onLeave} />
       </div>
-    </div>
+    </BottomSheet>
   );
 }
 

@@ -18,7 +18,8 @@ import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import type { AliasPublicState } from '@/types/alias';
 import { Button, Icon, Modal } from '@/components/ui/kit';
 import { EyeIcon } from './EyeIcon';
-import { CrownIcon, DoorIcon } from './icons';
+import { CrownIcon } from './icons';
+import { DoorButton, DockSlot, WatchReg, ExitMenu } from '@/components/ui/RoomDoor';
 import { PlayerAvatar } from './PlayerAvatar';
 import { PlayerMenu, type MenuTarget } from './PlayerMenu';
 import { VOR, VorStar, VorScoreStrip, VorExplainer, VorGuesser, VorReview, VorLobby, vorTeams } from './vorUi';
@@ -166,28 +167,6 @@ function WatchersSheet({ watchers, myId, onPick, onClose }: {
   );
 }
 
-/**
- * Back, from the top-left corner: it does not mean leaving. Stay in the room — the voice goes on and
- * the table is one tap away from anywhere in the app — or really go.
- */
-function ExitMenu({ watching, onStay, onLeave, onClose }: { watching: boolean; onStay: () => void; onLeave: () => void; onClose: () => void }) {
-  return (
-    <Modal open onClose={onClose} accent="#4d9fff" size="sm" hideClose title="სად მიდიხარ?" testId="alias-exit-menu">
-      <button onClick={onStay} className="w-full text-left rounded-xl p-3.5 mb-2.5 min-h-[56px] active:scale-[0.98] transition-transform" style={{ background: 'linear-gradient(135deg, rgba(77,159,255,0.22), rgba(124,58,237,0.2))', border: '1px solid rgba(77,159,255,0.5)' }}>
-        <p className="font-display font-bold text-white text-[15px]">🏠 მთავარი გვერდი</p>
-        <p className="font-mono text-[12px] text-white/70 mt-1 leading-snug">
-          {watching ? 'ოთახში რჩები — ხმა გრძელდება, აპს ათვალიერებ. ზედა ღილაკით დაბრუნდები.' : 'ოთახში რჩები — გესმით ერთმანეთის და ისაუბრებ, აპს კი ათვალიერებ. ზედა ღილაკით დაბრუნდები.'}
-        </p>
-      </button>
-      <button onClick={onLeave} className="w-full text-left rounded-xl p-3.5 min-h-[56px] active:scale-[0.98] transition-transform" style={{ background: 'rgba(255,45,85,0.1)', border: '1px solid rgba(255,93,108,0.45)' }}>
-        <p className="font-display font-bold text-[15px]" style={{ color: '#ff8ca3' }}>🚪 გასვლა</p>
-        <p className="font-mono text-[12px] text-white/70 mt-1 leading-snug">გახვალ ოთახიდან — არც შენ გესმის, არც შენ გისმენენ. თამაში სხვებისთვის გრძელდება.</p>
-      </button>
-      <Button variant="ghost" block className="mt-2" onClick={onClose}>გაუქმება</Button>
-    </Modal>
-  );
-}
-
 export function AliasGame() {
   const profile = useAuthStore(s => s.profile);
   const nickname = profile?.username ?? 'Player';
@@ -200,9 +179,6 @@ export function AliasGame() {
   const { setMinimized, leaveMatch, switchTeam, startMatch, startTurn, mark, rematch, clearError } = useAliasStore.getState();
 
   const [showExit, setShowExit] = useState(false);
-  // The top bar's own slots (opt-in table-kit placement): 😊 / 💬 go to `barSlot`, the host's end-game icon to `endSlot`, beside the leave button.
-  const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
-  const [endSlot, setEndSlot] = useState<HTMLElement | null>(null);
   const [seatBusy, setSeatBusy] = useState(false);
   const [seatError, setSeatError] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<MenuTarget | null>(null);
@@ -329,26 +305,13 @@ export function AliasGame() {
       {/* Top bar */}
       <div className="flex items-center justify-between px-4 pt-[calc(env(safe-area-inset-top,0px)+10px)] pb-2 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
         <div className="flex items-center gap-2.5">
-          <button onClick={() => setShowExit(true)} aria-label="უკან"
-            className="flex items-center gap-1.5 pl-2 pr-3 h-11 rounded-full text-white/80 active:scale-95 transition-transform"
-            style={{ border: '1px solid rgba(255,255,255,0.2)', background: 'rgba(255,255,255,0.05)' }}>
-            <DoorIcon size={17} />
-            <span className="font-mono text-[12px]">უკან</span>
-          </button>
-          {kit && <span ref={setEndSlot} className="flex items-center" data-testid="bar-end-slot" />}
+          <DoorButton onClick={() => setShowExit(true)} />
           <span className={`items-center gap-1.5 text-[14px] font-display font-bold tracking-wide text-white ${kit ? 'hidden min-[400px]:flex' : 'flex'}`}>{vor ? <><VorStar size={22} /> <span className="whitespace-nowrap">ვოროვსკოი</span></> : '🗣 ალიასი'}</span>
         </div>
         <div className="flex items-center gap-1.5 min-w-0">
-          {kit && <span ref={setBarSlot} className="flex items-center gap-1.5" data-testid="bar-slot" />}
           <AdminsHere ids={[...match.players.map(p => p.userId), ...match.spectators.map(w => w.userId)]} />
-          {match.spectators.length > 0 && (
-            <button onClick={() => setShowWatchers(true)} aria-label={`მაყურებლები: ${match.spectators.length}`}
-              className="flex items-center gap-1.5 px-2.5 h-11 rounded-full active:scale-95 transition-transform"
-              style={{ background: 'rgba(77,159,255,0.12)', border: '1px solid rgba(77,159,255,0.4)' }}>
-              <EyeIcon size={15} />
-              <span className="font-mono text-[12px] text-white">{match.spectators.length}</span>
-            </button>
-          )}
+          <WatchReg count={match.spectators.length} onOpen={() => setShowWatchers(true)} />
+          <DockSlot />
           {match.status === 'play' && <span className={`font-mono text-[12px] text-white/65 ${kit ? 'hidden min-[400px]:inline' : ''}`}>{match.settings.targetScore}-მდე</span>}
         </div>
       </div>
@@ -479,7 +442,7 @@ export function AliasGame() {
       </div>
 
       <RoomGuide game={vor ? 'vor' : 'alias'} accent={accent} spectator={amSpectator} phase={match.status === 'waiting' ? 'lobby' : match.status === 'finished' ? 'over' : 'playing'} />
-      <TableDock prefix="alias" accent={accent} slot={kit ? barSlot : undefined} endSlot={kit ? endSlot : undefined} topOffset={kit ? 52 : undefined} matchId={match.id} meId={myId} hostId={match.hostId} canModerate={!!match.canModerate} playing={match.status !== 'waiting' && match.status !== 'finished'} over={match.status === 'finished'} myTurn={match.turn?.describerId === myId} />
+      <TableDock prefix="alias" accent={accent} matchId={match.id} meId={myId} hostId={match.hostId} canModerate={!!match.canModerate} playing={match.status !== 'waiting' && match.status !== 'finished'} over={match.status === 'finished'} myTurn={match.turn?.describerId === myId} />
       {showWatchers && <WatchersSheet watchers={match.spectators} myId={myId} onPick={pickWatcher} onClose={() => setShowWatchers(false)} />}
 
       {watchToast && (

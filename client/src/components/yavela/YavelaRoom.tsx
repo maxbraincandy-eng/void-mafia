@@ -9,7 +9,7 @@ import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { EyeIcon } from '@/components/alias/EyeIcon';
-import { ExitMenu, RoomPill, YAVELA_TONE } from '@/components/ui/RoomDoor';
+import { ExitMenu, RoomPill, WatchReg, YAVELA_TONE } from '@/components/ui/RoomDoor';
 import { TableWaitingRoom } from '@/components/ui/tableEntry';
 import type { YState, YResult, YLiveRow, YPlayerPub } from '@/types/yavela';
 import { Rain, LIVES, ARENA_W } from './yavelaSchedule';
@@ -100,16 +100,12 @@ function Results({ results, meId }: { results: YResult[]; meId: string }) {
 /** The eye and how many are looking: shown to everybody in the room, the players above all. Tap for who. */
 function WatchersChip({ room }: { room: YState }) {
   const [open, setOpen] = useState(false);
-  if (room.spectators.length === 0) return null;
   return (
-    <div className="relative flex-shrink-0">
-      <button onClick={() => setOpen(o => !o)} aria-label={`მაყურებლები: ${room.spectators.length}`} className="flex items-center active:scale-95 transition-transform"
-        style={{ gap: 6, height: 44, padding: '0 12px', borderRadius: 999, background: 'rgba(61,139,255,0.12)', border: '1px solid rgba(61,139,255,0.4)' }}>
-        <EyeIcon size={15} color={C.blue} />
-        <span className="font-mono" style={{ fontSize: 12, color: C.ink }}>{room.spectators.length}</span>
-      </button>
+    <>
+      <WatchReg count={room.spectators.length} onOpen={() => setOpen(true)} />
+      {open && <div className="fixed inset-0 z-[789]" onClick={() => setOpen(false)} aria-hidden />}
       {open && (
-        <div className="absolute z-30" style={{ right: 0, top: 38, width: 220, maxHeight: 240, overflowY: 'auto', borderRadius: 14, padding: 8, background: '#101634', border: `1px solid ${C.line}`, boxShadow: '0 10px 30px rgba(0,0,0,0.5)' }}>
+        <div className="fixed z-[790]" style={{ right: 12, top: 'calc(env(safe-area-inset-top, 0px) + 58px)', width: 220, maxHeight: 240, overflowY: 'auto', borderRadius: 14, padding: 8, background: '#101634', border: `1px solid ${C.line}`, boxShadow: '0 10px 30px rgba(0,0,0,0.5)' }}>
           <p className="font-mono" style={{ fontSize: 11.5, color: C.mute, margin: '2px 4px 6px' }}>უყურებენ და უსმენენ — თქვენ მათ ვერ გაიგებთ</p>
           {room.spectators.map(w => (
             <div key={w.userId} className="flex items-center" style={{ gap: 8, padding: '5px 6px' }}>
@@ -119,9 +115,10 @@ function WatchersChip({ room }: { room: YState }) {
           ))}
         </div>
       )}
-    </div>
+    </>
   );
 }
+
 
 /** For somebody watching a round: every player, how they are doing, and a tap to watch another. */
 function WatchStrip({ room, live, target, onPick }: { room: YState; live: YLiveRow[]; target: string | null; onPick: (id: string) => void }) {
