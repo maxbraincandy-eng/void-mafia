@@ -30,6 +30,7 @@ import { registerGamesLive, noteList } from './gamesLive.js';
 import { registerTrustHandlers, handleTrustDisconnect } from './trust.js';
 import { registerOneHandlers, handleOneDisconnect } from './one.js';
 import { registerGspHandlers, handleGspDisconnect } from './gsp.js';
+import { registerCourtHandlers, handleCourtDisconnect } from './court.js';
 import { registerMfnHandlers, handleMfnDisconnect } from './mfn.js';
 import { registerBnkHandlers, handleBnkDisconnect } from './bnk.js';
 import { registerLkHandlers, handleLkDisconnect } from './lk.js';
@@ -1272,6 +1273,7 @@ const INVITABLE_GAMES = {
     bnk: { name: 'ბუნკერი', emoji: '☢️' },
     one: { name: 'აზაზელი', emoji: '😈' },
     gsp: { name: 'ჭორიანი სოფელი', emoji: '🗣️' },
+    court: { name: 'სასამართლო', emoji: '⚖️' },
     mfn: { name: 'მაფიის ღამე', emoji: '🌙' },
     guess: { name: 'გამოიცანი მოთამაშე', emoji: '🕵️' },
 };
@@ -10214,6 +10216,7 @@ export function attachSocketHandlers(io) {
         registerTrustHandlers(io, socket);
         registerOneHandlers(io, socket);
         registerGspHandlers(io, socket);
+        registerCourtHandlers(io, socket);
         registerMfnHandlers(io, socket);
         registerBnkHandlers(io, socket);
         registerGamesLive(io, socket);
@@ -11802,6 +11805,7 @@ export function attachSocketHandlers(io) {
             handleTrustDisconnect(io, socket.id);
             handleOneDisconnect(io, socket.id);
             handleGspDisconnect(io, socket.id);
+            handleCourtDisconnect(io, socket.id);
             handleMfnDisconnect(io, socket.id);
             handleBnkDisconnect(io, socket.id);
             handleLkDisconnect(io, socket.id);

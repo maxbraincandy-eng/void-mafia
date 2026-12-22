@@ -48,6 +48,8 @@ import { AucIcon } from '@/components/auction/aucUi';
 import { TrustIcon } from '@/components/trust/trustUi';
 import { OneIcon } from '@/components/one/oneUi';
 import { GspIcon } from '@/components/gsp/gspUi';
+import { CourtIcon } from '@/components/court/courtUi';
+import { S as COURT_S } from '@/components/court/courtStrings';
 import { MFN_VISIBLE } from '@/lib/featureFlags';
 import { MfnIcon } from '@/components/mfn/mfnArt';
 import { S as MFN_S } from '@/components/mfn/mfnStrings';
@@ -130,8 +132,8 @@ const SECTIONS: SectionDef[] = [
   {
     id: 'fun', title: 'გართობა', emoji: '🎉', accent: '#ff8c26',
     ids: [
-      // მაფიის ღამე is the newest: first tile of the hub, paired with ვოროვსკოი ალიასი.
-      'mfn', 'vor',
+      // სასამართლო is the newest: first tile of the hub, full width.
+      'court', 'mfn', 'vor',
       // The newest joke games go first: the top of the hub is the first thing anybody sees.
       'bnk', 'one', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk',
       // ჭორიანი სოფელი pairs with ალიასი in its own row, right after ლუდო.
@@ -175,7 +177,7 @@ interface GameDef {
   kind: 'match' | 'launch';
   accent: string;
   emoji?: string;
-  logo?: 'iq' | 'logic' | 'ganab' | 'vspace' | 'philosophy' | 'uno' | 'codenames' | 'sage' | 'maxseal' | 'liar' | 'mafianight' | 'skittles' | 'yavela' | 'sensei' | 'toko' | 'ice' | 'bx' | 'gal' | 'tel' | 'auc' | 'trust' | 'one' | 'gsp' | 'mfn' | 'bnk' | 'guess' | 'lk' | 'vor';
+  logo?: 'iq' | 'logic' | 'ganab' | 'vspace' | 'philosophy' | 'uno' | 'codenames' | 'sage' | 'maxseal' | 'liar' | 'mafianight' | 'skittles' | 'yavela' | 'sensei' | 'toko' | 'ice' | 'bx' | 'gal' | 'tel' | 'auc' | 'trust' | 'one' | 'gsp' | 'mfn' | 'bnk' | 'guess' | 'lk' | 'vor' | 'court';
   badge?: boolean;
   keywords: string;
   launch?: () => void;
@@ -194,7 +196,7 @@ function pushRecent(id: string): string[] {
 const LIVE_PREFIXES: Record<string, string[]> = {
   alias: ['alias'], vor: ['vor'], auc: ['auc'], bx: ['bx'], checkers: ['ck'], codenames: ['cn'], draw: ['draw'], gal: ['gal'], guess: ['guess'],
   ice: ['ice'], joker: ['jk'], lies: ['lies'], lk: ['lk', 'ld'], ludo: ['ld'], sensei: ['sensei'], spyfall: ['spyfall'], sxvamafia: ['xm'],
-  bnk: ['bnk'], one: ['one'], gsp: ['gsp'], mfn: ['mfn'], tel: ['tel'], toko: ['toko'], trust: ['trust'], uno: ['uno'], watchparty: ['wp'], whosaid: ['whosaid'], www: ['www'], yavela: ['yavela'],
+  court: ['court'], bnk: ['bnk'], one: ['one'], gsp: ['gsp'], mfn: ['mfn'], tel: ['tel'], toko: ['toko'], trust: ['trust'], uno: ['uno'], watchparty: ['wp'], whosaid: ['whosaid'], www: ['www'], yavela: ['yavela'],
   blackout: ['blackout'], deathrun: ['deathrun'], mafia: ['mafia'],
 };
 
@@ -633,6 +635,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   defs.push({ id: 'auc', title: 'მაფიის აუქციონი', sub: 'იყიდე სამეული · 20 ქოინი · ფარული ძალა · 2–12', kind: 'launch', accent: '#ffd24a', logo: 'auc', emoji: '💰', badge: true, keywords: 'მაფიის აუქციონი აუქციონი მაფია ბიდი ქოინი ყიდვა გუნდი კაპიტანი ლოტი სამეული ძალა ლიდერბორდი auction mafia bid coins team', launch: () => useGameDock.getState().show('auc') });
   defs.push({ id: 'lk', title: 'ლუდო', sub: '🎲 კლასიკური ლუდო · ბოტები · ხმა · მაყურებლები · 2–4', kind: 'launch', accent: '#3ddc84', logo: 'lk', emoji: '🎲', badge: true, keywords: 'ludo ლუდო კამათელი ფიგურები ბოტი მაყურებელი ludo king dice', launch: () => useGameDock.getState().show('lk') });
   if (MFN_VISIBLE) defs.push({ id: 'mfn', title: MFN_S.title, sub: MFN_S.hubSub, kind: 'launch', accent: '#e8b923', logo: 'mfn', emoji: '🌙', badge: true, keywords: MFN_S.keywords, launch: () => useGameDock.getState().show('mfn') });
+  defs.push({ id: 'court', title: COURT_S.title, sub: COURT_S.hubSub, kind: 'launch', accent: '#d9a441', logo: 'court', emoji: '⚖️', badge: true, keywords: COURT_S.keywords, launch: () => useGameDock.getState().show('court') });
   defs.push({ id: 'gsp', title: GSP_S.title, sub: GSP_S.hubSub, kind: 'launch', accent: '#ff9f1c', logo: 'gsp', emoji: '🗣️', badge: true, keywords: GSP_S.keywords, launch: () => useGameDock.getState().show('gsp') });
   defs.push({ id: 'bnk', title: BNK_S.title, sub: BNK_S.hubSub, kind: 'launch', accent: '#f5b301', logo: 'bnk', emoji: '☢️', badge: true, keywords: BNK_S.keywords, launch: () => useGameDock.getState().show('bnk') });
   defs.push({ id: 'one', title: ONE_S.title, sub: ONE_S.hubSub, kind: 'launch', accent: '#a78bfa', logo: 'one', emoji: '😈', badge: true, keywords: ONE_S.keywords, launch: () => useGameDock.getState().show('one') });
@@ -685,8 +688,8 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   const quick = [...recent.map(byId).filter(Boolean) as GameDef[], ...flat.filter(d => NEW_GAMES.has(d.id) && !recent.includes(d.id))].slice(0, 12);
   const tileOf = (d: GameDef) => {
     const tile = <GameTile key={d.id} d={d} at={live.people(d.id)} open={Math.max(liveCount(d), live.open(d.id))} isNew={NEW_GAMES.has(d.id)} onOpen={() => openGame(d)} />;
-    // მაფიის ღამე is the newest: a full-width first tile, so the two-to-a-row pairing of every other game stays as it was.
-    return d.id === 'mfn' ? <div key={d.id} style={{ gridColumn: '1 / -1' }}>{tile}</div> : tile;
+    // სასამართლო (the newest) and მაფიის ღამე are full-width first tiles, so the two-to-a-row pairing of every other game stays as it was.
+    return d.id === 'court' || d.id === 'mfn' ? <div key={d.id} style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'minmax(0,1fr)' }}>{tile}</div> : tile;
   };
   const grid = (items: GameDef[]) => <div className="vm-gh-grid">{items.map(tileOf)}</div>;
   const iconBtn = { width: 56, height: 56, flexShrink: 0, borderRadius: 16, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(255,255,255,0.7)' } as const;
@@ -1081,6 +1084,7 @@ function GameArt({ d, size }: { d: GameDef; size: number }) {
     case 'bnk':        return <BnkIcon size={size + 2} />;
     case 'one':        return <OneIcon size={size + 2} />;
     case 'gsp':        return <GspIcon size={size + 2} />;
+    case 'court':      return <CourtIcon size={size + 2} />;
     case 'mfn':        return <MfnIcon size={size + 2} />;
     case 'vor':        return <VorStar size={size + 2} />;
     case 'lk':         return <LkIcon size={size + 2} />;
@@ -1095,7 +1099,7 @@ function GameArt({ d, size }: { d: GameDef; size: number }) {
  * carried the badge, which is the same as none of them carrying it. Keep this
  * list short and prune it as things stop being new.
  */
-const NEW_GAMES = new Set(['mfn', 'vor', 'bnk', 'one', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk', 'gsp', 'noir', 'mergeevo', 'logic', 'poker', 'trickortreat']);
+const NEW_GAMES = new Set(['court', 'mfn', 'vor', 'bnk', 'one', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk', 'gsp', 'noir', 'mergeevo', 'logic', 'poker', 'trickortreat']);
 
 function NumPicker({ label, values, value, onChange, accent }: { label: string; values: number[]; value: number; onChange: (n: number) => void; accent: string }) {
   return (

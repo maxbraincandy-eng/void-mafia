@@ -13,6 +13,7 @@ import { useAucStore } from '@/store/aucStore';
 import { useTrustStore } from '@/store/trustStore';
 import { useOneStore } from '@/store/oneStore';
 import { useGspStore } from '@/store/gspStore';
+import { useCourtStore } from '@/store/courtStore';
 import { useMfnStore } from '@/store/mfnStore';
 import { useBnkStore } from '@/store/bnkStore';
 import { useLkStore } from '@/store/lkStore';
@@ -56,6 +57,7 @@ const WATCH: Record<string, Watch> = {
   trust: dock('trust', (c, n) => useTrustStore.getState().spectateMatch(c, n)),
   one: dock('one', (c, n) => useOneStore.getState().spectateMatch(c, n)),
   gsp: dock('gsp', (c, n) => useGspStore.getState().spectateMatch(c, n)),
+  court: dock('court', (c, n) => useCourtStore.getState().spectateMatch(c, n)),
   mfn: dock('mfn', (c, n) => useMfnStore.getState().spectateMatch(c, n)),
   bnk: dock('bnk', (c, n) => useBnkStore.getState().spectateMatch(c, n)),
   lk: dock('lk', (c, n) => useLkStore.getState().spectateMatch(c, n)),

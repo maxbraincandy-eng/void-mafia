@@ -12,6 +12,7 @@ import { useAucStore } from '@/store/aucStore';
 import { useTrustStore } from '@/store/trustStore';
 import { useOneStore } from '@/store/oneStore';
 import { useGspStore } from '@/store/gspStore';
+import { useCourtStore } from '@/store/courtStore';
 import { MFN_VISIBLE } from '@/lib/featureFlags';
 import { useMfnStore } from '@/store/mfnStore';
 import { useBnkStore } from '@/store/bnkStore';
@@ -41,6 +42,7 @@ export function TableNotices() {
       <TableNotice notice={useAucStore(s => s.notice)} clear={useAucStore(s => s.clearNotice)} />
       <TableNotice notice={useTrustStore(s => s.notice)} clear={useTrustStore(s => s.clearNotice)} />
       <TableNotice notice={useOneStore(s => s.notice)} clear={useOneStore(s => s.clearNotice)} />
+      <TableNotice notice={useCourtStore(s => s.notice)} clear={useCourtStore(s => s.clearNotice)} />
       <TableNotice notice={useGspStore(s => s.notice)} clear={useGspStore(s => s.clearNotice)} />
       <TableNotice notice={mfnNotice} clear={clearMfnNotice} />
       <TableNotice notice={useBnkStore(s => s.notice)} clear={useBnkStore(s => s.clearNotice)} />

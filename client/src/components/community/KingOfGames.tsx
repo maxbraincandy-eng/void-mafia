@@ -13,7 +13,7 @@ interface KingBoard { rows: KingRow[]; me: KingRow | null; seasonKey: string; da
 type Res = { ok: boolean; data?: KingBoard; error?: string };
 
 import { MFN_VISIBLE } from '@/lib/featureFlags';
-const GAME_NAME: Record<string, string> = { lk: 'ლუდო', trust: 'ნდობა', bnk: 'ბუნკერი', one: 'აზაზელი', gsp: 'ჭორიანი სოფელი', mfn: 'მაფიის ღამე', auc: 'აუქციონი', gal: 'გალერეა', tel: 'ტელეფონი', guess: 'გამოიცანი', bx: 'Ballistix', vor: 'ვოროვსკოი' };
+const GAME_NAME: Record<string, string> = { lk: 'ლუდო', trust: 'ნდობა', bnk: 'ბუნკერი', one: 'აზაზელი', gsp: 'ჭორიანი სოფელი', court: 'სასამართლო', mfn: 'მაფიის ღამე', auc: 'აუქციონი', gal: 'გალერეა', tel: 'ტელეფონი', guess: 'გამოიცანი', bx: 'Ballistix', vor: 'ვოროვსკოი' };
 const MEDAL = ['🥇', '🥈', '🥉'];
 const GOLD = '#ffd24a';
 

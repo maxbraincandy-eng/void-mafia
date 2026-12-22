@@ -13,6 +13,7 @@
 import type { Server, Socket } from 'socket.io';
 import { gameVoiceRights, isPrivateRoom } from './routes/livekitRoutes.js';
 import { bnkVoiceNow, bnkNoteAudio } from './services/bnkService.js';
+import { courtVoiceNow } from './services/courtService.js';
 import { mfnVoiceNow, mfnNoteAudio, mfnMayHear } from './services/mfnService.js';
 import { getRoom } from './services/roomService.js';
 import { factionVoiceRoom } from './services/voiceService.js';
@@ -144,8 +145,9 @@ export function registerP2PVoice(io: AnyServer, socket: AnySocket, opts: P2POpti
     const now = Date.now();
     // The Azazel, ჭორიანი სოფელი and ბუნკერი games close their voice room in the middle of a session (only the day is spoken): ask again, at most once a second. Other rooms are untouched.
     const mfnRoom = room.startsWith('mfn_'); // Mafia night: the speaker changes every turn, the same way
+    const courtRoom = room.startsWith('court_'); // the courtroom: the floor passes from speaker to speaker
     const turnRoom = room.startsWith('bnk_') || mfnRoom; // Bunker: the speaker changes every few seconds, so ask more often
-    if ((room.startsWith('one_') || room.startsWith('gsp_') || turnRoom) && now - rightsAt > (turnRoom ? 150 : 1000)) { rightsAt = now; rightsOpen = (mfnRoom ? mfnVoiceNow(room, me.identity) : turnRoom ? bnkVoiceNow(room, me.identity) : gameVoiceRights(room, me.identity))?.canPublish !== false; }
+    if ((room.startsWith('one_') || room.startsWith('gsp_') || turnRoom || courtRoom) && now - rightsAt > (turnRoom || courtRoom ? 150 : 1000)) { rightsAt = now; rightsOpen = (courtRoom ? courtVoiceNow(room, me.identity) : mfnRoom ? mfnVoiceNow(room, me.identity) : turnRoom ? bnkVoiceNow(room, me.identity) : gameVoiceRights(room, me.identity))?.canPublish !== false; }
     if (!rightsOpen) return;
     if (turnRoom) (mfnRoom ? mfnNoteAudio : bnkNoteAudio)(room, me.identity, now);   // the speaker of a Bunker / Mafia turn: the server sees his packets when the sound goes through it
     credit = Math.min(40, credit + (now - last) / 20); last = now;

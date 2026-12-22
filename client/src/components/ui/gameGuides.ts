@@ -1,5 +1,6 @@
 import { GUIDE as ONE_GUIDE } from '@/components/one/oneStrings';
 import { GUIDE as GSP_GUIDE } from '@/components/gsp/gspStrings';
+import { GUIDE as COURT_GUIDE } from '@/components/court/courtStrings';
 import { GUIDE as MFN_GUIDE } from '@/components/mfn/mfnStrings';
 import { GUIDE as BNK_GUIDE } from '@/components/bunker/bnkStrings';
 /** The first-time "როგორ ვთამაშობთ" cards of every table game: one place, short lines. Keys are the games' event prefixes. */
@@ -97,6 +98,7 @@ export const GAME_GUIDES: Record<string, GameGuideData> = {
   bnk: { title: BNK_GUIDE.title, cards: BNK_GUIDE.cards },
   one: { title: ONE_GUIDE.title, cards: ONE_GUIDE.cards },
   gsp: { title: GSP_GUIDE.title, cards: GSP_GUIDE.cards },
+  court: { title: COURT_GUIDE.title, cards: COURT_GUIDE.cards },
   mfn: { title: MFN_GUIDE.title, cards: MFN_GUIDE.cards },
   trust: { title: 'ნდობა თუ ღალატი', cards: [
     { icon: '🗣', text: 'წყვილდებით და ჯერ ხმით ილაპარაკებთ — დაარწმუნეთ ერთმანეთი.' },
