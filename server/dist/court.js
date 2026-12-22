@@ -1,5 +1,5 @@
 import { ok, err, } from './types/index.js';
-import { setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, startMatch, advance, ready, vote, setSettings, rematch, again, resumeForUser, disconnectSocket, sweepIdle, activeMatches, stateFor, tableOf, allMatches, ENGINE, RESULTS_MS, E, addBot, removeBot, setBotChatHook, callWitness, pickCard, done, object, cut, } from './services/courtService.js';
+import { setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, startMatch, advance, ready, vote, setSettings, rematch, again, resumeForUser, disconnectSocket, sweepIdle, activeMatches, stateFor, tableOf, allMatches, ENGINE, RESULTS_MS, E, addBot, removeBot, pickCard, done, object, cut, } from './services/courtService.js';
 import { kingRecord } from './services/kingStats.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
@@ -80,7 +80,6 @@ function leaveOtherTable(io, socket, keepMatchId) {
 export function registerCourtHandlers(io, socket) {
     const uid = () => userId(socket);
     const engineOk = (d) => d.engine === undefined || d.engine === ENGINE;
-    setBotChatHook((m, line) => { io.to(ROOM(m.id)).emit('court:tchat', { id: m.id, ...line }); });
     registerTableExtras(io, socket, {
         lobby: { all: allMatches, get: getMatch, over: 'results', lobby: 'lobby', rematch, returnMs: RESULTS_MS },
         prefix: 'court', bots: { add: addBot, remove: removeBot }, label: 'სასამართლო', room: ROOM, getMatch, getMatchByCode, spectate: spectateMatch, kick: kickFromTable, transferHost, nudge,
@@ -144,7 +143,6 @@ export function registerCourtHandlers(io, socket) {
     on('settings', run((id, d) => setSettings(id, uid(), d.settings)));
     on('start', run(id => startMatch(id, uid()), true));
     on('ready', run(id => ready(id, uid()), true));
-    on('witness', run((id, d) => callWitness(id, uid(), d.target), true));
     on('pick', run((id, d) => pickCard(id, uid(), d.card), true));
     on('done', run(id => done(id, uid()), true));
     on('object', run(id => object(id, uid()), true));

@@ -9,7 +9,7 @@ import {
 import {
   setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch,
   kickFromTable, transferHost, nudge, startMatch, advance, ready, vote, setSettings, rematch, again, resumeForUser, disconnectSocket, sweepIdle, activeMatches,
-  stateFor, tableOf, allMatches, ENGINE, RESULTS_MS, E, addBot, removeBot, setBotChatHook, callWitness, pickCard, done, object, cut, type CourtMatch,
+  stateFor, tableOf, allMatches, ENGINE, RESULTS_MS, E, addBot, removeBot, pickCard, done, object, cut, type CourtMatch,
 } from './services/courtService.js';
 import { kingRecord } from './services/kingStats.js';
 import { emitToPlayers } from './lib/liveSocket.js';
@@ -85,7 +85,6 @@ function leaveOtherTable(io: AppServer, socket: AppSocket, keepMatchId?: string)
 export function registerCourtHandlers(io: AppServer, socket: AppSocket): void {
   const uid = () => userId(socket);
   const engineOk = (d: { engine?: unknown }) => d.engine === undefined || d.engine === ENGINE;
-  setBotChatHook((m, line) => { io.to(ROOM(m.id)).emit('court:tchat' as any, { id: m.id, ...line }); });
 
   registerTableExtras<CourtMatch>(io, socket, {
     lobby: { all: allMatches, get: getMatch, over: 'results', lobby: 'lobby', rematch, returnMs: RESULTS_MS },
@@ -140,7 +139,6 @@ export function registerCourtHandlers(io: AppServer, socket: AppSocket): void {
   on('settings', run((id, d) => setSettings(id, uid(), d.settings)));
   on('start', run(id => startMatch(id, uid()), true));
   on('ready', run(id => ready(id, uid()), true));
-  on('witness', run((id, d) => callWitness(id, uid(), d.target), true));
   on('pick', run((id, d) => pickCard(id, uid(), d.card), true));
   on('done', run(id => done(id, uid()), true));
   on('object', run(id => object(id, uid()), true));

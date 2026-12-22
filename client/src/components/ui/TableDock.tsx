@@ -35,6 +35,8 @@ export interface DockProps {
   noReact?: boolean;
   /** The chat box's own placeholder (a channel that is not "everybody": the ghosts'). */
   chatHint?: string;
+  /** The game draws the table's lines itself, in its own flow: no floating feed over the screen. */
+  noFeed?: boolean;
   /** The accent colour of the game. */
   accent?: string;
   /** It is this player's move (not a watcher): a soft chime when it turns true. */
@@ -58,7 +60,7 @@ export interface DockProps {
 const PANEL = 'rgba(14,12,26,0.96)';
 const all0 = (l: Array<{ n: number; u: string }> | undefined) => (l && l.length ? l[l.length - 1] : undefined);
 
-export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing, over, noChat, readOnly, noReact, chatHint, accent = '#4d9fff', myTurn, secsLeft, won, slot: slotProp, topOffset = 56 }: DockProps) {
+export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing, over, noChat, readOnly, noReact, chatHint, noFeed, accent = '#4d9fff', myTurn, secsLeft, won, slot: slotProp, topOffset = 56 }: DockProps) {
   const key = `${prefix}:${matchId}`;
   const lines = useTableChat(s => s.lines[key]);
   const [open, setOpen] = useState(false);
@@ -147,7 +149,7 @@ export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing,
     <>
       {notice && <div className="fixed left-1/2 -translate-x-1/2 z-[748] px-3.5 py-2 rounded-full font-mono text-[13px] text-white pointer-events-none" style={{ top: slot ? topPx : 'calc(env(safe-area-inset-top, 0px) + 58px)', background: PANEL, border: `1px solid ${accent}80` }}>{notice}</div>}
 
-      {!noChat && recent.length > 0 && (
+      {!noChat && !noFeed && recent.length > 0 && (
         <div className="fixed pointer-events-none flex flex-col items-start" style={slot ? { left: 10, right: 10, top: topPx + (open ? 52 : 0), gap: 4, zIndex: 745 } : { left: 10, right: 60, bottom: `calc(env(safe-area-inset-bottom, 0px) + ${open ? 62 : 58}px)`, gap: 4, zIndex: 745 }} data-testid="tchat-feed">
           {recent.map(l => (
             <div key={l.n} className="flex items-center" style={{ gap: 6, maxWidth: '100%', padding: '4px 10px', borderRadius: 14, fontSize: 12.5, background: PANEL, border: `1px solid ${l.watcher ? 'rgba(165,139,255,.5)' : `${accent}59`}`, pointerEvents: canModerate ? 'auto' : 'none', opacity: now - l.at > 8500 ? 0.35 : 1, transition: 'opacity .8s ease' }}>

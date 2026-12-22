@@ -38,7 +38,6 @@ interface CourtStore {
   start: () => Promise<boolean>;
   setRounds: (rounds: number) => Promise<boolean>;
   ready: () => Promise<boolean>;
-  callWitness: (target: string) => Promise<boolean>;
   pick: (card: number) => Promise<boolean>;
   /** „დავასრულე“ */
   done: () => Promise<boolean>;
@@ -96,7 +95,6 @@ export const useCourtStore = create<CourtStore>((set, get) => {
     start: () => call('court:start', {}),
     setRounds: rounds => call('court:settings', { settings: { rounds } }),
     ready: () => call('court:ready', {}),
-    callWitness: target => call('court:witness', { target }),
     pick: card => call('court:pick', { card }),
     done: () => call('court:done', {}),
     object: () => call('court:object', {}),

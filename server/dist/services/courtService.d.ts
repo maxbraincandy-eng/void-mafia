@@ -1,4 +1,4 @@
-import { type ChatLine } from './tableChat.js';
+import { type CaseFile } from './courtCases.js';
 import { type Who, type Seat, type Table, publicWatchers } from './tableKit.js';
 export declare const ENGINE = 1;
 export declare const MIN_PLAYERS = 4;
@@ -15,6 +15,7 @@ declare const timing: {
     accuse: number;
     defend: number;
     witness: number;
+    ask: number;
     pick: number;
     evidence: number;
     lastword: number;
@@ -34,15 +35,14 @@ export declare function _setRng(fn: () => number): void;
 export type CourtStatus = 'lobby' | 'play' | 'results';
 export type Side = 'prosecution' | 'defense';
 export type CourtRole = 'prosecutor' | 'lawyer' | 'defendant' | 'judge' | 'juror';
-export type CourtPhase = 'case' | 'prep' | 'accuse' | 'defend' | 'witness' | 'pick' | 'evidence' | 'lastword' | 'vote' | 'tiebreak' | 'verdict' | 'results';
+export type CourtPhase = 'case' | 'prep' | 'accuse' | 'defend' | 'witness' | 'ask' | 'pick' | 'evidence' | 'lastword' | 'vote' | 'tiebreak' | 'verdict' | 'results';
 export declare const isSpeech: (p: CourtPhase) => boolean;
 export interface CourtPlayer extends Seat {
     left: boolean;
 }
 interface Step {
     phase: CourtPhase;
-    side: Side;
-    witness?: string;
+    side: Side | null;
     card?: number;
 }
 export interface Roles {
@@ -51,6 +51,13 @@ export interface Roles {
     defendant: string;
     judge: string | null;
 }
+/** One line of „საქმის მასალები“: everything that was put before the court, in order. */
+export interface Entry {
+    kind: 'speech' | 'witness' | 'question' | 'card' | 'protest';
+    side: Side | null;
+    who: string;
+    text: string | null;
+}
 interface Round {
     n: number;
     roles: Roles;
@@ -58,17 +65,19 @@ interface Round {
     caseNo: number;
     steps: Step[];
     at: number;
-    hands: Record<Side, Array<{
-        card: number;
-        used: boolean;
-    }>>;
-    /** The witness instruction each side holds (null: too few jurors for witnesses) and whom it was given to. */
-    witnessCard: Record<Side, number | null>;
-    witness: Record<Side, string | null>;
-    played: Array<{
-        side: Side;
-        card: number;
-    }>;
+    /** The cards of each side that were played (indexes into the case file). */
+    used: Record<Side, number[]>;
+    /** The juror who is the witness (null: too few jurors — his account is read out) and which way he was told to lean. */
+    witness: {
+        id: string | null;
+        lean: 'pro' | 'anti';
+    };
+    timeline: Entry[];
+    /** What a bot just said. */
+    say: null | {
+        id: string;
+        text: string;
+    };
     ready: Set<string>;
     objected: boolean;
     cut: boolean;
@@ -82,7 +91,7 @@ interface Round {
         guilty: boolean;
         tie: boolean;
         byJudge: boolean;
-        punishment: number;
+        punishment: string;
         punished: string;
         points: Record<string, number>;
     };
@@ -103,12 +112,7 @@ interface Game {
     round: Round;
     turns: Record<string, number>;
     had: Record<string, Set<CourtRole>>;
-    used: {
-        cases: Set<number>;
-        evidence: Set<number>;
-        punishments: Set<number>;
-        witnesses: Set<number>;
-    };
+    usedCases: Set<number>;
     history: CourtHistory[];
     winners: string[];
     botAt: Map<string, number>;
@@ -145,7 +149,6 @@ export interface CourtRecord {
     winners: string[];
 }
 export declare function setMatchRecorder(fn: ((r: CourtRecord) => void) | null): void;
-export declare function setBotChatHook(fn: ((m: CourtMatch, line: ChatLine) => void) | null): void;
 export declare const getMatch: (id: string) => CourtMatch | null;
 export declare function getMatchByCode(code: string): CourtMatch | null;
 export declare const isSpectator: (m: CourtMatch, userId: string) => boolean;
@@ -227,11 +230,13 @@ export declare function roleOf(r: Round, id: string): CourtRole | null;
 export declare const sideOf: (role: CourtRole | null) => Side | null;
 /** Who has the floor in this step (those of them who are still at the table). */
 export declare function speakersOf(m: CourtMatch): string[];
+export declare const caseOf: (r: {
+    caseNo: number;
+}) => CaseFile;
 export declare function startMatch(matchId: string, byUserId: string, now?: number): Done;
 /** Moves a room on. Returns true when something changed and the screens must hear of it. */
 export declare function advance(m: CourtMatch, now?: number): boolean;
 export declare function ready(matchId: string, userId: string): Done;
-export declare function callWitness(matchId: string, userId: string, target: unknown): Done;
 export declare function pickCard(matchId: string, userId: string, card: unknown, now?: number): Done;
 /** „დავასრულე“: the speaker gives up the floor (or the objector ends his protest). */
 export declare function done(matchId: string, userId: string, now?: number): Done;
@@ -258,7 +263,11 @@ export interface CourtState {
     round: number;
     rounds: number;
     roles: Roles | null;
-    case: string | null;
+    case: null | {
+        title: string;
+        story: string;
+        facts: string[];
+    };
     side: Side | null;
     speakers: string[];
     objection: {
@@ -266,14 +275,22 @@ export interface CourtState {
     } | null;
     objected: boolean;
     cut: boolean;
-    played: Array<{
-        side: Side;
-        text: string;
-    }>;
-    witnesses: Array<{
-        side: Side;
+    /** The witness's part in the story, and who plays it (null: his account is read out). */
+    witness: null | {
+        name: string;
+        id: string | null;
+    };
+    timeline: Entry[];
+    say: null | {
         id: string;
-    }>;
+        text: string;
+    };
+    /** The card on the floor, and (a defence card) the accusation it answers; while the defence chooses, only the accusation. */
+    card: null | {
+        side: Side;
+        text: string | null;
+        against: string | null;
+    };
     players: Array<{
         userId: string;
         nickname: string;
@@ -292,18 +309,20 @@ export interface CourtState {
         playing: boolean;
         role: CourtRole | null;
         side: Side | null;
+        /** `reply`: the defence card written for the accusation on the floor. */
         hand: Array<{
             id: number;
             text: string;
+            hint: string;
             used: boolean;
+            reply: boolean;
         }>;
-        witnessCard: {
-            text: string;
-            target: string | null;
+        /** I am the witness: what I saw and how I was secretly told to tell it. */
+        witness: {
+            saw: string;
+            lean: string;
         } | null;
-        /** I am a witness: what I was secretly told to do. */
-        secret: string | null;
-        witnessChoices: string[];
+        prompts: string[];
         vote: boolean | null;
         ready: boolean;
     };

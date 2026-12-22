@@ -13,7 +13,7 @@ import { _reset, _setTiming } from './services/courtService.js';
 let http: HttpServer, io: Server, port: number;
 before(async () => {
   _reset();
-  _setTiming({ case: 100, prep: 6000, accuse: 9000, defend: 9000, witness: 9000, pick: 3000, evidence: 9000, lastword: 9000, vote: 6000, tiebreak: 1000, verdict: 5000, hold: 100, lock: 50, botPace: 0.1 });
+  _setTiming({ case: 3000, prep: 6000, accuse: 9000, defend: 9000, witness: 9000, ask: 9000, pick: 3000, evidence: 9000, lastword: 9000, vote: 6000, tiebreak: 1000, verdict: 5000, hold: 100, lock: 50, botPace: 0.1 });
   http = createServer();
   io = new Server(http);
   io.on('connection', socket => { socket.data.profileId = null as any; registerCourtHandlers(io as any, socket as any); });
@@ -37,12 +37,13 @@ test('a whole match with bots', { timeout: 200_000 }, async () => {
     phases.add(s.phase);
     const id = s.id, mine = s.speakers.includes(s.myUserId);
     if (s.objection?.by === s.myUserId || (mine && !s.objection)) a.emit('court:done', { matchId: id }, () => {});
+    if (s.phase === 'case' && !s.me.ready) a.emit('court:ready', { matchId: id }, () => {});
     if (s.phase === 'prep' && s.me.side && !s.me.ready) a.emit('court:ready', { matchId: id }, () => {});
     if (s.phase === 'pick' && s.me.side === s.side) a.emit('court:pick', { matchId: id, card: s.me.hand.find((c: any) => !c.used)?.id }, () => {});
     if ((s.phase === 'vote' && s.me.role === 'juror' && s.me.vote === null) || (s.phase === 'tiebreak' && s.me.role === 'judge')) a.emit('court:vote', { matchId: id, guilty: true }, () => {});
     if (s.phase === 'verdict' && !s.me.ready) a.emit('court:ready', { matchId: id }, () => {});
   });
-  w.on('court:state', (s: any) => { seen = s; assert.equal(s.me.hand.length, 0); assert.equal(s.me.secret, null); assert.equal(s.me.witnessCard, null); });
+  w.on('court:state', (s: any) => { seen = s; assert.equal(s.me.hand.length, 0); assert.equal(s.me.witness, null); assert.equal(s.me.prompts.length, 0); });
 
   const created = await ask(a, 'court:create', { nickname: 'Host' });
   assert.equal(created.ok, true, JSON.stringify(created));

@@ -1,14 +1,14 @@
 /**
  * «სასამართლო» — the rooms, the clock, the rules and what each person is allowed to see.
  *
- * A round: case → prep → the script (accusation, defence, witnesses, four evidence turns, last word, secret vote) → [judge's tie-break]
- * → verdict. Every phase has a deadline and a skip rule, so nobody leaving or losing signal can stall it. Secrets (the two hands of
- * evidence, the witness cards, the votes) live here only; `stateFor` gives each viewer his own.
+ * A round is one case file (courtCases.ts): the case → prep → the script (accusation, defence, witness and both sides' questions, two
+ * exchanges of evidence — the prosecution's card, then the defence's answer to it — last word, secret vote) → [judge's tie-break] →
+ * verdict. Every phase has a deadline and a skip rule, so nobody leaving or losing signal can stall it. Secrets (the two hands, what
+ * the witness saw and was told, the talking points, the votes) live here only; `stateFor` gives each viewer his own.
  */
 import { randomBytes } from 'crypto';
-import { CASES, EVIDENCE, PUNISHMENTS, WITNESS_CARDS } from './courtContent.js';
+import { CASES, type CaseFile } from './courtCases.js';
 import { addBotSeat, removeBotSeat, isTableBot, withoutBots } from './tableBots.js';
-import { chatSay, type ChatLine } from './tableChat.js';
 import { isListed, bornPrivate } from './tablePrivacy.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
@@ -27,7 +27,7 @@ export const RESULTS_MS = 180_000;
 const GC_MS = 3 * 60 * 60 * 1000;
 
 const DEFAULT_TIMING = {
-  case: 10_000, prep: 45_000, accuse: 60_000, defend: 60_000, witness: 45_000, pick: 15_000, evidence: 30_000, lastword: 30_000,
+  case: 45_000, prep: 45_000, accuse: 60_000, defend: 60_000, witness: 40_000, ask: 30_000, pick: 20_000, evidence: 35_000, lastword: 30_000,
   vote: 30_000, tiebreak: 20_000, verdict: 20_000, hold: 6_000, objection: 8_000, cut: 10_000, gone: 5_000, lock: 1_500,
   /** A multiplier on the bots' pauses (tests make them quick). */
   botPace: 1,
@@ -35,7 +35,7 @@ const DEFAULT_TIMING = {
 const timing = { ...DEFAULT_TIMING };
 export function _setTiming(t: Partial<typeof timing> | null): void { Object.assign(timing, DEFAULT_TIMING, t ?? {}); }
 /** For browser play-throughs: everything a lot shorter. */
-if (process.env.COURT_TEST_FAST === '1') _setTiming({ case: 6000, prep: 20_000, accuse: 15_000, defend: 15_000, witness: 10_000, pick: 8000, evidence: 10_000, lastword: 10_000, vote: 20_000, verdict: 15_000, hold: 3000 });
+if (process.env.COURT_TEST_FAST === '1') _setTiming({ case: 15_000, prep: 20_000, accuse: 15_000, defend: 15_000, witness: 12_000, ask: 12_000, pick: 10_000, evidence: 12_000, lastword: 10_000, vote: 20_000, verdict: 15_000, hold: 3000 });
 
 let rng: () => number = Math.random;
 export function _setRng(fn: () => number): void { rng = fn; }
@@ -45,28 +45,33 @@ const one = <T>(a: T[]): T => a[Math.floor(rng() * a.length)]!;
 export type CourtStatus = 'lobby' | 'play' | 'results';
 export type Side = 'prosecution' | 'defense';
 export type CourtRole = 'prosecutor' | 'lawyer' | 'defendant' | 'judge' | 'juror';
-export type CourtPhase = 'case' | 'prep' | 'accuse' | 'defend' | 'witness' | 'pick' | 'evidence' | 'lastword' | 'vote' | 'tiebreak' | 'verdict' | 'results';
-const SPEECH: ReadonlySet<CourtPhase> = new Set(['accuse', 'defend', 'witness', 'evidence', 'lastword']);
+export type CourtPhase = 'case' | 'prep' | 'accuse' | 'defend' | 'witness' | 'ask' | 'pick' | 'evidence' | 'lastword' | 'vote' | 'tiebreak' | 'verdict' | 'results';
+const SPEECH: ReadonlySet<CourtPhase> = new Set(['accuse', 'defend', 'witness', 'ask', 'evidence', 'lastword']);
 export const isSpeech = (p: CourtPhase): boolean => SPEECH.has(p);
 
 export interface CourtPlayer extends Seat { left: boolean }
-interface Step { phase: CourtPhase; side: Side; witness?: string; card?: number }
+interface Step { phase: CourtPhase; side: Side | null; card?: number }
 export interface Roles { prosecutor: string; lawyer: string; defendant: string; judge: string | null }
+
+/** One line of „საქმის მასალები“: everything that was put before the court, in order. */
+export interface Entry { kind: 'speech' | 'witness' | 'question' | 'card' | 'protest'; side: Side | null; who: string; text: string | null }
 
 interface Round {
   n: number; roles: Roles; jurors: string[]; caseNo: number;
   steps: Step[]; at: number;
-  hands: Record<Side, Array<{ card: number; used: boolean }>>;
-  /** The witness instruction each side holds (null: too few jurors for witnesses) and whom it was given to. */
-  witnessCard: Record<Side, number | null>;
-  witness: Record<Side, string | null>;
-  played: Array<{ side: Side; card: number }>;
+  /** The cards of each side that were played (indexes into the case file). */
+  used: Record<Side, number[]>;
+  /** The juror who is the witness (null: too few jurors — his account is read out) and which way he was told to lean. */
+  witness: { id: string | null; lean: 'pro' | 'anti' };
+  timeline: Entry[];
+  /** What a bot just said. */
+  say: null | { id: string; text: string };
   ready: Set<string>;
   objected: boolean; cut: boolean;
   objection: null | { by: string; remaining: number };
   votes: Record<string, boolean>;
   cont: Set<string>;
-  verdict: null | { guilty: boolean; tie: boolean; byJudge: boolean; punishment: number; punished: string; points: Record<string, number> };
+  verdict: null | { guilty: boolean; tie: boolean; byJudge: boolean; punishment: string; punished: string; points: Record<string, number> };
 }
 
 export interface CourtHistory { n: number; case: string; defendant: string; guilty: boolean; punishment: string }
@@ -75,7 +80,7 @@ interface Game {
   no: number; seats: string[]; names: Record<string, string>; scores: Record<string, number>;
   rounds: number; round: Round;
   turns: Record<string, number>; had: Record<string, Set<CourtRole>>;
-  used: { cases: Set<number>; evidence: Set<number>; punishments: Set<number>; witnesses: Set<number> };
+  usedCases: Set<number>;
   history: CourtHistory[];
   winners: string[];
   botAt: Map<string, number>; botDone: Set<string>; stepNo: number; phaseAt: number;
@@ -91,8 +96,6 @@ export interface CourtMatch extends Table<CourtPlayer> {
 export interface CourtRecord { at: number; bots: boolean; players: Array<{ userId: string; nickname: string; score: number; won: boolean }>; winners: string[] }
 let recorder: ((r: CourtRecord) => void) | null = null;
 export function setMatchRecorder(fn: ((r: CourtRecord) => void) | null): void { recorder = fn; }
-let botChatHook: ((m: CourtMatch, line: ChatLine) => void) | null = null;
-export function setBotChatHook(fn: ((m: CourtMatch, line: ChatLine) => void) | null): void { botChatHook = fn; }
 
 const matches = new Map<string, CourtMatch>();
 const playerMatch = new Map<string, string>();
@@ -319,25 +322,21 @@ const step = (m: CourtMatch): Step | null => m.game?.round.steps[m.game.round.at
 export function speakersOf(m: CourtMatch): string[] {
   const s = step(m), r = m.game?.round;
   if (!s || !r || !isSpeech(m.phase)) return [];
+  const w = r.witness.id;
+  // The witness's turns are about him: without him there are none.
+  if ((s.phase === 'witness' || s.phase === 'ask') && !here(m, w)) return [];
   const ids = s.phase === 'accuse' ? [r.roles.prosecutor]
     : s.phase === 'defend' ? [here(m, r.roles.lawyer) ? r.roles.lawyer : r.roles.defendant]
       : s.phase === 'lastword' ? [r.roles.defendant]
-        : s.phase === 'witness' ? [s.witness!, ...sideIds(r, s.side)]
-          : sideIds(r, s.side);
-  // A witness turn is about the witness: without him there is no turn.
-  if (s.phase === 'witness' && !here(m, s.witness)) return [];
+        : s.phase === 'witness' ? [w!]
+          : s.phase === 'ask' ? [...sideIds(r, s.side!), w!]
+            : sideIds(r, s.side!);
+  // A question needs somebody to ask it.
+  if (s.phase === 'ask' && !sideIds(r, s.side!).some(id => here(m, id))) return [];
   return ids.filter(id => here(m, id));
 }
 
 // ── The round ───────────────────────────────────────────────────────────────────
-
-function draw(used: Set<number>, pool: readonly string[]): number {
-  let free = pool.map((_, i) => i).filter(i => !used.has(i));
-  if (!free.length) { used.clear(); free = pool.map((_, i) => i); }
-  const i = one(free);
-  used.add(i);
-  return i;
-}
 
 /** Fewest turns first, then not yet in this role, so everybody gets a turn and they differ. */
 function deal(m: CourtMatch, g: Pick<Game, 'seats' | 'turns' | 'had'>): { roles: Roles; jurors: string[] } {
@@ -356,15 +355,20 @@ function deal(m: CourtMatch, g: Pick<Game, 'seats' | 'turns' | 'had'>): { roles:
 
 function newRound(m: CourtMatch, g: Omit<Game, 'round'>, n: number): Round {
   const { roles, jurors } = deal(m, g);
-  const hand = () => [0, 1].map(() => ({ card: draw(g.used.evidence, EVIDENCE), used: false }));
-  const witnesses = jurors.length >= 2;
+  let free = CASES.map((_, i) => i).filter(i => !g.usedCases.has(i));
+  if (!free.length) { g.usedCases.clear(); free = CASES.map((_, i) => i); }
+  const caseNo = one(free);
+  g.usedCases.add(caseNo);
   return {
-    n, roles, jurors, caseNo: draw(g.used.cases, CASES), steps: [], at: -1,
-    hands: { prosecution: hand(), defense: hand() },
-    witnessCard: { prosecution: witnesses ? draw(g.used.witnesses, WITNESS_CARDS) : null, defense: witnesses ? draw(g.used.witnesses, WITNESS_CARDS) : null },
-    witness: { prosecution: null, defense: null }, played: [], ready: new Set(), objected: false, cut: false, objection: null, votes: {}, cont: new Set(), verdict: null,
+    n, roles, jurors, caseNo, steps: [], at: -1, used: { prosecution: [], defense: [] },
+    witness: { id: jurors.length >= 2 ? one(jurors) : null, lean: rng() < 0.5 ? 'pro' : 'anti' },
+    timeline: [], say: null, ready: new Set(), objected: false, cut: false, objection: null, votes: {}, cont: new Set(), verdict: null,
   };
 }
+
+export const caseOf = (r: { caseNo: number }): CaseFile => CASES[r.caseNo]!;
+const nameIn = (m: CourtMatch, id: string): string => m.game?.names[id] ?? '?';
+const sideName = (m: CourtMatch, side: Side): string => sideIds(m.game!.round, side).filter(id => here(m, id)).map(id => nameIn(m, id)).join(', ');
 
 function enter(m: CourtMatch, phase: CourtPhase, ms: number, now: number): void {
   m.phase = phase; m.deadline = now + ms; m.total = ms;
@@ -382,7 +386,7 @@ export function startMatch(matchId: string, byUserId: string, now: number = Date
   m.gameNo++;
   const base: Omit<Game, 'round'> = {
     no: m.gameNo, seats, names: Object.fromEntries(humans(m).map(p => [p.userId, p.nickname])), scores: Object.fromEntries(seats.map(s => [s, 0])),
-    rounds: m.settings.rounds, turns: {}, had: {}, used: { cases: new Set(), evidence: new Set(), punishments: new Set(), witnesses: new Set() },
+    rounds: m.settings.rounds, turns: {}, had: {}, usedCases: new Set(),
     history: [], winners: [], botAt: new Map(), botDone: new Set(), stepNo: 0, phaseAt: now,
   };
   m.game = { ...base, round: newRound(m, base, 1) };
@@ -391,50 +395,68 @@ export function startMatch(matchId: string, byUserId: string, now: number = Date
   return { ok: true, match: m };
 }
 
-/** Prep is over: the script of the round is written, with the witnesses who were called. */
+/** Prep is over: the script of the round is written. Without a witness at the table his account goes into the materials as it is. */
 function writeScript(m: CourtMatch): void {
-  const r = m.game!.round;
+  const r = m.game!.round, c = caseOf(r);
   const steps: Step[] = [{ phase: 'accuse', side: 'prosecution' }, { phase: 'defend', side: 'defense' }];
-  for (const side of ['prosecution', 'defense'] as const) if (r.witness[side]) steps.push({ phase: 'witness', side, witness: r.witness[side]! });
+  if (r.witness.id) steps.push({ phase: 'witness', side: null }, { phase: 'ask', side: 'prosecution' }, { phase: 'ask', side: 'defense' });
+  else r.timeline.push({ kind: 'witness', side: null, who: c.witness.name, text: c.witness.saw });
   for (let i = 0; i < 2; i++) for (const side of ['prosecution', 'defense'] as const) steps.push({ phase: 'pick', side }, { phase: 'evidence', side });
-  steps.push({ phase: 'lastword', side: 'defense' }, { phase: 'vote', side: 'defense' });
+  steps.push({ phase: 'lastword', side: 'defense' }, { phase: 'vote', side: null });
   r.steps = steps; r.at = -1;
 }
+
+const freeCards = (r: Round, side: Side): number[] => [0, 1, 2].filter(i => !r.used[side].includes(i));
+/** The accusation the defence is answering now (the last card the prosecution played in this exchange). */
+const accusation = (r: Round): number | null => {
+  const s = r.steps[r.at];
+  return s?.side === 'defense' && (s.phase === 'pick' || s.phase === 'evidence') && r.used.prosecution.length >= r.used.defense.length + (s.phase === 'pick' ? 1 : 0) ? r.used.prosecution[r.used.prosecution.length - 1]! : null;
+};
 
 function nextStep(m: CourtMatch, now: number): void {
   const g = m.game!, r = g.round;
   for (;;) {
-    r.at++; r.objected = false; r.cut = false; r.objection = null;
+    r.at++; r.objected = false; r.cut = false; r.objection = null; r.say = null;
     const s = r.steps[r.at];
     if (!s) return closeVote(m, now);
     if (s.phase === 'vote') return r.jurors.some(j => here(m, j)) ? enter(m, 'vote', timing.vote, now) : closeVote(m, now);
     if (s.phase === 'pick') {
-      // Nobody left to play a card, or no card: this turn and its speech are skipped.
-      if (!sideIds(r, s.side).some(id => here(m, id)) || !r.hands[s.side].some(c => !c.used)) { r.at++; continue; }
+      // Nobody left to play a card: this turn and its speech are skipped.
+      if (!sideIds(r, s.side!).some(id => here(m, id))) { r.at++; continue; }
       return enter(m, 'pick', timing.pick, now);
     }
     // An evidence speech exists only for a card that was played.
     if (s.phase === 'evidence' && s.card === undefined) continue;
     m.phase = s.phase;
-    if (!speakersOf(m).length) continue;
-    return enter(m, s.phase, timing[s.phase as 'accuse' | 'defend' | 'witness' | 'evidence' | 'lastword'], now);
+    const speakers = speakersOf(m);
+    if (!speakers.length) continue;
+    if (s.phase !== 'evidence') {
+      const w = caseOf(r).witness.name;
+      const who = s.phase === 'witness' ? `${w} — ${nameIn(m, r.witness.id!)}` : s.phase === 'lastword' ? nameIn(m, r.roles.defendant) : s.phase === 'defend' ? nameIn(m, speakers[0]!) : sideName(m, s.side!);
+      r.timeline.push({ kind: s.phase === 'witness' ? 'witness' : s.phase === 'ask' ? 'question' : 'speech', side: s.side, who, text: null });
+    }
+    return enter(m, s.phase, timing[s.phase as 'accuse' | 'defend' | 'witness' | 'ask' | 'evidence' | 'lastword'], now);
   }
 }
 
 function playCard(m: CourtMatch, card: number, now: number): void {
-  const r = m.game!.round, s = step(m)!;
-  const c = r.hands[s.side].find(x => x.card === card)!;
-  c.used = true;
-  r.played.push({ side: s.side, card });
+  const r = m.game!.round, side = step(m)!.side!;
+  r.used[side].push(card);
+  r.timeline.push({ kind: 'card', side, who: sideName(m, side), text: caseOf(r)[side][card]!.text });
   r.steps[r.at + 1]!.card = card;
   nextStep(m, now);
 }
-const autoPick = (m: CourtMatch, now: number): void => playCard(m, one(m.game!.round.hands[step(m)!.side].filter(c => !c.used)).card, now);
+/** Nobody chose in time: the defence answers the accusation that was made, the prosecution takes any card. */
+function autoPick(m: CourtMatch, now: number): void {
+  const r = m.game!.round, side = step(m)!.side!;
+  const free = freeCards(r, side), acc = accusation(r);
+  playCard(m, acc !== null && free.includes(acc) ? acc : one(free), now);
+}
 
 function endObjection(m: CourtMatch, now: number): void {
   const r = m.game!.round;
   const left = r.objection!.remaining;
-  r.objection = null;
+  r.objection = null; r.say = null;
   m.deadline = now + left;
   m.total = timing[m.phase as 'accuse'];
 }
@@ -454,14 +476,13 @@ function decide(m: CourtMatch, guilty: boolean, tie: boolean, byJudge: boolean, 
   const give = (id: string | null, n: number) => { if (id && here(m, id)) points[id] = (points[id] ?? 0) + n; };
   if (guilty) give(r.roles.prosecutor, 3); else { give(r.roles.lawyer, 3); give(r.roles.defendant, 3); }
   if (!tie) for (const [id, v] of Object.entries(r.votes)) if (v === guilty) give(id, 2);
-  const winning: Side = guilty ? 'prosecution' : 'defense';
-  if (r.steps.some(s => s.phase === 'witness' && s.side === winning)) give(r.witness[winning], 1);
+  if ((r.witness.lean === 'pro') === guilty) give(r.witness.id, 1);
   give(r.roles.judge, 1);
   for (const [id, n] of Object.entries(points)) g.scores[id] = (g.scores[id] ?? 0) + n;
-  const punishment = draw(g.used.punishments, PUNISHMENTS);
+  const punishment = guilty ? one(caseOf(r).punishments) : caseOf(r).apology;
   const punished = guilty ? r.roles.defendant : r.roles.prosecutor;
   r.verdict = { guilty, tie, byJudge, punishment, punished, points };
-  g.history.push({ n: r.n, case: CASES[r.caseNo]!, defendant: g.names[r.roles.defendant] ?? '?', guilty, punishment: PUNISHMENTS[punishment]! });
+  g.history.push({ n: r.n, case: caseOf(r).title, defendant: g.names[r.roles.defendant] ?? '?', guilty, punishment });
   enter(m, 'verdict', timing.verdict, now);
 }
 
@@ -507,18 +528,19 @@ export function advance(m: CourtMatch, now: number = Date.now()): boolean {
     return botsAct(m, now);
   }
   switch (m.phase) {
-    case 'case':
-      if (!due) return false;
-      enter(m, 'prep', timing.prep, now);
-      return true;
+    case 'case': {
+      // Everybody has read it: no need to wait the clock out.
+      const all = g.seats.filter(id => online(m, id));
+      if (due || (all.every(id => r.cont.has(id)) && now - g.phaseAt >= timing.hold)) { r.cont.clear(); enter(m, 'prep', timing.prep, now); return true; }
+      return botsAct(m, now);
+    }
     case 'prep': {
       const principals = [...sideIds(r, 'prosecution'), ...sideIds(r, 'defense')].filter(id => online(m, id));
       if (due || principals.every(id => r.ready.has(id))) { writeScript(m); nextStep(m, now); return true; }
       return botsAct(m, now);
     }
     case 'pick': {
-      const s = step(m)!;
-      const side = sideIds(r, s.side).filter(id => here(m, id));
+      const side = sideIds(r, step(m)!.side!).filter(id => here(m, id));
       if (!side.length) { r.at++; nextStep(m, now); return true; }
       if (due) { autoPick(m, now); return true; }
       if (!side.some(id => online(m, id)) && m.deadline > now + timing.gone) { m.deadline = now + timing.gone; return true; }
@@ -555,18 +577,8 @@ export function ready(matchId: string, userId: string): Done {
   const x = playing(matchId, userId);
   if (!x) return no(E.notNow);
   if (x.m.phase === 'prep' && sideOf(x.role)) x.r.ready.add(userId);
-  else if (x.m.phase === 'verdict') x.r.cont.add(userId);
+  else if (x.m.phase === 'verdict' || x.m.phase === 'case') x.r.cont.add(userId);
   else return no(E.notNow);
-  return { ok: true, match: x.m };
-}
-
-export function callWitness(matchId: string, userId: string, target: unknown): Done {
-  const x = playing(matchId, userId);
-  if (!x || x.m.phase !== 'prep') return no(E.notNow);
-  const side = sideOf(x.role);
-  if (!side || x.r.witnessCard[side] === null) return no(E.notYou);
-  if (typeof target !== 'string' || !x.r.jurors.includes(target) || !here(x.m, target) || x.r.witness[other(side)] === target) return no(E.badChoice);
-  x.r.witness[side] = target;
   return { ok: true, match: x.m };
 }
 
@@ -575,7 +587,7 @@ export function pickCard(matchId: string, userId: string, card: unknown, now: nu
   if (!x || x.m.phase !== 'pick') return no(E.notNow);
   const s = step(x.m)!;
   if (sideOf(x.role) !== s.side) return no(E.notYou);
-  if (!x.r.hands[s.side].some(c => c.card === card && !c.used)) return no(E.badChoice);
+  if (!freeCards(x.r, s.side!).includes(card as number)) return no(E.badChoice);
   playCard(x.m, card as number, now);
   return { ok: true, match: x.m };
 }
@@ -599,9 +611,10 @@ export function object(matchId: string, userId: string, now: number = Date.now()
   const x = playing(matchId, userId);
   if (!x || !isSpeech(x.m.phase)) return no(E.notNow);
   const s = step(x.m)!;
-  if (sideOf(x.role) !== other(s.side)) return no(E.notYou);
+  if (!s.side || sideOf(x.role) !== other(s.side)) return no(E.notYou);
   if (x.r.objected) return no(E.once);
-  x.r.objected = true;
+  x.r.objected = true; x.r.say = null;
+  x.r.timeline.push({ kind: 'protest', side: other(s.side), who: nameIn(x.m, userId), text: null });
   x.r.objection = { by: userId, remaining: Math.max(3000, x.m.deadline - now) };
   x.m.deadline = now + timing.objection; x.m.total = timing.objection;
   return { ok: true, match: x.m };
@@ -646,14 +659,6 @@ export function again(matchId: string, byUserId: string, now: number = Date.now(
 
 // ── Bots ────────────────────────────────────────────────────────────────────────
 
-const BOT_LINES: Partial<Record<CourtPhase, string[]>> = {
-  accuse: ['ბატონებო ნაფიცებო, ფაქტები სახეზეა!', 'მე ვამბობ — დამნაშავეა და მორჩა.'],
-  defend: ['ჩემი კლიენტი ბუზსაც არ აწყენინებს.', 'ეს წმინდა გაუგებრობაა!'],
-  witness: ['ვიფიცებ, ყველაფერი ვნახე… თითქმის.', 'კარგად მახსოვს, თუმცა ცოტა ბუნდოვნად.'],
-  evidence: ['აი, ნახეთ ეს სამხილი!', 'ეს ყველაფერს ცვლის.'],
-  lastword: ['უდანაშაულო ვარ, გეფიცებით ქუდს.', 'შემიბრალეთ, მშიოდა.'],
-};
-
 /** True the first time `key` is due: its moment is picked when first asked and kept until the phase changes. */
 function botWhen(g: Game, key: string, now: number, min: number, max: number): boolean {
   if (g.botDone.has(key)) return false;
@@ -664,46 +669,55 @@ function botWhen(g: Game, key: string, now: number, min: number, max: number): b
   return true;
 }
 
+/** What a bot with the floor says — always about this case. */
+function botLine(m: CourtMatch, id: string): string | null {
+  const r = m.game!.round, c = caseOf(r), s = step(m)!;
+  if (s.phase === 'accuse') return c.bot.accuse;
+  if (s.phase === 'defend') return c.bot.defend;
+  if (s.phase === 'lastword') return c.bot.last;
+  if (s.phase === 'witness') return c.witness.saw;
+  if (s.phase === 'ask') return id === r.witness.id ? c.witness.saw : c.ask[s.side!];
+  return s.card === undefined ? null : c[s.side!][s.card]!.hint;
+}
+
 function botsAct(m: CourtMatch, now: number): boolean {
   const g = m.game!, r = g.round;
   const bots = g.seats.filter(id => here(m, id) && isBot(m, id));
   if (!bots.length) return false;
   const soon = (key: string, a = 700, b = 2500) => botWhen(g, key, now, a, b);
+  const ticks = (set: Set<string>, ids: string[], a: number, b: number): boolean => {
+    let did = false;
+    for (const id of ids) if (!set.has(id) && soon(`ok:${id}`, a, b)) { set.add(id); did = true; }
+    return did;
+  };
   if (isSpeech(m.phase)) {
     if (r.objection) {
       if (bots.includes(r.objection.by) && soon('obj-end', 2000, 3500)) { endObjection(m, now); return true; }
       return false;
     }
     const sp = speakersOf(m), s = step(m)!;
-    // A bot ends a speech only when no person shares the floor.
-    if (sp.every(id => isBot(m, id))) {
-      if (soon('say', 300, 1200)) {
-        const line = chatSay(m, sp[0]!, one(BOT_LINES[m.phase] ?? ['…']), now);
-        if (line && typeof line !== 'string') botChatHook?.(m, line);
+    const talker = sp.find(id => isBot(m, id));
+    if (talker && soon('say', 300, 1200)) {
+      const text = botLine(m, talker);
+      if (text) {
+        r.say = { id: talker, text };
+        const last = r.timeline[r.timeline.length - 1];
+        // A bot's words join the materials, under the turn they were said in.
+        if (last && last.text === null && last.kind !== 'protest') last.text = text;
+        return true;
       }
-      if (soon('done', 4000, 7000)) { nextStep(m, now); return true; }
     }
-    const opp = sideIds(r, other(s.side)).filter(id => bots.includes(id));
-    if (opp.length && !r.objected && soon('object', 1500, 3000) && rng() < 0.2) return object(m.id, opp[0]!, now).ok;
+    // A bot ends a speech only when no person shares the floor.
+    if (sp.every(id => isBot(m, id)) && soon('done', 4500, 7000)) { nextStep(m, now); return true; }
+    const opp = s.side ? sideIds(r, other(s.side)).filter(id => bots.includes(id)) : [];
+    if (opp.length && !r.objected && soon('object', 1500, 3000) && rng() < 0.15) return object(m.id, opp[0]!, now).ok;
     return false;
   }
-  if (m.phase === 'prep') {
-    let did = false;
-    for (const id of bots) {
-      const side = sideOf(roleOf(r, id));
-      if (!side) continue;
-      // A bot calls the witness only when no person on its side could.
-      if (!r.witness[side] && r.witnessCard[side] !== null && sideIds(r, side).every(x => !online(m, x) || isBot(m, x)) && soon(`wit:${id}`)) {
-        const pool = r.jurors.filter(j => here(m, j) && r.witness[other(side)] !== j);
-        if (pool.length) did = callWitness(m.id, id, one(pool)).ok || did;
-      }
-      if (!r.ready.has(id) && soon(`ready:${id}`, 2600, 4000)) { r.ready.add(id); did = true; }
-    }
-    return did;
-  }
+  if (m.phase === 'case') return ticks(r.cont, bots, 2000, 5000);
+  if (m.phase === 'prep') return ticks(r.ready, bots.filter(id => sideOf(roleOf(r, id))), 2600, 4000);
   if (m.phase === 'pick') {
-    const s = step(m)!;
-    if (sideIds(r, s.side).every(id => !online(m, id) || isBot(m, id)) && soon('pick', 800, 2000)) { autoPick(m, now); return true; }
+    const side = step(m)!.side!;
+    if (sideIds(r, side).every(id => !online(m, id) || isBot(m, id)) && soon('pick', 800, 2000)) { autoPick(m, now); return true; }
     return false;
   }
   if (m.phase === 'vote') {
@@ -715,12 +729,7 @@ function botsAct(m: CourtMatch, now: number): boolean {
     if (r.roles.judge && bots.includes(r.roles.judge) && soon('tie', 1500, 3000)) { decide(m, rng() < 0.5, true, true, now); return true; }
     return false;
   }
-  if (m.phase === 'verdict') {
-    let did = false;
-    for (const id of bots) if (!r.cont.has(id) && soon(`cont:${id}`, 2000, 4000)) { r.cont.add(id); did = true; }
-    return did;
-  }
-  return false;
+  return m.phase === 'verdict' && ticks(r.cont, bots, 2000, 4000);
 }
 
 // ── What is sent to the screens ─────────────────────────────────────────────────
@@ -730,21 +739,25 @@ export interface CourtState {
   phase: CourtPhase; left: number; total: number; step: number;
   round: number; rounds: number;
   roles: Roles | null;
-  case: string | null;
+  case: null | { title: string; story: string; facts: string[] };
   side: Side | null;
   speakers: string[];
   objection: { by: string } | null;
   objected: boolean; cut: boolean;
-  played: Array<{ side: Side; text: string }>;
-  witnesses: Array<{ side: Side; id: string }>;
+  /** The witness's part in the story, and who plays it (null: his account is read out). */
+  witness: null | { name: string; id: string | null };
+  timeline: Entry[];
+  say: null | { id: string; text: string };
+  /** The card on the floor, and (a defence card) the accusation it answers; while the defence chooses, only the accusation. */
+  card: null | { side: Side; text: string | null; against: string | null };
   players: Array<{ userId: string; nickname: string; bot: boolean; connected: boolean; left: boolean; avatar: string; avatarUrl: string | null; frame: string | null; score: number; ready: boolean; voted: boolean; role: CourtRole | null }>;
   me: {
     playing: boolean; role: CourtRole | null; side: Side | null;
-    hand: Array<{ id: number; text: string; used: boolean }>;
-    witnessCard: { text: string; target: string | null } | null;
-    /** I am a witness: what I was secretly told to do. */
-    secret: string | null;
-    witnessChoices: string[];
+    /** `reply`: the defence card written for the accusation on the floor. */
+    hand: Array<{ id: number; text: string; hint: string; used: boolean; reply: boolean }>;
+    /** I am the witness: what I saw and how I was secretly told to tell it. */
+    witness: { saw: string; lean: string } | null;
+    prompts: string[];
     vote: boolean | null; ready: boolean;
   };
   verdict: null | { guilty: boolean; tie: boolean; byJudge: boolean; punishment: string; punished: string; points: Record<string, number>; votes: Array<{ from: string; guilty: boolean }> };
@@ -755,45 +768,60 @@ export interface CourtState {
   amSpectator: boolean; canModerate: boolean; myUserId: string;
 }
 
+/** The talking points of this viewer for this moment. */
+function promptsFor(m: CourtMatch, role: CourtRole | null): string[] {
+  const r = m.game?.round;
+  if (!r || !role) return [];
+  const c = caseOf(r), s = r.steps[r.at], side = sideOf(role);
+  if (role === 'juror') return c.talk.jury;
+  if (!side) return [];
+  if (m.phase === 'ask') return s?.side === side ? [c.ask[side]] : [];
+  if (m.phase === 'evidence' && s?.side === side && s.card !== undefined) return [c[side][s.card]!.hint, ...c.talk[side]];
+  return c.talk[side];
+}
+
 export function stateFor(m: CourtMatch, viewerUserId: string, now: number = Date.now()): CourtState {
   const g = m.game;
   const r = g?.round ?? null;
+  const c = r ? caseOf(r) : null;
   const seated = !!g && here(m, viewerUserId) && g.seats.includes(viewerUserId);
   const role = seated && r && m.status === 'play' ? roleOf(r, viewerUserId) : null;
   const side = sideOf(role);
-  const scripted = !!r && r.steps.length > 0;
   const s = m.status === 'play' ? step(m) : null;
-  const asSecretWitness = seated && r && m.status === 'play' ? (['prosecution', 'defense'] as const).find(x => r.witness[x] === viewerUserId) : undefined;
+  const acc = r && m.status === 'play' ? accusation(r) : null;
+  const card: CourtState['card'] = c && s?.side && (m.phase === 'evidence' || (m.phase === 'pick' && acc !== null))
+    ? { side: s.side, text: m.phase === 'evidence' && s.card !== undefined ? c[s.side][s.card]!.text : null, against: acc !== null ? c.prosecution[acc]!.text : null } : null;
   return {
     id: m.id, code: m.code, status: m.status, hostId: m.hostId, maxPlayers: m.maxPlayers, settings: { ...m.settings }, phase: m.phase,
     left: m.status === 'play' ? Math.max(0, m.deadline - now) : 0, total: m.total, step: g?.stepNo ?? 0,
     round: r?.n ?? 0, rounds: g?.rounds ?? m.settings.rounds,
     roles: r ? { ...r.roles } : null,
-    case: r ? CASES[r.caseNo]! : null,
+    case: c ? { title: c.title, story: c.story, facts: [...c.facts] } : null,
     side: s && m.phase !== 'vote' && m.phase !== 'verdict' && m.phase !== 'tiebreak' ? s.side : null,
     speakers: m.status === 'play' ? speakersOf(m) : [],
     objection: r?.objection ? { by: r.objection.by } : null,
     objected: !!r?.objected, cut: !!r?.cut,
-    played: r ? r.played.map(p => ({ side: p.side, text: EVIDENCE[p.card]! })) : [],
-    witnesses: r && scripted ? r.steps.filter(x => x.phase === 'witness').map(x => ({ side: x.side, id: x.witness! })) : [],
+    witness: c && r ? { name: c.witness.name, id: r.witness.id } : null,
+    timeline: r ? r.timeline.map(e => ({ ...e })) : [],
+    say: m.status === 'play' && r?.say ? { ...r.say } : null,
+    card,
     players: m.players.filter(p => !(p.left && m.status !== 'play')).map(p => ({
       userId: p.userId, nickname: p.nickname, bot: !!p.bot, connected: p.connected, left: p.left, ...lookOf(p),
       score: g?.scores[p.userId] ?? 0,
-      ready: !!r && ((m.phase === 'prep' && r.ready.has(p.userId)) || (m.phase === 'verdict' && r.cont.has(p.userId))),
+      ready: !!r && ((m.phase === 'prep' && r.ready.has(p.userId)) || ((m.phase === 'case' || m.phase === 'verdict') && r.cont.has(p.userId))),
       voted: m.phase === 'vote' && !!r && r.votes[p.userId] !== undefined,
       role: r && m.status === 'play' ? roleOf(r, p.userId) : null,
     })),
     me: {
       playing: seated, role, side,
-      hand: side && r ? r.hands[side].map(c => ({ id: c.card, text: EVIDENCE[c.card]!, used: c.used })) : [],
-      witnessCard: side && r && r.witnessCard[side] !== null ? { text: WITNESS_CARDS[r.witnessCard[side]!]!, target: r.witness[side] } : null,
-      secret: asSecretWitness && r ? WITNESS_CARDS[r.witnessCard[asSecretWitness]!]! : null,
-      witnessChoices: side && r && m.phase === 'prep' && r.witnessCard[side] !== null ? r.jurors.filter(j => here(m, j) && r.witness[other(side)] !== j) : [],
+      hand: side && r && c ? c[side].map((e, i) => ({ id: i, text: e.text, hint: e.hint, used: r.used[side].includes(i), reply: side === 'defense' && m.phase === 'pick' && acc === i })) : [],
+      witness: seated && r && c && m.status === 'play' && r.witness.id === viewerUserId ? { saw: c.witness.saw, lean: c.witness[r.witness.lean] } : null,
+      prompts: m.status === 'play' ? promptsFor(m, role) : [],
       vote: seated && r && m.phase === 'vote' ? r.votes[viewerUserId] ?? null : null,
-      ready: seated && !!r && (m.phase === 'prep' ? r.ready.has(viewerUserId) : m.phase === 'verdict' && r.cont.has(viewerUserId)),
+      ready: seated && !!r && (m.phase === 'prep' ? r.ready.has(viewerUserId) : (m.phase === 'case' || m.phase === 'verdict') && r.cont.has(viewerUserId)),
     },
     verdict: r?.verdict && m.status === 'play' && m.phase === 'verdict' ? {
-      guilty: r.verdict.guilty, tie: r.verdict.tie, byJudge: r.verdict.byJudge, punishment: PUNISHMENTS[r.verdict.punishment]!, punished: r.verdict.punished,
+      guilty: r.verdict.guilty, tie: r.verdict.tie, byJudge: r.verdict.byJudge, punishment: r.verdict.punishment, punished: r.verdict.punished,
       points: { ...r.verdict.points }, votes: Object.entries(r.votes).map(([from, guilty]) => ({ from, guilty })),
     } : null,
     final: m.status === 'results' && g ? (() => {
