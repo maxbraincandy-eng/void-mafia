@@ -6,7 +6,7 @@ import { useGuessStore } from '@/store/guessStore';
 import { useGameDock } from '@/store/gameDockStore';
 import { BigButton, Card, Label } from '@/components/toko/derbyUi';
 import { VgShell as Shell } from '@/components/voicegames/vgUi';
-import { OnlineHome } from './GuessOnline';
+import { OnlineHome } from './guessEntry';
 import { RoomScreen } from './GuessRoom';
 import { BoardScreen } from './GuessBoard';
 import { C, ACCENT, GuessIcon, PAGE_BG } from './guessUi';

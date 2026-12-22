@@ -486,6 +486,8 @@ export interface GuessState {
   players: Array<{ userId: string; nickname: string; connected: boolean; left: boolean; avatar: string; avatarUrl: string | null; frame: string | null }>;
   spectators: ReturnType<typeof publicWatchers>;
   startBlock: string | null;
+  /** How many seats a watcher could take: the lobby's free seats (a running game's next-game seats, where the table can wait). */
+  seatsFree: number;
   serverNow: number; engine: number;
   amSpectator: boolean; canModerate: boolean; myUserId: string;
 }
@@ -530,7 +532,7 @@ export function stateFor(m: GuessMatch, viewerUserId: string, now: number = Date
     } : null,
     players: m.players.filter(p => !(p.left && m.status !== 'play')).map(p => ({ userId: p.userId, nickname: p.nickname, connected: p.connected, left: p.left, ...lookOf(p) })),
     spectators: publicWatchers(m),
-    startBlock: m.status === 'lobby' ? startBlock(m) : null,
+    startBlock: m.status === 'lobby' ? startBlock(m) : null, seatsFree: m.status === 'lobby' ? Math.max(0, m.maxPlayers - m.players.length) : 0,
     serverNow: now, engine: ENGINE, ...flags, myUserId: viewerUserId,
   };
 }

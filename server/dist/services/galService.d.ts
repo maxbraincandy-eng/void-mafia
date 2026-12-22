@@ -230,6 +230,8 @@ export interface GalState {
     /** Whose own drawing the viewer made (so it is not shown as votable), and what they have voted for. */
     myVotes: string[];
     startBlock: string | null;
+    /** How many seats a watcher could take: the lobby's free seats (a running game's next-game seats, where the table can wait). */
+    seatsFree: number;
     serverNow: number;
     engine: number;
     amSpectator: boolean;

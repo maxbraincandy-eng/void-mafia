@@ -84,7 +84,7 @@ export interface DrawPublicState {
   myUserId: string;
 }
 
-export interface DrawListItem { id: string; code: string; hostName: string; playerCount: number; maxPlayers: number; status: DrawStatus }
+export interface DrawListItem { id: string; code: string; hostName: string; playerCount: number; maxPlayers: number; status: DrawStatus; rounds: number; drawSeconds: number }
 /** A table that can be watched: in its lobby ('waiting') or in play. */
 export interface DrawWatchItem extends DrawListItem { spectatorCount: number }
 
@@ -130,12 +130,12 @@ export function tableOf(userId: string): DrawMatch | null { const id = playerMat
 
 const hostName = (m: DrawMatch) => m.players.find(p => p.userId === m.hostId)?.nickname ?? '?';
 export function listMatches(): DrawListItem[] {
-  return [...matches.values()].filter(m => isListed(m) && m.status === 'waiting' && hasSomeoneIn(m.players)).map(m => ({ id: m.id, code: m.code, hostName: hostName(m), playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status }));
+  return [...matches.values()].filter(m => isListed(m) && m.status === 'waiting' && hasSomeoneIn(m.players)).map(m => ({ id: m.id, code: m.code, hostName: hostName(m), playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status, rounds: m.settings.rounds, drawSeconds: m.settings.drawSeconds }));
 }
 /** Tables a viewer can sit down to watch: in the lobby or in play, with somebody still there. */
 export function listWatchable(): DrawWatchItem[] {
   return [...matches.values()].filter(m => isListed(m) && m.status !== 'finished' && hasSomeoneIn(m.players)).map(m => ({
-    id: m.id, code: m.code, hostName: hostName(m), playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status, spectatorCount: watcherCount(m),
+    id: m.id, code: m.code, hostName: hostName(m), playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status, rounds: m.settings.rounds, drawSeconds: m.settings.drawSeconds, spectatorCount: watcherCount(m),
   }));
 }
 

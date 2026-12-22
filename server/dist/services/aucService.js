@@ -10,7 +10,7 @@
  */
 import { randomBytes } from 'crypto';
 import { ENGINE, DEFAULT_SETTINGS, TIMINGS, STEAL_FEE, newAuction, openNextLot, placeBid, pass as passLot, closeLot, handOutUnsold, canBid, canStillBid, minBidOf, openPlaces, everyonePassed, teamResults, beatenBy, clampStrength, cleanSettings, lotCount, mysteryCount, veto as vetoLot, steal as stealLot, canSteal, stealCost, settingsLabel, maxBidFor, partnerOf, canAlly, formAlly, canGift, gift as giftLot, extendLot, GIFT_FEE, TIMEOUT_MS, tallyVotes, } from './aucCore.js';
-import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, waitAtTable, seatWaiting, canWait, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
+import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, waitAtTable, seatWaiting, canWait, freeSeats, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
 import { addBotSeat, removeBotSeat, peopleIn, botDue, isTableBot } from './tableBots.js';
 import { botBid, botVote } from './aucBot.js';
 import { isListed, bornPrivate } from './tablePrivacy.js';
@@ -890,7 +890,7 @@ export function stateFor(m, viewerUserId, now = Date.now()) {
             userId: p.userId, nickname: p.nickname, bot: !!p.bot, connected: p.connected, left: p.left, ...lookOf(p),
         })),
         spectators: publicWatchers(m),
-        startBlock: m.status === 'lobby' ? startBlock(m) : null,
+        startBlock: m.status === 'lobby' ? startBlock(m) : null, seatsFree: m.status === 'results' ? 0 : freeSeats(m, m.maxPlayers, m.status === 'lobby'),
         serverNow: now, engine: ENGINE, coins: s.coins, teamSize: s.teamSize, stealFee: STEAL_FEE, giftFee: GIFT_FEE, timeoutSecs: TIMEOUT_MS / 1000, ...viewerFlags(m, viewerUserId), myUserId: viewerUserId,
     };
 }

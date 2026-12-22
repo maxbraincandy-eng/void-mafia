@@ -5,7 +5,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useOneStore } from '@/store/oneStore';
 import { useGameDock } from '@/store/gameDockStore';
 import { VgShell as Shell } from '@/components/voicegames/vgUi';
-import { OnlineHome } from './OneOnline';
+import { OnlineHome } from './oneEntry';
 import { RoomScreen } from './OneRoom';
 import { S, ROLE, GUIDE } from './oneStrings';
 import { C, BONE, GLOW, OneIcon, PAGE_BG, KEYFRAMES, Mist, Eyes, Panel as Card, RiteButton, SmallLabel as Label } from './oneUi';

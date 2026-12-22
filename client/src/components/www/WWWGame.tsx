@@ -10,11 +10,14 @@ import { useWWWVoice } from '@/hooks/useWWWVoice';
 import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { useT } from '@/store/langStore';
+import { TableWaitingRoom, type WaitPlayer } from '@/components/ui/tableEntry';
+import { geError } from '@/components/ui/tableEntry/entryLogic';
+import { seatOffer } from '@/lib/tableSeat';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
-import { WatchBadge, WatchersSheet, SpectatorBanner, useTableToasts, TableToasts, TableName } from '@/components/ui/tableUi';
+import { WatchBadge, WatchersSheet, SpectatorBanner, TakeSeatBar, useTableToasts, TableToasts, TableName } from '@/components/ui/tableUi';
 import { Button, BottomSheet, IconButton } from '@/components/ui/kit';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
@@ -232,6 +235,10 @@ function TeamPanel({
 }
 
 // ── WaitingScreen ─────────────────────────────────────────────────────────────
+/**
+ * The lobby is the shared TableWaitingRoom with two teams. WWW's own parts ride in its slots: the host (who is on no
+ * team) above the teams, the "join a team" buttons for whoever has no team yet (a watcher too), and the host's question count.
+ */
 function WaitingScreen({
   match, isHost, myId, onStart, onSetRole, onSetQuestions, onPick,
 }: {
@@ -241,131 +248,91 @@ function WaitingScreen({
   onPick: Pick;
 }) {
   const t = useT();
-  const connectedPlayers = Object.values(match.players);
+  const error = useWWWStore(s => s.error);
+  const clearError = useWWWStore(s => s.clearError);
+  const [seatBusy, setSeatBusy] = useState(false);
   const host = match.players[match.hostId];
   const myTeam = match.players[myId]?.teamId ?? null;
-  const bothTeamsReady = match.teams.every(t => t.playerIds.length > 0);
+  const amSpectator = match.amSpectator;
+  const teams = match.teams.slice(0, 2);
+  const teamIdx = (id: string | null) => teams.findIndex(x => x.id === id);
+  const seated: WaitPlayer[] = Object.values(match.players)
+    .filter(p => p.userId !== match.hostId && teamIdx(p.teamId) >= 0)
+    .map(p => ({ userId: p.userId, nickname: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, connected: p.connected, team: teamIdx(p.teamId) }));
+  const undecided = Object.values(match.players).filter(p => p.userId !== match.hostId && teamIdx(p.teamId) < 0);
+  const capacity = match.settings.maxTeams * match.settings.maxPlayersPerTeam;
+  const roomIn = (team: WWWTeam) => team.playerIds.length < match.settings.maxPlayersPerTeam;
+  /** A watcher sits down: the smaller team that has room. */
+  const takeSeat = () => {
+    const open = [...teams].filter(roomIn).sort((x, y) => x.playerIds.length - y.playerIds.length)[0];
+    if (!open || seatBusy) return;
+    setSeatBusy(true); onSetRole(open.id as 'team_a' | 'team_b');
+    window.setTimeout(() => setSeatBusy(false), 1200);
+  };
+  const offer = seatOffer({ amSpectator, status: match.status, dissolved: match.dissolved, seatsFree: teams.filter(roomIn).length > 0 ? capacity - seated.length : 0 });
+
   return (
-    <div className="space-y-4 pt-2">
-      {/* Join code */}
-      <div
-        className="text-center py-5 rounded-2xl"
-        style={{ background: 'rgba(168,85,247,0.06)', border: '1px solid rgba(168,85,247,0.2)' }}
-      >
-        <p className="font-mono text-[12px] text-white/70 mb-1 uppercase tracking-wide">{t.wwwGame.code}</p>
-        <p className="font-display font-bold text-4xl tracking-normal" style={{ color: ACCENT }}>{match.code}</p>
-        <p className="font-mono text-[12px] text-white/60 mt-2">{t.wwwGame.shareWithFriends}</p>
-      </div>
-
-      {/* A code only reaches whoever is already listening. */}
-      {!match.amSpectator && <div className="flex justify-center"><GameInviteButton game="www" code={match.code} /></div>}
-
-      {/* Host / moderator */}
-      <button type="button" onClick={() => host && onPick(host.userId)} className="w-full text-left rounded-2xl px-4 py-3 min-h-[56px] flex items-center gap-2.5 active:scale-[0.99] transition-transform" style={{ background: 'rgba(168,85,247,0.08)', border: `1px solid ${ACCENT}30` }}>
-        {host ? <PlayerAvatar name={host.nickname} avatar={host.avatar} avatarUrl={host.avatarUrl} frame={host.frame} size={30} dim={!host.connected} /> : <span style={{ fontSize: 18 }}>🎙️</span>}
-        <div className="min-w-0">
-          <p className="flex items-center gap-1.5 font-mono text-[12px] uppercase tracking-widest" style={{ color: ACCENT }}>{t.wwwGame.host}<CrownIcon size={12} /></p>
-          <p className="font-mono text-[13px] text-white/75 truncate">{host ? <TableName userId={host.userId} name={host.nickname} /> : '—'}{match.hostId === myId ? ` ${t.wwwGame.youParen}` : ''}</p>
-        </div>
-      </button>
-
-      {/* Role picker hint */}
-      {!isHost && (
-        <p className="text-center font-mono text-[12px] text-white/60">{t.wwwGame.chooseTeam}</p>
-      )}
-
-      {/* Teams */}
-      <div className="flex gap-3">
-        {match.teams.map(team => {
-          const mine = myTeam === team.id;
-          return (
-            <div
-              key={team.id}
-              className="flex-1 rounded-2xl overflow-hidden flex flex-col"
-              style={{ background: 'rgba(8,4,20,0.95)', border: `1px solid ${mine ? team.color + '70' : team.color + '25'}` }}
-            >
-              <div
-                className="px-3 py-2 flex items-center gap-2 border-b"
-                style={{ background: `${team.color}0d`, borderColor: `${team.color}18` }}
-              >
-                <span className="w-2.5 h-2.5 rounded-full" style={{ background: team.color }} />
-                <span className="font-mono text-xs font-bold" style={{ color: team.color }}>{team.name}</span>
-                <span className="ml-auto font-mono text-[12px]" style={{ color: team.color }}>{team.playerIds.length}</span>
-              </div>
-              <div className="px-3 py-2 space-y-1 flex-1">
-                {team.playerIds.length === 0 ? (
-                  <p className="font-mono text-[12px] text-white/60">{t.wwwGame.noOneYet}</p>
-                ) : team.playerIds.map(uid => (
-                  <button type="button" key={uid} onClick={() => onPick(uid)} className="w-full flex items-center gap-2 text-left min-h-[44px] active:opacity-70">
-                    {match.players[uid]
-                      ? <PlayerAvatar name={match.players[uid]!.nickname} avatar={match.players[uid]!.avatar} avatarUrl={match.players[uid]!.avatarUrl} frame={match.players[uid]!.frame} size={20} dim={!match.players[uid]!.connected} />
-                      : <span className="w-1.5 h-1.5 rounded-full bg-white/20" />}
-                    <span className="font-mono text-[12px] text-white/65 truncate">{match.players[uid] ? <TableName userId={uid} name={match.players[uid]!.nickname} /> : uid}</span>
-                    {team.captainId === uid && (
-                      <span className="font-mono text-[12px] px-1.5 rounded-full flex-shrink-0" style={{ background: `${team.color}20`, color: team.color }}>{t.wwwGame.captainShort}</span>
-                    )}
-                    {uid === myId && <span className="font-mono text-[12px] text-white/60 flex-shrink-0">{t.wwwGame.youParen}</span>}
+    <div className="space-y-3 pt-2">
+      <TakeSeatBar offer={offer} accent={ACCENT} busy={seatBusy} onSeat={takeSeat} />
+      <TableWaitingRoom<WaitPlayer>
+        prefix="www" accent={TABLE_ACCENT} accent2={ACCENT} layout="teams" rule={{ minPlayers: 2, minPerTeam: 1 }}
+        teams={teams.map(x => ({ name: x.name, color: x.color, bg: `${x.color}14`, border: `${x.color}55` }))}
+        code={match.code} hostId={match.hostId} myUserId={myId} maxPlayers={capacity} players={seated}
+        chips={[
+          { icon: 'target', label: `${match.settings.questionsCount ?? 10} კითხვა` },
+          { icon: 'clock', label: `${match.settings.discussionSeconds}წმ`, detail: `განხილვა: ${match.settings.discussionSeconds}წმ` },
+        ]}
+        amSpectator={amSpectator} isHost={isHost} error={geError(error)} onClearError={clearError}
+        onPick={pl => onPick(pl.userId)} onStart={onStart}
+        onSwitchTeam={myTeam ? () => onSetRole(myTeam === 'team_a' ? 'team_b' : 'team_a') : undefined}
+        intro={(
+          <button type="button" onClick={() => host && onPick(host.userId)} className="w-full text-left rounded-2xl px-4 py-3 min-h-[56px] flex items-center gap-2.5 active:scale-[0.99] transition-transform" style={{ background: 'rgba(168,85,247,0.08)', border: `1px solid ${ACCENT}30` }}>
+            {host ? <PlayerAvatar name={host.nickname} avatar={host.avatar} avatarUrl={host.avatarUrl} frame={host.frame} size={30} dim={!host.connected} /> : <span style={{ fontSize: 18 }}>🎙️</span>}
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 font-mono text-[12px] uppercase tracking-widest" style={{ color: ACCENT }}>{t.wwwGame.host}<CrownIcon size={12} /></p>
+              <p className="font-mono text-[13px] text-white/75 truncate">{host ? <TableName userId={host.userId} name={host.nickname} /> : '—'}{match.hostId === myId ? ` ${t.wwwGame.youParen}` : ''}</p>
+            </div>
+          </button>
+        )}
+        hostExtras={(
+          <div className="rounded-2xl px-4 py-3" style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.07)' }}>
+            <p className="font-mono text-[12px] uppercase tracking-widest text-white/60 mb-2 text-center">{t.wwwGame.questionsLabel}</p>
+            <div className="flex gap-2">
+              {[10, 15].map(n => {
+                const on = (match.settings.questionsCount ?? 10) === n;
+                return (
+                  <button key={n} onClick={() => onSetQuestions(n)} data-testid={`www-questions-${n}`} className="flex-1 min-h-[44px] rounded-xl font-mono text-sm font-bold transition-all active:scale-95"
+                    style={{ background: on ? 'rgba(168,85,247,0.22)' : 'rgba(255,255,255,0.03)', border: `1px solid ${on ? ACCENT + '60' : 'rgba(255,255,255,0.1)'}`, color: on ? ACCENT : 'rgba(255,255,255,0.75)' }}>
+                    {t.wwwGame.questionsCount.replace('{n}', String(n))}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        belowPlayers={!isHost ? (
+          <div className="space-y-2">
+            {!myTeam && <p className="text-center font-mono text-[12px] text-white/60">{t.wwwGame.chooseTeam}</p>}
+            {!myTeam && (
+              <div className="flex gap-2">
+                {teams.map(team => (
+                  <button key={team.id} onClick={() => onSetRole(team.id as 'team_a' | 'team_b')} disabled={!roomIn(team)} data-testid={`www-join-${team.id}`}
+                    className="flex-1 min-h-[44px] rounded-xl font-mono text-[13px] font-bold transition-all active:scale-95 disabled:opacity-40"
+                    style={{ background: `${team.color}1e`, border: `1px solid ${team.color}55`, color: team.color }}>
+                    {t.wwwGame.joinTeam} · {team.name}
                   </button>
                 ))}
               </div>
-              {/* Join button — participants (not the host) pick a team */}
-              {!isHost && !mine && (
-                <button
-                  onClick={() => onSetRole(team.id as 'team_a' | 'team_b')}
-                  className="m-2 min-h-[44px] rounded-xl font-mono text-[13px] font-bold transition-all active:scale-95"
-                  style={{ background: `${team.color}1e`, border: `1px solid ${team.color}55`, color: team.color }}
-                >
-                  {t.wwwGame.joinTeam}
-                </button>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="text-center font-mono text-[12px] text-white/60">{t.wwwGame.participants.replace('{n}', String(connectedPlayers.length))}</div>
-
-      {/* Game length — host picks 10 or 15 questions */}
-      {isHost && (
-        <div className="rounded-2xl px-4 py-3" style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.07)' }}>
-          <p className="font-mono text-[12px] uppercase tracking-widest text-white/60 mb-2 text-center">{t.wwwGame.questionsLabel}</p>
-          <div className="flex gap-2">
-            {[10, 15].map(n => {
-              const on = (match.settings.questionsCount ?? 10) === n;
-              return (
-                <button
-                  key={n}
-                  onClick={() => onSetQuestions(n)}
-                  className="flex-1 min-h-[44px] rounded-xl font-mono text-sm font-bold transition-all active:scale-95"
-                  style={{
-                    background: on ? 'rgba(168,85,247,0.22)' : 'rgba(255,255,255,0.03)',
-                    border: `1px solid ${on ? ACCENT + '60' : 'rgba(255,255,255,0.1)'}`,
-                    color: on ? ACCENT : 'rgba(255,255,255,0.75)',
-                  }}
-                >
-                  {t.wwwGame.questionsCount.replace('{n}', String(n))}
-                </button>
-              );
-            })}
+            )}
+            {undecided.length > 0 && <p className="text-center font-mono text-[12px] text-white/60">{t.wwwGame.participants.replace('{n}', String(undecided.length + seated.length))}</p>}
           </div>
-        </div>
-      )}
-      {!isHost && (
-        <p className="text-center font-mono text-[12px] text-white/60">{t.wwwGame.questionGame.replace('{n}', String(match.settings.questionsCount ?? 10))}</p>
-      )}
-
-      {isHost ? (
-        <>
-          <Button accent={ACCENT} size="lg" block icon="play" onClick={onStart} disabled={!bothTeamsReady}>
-            {t.wwwGame.startGame}
-          </Button>
-          {!bothTeamsReady && (
-            <p className="text-center font-mono text-[12px] text-white/60">{t.wwwGame.needOnePerTeam}</p>
-          )}
-        </>
-      ) : (
-        <div className="text-center font-mono text-xs text-white/60 py-2">{t.wwwGame.waitingHostStart}</div>
-      )}
+        ) : (undecided.length > 0 ? <p className="text-center font-mono text-[12px] text-white/60">გუნდს ჯერ არ აურჩევია: {undecided.map(u => u.nickname).join(', ')}</p> : null)}
+        rowExtra={pl => {
+          const team = teams[pl.team ?? -1];
+          return team?.captainId === pl.userId
+            ? <span className="font-mono text-[12px] px-1.5 rounded-full flex-shrink-0" style={{ background: `${team.color}20`, color: team.color }}>{t.wwwGame.captainShort}</span>
+            : null;
+        }} />
     </div>
   );
 }
@@ -948,7 +915,7 @@ export function WWWGame() {
         </span>
       </div>
 
-      {amSpectator && match.status !== 'finished' && <SpectatorBanner accent={TABLE_ACCENT} />}
+      {amSpectator && match.status !== 'finished' && match.status !== 'waiting' && <SpectatorBanner accent={TABLE_ACCENT} />}
 
       {/* Error banner */}
       <AnimatePresence>

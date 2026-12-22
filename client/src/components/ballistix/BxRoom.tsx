@@ -6,23 +6,21 @@ import { useBxStore, bxPipe, bxEvents, seatsOf, myId, isWatching, type EmoteEntr
 import { useGameDock } from '@/store/gameDockStore';
 import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
-import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
-import { CrownIcon } from '@/components/alias/icons';
 import { EyeIcon } from '@/components/alias/EyeIcon';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
-import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { toLobbyTable } from '@/store/tableChat';
 import { GameResults } from '@/components/ui/GameResults';
-import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
-import { RoomsBrowser } from '@/components/toko/derbyKit';
+import { Card, Label, Shell } from '@/components/toko/derbyUi';
+import { TableWaitingRoom } from '@/components/ui/tableEntry';
+import { BxEntry } from './bxEntry';
 import type { BxMode, BxState, BxPlayerPub, BxResult } from '@/types/bx';
 import { CHARS, CHAR_NAMES, TARGETS, ARENAS, ARENA_NAMES, ARENA_SUB, TRICKS, type CharId } from './bxCore';
 import { BxArena } from './BxArena';
 import type { HudInfo } from './bxStage';
-import { ACCENT, C, CHAR_COLOR, CHAR_MOUNT, BxIcon, Rider, SoundSwitches, TEAM_COLOR, TEAM_NAME, Trophy, Pip, type BxSound } from './bxUi';
+import { ACCENT, C, CHAR_COLOR, Rider, SoundSwitches, TEAM_COLOR, TEAM_NAME, Trophy, Pip, type BxSound } from './bxUi';
 
 /**
  * ბალისტიქსი — the rooms: finding one, waiting in one (choosing a rider, a side, the target score and the arena, filling a
@@ -42,20 +40,8 @@ function useTick(ms: number): number {
 
 // ── Finding a room ──────────────────────────────────────────────────────────────
 
-export function OnlineHome({ nickname, onBack }: { nickname: string; onBack: () => void }) {
-  const st = useBxStore();
-  return (
-    <RoomsBrowser testPrefix="bx" accent={ACCENT} icon={<BxIcon size={36} />} subtitle="2–4 მოთამაშე · ხმით"
-      list={st.list} watchList={st.watchList} fetchList={st.fetchList} fetchWatchList={st.fetchWatchList}
-      busy={st.busy} error={st.error} clearError={st.clearError} closed={st.closed} clearClosed={st.clearClosed}
-      onJoin={c => { void st.joinRoom(c, nickname); }} onWatch={c => { void st.spectateMatch(c, nickname); }} onBack={onBack}
-      rowTitle={m => `${m.mode === 'duo' ? '👥 ' : ''}${m.hostName}`} watchTitle={m => `${m.mode === 'duo' ? '👥 ' : ''}${m.hostName}`}
-      rowMeta={m => [m.mode === 'duo' ? 'დუო' : 'ყველა თავისთვის']}
-      create={<>
-        <BigButton tone="aqua" onClick={() => { void st.createRoom(nickname, 'solo'); }} disabled={st.busy} sub="ყველა თავისთვის თამაშობს">＋ ოთახი — ყველა თავისთვის</BigButton>
-        <BigButton tone="sun" onClick={() => { void st.createRoom(nickname, 'duo'); }} disabled={st.busy} sub="ორი გუნდი: მოწინააღმდეგე გუნდი უნდა გადააგდოთ">＋ ოთახი — დუო (ორ გუნდად)</BigButton>
-      </>} />
-  );
+export function OnlineHome({ onBack }: { nickname?: string; onBack: () => void }) {
+  return <BxEntry onBack={onBack} />;
 }
 
 // ── Scores ──────────────────────────────────────────────────────────────────────
@@ -121,47 +107,6 @@ function EmoteDock({ onShout, floating }: { onShout: (e: string) => void; floati
 
 // ── The lobby ───────────────────────────────────────────────────────────────────
 
-function SeatRow({ p, room, meId, onPick, onRemoveBot, onTeam, isHost }: {
-  p: BxPlayerPub; room: BxState; meId: string; onPick: (p: BxPlayerPub) => void; onRemoveBot: (id: string) => void; onTeam: (t: number) => void; isHost: boolean;
-}) {
-  const mine = p.userId === meId;
-  const duo = room.mode === 'duo';
-  return (
-    <Card tone={mine ? 'me' : undefined} style={{ padding: '8px 10px', opacity: p.connected ? 1 : 0.5 }}>
-      <div className="flex items-center" style={{ gap: 10 }} data-testid={`bx-seat-${p.seat}`}>
-        <button onClick={() => { if (!p.bot) onPick(p); }} className="flex-shrink-0 active:scale-95 transition-transform" aria-label={p.nickname} style={{ width: 62 }}>
-          <Rider char={p.char} size={62} />
-        </button>
-        <div className="flex-1 min-w-0">
-          <p className="font-display font-bold flex items-center" style={{ fontSize: 14.5, margin: 0, gap: 6 }}>
-            {!p.bot && <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={22} />}
-            <span className="truncate">{p.bot ? 'ბოტი' : <TableName userId={p.userId} name={p.nickname} />}</span>
-            {p.userId === room.hostId && <CrownIcon size={14} />}
-            {mine && <span className="font-mono" style={{ fontSize: 11.5, color: C.aqua }}>შენ</span>}
-          </p>
-          <p className="font-display font-black" style={{ fontSize: 13, margin: '1px 0 0', color: CHAR_COLOR[p.char] }}>{CHAR_NAMES[p.char]}</p>
-          <p className="font-mono truncate" style={{ fontSize: 11.5, margin: 0, color: C.mute }}>{CHAR_MOUNT[p.char]}</p>
-        </div>
-        <div className="flex flex-col items-end flex-shrink-0" style={{ gap: 6 }}>
-          {duo && (
-            <div className="flex" style={{ gap: 8 }}>
-              {[0, 1].map(t => (
-                <button key={t} onClick={() => { if (mine) onTeam(t); }} disabled={!mine} aria-label={TEAM_NAME[t]} aria-pressed={p.team === t} data-testid={`bx-team-${t}`}
-                  style={{ width: 36, height: 36, borderRadius: 18, background: p.team === t ? TEAM_COLOR[t] : 'rgba(255,255,255,0.08)', border: `2px solid ${p.team === t ? '#fff' : 'rgba(255,255,255,0.25)'}`, opacity: mine || p.team === t ? 1 : 0.35, fontSize: 12, color: '#04142f', fontWeight: 900 }}>
-                  {t + 1}
-                </button>
-              ))}
-            </div>
-          )}
-          {p.bot && isHost && (
-            <button onClick={() => onRemoveBot(p.userId)} aria-label="ბოტის გაშვება" className="font-mono vmk-hit" style={{ fontSize: 12, color: C.red, padding: '6px 10px', borderRadius: 10, border: `1px solid rgba(255,93,108,.45)` }}>✕ ბოტი</button>
-          )}
-        </div>
-      </div>
-    </Card>
-  );
-}
-
 /** The four riders to choose from: a taken one shows who has it. */
 function Picker({ room, me, onPick }: { room: BxState; me: BxPlayerPub | undefined; onPick: (c: CharId) => void }) {
   return (
@@ -225,7 +170,6 @@ export function RoomScreen({ onLeft, hidden, sound }: { onLeft: () => void; hidd
   const meId = myId();
   const amSpectator = isWatching(room, meId) || !!room?.amSpectator;
   const [exit, setExit] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [watchers, setWatchers] = useState(false);
   const [menuFor, setMenuFor] = useState<MenuTarget | null>(null);
   const [profileId, setProfileId] = useState<string | null>(null);
@@ -318,69 +262,62 @@ export function RoomScreen({ onLeft, hidden, sound }: { onLeft: () => void; hidd
         {amSpectator && <div style={{ padding: '0 12px 8px' }}><SpectatorBanner accent={ACCENT} /></div>}
         <div className="flex-1 min-h-0 overflow-y-auto">
           <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 18px', gap: 12 }}>
-            <button onClick={() => { try { void navigator.clipboard?.writeText(room.code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } }}
-              className="font-mono font-bold mx-auto block" data-testid="bx-room-code" style={{ fontSize: 34, letterSpacing: 10, color: C.aqua }}>{room.code}</button>
-            <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '-6px 0 0' }}>{copied ? 'დაკოპირდა ✓' : 'დააჭირე — დაკოპირდება'}</p>
-            {/* Whoever is online comes first, in green; the code goes with the invitation. Nothing to invite to when the room is full, and a watcher has no code to give. */}
-            {!amSpectator && free > 0 && <div className="flex justify-center"><GameInviteButton game="bx" code={room.code} /></div>}
-
+            <TableWaitingRoom<BxPlayerPub>
+              prefix="bx" accent={ACCENT} accent2="#6d4fe0" layout="seats" rule={{ minPlayers: 2 }}
+              code={room.code} hostId={room.hostId} myUserId={meId} maxPlayers={room.maxPlayers} players={room.players}
+              chips={[{ icon: 'target', label: `${room.target} ქულა` }, { label: ARENA_NAMES[room.arena] }, { icon: 'users', label: room.mode === 'duo' ? 'დუო' : 'ყველა თავისთვის' }]}
+              amSpectator={amSpectator} isHost={isHost} error={error} onClearError={clearError}
+              onPick={p => { if (!p.bot) pickPlayer(p); }} onStart={() => { sound.unlock(); void start(); }}
+              startLabel={`▶ დაწყება — ${taken} მოთამაშე`}
+              hostExtras={free > 0 ? <div className="flex justify-center"><button onClick={() => { void act('add_bot'); }} data-testid="bx-add-bot" className="font-display font-bold" style={{ minHeight: 44, padding: '0 14px', borderRadius: 12, fontSize: 12.5, color: C.gold, background: 'rgba(255,210,74,0.12)', border: '1px solid rgba(255,210,74,0.5)' }}>🤖 ბოტის დამატება</button></div> : null}
+              belowPlayers={<>
             {/* the kind of room: everybody for themself, or two teams */}
-            <div className="flex" style={{ gap: 6, padding: 4, borderRadius: 16, background: 'rgba(255,255,255,0.08)', border: `1px solid ${C.line}` }} role="group" aria-label="რეჟიმი">
-              {(['solo', 'duo'] as BxMode[]).map(m => (
-                <button key={m} onClick={() => { if (isHost && room.mode !== m) void act('mode', { mode: m }); }} disabled={!isHost && room.mode !== m} aria-pressed={room.mode === m} data-testid={`bx-mode-${m}`}
-                  className="flex-1 font-display font-bold" style={{ minHeight: 44, borderRadius: 12, fontSize: 13, color: room.mode === m ? '#04142f' : C.ink, background: room.mode === m ? 'linear-gradient(135deg,#34e0cf,#4cc4ff)' : 'transparent', opacity: !isHost && room.mode !== m ? 0.4 : 1 }}>
-                  {m === 'solo' ? '👤 ყველა თავისთვის' : '👥 დუო — ორ გუნდად'}
-                </button>
-              ))}
-            </div>
-            {room.mode === 'duo' && <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '-4px 0 0' }}>ორი გუნდი ორ-ორი მოთამაშით (ან 1 და 1). ნომერზე დააჭირე — გუნდს შეცვლი: 1 — ლურჯი, 2 — წითელი.</p>}
-
-            {/* how far the match goes, and where: the host's to choose */}
-            <div data-testid="bx-target">
-              <Label>სადამდე თამაშობთ</Label>
-              <div className="flex" style={{ gap: 6 }}>
-                {TARGETS.map(t => (
-                  <button key={t} onClick={() => { if (isHost && room.target !== t) void act('target', { target: t }); }} disabled={!isHost && room.target !== t} aria-pressed={room.target === t} data-testid={`bx-target-${t}`}
-                    className="flex-1 font-display font-black" style={{ minHeight: 44, borderRadius: 12, fontSize: 15, color: room.target === t ? '#1a0f4a' : C.ink, background: room.target === t ? 'linear-gradient(135deg,#ffd24a,#ff9f1c)' : 'rgba(255,255,255,0.08)', border: `1px solid ${room.target === t ? '#ffd24a' : C.line}`, opacity: !isHost && room.target !== t ? 0.4 : 1 }}>{t}</button>
-                ))}
-              </div>
-              <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '4px 0 0' }}>პირველი, ვინც {room.target} ქულას აიღებს, იმარჯვებს{!isHost ? ' · ჰოსტი ირჩევს' : ''}</p>
-            </div>
-            <div data-testid="bx-arenas">
-              <Label>არენა</Label>
-              <div className="grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
-                {ARENAS.map(a => (
-                  <button key={a} onClick={() => { if (isHost && room.arena !== a) void act('arena', { arena: a }); }} disabled={!isHost && room.arena !== a} aria-pressed={room.arena === a} data-testid={`bx-arena-${a}`}
-                    className="font-display font-bold" style={{ minHeight: 44, padding: '8px 4px', borderRadius: 12, fontSize: 13, color: C.ink, background: room.arena === a ? 'rgba(165,139,255,0.3)' : 'rgba(255,255,255,0.08)', border: `1.5px solid ${room.arena === a ? ACCENT : C.line}`, opacity: !isHost && room.arena !== a ? 0.4 : 1 }}>{ARENA_NAMES[a]}</button>
-                ))}
-              </div>
-              <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '4px 0 0' }}>{ARENA_SUB[room.arena]}</p>
-            </div>
-
-            <div className="flex flex-col" style={{ gap: 8 }}>
-              {[...room.players].sort((a, b) => a.seat - b.seat).map(p => (
-                <SeatRow key={p.userId} p={p} room={room} meId={meId} isHost={isHost}
-                  onPick={pickPlayer} onRemoveBot={id => { void act('remove_bot', { botId: id }); }} onTeam={t => { void act('team', { team: t }); }} />
-              ))}
-              {Array.from({ length: Math.max(0, free) }, (_, i) => (
-                <div key={`empty-${i}`} className="flex items-center justify-between" style={{ padding: '10px 12px', borderRadius: 16, fontSize: 12, color: C.mute, border: `1px dashed ${C.line}` }}>
-                  <span className="font-mono">თავისუფალი ადგილი</span>
-                  {isHost && i === 0 && (
-                    <button onClick={() => { void act('add_bot'); }} data-testid="bx-add-bot" className="font-display font-bold" style={{ minHeight: 44, padding: '0 14px', borderRadius: 12, fontSize: 12.5, color: C.gold, background: 'rgba(255,210,74,0.12)', border: '1px solid rgba(255,210,74,0.5)' }}>🤖 ბოტის დამატება</button>
-                  )}
+                <div className="flex" style={{ gap: 6, padding: 4, borderRadius: 16, background: 'rgba(255,255,255,0.08)', border: `1px solid ${C.line}` }} role="group" aria-label="რეჟიმი">
+                  {(['solo', 'duo'] as BxMode[]).map(m => (
+                    <button key={m} onClick={() => { if (isHost && room.mode !== m) void act('mode', { mode: m }); }} disabled={!isHost && room.mode !== m} aria-pressed={room.mode === m} data-testid={`bx-mode-${m}`}
+                      className="flex-1 font-display font-bold" style={{ minHeight: 44, borderRadius: 12, fontSize: 13, color: room.mode === m ? '#04142f' : C.ink, background: room.mode === m ? 'linear-gradient(135deg,#34e0cf,#4cc4ff)' : 'transparent', opacity: !isHost && room.mode !== m ? 0.4 : 1 }}>
+                      {m === 'solo' ? '👤 ყველა თავისთვის' : '👥 დუო — ორ გუნდად'}
+                    </button>
+                  ))}
                 </div>
-              ))}
-              <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: 0 }}>{taken}/{room.maxPlayers} · {room.target} ქულამდე · {ARENA_NAMES[room.arena]}</p>
-            </div>
+                {room.mode === 'duo' && <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '-4px 0 0' }}>ორი გუნდი ორ-ორი მოთამაშით (ან 1 და 1). ნომერზე დააჭირე — გუნდს შეცვლი: 1 — ლურჯი, 2 — წითელი.</p>}
 
-            {!amSpectator && <Picker room={room} me={me} onPick={c => { sound.unlock(); void act('pick', { char: c }); }} />}
+                {/* how far the match goes, and where: the host's to choose */}
+                <div data-testid="bx-target">
+                  <Label>სადამდე თამაშობთ</Label>
+                  <div className="flex" style={{ gap: 6 }}>
+                    {TARGETS.map(t => (
+                      <button key={t} onClick={() => { if (isHost && room.target !== t) void act('target', { target: t }); }} disabled={!isHost && room.target !== t} aria-pressed={room.target === t} data-testid={`bx-target-${t}`}
+                        className="flex-1 font-display font-black" style={{ minHeight: 44, borderRadius: 12, fontSize: 15, color: room.target === t ? '#1a0f4a' : C.ink, background: room.target === t ? 'linear-gradient(135deg,#ffd24a,#ff9f1c)' : 'rgba(255,255,255,0.08)', border: `1px solid ${room.target === t ? '#ffd24a' : C.line}`, opacity: !isHost && room.target !== t ? 0.4 : 1 }}>{t}</button>
+                    ))}
+                  </div>
+                  <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '4px 0 0' }}>პირველი, ვინც {room.target} ქულას აიღებს, იმარჯვებს{!isHost ? ' · ჰოსტი ირჩევს' : ''}</p>
+                </div>
+                <div data-testid="bx-arenas">
+                  <Label>არენა</Label>
+                  <div className="grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                    {ARENAS.map(a => (
+                      <button key={a} onClick={() => { if (isHost && room.arena !== a) void act('arena', { arena: a }); }} disabled={!isHost && room.arena !== a} aria-pressed={room.arena === a} data-testid={`bx-arena-${a}`}
+                        className="font-display font-bold" style={{ minHeight: 44, padding: '8px 4px', borderRadius: 12, fontSize: 13, color: C.ink, background: room.arena === a ? 'rgba(165,139,255,0.3)' : 'rgba(255,255,255,0.08)', border: `1.5px solid ${room.arena === a ? ACCENT : C.line}`, opacity: !isHost && room.arena !== a ? 0.4 : 1 }}>{ARENA_NAMES[a]}</button>
+                    ))}
+                  </div>
+                  <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '4px 0 0' }}>{ARENA_SUB[room.arena]}</p>
+                </div>
+                {!amSpectator && <Picker room={room} me={me} onPick={c => { sound.unlock(); void act('pick', { char: c }); }} />}
+                {isHost && !amSpectator && room.startBlock && taken >= 2 && <p className="font-mono text-center" style={{ fontSize: 12, color: C.gold, margin: 0 }}>{room.startBlock}</p>}
+              </>}
+              rowExtra={p => (
+                <div className="flex items-center flex-shrink-0" style={{ gap: 6 }} data-testid={`bx-seat-${p.seat}`}>
+                  {room.mode === 'duo' && [0, 1].map(t => (
+                    <button key={t} onClick={() => { if (p.userId === meId) void act('team', { team: t }); }} disabled={p.userId !== meId} aria-label={TEAM_NAME[t]} aria-pressed={p.team === t} data-testid={`bx-team-${t}`}
+                      style={{ width: 32, height: 32, borderRadius: 16, background: p.team === t ? TEAM_COLOR[t] : 'rgba(255,255,255,0.08)', border: `2px solid ${p.team === t ? '#fff' : 'rgba(255,255,255,0.25)'}`, opacity: p.userId === meId || p.team === t ? 1 : 0.35, fontSize: 12, color: '#04142f', fontWeight: 900 }}>{t + 1}</button>
+                  ))}
+                  <span className="flex flex-col items-center" style={{ width: 52 }}><Rider char={p.char} size={40} /><span className="font-display font-black truncate" style={{ fontSize: 11, color: CHAR_COLOR[p.char], maxWidth: 52 }}>{CHAR_NAMES[p.char]}</span></span>
+                  {p.bot && isHost && <button onClick={() => { void act('remove_bot', { botId: p.userId }); }} aria-label="ბოტის გაშვება" className="font-mono vmk-hit" style={{ fontSize: 12, color: C.red, padding: '6px 8px', borderRadius: 10, border: '1px solid rgba(255,93,108,.45)' }}>✕</button>}
+                </div>
+              )} />
+
             {!amSpectator && <EmoteDock onShout={shout} />}
-            {error && <p className="font-mono text-center" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError} role="alert">{error}</p>}
-            {amSpectator
-              ? <p className="font-mono text-center" style={{ fontSize: 13, color: C.mute }}>ჰოსტი დაიწყებს თამაშს…</p>
-              : isHost
-                ? <BigButton tone="sun" onClick={() => { sound.unlock(); void start(); }} disabled={!!room.startBlock} sub={room.startBlock ?? undefined}>▶ დაწყება — {taken} მოთამაშე</BigButton>
-                : <p className="font-mono text-center" style={{ fontSize: 13, color: C.mute }}>ჰოსტს ელოდები…</p>}
           </div>
         </div>
       </Shell>,

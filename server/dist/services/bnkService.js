@@ -15,7 +15,7 @@ import { addBotSeat, removeBotSeat, isTableBot, withoutBots } from './tableBots.
 import { chatSay, chatHistory, chatMute } from './tableChat.js';
 import { aiAvailable, generateScenario, generateEpilogue } from './bnkAi.js';
 import { isListed, bornPrivate } from './tablePrivacy.js';
-import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, waitAtTable, seatWaiting, canWait, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
+import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, waitAtTable, seatWaiting, canWait, freeSeats, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE, EXTRA_MAX };
 export const IDLE_CLOSE_MS = 60000;
 const GC_MS = 3 * 60 * 60 * 1000;
@@ -1226,7 +1226,7 @@ export function stateFor(m, viewerUserId, now = Date.now()) {
         } : null,
         ending: g && m.phase === 'ending' ? { survivors: g.survivors.slice() } : null,
         spectators: publicWatchers(m),
-        startBlock: m.status === 'lobby' ? startBlock(m) : null,
+        startBlock: m.status === 'lobby' ? startBlock(m) : null, seatsFree: m.status === 'results' ? 0 : freeSeats(m, m.maxPlayers, m.status === 'lobby'),
         serverNow: now, engine: ENGINE, ...viewerFlags(m, viewerUserId), myUserId: viewerUserId,
     };
 }

@@ -28,6 +28,8 @@ export interface GuessState {
   players: Array<{ userId: string; nickname: string; connected: boolean; left: boolean; avatar: string; avatarUrl: string | null; frame: string | null }>;
   spectators: Array<{ userId: string; nickname: string; avatar: string; avatarUrl: string | null; frame: string | null }>;
   startBlock: string | null;
+  /** How many seats a watcher could take (see VgSeatBar). */
+  seatsFree?: number;
   serverNow: number; engine: number;
   amSpectator: boolean; canModerate: boolean; myUserId: string;
 }

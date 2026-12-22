@@ -37,7 +37,7 @@ export interface DrawPublicState {
   myUserId: string;
 }
 
-export interface DrawListItem { id: string; code: string; hostName: string; playerCount: number; maxPlayers: number; status: DrawStatus }
+export interface DrawListItem { id: string; code: string; hostName: string; playerCount: number; maxPlayers: number; status: DrawStatus; rounds?: number; drawSeconds?: number }
 /** A table that can be watched: in its lobby (`status === 'waiting'`) or in play. */
-export interface DrawWatchItem extends WatchItem { status: DrawStatus }
+export interface DrawWatchItem extends WatchItem { status: DrawStatus; rounds?: number; drawSeconds?: number }
 export interface DrawChat { system: boolean; nickname: string; text: string; ts: number }

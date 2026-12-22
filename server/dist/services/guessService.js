@@ -521,7 +521,7 @@ export function stateFor(m, viewerUserId, now = Date.now()) {
         } : null,
         players: m.players.filter(p => !(p.left && m.status !== 'play')).map(p => ({ userId: p.userId, nickname: p.nickname, connected: p.connected, left: p.left, ...lookOf(p) })),
         spectators: publicWatchers(m),
-        startBlock: m.status === 'lobby' ? startBlock(m) : null,
+        startBlock: m.status === 'lobby' ? startBlock(m) : null, seatsFree: m.status === 'lobby' ? Math.max(0, m.maxPlayers - m.players.length) : 0,
         serverNow: now, engine: ENGINE, ...flags, myUserId: viewerUserId,
     };
 }

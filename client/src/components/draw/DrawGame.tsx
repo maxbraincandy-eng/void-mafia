@@ -5,6 +5,9 @@ import { RoomGuide } from '@/components/ui/GameGuide';
 import { TableDock } from '@/components/ui/TableDock';
 import { createPortal } from 'react-dom';
 import { SFX } from '@/lib/audioEngine';
+import { TableWaitingRoom } from '@/components/ui/tableEntry';
+import { geError } from '@/components/ui/tableEntry/entryLogic';
+import { seatOffer } from '@/lib/tableSeat';
 import { haptic } from '@/lib/haptics';
 import { useAuthStore } from '@/store/authStore';
 import { useDrawStore, drawIncoming } from '@/store/drawStore';
@@ -14,7 +17,7 @@ import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
-import { Countdown, WatchBadge, WatchersSheet, SpectatorBanner, useTableToasts, TableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
+import { Countdown, WatchBadge, WatchersSheet, SpectatorBanner, TakeSeatBar, useTableToasts, TableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { Button, Icon } from '@/components/ui/kit';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
@@ -53,6 +56,8 @@ export function DrawGame() {
   const [sizeI, setSizeI] = useState(1);
   const [eraser, setEraser] = useState(false);
   const [showExit, setShowExit] = useState(false);
+  const [seatBusy, setSeatBusy] = useState(false);
+  const [seatError, setSeatError] = useState<string | null>(null);
   const [showWatchers, setShowWatchers] = useState(false);
   const [menuFor, setMenuFor] = useState<MenuTarget | null>(null);
   const [profileId, setProfileId] = useState<string | null>(null);
@@ -148,6 +153,18 @@ export function DrawGame() {
   const myId = match.myUserId;
   const amSpectator = match.amSpectator;
   const isHost = match.hostId === myId;
+  // A watcher in the lobby may sit down (the table's own join); a running game seats nobody.
+  const offer = match.status === 'waiting'
+    ? seatOffer({ amSpectator, status: match.status, seatsFree: Math.max(0, match.maxPlayers - match.players.length) })
+    : { kind: 'none' as const };
+  const takeSeat = async () => {
+    if (seatBusy) return;
+    setSeatBusy(true); setSeatError(null); clearError();
+    await useDrawStore.getState().joinMatch(match.code, profile?.username ?? 'Player');
+    setSeatBusy(false);
+    const e = useDrawStore.getState().error;
+    if (e) { setSeatError(geError(e)); clearError(); }
+  };
   const canDraw = match.status === 'drawing' && match.amDrawer && !amSpectator;
 
   /*
@@ -225,7 +242,9 @@ export function DrawGame() {
         </div>
       </div>
 
-      {amSpectator && match.status !== 'finished' && <SpectatorBanner accent={ACCENT} />}
+      {amSpectator && match.status !== 'finished' && (match.status === 'waiting'
+        ? <TakeSeatBar offer={offer} accent={ACCENT} busy={seatBusy} error={seatError} onSeat={() => void takeSeat()} />
+        : <SpectatorBanner accent={ACCENT} />)}
 
       {/* Voice — one row, because the canvas needs every pixel of height it can
           get on a phone. The changer's panel is full-width, so it wraps onto a
@@ -240,30 +259,18 @@ export function DrawGame() {
       {/* ══ LOBBY ══ */}
       {match.status === 'waiting' && (
         <div className="flex-1 overflow-y-auto p-4 pb-28">
-          <div className="max-w-md mx-auto pt-2 text-center">
-            <p className="text-4xl mb-2">🎨</p>
-            <p className="font-mono text-[13px] text-white/65 mb-1">გაუზიარე კოდი მეგობრებს</p>
-            <button onClick={() => { try { navigator.clipboard?.writeText(match.code); } catch { /* ignore */ } }}
-              className="font-mono font-bold text-3xl tracking-[0.3em] text-neon-cyan mb-4 mx-auto block min-h-[48px] px-3" aria-label={`კოდის კოპირება ${match.code}`}>{match.code}</button>
-              {/* A code only reaches whoever is already listening. A watcher does not invite people to a table they are not at. */}
-              {!amSpectator && <div className="flex justify-center mb-4"><GameInviteButton game="draw" code={match.code} /></div>}
-            <div className="space-y-1.5 mb-5 max-h-64 overflow-y-auto">
-              {match.players.map(p => (
-                <button key={p.userId} onClick={() => pickPlayer(p)} className="w-full flex items-center gap-2.5 px-3 py-2 min-h-[48px] rounded-xl text-left active:scale-[0.98] transition-transform" style={{ background: 'rgba(255,255,255,0.04)' }}>
-                  <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={28} dim={!p.connected} />
-                  <span className="font-mono text-sm text-white/85 truncate"><TableName userId={p.userId} name={p.nickname} /></span>
-                  {p.userId === match.hostId && <CrownIcon size={14} />}
-                  {p.userId === myId && <span aria-label="შენ" style={{ width: 6, height: 6, borderRadius: '50%', background: '#00e5ff', flexShrink: 0 }} />}
-                </button>
-              ))}
-            </div>
-            <p className="font-mono text-[13px] text-white/60 mb-4">{match.players.length}/{match.maxPlayers} · {match.settings.rounds} რაუნდი · {match.settings.drawSeconds}წმ</p>
-            {isHost ? (
-              <Button accent={ACCENT} size="lg" block icon="play" onClick={() => startMatch()} disabled={match.players.length < 2}>
-                თამაშის დაწყება
-              </Button>
-            ) : <p className="font-mono text-[14px] text-white/60">{amSpectator ? 'ჰოსტი დაიწყებს თამაშს…' : 'ჰოსტს ელოდები…'}</p>}
-            {error && <p className="mt-3 font-mono text-[13px] text-neon-red" onClick={clearError}>{error}</p>}
+          <div className="max-w-md mx-auto pt-2">
+            <TableWaitingRoom<DrawPublicPlayer>
+              prefix="draw" accent={ACCENT} accent2="#ff5d6c" layout="seats" rule={{ minPlayers: 2 }}
+              code={match.code} hostId={match.hostId} myUserId={myId} maxPlayers={match.maxPlayers} players={match.players}
+              chips={[
+                { icon: 'repeat', label: `${match.settings.rounds} რაუნდი` },
+                { icon: 'clock', label: `${match.settings.drawSeconds}წმ`, detail: `ხატვის დრო: ${match.settings.drawSeconds}წმ` },
+              ]}
+              amSpectator={amSpectator} isHost={isHost} error={error} onClearError={clearError} onPick={pickPlayer} onStart={() => { SFX.click?.(); startMatch(); }}
+              intro={(
+                <p className="text-center text-4xl" aria-hidden>🎨</p>
+              )} />
           </div>
         </div>
       )}

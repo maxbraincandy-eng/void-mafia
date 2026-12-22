@@ -6,7 +6,7 @@ import { useAucStore } from '@/store/aucStore';
 import { useGameDock } from '@/store/gameDockStore';
 import { BigButton, Card, Label } from '@/components/toko/derbyUi';
 import { VgShell as Shell } from '@/components/voicegames/vgUi';
-import { OnlineHome } from './AucOnline';
+import { OnlineHome } from './aucEntry';
 import { RoomScreen } from './AucRoom';
 import { BoardScreen } from './AucBoard';
 import { C, AucIcon, PAGE_BG, Coins } from './aucUi';

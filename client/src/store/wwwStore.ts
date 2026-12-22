@@ -26,7 +26,7 @@ interface WWWStore extends TableStore, WatchableStore<WWWWatchItem> {
   error: string | null;
 
   fetchList: () => Promise<void>;
-  createMatch: (nickname: string) => Promise<void>;
+  createMatch: (nickname: string, opts?: { questionsCount?: number; discussionSeconds?: number; spectatorsAllowed?: boolean }) => Promise<void>;
   joinMatch: (code: string, nickname: string) => Promise<void>;
   /** Stand up — a participant or a watcher. The host's leaving ends the game for everybody (the door says so). */
   leaveMatch: () => Promise<void>;
@@ -75,7 +75,7 @@ export const useWWWStore = create<WWWStore>((set, get) => ({
   fetchList: async () => {
     try {
       const res = await emitWithAck<void, any>('www:list');
-      set({ matchList: unwrap(res) });
+      set({ matchList: unwrap<any[]>(res).map(toWatchItem) });
     } catch (e: any) { set({ error: e.message }); }
   },
 
@@ -84,10 +84,10 @@ export const useWWWStore = create<WWWStore>((set, get) => ({
     if (items) set({ watchList: items.map(toWatchItem) });
   },
 
-  createMatch: async (nickname) => {
+  createMatch: async (nickname, opts) => {
     set({ isLoading: true, error: null });
     try {
-      const res = await emitWithAck<any, any>('www:create', { nickname });
+      const res = await emitWithAck<any, any>('www:create', { nickname, opts });
       set(seat(unwrap<WWWMatchPublic>(res), get().match));
     } catch (e: any) { set({ isLoading: false, error: e.message }); }
   },

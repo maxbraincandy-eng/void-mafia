@@ -14,6 +14,7 @@ import {
 import type { BlackoutEject } from '@/types/blackout';
 import { SFX } from '@/lib/audioEngine';
 import { Button, IconButton, Icon } from '@/components/ui/kit';
+import { TableWaitingRoom } from '@/components/ui/tableEntry';
 
 /**
  * Blackout — social deduction with real-time top-down movement.
@@ -546,33 +547,16 @@ export function BlackoutGame() {
             <p className="text-4xl mb-2">🔦</p>
             <h2 className="font-display font-bold text-2xl text-white mb-1">{tb.title}</h2>
             <p className="font-mono text-[12px] text-white/65 mb-4">{tb.subtitle}</p>
-            <button
-              onClick={() => { try { navigator.clipboard?.writeText(match.code); } catch { /* ignore */ } }}
-              className="font-mono font-bold text-3xl tracking-[0.3em] text-neon-cyan mb-1 mx-auto block min-h-[48px] px-3"
-              aria-label={`კოდის კოპირება ${match.code}`}
-            >
-              {match.code}
-            </button>
-            <p className="font-mono text-[12px] text-white/65 mb-4">{tb.shareCode}</p>
-            <div className="space-y-1.5 mb-5 max-h-56 overflow-y-auto">
-              {match.players.map(p => (
-                <div key={p.userId} className="flex items-center gap-2.5 px-3 py-2 min-h-[44px] rounded-xl" style={{ background: 'rgba(255,255,255,0.04)' }}>
-                  <span className="w-3.5 h-3.5 rounded-full flex-shrink-0" style={{ background: SEAT_COLORS[p.seat % SEAT_COLORS.length] }} />
-                  <span className="font-mono text-sm text-white/85 truncate"><TableName userId={p.userId} name={p.nickname} /></span>
-                  {p.userId === match.hostId && <span className="text-[12px] font-mono text-neon-yellow/80 ml-auto">ჰოსტი</span>}
-                </div>
-              ))}
+            <div className="text-left">
+              <TableWaitingRoom
+                prefix="blackout" accent="#7c3aed" accent2="#0ea5e9" layout="seats" rule={{ minPlayers: 4 }}
+                code={match.code} hostId={match.hostId} myUserId={match.myUserId ?? ''} maxPlayers={match.maxPlayers}
+                players={match.players.map(p => ({ ...p, avatar: '', avatarUrl: null, frame: null }))}
+                chips={[]} amSpectator={false} isHost={isHost} error={null} hideInvite
+                onPick={() => {}} onStart={() => startMatch()} startLabel={tb.startGame}
+                belowPlayers={<p className="text-center font-mono text-[12px] text-white/65">{match.players.length < 4 ? tb.minPlayers : tb.ready}</p>} />
             </div>
-            <p className="font-mono text-[12px] text-white/65 mb-4">
-              {match.players.length}/{match.maxPlayers} · {match.players.length < 4 ? tb.minPlayers : tb.ready}
-            </p>
-            <div className="flex flex-col gap-2.5">
-              {isHost && (
-                <Button accent="#7c3aed" size="lg" block icon="play" onClick={() => startMatch()} disabled={match.players.length < 4}
-                  style={{ background: 'linear-gradient(135deg,#7c3aed,#0ea5e9)' }}>
-                  {tb.startGame}
-                </Button>
-              )}
+            <div className="flex flex-col gap-2.5 mt-3">
               <Button variant="secondary" block icon="logout" onClick={() => leaveMatch()}>
                 {tb.leave}
               </Button>

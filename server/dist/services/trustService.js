@@ -7,7 +7,7 @@
  */
 import { randomBytes } from 'crypto';
 import { PERSONAS, botChoice, ENGINE, DEFAULT_SETTINGS, cleanSettings, potOf, schedule, settle, emptyTally, trustRate, ranking, } from './trustCore.js';
-import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, waitAtTable, seatWaiting, canWait, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
+import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, waitAtTable, seatWaiting, canWait, freeSeats, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
 import { addBotSeat, removeBotSeat, peopleIn, botDue, isTableBot } from './tableBots.js';
 import { isListed, bornPrivate } from './tablePrivacy.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
@@ -475,7 +475,7 @@ export function stateFor(m, viewerUserId, now = Date.now()) {
         final: ended && m.final ? { places: m.final.map(f => ({ ...row(f.id), place: f.place })), winners: m.final.filter(f => f.place === 1).map(f => f.id) } : null,
         players: m.players.filter(p => !(p.left && m.status !== 'play')).map(p => ({ userId: p.userId, nickname: p.nickname, bot: !!p.bot, connected: p.connected, left: p.left, ...lookOf(p) })),
         spectators: publicWatchers(m),
-        startBlock: m.status === 'lobby' ? startBlock(m) : null,
+        startBlock: m.status === 'lobby' ? startBlock(m) : null, seatsFree: m.status === 'results' ? 0 : freeSeats(m, m.maxPlayers, m.status === 'lobby'),
         serverNow: now, engine: ENGINE, ...viewerFlags(m, viewerUserId), myUserId: viewerUserId,
     };
 }

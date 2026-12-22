@@ -8,18 +8,16 @@ import { useGameDock } from '@/store/gameDockStore';
 import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
-import { CrownIcon } from '@/components/alias/icons';
 import { EyeIcon } from '@/components/alias/EyeIcon';
 import { ExitMenu, RoomPill, YAVELA_TONE } from '@/components/ui/RoomDoor';
-import { GameInviteButton } from '@/components/social/GameInviteButton';
-import type { YState, YResult, YLiveRow } from '@/types/yavela';
+import { TableWaitingRoom } from '@/components/ui/tableEntry';
+import type { YState, YResult, YLiveRow, YPlayerPub } from '@/types/yavela';
 import { Rain, LIVES, ARENA_W } from './yavelaSchedule';
 import { YavelaArena, type ArenaResult } from './YavelaArena';
 import { SpeechOverlay, lineFor, useSpeech } from './yavelaSpeech';
 import { LINES, pick } from './yavelaLines';
 import { Bubble, BigButton, Figure, Haul, RankStar, Shell, C } from './yavelaUi';
-import { RoomsBrowser } from '@/components/toko/derbyKit';
-import { YavelaIcon } from './YavelaIcon';
+import { YavelaEntry } from './yavelaEntry';
 
 /**
  * ყაველას თავგადასავალი — the rooms: finding one, waiting in one, playing the same rain as
@@ -28,16 +26,8 @@ import { YavelaIcon } from './YavelaIcon';
 
 // ── Finding a room ──────────────────────────────────────────────────────────────
 
-export function OnlineHome({ nickname, onBack }: { nickname: string; onBack: () => void }) {
-  const st = useYavelaStore();
-  return (
-    <RoomsBrowser testPrefix="yav" shell={Shell} accent={C.blue} icon={<YavelaIcon size={36} />} title="ონლაინი" subtitle="ერთსა და იმავე წვიმაში · ხმით"
-      list={st.list} watchList={st.watchList} fetchList={st.fetchList} fetchWatchList={st.fetchWatchList}
-      busy={st.busy} error={st.error} clearError={st.clearError} closed={st.notice === 'closed'} clearClosed={st.clearNotice}
-      onJoin={c => { void st.joinRoom(c, nickname); }} onWatch={c => { void st.spectateRoom(c, nickname); }} onBack={onBack}
-      watchMeta={m => (m.names.length ? [m.names.join(' · ')] : [])}
-      create={<BigButton tone="blue" onClick={() => { void st.createRoom(nickname); }} disabled={st.busy}>＋ ოთახის შექმნა</BigButton>} />
-  );
+export function OnlineHome({ onBack }: { nickname?: string; onBack: () => void }) {
+  return <YavelaEntry onBack={onBack} />;
 }
 
 // ── The standings strip ─────────────────────────────────────────────────────────
@@ -175,7 +165,6 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   const [exit, setExit] = useState(false);
   const [follow, setFollow] = useState<string | null>(null);
   const [doneKey, setDoneKey] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
 
   // Voice for the whole stay: in the lobby they talk, in the round they shout, on the result they gloat.
   // Somebody who is only watching hears all of it and is never heard: the server gives them a token that
@@ -245,32 +234,15 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
         {voiceBar}
         {watchNote}
         <div className="flex-1 min-h-0 overflow-y-auto">
-          <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 16px', gap: 12 }}>
-            <button onClick={() => { try { void navigator.clipboard?.writeText(room.code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } }}
-              className="font-mono font-bold mx-auto block" style={{ fontSize: 34, letterSpacing: 10, color: C.blue }}>{room.code}</button>
-            <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '-6px 0 0' }}>{copied ? 'დაკოპირდა ✓' : 'დააჭირე — დაკოპირდება'}</p>
-            {/* Whoever is online comes first, in green; the code goes with the invitation. Nothing to invite to when the room is full, and a watcher has no code to give. */}
-            {!amSpectator && room.players.length < room.maxPlayers && <div className="flex justify-center"><GameInviteButton game="yavela" code={room.code} /></div>}
-            <div className="flex flex-col" style={{ gap: 8 }}>
-              {room.players.map(p => (
-                <div key={p.userId} className="flex items-center" style={{ gap: 10, padding: '9px 12px', borderRadius: 14, background: p.userId === meId ? 'rgba(61,139,255,0.14)' : C.panel, border: `1px solid ${p.userId === meId ? 'rgba(61,139,255,0.5)' : C.line}`, opacity: p.connected ? 1 : 0.5 }}>
-                  <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={34} />
-                  <span className="flex-1 min-w-0 flex items-center font-display font-bold" style={{ fontSize: 15, gap: 6 }}>
-                    <span className="truncate"><TableName userId={p.userId} name={p.nickname} /></span>
-                    {p.userId === room.hostId && <CrownIcon size={15} />}
-                    {p.userId === meId && <span className="font-mono" style={{ fontSize: 11.5, color: C.blue }}>შენ</span>}
-                  </span>
-                  <RankStar rounds={p.rounds} size={22} />
-                </div>
-              ))}
-              <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: 0 }}>{room.players.length}/{room.maxPlayers} · სანამ სიცოცხლე გაქვს · ერთი და იგივე წვიმა ყველასთვის</p>
-            </div>
-            {error && <p className="font-mono text-center" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError}>{error}</p>}
-            {amSpectator
-              ? <p className="font-mono text-center" style={{ fontSize: 13, color: C.mute }}>ჰოსტი დაიწყებს რაუნდს…</p>
-              : isHost
-                ? <BigButton tone="gold" onClick={() => { void startRound(); }}>დაწყება{room.players.length > 1 ? ` — ${room.players.length} მოთამაშე` : ' (მარტო)'}</BigButton>
-                : <p className="font-mono text-center" style={{ fontSize: 13, color: C.mute }}>ჰოსტს ელოდები…</p>}
+          <div className="mx-auto w-full" style={{ maxWidth: 460, padding: '4px 16px 16px' }}>
+            <TableWaitingRoom<YPlayerPub>
+              prefix="yavela" accent={C.blue} accent2="#5e5ce6" layout="none" rule={{ minPlayers: 1 }}
+              code={room.code} hostId={room.hostId} myUserId={meId} maxPlayers={room.maxPlayers} players={room.players}
+              chips={[]} amSpectator={amSpectator} isHost={isHost} error={error} onClearError={clearError}
+              onPick={() => {}} onStart={() => { void startRound(); }}
+              startLabel={`დაწყება${room.players.length > 1 ? ` — ${room.players.length} მოთამაშე` : ' (მარტო)'}`}
+              belowPlayers={<p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: 0 }}>სანამ სიცოცხლე გაქვს · ერთი და იგივე წვიმა ყველასთვის</p>}
+              rowExtra={p => <span className="pr-2"><RankStar rounds={p.rounds} size={22} /></span>} />
           </div>
         </div>
       </Shell>,

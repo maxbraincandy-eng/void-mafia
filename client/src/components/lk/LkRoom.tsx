@@ -12,11 +12,11 @@ import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
-import { GameInviteButton } from '@/components/social/GameInviteButton';
-import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
+import { VgSeatBar, VgWaiting } from '@/components/voicegames/vgEntry';
+import { Card, Label, Shell } from '@/components/toko/derbyUi';
 import { haptic } from '@/lib/haptics';
 import type { Color, LkSeatView, LkSettings, LkState } from '@/types/lk';
-import { ACCENT, GOLD, RED, C, LK_CSS, useLeft } from './lkUi';
+import { ACCENT, GOLD, C, LK_CSS, useLeft } from './lkUi';
 import { LkBoard, type Burst } from './LkBoard';
 import { LkDice } from './LkDice';
 import { PALETTE, COLOR_NAMES, pieceXY } from './lkGeom';
@@ -192,51 +192,29 @@ function Rules() {
 }
 
 function Lobby({ room, isHost, amSpectator, error, clearError, meId, onPick }: { room: LkState; isHost: boolean; amSpectator: boolean; error: string | null; clearError: () => void; meId: string; onPick: (s: LkSeatView) => void }) {
-  const [copied, setCopied] = useState(false);
   const { start, addBot, removeBot } = useLkStore.getState();
-  const free = room.maxPlayers - room.seats.length;
-  const slots: Array<LkSeatView | null> = ([0, 2, 1, 3] as Color[]).map(c => room.seats.find(s => s.color === c) ?? null);
+  // The seats are the four colours of the board; the waiting room lists them in the board's order.
+  const order = [0, 2, 1, 3] as Color[];
+  const seats = order.map((c, k) => { const s = room.seats.find(x => x.color === c); return s ? { ...s, seat: k } : null; }).filter((s): s is LkSeatView & { seat: number } => !!s);
   return (
     <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 18px', gap: 12 }}>
-      <button onClick={() => { try { void navigator.clipboard?.writeText(room.code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } }}
-        className="font-mono font-bold mx-auto block" data-testid="lk-room-code" style={{ fontSize: 34, letterSpacing: 10, color: ACCENT }}>{room.code}</button>
-      <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '-6px 0 0' }}>{copied ? 'დაკოპირდა ✓' : 'დააჭირე — დაკოპირდება'}</p>
-      {!amSpectator && free > 0 && <div className="flex justify-center"><GameInviteButton game="lk" code={room.code} /></div>}
-      <div className="flex flex-col" style={{ gap: 6 }} data-testid="lk-seats">
-        {slots.map((s, k) => {
-          const color = ([0, 2, 1, 3] as Color[])[k]!;
-          const p = PALETTE[color]!;
-          if (!s) {
-            const nextFree = room.seats.length < room.maxPlayers && slots.findIndex(x => !x) === k;
-            return (
-              <div key={`e${k}`} className="flex items-center" style={{ gap: 10, padding: '6px 10px', minHeight: 52, borderRadius: 16, border: `1px dashed ${p.main}88`, background: 'rgba(255,255,255,.03)' }}>
-                <i style={{ width: 22, height: 22, borderRadius: '50%', background: `radial-gradient(circle at 35% 30%,${p.light},${p.main} 55%,${p.dark})`, opacity: 0.45 }} />
-                <span className="font-mono flex-1" style={{ fontSize: 12.5, color: C.mute }}>{COLOR_NAMES[color]} · თავისუფალია</span>
-                {isHost && !amSpectator && nextFree && <button onClick={() => { void addBot(); }} data-testid="lk-add-bot" className="font-display font-bold active:scale-95 transition-transform" style={{ minHeight: 44, padding: '0 14px', borderRadius: 12, fontSize: 13, color: GOLD, background: 'rgba(255,210,74,.12)', border: '1px solid rgba(255,210,74,.5)' }}>🤖 ბოტი</button>}
-              </div>
-            );
-          }
+      <VgWaiting prefix="lk" accent={ACCENT} accent2="#1fae8a" room={room} players={seats} minPlayers={2} onPick={s => { if (!s.bot) onPick(s); }} onStart={() => { void start(); }} error={error} clearError={clearError}
+        startLabel="🎲 თამაშის დაწყება" bots={{ add: addBot, remove: removeBot }}
+        chips={[{ icon: 'clock', label: `${room.settings.turnTime} წმ სვლაზე` }, { icon: 'users', label: 'ბოტებიც ითვლება' }]}
+        rowExtra={s => {
+          const p = PALETTE[s.color]!;
           return (
-            <Card key={s.userId} tone={s.userId === meId ? 'me' : undefined} style={{ padding: '6px 10px' }}>
-              <div className="flex items-center" style={{ gap: 10 }}>
-                <i style={{ width: 22, height: 22, borderRadius: '50%', flexShrink: 0, background: `radial-gradient(circle at 35% 30%,${p.light},${p.main} 55%,${p.dark})`, boxShadow: '0 2px 5px rgba(0,0,0,.4)' }} />
-                <button onClick={() => onPick(s)} disabled={s.bot} className="flex items-center flex-1 min-w-0 text-left" style={{ gap: 8 }}>
-                  <Face seat={s} size={32} />
-                  <span className="font-display font-bold truncate" style={{ fontSize: 14.5 }}><TableName userId={s.userId} name={s.nickname} />{s.userId === room.hostId ? ' 👑' : ''}{s.userId === meId ? <span className="font-mono" style={{ fontSize: 12, color: ACCENT }}> · შენ</span> : null}{s.bot ? <span className="font-mono" style={{ fontSize: 12, color: C.mute }}> · {s.level === 'easy' ? 'მარტივი' : 'ნორმალური'}</span> : null}</span>
-                </button>
-                {isHost && s.bot && !amSpectator && <button onClick={() => { void removeBot(s.userId); }} aria-label="ბოტის მოშორება" data-testid="lk-remove-bot" style={{ width: 44, height: 44, borderRadius: 22, fontSize: 15, color: RED, background: 'rgba(255,93,108,.1)', border: '1px solid rgba(255,93,108,.4)' }}>✕</button>}
-              </div>
-            </Card>
+            <span className="flex items-center flex-shrink-0" style={{ gap: 6, paddingRight: 4 }}>
+              {s.bot && <span className="font-mono" style={{ fontSize: 12, color: C.mute }}>{s.level === 'easy' ? 'მარტივი' : 'ნორმალური'}</span>}
+              <i title={COLOR_NAMES[s.color]} style={{ width: 20, height: 20, borderRadius: '50%', background: `radial-gradient(circle at 35% 30%,${p.light},${p.main} 55%,${p.dark})`, boxShadow: '0 2px 5px rgba(0,0,0,.4)' }} />
+            </span>
           );
-        })}
-        <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: 0 }}>{room.seats.length}/{room.maxPlayers} · მინიმუმ 2 (ბოტებიც ითვლება)</p>
-      </div>
-      <Settings room={room} isHost={isHost && !amSpectator} />
-      <Rules />
-      {error && <p className="font-mono text-center" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError} role="alert">{error}</p>}
-      {amSpectator ? <p className="font-mono text-center" style={{ fontSize: 13, color: C.mute }}>ჰოსტი დაიწყებს თამაშს…</p>
-        : isHost ? <BigButton tone="green" onClick={() => { void start(); }} disabled={!!room.startBlock} sub={room.startBlock ?? undefined}>🎲 თამაშის დაწყება</BigButton>
-        : <p className="font-mono text-center" style={{ fontSize: 13, color: C.mute }}>ჰოსტს ელოდები…</p>}
+        }}
+        intro={<Rules />}
+        settings={<>
+          <Settings room={room} isHost={isHost && !amSpectator} />
+          {room.startBlock && isHost && <p className="font-mono text-center" style={{ fontSize: 12, color: GOLD, margin: 0 }} data-testid="lk-start-block">{room.startBlock}</p>}
+        </>} />
     </div>
   );
 }
@@ -481,7 +459,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     return withExit(
       <Shell title="ლუდო" sub={amSpectator ? 'უყურებ და უსმენ' : 'მოიწვიე მეგობრები კოდით'} onClose={() => setExit(true)} back="door" right={<>{eye}</>}>
         {voiceBar}
-        {amSpectator && <div style={{ padding: '0 12px 8px' }}><SpectatorBanner accent={ACCENT} /></div>}
+        <VgSeatBar store={useLkStore} accent={ACCENT} room={room} canSeat={room.status === 'lobby'} />
         <div className="flex-1 min-h-0 overflow-y-auto">
           <Lobby room={room} isHost={isHost} amSpectator={amSpectator} error={error} clearError={clearError} meId={meId} onPick={pickSeat} />
         </div>

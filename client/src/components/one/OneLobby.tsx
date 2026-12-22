@@ -1,12 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { getAnyVoice, setAnyVoice, hasGeorgianVoice, narrationChosen, rememberNarrationChoice, whenVoices, onVoicesChanged } from '@/lib/oneNarrate';
-import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
-import { TableName, AddBotButton, BotRemove, BotLine } from '@/components/ui/tableUi';
-import { GameInviteButton } from '@/components/social/GameInviteButton';
+import { VgWaiting } from '@/components/voicegames/vgEntry';
 import { useOneStore } from '@/store/oneStore';
 import type { OneState, OneSettings } from '@/types/one';
 import { S, ROLE } from './oneStrings';
-import { C, ACCENT, BONE, GLOW, RoleGlyph, RiteButton, Panel, fl } from './oneUi';
+import { C, ACCENT, BONE, GLOW, RoleGlyph, Panel, fl } from './oneUi';
 
 /** One row of choices: ≥ 40 px tall, the chosen one lit. */
 const optBtn = (on: boolean, disabled: boolean) => ({ minHeight: 44, padding: '0 14px', borderRadius: 12, fontSize: 13, color: on ? '#fff3ea' : C.ink, background: on ? 'linear-gradient(135deg,#c1243a,#6e0f1d)' : 'rgba(234,223,206,0.08)', border: `1px solid ${on ? GLOW : C.line}`, opacity: disabled && !on ? 0.55 : 1 });
@@ -104,8 +102,6 @@ function Settings({ room, isHost }: { room: OneState; isHost: boolean }) {
 
 /** The lobby: the code, the people, the roles of this game (and the exorcist switch), the folded settings, the start. */
 export function Lobby({ room, isHost, amSpectator, start, error, clearError, onPick, onRoles }: { room: OneState; isHost: boolean; amSpectator: boolean; start: () => void; error: string | null; clearError: () => void; onPick: (p: OneState['players'][number]) => void; onRoles: () => void }) {
-  const [copied, setCopied] = useState(false);
-  const free = room.maxPlayers - room.players.length;
   const canEdit = isHost && !amSpectator;
   // The spoken narration is ON by default when the host's phone has a Georgian voice — until he chooses himself (his choice is remembered on this phone).
   useEffect(() => {
@@ -116,47 +112,21 @@ export function Lobby({ room, isHost, amSpectator, start, error, clearError, onP
   }, [canEdit]);
   return (
     <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '2px 16px 96px', gap: 12 }}>
-      <div>
-        <button onClick={() => { try { void navigator.clipboard?.writeText(room.code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } }}
-          className="font-mono font-bold mx-auto block" data-testid="one-room-code" style={{ fontSize: 32, letterSpacing: 9, color: BONE, textShadow: `0 0 18px ${GLOW}66`, minHeight: 44 }}>{room.code}</button>
-        <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '-2px 0 0' }}>{copied ? S.copied : S.tapCopy}</p>
-      </div>
-      {!amSpectator && free > 0 && <div className="flex justify-center"><GameInviteButton game="one" code={room.code} /></div>}
-
-      <section className="flex flex-col" style={{ gap: 6 }} aria-label={S.people}>
-        <div className="flex items-center" style={{ gap: 8, minHeight: 40 }}>
-          <p className="font-display font-black flex-1" style={{ fontSize: 14, margin: 0, color: BONE }} data-testid="one-players-count">{S.people} <span className="font-mono" style={{ fontSize: 12, color: C.mute, fontWeight: 500, whiteSpace: 'nowrap' }}>· {S.playersCount(room.players.length, room.maxPlayers)}</span></p>
-          {canEdit && free > 0 && <AddBotButton onAdd={() => useOneStore.getState().addBot()} accent={ACCENT} testId="one-add-bot" />}
-        </div>
-        {room.players.map(p => (
-          <Panel key={p.userId} tone={p.userId === room.myUserId ? 'me' : undefined} style={{ padding: '6px 10px', opacity: p.connected ? 1 : 0.5 }}>
-            <div className="flex items-center" style={{ gap: 8 }}>
-              <div role="button" onClick={() => { if (!p.bot) onPick(p); }} data-testid={`one-seat-${p.nickname}`} className="flex items-center flex-1 min-w-0" style={{ gap: 10, cursor: p.bot ? 'default' : 'pointer', minHeight: 44 }}>
-                <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
-                <p className="font-display font-bold flex-1 truncate" style={{ fontSize: 14.5, margin: 0 }}><TableName userId={p.userId} name={p.nickname} />{p.userId === room.hostId ? ' 👑' : ''}{p.userId === room.myUserId ? <span className="font-mono" style={{ fontSize: 12, color: C.mute }}>{S.you}</span> : null}</p>
-              </div>
-              {canEdit && p.bot && <BotRemove onRemove={() => useOneStore.getState().removeBot(p.userId)} testId="one-remove-bot" />}
+      <VgWaiting prefix="one" accent={ACCENT} accent2="#6e0f1d" room={room} players={room.players} minPlayers={4} onPick={p => { if (!p.bot) onPick(p); }} onStart={start} error={error} clearError={clearError}
+        startLabel={S.startBtn} bots={{ add: () => useOneStore.getState().addBot(), remove: id => useOneStore.getState().removeBot(id) }}
+        chips={[{ icon: 'users', label: S.playersCount(room.players.length, room.maxPlayers) }]}
+        settings={<>
+          <Panel style={{ padding: '10px 12px' }}>
+            <div className="flex flex-col" style={{ gap: 10 }} data-testid="one-roles-card">
+              <p className="font-display font-black" style={{ fontSize: 14, margin: 0, color: BONE }}>{S.roleBarTitle} <span className="font-mono" style={{ fontSize: 12, color: C.mute, fontWeight: 500 }}>· ℹ︎</span></p>
+              <RoleTokens room={room} onRoles={onRoles} />
+              <ExorcistRow room={room} canEdit={canEdit} />
             </div>
           </Panel>
-        ))}
-        <BotLine players={room.players} />
-      </section>
-
-      <Panel style={{ padding: '10px 12px' }}>
-        <div className="flex flex-col" style={{ gap: 10 }} data-testid="one-roles-card">
-          <p className="font-display font-black" style={{ fontSize: 14, margin: 0, color: BONE }}>{S.roleBarTitle} <span className="font-mono" style={{ fontSize: 12, color: C.mute, fontWeight: 500 }}>· ℹ︎</span></p>
-          <RoleTokens room={room} onRoles={onRoles} />
-          <ExorcistRow room={room} canEdit={canEdit} />
-        </div>
-      </Panel>
-
-      <Settings room={room} isHost={canEdit} />
-
-      <p className="font-display text-center" style={{ fontSize: 12.5, lineHeight: 1.55, margin: 0, color: C.mute }}>{S.tagline}</p>
-      {error && <p className="font-mono text-center" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError} role="alert">{error}</p>}
-      {amSpectator ? <p className="font-mono text-center" style={{ fontSize: 13, color: C.mute }}>{S.hostWaits}</p>
-        : isHost ? <RiteButton onClick={start} disabled={!!room.startBlock} sub={room.startBlock ?? undefined} testId="one-start" style={{ minHeight: 54, fontSize: 17 }}>{fl(S.startBtn, 16)}</RiteButton>
-        : <p className="font-mono text-center" style={{ fontSize: 13, color: C.mute }}>{S.waitHost}</p>}
+          <Settings room={room} isHost={canEdit} />
+          <p className="font-display text-center" style={{ fontSize: 12.5, lineHeight: 1.55, margin: 0, color: C.mute }}>{S.tagline}</p>
+          {room.startBlock && isHost && <p className="font-mono text-center" style={{ fontSize: 12, color: C.red, margin: 0 }} data-testid="one-start-block">{room.startBlock}</p>}
+        </>} />
     </div>
   );
 }

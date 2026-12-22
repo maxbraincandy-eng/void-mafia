@@ -538,6 +538,8 @@ export interface LkState {
   results: LkResultRow[] | null;
   spectators: ReturnType<typeof publicWatchers>;
   startBlock: string | null;
+  /** How many seats a watcher could take: the lobby's free seats (a running game's next-game seats, where the table can wait). */
+  seatsFree: number;
   serverNow: number; engine: number;
   amSpectator: boolean; canModerate: boolean; myUserId: string; myColor: Color | null;
 }
@@ -565,7 +567,7 @@ export function stateFor(m: LkMatch, viewerUserId: string, now: number = Date.no
     } : null,
     results: m.status === 'results' ? m.results : null,
     spectators: publicWatchers(m),
-    startBlock: m.status === 'lobby' ? startBlock(m) : null,
+    startBlock: m.status === 'lobby' ? startBlock(m) : null, seatsFree: m.status === 'lobby' ? Math.max(0, MAX_PLAYERS - m.players.length) : 0,
     serverNow: now, engine: ENGINE, ...viewerFlags(m, viewerUserId), myUserId: viewerUserId, myColor: me && !me.left ? me.color : null,
   };
 }

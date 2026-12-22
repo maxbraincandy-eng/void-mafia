@@ -117,6 +117,8 @@ export interface DrawListItem {
     playerCount: number;
     maxPlayers: number;
     status: DrawStatus;
+    rounds: number;
+    drawSeconds: number;
 }
 /** A table that can be watched: in its lobby ('waiting') or in play. */
 export interface DrawWatchItem extends DrawListItem {

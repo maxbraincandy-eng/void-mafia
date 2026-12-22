@@ -19,7 +19,7 @@ import { aiAvailable, generateStory, type StoryInput } from './oneAi.js';
 import { isListed, bornPrivate } from './tablePrivacy.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
-  nudgeTarget, waitAtTable, seatWaiting, canWait, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
+  nudgeTarget, waitAtTable, seatWaiting, canWait, freeSeats, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
 } from './tableKit.js';
 
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
@@ -709,6 +709,8 @@ export interface OneState {
   final: OneFinal | null;
   spectators: ReturnType<typeof publicWatchers>;
   startBlock: string | null;
+  /** How many seats a watcher could take: the lobby's free seats (a running game's next-game seats, where the table can wait). */
+  seatsFree: number;
   serverNow: number; engine: number;
   amSpectator: boolean; canModerate: boolean; myUserId: string;
 }
@@ -761,7 +763,7 @@ export function stateFor(m: OneMatch, viewerUserId: string, now: number = Date.n
       story: { state: m.story, text: m.storyText },
     } : null,
     spectators: publicWatchers(m),
-    startBlock: m.status === 'lobby' ? startBlock(m) : null,
+    startBlock: m.status === 'lobby' ? startBlock(m) : null, seatsFree: m.status === 'results' ? 0 : freeSeats(m as never, m.maxPlayers, m.status === 'lobby'),
     serverNow: now, engine: ENGINE, ...viewerFlags(m, viewerUserId), myUserId: viewerUserId,
   };
 }

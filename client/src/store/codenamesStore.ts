@@ -20,7 +20,7 @@ interface CnStore extends TableStore, WatchableStore<CnWatchItem> {
   error: string | null;
 
   fetchList: () => Promise<void>;
-  createMatch: (nickname: string) => Promise<void>;
+  createMatch: (nickname: string, opts?: { maxPlayers?: number }) => Promise<void>;
   joinMatch: (code: string, nickname: string) => Promise<void>;
   switchTeam: () => Promise<void>;
   toggleSpymaster: () => Promise<void>;
@@ -51,7 +51,7 @@ export const useCodenamesStore = create<CnStore>((set, get) => ({
 
   fetchList: async () => { try { const r = await emitWithAck<void, any>('cn:list'); set({ matchList: unwrap(r) }); } catch (e: any) { set({ error: e.message }); } },
   fetchWatchList: async () => { const l = await fetchWatchItems<CnWatchItem>('cn'); if (l) set({ watchList: l }); },
-  createMatch: async (nickname) => { set({ isLoading: true, error: null }); try { const r = await emitWithAck<any, any>('cn:create', { nickname }); set(seat(unwrap(r), get().match)); } catch (e: any) { set({ isLoading: false, error: e.message }); } },
+  createMatch: async (nickname, opts) => { set({ isLoading: true, error: null }); try { const r = await emitWithAck<any, any>('cn:create', { nickname, ...opts }); set(seat(unwrap(r), get().match)); } catch (e: any) { set({ isLoading: false, error: e.message }); } },
   joinMatch: async (code, nickname) => { set({ isLoading: true, error: null }); try { const r = await emitWithAck<any, any>('cn:join', { code, nickname }); set(seat(unwrap(r), get().match)); } catch (e: any) { set({ isLoading: false, error: e.message }); } },
   spectateMatch: async (code, nickname) => {
     set({ isLoading: true, error: null });

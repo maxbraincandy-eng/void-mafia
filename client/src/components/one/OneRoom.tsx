@@ -8,8 +8,9 @@ import { useLiveKitGate, useLivekitRoomJoin, useLivekitState } from '@/hooks/use
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
-import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
+import { WatchBadge, WatchersSheet, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
+import { VgSeatBar } from '@/components/voicegames/vgEntry';
 import { toLobbyTable, loadTableChat } from '@/store/tableChat';
 import { VgShell as Shell } from '@/components/voicegames/vgUi';
 import { narratePhase, stopNarration, armNarrationUnlock, setNarrationNotice } from '@/lib/oneNarrate';
@@ -283,7 +284,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     return withExit(
       <Shell title={S.room} sub={amSpectator ? S.spectating : S.roomSub} onClose={() => setExit(true)} back="door" right={<>{eye}</>}>
         {voiceBar}
-        {amSpectator && <div style={{ padding: '0 12px 8px' }}><SpectatorBanner accent={ACCENT} waiting={!!room?.amWaiting} /></div>}
+        <VgSeatBar store={useOneStore} accent={ACCENT} room={room} />
         <div className="flex-1 min-h-0 overflow-y-auto">
           <Lobby room={room} isHost={isHost} amSpectator={amSpectator} start={() => { void start(); }} error={error} clearError={clearError} onPick={pickPlayer} onRoles={() => setRoles(true)} />
         </div>
@@ -325,6 +326,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
       </div>
       {canPlay && room.phase !== 'deal' && <div className="relative flex justify-center flex-wrap flex-shrink-0" style={{ gap: 8, padding: '0 12px 6px' }}><RoleChip room={room} /><StatusChip room={room} onClick={() => setCard(true)} /></div>}
       <div className="relative">{voiceBar}</div>
+      <div className="relative"><VgSeatBar store={useOneStore} accent={ACCENT} room={room} /></div>
       {(amSpectator || ghost) && <div className="relative" style={{ padding: '0 12px 6px' }}><GhostBanner ghost={ghost} /></div>}
       {error && <p className="relative font-mono text-center" style={{ fontSize: 12, color: C.red, margin: '0 12px 4px' }} role="alert" onClick={clearError}>{error}</p>}
       <div className="relative flex-1 min-h-0 flex flex-col">

@@ -309,7 +309,7 @@ export function sweepIdle(now = Date.now()) {
 }
 const listItem = (m) => ({
     id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
-    playerCount: present(m).length, maxPlayers: m.maxPlayers, status: m.status, mode: m.mode,
+    playerCount: present(m).length, maxPlayers: m.maxPlayers, status: m.status, mode: m.mode, target: m.target, arena: m.arena,
 });
 /** Rooms somebody can walk into: still in their lobby, with a person in them, and a seat free. */
 export function listMatches() {

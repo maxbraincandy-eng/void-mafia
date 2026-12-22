@@ -25,6 +25,8 @@ export interface GalState {
   winnerIds: string[];
   myVotes: string[];
   startBlock: string | null;
+  /** How many seats a watcher could take (see VgSeatBar). */
+  seatsFree?: number;
   serverNow: number;
   engine: number;
   amSpectator: boolean;

@@ -20,7 +20,7 @@ import {
 import type { MatchRecord, MarketStat } from './aucStats.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
-  nudgeTarget, waitAtTable, seatWaiting, canWait, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
+  nudgeTarget, waitAtTable, seatWaiting, canWait, freeSeats, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
 } from './tableKit.js';
 import { addBotSeat, removeBotSeat, peopleIn, botDue, isTableBot } from './tableBots.js';
 import { botBid, botVote } from './aucBot.js';
@@ -804,6 +804,8 @@ export interface AucState {
   players: Array<{ userId: string; nickname: string; bot: boolean; connected: boolean; left: boolean; avatar: string; avatarUrl: string | null; frame: string | null }>;
   spectators: ReturnType<typeof publicWatchers>;
   startBlock: string | null;
+  /** How many seats a watcher could take: the lobby's free seats (a running game's next-game seats, where the table can wait). */
+  seatsFree: number;
   serverNow: number; engine: number; coins: number; teamSize: number; stealFee: number; giftFee: number; timeoutSecs: number;
   amSpectator: boolean; canModerate: boolean; myUserId: string;
 }
@@ -904,7 +906,7 @@ export function stateFor(m: AucMatch, viewerUserId: string, now: number = Date.n
       userId: p.userId, nickname: p.nickname, bot: !!p.bot, connected: p.connected, left: p.left, ...lookOf(p),
     })),
     spectators: publicWatchers(m),
-    startBlock: m.status === 'lobby' ? startBlock(m) : null,
+    startBlock: m.status === 'lobby' ? startBlock(m) : null, seatsFree: m.status === 'results' ? 0 : freeSeats(m as never, m.maxPlayers, m.status === 'lobby'),
     serverNow: now, engine: ENGINE, coins: s.coins, teamSize: s.teamSize, stealFee: STEAL_FEE, giftFee: GIFT_FEE, timeoutSecs: TIMEOUT_MS / 1000, ...viewerFlags(m, viewerUserId), myUserId: viewerUserId,
   };
 }

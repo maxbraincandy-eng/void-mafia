@@ -8,7 +8,7 @@ import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { UnoCardComponent, UnoCardBack, ColorChip } from './UnoCard';
 import type { UnoPublicState, UnoCard, GameColor, UnoPlayerPublic } from '@/types/uno';
 import { haptic } from '@/lib/haptics';
-import { GameInviteButton } from '@/components/social/GameInviteButton';
+import { TableWaitingRoom } from '@/components/ui/tableEntry';
 import { useT } from '@/store/langStore';
 import { Button, IconButton, Icon } from '@/components/ui/kit';
 
@@ -262,77 +262,16 @@ function WaitingScreen({
   match: UnoPublicState; isHost: boolean; onStart: () => void;
 }) {
   const t = useT();
-  const [copied, setCopied] = useState(false);
-
-  function copy() {
-    navigator.clipboard?.writeText(match.code).catch(() => {});
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }
-
+  const error = useUnoStore(s => s.error);
+  const clearError = useUnoStore(s => s.clearError);
+  const players = match.players.map(p => ({ ...p, avatar: '', avatarUrl: null, frame: null }));
   return (
-    <div className="flex flex-col items-center gap-5 pt-4 px-4">
-      <div
-        className="w-full rounded-2xl text-center py-6"
-        style={{ background: 'rgba(168,85,247,0.06)', border: '1px solid rgba(168,85,247,0.2)' }}
-      >
-        <p className="font-mono text-[12px] text-white/55 mb-1 uppercase tracking-wide">{t.unoGame.inviteFriends}</p>
-        <p className="font-display font-bold text-4xl tracking-normal" style={{ color: UNO_ACCENT }} data-testid="uno-code">
-          {match.code}
-        </p>
-        <div className="mt-3 flex justify-center">
-          <Button variant="tonal" size="sm" accent={UNO_ACCENT} onClick={copy} data-testid="uno-copy-code">
-            {copied ? t.unoGame.copied : t.unoGame.copyCode}
-          </Button>
-        </div>
-        <div className="mt-2 flex justify-center">
-          <GameInviteButton game="uno" code={match.code} />
-        </div>
-      </div>
-
-      <div className="w-full space-y-2">
-        {match.players.map((p) => (
-          <div
-            key={p.userId}
-            className="flex items-center gap-3 px-3 py-2.5 rounded-xl"
-            style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}
-          >
-            <div
-              className="w-7 h-7 rounded-full flex items-center justify-center font-mono text-xs font-bold"
-              style={{ background: 'rgba(168,85,247,0.15)', border: '1px solid rgba(168,85,247,0.3)', color: UNO_ACCENT }}
-            >
-              {p.nickname.charAt(0).toUpperCase()}
-            </div>
-            <span className="font-mono text-sm text-white flex-1 min-w-0 truncate">{p.nickname}{p.userId === match.hostId ? <Icon name="crown" size={14} style={{ display: 'inline', marginLeft: 6, verticalAlign: '-2px', color: '#fbbf24' }} /> : null}</span>
-            <span
-              className="w-2 h-2 rounded-full"
-              style={{ background: p.connected ? '#22c55e' : 'rgba(255,255,255,0.2)' }}
-            />
-          </div>
-        ))}
-        {match.players.length < match.settings.maxPlayers && (
-          <div
-            className="flex items-center gap-2 px-3 py-2.5 rounded-xl"
-            style={{ background: 'rgba(255,255,255,0.01)', border: '1px dashed rgba(255,255,255,0.08)' }}
-          >
-            <span className="font-mono text-[12px] text-white/50">{match.settings.maxPlayers - match.players.length} {t.unoGame.seatsFree}</span>
-          </div>
-        )}
-      </div>
-
-      <div className="text-center font-mono text-[12px] text-white/50">
-        {match.players.length}/{match.settings.maxPlayers} {t.unoGame.players}
-      </div>
-
-      {isHost ? (
-        <Button size="lg" block accent={UNO_ACCENT} icon="play" onClick={onStart} disabled={match.players.length < 2} data-testid="uno-start">
-          {t.unoGame.startGame}
-        </Button>
-      ) : (
-        <div className="text-center font-mono text-xs text-white/55 py-2">
-          {t.unoGame.hostWillStart}
-        </div>
-      )}
+    <div className="pt-4 px-4 max-w-md mx-auto w-full">
+      <TableWaitingRoom
+        prefix="uno" accent={UNO_ACCENT} accent2="#e3243b" layout="seats" rule={{ minPlayers: 2 }}
+        code={match.code} hostId={match.hostId} myUserId={match.myUserId} maxPlayers={match.settings.maxPlayers} players={players}
+        chips={[]} amSpectator={!match.players.some(p => p.userId === match.myUserId)} isHost={isHost} error={error} onClearError={clearError}
+        onPick={() => {}} onStart={onStart} startLabel={t.unoGame.startGame} />
     </div>
   );
 }

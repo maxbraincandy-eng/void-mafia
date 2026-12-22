@@ -20,7 +20,7 @@
  */
 import { randomBytes } from 'crypto';
 import { LIES_QUESTIONS, normalizeAnswer } from '../liesQuestions.js';
-import { person, hasSomeoneIn, addWatcher, dropWatcher, isWatcher, kickTarget, handOver, nextHost, nudgeTarget, waitAtTable, seatWaiting, canWait, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, } from './tableKit.js';
+import { person, hasSomeoneIn, addWatcher, dropWatcher, isWatcher, kickTarget, handOver, nextHost, nudgeTarget, waitAtTable, seatWaiting, canWait, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, freeSeats, } from './tableKit.js';
 import { addBotSeat, removeBotSeat, peopleIn, botDue } from './tableBots.js';
 import { botBluff, botGuess } from './liesBot.js';
 import { isListed, bornPrivate } from './tablePrivacy.js';
@@ -71,7 +71,7 @@ function getWatchedMatchForSocket(socketId) { for (const m of matches.values())
 export function isSpectator(m, userId) { return isWatcher(m, userId); }
 const listItem = (m) => ({
     id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
-    playerCount: m.players.length, bots: m.players.filter(p => p.bot).length, maxPlayers: m.maxPlayers, status: m.status,
+    playerCount: m.players.length, bots: m.players.filter(p => p.bot).length, maxPlayers: m.maxPlayers, status: m.status, rounds: m.settings.rounds,
 });
 export function listMatches() {
     return [...matches.values()].filter(m => isListed(m) && m.status !== 'finished' && !m.dissolved && hasSomeoneIn(peopleIn(m)) && (m.status === 'waiting' ? m.players.length < m.maxPlayers : canWait(m, m.maxPlayers))).map(listItem);
@@ -647,6 +647,7 @@ export function getSafeState(m, viewerUserId) {
         departed: m.departed.map(d => ({ ...d })),
         spectators: publicWatchers(m),
         ...viewerFlags(m, viewerUserId),
+        seatsFree: m.status === 'finished' || m.dissolved ? 0 : freeSeats(m, m.maxPlayers, m.status === 'waiting'),
         settings: m.settings,
         round: m.round,
         prompt: (m.status === 'writing' || m.status === 'guessing') ? (m.question?.prompt ?? null) : null,

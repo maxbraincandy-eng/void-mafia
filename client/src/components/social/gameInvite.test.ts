@@ -45,6 +45,16 @@ function buttonGames(): Map<string, string[]> {
       list.push(path.relative(clientSrc, file));
       found.set(m[1]!, list);
     }
+    // The shared waiting room carries the invite button itself, for the game named by its prefix.
+    for (const m of src.matchAll(/<TableWaitingRoom\b/g)) {
+      const end = src.indexOf('/>', m.index!);
+      const el = src.slice(m.index!, end > 0 ? end : undefined);
+      const g = /\bprefix="([a-z0-9_]+)"/.exec(el)?.[1];
+      if (!g || /\bhideInvite\b/.test(el)) continue;
+      const list = found.get(g) ?? [];
+      list.push(path.relative(clientSrc, file));
+      found.set(g, list);
+    }
   }
   return found;
 }

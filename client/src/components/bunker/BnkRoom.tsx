@@ -11,14 +11,13 @@ import { useBnkVoiceGate } from './bnkVoiceGate';
 import { useBnkTurnVoice } from './bnkTurnVoice';
 import { prepareToSpeak } from '@/services/livekitVoice';
 import { voiceMode } from './bnkVoiceMode';
-import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
-import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName, AddBotButton, BotRemove, BotLine } from '@/components/ui/tableUi';
+import { WatchBadge, WatchersSheet, TableToasts, useTableToasts, type Watcher } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
-import { GameInviteButton } from '@/components/social/GameInviteButton';
+import { VgSeatBar, VgWaiting } from '@/components/voicegames/vgEntry';
 import { toLobbyTable } from '@/store/tableChat';
-import { BigButton, Card, Label } from '@/components/toko/derbyUi';
+import { Card, Label } from '@/components/toko/derbyUi';
 import { VgShell as Shell } from '@/components/voicegames/vgUi';
 import { sfx } from '@/components/auction/aucSound';
 import { narrate, stopNarration } from '@/lib/oneNarrate';
@@ -77,37 +76,19 @@ function Settings({ room, isHost }: { room: BnkState; isHost: boolean }) {
 }
 
 function Lobby({ room, isHost, amSpectator, start, error, clearError, onPick }: { room: BnkState; isHost: boolean; amSpectator: boolean; start: () => void; error: string | null; clearError: () => void; onPick: (p: BnkPlayer) => void }) {
-  const [copied, setCopied] = useState(false);
-  const free = room.maxPlayers - room.players.length;
   return (
     <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 90px', gap: 12 }}>
-      <button onClick={() => { try { void navigator.clipboard?.writeText(room.code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } }}
-        className="font-mono font-bold mx-auto block" data-testid="bnk-room-code" style={{ fontSize: 34, letterSpacing: 10, color: ACCENT }}>{room.code}</button>
-      <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '-6px 0 0' }}>{copied ? S.copied : S.tapCopy}</p>
-      {!amSpectator && free > 0 && <div className="flex justify-center"><GameInviteButton game="bnk" code={room.code} /></div>}
-      <p className="font-display text-center" style={{ fontSize: 13, lineHeight: 1.5, margin: 0, color: '#fff' }}>{S.tagline}</p>
-      <p className="font-mono text-center" style={{ fontSize: 12, margin: 0, color: GREEN }} data-testid="bnk-cap-line">{S.capLine(Math.max(4, room.players.length), room.resolved.cap)}</p>
-      <div className="flex flex-col" style={{ gap: 6 }}>
-        {isHost && !amSpectator && free > 0 && <div className="flex justify-center"><AddBotButton onAdd={() => useBnkStore.getState().addBot()} accent={ACCENT} testId="bnk-add-bot" /></div>}
-        {room.players.map(p => (
-          <Card key={p.userId} tone={p.userId === room.myUserId ? 'me' : undefined} style={{ padding: '6px 10px', opacity: p.connected ? 1 : 0.5 }}>
-            <div className="flex items-center" style={{ gap: 8 }}>
-              <div role="button" onClick={() => { if (!p.bot) onPick(p); }} data-testid={`bnk-seat-${p.nickname}`} className="flex items-center flex-1 min-w-0" style={{ gap: 10, minHeight: 44, cursor: p.bot ? 'default' : 'pointer' }}>
-                <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
-                <p className="font-display font-bold flex-1 truncate" style={{ fontSize: 14.5, margin: 0 }}><TableName userId={p.userId} name={p.nickname} />{p.userId === room.hostId ? ' 👑' : ''}{p.userId === room.myUserId ? <span className="font-mono" style={{ fontSize: 12, color: C.mute }}>{S.you}</span> : null}</p>
-              </div>
-              {isHost && !amSpectator && p.bot && <BotRemove onRemove={() => useBnkStore.getState().removeBot(p.userId)} testId="bnk-remove-bot" />}
-            </div>
-          </Card>
-        ))}
-        <BotLine players={room.players} />
-        <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: 0 }}>{S.playersCount(room.players.length, room.maxPlayers)}</p>
-      </div>
-      <Settings room={room} isHost={isHost && !amSpectator} />
-      {error && <p className="font-mono text-center" style={{ fontSize: 12, color: RED, margin: 0 }} onClick={clearError} role="alert">{error}</p>}
-      {amSpectator ? <p className="font-mono text-center" style={{ fontSize: 13, color: C.mute }}>{S.hostWaits}</p>
-        : isHost ? <BigButton tone="sun" onClick={start} disabled={!!room.startBlock} sub={room.startBlock ?? undefined}>{S.startBtn}</BigButton>
-        : <p className="font-mono text-center" style={{ fontSize: 13, color: C.mute }}>{S.waitHost}</p>}
+      <VgWaiting prefix="bnk" accent={ACCENT} accent2="#7a5d00" room={room} players={room.players} minPlayers={4} onPick={p => { if (!p.bot) onPick(p); }} onStart={start} error={error} clearError={clearError}
+        startLabel={S.startBtn} bots={{ add: () => useBnkStore.getState().addBot(), remove: id => useBnkStore.getState().removeBot(id) }}
+        chips={[]}
+        intro={<>
+          <p className="font-display text-center" style={{ fontSize: 13, lineHeight: 1.5, margin: 0, color: '#fff' }}>{S.tagline}</p>
+          <p className="font-mono text-center" style={{ fontSize: 12, margin: 0, color: GREEN }} data-testid="bnk-cap-line">{S.capLine(Math.max(4, room.players.length), room.resolved.cap)}</p>
+        </>}
+        settings={<>
+          <Settings room={room} isHost={isHost && !amSpectator} />
+          {room.startBlock && isHost && <p className="font-mono text-center" style={{ fontSize: 12, color: C.gold, margin: 0 }} data-testid="bnk-start-block">{room.startBlock}</p>}
+        </>} />
     </div>
   );
 }
@@ -264,7 +245,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     return withExit(
       <Shell title={S.room} sub={amSpectator ? S.spectating : S.roomSub} onClose={() => setExit(true)} back="door" right={<>{eye}</>}>
         {voiceBar}
-        {amSpectator && <div style={{ padding: '0 12px 8px' }}><SpectatorBanner accent={ACCENT} waiting={!!room?.amWaiting} /></div>}
+        <VgSeatBar store={useBnkStore} accent={ACCENT} room={room} />
         <div className="flex-1 min-h-0 overflow-y-auto">
           <Lobby room={room} isHost={isHost} amSpectator={amSpectator} start={() => { void start(); }} error={error} clearError={clearError} onPick={pickPlayer} />
         </div>
@@ -318,7 +299,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
         </div>
       )}
       <div className="relative">{voiceBar}</div>
-      {amSpectator && <div className="relative" style={{ padding: '0 12px 6px' }}><SpectatorBanner accent={ACCENT} waiting={!!room?.amWaiting} /></div>}
+      <div className="relative"><VgSeatBar store={useBnkStore} accent={ACCENT} room={room} /></div>
       {iAmOut && <div className="relative" style={{ padding: '0 12px 6px' }}><div className="text-center" style={{ padding: '7px 10px', borderRadius: 14, background: 'rgba(193,139,255,.14)', border: '1px solid rgba(193,139,255,.5)' }} data-testid="bnk-ghost"><p className="font-display font-black" style={{ fontSize: 13, margin: 0, color: '#d9b8ff' }}>{S.ghostTitle}</p><p className="font-mono" style={{ fontSize: 12, margin: '2px 0 0', color: C.mute }}>{S.ghostSub}</p></div></div>}
       {error && <p className="relative font-mono text-center" style={{ fontSize: 12, color: RED, margin: '0 12px 4px' }} role="alert" onClick={clearError}>{error}</p>}
       <div ref={scrollRef} className="relative flex-1 min-h-0 overflow-y-auto">

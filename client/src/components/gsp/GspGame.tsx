@@ -5,7 +5,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useGspStore } from '@/store/gspStore';
 import { useGameDock } from '@/store/gameDockStore';
 import { VgShell as Shell } from '@/components/voicegames/vgUi';
-import { OnlineHome } from './GspOnline';
+import { OnlineHome } from './gspEntry';
 import { RoomScreen } from './GspRoom';
 import { S, ROLE, GUIDE } from './gspStrings';
 import { C, GspIcon, PAGE_BG, KEYFRAMES, Panel, Btn, Village, Sun, SmallLabel } from './gspUi';

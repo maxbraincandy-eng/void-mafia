@@ -45,7 +45,7 @@ export interface BxBoardRow {
 export interface BxRecent { at: number; mode: string; target: number; arena: string; score: string; winners: Array<{ userId: string; name: string; char: CharId }>; losers: Array<{ name: string; char: CharId }> }
 export interface BxBoard { rows: BxBoardRow[]; me: BxBoardRow | null; seasonKey: string; recent: BxRecent[] }
 
-export interface BxListItem { id: string; code: string; hostName: string; playerCount: number; maxPlayers: number; status: BxStatus; mode: BxMode }
+export interface BxListItem { id: string; code: string; hostName: string; playerCount: number; maxPlayers: number; status: BxStatus; mode: BxMode; target?: number; arena?: ArenaId }
 /** A room that can be watched: in its lobby, in a round, or over its result. */
 export interface BxWatchItem extends BxListItem { spectatorCount: number }
 

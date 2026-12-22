@@ -19,6 +19,8 @@ export interface TelState {
   laughs: number[]; myLaughs: number[];
   winnerIds: string[];
   startBlock: string | null;
+  /** How many seats a watcher could take (see VgSeatBar). */
+  seatsFree?: number;
   serverNow: number; engine: number;
   amSpectator: boolean; canModerate: boolean; myUserId: string;
 }

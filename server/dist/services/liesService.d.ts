@@ -121,6 +121,8 @@ export interface LiesPublicState {
     }[];
     /** The viewer is watching, not playing. */
     amSpectator: boolean;
+    /** Seats a watcher could still take (0 = none); only meaningful to a watcher (the shared "take a seat" bar). */
+    seatsFree: number;
     /** The viewer may remove people from this table: the host, or staff. */
     canModerate: boolean;
     settings: {
@@ -153,6 +155,7 @@ export interface LiesListItem {
     bots: number;
     maxPlayers: number;
     status: LiesStatus;
+    rounds: number;
 }
 /** A table that can be watched: in its lobby or being played. */
 export interface LiesWatchItem extends LiesListItem {

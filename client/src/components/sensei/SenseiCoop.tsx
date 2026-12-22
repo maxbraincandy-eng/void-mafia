@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { TableName } from '@/components/ui/tableUi';
 import type { CSSProperties, ReactNode } from 'react';
 import { useSenseiCoopStore } from '@/store/senseiCoopStore';
@@ -6,17 +6,16 @@ import { useGameDock } from '@/store/gameDockStore';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import type { LivekitVoice } from '@/hooks/useLivekitVoice';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
-import { CrownIcon } from '@/components/alias/icons';
 import { EyeIcon } from '@/components/alias/EyeIcon';
 import { DoorButton, ExitMenu, SENSEI_TONE } from '@/components/ui/RoomDoor';
-import { GameInviteButton } from '@/components/social/GameInviteButton';
-import type { CoopRoomView, CoopRole, CoopWatchItem } from '@/types/senseiCoop';
+import type { CoopRoomView, CoopRole } from '@/types/senseiCoop';
 import * as T from './senseiText';
-import { levelAt, LEVEL_COUNT } from './senseiLevels';
+import { LEVEL_COUNT } from './senseiLevels';
 import type { Tally } from './senseiCoop';
 import { formatTime } from './senseiSave';
 import { C, Btn, Panel, Chip, Pic, Bar } from './senseiUi';
-import { PrivateToggle } from '@/components/ui/TablePrivacy';
+import { TableWaitingRoom } from '@/components/ui/tableEntry';
+import { SenseiEntry, levelName } from './senseiEntry';
 
 /**
  * სენსეის კუჭები, ორნი — the screens around a level played by two: finding a room, waiting in one
@@ -24,9 +23,7 @@ import { PrivateToggle } from '@/components/ui/TablePrivacy';
  */
 
 const roleName = (r: CoopRole) => (r === 'sensei' ? T.SENSEI : T.YAVELA);
-const roleJob = (r: CoopRole) => (r === 'sensei' ? T.COOP.senseiJob : T.COOP.yavelaJob);
 const rolePic = (r: CoopRole) => (r === 'sensei' ? 'face' : 'yface') as 'face' | 'yface';
-const levelName = (index: number) => { const { world, stage } = levelAt(index); return `${world}-${stage} · ${T.WORLDS[world - 1]!.stages[stage - 1]!.name}`; };
 
 /** `door` makes the top-left button the door of a room (it asks where you are going) instead of a plain "back". */
 function Scrim({ children, onBack, title, sub, door, right }: { children: ReactNode; onBack: () => void; title: string; sub?: string; door?: boolean; right?: ReactNode }) {
@@ -79,122 +76,18 @@ function Veil({ children }: { children: ReactNode }) {
 
 // ── Finding a room ──────────────────────────────────────────────────────────────
 
-export function CoopHome({ nickname, level, onBack }: { nickname: string; level: number; onBack: () => void }) {
-  const { list, fetchList, watchList, fetchWatchList, createRoom, joinRoom, spectateRoom, busy, error, clearError, notice, clearNotice } = useSenseiCoopStore();
-  const [mode, setMode] = useState<'choose' | 'play' | 'watch'>('choose');
-  const [code, setCode] = useState('');
-  useEffect(() => {
-    clearError();
-    if (mode === 'play') {
-      void fetchList();
-      const iv = setInterval(() => { void fetchList(); }, 5000);
-      return () => clearInterval(iv);
-    }
-    if (mode === 'watch') {
-      void fetchWatchList();
-      const iv = setInterval(() => { void fetchWatchList(); }, 4000);
-      return () => clearInterval(iv);
-    }
-    return undefined;
-  }, [mode, fetchList, fetchWatchList, clearError]);
-  const join = (c: string) => { if (c.trim()) void joinRoom(c.trim().toUpperCase(), nickname); };
-  const watch = (c: string) => { if (c.trim()) void spectateRoom(c.trim().toUpperCase(), nickname); };
-  const goBack = () => { if (mode === 'choose') onBack(); else { setMode('choose'); setCode(''); clearError(); } };
-  const codeBox = (go: (c: string) => void, label: string) => (
-    <div style={{ display: 'flex', gap: 8 }}>
-      <input
-        value={code} onChange={e => setCode(e.target.value.toUpperCase())} onKeyDown={e => { if (e.key === 'Enter') go(code); }}
-        placeholder="XXXXXX" maxLength={6} inputMode="text" autoCapitalize="characters" aria-label="კოდი"
-        style={{ flex: 1, minWidth: 0, height: 48, padding: '0 14px', borderRadius: 14, fontSize: 18, letterSpacing: 5, fontFamily: 'monospace', textAlign: 'center', color: C.ink, background: 'rgba(255,236,200,0.08)', border: `1px solid ${C.line}`, outline: 'none' }}
-      />
-      <Btn tone="quiet" disabled={!code.trim() || busy} onClick={() => go(code)}>{label}</Btn>
-    </div>
-  );
+export function CoopHome({ level, onBack }: { nickname?: string; level: number; onBack: () => void }) {
+  const notice = useSenseiCoopStore(s => s.notice);
+  const clearNotice = useSenseiCoopStore(s => s.clearNotice);
   return (
-    <Scrim title={mode === 'watch' ? T.COOP.watchTitle : T.COOP.homeTitle} sub={mode === 'watch' ? T.COOP.watchChoiceSub : T.COOP.homeSub} onBack={goBack}>
+    <Scrim title={T.COOP.homeTitle} sub={T.COOP.homeSub} onBack={onBack}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {notice === 'closed' && (
           <div role="alert" onClick={clearNotice} style={{ fontSize: 12.5, color: C.gold, textAlign: 'center', cursor: 'pointer', padding: '8px 10px', borderRadius: 12, background: 'rgba(255,201,74,0.1)', border: `1px solid ${C.line}` }}>{T.COOP.watchClosed}</div>
         )}
-        <div style={{ display: 'flex', justifyContent: 'center' }}><Pic kind="pair" size={mode === 'choose' ? 150 : 110} /></div>
-
-        {mode === 'choose' && (<>
-          <button type="button" onClick={() => setMode('play')}
-            style={{ padding: '18px 12px', borderRadius: 20, border: '2px solid #2a1a14', background: 'linear-gradient(180deg,#ffd45c,#f2a31f)', color: '#3a1d0a', cursor: 'pointer', boxShadow: '0 4px 0 rgba(0,0,0,0.35)' }}>
-            <span style={{ display: 'block', fontSize: 28, lineHeight: 1, marginBottom: 4 }}>🎮</span>
-            <span style={{ display: 'block', fontSize: 18, fontWeight: 900 }}>{T.COOP.playChoice}</span>
-            <span style={{ display: 'block', fontSize: 12, fontWeight: 700, marginTop: 2, opacity: 0.8 }}>{T.COOP.playChoiceSub}</span>
-          </button>
-          <button type="button" onClick={() => setMode('watch')}
-            style={{ padding: '18px 12px', borderRadius: 20, border: `1px solid ${C.gold}88`, background: C.panel2, color: C.ink, cursor: 'pointer' }}>
-            <span style={{ display: 'flex', justifyContent: 'center', marginBottom: 4 }}><EyeIcon size={28} color={C.gold} /></span>
-            <span style={{ display: 'block', fontSize: 18, fontWeight: 900 }}>{T.COOP.watchChoice}</span>
-            <span style={{ display: 'block', fontSize: 12, fontWeight: 700, marginTop: 2, color: C.mute }}>{T.COOP.watchChoiceSub}</span>
-          </button>
-        </>)}
-
-        {mode === 'play' && (<>
-          <Panel style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-              <Pic kind="kuchi" size={30} />
-              <div style={{ fontSize: 13.5, lineHeight: 1.35 }}><b style={{ color: C.gold }}>{T.SENSEI}</b> — {T.COOP.senseiJob}</div>
-            </div>
-            <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-              <Pic kind="medal" size={30} />
-              <div style={{ fontSize: 13.5, lineHeight: 1.35 }}><b style={{ color: '#8ec5ff' }}>{T.YAVELA}</b> — {T.COOP.yavelaJob}</div>
-            </div>
-          </Panel>
-          <PrivateToggle />
-          <Btn big disabled={busy} onClick={() => { void createRoom(nickname, level); }}>{T.COOP.create}</Btn>
-          {codeBox(join, T.COOP.enter)}
-          {error && <div role="alert" style={{ fontSize: 12.5, color: '#ff8a7a', cursor: 'pointer' }} onClick={clearError}>{error}</div>}
-          <div>
-            <div style={{ fontSize: 12, letterSpacing: 1.5, color: C.mute, margin: '6px 0 8px', fontWeight: 800 }}>{T.COOP.open}</div>
-            {list.length === 0
-              ? <div style={{ fontSize: 13, color: C.mute, textAlign: 'center', padding: '14px 0' }}>{T.COOP.noRooms}</div>
-              : list.map(m => (
-                <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', marginBottom: 8, borderRadius: 14, background: C.panel, border: `1px solid ${C.line}` }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 800, fontSize: 14.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.hostName}</div>
-                    <div style={{ fontSize: 12, color: C.mute }}>{levelName(m.level)} · {m.playerCount}/{m.maxPlayers}</div>
-                  </div>
-                  <Btn tone="quiet" disabled={busy} onClick={() => join(m.code)}>{T.COOP.enter}</Btn>
-                </div>
-              ))}
-          </div>
-        </>)}
-
-        {mode === 'watch' && (<>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: C.mute }}><EyeIcon size={18} color={C.gold} />{T.COOP.watching}</div>
-          {codeBox(watch, T.COOP.watchEnter)}
-          {error && <div role="alert" style={{ fontSize: 12.5, color: '#ff8a7a', cursor: 'pointer' }} onClick={clearError}>{error}</div>}
-          <div>
-            <div style={{ fontSize: 12, letterSpacing: 1.5, color: C.mute, margin: '6px 0 8px', fontWeight: 800 }}>{T.COOP.watchOpen}</div>
-            {watchList.length === 0
-              ? <div style={{ fontSize: 13, color: C.mute, textAlign: 'center', padding: '14px 0' }}>{T.COOP.watchNone}</div>
-              : watchList.map(m => <WatchRow key={m.id} item={m} busy={busy} onWatch={() => watch(m.code)} />)}
-          </div>
-        </>)}
+        <SenseiEntry level={level} />
       </div>
     </Scrim>
-  );
-}
-
-function WatchRow({ item, busy, onWatch }: { item: CoopWatchItem; busy: boolean; onWatch: () => void }) {
-  const live = item.status === 'playing';
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', marginBottom: 8, borderRadius: 14, background: C.panel, border: `1px solid ${C.line}` }}>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 800, fontSize: 14.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.names.join(' · ') || item.hostName}</div>
-        <div style={{ fontSize: 12, color: C.mute, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-          <span style={{ fontFamily: 'monospace', letterSpacing: 2 }}>{item.code}</span>
-          <span>{levelName(item.level)}</span>
-          <span style={{ color: live ? '#9be08a' : C.mute }}>{live ? T.COOP.watchLive : T.COOP.watchLobby}</span>
-          {item.spectatorCount > 0 && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}><EyeIcon size={11} color={C.mute} />{item.spectatorCount}</span>}
-        </div>
-      </div>
-      <Btn tone="quiet" disabled={busy} onClick={onWatch}>{T.COOP.watchEnter}</Btn>
-    </div>
   );
 }
 
@@ -204,11 +97,9 @@ export function CoopLobby({ room, meId, unlocked, lk, voiceOn, watching, onDoor 
   room: CoopRoomView; meId: string; unlocked: number; lk: LivekitVoice; voiceOn: boolean; watching: boolean; onDoor: () => void;
 }) {
   const { config, start, busy, error, clearError } = useSenseiCoopStore();
-  const [copied, setCopied] = useState(false);
   const isHost = !watching && room.hostId === meId;
   const ready = room.players.length === 2 && room.players.every(p => p.connected);
   const hostMax = Math.min(LEVEL_COUNT - 1, unlocked);
-  const seats: Array<CoopRoomView['players'][number] | null> = [room.players[0] ?? null, room.players[1] ?? null];
   /** One level, or a whole world (three) at a time; never past what the host has opened. */
   const stepLevel = (d: number) => { const n = Math.max(0, Math.min(hostMax, room.level + d)); if (n !== room.level) void config({ level: n }); };
   return (
@@ -221,52 +112,40 @@ export function CoopLobby({ room, meId, unlocked, lk, voiceOn, watching, onDoor 
           </div>
         )}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <button type="button" aria-label={room.code} onClick={() => { try { void navigator.clipboard?.writeText(room.code); setCopied(true); window.setTimeout(() => setCopied(false), 1500); } catch { /* not allowed */ } }}
-            style={{ alignSelf: 'center', background: 'none', border: 'none', color: C.gold, fontFamily: 'monospace', fontWeight: 800, fontSize: 36, letterSpacing: 9, cursor: 'pointer', padding: '2px 6px' }}>{room.code}</button>
-          <div style={{ textAlign: 'center', fontSize: 12, color: C.mute, marginTop: -8 }}>{copied ? T.COOP.copied : T.COOP.tapToCopy}</div>
-          {/* Whoever is online comes first, in green; the code goes with the invitation. Nothing to invite to when the seat is taken, and a watcher has no code to give. */}
-          {!watching && room.players.length < 2 && <div style={{ display: 'flex', justifyContent: 'center' }}><GameInviteButton game="sensei" code={room.code} /></div>}
-
-          {seats.map((p, i) => (
-            p ? (
-              <div key={p.userId} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 16, background: p.userId === meId ? 'rgba(255,201,74,0.12)' : C.panel, border: `1px solid ${p.userId === meId ? 'rgba(255,201,74,0.5)' : C.line}`, opacity: p.connected ? 1 : 0.5 }}>
-                <Pic kind={rolePic(p.role)} size={54} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
-                    <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={24} />
-                    <span style={{ fontWeight: 900, fontSize: 15.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><TableName userId={p.userId} name={p.nickname} /></span>
-                    {p.userId === room.hostId && <CrownIcon size={15} />}
-                    {p.userId === meId && <span style={{ fontSize: 11.5, color: C.gold, fontWeight: 800 }}>{T.COOP.you}</span>}
-                  </div>
-                  <div style={{ fontSize: 12.5, marginTop: 3, color: p.role === 'sensei' ? C.gold : '#8ec5ff', fontWeight: 800 }}>{roleName(p.role)} <span style={{ color: C.mute, fontWeight: 600 }}>· {roleJob(p.role)}</span></div>
-                </div>
-              </div>
-            ) : (
-              <div key={`empty${i}`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 74, borderRadius: 16, border: `1px dashed ${C.line}`, color: C.mute, fontSize: 13.5 }}>{T.COOP.waiting}</div>
-            )
-          ))}
-
+          <TableWaitingRoom<CoopRoomView['players'][number]>
+            prefix="sensei" accent={C.gold} accent2="#e0842a" layout="none" rule={{ minPlayers: 2 }}
+            code={room.code} hostId={room.hostId} myUserId={meId} maxPlayers={2} players={room.players}
+            chips={[{ icon: 'target', label: levelName(room.level) }]}
+            intro={
+              <Panel style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Pic kind="kuchi" size={30} /><div style={{ fontSize: 13.5, lineHeight: 1.35 }}><b style={{ color: C.gold }}>{T.SENSEI}</b> — {T.COOP.senseiJob}</div></div>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Pic kind="medal" size={30} /><div style={{ fontSize: 13.5, lineHeight: 1.35 }}><b style={{ color: '#8ec5ff' }}>{T.YAVELA}</b> — {T.COOP.yavelaJob}</div></div>
+              </Panel>}
+            amSpectator={watching} isHost={isHost} error={error} onClearError={clearError}
+            onPick={() => {}} onStart={() => { void start(); }}
+            startLabel={ready ? T.COOP.start : T.COOP.needTwo}
+            belowPlayers={<>
           {isHost && room.players.length === 2 && (
-            <Btn tone="quiet" disabled={busy} onClick={() => { void config({ swap: true }); }}>{T.COOP.swap}</Btn>
-          )}
+                <Btn tone="quiet" disabled={busy} onClick={() => { void config({ swap: true }); }}>{T.COOP.swap}</Btn>
+              )}
 
-          <Panel style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            {isHost && <Btn tone="quiet" disabled={room.level <= 0} onClick={() => stepLevel(-3)} label="‹‹" style={{ padding: '0 11px' }}>‹‹</Btn>}
-            {isHost && <Btn tone="quiet" disabled={room.level <= 0} onClick={() => stepLevel(-1)} label="‹" style={{ padding: '0 13px' }}>‹</Btn>}
-            <div style={{ flex: 1, minWidth: 0, textAlign: 'center' }}>
-              <div style={{ fontSize: 12, color: C.mute, fontWeight: 800 }}>{T.COOP.level}</div>
-              <div style={{ fontSize: 15, fontWeight: 900, lineHeight: 1.25 }}>{levelName(room.level)}</div>
-            </div>
-            {isHost && <Btn tone="quiet" disabled={room.level >= hostMax} onClick={() => stepLevel(1)} label="›" style={{ padding: '0 13px' }}>›</Btn>}
-            {isHost && <Btn tone="quiet" disabled={room.level >= hostMax} onClick={() => stepLevel(3)} label="››" style={{ padding: '0 11px' }}>››</Btn>}
-          </Panel>
-
-          {error && <div role="alert" style={{ fontSize: 12.5, color: '#ff8a7a', textAlign: 'center', cursor: 'pointer' }} onClick={clearError}>{error}</div>}
-          {watching
-            ? <div style={{ textAlign: 'center', fontSize: 13.5, color: C.mute }}>{T.COOP.watchWaitHost}</div>
-            : isHost
-              ? <Btn big disabled={!ready || busy} onClick={() => { void start(); }}>{ready ? T.COOP.start : T.COOP.needTwo}</Btn>
-              : <div style={{ textAlign: 'center', fontSize: 13.5, color: C.mute }}>{T.COOP.waitHost}</div>}
+              <Panel style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                {isHost && <Btn tone="quiet" disabled={room.level <= 0} onClick={() => stepLevel(-3)} label="‹‹" style={{ padding: '0 11px' }}>‹‹</Btn>}
+                {isHost && <Btn tone="quiet" disabled={room.level <= 0} onClick={() => stepLevel(-1)} label="‹" style={{ padding: '0 13px' }}>‹</Btn>}
+                <div style={{ flex: 1, minWidth: 0, textAlign: 'center' }}>
+                  <div style={{ fontSize: 12, color: C.mute, fontWeight: 800 }}>{T.COOP.level}</div>
+                  <div style={{ fontSize: 15, fontWeight: 900, lineHeight: 1.25 }}>{levelName(room.level)}</div>
+                </div>
+                {isHost && <Btn tone="quiet" disabled={room.level >= hostMax} onClick={() => stepLevel(1)} label="›" style={{ padding: '0 13px' }}>›</Btn>}
+                {isHost && <Btn tone="quiet" disabled={room.level >= hostMax} onClick={() => stepLevel(3)} label="››" style={{ padding: '0 11px' }}>››</Btn>}
+              </Panel>
+            </>}
+            rowExtra={p => (
+              <span style={{ display: 'flex', alignItems: 'center', gap: 6, paddingRight: 6, opacity: p.connected ? 1 : 0.5 }}>
+                <span style={{ fontSize: 12, fontWeight: 800, color: p.role === 'sensei' ? C.gold : '#8ec5ff', textAlign: 'right' }}>{roleName(p.role)}</span>
+                <Pic kind={rolePic(p.role)} size={40} />
+              </span>
+            )} />
           {/* leaving is chosen in the door's question, where staying in the room is the other answer */}
           <Btn tone="quiet" onClick={onDoor}>{T.COOP.leave}</Btn>
         </div>

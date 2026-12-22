@@ -57,12 +57,12 @@ export function isSpectator(m, userId) { return isWatcher(m, userId); }
 export function tableOf(userId) { const id = playerMatch.get(userId); return id ? matches.get(id) ?? null : null; }
 const hostName = (m) => m.players.find(p => p.userId === m.hostId)?.nickname ?? '?';
 export function listMatches() {
-    return [...matches.values()].filter(m => isListed(m) && m.status === 'waiting' && hasSomeoneIn(m.players)).map(m => ({ id: m.id, code: m.code, hostName: hostName(m), playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status }));
+    return [...matches.values()].filter(m => isListed(m) && m.status === 'waiting' && hasSomeoneIn(m.players)).map(m => ({ id: m.id, code: m.code, hostName: hostName(m), playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status, rounds: m.settings.rounds, drawSeconds: m.settings.drawSeconds }));
 }
 /** Tables a viewer can sit down to watch: in the lobby or in play, with somebody still there. */
 export function listWatchable() {
     return [...matches.values()].filter(m => isListed(m) && m.status !== 'finished' && hasSomeoneIn(m.players)).map(m => ({
-        id: m.id, code: m.code, hostName: hostName(m), playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status, spectatorCount: watcherCount(m),
+        id: m.id, code: m.code, hostName: hostName(m), playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status, rounds: m.settings.rounds, drawSeconds: m.settings.drawSeconds, spectatorCount: watcherCount(m),
     }));
 }
 export function joinMatch(matchId, userId, socketId, nickname, who) {

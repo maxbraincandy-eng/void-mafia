@@ -1,11 +1,9 @@
 import { useState, type ReactNode } from 'react';
-import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
-import { TableName, AddBotButton, BotRemove, BotLine } from '@/components/ui/tableUi';
-import { GameInviteButton } from '@/components/social/GameInviteButton';
+import { VgWaiting } from '@/components/voicegames/vgEntry';
 import { useGspStore } from '@/store/gspStore';
 import type { GspState, GspSettings } from '@/types/gsp';
 import { S, ROLE } from './gspStrings';
-import { C, Panel, Btn } from './gspUi';
+import { C, Panel } from './gspUi';
 
 const optBtn = (on: boolean, disabled: boolean) => ({ minHeight: 44, padding: '0 14px', borderRadius: 12, fontSize: 13, color: on ? '#3a2000' : C.ink, background: on ? 'linear-gradient(180deg,#ffd84a,#ff9f1c)' : '#fffdf3', border: `2px solid ${on ? '#c77700' : C.line}`, opacity: disabled && !on ? 0.5 : 1 });
 
@@ -71,69 +69,40 @@ function Settings({ room, isHost }: { room: GspState; isHost: boolean }) {
 
 /** The lobby: the code, the people (with the 🙈 mark), my privacy switch, the roles, the folded settings, the start. */
 export function Lobby({ room, isHost, amSpectator, start, error, clearError, onPick, onRoles }: { room: GspState; isHost: boolean; amSpectator: boolean; start: () => void; error: string | null; clearError: () => void; onPick: (p: GspState['players'][number]) => void; onRoles: () => void }) {
-  const [copied, setCopied] = useState(false);
-  const free = room.maxPlayers - room.players.length;
   const canEdit = isHost && !amSpectator;
   const mine = room.players.find(p => p.userId === room.myUserId);
   return (
     <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '2px 16px 96px', gap: 12 }}>
-      <div>
-        <button onClick={() => { try { void navigator.clipboard?.writeText(room.code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } }}
-          className="font-mono font-bold mx-auto block" data-testid="gsp-room-code" style={{ fontSize: 32, letterSpacing: 9, color: '#fff', textShadow: '0 2px 0 rgba(0,0,0,.25)', minHeight: 44 }}>{room.code}</button>
-        <p className="font-mono text-center" style={{ fontSize: 12, color: '#fff', margin: '-2px 0 0', textShadow: '0 1px 2px rgba(0,0,0,.35)' }}>{copied ? S.copied : S.tapCopy}</p>
-      </div>
-      {!amSpectator && free > 0 && <div className="flex justify-center"><GameInviteButton game="gsp" code={room.code} /></div>}
-
-      <section className="flex flex-col" style={{ gap: 6 }} aria-label={S.people}>
-        <div className="flex items-center" style={{ gap: 8, minHeight: 40 }}>
-          <p className="font-display font-black flex-1" style={{ fontSize: 14, margin: 0, color: '#fff', textShadow: '0 1px 2px rgba(0,0,0,.35)' }} data-testid="gsp-players-count">{S.people} <span className="font-mono" style={{ fontSize: 12, fontWeight: 500, whiteSpace: 'nowrap' }}>· {S.playersCount(room.players.length, room.maxPlayers)}</span></p>
-          {canEdit && free > 0 && <AddBotButton onAdd={() => useGspStore.getState().addBot()} accent="#ff9f1c" testId="gsp-add-bot" />}
-        </div>
-        {room.players.map(p => (
-          <Panel key={p.userId} tone={p.userId === room.myUserId ? 'me' : undefined} style={{ padding: '6px 10px', opacity: p.connected ? 1 : 0.5 }}>
-            <div className="flex items-center" style={{ gap: 8 }}>
-              <div role="button" onClick={() => { if (!p.bot) onPick(p); }} data-testid={`gsp-seat-${p.nickname}`} className="flex items-center flex-1 min-w-0" style={{ gap: 10, cursor: p.bot ? 'default' : 'pointer', minHeight: 44 }}>
-                <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
-                <p className="font-display font-bold flex-1 truncate" style={{ fontSize: 14.5, margin: 0 }}><TableName userId={p.userId} name={p.nickname} />{p.userId === room.hostId ? ' 👑' : ''}{p.userId === room.myUserId ? <span className="font-mono" style={{ fontSize: 12, color: C.mute }}>{S.you}</span> : ''}</p>
-                {p.noGossip && <span role="img" aria-label={S.privacyIcon} title={S.privacyIcon} data-testid={`gsp-privacy-icon-${p.nickname}`} style={{ fontSize: 17 }}>🙈</span>}
-              </div>
-              {canEdit && p.bot && <BotRemove onRemove={() => useGspStore.getState().removeBot(p.userId)} testId="gsp-remove-bot" />}
+      <VgWaiting prefix="gsp" accent="#ff9f1c" accent2="#d97706" plate room={room} players={room.players} minPlayers={4} onPick={p => { if (!p.bot) onPick(p); }} onStart={start} error={error} clearError={clearError}
+        startLabel={S.startBtn} bots={{ add: () => useGspStore.getState().addBot(), remove: id => useGspStore.getState().removeBot(id) }}
+        chips={[{ icon: 'users', label: S.playersCount(room.players.length, room.maxPlayers) }]}
+        rowExtra={p => p.noGossip ? <span role="img" aria-label={S.privacyIcon} title={S.privacyIcon} data-testid={`gsp-privacy-icon-${p.nickname}`} style={{ fontSize: 17 }}>🙈</span> : null}
+        settings={<>
+          {!amSpectator && mine && (
+            <Panel style={{ padding: '10px 12px' }}>
+              <button onClick={() => { void useGspStore.getState().setPrivacy(!mine.noGossip); }} aria-pressed={mine.noGossip} data-testid="gsp-privacy" className="flex items-center w-full text-left" style={{ gap: 12, minHeight: 48 }}>
+                <span style={{ fontSize: 26 }}>🙈</span>
+                <span className="flex-1 min-w-0">
+                  <span className="font-display font-black block" style={{ fontSize: 14, color: C.ink }}>{S.privacy}</span>
+                  <span className="font-mono block" style={{ fontSize: 12, color: C.mute, lineHeight: 1.4 }}>{mine.noGossip ? S.privacyOn : S.privacyOff}</span>
+                </span>
+                <span aria-hidden style={{ width: 46, height: 28, borderRadius: 14, background: mine.noGossip ? C.green : 'rgba(43,29,14,.2)', position: 'relative', transition: 'background .2s', flexShrink: 0 }}>
+                  <span style={{ position: 'absolute', top: 3, left: mine.noGossip ? 21 : 3, width: 22, height: 22, borderRadius: 11, background: '#fff', boxShadow: '0 1px 3px rgba(0,0,0,.3)', transition: 'left .2s' }} />
+                </span>
+              </button>
+              <p className="font-mono" style={{ fontSize: 12, color: C.mute, margin: '6px 0 0', lineHeight: 1.45 }}>{S.privacyNote}</p>
+            </Panel>
+          )}
+          <Panel style={{ padding: '10px 12px' }}>
+            <div className="flex flex-col" style={{ gap: 10 }} data-testid="gsp-roles-card">
+              <p className="font-display font-black" style={{ fontSize: 14, margin: 0, color: C.ink }}>{S.roleBarTitle} <span className="font-mono" style={{ fontSize: 12, color: C.mute, fontWeight: 500 }}>· ℹ︎</span></p>
+              <RoleTokens room={room} onRoles={onRoles} />
             </div>
           </Panel>
-        ))}
-        <BotLine players={room.players} />
-      </section>
-
-      {!amSpectator && mine && (
-        <Panel style={{ padding: '10px 12px' }}>
-          <button onClick={() => { void useGspStore.getState().setPrivacy(!mine.noGossip); }} aria-pressed={mine.noGossip} data-testid="gsp-privacy" className="flex items-center w-full text-left" style={{ gap: 12, minHeight: 48 }}>
-            <span style={{ fontSize: 26 }}>🙈</span>
-            <span className="flex-1 min-w-0">
-              <span className="font-display font-black block" style={{ fontSize: 14, color: C.ink }}>{S.privacy}</span>
-              <span className="font-mono block" style={{ fontSize: 12, color: C.mute, lineHeight: 1.4 }}>{mine.noGossip ? S.privacyOn : S.privacyOff}</span>
-            </span>
-            <span aria-hidden style={{ width: 46, height: 28, borderRadius: 14, background: mine.noGossip ? C.green : 'rgba(43,29,14,.2)', position: 'relative', transition: 'background .2s', flexShrink: 0 }}>
-              <span style={{ position: 'absolute', top: 3, left: mine.noGossip ? 21 : 3, width: 22, height: 22, borderRadius: 11, background: '#fff', boxShadow: '0 1px 3px rgba(0,0,0,.3)', transition: 'left .2s' }} />
-            </span>
-          </button>
-          <p className="font-mono" style={{ fontSize: 12, color: C.mute, margin: '6px 0 0', lineHeight: 1.45 }}>{S.privacyNote}</p>
-        </Panel>
-      )}
-
-      <Panel style={{ padding: '10px 12px' }}>
-        <div className="flex flex-col" style={{ gap: 10 }} data-testid="gsp-roles-card">
-          <p className="font-display font-black" style={{ fontSize: 14, margin: 0, color: C.ink }}>{S.roleBarTitle} <span className="font-mono" style={{ fontSize: 12, color: C.mute, fontWeight: 500 }}>· ℹ︎</span></p>
-          <RoleTokens room={room} onRoles={onRoles} />
-        </div>
-      </Panel>
-
-      <Settings room={room} isHost={canEdit} />
-
-      <p className="font-display text-center" style={{ fontSize: 12.5, lineHeight: 1.55, margin: 0, color: '#fff', textShadow: '0 1px 2px rgba(0,0,0,.35)' }}>{S.tagline}</p>
-      {error && <p className="font-mono text-center" style={{ fontSize: 12, color: '#fff', margin: 0, padding: '6px 10px', borderRadius: 10, background: C.red }} onClick={clearError} role="alert">{error}</p>}
-      {amSpectator ? <p className="font-mono text-center" style={{ fontSize: 13, color: '#fff' }}>{S.hostWaits}</p>
-        : isHost ? <Btn onClick={start} disabled={!!room.startBlock} sub={room.startBlock ?? undefined} testId="gsp-start" style={{ minHeight: 54, fontSize: 17 }}>{S.startBtn}</Btn>
-        : <p className="font-mono text-center" style={{ fontSize: 13, color: '#fff' }}>{S.waitHost}</p>}
+          <Settings room={room} isHost={canEdit} />
+          <p className="font-display text-center" style={{ fontSize: 12.5, lineHeight: 1.55, margin: 0, color: '#fff' }}>{S.tagline}</p>
+          {room.startBlock && isHost && <p className="font-mono text-center" style={{ fontSize: 12, color: '#fff', margin: 0, padding: '6px 10px', borderRadius: 10, background: C.red }} data-testid="gsp-start-block">{room.startBlock}</p>}
+        </>} />
     </div>
   );
 }

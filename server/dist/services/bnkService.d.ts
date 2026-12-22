@@ -373,6 +373,8 @@ export interface BnkState {
     };
     spectators: ReturnType<typeof publicWatchers>;
     startBlock: string | null;
+    /** How many seats a watcher could take: the lobby's free seats (a running game's next-game seats, where the table can wait). */
+    seatsFree: number;
     /** Who speaks after the current speaker (a person who is here), so his phone can get its voice line ready. */
     nextSpeaker: string | null;
     /** The speaker whose voice line is being mended (the table is told). */

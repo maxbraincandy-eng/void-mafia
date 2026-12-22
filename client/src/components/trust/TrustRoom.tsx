@@ -10,12 +10,12 @@ import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
-import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName, AddBotButton, BotRemove, BotLine } from '@/components/ui/tableUi';
+import { WatchBadge, WatchersSheet, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
-import { GameInviteButton } from '@/components/social/GameInviteButton';
+import { VgSeatBar, VgWaiting } from '@/components/voicegames/vgEntry';
 import { toLobbyTable } from '@/store/tableChat';
 import { GameResults } from '@/components/ui/GameResults';
-import { BigButton, Card, Label } from '@/components/toko/derbyUi';
+import { Card, Label } from '@/components/toko/derbyUi';
 import { VgShell as Shell } from '@/components/voicegames/vgUi';
 import { sfx } from '@/components/auction/aucSound';
 import type { TrustState, Choice, TrustSettings } from '@/types/trust';
@@ -131,35 +131,17 @@ function Rules() {
   );
 }
 
-function Lobby({ room, isHost, amSpectator, start, error, clearError }: { room: TrustState; isHost: boolean; amSpectator: boolean; start: () => void; error: string | null; clearError: () => void }) {
-  const [copied, setCopied] = useState(false);
-  const free = room.maxPlayers - room.players.length;
+function Lobby({ room, isHost, amSpectator, start, error, clearError, onPick }: { room: TrustState; isHost: boolean; amSpectator: boolean; start: () => void; error: string | null; clearError: () => void; onPick: (p: TrustState['players'][number]) => void }) {
   return (
     <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 18px', gap: 12 }}>
-      <button onClick={() => { try { void navigator.clipboard?.writeText(room.code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } }}
-        className="font-mono font-bold mx-auto block" data-testid="trust-room-code" style={{ fontSize: 34, letterSpacing: 10, color: ACCENT }}>{room.code}</button>
-      <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '-6px 0 0' }}>{copied ? 'დაკოპირდა ✓' : 'დააჭირე — დაკოპირდება'}</p>
-      {!amSpectator && free > 0 && <div className="flex justify-center"><GameInviteButton game="trust" code={room.code} /></div>}
-      <Rules />
-      <Settings room={room} isHost={isHost && !amSpectator} />
-      <div className="flex flex-col" style={{ gap: 6 }}>
-        {isHost && !amSpectator && free > 0 && <div className="flex justify-center"><AddBotButton onAdd={() => useTrustStore.getState().addBot()} accent={ACCENT} testId="trust-add-bot" /></div>}
-        {room.players.map(p => (
-          <Card key={p.userId} tone={p.userId === room.myUserId ? 'me' : undefined} style={{ padding: '6px 10px', opacity: p.connected ? 1 : 0.5 }}>
-            <div className="flex items-center" style={{ gap: 10 }}>
-              <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
-              <p className="font-display font-bold flex-1 truncate" style={{ fontSize: 14.5, margin: 0 }}><TableName userId={p.userId} name={p.nickname} />{p.userId === room.hostId ? ' 👑' : ''}{p.userId === room.myUserId ? <span className="font-mono" style={{ fontSize: 12, color: ACCENT }}> · შენ</span> : null}</p>
-              {isHost && p.bot && !amSpectator && <BotRemove onRemove={() => useTrustStore.getState().removeBot(p.userId)} testId="trust-remove-bot" />}
-            </div>
-          </Card>
-        ))}
-        <BotLine players={room.players} />
-        <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: 0 }}>{room.players.length}/{room.maxPlayers} · მინიმუმ 2 · კენტზე ერთი რიგრიგობით ისვენებს</p>
-      </div>
-      {error && <p className="font-mono text-center" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError} role="alert">{error}</p>}
-      {amSpectator ? <p className="font-mono text-center" style={{ fontSize: 13, color: C.mute }}>ჰოსტი დაიწყებს თამაშს…</p>
-        : isHost ? <BigButton tone="aqua" onClick={start} disabled={!!room.startBlock} sub={room.startBlock ?? undefined}>🤝 თამაშის დაწყება</BigButton>
-        : <p className="font-mono text-center" style={{ fontSize: 13, color: C.mute }}>ჰოსტს ელოდები…</p>}
+      <VgWaiting prefix="trust" accent={ACCENT} accent2="#0f766e" room={room} players={room.players} minPlayers={2} onPick={onPick} onStart={start} error={error} clearError={clearError}
+        startLabel="🤝 თამაშის დაწყება" bots={{ add: () => useTrustStore.getState().addBot(), remove: id => useTrustStore.getState().removeBot(id) }}
+        chips={[{ icon: 'repeat', label: `${room.rounds} რაუნდი` }, { label: 'კენტზე ერთი რიგრიგობით ისვენებს' }]}
+        intro={<Rules />}
+        settings={<>
+          <Settings room={room} isHost={isHost && !amSpectator} />
+          {room.startBlock && isHost && <p className="font-mono text-center" style={{ fontSize: 12, color: C.gold, margin: 0 }} data-testid="trust-start-block">{room.startBlock}</p>}
+        </>} />
     </div>
   );
 }
@@ -377,9 +359,9 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     return withExit(
       <Shell title="ოთახი" sub={amSpectator ? 'უყურებ და უსმენ' : 'მოიწვიე მეგობრები კოდით'} onClose={() => setExit(true)} back="door" right={<>{eye}</>}>
         {voiceBar}
-        {amSpectator && <div style={{ padding: '0 12px 8px' }}><SpectatorBanner accent={ACCENT} waiting={!!room?.amWaiting} /></div>}
+        <VgSeatBar store={useTrustStore} accent={ACCENT} room={room} />
         <div className="flex-1 min-h-0 overflow-y-auto">
-          <Lobby room={room} isHost={isHost} amSpectator={amSpectator} start={() => { void start(); }} error={error} clearError={clearError} />
+          <Lobby room={room} isHost={isHost} amSpectator={amSpectator} start={() => { void start(); }} error={error} clearError={clearError} onPick={pickPlayer} />
         </div>
       </Shell>,
     );
@@ -408,6 +390,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
         {eye}
       </div>
       {voiceBar}
+      <VgSeatBar store={useTrustStore} accent={ACCENT} room={room} />
       <Faces room={room} emotes={emotes} meId={meId} onPick={pickPlayer} />
       {error && <p className="font-mono text-center" style={{ fontSize: 12, color: C.red, margin: '0 12px 4px' }} role="alert" onClick={clearError}>{error}</p>}
       <div className="flex-1 min-h-0 overflow-y-auto">

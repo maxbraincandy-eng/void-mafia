@@ -5,7 +5,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useTelStore } from '@/store/telStore';
 import { useGameDock } from '@/store/gameDockStore';
 import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
-import { OnlineHome } from './TelOnline';
+import { OnlineHome } from './telEntry';
 import { RoomScreen } from './TelRoom';
 import { BoardScreen } from './TelBoard';
 import { C, TelIcon, PAGE_BG } from './telUi';

@@ -530,7 +530,7 @@ export function stateFor(m, viewerUserId, now = Date.now()) {
         spectators: publicWatchers(m),
         task: t ? { kind: t.kind, text: t.text, strokes: t.strokes } : null,
         ri: m.ri, ei: m.ei, chainCount: m.chains.length, laughs, myLaughs: mine,
-        winnerIds: m.winnerIds, startBlock: m.status === 'lobby' ? startBlock(m) : null,
+        winnerIds: m.winnerIds, startBlock: m.status === 'lobby' ? startBlock(m) : null, seatsFree: m.status === 'lobby' ? Math.max(0, m.maxPlayers - m.players.length) : 0,
         serverNow: now, engine: ENGINE, ...viewerFlags(m, viewerUserId), myUserId: viewerUserId,
     };
 }

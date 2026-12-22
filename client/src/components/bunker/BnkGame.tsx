@@ -6,7 +6,7 @@ import { useBnkStore } from '@/store/bnkStore';
 import { useGameDock } from '@/store/gameDockStore';
 import { BigButton, Card } from '@/components/toko/derbyUi';
 import { VgShell as Shell } from '@/components/voicegames/vgUi';
-import { OnlineHome } from './BnkOnline';
+import { OnlineHome } from './bnkEntry';
 import { RoomScreen } from './BnkRoom';
 import { S, GUIDE, CAT, CAT_ORDER, SPECIAL } from './bnkStrings';
 import { C, ACCENT, BnkIcon, PAGE_BG, KEYFRAMES, Trefoil, Dust, HazardBar } from './bnkUi';

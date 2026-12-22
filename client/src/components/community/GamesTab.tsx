@@ -72,6 +72,13 @@ import { EyeIcon } from '@/components/alias/EyeIcon';
 import { VorStar } from '@/components/alias/vorUi';
 import { AliasEntry } from '@/components/alias/AliasEntry';
 import { LiesEntry } from '@/components/lies/liesEntry';
+import { UnoEntry } from '@/components/uno/unoEntry';
+import { BlackoutEntry } from '@/components/blackout/blackoutEntry';
+import { JokerEntry } from '@/components/joker/jokerEntry';
+import { WWWEntry } from '@/components/www/wwwEntry';
+import { SpyfallEntry } from '@/components/spyfall/spyfallEntry';
+import { DrawEntry } from '@/components/draw/drawEntry';
+import { CodenamesEntry } from '@/components/codenames/codenamesEntry';
 import { TableWatchRow } from '@/components/ui/tableUi';
 import { useSpyfallStore } from '@/store/spyfallStore';
 import { usePokerStore } from '@/store/pokerStore';
@@ -441,6 +448,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     joker: {
       accent: '#fbbf24', onCreate: handleJkCreate, loading: jkLoading, joinCode: jkJoinCode, setJoinCode: setJkJoinCode,
       onJoin: handleJkJoin, codeMax: 7, codePh: 'JK-0000', list: jkList, error: jkError, clearError: jkClear,
+      custom: ({ onDone, onRecord }) => <JokerEntry onDone={onDone} onRecord={onRecord} />,
       renderRow: (m, done) => <JokerRow key={m.id} match={m} onJoin={code => { recordRecent('joker'); jkJoin(code, playerName); done(); }} />,
       extra: (
         <div className="flex flex-col gap-2">
@@ -468,12 +476,14 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     uno: {
       accent: '#fb923c', onCreate: handleUnoCreate, loading: unoLoading, joinCode: unoJoinCode, setJoinCode: setUnoJoinCode,
       onJoin: handleUnoJoin, codeMax: 7, codePh: 'UN-0000', list: unoList, error: unoError, clearError: unoClear,
+      custom: ({ onDone, onRecord }) => <UnoEntry onDone={onDone} onRecord={onRecord} />,
       renderRow: (m, done) => <UnoRow key={m.id} match={m} onJoin={code => { recordRecent('uno'); unoJoin(code, playerName); done(); }} onSpectate={code => { unoSpectate(code); done(); }} />,
       extra: <NumPicker label={t.games.uno.maxPlayers} accent="#fb923c" values={[2, 3, 4, 6, 8, 10]} value={unoMaxPlayers} onChange={setUnoMaxPlayers} />,
     },
     www: {
       accent: '#c084fc', onCreate: handleWwCreate, loading: wwLoading, joinCode: wwJoinCode, setJoinCode: setWwJoinCode,
       onJoin: handleWwJoin, codeMax: 6, codePh: 'XXXXXX', list: wwList, error: wwError, clearError: wwClear,
+      custom: ({ onDone, onRecord }) => <WWWEntry onDone={onDone} onRecord={onRecord} />,
       renderRow: (m, done) => <WWWRow key={m.id} match={m} onJoin={code => { recordRecent('www'); wwJoin(code, playerName); done(); }} onWatch={code => { wwSpectate(code, playerName); done(); }} />,
       // Asked first, in the middle of the screen: play, or watch.
       watch: {
@@ -485,6 +495,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     blackout: {
       accent: '#ffd34d', onCreate: handleBoCreate, loading: boLoading, joinCode: boJoinCode, setJoinCode: setBoJoinCode,
       onJoin: handleBoJoin, codeMax: 6, codePh: 'XXXXXX', list: boList, error: boError, clearError: boClear,
+      custom: ({ onDone, onRecord }) => <BlackoutEntry onDone={onDone} onRecord={onRecord} />,
       renderRow: (m, done) => <BlackoutRow key={m.id} match={m} onJoin={code => { recordRecent('blackout'); boJoin(code, playerName); done(); }} />,
     },
     poker: {
@@ -501,6 +512,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     spyfall: {
       accent: '#ff5d6c', onCreate: handleSpCreate, loading: spLoading, joinCode: spJoinCode, setJoinCode: setSpJoinCode,
       onJoin: handleSpJoin, codeMax: 6, codePh: 'XXXXXX', list: spList, error: spError, clearError: spClear,
+      custom: ({ onDone, onRecord }) => <SpyfallEntry onDone={onDone} onRecord={onRecord} />,
       renderRow: (m, done) => <SpyfallRow key={m.id} match={m} onJoin={code => { recordRecent('spyfall'); spJoin(code, playerName); done(); }} />,
       // Asked first, in the middle of the screen: play, or watch.
       watch: {
@@ -546,6 +558,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     draw: {
       accent: '#ff8c26', onCreate: handleDrCreate, loading: drLoading, joinCode: drJoinCode, setJoinCode: setDrJoinCode,
       onJoin: handleDrJoin, codeMax: 6, codePh: 'XXXXXX', list: drList, error: drError, clearError: drClear,
+      custom: ({ onDone, onRecord }) => <DrawEntry onDone={onDone} onRecord={onRecord} />,
       renderRow: (m, done) => <DrawRow key={m.id} match={m} onJoin={code => { recordRecent('draw'); drJoin(code, playerName); done(); }} />,
       // Asked first, in the middle of the screen: play, or watch.
       watch: {
@@ -557,6 +570,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
     codenames: {
       accent: '#c084fc', onCreate: handleCnCreate, loading: cnLoading, joinCode: cnJoinCode, setJoinCode: setCnJoinCode,
       onJoin: handleCnJoin, codeMax: 6, codePh: 'XXXXXX', list: cnList, error: cnError, clearError: cnClear,
+      custom: ({ onDone, onRecord }) => <CodenamesEntry onDone={onDone} onRecord={onRecord} />,
       renderRow: (m, done) => <CodenamesRow key={m.id} match={m} onJoin={code => { recordRecent('codenames'); cnJoin(code, playerName); done(); }} />,
       // Asked first, in the middle of the screen: play, or watch.
       watch: {

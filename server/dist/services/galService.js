@@ -565,7 +565,7 @@ export function stateFor(m, viewerUserId, now = Date.now()) {
         spectators: publicWatchers(m),
         last: m.last ? { ...m.last, entries: m.last.entries.map(({ strokes: _s, ...e }) => e) } : null,
         winnerIds: m.winnerIds, myVotes: (m.votes.get(viewerUserId) ?? []).map(id => `d${m.order.indexOf(id)}`),
-        startBlock: m.status === 'lobby' ? startBlock(m) : null,
+        startBlock: m.status === 'lobby' ? startBlock(m) : null, seatsFree: m.status === 'lobby' ? Math.max(0, m.maxPlayers - m.players.length) : 0,
         serverNow: now, engine: ENGINE, ...viewerFlags(m, viewerUserId), myUserId: viewerUserId,
         gallery: m.status === 'results' ? m.history.filter(h => h.entries[0]).map(h => ({ round: h.round, prompt: h.prompt, twist: h.twist, userId: h.entries[0].userId, nickname: h.entries[0].nickname, votes: h.entries[0].votes })) : [],
     };

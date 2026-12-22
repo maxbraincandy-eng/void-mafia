@@ -21,7 +21,7 @@ import { aiAvailable, generateScenario, generateEpilogue, type EpilogueInput } f
 import { isListed, bornPrivate } from './tablePrivacy.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
-  nudgeTarget, waitAtTable, seatWaiting, canWait, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
+  nudgeTarget, waitAtTable, seatWaiting, canWait, freeSeats, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
 } from './tableKit.js';
 
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE, EXTRA_MAX };
@@ -976,6 +976,8 @@ export interface BnkState {
   ending: null | { survivors: string[] };
   spectators: ReturnType<typeof publicWatchers>;
   startBlock: string | null;
+  /** How many seats a watcher could take: the lobby's free seats (a running game's next-game seats, where the table can wait). */
+  seatsFree: number;
   /** Who speaks after the current speaker (a person who is here), so his phone can get its voice line ready. */
   nextSpeaker: string | null;
   /** The speaker whose voice line is being mended (the table is told). */
@@ -1041,7 +1043,7 @@ export function stateFor(m: BnkMatch, viewerUserId: string, now: number = Date.n
     } : null,
     ending: g && m.phase === 'ending' ? { survivors: g.survivors.slice() } : null,
     spectators: publicWatchers(m),
-    startBlock: m.status === 'lobby' ? startBlock(m) : null,
+    startBlock: m.status === 'lobby' ? startBlock(m) : null, seatsFree: m.status === 'results' ? 0 : freeSeats(m as never, m.maxPlayers, m.status === 'lobby'),
     serverNow: now, engine: ENGINE, ...viewerFlags(m, viewerUserId), myUserId: viewerUserId,
   };
 }

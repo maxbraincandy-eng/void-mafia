@@ -363,7 +363,10 @@ export function listMatches() {
         id: m.id, code: m.code, status: m.status,
         playerCount: teamPlayerCount(m),
         hostNickname: m.players[m.hostId]?.nickname ?? 'Host',
+        hostName: m.players[m.hostId]?.nickname ?? 'Host',
         questionsCount: m.settings.questionsCount,
+        maxPlayers: m.settings.maxTeams * m.settings.maxPlayersPerTeam,
+        spectatorCount: watcherCount(m),
     }));
 }
 /** Tables a viewer can sit down to watch: in the lobby or in play, with somebody still there. */

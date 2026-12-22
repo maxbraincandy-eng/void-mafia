@@ -7,12 +7,11 @@ import { useGameDock } from '@/store/gameDockStore';
 import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
-import { CrownIcon } from '@/components/alias/icons';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
-import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
+import { WatchBadge, WatchersSheet, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
-import { GameInviteButton } from '@/components/social/GameInviteButton';
+import { VgSeatBar, VgWaiting } from '@/components/voicegames/vgEntry';
 import { toLobbyTable } from '@/store/tableChat';
 import { GameResults } from '@/components/ui/GameResults';
 import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
@@ -253,7 +252,6 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   const meId = myId();
   const amSpectator = isWatching(room, meId) || !!room?.amSpectator;
   const [exit, setExit] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [watchers, setWatchers] = useState(false);
   const [menuFor, setMenuFor] = useState<MenuTarget | null>(null);
   const [profileId, setProfileId] = useState<string | null>(null);
@@ -304,45 +302,29 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   );
 
   if (room.status === 'lobby') {
-    const free = room.maxPlayers - room.players.length;
     const real = Math.min(room.steps, Math.max(room.players.length, 1));
     return withExit(
       <Shell title="ოთახი" sub={amSpectator ? 'უყურებ და უსმენ' : 'მოიწვიე მეგობრები კოდით'} onClose={() => setExit(true)} back="door" right={<>{eye}</>}>
         {voiceBar}
-        {amSpectator && <div style={{ padding: '0 12px 8px' }}><SpectatorBanner accent={ACCENT} /></div>}
+        <VgSeatBar store={useTelStore} accent={ACCENT} room={room} canSeat={room.status === 'lobby'} />
         <div className="flex-1 min-h-0 overflow-y-auto">
           <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 18px', gap: 12 }}>
-            <button onClick={() => { try { void navigator.clipboard?.writeText(room.code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } }}
-              className="font-mono font-bold mx-auto block" data-testid="tel-room-code" style={{ fontSize: 34, letterSpacing: 10, color: C.gold }}>{room.code}</button>
-            <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '-6px 0 0' }}>{copied ? 'დაკოპირდა ✓' : 'დააჭირე — დაკოპირდება'}</p>
-            {!amSpectator && free > 0 && <div className="flex justify-center"><GameInviteButton game="tel" code={room.code} /></div>}
-            <div data-testid="tel-steps">
-              <Label>ბმის სიგრძე (რამდენჯერ გადაიცემა)</Label>
-              <OptionRow accent={ACCENT} canChange={isHost} value={room.steps} onPick={r => { void options({ steps: r }); }} options={STEPS.map(r => ({ value: r, label: r, testId: `tel-steps-${r}` }))} />
-              <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '4px 0 0' }}>ახლა {real} ნაბიჯი იქნება (ბმა მოთამაშეზე მეტ ხანს არ გადაიცემა){!isHost ? ' · ჰოსტი ირჩევს' : ''}</p>
-            </div>
-            <div data-testid="tel-time">
-              <Label>დრო ხატვაზე</Label>
-              <OptionRow accent={ACCENT} canChange={isHost} value={room.drawSecs} onPick={t => { void options({ time: t }); }} options={TIMES.map(t => ({ value: t, label: `${t} წმ`, testId: `tel-time-${t}` }))} />
-            </div>
-            <div className="flex flex-col" style={{ gap: 6 }}>
-              {room.players.map(p => (
-                <button key={p.userId} onClick={() => pickPlayer(p)} className="text-left" data-testid={`tel-seat-${p.nickname}`}>
-                  <Card tone={p.userId === meId ? 'me' : undefined} style={{ padding: '6px 10px', opacity: p.connected ? 1 : 0.5 }}>
-                    <div className="flex items-center" style={{ gap: 10 }}>
-                      <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
-                      <p className="font-display font-bold flex items-center flex-1 min-w-0" style={{ fontSize: 14.5, margin: 0, gap: 6 }}><span className="truncate"><TableName userId={p.userId} name={p.nickname} /></span>{p.userId === room.hostId && <CrownIcon size={14} />}{p.userId === meId && <span className="font-mono" style={{ fontSize: 11.5, color: C.gold }}>შენ</span>}</p>
-                    </div>
-                  </Card>
-                </button>
-              ))}
-              <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: 0 }}>{room.players.length}/{room.maxPlayers} · ჰოსტი ირჩევს ბმის სიგრძეს და ხატვის დროს</p>
-            </div>
+            <VgWaiting prefix="tel" accent={ACCENT} accent2="#c026a3" room={room} players={room.players} minPlayers={4} onPick={pickPlayer} onStart={() => { void start(); }} error={error} clearError={clearError}
+              startLabel={`▶ დაწყება — ${room.players.length} მოთამაშე`}
+              chips={[{ icon: 'repeat', label: `${room.steps} ნაბიჯი` }, { icon: 'clock', label: `${room.drawSecs} წმ` }]}
+              settings={<>
+                <div data-testid="tel-steps">
+                  <Label>ბმის სიგრძე (რამდენჯერ გადაიცემა)</Label>
+                  <OptionRow accent={ACCENT} canChange={isHost} value={room.steps} onPick={r => { void options({ steps: r }); }} options={STEPS.map(r => ({ value: r, label: r, testId: `tel-steps-${r}` }))} />
+                  <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '4px 0 0' }}>ახლა {real} ნაბიჯი იქნება (ბმა მოთამაშეზე მეტ ხანს არ გადაიცემა){!isHost ? ' · ჰოსტი ირჩევს' : ''}</p>
+                </div>
+                <div data-testid="tel-time">
+                  <Label>დრო ხატვაზე</Label>
+                  <OptionRow accent={ACCENT} canChange={isHost} value={room.drawSecs} onPick={t => { void options({ time: t }); }} options={TIMES.map(t => ({ value: t, label: `${t} წმ`, testId: `tel-time-${t}` }))} />
+                </div>
+                {room.startBlock && isHost && <p className="font-mono text-center" style={{ fontSize: 12, color: C.gold, margin: 0 }} data-testid="tel-start-block">{room.startBlock}</p>}
+              </>} />
             {!amSpectator && <EmoteDock onShout={shout} />}
-            {error && <p className="font-mono text-center" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError} role="alert">{error}</p>}
-            {amSpectator || !isHost
-              ? <p className="font-mono text-center" style={{ fontSize: 13, color: C.mute }}>{amSpectator ? 'ჰოსტი დაიწყებს თამაშს…' : 'ჰოსტს ელოდები…'}</p>
-              : <BigButton tone="sun" onClick={() => { void start(); }} disabled={!!room.startBlock} sub={room.startBlock ?? undefined}>▶ დაწყება — {room.players.length} მოთამაშე</BigButton>}
           </div>
         </div>
       </Shell>,

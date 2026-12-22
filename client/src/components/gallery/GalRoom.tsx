@@ -7,12 +7,11 @@ import { useGameDock } from '@/store/gameDockStore';
 import { useLiveKitGate, useLivekitRoomVoice } from '@/hooks/useLivekitVoice';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
-import { CrownIcon } from '@/components/alias/icons';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
-import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
+import { WatchBadge, WatchersSheet, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
-import { GameInviteButton } from '@/components/social/GameInviteButton';
+import { VgSeatBar, VgWaiting } from '@/components/voicegames/vgEntry';
 import { toLobbyTable } from '@/store/tableChat';
 import { GameResults } from '@/components/ui/GameResults';
 import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
@@ -278,7 +277,6 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   const meId = myId();
   const amSpectator = isWatching(room, meId) || !!room?.amSpectator;
   const [exit, setExit] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [watchers, setWatchers] = useState(false);
   const [menuFor, setMenuFor] = useState<MenuTarget | null>(null);
   const [profileId, setProfileId] = useState<string | null>(null);
@@ -340,50 +338,29 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
 
   // ── The lobby ─────────────────────────────────────────────────────────────
   if (room.status === 'lobby') {
-    const free = room.maxPlayers - room.players.length;
     return withExit(
       <Shell title="ოთახი" sub={amSpectator ? 'უყურებ და უსმენ' : 'მოიწვიე მეგობრები კოდით'} onClose={() => setExit(true)} back="door" right={<>{eye}</>}>
         {voiceBar}
-        {amSpectator && <div style={{ padding: '0 12px 8px' }}><SpectatorBanner accent={ACCENT} /></div>}
+        <VgSeatBar store={useGalStore} accent={ACCENT} room={room} />
         <div className="flex-1 min-h-0 overflow-y-auto">
           <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 18px', gap: 12 }}>
-            <button onClick={() => { try { void navigator.clipboard?.writeText(room.code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } }}
-              className="font-mono font-bold mx-auto block" data-testid="gal-room-code" style={{ fontSize: 34, letterSpacing: 10, color: C.gold }}>{room.code}</button>
-            <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '-6px 0 0' }}>{copied ? 'დაკოპირდა ✓' : 'დააჭირე — დაკოპირდება'}</p>
-            {!amSpectator && free > 0 && <div className="flex justify-center"><GameInviteButton game="gal" code={room.code} /></div>}
-
-            <div data-testid="gal-rounds">
-              <Label>რამდენი რაუნდი</Label>
-              <OptionRow accent={ACCENT} canChange={isHost} value={room.rounds} onPick={r => { void options({ rounds: r }); }} options={ROUNDS.map(r => ({ value: r, label: r, testId: `gal-rounds-${r}` }))} />
-            </div>
-            <div data-testid="gal-time">
-              <Label>დრო ხატვაზე</Label>
-              <OptionRow accent={ACCENT} canChange={isHost} value={room.drawSecs} onPick={t => { void options({ time: t }); }} options={TIMES.map(t => ({ value: t, label: `${t} წმ`, testId: `gal-time-${t}` }))} />
-            </div>
-            <SwitchRow accent={ACCENT} checked={room.twists} disabled={!isHost} onChange={v => { void options({ twists: v }); }} testId="gal-twists"
-              label="🎲 ცელქი რაუნდები" hint="ერთი ხაზით, დახუჭული თვალით, ერთი ფერით, ნახევარ დროში" />
-
-            <div className="flex flex-col" style={{ gap: 6 }}>
-              {room.players.map(p => (
-                <button key={p.userId} onClick={() => pickPlayer(p)} className="text-left" data-testid={`gal-seat-${p.nickname}`}>
-                  <Card tone={p.userId === meId ? 'me' : undefined} style={{ padding: '6px 10px', opacity: p.connected ? 1 : 0.5 }}>
-                    <div className="flex items-center" style={{ gap: 10 }}>
-                      <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
-                      <p className="font-display font-bold flex items-center flex-1 min-w-0" style={{ fontSize: 14.5, margin: 0, gap: 6 }}><span className="truncate"><TableName userId={p.userId} name={p.nickname} /></span>{p.userId === room.hostId && <CrownIcon size={14} />}{p.userId === meId && <span className="font-mono" style={{ fontSize: 11.5, color: C.gold }}>შენ</span>}</p>
-                    </div>
-                  </Card>
-                </button>
-              ))}
-              <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: 0 }}>{room.players.length}/{room.maxPlayers} · {room.rounds} რაუნდი · {room.drawSecs} წმ{room.twists ? ' · ცელქი რაუნდებით' : ''}</p>
-            </div>
-
+            <VgWaiting prefix="gal" accent={ACCENT} accent2="#c2410c" room={room} players={room.players} minPlayers={3} onPick={pickPlayer} onStart={() => { void start(); }} error={error} clearError={clearError}
+              startLabel={`▶ დაწყება — ${room.players.length} მოთამაშე`}
+              chips={[{ icon: 'repeat', label: `${room.rounds} რაუნდი` }, { icon: 'clock', label: `${room.drawSecs} წმ` }, ...(room.twists ? [{ label: 'ცელქი რაუნდებით' }] : [])]}
+              settings={<>
+                <div data-testid="gal-rounds">
+                  <Label>რამდენი რაუნდი</Label>
+                  <OptionRow accent={ACCENT} canChange={isHost} value={room.rounds} onPick={r => { void options({ rounds: r }); }} options={ROUNDS.map(r => ({ value: r, label: r, testId: `gal-rounds-${r}` }))} />
+                </div>
+                <div data-testid="gal-time">
+                  <Label>დრო ხატვაზე</Label>
+                  <OptionRow accent={ACCENT} canChange={isHost} value={room.drawSecs} onPick={t => { void options({ time: t }); }} options={TIMES.map(t => ({ value: t, label: `${t} წმ`, testId: `gal-time-${t}` }))} />
+                </div>
+                <SwitchRow accent={ACCENT} checked={room.twists} disabled={!isHost} onChange={v => { void options({ twists: v }); }} testId="gal-twists"
+                  label="🎲 ცელქი რაუნდები" hint="ერთი ხაზით, დახუჭული თვალით, ერთი ფერით, ნახევარ დროში" />
+                {room.startBlock && isHost && <p className="font-mono text-center" style={{ fontSize: 12, color: C.gold, margin: 0 }} data-testid="gal-start-block">{room.startBlock}</p>}
+              </>} />
             {!amSpectator && <EmoteDock onShout={shout} />}
-            {error && <p className="font-mono text-center" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError} role="alert">{error}</p>}
-            {amSpectator
-              ? <p className="font-mono text-center" style={{ fontSize: 13, color: C.mute }}>ჰოსტი დაიწყებს თამაშს…</p>
-              : isHost
-                ? <BigButton tone="sun" onClick={() => { void start(); }} disabled={!!room.startBlock} sub={room.startBlock ?? undefined}>▶ დაწყება — {room.players.length} მოთამაშე</BigButton>
-                : <p className="font-mono text-center" style={{ fontSize: 13, color: C.mute }}>ჰოსტს ელოდები…</p>}
           </div>
         </div>
       </Shell>,

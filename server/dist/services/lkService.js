@@ -579,7 +579,7 @@ export function stateFor(m, viewerUserId, now = Date.now()) {
         } : null,
         results: m.status === 'results' ? m.results : null,
         spectators: publicWatchers(m),
-        startBlock: m.status === 'lobby' ? startBlock(m) : null,
+        startBlock: m.status === 'lobby' ? startBlock(m) : null, seatsFree: m.status === 'lobby' ? Math.max(0, MAX_PLAYERS - m.players.length) : 0,
         serverNow: now, engine: ENGINE, ...viewerFlags(m, viewerUserId), myUserId: viewerUserId, myColor: me && !me.left ? me.color : null,
     };
 }

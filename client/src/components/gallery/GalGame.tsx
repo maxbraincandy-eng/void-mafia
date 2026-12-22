@@ -5,7 +5,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useGalStore } from '@/store/galStore';
 import { useGameDock } from '@/store/gameDockStore';
 import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
-import { OnlineHome } from './GalOnline';
+import { OnlineHome } from './galEntry';
 import { RoomScreen } from './GalRoom';
 import { BoardScreen } from './GalBoard';
 import { C, GalIcon, PAGE_BG } from './galUi';

@@ -5,6 +5,9 @@ import { RoomGuide } from '@/components/ui/GameGuide';
 import { TableDock } from '@/components/ui/TableDock';
 import { createPortal } from 'react-dom';
 import { SFX } from '@/lib/audioEngine';
+import { TableWaitingRoom } from '@/components/ui/tableEntry';
+import { geError } from '@/components/ui/tableEntry/entryLogic';
+import { seatOffer } from '@/lib/tableSeat';
 import { haptic } from '@/lib/haptics';
 import { useAuthStore } from '@/store/authStore';
 import { useCodenamesStore } from '@/store/codenamesStore';
@@ -14,7 +17,7 @@ import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
-import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
+import { WatchBadge, WatchersSheet, SpectatorBanner, TakeSeatBar, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { Button, Icon } from '@/components/ui/kit';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
@@ -61,6 +64,9 @@ export function CodenamesGame() {
   const [clueWord, setClueWord] = useState('');
   const [clueNum, setClueNum] = useState(2);
   const [showExit, setShowExit] = useState(false);
+  const [seatBusy, setSeatBusy] = useState(false);
+  const [seatError, setSeatError] = useState<string | null>(null);
+  const [startNote, setStartNote] = useState<string | null>(null);
   const [showWatchers, setShowWatchers] = useState(false);
   const [menuFor, setMenuFor] = useState<MenuTarget | null>(null);
   const [profileId, setProfileId] = useState<string | null>(null);
@@ -98,6 +104,23 @@ export function CodenamesGame() {
   const myId = match.myUserId;
   const amSpectator = match.amSpectator;
   const isHost = match.hostId === myId;
+  // A watcher in the lobby may sit down (the table's own join); a running game seats nobody.
+  const offer = match.status === 'waiting'
+    ? seatOffer({ amSpectator, status: match.status, seatsFree: Math.max(0, match.maxPlayers - match.players.length) })
+    : { kind: 'none' as const };
+  const takeSeat = async () => {
+    if (seatBusy) return;
+    setSeatBusy(true); setSeatError(null); clearError();
+    await useCodenamesStore.getState().joinMatch(match.code, profile?.username ?? 'Player');
+    setSeatBusy(false);
+    const e = useCodenamesStore.getState().error;
+    if (e) { setSeatError(geError(e)); clearError(); }
+  };
+  /** The shared start rule counts people; the spymasters are Codenames' own condition, said in Georgian here. */
+  const startLobby = () => {
+    if (![0, 1].every(t => match.players.some(p => p.team === t && p.isSpymaster))) { setStartNote('თითო გუნდს სპაიმასტერი სჭირდება — ღილაკით 🕵️ აირჩიეთ.'); return; }
+    setStartNote(null); SFX.click?.(); startMatch();
+  };
   const myTurn = !amSpectator && match.myTeam === match.turnTeam;
   const canGuess = match.status === 'play' && !!match.clue && myTurn && !match.amSpymaster;
   const canClue = match.status === 'play' && !match.clue && myTurn && match.amSpymaster;
@@ -169,7 +192,9 @@ export function CodenamesGame() {
         <WatchBadge count={match.spectators.length} ids={[...match.players.map(p => p.userId), ...match.spectators.map(w => w.userId)]} onClick={() => setShowWatchers(true)} accent={ACCENT} />
       </div>
 
-      {amSpectator && match.status !== 'finished' && <SpectatorBanner accent={ACCENT} />}
+      {amSpectator && match.status !== 'finished' && (match.status === 'waiting'
+        ? <TakeSeatBar offer={offer} accent={ACCENT} busy={seatBusy} error={seatError} onSeat={() => void takeSeat()} />
+        : <SpectatorBanner accent={ACCENT} />)}
 
       {/* Voice — the bar, and the verified voice changer beside it. A watcher only listens: no changer. */}
       {livekitEnabled && match.status !== 'finished' && (
@@ -183,41 +208,18 @@ export function CodenamesGame() {
 
           {/* ══ LOBBY ══ */}
           {match.status === 'waiting' && (
-            <div className="pt-1">
-              <p className="text-center text-4xl mb-2">🕵️</p>
-              <button onClick={() => { try { navigator.clipboard?.writeText(match.code); } catch { /* ignore */ } }}
-                className="font-mono font-bold text-3xl tracking-[0.3em] text-neon-cyan mb-4 mx-auto block min-h-[48px] px-3" aria-label={`კოდის კოპირება ${match.code}`}>{match.code}</button>
-              {/* A code only reaches whoever is already listening. A watcher has nobody to invite. */}
-              {!amSpectator && <div className="flex justify-center mb-4"><GameInviteButton game="codenames" code={match.code} /></div>}
-              <div className="flex gap-2 mb-3">
-                {[0, 1].map(t => (
-                  <div key={t} className="flex-1 rounded-xl p-3 min-w-0" style={{ background: TEAM[t]!.bg, border: `1px solid ${TEAM[t]!.border}` }}>
-                    <p className="font-display font-bold text-sm mb-2 text-center" style={{ color: TEAM[t]!.color }}>{TEAM[t]!.name}</p>
-                    <div className="space-y-1">
-                      {match.players.filter(p => p.team === t).map(p => (
-                        <button key={p.userId} onClick={() => pickPlayer(p)} className="w-full flex items-center justify-center gap-1.5 py-0.5 min-h-[44px] rounded-lg active:scale-[0.98] transition-transform min-w-0">
-                          <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={22} dim={!p.connected} />
-                          <span className="font-mono text-[13px] text-white/85 truncate">{p.isSpymaster ? '🕵️ ' : ''}<TableName userId={p.userId} name={p.nickname} /></span>
-                          {p.userId === match.hostId && <CrownIcon size={12} />}
-                          {p.userId === myId && <span aria-label="შენ" style={{ width: 6, height: 6, borderRadius: '50%', background: '#00e5ff', flexShrink: 0 }} />}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-              {!amSpectator && (
-                <div className="flex gap-2 mb-2">
-                  <Button variant="secondary" icon="refresh" className="flex-1" onClick={() => switchTeam()}>გუნდი</Button>
-                  <Button variant="tonal" accent={ACCENT} className="flex-1" onClick={() => toggleSpymaster()}>🕵️ სპაიმასტერი</Button>
-                </div>
-              )}
-              <p className="text-center font-mono text-[13px] text-white/60 mb-4">თითო გუნდს სჭირდება 1 სპაიმასტერი + მინიმუმ 1 აგენტი</p>
-              {isHost ? (
-                <Button size="lg" block icon="play" accent={ACCENT} onClick={() => startMatch()} style={{ background: 'linear-gradient(135deg,#ff5d6c,#4d9fff)' }}>თამაშის დაწყება</Button>
-              ) : <p className="text-center font-mono text-[14px] text-white/60">{amSpectator ? 'ჰოსტი დაიწყებს თამაშს…' : 'ჰოსტს ელოდები…'}</p>}
-              {error && <p className="mt-3 text-center font-mono text-[13px] text-neon-red" onClick={clearError}>{error}</p>}
-            </div>
+            <TableWaitingRoom<CnPublicPlayer>
+              prefix="codenames" accent={ACCENT} accent2="#4d9fff" layout="teams" rule={{ minPlayers: 4, minPerTeam: 2 }}
+              teams={TEAM.map(t => ({ name: t.name, color: t.color, bg: t.bg, border: t.border }))}
+              code={match.code} hostId={match.hostId} myUserId={myId} maxPlayers={match.maxPlayers} players={match.players}
+              chips={[{ icon: 'users', label: '2 გუნდი' }]}
+              amSpectator={amSpectator} isHost={isHost} error={startNote ?? geError(error)} onClearError={() => { setStartNote(null); clearError(); }}
+              onPick={pickPlayer} onStart={startLobby} onSwitchTeam={() => switchTeam()}
+              intro={<p className="text-center font-mono text-[13px] text-white/60">თითო გუნდს სჭირდება 1 სპაიმასტერი + მინიმუმ 1 აგენტი</p>}
+              belowPlayers={!amSpectator ? (
+                <Button variant="tonal" accent={ACCENT} block onClick={() => toggleSpymaster()} data-testid="codenames-spymaster">🕵️ სპაიმასტერი</Button>
+              ) : null}
+              rowExtra={p => p.isSpymaster ? <span className="font-mono text-[12px] flex-shrink-0 px-1" aria-label="სპაიმასტერი">🕵️</span> : null} />
           )}
 
           {/* ══ PLAY / FINISHED ══ */}

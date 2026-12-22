@@ -15,7 +15,10 @@ import { GameInviteButton } from '@/components/social/GameInviteButton';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
-import { Countdown, WatchBadge, WatchersSheet, SpectatorBanner, useTableToasts, TableToasts, type Watcher, TableName, TableNameList } from '@/components/ui/tableUi';
+import { Countdown, WatchBadge, WatchersSheet, SpectatorBanner, TakeSeatBar, useTableToasts, TableToasts, type Watcher, TableName, TableNameList } from '@/components/ui/tableUi';
+import { TableWaitingRoom } from '@/components/ui/tableEntry';
+import { geError } from '@/components/ui/tableEntry/entryLogic';
+import { seatOffer } from '@/lib/tableSeat';
 import { Button, Modal } from '@/components/ui/kit';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { CrownIcon } from '@/components/alias/icons';
@@ -65,6 +68,8 @@ export function SpyfallGame() {
   const [profileId, setProfileId] = useState<string | null>(null);
   const [showWatchers, setShowWatchers] = useState(false);
   const [roleHidden, setRoleHidden] = useState(false);
+  const [seatBusy, setSeatBusy] = useState(false);
+  const [seatError, setSeatError] = useState<string | null>(null);
   const [guessTarget, setGuessTarget] = useState<string | null>(null);   // spy: location pending confirmation
   const [voteTarget, setVoteTarget] = useState<SpyfallPublicPlayer | null>(null);
   const [accuseTarget, setAccuseTarget] = useState<SpyfallPublicPlayer | null>(null); // pending accusation confirm
@@ -138,6 +143,19 @@ export function SpyfallGame() {
   const frozenSecs = Math.max(0, Math.ceil((match.pausedMsLeft ?? 0) / 1000));
 
   const meshVoiceOn = !livekitEnabled && voice.joined;
+
+  // A watcher in the lobby may sit down (the table's own join). Spyfall seats nobody mid-round, so the offer is the lobby's only.
+  const offer = match.status === 'waiting'
+    ? seatOffer({ amSpectator, status: match.status, dissolved: match.dissolved, seatsFree: Math.max(0, match.maxPlayers - match.players.length) })
+    : { kind: 'none' as const };
+  const takeSeat = async () => {
+    if (seatBusy) return;
+    setSeatBusy(true); setSeatError(null); clearError();
+    await useSpyfallStore.getState().joinMatch(match.code, profile?.username ?? 'Player');
+    setSeatBusy(false);
+    const e = useSpyfallStore.getState().error;
+    if (e) { setSeatError(geError(e)); clearError(); }
+  };
 
   /** Tapping a face opens this person's menu (wake up, hand over, remove, profile). */
   const pickPlayer = (p: SpyfallPublicPlayer) =>
@@ -272,7 +290,9 @@ export function SpyfallGame() {
         </div>
       </div>
 
-      {amSpectator && match.status !== 'finished' && <SpectatorBanner accent={ACCENT} />}
+      {amSpectator && match.status !== 'finished' && (match.status === 'waiting'
+        ? <TakeSeatBar offer={offer} accent={ACCENT} busy={seatBusy} error={seatError} onSeat={() => void takeSeat()} />
+        : <SpectatorBanner accent={ACCENT} />)}
 
       {/* Voice bar — LiveKit when enabled, mesh PTT fallback otherwise. A watcher only listens: no changer, no PTT. */}
       {livekitEnabled && match.status !== 'finished' && (
@@ -303,42 +323,26 @@ export function SpyfallGame() {
 
           {/* ══ LOBBY ══ */}
           {match.status === 'waiting' && (
-            <div className="pt-2">
-              <p className="text-center text-4xl mb-2">🕵️</p>
-              <p className="text-center font-mono text-[13px] text-white/65 mb-1">გაუზიარე კოდი მეგობრებს</p>
-              <button onClick={() => { try { navigator.clipboard?.writeText(match.code); } catch { /* ignore */ } }}
-                className="font-mono font-bold text-3xl tracking-[0.3em] text-neon-cyan mb-4 mx-auto block min-h-[48px] px-3" aria-label={`კოდის კოპირება ${match.code}`}>{match.code}</button>
-              {/* A code only reaches whoever is already listening. */}
-              {!amSpectator && <div className="flex justify-center mb-4"><GameInviteButton game="spyfall" code={match.code} /></div>}
-
-              <div className="rounded-xl p-3 mb-4" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
-                <p className="font-mono text-[12px] text-white/55 mb-2 text-center">მოთამაშეები · {match.players.length}/{match.maxPlayers}</p>
-                {PlayerChips({ mode: 'none' })}
-              </div>
-
-              <div className="rounded-xl p-3 mb-4" style={{ background: 'rgba(255,211,77,0.05)', border: '1px solid rgba(255,211,77,0.2)' }}>
-                <p className="font-mono text-[12px] leading-relaxed" style={{ color: 'rgba(255,224,138,0.95)' }}>
-                  🎭 ერთი მოთამაშე <b>ჯაშუშია</b> — დანარჩენებმა იციან ლოკაცია. დაუსვით ერთმანეთს კითხვები ხმით:
-                  ჯაშუშმა უნდა გამოიცნოს ლოკაცია, თქვენ კი — ჯაშუში. ფრთხილად, ზუსტი კითხვა ლოკაციას გასცემს!
-                </p>
-                <p className="font-mono text-[12px] leading-relaxed mt-2" style={{ color: 'rgba(255,140,163,0.95)' }}>
-                  ⚖️ ეჭვი თუ მიგაქვს — <b>დაადანაშაულე</b> მოთამაშე (რაუნდში ერთხელ). თუ ყველა დანარჩენი დაგეთანხმა,
-                  ის მაშინვე გაიხსნება. თუ ერთმა მაინც უარი თქვა — თამაში გრძელდება. ბოლოს, დროის ამოწურვისას, ყველა ერთად აძლევს ხმას.
-                </p>
-              </div>
-
-              <p className="text-center font-mono text-[13px] text-white/60 mb-4">{match.settings.rounds} რაუნდი · {Math.round(match.settings.discussSeconds / 60)} წთ განხილვა</p>
-
-              {isHost ? (
-                <Button size="lg" block accent={ACCENT} icon={match.players.length < 3 ? undefined : 'play'} onClick={() => startMatch()} disabled={match.players.length < 3}
-                  style={{ background: 'linear-gradient(135deg,#ff5d6c,#7c3aed)' }}>
-                  {match.players.length < 3 ? `თამაშის დაწყება (მინ. 3 მოთამაშე)` : 'თამაშის დაწყება'}
-                </Button>
-              ) : (
-                <p className="text-center font-mono text-[14px] text-white/60">{amSpectator ? 'ჰოსტი დაიწყებს თამაშს…' : 'ჰოსტს ელოდები…'}</p>
-              )}
-              {error && <p className="mt-3 text-center font-mono text-[13px] text-neon-red" onClick={clearError}>{error}</p>}
-            </div>
+            <TableWaitingRoom<SpyfallPublicPlayer>
+              prefix="spyfall" accent={ACCENT} accent2="#7c3aed" layout="seats" rule={{ minPlayers: 3 }}
+              code={match.code} hostId={match.hostId} myUserId={myId} maxPlayers={match.maxPlayers} players={match.players}
+              chips={[
+                { icon: 'repeat', label: `${match.settings.rounds} რაუნდი` },
+                { icon: 'clock', label: `${Math.round(match.settings.discussSeconds / 60)} წთ`, detail: `განხილვა: ${Math.round(match.settings.discussSeconds / 60)} წთ` },
+              ]}
+              amSpectator={amSpectator} isHost={isHost} error={error} onClearError={clearError} onPick={pickPlayer} onStart={() => { SFX.click?.(); startMatch(); }}
+              intro={(
+                <div className="rounded-xl p-3" style={{ background: 'rgba(255,211,77,0.05)', border: '1px solid rgba(255,211,77,0.2)' }}>
+                  <p className="font-mono text-[12px] leading-relaxed" style={{ color: 'rgba(255,224,138,0.95)' }}>
+                    🎭 ერთი მოთამაშე <b>ჯაშუშია</b> — დანარჩენებმა იციან ლოკაცია. დაუსვით ერთმანეთს კითხვები ხმით:
+                    ჯაშუშმა უნდა გამოიცნოს ლოკაცია, თქვენ კი — ჯაშუში. ფრთხილად, ზუსტი კითხვა ლოკაციას გასცემს!
+                  </p>
+                  <p className="font-mono text-[12px] leading-relaxed mt-2" style={{ color: 'rgba(255,140,163,0.95)' }}>
+                    ⚖️ ეჭვი თუ მიგაქვს — <b>დაადანაშაულე</b> მოთამაშე (რაუნდში ერთხელ). თუ ყველა დანარჩენი დაგეთანხმა,
+                    ის მაშინვე გაიხსნება. თუ ერთმა მაინც უარი თქვა — თამაში გრძელდება. ბოლოს, დროის ამოწურვისას, ყველა ერთად აძლევს ხმას.
+                  </p>
+                </div>
+              )} />
           )}
 
           {/* ══ PLAY / VOTING ══ */}

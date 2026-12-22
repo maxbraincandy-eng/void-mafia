@@ -6,7 +6,7 @@ import { useTrustStore } from '@/store/trustStore';
 import { useGameDock } from '@/store/gameDockStore';
 import { BigButton, Card, Label } from '@/components/toko/derbyUi';
 import { VgShell as Shell } from '@/components/voicegames/vgUi';
-import { OnlineHome } from './TrustOnline';
+import { OnlineHome } from './trustEntry';
 import { RoomScreen } from './TrustRoom';
 import { BoardScreen } from './TrustBoard';
 import { C, ACCENT, RED, TrustIcon, PAGE_BG } from './trustUi';

@@ -31,6 +31,8 @@ export interface LkState {
   results: LkResultRow[] | null;
   spectators: Array<{ userId: string; nickname: string; avatar: string; avatarUrl: string | null; frame: string | null }>;
   startBlock: string | null;
+  /** How many seats a watcher could take (see VgSeatBar). */
+  seatsFree?: number;
   serverNow: number; engine: number;
   amSpectator: boolean; canModerate: boolean; myUserId: string; myColor: Color | null;
 }

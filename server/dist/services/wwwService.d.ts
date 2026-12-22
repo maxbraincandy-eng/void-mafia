@@ -120,13 +120,13 @@ export interface WWWListItem {
     playerCount: number;
     hostNickname: string;
     questionsCount: number;
-}
-/** A table that can be watched: the kit's `WatchItem` (hostName, maxPlayers, spectatorCount) and WWW's own. */
-export interface WWWWatchItem extends WWWListItem {
+    /** The kit's names (shared table entry): the same host, the table's size and its audience. */
     hostName: string;
     maxPlayers: number;
     spectatorCount: number;
 }
+/** A table that can be watched: the kit's `WatchItem` (hostName, maxPlayers, spectatorCount) and WWW's own. */
+export type WWWWatchItem = WWWListItem;
 /** First team to this many points wins. */
 export declare const WWW_WIN_SCORE = 10;
 /** How long the host may be gone (a phone that lost signal) before the game ends for everybody. */

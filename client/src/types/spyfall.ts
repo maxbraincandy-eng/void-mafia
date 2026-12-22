@@ -64,6 +64,6 @@ export interface SpyfallPublicState {
   myUserId: string;
 }
 
-export interface SpyfallListItem { id: string; code: string; hostName: string; playerCount: number; maxPlayers: number; status: SpyfallStatus }
+export interface SpyfallListItem { id: string; code: string; hostName: string; playerCount: number; maxPlayers: number; status: SpyfallStatus; rounds?: number; discussSeconds?: number }
 /** A table that can be watched: in its lobby (`status === 'waiting'`) or in play. */
-export interface SpyfallWatchItem extends WatchItem { status: SpyfallStatus }
+export interface SpyfallWatchItem extends WatchItem { status: SpyfallStatus; rounds?: number; discussSeconds?: number }

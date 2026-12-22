@@ -11,7 +11,7 @@ import { JokerCard } from './JokerCard';
 import { SUIT_NAME, KHISHTI_PENALTIES, type Card, type JokerPlayerPublic, type Suit } from '@/types/joker';
 import { haptic } from '@/lib/haptics';
 import { tNow } from '@/store/langStore';
-import { GameInviteButton } from '@/components/social/GameInviteButton';
+import { TableWaitingRoom } from '@/components/ui/tableEntry';
 import { useSocialStore } from '@/store/socialStore';
 import { Button, IconButton, Icon } from '@/components/ui/kit';
 
@@ -1496,8 +1496,6 @@ function WaitingRoom({ match, isCreator, onStart, isLoading, voiceSlot }: {
 }) {
   const t = useT();
   const updateSettings = useJokerStore(s => s.updateSettings);
-  const [copied, setCopied] = useState(false);
-  const filled = match.players.length;
   const mode = match.settings?.mode ?? 'classic';
   const khishti = match.settings?.khishtiPenalty ?? 200;
   const premium = match.settings?.bonusEnabled !== false;
@@ -1507,99 +1505,45 @@ function WaitingRoom({ match, isCreator, onStart, isLoading, voiceSlot }: {
     <div className="flex-1 overflow-y-auto overscroll-contain">
       <div className="max-w-sm mx-auto px-4 pt-4 pb-8 flex flex-col gap-4">
 
-        {/* Who is here */}
-        <div className="rounded-2xl overflow-hidden" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(155,0,255,0.22)' }}>
-          <div className="flex items-center justify-between px-3.5 py-2.5" style={{ background: 'rgba(155,0,255,0.09)' }}>
-            <span className="font-display font-bold text-white" style={{ fontSize: 13 }}>
-              მაგიდა · {filled}/4
-            </span>
-            <span className="font-mono text-[12px]" style={{ color: filled === 4 ? '#7fe0a0' : 'rgba(255,255,255,0.6)' }}>
-              {filled === 4 ? 'სრულია' : `კიდევ ${4 - filled}`}
-            </span>
-          </div>
-          <div className="p-2 space-y-1.5">
-            {Array.from({ length: 4 }, (_, i) => {
-              const p = match.players.find((pl: any) => pl.seatIndex === i);
-              return (
-                <div key={i} className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl"
-                  style={{
-                    background: p ? 'rgba(155,0,255,0.08)' : 'rgba(255,255,255,0.015)',
-                    border: `1px solid ${p ? 'rgba(155,0,255,0.22)' : 'rgba(255,255,255,0.05)'}`,
-                  }}>
-                  <span className="font-mono text-[12px] text-white/45 w-3">{i + 1}</span>
-                  {p
-                    ? <Avatar player={p} size={30} onOpen={p.profileId ? () => useSocialStore.getState().openProfile(p.profileId!) : undefined} />
-                    : <div style={{ width: 30, height: 30, borderRadius: '50%', border: '1px dashed rgba(255,255,255,0.12)' }} />}
-                  <span className={`font-mono flex-1 truncate ${p ? 'text-white' : 'text-white/45'}`} style={{ fontSize: 14 }}>
-                    {p ? p.name : 'ცარიელი ადგილი'}
-                  </span>
-                  {i === 0 && p && <Icon name="crown" size={16} style={{ color: '#fbbf24' }} aria-label="ჰოსტი" />}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
+        <TableWaitingRoom
+          prefix="joker" accent="#9b00ff" accent2="#fbbf24" layout="seats" rule={{ minPlayers: 4 }}
+          code={match.code} hostId={match.players.find((pl: any) => pl.seatIndex === 0)?.id ?? ''} myUserId={match.myPlayerId ?? ''} maxPlayers={4}
+          players={match.players.map((p: any) => ({ userId: p.id, nickname: p.name, avatar: p.avatar ?? '', avatarUrl: p.avatarUrl ?? null, frame: null, connected: true, seat: p.seatIndex, bot: p.isBot, profileId: p.profileId }))}
+          chips={[{ icon: 'repeat', label: mode === 'classic' ? 'კლასიკური 1→9→1' : '4×4 ცხრიანი' }, { label: `${deals} დარიგება` }]}
+          amSpectator={false} isHost={isCreator} error={null}
+          onPick={(p: any) => { if (p.profileId) useSocialStore.getState().openProfile(p.profileId); }} onStart={onStart}
+          startLabel={t.games.joker.startGame}
+          intro={voiceSlot}
+          belowPlayers={<>
         {/* The rules of this table */}
-        <div className="rounded-2xl px-3.5 pb-1 pt-2.5" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
-          <p className="font-display font-bold text-white mb-0.5" style={{ fontSize: 12.5 }}>
-            <Icon name="settings" size={14} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 5 }} />წესები {!isCreator && <span className="font-mono text-[12px] text-white/50">· ჰოსტი აწესებს</span>}
-          </p>
+          <div className="rounded-2xl px-3.5 pb-1 pt-2.5" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
+            <p className="font-display font-bold text-white mb-0.5" style={{ fontSize: 12.5 }}>
+              <Icon name="settings" size={14} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 5 }} />წესები {!isCreator && <span className="font-mono text-[12px] text-white/50">· ჰოსტი აწესებს</span>}
+            </p>
 
-          <SettingRow label="სტრუქტურა" hint={`${deals} დარიგება · 4 პულკა`}>
-            <Choice on={mode === 'classic'} disabled={!isCreator} onClick={() => updateSettings({ mode: 'classic' })}>
-              კლასიკური 1→9→1
-            </Choice>
-            <Choice on={mode === 'nines_only'} disabled={!isCreator} onClick={() => updateSettings({ mode: 'nines_only' })}>
-              4×4 ცხრიანი
-            </Choice>
-          </SettingRow>
-
-          <SettingRow label="ხიშტი" hint="დარღვეული სიტყვის ფასი">
-            {KHISHTI_PENALTIES.map(v => (
-              <Choice key={v} on={khishti === v} disabled={!isCreator} onClick={() => updateSettings({ khishtiPenalty: v })}>
-                {v === 0 ? '10/ხელი' : `−${v}`}
+            <SettingRow label="სტრუქტურა" hint={`${deals} დარიგება · 4 პულკა`}>
+              <Choice on={mode === 'classic'} disabled={!isCreator} onClick={() => updateSettings({ mode: 'classic' })}>
+                კლასიკური 1→9→1
               </Choice>
-            ))}
-          </SettingRow>
+              <Choice on={mode === 'nines_only'} disabled={!isCreator} onClick={() => updateSettings({ mode: 'nines_only' })}>
+                4×4 ცხრიანი
+              </Choice>
+            </SettingRow>
 
-          <SettingRow label="პრემია" hint="სუფთა პულკა ორმაგდება">
-            <Choice on={premium} disabled={!isCreator} onClick={() => updateSettings({ bonusEnabled: true })}>ჩართული</Choice>
-            <Choice on={!premium} disabled={!isCreator} onClick={() => updateSettings({ bonusEnabled: false })}>გამორთული</Choice>
-          </SettingRow>
-        </div>
+            <SettingRow label="ხიშტი" hint="დარღვეული სიტყვის ფასი">
+              {KHISHTI_PENALTIES.map(v => (
+                <Choice key={v} on={khishti === v} disabled={!isCreator} onClick={() => updateSettings({ khishtiPenalty: v })}>
+                  {v === 0 ? '10/ხელი' : `−${v}`}
+                </Choice>
+              ))}
+            </SettingRow>
 
-        {/* Talking starts before the cards do — half the reason to sit down. */}
-        {voiceSlot}
-
-        {/* How they get in */}
-        <div className="flex flex-col items-center gap-2.5">
-          <button
-            onClick={() => {
-              navigator.clipboard?.writeText(match.code).catch(() => {});
-              haptic('selection'); setCopied(true); setTimeout(() => setCopied(false), 1800);
-            }}
-            className="w-full py-3 rounded-2xl transition-all active:scale-[0.98] flex flex-col items-center"
-            style={{ border: '1px solid rgba(155,0,255,0.4)', background: 'rgba(155,0,255,0.08)' }}>
-            <span className="font-mono font-bold" style={{ fontSize: 22, letterSpacing: '0.28em', color: '#c084fc' }}>{match.code}</span>
-            <span className="font-mono text-[12px]" style={{ color: copied ? '#7fe0a0' : 'rgba(255,255,255,0.55)' }}>
-              {copied ? '✓ დაკოპირდა' : 'შეეხე კოდის კოპირებისთვის'}
-            </span>
-          </button>
-          {/* A code only reaches whoever is already listening. */}
-          <GameInviteButton game="joker" code={match.code} />
-        </div>
-
-        {/* Start */}
-        {isCreator ? (
-          <Button size="lg" block accent="#9b00ff" icon={filled === 4 ? 'play' : undefined} onClick={onStart} disabled={isLoading || filled < 4} loading={isLoading} data-testid="joker-start">
-            {filled === 4 ? t.games.joker.startGame : `ველოდებით კიდევ ${4 - filled} მოთამაშეს`}
-          </Button>
-        ) : (
-          <p className="text-center font-mono text-[12px] text-white/60 py-2">
-            {filled === 4 ? 'ჰოსტი იწყებს…' : 'ველოდებით მოთამაშეებს…'}
-          </p>
-        )}
+            <SettingRow label="პრემია" hint="სუფთა პულკა ორმაგდება">
+              <Choice on={premium} disabled={!isCreator} onClick={() => updateSettings({ bonusEnabled: true })}>ჩართული</Choice>
+              <Choice on={!premium} disabled={!isCreator} onClick={() => updateSettings({ bonusEnabled: false })}>გამორთული</Choice>
+            </SettingRow>
+          </div>
+          </>} />
       </div>
     </div>
   );

@@ -105,6 +105,10 @@ export interface WWWListItem {
   playerCount: number;
   hostNickname: string;
   questionsCount: number;
+  /** The kit's names for the same facts (shared table entry). */
+  hostName: string;
+  maxPlayers: number;
+  spectatorCount: number;
 }
 
 /**

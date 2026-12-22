@@ -9,9 +9,9 @@ import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
-import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName, AddBotButton, BotRemove, BotLine } from '@/components/ui/tableUi';
+import { WatchBadge, WatchersSheet, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
-import { GameInviteButton } from '@/components/social/GameInviteButton';
+import { VgSeatBar, VgWaiting } from '@/components/voicegames/vgEntry';
 import { BigButton, Card, Label } from '@/components/toko/derbyUi';
 import { VgShell as Shell } from '@/components/voicegames/vgUi';
 import { RoomGuide } from '@/components/ui/GameGuide';
@@ -155,45 +155,27 @@ function SettingsPanel({ room, isHost }: { room: AucState; isHost: boolean }) {
   );
 }
 
-function Lobby({ room, isHost, amSpectator, copied, setCopied, start, error, clearError, poolSize, onPick, onHandOver }: { room: AucState; isHost: boolean; amSpectator: boolean; copied: boolean; setCopied: (v: boolean) => void; start: () => void; error: string | null; clearError: () => void; poolSize: number | null; onPick: (p: AucState['players'][number]) => void; onHandOver: (p: AucState['players'][number]) => void }) {
-  const free = room.maxPlayers - room.players.length;
+function Lobby({ room, isHost, amSpectator, start, error, clearError, poolSize, onPick, onHandOver }: { room: AucState; isHost: boolean; amSpectator: boolean; start: () => void; error: string | null; clearError: () => void; poolSize: number | null; onPick: (p: AucState['players'][number]) => void; onHandOver: (p: AucState['players'][number]) => void }) {
   return (
     <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 18px', gap: 12 }}>
-      <button onClick={() => { try { void navigator.clipboard?.writeText(room.code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } }}
-        className="font-mono font-bold mx-auto block" data-testid="auc-room-code" style={{ fontSize: 34, letterSpacing: 10, color: C.gold }}>{room.code}</button>
-      <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '-6px 0 0' }}>{copied ? 'დაკოპირდა ✓' : 'დააჭირე — დაკოპირდება'}</p>
-      {!amSpectator && free > 0 && <div className="flex justify-center"><GameInviteButton game="auc" code={room.code} /></div>}
-      <Card style={{ padding: '10px 12px' }}>
-        <Label>როგორ ვთამაშობთ</Label>
-        <p className="font-mono" style={{ fontSize: 12, lineHeight: 1.55, margin: 0, color: C.ink }}>
-          ყველა კაპიტანია: თითოს {room.coins} ქოინი აქვს და {room.teamSize} მოთამაშე უნდა იყიდოს. სიიდან მოთამაშეებს შემთხვევით გამოიძახებენ — ვინც მეტს გადაიხდის, იმისია. ბოლოს ნაყიდი გუნდის ფარული ძალა იკრიბება და ვისიც მეტია, ის იგებს. ძალა არავის ჩანს 🤫
-        </p>
-        {poolSize !== null && <p className="font-mono" style={{ fontSize: 12, margin: '6px 0 0', color: C.gold }} data-testid="auc-pool-size">📋 სიაში {poolSize} მოთამაშეა</p>}
-      </Card>
-      <SettingsPanel room={room} isHost={isHost && !amSpectator} />
-      <div className="flex flex-col" style={{ gap: 6 }}>
-        {isHost && !amSpectator && free > 0 && <div className="flex justify-center"><AddBotButton onAdd={() => useAucStore.getState().addBot()} accent={C.gold} testId="auc-add-bot" /></div>}
-        {room.players.map(p => (
-          <Card key={p.userId} tone={p.userId === room.myUserId ? 'me' : undefined} style={{ padding: '6px 10px', opacity: p.connected ? 1 : 0.5 }}>
-            <div className="flex items-center" style={{ gap: 10 }} data-testid={`auc-lobby-${p.nickname}`}>
-              <button onClick={() => onPick(p)} aria-label={`${p.nickname} — მენიუ`} className="flex items-center flex-1 min-w-0 text-left active:scale-[.98] transition-transform" style={{ gap: 10 }}>
-                <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
-                <p className="font-display font-bold flex-1 truncate" style={{ fontSize: 14.5, margin: 0 }}><TableName userId={p.userId} name={p.nickname} />{p.userId === room.hostId ? ' 👑' : ''}{p.userId === room.myUserId ? <span className="font-mono" style={{ fontSize: 12, color: C.gold }}> · შენ</span> : null}</p>
-              </button>
-              {isHost && !amSpectator && p.bot && <BotRemove onRemove={() => useAucStore.getState().removeBot(p.userId)} testId="auc-remove-bot" />}
-              {isHost && !amSpectator && !p.bot && p.userId !== room.myUserId && p.connected && (
-                <button onClick={() => onHandOver(p)} data-testid={`auc-handover-${p.nickname}`} className="font-display font-bold active:scale-95 transition-transform" style={{ fontSize: 12, padding: '5px 9px', borderRadius: 10, color: C.ink, border: `1px solid ${C.line}`, background: 'rgba(255,210,74,.12)' }}>👑 გადაცემა</button>
-              )}
-            </div>
-          </Card>
-        ))}
-        <BotLine players={room.players} />
-        <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: 0 }}>{room.players.length}/{room.maxPlayers} · მინიმუმ 2 კაპიტანი{isHost ? ' · მოთამაშეზე დაჭერა: ჰოსტის გადაცემა / გაგდება' : ''}</p>
-      </div>
-      {error && <p className="font-mono text-center" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError} role="alert">{error}</p>}
-      {amSpectator ? <p className="font-mono text-center" style={{ fontSize: 13, color: C.mute }}>ჰოსტი დაიწყებს თამაშს…</p>
-        : isHost ? <BigButton tone="sun" onClick={start} disabled={!!room.startBlock} sub={room.startBlock ?? undefined}>💰 აუქციონის დაწყება</BigButton>
-        : <p className="font-mono text-center" style={{ fontSize: 13, color: C.mute }}>ჰოსტს ელოდები…</p>}
+      <VgWaiting prefix="auc" accent={ACCENT} accent2="#ff9f1c" room={room} players={room.players} minPlayers={2} onPick={onPick} onStart={start} error={error} clearError={clearError}
+        startLabel="💰 აუქციონის დაწყება" bots={{ add: () => useAucStore.getState().addBot(), remove: id => useAucStore.getState().removeBot(id) }}
+        chips={[{ icon: 'users', label: `${room.teamSize} მოთამაშე გუნდში` }, { label: `${room.coins} ქოინი` }, ...(poolSize !== null ? [{ label: `სიაში ${poolSize}` }] : [])]}
+        rowExtra={p => isHost && !amSpectator && !p.bot && p.userId !== room.myUserId && p.connected
+          ? <button onClick={() => onHandOver(p)} data-testid={`auc-handover-${p.nickname}`} className="font-display font-bold active:scale-95 transition-transform" style={{ fontSize: 12, minHeight: 44, padding: '5px 9px', borderRadius: 10, color: C.ink, border: `1px solid ${C.line}`, background: 'rgba(255,210,74,.12)' }}>👑 გადაცემა</button>
+          : null}
+        intro={
+          <Card style={{ padding: '10px 12px' }}>
+            <Label>როგორ ვთამაშობთ</Label>
+            <p className="font-mono" style={{ fontSize: 12, lineHeight: 1.55, margin: 0, color: C.ink }}>
+              ყველა კაპიტანია: თითოს {room.coins} ქოინი აქვს და {room.teamSize} მოთამაშე უნდა იყიდოს. სიიდან მოთამაშეებს შემთხვევით გამოიძახებენ — ვინც მეტს გადაიხდის, იმისია. ბოლოს ნაყიდი გუნდის ფარული ძალა იკრიბება და ვისიც მეტია, ის იგებს. ძალა არავის ჩანს 🤫
+            </p>
+            {poolSize !== null && <p className="font-mono" style={{ fontSize: 12, margin: '6px 0 0', color: C.gold }} data-testid="auc-pool-size">📋 სიაში {poolSize} მოთამაშეა</p>}
+          </Card>}
+        settings={<>
+          <SettingsPanel room={room} isHost={isHost && !amSpectator} />
+          {room.startBlock && isHost && <p className="font-mono text-center" style={{ fontSize: 12, color: C.gold, margin: 0 }} data-testid="auc-start-block">{room.startBlock}</p>}
+        </>} />
     </div>
   );
 }
@@ -717,7 +699,6 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   const amSpectator = isWatching(room, meId) || !!room?.amSpectator;
   const [exit, setExit] = useState(false);
   const [abortAsk, setAbortAsk] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [watchers, setWatchers] = useState(false);
   const [menuFor, setMenuFor] = useState<MenuTarget | null>(null);
   const [profileId, setProfileId] = useState<string | null>(null);
@@ -777,9 +758,9 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     return withExit(
       <Shell title="ოთახი" sub={amSpectator ? 'უყურებ და უსმენ' : 'მოიწვიე მეგობრები კოდით'} onClose={() => setExit(true)} back="door" right={<><MuteButton />{eye}</>}>
         {voiceBar}
-        {amSpectator && <div style={{ padding: '0 12px 8px' }}><SpectatorBanner accent={ACCENT} waiting={!!room?.amWaiting} /></div>}
+        <VgSeatBar store={useAucStore} accent={ACCENT} room={room} />
         <div className="flex-1 min-h-0 overflow-y-auto">
-          <Lobby room={room} isHost={isHost} amSpectator={amSpectator} copied={copied} setCopied={setCopied} start={() => { void start(); }} error={error} clearError={clearError} poolSize={poolSize} onPick={pickPlayer}
+          <Lobby room={room} isHost={isHost} amSpectator={amSpectator} start={() => { void start(); }} error={error} clearError={clearError} poolSize={poolSize} onPick={pickPlayer}
             onHandOver={p => { if (window.confirm(`ჰოსტობა გადავცე ${p.nickname}-ს? 👑`)) void transferHost(p.userId); }} />
           <div style={{ height: 60 }} />
         </div>
@@ -817,6 +798,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
         {eye}
       </div>
       {voiceBar}
+      <VgSeatBar store={useAucStore} accent={ACCENT} room={room} />
       <Faces room={room} emotes={emotes} meId={meId} onPick={pickPlayer} />
       <NewsBanner room={room} />
       {error && room.phase === 'auction' && <p className="font-mono text-center" style={{ fontSize: 12, color: C.red, margin: '0 12px 4px' }} role="alert" onClick={clearError}>{error}</p>}

@@ -352,12 +352,12 @@ export function sweepIdle(now: number = Date.now()): string[] {
 
 // ── Lists ───────────────────────────────────────────────────────────────────────
 
-export interface BxListItem { id: string; code: string; hostName: string; playerCount: number; maxPlayers: number; status: BxStatus; mode: BxMode }
+export interface BxListItem { id: string; code: string; hostName: string; playerCount: number; maxPlayers: number; status: BxStatus; mode: BxMode; target: number; arena: ArenaId }
 export interface BxWatchItem extends BxListItem { spectatorCount: number }
 
 const listItem = (m: BxMatch): BxListItem => ({
   id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
-  playerCount: present(m).length, maxPlayers: m.maxPlayers, status: m.status, mode: m.mode,
+  playerCount: present(m).length, maxPlayers: m.maxPlayers, status: m.status, mode: m.mode, target: m.target, arena: m.arena,
 });
 /** Rooms somebody can walk into: still in their lobby, with a person in them, and a seat free. */
 export function listMatches(): BxListItem[] {

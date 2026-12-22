@@ -171,14 +171,14 @@ export interface WWWListItem {
   playerCount: number;
   hostNickname: string;
   questionsCount: number;
-}
-
-/** A table that can be watched: the kit's `WatchItem` (hostName, maxPlayers, spectatorCount) and WWW's own. */
-export interface WWWWatchItem extends WWWListItem {
+  /** The kit's names (shared table entry): the same host, the table's size and its audience. */
   hostName: string;
   maxPlayers: number;
   spectatorCount: number;
 }
+
+/** A table that can be watched: the kit's `WatchItem` (hostName, maxPlayers, spectatorCount) and WWW's own. */
+export type WWWWatchItem = WWWListItem;
 
 // ── Question Bank (35 Georgian questions) ─────────────────────────────────
 const QUESTIONS: WWWQuestion[] = [
@@ -555,7 +555,10 @@ export function listMatches(): WWWListItem[] {
     id: m.id, code: m.code, status: m.status,
     playerCount: teamPlayerCount(m),
     hostNickname: m.players[m.hostId]?.nickname ?? 'Host',
+    hostName: m.players[m.hostId]?.nickname ?? 'Host',
     questionsCount: m.settings.questionsCount,
+    maxPlayers: m.settings.maxTeams * m.settings.maxPlayersPerTeam,
+    spectatorCount: watcherCount(m),
   }));
 }
 

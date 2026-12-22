@@ -158,6 +158,8 @@ export interface BxListItem {
     maxPlayers: number;
     status: BxStatus;
     mode: BxMode;
+    target: number;
+    arena: ArenaId;
 }
 export interface BxWatchItem extends BxListItem {
     spectatorCount: number;

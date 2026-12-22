@@ -1,0 +1,1 @@
+function i(t){return!t.amSpectator||t.status==="finished"||t.dissolved?{kind:"none"}:t.amWaiting?{kind:"waiting"}:(t.seatsFree??0)>0?{kind:"take",now:t.status==="waiting"}:{kind:"full"}}export{i as s};

@@ -36,9 +36,9 @@ import { RoomGuide } from '@/components/ui/GameGuide';
 import { GameResults } from '@/components/ui/GameResults';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { VoiceDisguiseButton } from '@/components/game/VoiceDisguiseButton';
-import { withPrivacy } from '@/lib/tablePrivacy';
-import { PrivateToggle } from '@/components/ui/TablePrivacy';
-import { Button, CodeInput, EmptyState, IconButton, RoomRow, StatusPill } from '@/components/ui/kit';
+import { IconButton } from '@/components/ui/kit';
+import { TableWaitingRoom } from '@/components/ui/tableEntry';
+import { WhoSaidEntry, wsBridge } from './whoSaidEntry';
 
 const ACCENT = '#a855f7';
 const GOOD = '#4dd48a';
@@ -66,18 +66,12 @@ interface State {
   reveal: Reveal | null;
   maxPlayers: number;
 }
-interface ListItem {
-  id: string; code: string; hostName: string;
-  players: number; maxPlayers: number; status: Status;
-}
 
 export function WhoSaidGame({ onClose, myName }: {
   onClose: () => void;
   myName: string;
 }) {
   const [st, setSt] = useState<State | null>(null);
-  const [rooms, setRooms] = useState<ListItem[] | null>(null);
-  const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -141,37 +135,23 @@ export function WhoSaidGame({ onClose, myName }: {
     return true;
   }, []);
 
-  const refreshRooms = useCallback(() => {
-    socket.emit('ws:list' as any, (res: any) => { if (res?.ok) setRooms(res.data); });
-  }, []);
+  useEffect(() => { wsBridge.apply = apply; return () => { if (wsBridge.apply === apply) wsBridge.apply = null; }; }, [apply]);
 
   // Rejoin whatever match this player was already in before listing anything.
   useEffect(() => {
     socket.emit('ws:resume' as any, (res: any) => {
       if (res?.ok && res.data) setSt(res.data);
-      else refreshRooms();
     });
-  }, [refreshRooms]);
+  }, []);
 
   useEffect(() => {
     const onState = (s: State) => setSt(s);
-    const onList = (l: ListItem[]) => setRooms(l);
     socket.on('ws:state' as any, onState);
-    socket.on('ws:list_update' as any, onList);
     return () => {
       socket.off('ws:state' as any, onState);
-      socket.off('ws:list_update' as any, onList);
     };
   }, []);
 
-  const create = () => {
-    setBusy(true);
-    socket.emit('ws:create' as any, withPrivacy('ws:create', { nickname: myName }), apply);
-  };
-  const join = (c: string) => {
-    setBusy(true);
-    socket.emit('ws:join' as any, { code: c, nickname: myName }, apply);
-  };
   const start = () => { setBusy(true); socket.emit('ws:start' as any, { matchId: st!.id }, apply); };
   const doneReading = () => { setBusy(true); socket.emit('ws:done_reading' as any, { matchId: st!.id }, apply); };
   const vote = (targetId: string) => { setBusy(true); socket.emit('ws:vote' as any, { matchId: st!.id, targetId }, apply); };
@@ -180,7 +160,6 @@ export function WhoSaidGame({ onClose, myName }: {
   const leave = () => {
     socket.emit('ws:leave' as any, { matchId: st?.id ?? '' }, () => {});
     setSt(null);
-    refreshRooms();
   };
 
   return createPortal(
@@ -222,7 +201,7 @@ export function WhoSaidGame({ onClose, myName }: {
           <div className="pb-2"><LiveKitVoiceBarView voice={lkVoice} /></div>
         )}
 
-        {/* ── The lobby list ───────────────────────────────────────────────── */}
+        {/* ── The lobby list: the shared table entry ───────────────────────── */}
         {!st && (
           <div className="flex-1 py-3">
             <p className="text-5xl text-center mb-3">🎙</p>
@@ -234,54 +213,18 @@ export function WhoSaidGame({ onClose, myName }: {
               ერთ მოთამაშეს ფრაზა ეგზავნება — ხმამაღლა კითხულობს,<br />
               ხმის შეცვლას ცდილობს. დანარჩენები გამოიცნობენ ვინ იყო.
             </p>
-
-            <PrivateToggle />
-            <Button block size="lg" accent={ACCENT} onClick={create} disabled={busy} data-testid="ws-new-room" style={{ background: ACCENT, color: '#0a0611', marginBottom: 12 }}>ახალი ოთახი</Button>
-
-            <div className="flex items-center gap-2 mb-5">
-              <div className="flex-1 min-w-0"><CodeInput value={code} length={5} placeholder="კოდი" accent={ACCENT} onChange={v => setCode(v.slice(0, 5))} onSubmit={() => { if (code.length >= 4) join(code); }} aria-label="შესვლა კოდით" data-testid="ws-code" /></div>
-              <Button variant="tonal" accent={ACCENT} onClick={() => join(code)} disabled={busy || code.length < 4} data-testid="ws-code-go" style={{ minHeight: 48 }}>შესვლა</Button>
-            </div>
-
-            <p className="vmk-over">ღია ოთახები</p>
-            <div className="flex flex-col gap-2">
-              {(rooms ?? []).filter(r => r.status === 'waiting').map(r => (
-                <RoomRow key={r.id} accent={ACCENT} testId="ws-room-row" title={r.hostName} code={r.code} meta={[`${r.players}/${r.maxPlayers}`]}
-                  status={<StatusPill tone="open">ლობი</StatusPill>}
-                  action={<Button variant="tonal" size="sm" accent={ACCENT} onClick={() => join(r.code)} disabled={busy} style={{ minHeight: 44 }}>შესვლა</Button>} />
-              ))}
-              {rooms !== null && rooms.filter(r => r.status === 'waiting').length === 0 && (
-                <EmptyState icon="users" accent={ACCENT} title="ღია ოთახი არ არის" text="შექმენი შენი და მეგობრებს კოდი გაუგზავნე." />
-              )}
-            </div>
+            <WhoSaidEntry onDone={() => { /* the game's state arrives through apply */ }} onRecord={() => { /* no recent list */ }} />
           </div>
         )}
 
-        {/* ── Waiting for players ──────────────────────────────────────────── */}
+        {/* ── Waiting for players: the shared waiting room ────────────────── */}
         {st?.status === 'waiting' && (
           <div className="flex-1 py-3">
-            <div className="rounded-2xl p-4 mb-4 text-center"
-              style={{ background: 'rgba(168,85,247,0.1)', border: '1px solid rgba(168,85,247,0.3)' }}>
-              <p className="font-mono text-[12px] text-white/70">ოთახის კოდი</p>
-              <p className="font-display font-black tracking-[0.3em]" style={{ fontSize: 30, color: ACCENT }}>
-                {st.code}
-              </p>
-            </div>
-            <PlayerList players={st.players} myId={myId} />
-            {isHost ? (
-              <button onClick={start} disabled={busy || st.players.filter(p => p.connected).length < 3}
-                className="w-full h-12 rounded-2xl font-display font-bold text-[15px] mt-4"
-                style={{
-                  background: st.players.filter(p => p.connected).length >= 3 ? ACCENT : 'rgba(255,255,255,0.08)',
-                  color: st.players.filter(p => p.connected).length >= 3 ? '#0a0611' : 'rgba(255,255,255,0.4)',
-                }}>
-                {st.players.filter(p => p.connected).length >= 3 ? 'დაწყება' : 'საჭიროა 3 მოთამაშე'}
-              </button>
-            ) : (
-              <p className="font-mono text-[12px] text-white/70 text-center pt-5">
-                ველოდებით წამყვანს…
-              </p>
-            )}
+            <TableWaitingRoom prefix="ws" accent={ACCENT} accent2="#6d28d9" layout="seats" rule={{ minPlayers: 3 }} hideInvite
+              code={st.code} hostId={st.hostId} myUserId={myId} maxPlayers={st.maxPlayers}
+              players={st.players.map(p => ({ userId: p.userId, nickname: p.nickname, avatar: '', avatarUrl: null, frame: null, connected: p.connected, seat: p.seat }))}
+              chips={[{ icon: 'users', label: 'ერთი კითხულობს, ყველა გამოიცნობს' }]}
+              amSpectator={false} isHost={isHost} error={null} onPick={() => { /* nothing to open */ }} onStart={start} startLabel="დაწყება" />
           </div>
         )}
 

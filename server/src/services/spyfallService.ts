@@ -137,6 +137,8 @@ export interface SpyfallPublicState {
 
 export interface SpyfallListItem {
   id: string; code: string; hostName: string; playerCount: number; maxPlayers: number; status: SpyfallStatus;
+  /** The table's settings, for the card (shared table entry). */
+  rounds: number; discussSeconds: number;
 }
 
 /** A table that can be watched: in its lobby or being played. */
@@ -186,7 +188,7 @@ const hostName = (m: SpyfallMatch): string => m.players.find(p => p.userId === m
 export function listMatches(): SpyfallListItem[] {
   return [...matches.values()].filter(m => isListed(m) && m.status === 'waiting' && hasSomeoneIn(m.players)).map(m => ({
     id: m.id, code: m.code, hostName: hostName(m),
-    playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status,
+    playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status, rounds: m.settings.rounds, discussSeconds: m.settings.discussSeconds,
   }));
 }
 
@@ -194,7 +196,7 @@ export function listMatches(): SpyfallListItem[] {
 export function listWatchable(): SpyfallWatchItem[] {
   return [...matches.values()].filter(m => isListed(m) && m.status !== 'finished' && hasSomeoneIn(m.players)).map(m => ({
     id: m.id, code: m.code, hostName: hostName(m),
-    playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status, spectatorCount: watcherCount(m),
+    playerCount: m.players.length, maxPlayers: m.maxPlayers, status: m.status, rounds: m.settings.rounds, discussSeconds: m.settings.discussSeconds, spectatorCount: watcherCount(m),
   }));
 }
 

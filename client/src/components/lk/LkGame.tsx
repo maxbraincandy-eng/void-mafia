@@ -5,7 +5,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useLkStore } from '@/store/lkStore';
 import { useGameDock } from '@/store/gameDockStore';
 import { BigButton, Card, Label, Shell } from '@/components/toko/derbyUi';
-import { OnlineHome } from './LkOnline';
+import { OnlineHome } from './lkEntry';
 import { RoomScreen } from './LkRoom';
 import { LeadersScreen } from './LkLeaders';
 import { C, ACCENT, LkIcon, PAGE_BG, LK_CSS } from './lkUi';

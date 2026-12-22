@@ -479,6 +479,8 @@ export interface TelState {
   myLaughs: number[];
   winnerIds: string[];
   startBlock: string | null;
+  /** How many seats a watcher could take: the lobby's free seats (a running game's next-game seats, where the table can wait). */
+  seatsFree: number;
   serverNow: number; engine: number;
   amSpectator: boolean; canModerate: boolean; myUserId: string;
 }
@@ -500,7 +502,7 @@ export function stateFor(m: TelMatch, viewerUserId: string, now: number = Date.n
     spectators: publicWatchers(m),
     task: t ? { kind: t.kind, text: t.text, strokes: t.strokes } : null,
     ri: m.ri, ei: m.ei, chainCount: m.chains.length, laughs, myLaughs: mine,
-    winnerIds: m.winnerIds, startBlock: m.status === 'lobby' ? startBlock(m) : null,
+    winnerIds: m.winnerIds, startBlock: m.status === 'lobby' ? startBlock(m) : null, seatsFree: m.status === 'lobby' ? Math.max(0, m.maxPlayers - m.players.length) : 0,
     serverNow: now, engine: ENGINE, ...viewerFlags(m, viewerUserId), myUserId: viewerUserId,
   };
 }

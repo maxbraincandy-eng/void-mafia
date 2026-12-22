@@ -137,6 +137,9 @@ export interface SpyfallListItem {
     playerCount: number;
     maxPlayers: number;
     status: SpyfallStatus;
+    /** The table's settings, for the card (shared table entry). */
+    rounds: number;
+    discussSeconds: number;
 }
 /** A table that can be watched: in its lobby or being played. */
 export interface SpyfallWatchItem extends SpyfallListItem {

@@ -201,6 +201,8 @@ export interface LkState {
     results: LkResultRow[] | null;
     spectators: ReturnType<typeof publicWatchers>;
     startBlock: string | null;
+    /** How many seats a watcher could take: the lobby's free seats (a running game's next-game seats, where the table can wait). */
+    seatsFree: number;
     serverNow: number;
     engine: number;
     amSpectator: boolean;

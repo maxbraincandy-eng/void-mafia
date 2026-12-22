@@ -10,9 +10,9 @@ import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { DoorButton, ExitMenu, RoomPill, toneOf } from '@/components/ui/RoomDoor';
 import { PlayerMenu, type MenuTarget } from '@/components/ui/PlayerMenu';
-import { WatchBadge, WatchersSheet, SpectatorBanner, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
+import { WatchBadge, WatchersSheet, TableToasts, useTableToasts, type Watcher, TableName } from '@/components/ui/tableUi';
 import { PlayerProfileModal } from '@/components/ui/PlayerProfileModal';
-import { GameInviteButton } from '@/components/social/GameInviteButton';
+import { VgSeatBar, VgWaiting } from '@/components/voicegames/vgEntry';
 import { toLobbyTable } from '@/store/tableChat';
 import { GameResults } from '@/components/ui/GameResults';
 import { BigButton, Card, Label } from '@/components/toko/derbyUi';
@@ -131,43 +131,32 @@ function Rules() {
 }
 
 function Lobby({ room, isHost, amSpectator, start, error, clearError, onPick }: { room: GuessState; isHost: boolean; amSpectator: boolean; start: () => void; error: string | null; clearError: () => void; onPick: (id: string) => void }) {
-  const [copied, setCopied] = useState(false);
   const { pickTeam, act } = useGuessStore.getState();
-  const free = room.maxPlayers - room.players.length;
   const mine = room.chosen[room.myUserId] ?? null;
   const undecided = room.players.filter(p => !room.chosen[p.userId]);
+  // One list of everybody (the shared waiting room); a coloured tag says which team each picked, whoever has not is put where needed at the start.
+  const seats = room.players;
   return (
     <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 18px', gap: 12 }}>
-      <button onClick={() => { try { void navigator.clipboard?.writeText(room.code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } }}
-        className="font-mono font-bold mx-auto block" data-testid="guess-room-code" style={{ fontSize: 34, letterSpacing: 10, color: ACCENT }}>{room.code}</button>
-      <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: '-6px 0 0' }}>{copied ? 'დაკოპირდა ✓' : 'დააჭირე — დაკოპირდება'}</p>
-      {!amSpectator && free > 0 && <div className="flex justify-center"><GameInviteButton game="guess" code={room.code} /></div>}
-      <Rules />
-      <div className="flex" style={{ gap: 8 }}>
-        {(['red', 'blue'] as const).map(t => (
-          <Card key={t} style={{ flex: 1, padding: '8px 8px', border: `1.5px solid ${TEAM[t].color}` }}>
-            <p className="font-display font-black text-center" style={{ fontSize: 14, margin: 0, color: TEAM[t].color }}>{TEAM[t].dot} {TEAM[t].name}</p>
-            <div className="flex flex-col" style={{ gap: 3, marginTop: 6 }}>
-              {room.teams[t].map(p => { const l = room.players.find(x => x.userId === p.id); return (
-                <button key={p.id} onClick={() => onPick(p.id)} aria-label={`${p.name} — მენიუ`} className="flex items-center justify-center min-w-0 active:scale-95 transition-transform" style={{ gap: 6, padding: '2px 0' }}>
-                  <PlayerAvatar name={p.name} avatar={l?.avatar ?? ''} avatarUrl={l?.avatarUrl ?? null} frame={l?.frame ?? null} size={26} />
-                  <span className="font-mono truncate" style={{ fontSize: 12, color: p.id === room.myUserId ? ACCENT : C.ink }}><TableName userId={p.id} name={p.name} />{p.id === room.hostId ? ' 👑' : ''}</span>
-                </button>); })}
+      <VgWaiting prefix="guess" accent={ACCENT} accent2="#4c1d95" room={room} players={seats} minPlayers={4} onPick={p => onPick(p.userId)} onStart={start} error={error} clearError={clearError}
+        startLabel="🕵️ თამაშის დაწყება"
+        rowExtra={p => { const t = room.chosen[p.userId]; return <span className="font-mono flex-shrink-0" data-testid={`guess-team-${p.nickname}`} style={{ fontSize: 12, paddingRight: 6, color: t ? TEAM[t].color : C.mute }}>{t ? `${TEAM[t].dot} ${TEAM[t].name}` : '—'}</span>; }}
+        chips={[{ icon: 'users', label: `🔴 ${room.players.filter(p => room.chosen[p.userId] === 'red').length} · 🔵 ${room.players.filter(p => room.chosen[p.userId] === 'blue').length}` }]}
+        intro={<Rules />}
+        settings={<>
+          {!amSpectator && (
+            <div className="flex" style={{ gap: 8 }}>
+              {(['red', 'blue'] as const).map(t => (
+                <button key={t} onClick={() => { void pickTeam(mine === t ? null : t); }} data-testid={`guess-join-${t}`} className="font-display font-bold flex-1 active:scale-95 transition-transform"
+                  style={{ height: 44, borderRadius: 12, fontSize: 12.5, color: mine === t ? '#fff' : TEAM[t].color, background: mine === t ? TEAM[t].color : 'transparent', border: `1px solid ${TEAM[t].color}` }}>{TEAM[t].dot} {mine === t ? '✓ აქ ვარ' : `${TEAM[t].name} — შესვლა`}</button>
+              ))}
             </div>
-            {!amSpectator && (
-              <button onClick={() => { void pickTeam(mine === t ? null : t); }} data-testid={`guess-join-${t}`} className="font-display font-bold w-full active:scale-95 transition-transform"
-                style={{ marginTop: 8, height: 44, borderRadius: 10, fontSize: 12.5, color: mine === t ? '#fff' : TEAM[t].color, background: mine === t ? TEAM[t].color : 'transparent', border: `1px solid ${TEAM[t].color}` }}>{mine === t ? '✓ აქ ვარ' : 'შესვლა'}</button>
-            )}
-          </Card>
-        ))}
-      </div>
-      {undecided.length > 0 && <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: 0 }}>ჯერ არ აურჩევიათ: {undecided.map((p, i) => <button key={p.userId} onClick={() => onPick(p.userId)} style={{ background: 'none', border: 'none', padding: 0, color: 'inherit', font: 'inherit' }}>{i ? ', ' : ''}<TableName userId={p.userId} name={p.nickname} /></button>)} — დაწყებისას თვითონ გადანაწილდებიან</p>}
-      {isHost && !amSpectator && <BigButton tone="ghost" small onClick={() => { void act('shuffle'); }}>🔀 გუნდების არევა</BigButton>}
-      <Settings room={room} isHost={isHost && !amSpectator} />
-      {error && <p className="font-mono text-center" style={{ fontSize: 12, color: C.red, margin: 0 }} onClick={clearError} role="alert">{error}</p>}
-      {amSpectator ? <p className="font-mono text-center" style={{ fontSize: 13, color: C.mute }}>ჰოსტი დაიწყებს თამაშს…</p>
-        : isHost ? <BigButton tone="sun" onClick={start} disabled={!!room.startBlock} sub={room.startBlock ?? `${room.players.length}/${room.maxPlayers} მოთამაშე`}>🕵️ თამაშის დაწყება</BigButton>
-        : <p className="font-mono text-center" style={{ fontSize: 13, color: C.mute }}>ჰოსტს ელოდები… ({room.players.length}/{room.maxPlayers})</p>}
+          )}
+          {undecided.length > 0 && <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: 0 }}>ჯერ არ აურჩევიათ: {undecided.map((p, i) => <button key={p.userId} onClick={() => onPick(p.userId)} style={{ background: 'none', border: 'none', padding: 0, color: 'inherit', font: 'inherit' }}>{i ? ', ' : ''}<TableName userId={p.userId} name={p.nickname} /></button>)} — დაწყებისას თვითონ გადანაწილდებიან</p>}
+          {isHost && !amSpectator && <BigButton tone="ghost" small onClick={() => { void act('shuffle'); }}>🔀 გუნდების არევა</BigButton>}
+          <Settings room={room} isHost={isHost && !amSpectator} />
+          {room.startBlock && isHost && <p className="font-mono text-center" style={{ fontSize: 12, color: C.gold, margin: 0 }} data-testid="guess-start-block">{room.startBlock}</p>}
+        </>} />
     </div>
   );
 }
@@ -357,7 +346,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     return withExit(
       <Shell title="ოთახი" sub={amSpectator ? 'უყურებ და უსმენ' : 'აირჩიე გუნდი'} onClose={() => setExit(true)} back="door" right={<>{eye}</>}>
         {voiceBar}
-        {amSpectator && <div style={{ padding: '0 12px 8px' }}><SpectatorBanner accent={ACCENT} /></div>}
+        <VgSeatBar store={useGuessStore} accent={ACCENT} room={room} canSeat={room.status === 'lobby'} />
         <div className="flex-1 min-h-0 overflow-y-auto">
           <Lobby room={room} isHost={isHost} amSpectator={amSpectator} start={() => { void start(); }} error={error} clearError={clearError} onPick={pick} />
         </div>

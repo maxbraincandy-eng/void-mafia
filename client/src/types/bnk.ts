@@ -47,6 +47,8 @@ export interface BnkState {
   ending: null | { survivors: string[] };
   spectators: Array<{ userId: string; nickname: string; avatar: string; avatarUrl: string | null; frame: string | null }>;
   startBlock: string | null;
+  /** How many seats a watcher could take (see VgSeatBar). */
+  seatsFree?: number;
   serverNow: number; engine: number;
   amWaiting?: boolean; amSpectator: boolean; canModerate: boolean; myUserId: string;
 }
