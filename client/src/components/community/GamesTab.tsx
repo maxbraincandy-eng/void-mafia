@@ -689,7 +689,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms }: { onOpenSpace?: () =>
   const tileOf = (d: GameDef) => {
     const tile = <GameTile key={d.id} d={d} at={live.people(d.id)} open={Math.max(liveCount(d), live.open(d.id))} isNew={NEW_GAMES.has(d.id)} onOpen={() => openGame(d)} />;
     // სასამართლო (the newest) and მაფიის ღამე are full-width first tiles, so the two-to-a-row pairing of every other game stays as it was.
-    return d.id === 'court' || d.id === 'mfn' ? <div key={d.id} style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'minmax(0,1fr)' }}>{tile}</div> : tile;
+    return d.id === 'mfn' ? <div key={d.id} style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'minmax(0,1fr)' }}>{tile}</div> : tile;
   };
   const grid = (items: GameDef[]) => <div className="vm-gh-grid">{items.map(tileOf)}</div>;
   const iconBtn = { width: 56, height: 56, flexShrink: 0, borderRadius: 16, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(255,255,255,0.7)' } as const;

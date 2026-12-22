@@ -86,7 +86,7 @@ test('the games added most recently are reachable', () => {
 test('სასამართლო is the first tile of the hub; მაფიის ღამე and ვოროვსკოი ალიასი follow, then ბუნკერი and აზაზელი', () => {
   assert.deepEqual(SECTION.slice(0, 5), ['court', 'mfn', 'vor', 'bnk', 'one']);
   assert.ok(CATALOGUE.includes('court'));
-  assert.ok(/d\.id === 'court' \|\| d\.id === 'mfn' \?/.test(src), 'a full-width tile, so no pair is broken');
+  assert.ok(/d\.id === 'mfn' \?/.test(src) && !/d\.id === 'court'/.test(src), 'court is an ordinary half-width tile');
   assert.ok(CATALOGUE.includes('mfn'));
   assert.ok(CATALOGUE.includes('bnk'));
   const newGames = /const NEW_GAMES = new Set\(\[([^\]]*)\]/.exec(src)?.[1] ?? '';
