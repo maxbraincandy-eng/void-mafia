@@ -1,3 +1,8 @@
+/**
+ * Ludo mini-game socket handlers.
+ * Completely separate from Mafia rooms and other mini-games.
+ */
+import { finishTable } from './services/kingStats.js';
 import { ok, err, } from './types/index.js';
 import { createMatch, getMatch, getMatchByCode, getMatchForSocket, getOpenMatches, joinMatch, doRoll, doMove, doResign, doRematch, doLeave, addChat, cleanupSocket, startMatch, PLAYER_ORDER, } from './services/ludoService.js';
 import { award } from './services/legacyService.js';
@@ -56,6 +61,14 @@ function broadcastList(io) {
     io.emit('ludo:list_update', getOpenMatches().map(toListItem));
 }
 // ── Handler Registration ───────────────────────────────────────────────
+/** The King ranking (its XP is the award() here): the winner first, the others share second. */
+function rankLudo(match, winner) {
+    if (Date.now() - match.createdAt < 60000)
+        return;
+    const seats = Object.entries(match.players).filter(([, p]) => !!p)
+        .map(([color, p]) => ({ userId: p.profileId ?? `guest_${color}`, score: color === winner ? 1 : 0, won: color === winner, bot: !!p.isBot }));
+    void finishTable({ key: `ludo:${match.id}:${match.createdAt}`, game: 'ludo', seats }).catch(e => console.warn('[ludo] not ranked:', e?.message ?? e));
+}
 export function registerLudoHandlers(io, socket) {
     socket.on('ludo:list', (cb) => {
         try {
@@ -151,6 +164,7 @@ export function registerLudoHandlers(io, socket) {
                         award({ userId: side.profileId, source: 'ludo', amount: color === result.winnerColor ? 25 : 8, reason: color === result.winnerColor ? 'win' : 'played' });
                     }
                 }
+                rankLudo(match, result.winnerColor);
                 broadcastList(io);
             }
             broadcastState(io, match);
@@ -167,6 +181,8 @@ export function registerLudoHandlers(io, socket) {
             if (!match)
                 return cb(err('Match not found.'));
             if (match.status === 'finished') {
+                if (winnerColor)
+                    rankLudo(match, winnerColor);
                 for (const color of PLAYER_ORDER) {
                     const side = match.players[color];
                     if (side?.profileId) {

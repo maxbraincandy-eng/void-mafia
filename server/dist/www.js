@@ -1,3 +1,12 @@
+/**
+ * "What? Where? When?" (რა? სად? როდის?) team quiz game socket handlers.
+ *
+ * Who is who at the table, and why the host leaving ends the game, is at the top of services/wwwService.ts.
+ * Watching, removing, handing over and waking up are answered by the shared table kit (registerTableExtras,
+ * `www:spectate|watch_list|kick|transfer_host|nudge`) through the adapter below.
+ */
+import { trackCompletion } from './services/gameProgressService.js';
+import { KING_ADAPTERS } from './services/kingAdapters.js';
 import { ok, err } from './types/index.js';
 import { createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveMatch, leaveSpectator, isWatching, assignCaptain, setRole, setQuestionCount, startMatch, advanceToDiscussion, submitAnswer, judgeAnswer, nextQuestion, sendChat, seesChat, disconnectSocket, endIfHostGone, resumeForUser, kickFromTable, transferHost, nudge, tableOf, tableView, toPublic, autoAdvanceToJudging, HOST_GRACE_MS, allMatches, rematch, } from './services/wwwService.js';
 import { voiceJoin, voiceLeave, voiceGetMatchId } from './services/wwwVoiceService.js';
@@ -14,6 +23,7 @@ const everyone = (m) => [...Object.values(m.players), ...m.spectators];
  * receiving it (and is put back in the table's socket.io room, which the voice signalling uses).
  */
 function broadcast(io, m) {
+    trackCompletion(KING_ADAPTERS.www, m, { flat: false });
     emitToPlayers(io, everyone(m), 'www:state', p => toPublic(m, p.userId), (p, sid) => {
         p.socketId = sid;
         p.connected = true;

@@ -22,6 +22,8 @@ export interface UserGiftDTO {
     /** null while sealed. */
     openedAt: number | null;
     hidden: boolean;
+    /** Shown in the header of the owner's profile (at most MAX_PINNED). */
+    pinned: boolean;
     toUser: string;
     /** null when the viewer may not know (an anonymous gift seen by a stranger). */
     senderId: string | null;
@@ -75,6 +77,11 @@ export declare function openAllGifts(userId: string, now?: number): Promise<{
 export declare function getCollection(userId: string): Promise<UserGiftDTO[]>;
 /** Show or hide one opened gift on the public display. A sealed gift cannot be toggled (it is not displayed anyway). */
 export declare function setGiftHidden(userId: string, giftRowId: string, hidden: boolean): Promise<UserGiftDTO>;
+export declare const MAX_PINNED = 3;
+/** Puts a gift in the header of your own profile, or takes it out. Your own, opened, shown, and at most three. */
+export declare function setGiftPinned(userId: string, giftRowId: string, pinned: boolean, now?: number): Promise<UserGiftDTO>;
+/** The favourites of a player, as `viewerId` may see them, in the order they were pinned. */
+export declare function getPinnedGifts(targetId: string, viewerId: string | null): Promise<UserGiftDTO[]>;
 /**
  * The gifts on a player's display, as `viewerId` may see them: opened only; hidden ones only for the player
  * themself (flagged `hidden`); an anonymous gift's sender masked for everyone but the recipient and staff.

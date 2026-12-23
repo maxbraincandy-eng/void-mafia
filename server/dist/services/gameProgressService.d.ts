@@ -14,6 +14,9 @@
  * match reaches a natural end and turns it into one completion event per
  * eligible player.
  *
+ * A finished game also goes to the King funnel (kingStats.finishTable). A player who got King points is paid in
+ * XP through those (3 XP a point) and not the flat amount below, so no game pays twice.
+ *
  * `recordCompletion` is the only writer. One transaction claims the
  * completion, pays the XP, writes the ledger and advances the quest; a replay
  * of the same event conflicts on the claim and changes nothing.
@@ -68,9 +71,20 @@ interface Seat {
     userId: string;
     won: boolean;
     present: boolean;
+    score?: number;
+    bot?: boolean;
 }
-interface Adapter<M> {
-    game: GameId;
+export interface Adapter<M> {
+    /** A `GameId` for the games `recordCompletion` pays; the King-only ones (kingAdapters.ts) have ids of their own. */
+    game: string;
+    /** King ranking: team game (winners and losers) instead of places by score. */
+    team?: boolean;
+    /** Finished, for games that do not say `status: 'finished'`. */
+    over?: (m: M) => boolean;
+    /** Back in the lobby, for games that do not say `status: 'waiting'`. */
+    idle?: (m: M) => boolean;
+    /** Shorter than this is not counted (default MIN_GAME_MS). */
+    minMs?: number;
     /** A game is under way — not the lobby, not over. */
     playing: (m: M) => boolean;
     /** Over, AND over because it was played out: a winner exists. */
@@ -80,17 +94,19 @@ interface Adapter<M> {
 }
 export declare const ADAPTERS: {
     readonly uno: {
-        game: "uno";
+        game: string;
         playing: (m: UnoMatch) => boolean;
         completed: (m: UnoMatch) => boolean;
         seats: (m: UnoMatch) => {
             userId: string;
             won: boolean;
             present: boolean;
+            score: number;
         }[];
     };
     readonly alias: {
-        game: "alias";
+        game: string;
+        team: true;
         playing: (m: AliasMatch) => boolean;
         completed: (m: AliasMatch) => boolean;
         seats: (m: AliasMatch) => {
@@ -100,7 +116,8 @@ export declare const ADAPTERS: {
         }[];
     };
     readonly blackout: {
-        game: "blackout";
+        game: string;
+        team: true;
         playing: (m: BlackoutMatch) => boolean;
         completed: (m: BlackoutMatch) => boolean;
         seats: (m: BlackoutMatch) => {
@@ -110,7 +127,8 @@ export declare const ADAPTERS: {
         }[];
     };
     readonly codenames: {
-        game: "codenames";
+        game: string;
+        team: true;
         playing: (m: CnMatch) => boolean;
         completed: (m: CnMatch) => boolean;
         seats: (m: CnMatch) => {
@@ -120,27 +138,31 @@ export declare const ADAPTERS: {
         }[];
     };
     readonly draw: {
-        game: "draw";
+        game: string;
         playing: (m: DrawMatch) => boolean;
         completed: (m: DrawMatch) => boolean;
         seats: (m: DrawMatch) => {
             userId: string;
             won: boolean;
             present: boolean;
+            score: number;
         }[];
     };
     readonly lies: {
-        game: "lies";
+        game: string;
         playing: (m: LiesMatch) => boolean;
         completed: (m: LiesMatch) => boolean;
         seats: (m: LiesMatch) => {
             userId: string;
             won: boolean;
             present: boolean;
+            score: number;
+            bot: boolean | undefined;
         }[];
     };
     readonly spyfall: {
-        game: "spyfall";
+        game: string;
+        team: true;
         playing: (m: SpyfallMatch) => boolean;
         completed: (m: SpyfallMatch) => boolean;
         seats: (m: SpyfallMatch) => {
@@ -150,13 +172,14 @@ export declare const ADAPTERS: {
         }[];
     };
     readonly whosaid: {
-        game: "whosaid";
+        game: string;
         playing: (m: WhoSaidMatch) => boolean;
         completed: (m: WhoSaidMatch) => boolean;
         seats: (m: WhoSaidMatch) => {
             userId: string;
             won: boolean;
             present: boolean;
+            score: number;
         }[];
     };
 };
@@ -167,13 +190,18 @@ export declare const ADAPTERS: {
  */
 export declare function observe<M extends {
     id: string;
-    status: string;
+    status?: string;
 }>(a: Adapter<M>, m: M, now?: number): GameCompletion[];
-/** `observe`, then record each event. For `broadcastState`: never throws, never waits. */
+/**
+ * `observe`, then the King funnel and the XP record for each event. For `broadcastState`: never throws, never waits.
+ * `flat: false` — games that pay XP through King points only (they never paid a flat amount).
+ */
 export declare function trackCompletion<M extends {
     id: string;
-    status: string;
-}>(a: Adapter<M>, m: M): void;
+    status?: string;
+}>(a: Adapter<M>, m: M, opts?: {
+    flat?: boolean;
+}): void;
 /** For tests: forget every match. */
 export declare function __resetTracking(): void;
 /**
@@ -187,6 +215,8 @@ export declare function __resetTracking(): void;
  * The claim in `legacy_xp_grants` is the idempotency key. It is the table the
  * ledger already uses for "at most once ever", so no schema change was needed.
  */
-export declare function recordCompletion(ev: GameCompletion): Promise<CompletionResult>;
+export declare function recordCompletion(ev: GameCompletion, opts?: {
+    paidByKing?: boolean;
+}): Promise<CompletionResult>;
 export {};
 //# sourceMappingURL=gameProgressService.d.ts.map

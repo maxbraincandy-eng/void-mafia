@@ -1,4 +1,7 @@
 import { ProfileGifts, MyGifts } from '@/components/gifts/ProfileGifts';
+import { levelInfo, RingAvatar } from '@/components/profile/LevelRing';
+import { LevelStrip } from '@/components/profile/LevelStrip';
+import { useProfileSummary } from '@/components/profile/useProfileSummary';
 import { useState, useEffect, useRef } from 'react';
 import { mentionsToPlain } from '@/utils/mentions';
 import { useMentions, MentionPicker } from '@/components/community/MentionPicker';
@@ -519,6 +522,7 @@ interface Props {
 }
 
 export function CommunityProfilePage({ profileId, onBack, onNavigate }: Props) {
+  const { summary } = useProfileSummary(profileId);
   const t = useT();
   const currentUser = useAuthStore(s => s.profile);
   const uploadAvatar = useAuthStore(s => s.uploadAvatar);
@@ -745,15 +749,16 @@ export function CommunityProfilePage({ profileId, onBack, onNavigate }: Props) {
           <div className="relative z-10 flex items-end gap-3 -mt-9 mb-3 px-1">
             <div
               className={`flex-shrink-0 rounded-full relative ${isMrMax ? 'ring-2 ring-yellow-400/60 ring-offset-2 ring-offset-[#03000d]' : ''}`}
-              style={{ background: '#03000d', padding: 3 }}
+              style={{ background: '#03000d', padding: 3, height: 'fit-content' }}
             >
-              <Avatar avatar={profile.avatar} avatarUrl={profile.avatarUrl} size={76} />
+              <RingAvatar info={levelInfo(profile, summary)} avatar={profile.avatar} avatarUrl={profile.avatarUrl} name={profile.username} size={96} />
               {isSelf && (
                 <button
                   onClick={() => avatarFileRef.current?.click()}
                   disabled={avatarUploading}
-                  className="absolute bottom-0 right-0 w-7 h-7 rounded-full flex items-center justify-center transition-all active:scale-90"
-                  style={{ background: 'rgba(155,0,255,0.9)', border: '2px solid #03000d', fontSize: 13 }}
+                  aria-label="ფოტოს შეცვლა"
+                  className="absolute -right-2 -top-3 w-11 h-11 rounded-full flex items-center justify-center transition-all active:scale-90"
+                  style={{ background: 'rgba(155,0,255,0.9)', border: '2px solid #03000d', fontSize: 16 }}
                 >
                   {avatarUploading ? <span className="text-white" style={{ fontSize: 10 }}>…</span> : <span>📷</span>}
                 </button>
@@ -775,18 +780,14 @@ export function CommunityProfilePage({ profileId, onBack, onNavigate }: Props) {
                 {verifiedTier && <VerifiedBadge size={18} tone={verifiedTier === 'owner' ? 'owner' : 'staff'} />}
               </div>
               <div className="flex items-center gap-2 mt-0.5">
-                <span
-                  className="font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-full"
-                  style={{ fontSize: 12, background: 'rgba(155,0,255,0.15)', color: '#c084fc', border: '1px solid rgba(155,0,255,0.3)' }}
-                >
-                  {t.community.profile.level} {profile.level}
-                </span>
                 {profile.publicId && (
                   <span className="font-mono text-white/25" style={{ fontSize: 12 }}>#{profile.publicId}</span>
                 )}
               </div>
             </div>
           </div>
+
+          <div className="mb-3 px-1"><LevelStrip info={levelInfo(profile, summary)} summary={summary} /></div>
 
           {/* Badges */}
           {profile.badges?.length > 0 && (

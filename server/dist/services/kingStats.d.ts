@@ -9,6 +9,10 @@
  *   daily cap      at most DAILY_CAP (800) points per player per UTC day, so nobody can farm it
  * Bots earn nothing and unknown users (guests) are skipped.
  *
+ * XP: every King point is also worth XP_PER_KING_POINT account XP (convertKingXp). `king_points.xp_done` on the
+ * all-time row remembers, per game, how many points were already paid, so the live path and the start-up backfill
+ * can run any number of times. ვოროვსკოი is left out: its tables already pay XP as ალიასი tables (gameProgressService).
+ *
  * Tables, made here the first time they are needed:
  *   king_points   one row per player for all time ('all') and for the month ('YYYY-MM'): points, games, wins, by_game JSON
  *   king_daily    points granted per player per UTC day (the cap)
@@ -51,6 +55,62 @@ export interface KingAward {
 }
 /** Give one player the points of one game. Returns the points actually granted (after the daily cap). */
 export declare function awardKing(a: KingAward): Promise<number>;
+export declare const XP_PER_KING_POINT = 3;
+/** Games whose XP is paid elsewhere already (award() in their own code; ვოროვსკოი as an ალიასი table). */
+export declare const KING_XP_EXCLUDED: ReadonlySet<string>;
+export interface TableSeat {
+    userId: string;
+    won?: boolean;
+    /** Higher is better; used to rank when the game is not a team game. Equal scores share the place. */
+    score?: number;
+    /** False for somebody who was not at the table at the end. */
+    present?: boolean;
+    bot?: boolean;
+}
+export interface FinishedTable {
+    /** One game, the same every time it is reported. */
+    key: string;
+    game: string;
+    seats: TableSeat[];
+    team?: boolean;
+    at?: number;
+    /** False: classic mafia, whose history is already in game_players. */
+    log?: boolean;
+}
+/**
+ * The funnel for a finished game that has no recorder of its own: the game's own server-side result in, at most
+ * once per key. Returns the players who were given King points.
+ *
+ * Points need two different accounts still at the table, no computer player anywhere at it, and — for team
+ * games — somebody who won and somebody who did not.
+ */
+export declare function finishTable(t: FinishedTable): Promise<Set<string>>;
+/** The points per game that have not been turned into XP yet. */
+export declare function pendingKingXp(byGame: Record<string, number>, done: Record<string, number>): Array<{
+    game: string;
+    points: number;
+}>;
+/** Pays one player's unconverted King points as XP. Claim and payment are one transaction. Returns the XP paid. */
+export declare function convertKingXp(userId: string): Promise<number>;
+/** Start-up: turns all the King points collected so far into XP, once. Safe to run again. */
+export declare function backfillKingXp(): Promise<{
+    players: number;
+    xp: number;
+}>;
+export interface KingStanding {
+    points: number;
+    rank: number;
+    games: number;
+    wins: number;
+    byGame: Record<string, number>;
+}
+/** One player's own line for all time and for this month, with the rank; null when they have no points there. */
+export declare function getKingStanding(userId: string, now?: number): Promise<{
+    all: KingStanding | null;
+    season: KingStanding | null;
+    seasonKey: string;
+    daysLeft: number;
+}>;
 interface Seat {
     userId: string;
     place?: number;

@@ -54,7 +54,7 @@ async function clean() {
   await db.sql`DELETE FROM players WHERE id LIKE 'kg_test_%'`;
 }
 
-test('king db: match awards, board ranks, bots and unknown users skipped, cap holds', { skip }, async () => {
+test('king db: match awards, board ranks, bots and unknown users skipped, totals add up', { skip }, async () => {
   await K.awardKingMatch('lk', [{ userId: 'kg_test_a', place: 1 }, { userId: 'kg_test_b', place: 2 }, { userId: 'bot:x', place: 3 }, { userId: 'ghost', place: 4 }], { at: AT });
   const b = await K.getKingBoard('season', 'kg_test_b', AT);
   const mine = b.rows.filter(r => r.userId.startsWith('kg_test_'));
@@ -62,7 +62,7 @@ test('king db: match awards, board ranks, bots and unknown users skipped, cap ho
   assert.equal(mine[0]!.byGame.lk, 12);
   for (let i = 0; i < 30; i++) await K.awardKing({ userId: 'kg_test_c', game: 'trust', place: 1, at: AT });
   const c = await K.getKingBoard('all', 'kg_test_c', AT, 100);
-  assert.equal([...c.rows, c.me].find(r => r?.userId === 'kg_test_c')!.points, 200);
+  assert.equal([...c.rows, c.me].find(r => r?.userId === 'kg_test_c')!.points, 30 * 12);   // under the 800 a day
 });
 
 test('king db: settle pays top 3 once, idempotent', { skip }, async () => {
@@ -75,7 +75,7 @@ test('king db: settle pays top 3 once, idempotent', { skip }, async () => {
   const now = Date.UTC(2026, 10, 2);
   const r = await K.settleKingSeason(async (p, n) => { paid.push([p, n]); }, undefined, now);
   assert.equal(r?.season, '2026-10');
-  assert.deepEqual(paid, [['kg_test_a', 500], ['kg_test_b', 300], ['kg_test_c', 200]]);
+  assert.deepEqual(paid, [['kg_test_a', 1000], ['kg_test_b', 600], ['kg_test_c', 300]]);
   assert.equal(await K.settleKingSeason(async (p, n) => { paid.push([p, n]); }, undefined, now), null);
   assert.equal(paid.length, 3);
   await db.sql`DELETE FROM king_points WHERE season = '2026-10'`;

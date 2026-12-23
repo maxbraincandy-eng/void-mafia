@@ -2,6 +2,7 @@
  * Ludo mini-game socket handlers.
  * Completely separate from Mafia rooms and other mini-games.
  */
+import { finishTable } from './services/kingStats.js';
 import { Server, Socket } from 'socket.io';
 import {
   ServerToClientEvents, ClientToServerEvents, InterServerEvents, SocketData,
@@ -83,6 +84,14 @@ function broadcastList(io: AppServer): void {
 }
 
 // ── Handler Registration ───────────────────────────────────────────────
+/** The King ranking (its XP is the award() here): the winner first, the others share second. */
+function rankLudo(match: { id: string; createdAt: number; players: Record<string, { profileId?: string | null; isBot?: boolean } | null | undefined> }, winner: string): void {
+  if (Date.now() - match.createdAt < 60_000) return;
+  const seats = Object.entries(match.players).filter(([, p]) => !!p)
+    .map(([color, p]) => ({ userId: p!.profileId ?? `guest_${color}`, score: color === winner ? 1 : 0, won: color === winner, bot: !!p!.isBot }));
+  void finishTable({ key: `ludo:${match.id}:${match.createdAt}`, game: 'ludo', seats }).catch(e => console.warn('[ludo] not ranked:', (e as Error)?.message ?? e));
+}
+
 export function registerLudoHandlers(io: AppServer, socket: AppSocket): void {
 
   socket.on('ludo:list' as any, (cb: (res: any) => void) => {
@@ -170,6 +179,7 @@ export function registerLudoHandlers(io: AppServer, socket: AppSocket): void {
             award({ userId: side.profileId, source: 'ludo', amount: color === result.winnerColor ? 25 : 8, reason: color === result.winnerColor ? 'win' : 'played' });
           }
         }
+        rankLudo(match, result.winnerColor);
         broadcastList(io);
       }
 
@@ -185,6 +195,7 @@ export function registerLudoHandlers(io: AppServer, socket: AppSocket): void {
       if (!match) return cb(err('Match not found.'));
 
       if (match.status === 'finished') {
+        if (winnerColor) rankLudo(match, winnerColor);
         for (const color of PLAYER_ORDER) {
           const side = match.players[color];
           if (side?.profileId) {

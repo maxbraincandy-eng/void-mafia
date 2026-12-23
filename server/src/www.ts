@@ -5,6 +5,8 @@
  * Watching, removing, handing over and waking up are answered by the shared table kit (registerTableExtras,
  * `www:spectate|watch_list|kick|transfer_host|nudge`) through the adapter below.
  */
+import { trackCompletion } from './services/gameProgressService.js';
+import { KING_ADAPTERS } from './services/kingAdapters.js';
 import { Server, Socket } from 'socket.io';
 import { ServerToClientEvents, ClientToServerEvents, InterServerEvents, SocketData, ok, err } from './types/index.js';
 import {
@@ -36,6 +38,7 @@ const everyone = (m: WWWMatch): Seat[] => [...Object.values(m.players), ...m.spe
  * receiving it (and is put back in the table's socket.io room, which the voice signalling uses).
  */
 function broadcast(io: AppServer, m: WWWMatch): void {
+  trackCompletion(KING_ADAPTERS.www, m, { flat: false });
   emitToPlayers(io, everyone(m), 'www:state', p => toPublic(m, p.userId), (p, sid) => {
     p.socketId = sid;
     p.connected = true;

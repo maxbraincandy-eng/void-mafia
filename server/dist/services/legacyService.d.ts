@@ -82,6 +82,18 @@ export interface AwardResult {
  * rather than a habit.
  */
 export declare function award(ev: LegacyXPEvent): Promise<AwardResult>;
+/**
+ * `award`, for a caller that has to claim something and pay for it atomically (the King-points conversion):
+ * the XP, the level and the ledger rows commit with the claim or not at all. The level never goes down.
+ * Call `afterGrant` once the transaction has committed, for the level cosmetics.
+ */
+export declare function grantInTx(tx: any, userId: string, entries: Array<{
+    source: string;
+    amount: number;
+    reason: string;
+}>): Promise<AwardResult>;
+/** Cosmetic unlocks follow a level-up and are not part of the payment: a failure here undoes nothing. */
+export declare function afterGrant(userId: string, res: AwardResult): Promise<void>;
 export interface SourceBreakdown {
     source: string;
     label: string;

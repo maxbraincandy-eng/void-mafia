@@ -575,7 +575,7 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
         {page === 'clans'       && <PageTransition key="clans"        direction={direction}><ClansPage onBack={() => navigate('rooms')} /></PageTransition>}
         {page === 'replays'     && <PageTransition key={`replays-${initialReplayId ?? ''}`} direction={direction}><ReplaysPage initialReplayId={initialReplayId} /></PageTransition>}
         {page === 'leaderboard' && <PageTransition key="leaderboard"  direction={direction}><LeaderboardPage onBack={() => navigate('rooms')} /></PageTransition>}
-        {page === 'profile'     && <PageTransition key="profile"      direction={direction}><ProfilePage onViewReplay={navigateToReplay} /></PageTransition>}
+        {page === 'profile'     && <PageTransition key="profile"      direction={direction}><ProfilePage onViewReplay={navigateToReplay} onOpenShop={onOpenShop} /></PageTransition>}
 {page === 'economy' && isAdminUp && <PageTransition key="economy" direction={direction}><EconomyAdminPage /></PageTransition>}
       </AnimatePresence>
       {!inGame && <SideNav active={page} isMod={isMod} onChange={tab => navigate(tab)} onMoreClick={openMoreMenu} />}

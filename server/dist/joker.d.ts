@@ -1,7 +1,3 @@
-/**
- * Joker card game socket handlers.
- * Completely separate from Mafia rooms.
- */
 import { Server, Socket } from 'socket.io';
 import { ServerToClientEvents, ClientToServerEvents, InterServerEvents, SocketData } from './types/index.js';
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;

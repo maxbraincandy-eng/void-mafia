@@ -8,7 +8,10 @@ import { useSocialStore } from '@/store/socialStore';
 import type { CommunityProfileV2 } from '@/types/index';
 import { emitWithAck } from '@/lib/socket';
 import type { Res } from '@/types/index';
-import { Avatar, BadgeRow, MrMaxGlow, Spinner } from '@/components/community/shared';
+import { BadgeRow, MrMaxGlow, Spinner } from '@/components/community/shared';
+import { levelInfo, RingAvatar } from '@/components/profile/LevelRing';
+import { LevelStrip } from '@/components/profile/LevelStrip';
+import { useProfileSummary } from '@/components/profile/useProfileSummary';
 
 function parseCoverUrl(url: string): { type: 'gradient' | 'image'; src: string; posY: number } {
   if (url.startsWith('gradient:')) return { type: 'gradient', src: url.slice(9), posY: 50 };
@@ -36,6 +39,7 @@ export function ProfileModalV2({
   const [profile, setProfile] = useState<CommunityProfileV2 | null>(null);
   const [loading, setLoading] = useState(true);
   const [followBusy, setFollowBusy] = useState(false);
+  const { summary } = useProfileSummary(profileId);
 
   useEffect(() => {
     let cancelled = false;
@@ -76,51 +80,40 @@ export function ProfileModalV2({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center sm:px-4"
+      className="fixed inset-0 z-[200] flex items-center justify-center p-4"
       style={{ background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(4px)' }}
       onClick={onClose}
     >
       <motion.div
-        initial={{ y: '100%' }}
-        animate={{ y: 0 }}
-        exit={{ y: '100%' }}
+        initial={{ y: 40, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: 40, opacity: 0 }}
         transition={{ type: 'spring', damping: 32, stiffness: 340, mass: 0.8 }}
-        className="w-full sm:max-w-sm overflow-hidden"
+        className="relative w-full max-w-sm overflow-y-auto"
+        role="dialog" aria-modal="true"
         style={{
+          maxHeight: '88dvh',
           background: 'linear-gradient(180deg, #120d24 0%, #0d0a1a 100%)',
           border: '1px solid rgba(155,0,255,0.22)',
-          borderRadius: '20px 20px 0 0',
-          boxShadow: '0 -8px 40px rgba(0,0,0,0.6)',
-          paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+          borderRadius: 22,
+          boxShadow: '0 8px 40px rgba(0,0,0,0.6)',
         }}
         onClick={e => e.stopPropagation()}
       >
-        {/* Drag handle */}
-        <div className="flex justify-center pt-3 pb-1 sm:hidden">
-          <div className="w-10 h-1 rounded-full" style={{ background: 'rgba(255,255,255,0.18)' }} />
-        </div>
-        {/* Close button */}
-        <div className="flex justify-end pt-2 pr-3 pb-0">
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-full flex items-center justify-center transition-opacity active:opacity-60"
-            style={{ background: 'rgba(255,255,255,0.08)' }}
-          >
-            <span style={{ fontSize: 14, color: 'rgba(255,255,255,0.5)', lineHeight: 1 }}>✕</span>
-          </button>
-        </div>
+        <button onClick={onClose} aria-label="დახურვა" className="absolute top-2 right-2 z-20 w-11 h-11 rounded-full flex items-center justify-center active:opacity-60"
+          style={{ background: 'rgba(8,4,20,0.7)', color: 'rgba(255,255,255,0.75)' }}>✕</button>
 
         {loading ? (
           <div className="py-10 flex justify-center"><Spinner color="#9b00ff" /></div>
         ) : !profile ? (
           <div className="py-10 text-center font-mono text-sm text-white/30">Not found</div>
         ) : (
-          <div className="px-5 pt-2 pb-5">
+          <div className="px-5 pt-5 pb-5">
             {/* Cover strip */}
             {profile.coverUrl && (() => {
               const cover = parseCoverUrl(profile.coverUrl);
               return (
-              <div className="-mx-5 -mt-2 mb-4 h-20 overflow-hidden" style={{ position: 'relative' }}>
+              <div className="-mx-5 -mt-5 mb-3 h-24 overflow-hidden" style={{ position: 'relative' }}>
                 {cover.type === 'gradient' ? (
                   <div className="w-full h-full" style={{ background: cover.src }} />
                 ) : (
@@ -133,9 +126,7 @@ export function ProfileModalV2({
 
             {/* Avatar + info row */}
             <div className="relative z-10 flex items-center gap-3 mb-3">
-              <div className={isMrMax ? 'ring-2 ring-yellow-400/60 ring-offset-1 ring-offset-[#0d0a1a] rounded-full flex-shrink-0' : 'flex-shrink-0'}>
-                <Avatar avatar={profile.avatar} avatarUrl={profile.avatarUrl} size={52} />
-              </div>
+              <RingAvatar info={levelInfo(profile, summary)} avatar={profile.avatar} avatarUrl={profile.avatarUrl} name={profile.username} size={84} />
 
               <div className="min-w-0 flex-1">
                 {isMrMax ? (
@@ -147,12 +138,6 @@ export function ProfileModalV2({
                 )}
 
                 <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                  <span
-                    className="font-mono text-[12px] uppercase tracking-wider px-1.5 py-0.5 rounded-full"
-                    style={{ background: 'rgba(155,0,255,0.15)', color: '#c084fc', border: '1px solid rgba(155,0,255,0.3)' }}
-                  >
-                    {t.community.profile.level} {profile.level}
-                  </span>
                   {profile.clanTag && (
                     <span className="font-mono text-[12px] text-white/35">[{profile.clanTag}]</span>
                   )}
@@ -166,6 +151,8 @@ export function ProfileModalV2({
                 )}
               </div>
             </div>
+
+            <div className="mb-3"><LevelStrip info={levelInfo(profile, summary)} summary={summary} /></div>
 
             {/* Bio */}
             {profile.bio && (

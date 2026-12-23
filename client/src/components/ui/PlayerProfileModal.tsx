@@ -17,33 +17,35 @@ import type { Res, PublicProfileFull, FriendshipStatus, PlayerRoleStats, Moderat
 import {
   getFrameById, getTitleById, getWallpaperById, getBorderById, getNameColorById, nameColorGlow,
   FRAMES, TITLES, BORDERS, WALLPAPERS, ROLE_SKINS, NAME_COLORS,
-  RARITY_COLOR, RARITY_LABEL, type CosmeticRarity,
+  RARITY_COLOR, type CosmeticRarity,
 } from '@/constants/cosmetics';
 import type { ProfileCardData } from '@/components/ui/ProfileCard';
-import { MAX_LEVEL, xpForLevel, xpForNextLevel, levelColor } from '@/lib/level';
-import { tNow } from '@/store/langStore';
+import { levelInfo, RingAvatar } from '@/components/profile/LevelRing';
+import { LevelStrip } from '@/components/profile/LevelStrip';
+import { useProfileSummary } from '@/components/profile/useProfileSummary';
+import { ACHIEVEMENT_KA, CLAN_ROLE_KA, dateKa, itemName, RARITY_KA, TEAM_KA } from '@/components/profile/logic';
 
 const MOD_RANK: Record<ModeratorLevel, number> = { moderator: 0, senior_moderator: 1, admin: 2, owner: 3 };
 function modRank(lvl: ModeratorLevel | null | undefined) { return lvl ? (MOD_RANK[lvl] ?? -1) : -1; }
 
 const WARN_CATEGORIES: { value: WarnCategory; label: string }[] = [
-  { value: 'offensive_language',      label: 'Offensive Language' },
-  { value: 'voice_abuse',             label: 'Voice Abuse' },
-  { value: 'spam',                    label: 'Spam' },
-  { value: 'game_sabotage',           label: 'Game Sabotage' },
-  { value: 'harassment',              label: 'Harassment' },
-  { value: 'inappropriate_avatar_name', label: 'Inappropriate Avatar/Name' },
-  { value: 'bug_abuse',               label: 'Bug Abuse' },
-  { value: 'other',                   label: 'Other' },
+  { value: 'offensive_language',      label: 'შეურაცხმყოფელი ენა' },
+  { value: 'voice_abuse',             label: 'ხმის ბოროტად გამოყენება' },
+  { value: 'spam',                    label: 'სპამი' },
+  { value: 'game_sabotage',           label: 'თამაშის ჩაშლა' },
+  { value: 'harassment',              label: 'შევიწროება' },
+  { value: 'inappropriate_avatar_name', label: 'შეუფერებელი ფოტო/სახელი' },
+  { value: 'bug_abuse',               label: 'ბაგის გამოყენება' },
+  { value: 'other',                   label: 'სხვა' },
 ];
 
 const BAN_DURATIONS = [
-  { value: 900,     label: '15 minutes' },
-  { value: 3600,    label: '1 hour' },
-  { value: 21600,   label: '6 hours' },
-  { value: 86400,   label: '24 hours' },
-  { value: 604800,  label: '7 days' },
-  { value: -1,      label: 'Permanent (owner only)' },
+  { value: 900,     label: '15 წუთი' },
+  { value: 3600,    label: '1 საათი' },
+  { value: 21600,   label: '6 საათი' },
+  { value: 86400,   label: '24 საათი' },
+  { value: 604800,  label: '7 დღე' },
+  { value: -1,      label: 'სამუდამოდ (მხოლოდ მფლობელი)' },
 ];
 
 interface Props {
@@ -65,12 +67,12 @@ function CosmeticsShowcase({ cosmetics }: { cosmetics: import('@/types/index').P
   );
 
   const sections: { label: string; items: ShowcaseItem[] }[] = [
-    { label: 'Frames',    items: FRAMES.map(f => ({ id: f.id, name: f.name, rarity: f.rarity, swatch: f.colors })) },
-    { label: 'Borders',   items: BORDERS.map(b => ({ id: b.id, name: b.name, rarity: b.rarity, swatch: b.colors })) },
-    { label: 'Titles',    items: TITLES.map(t => ({ id: t.id, name: t.name, rarity: t.rarity, swatch: [t.color, t.color] })) },
-    { label: 'Wallpapers',items: WALLPAPERS.map(w => ({ id: w.id, name: w.name, rarity: w.rarity, swatch: [w.accent, w.accent] })) },
-    { label: 'Role Skins',items: ROLE_SKINS.map(s => ({ id: s.id, name: s.name, rarity: s.rarity, swatch: [s.c1, s.c2] })) },
-    { label: 'Name Colors',items: NAME_COLORS.map(n => ({ id: n.id, name: n.name, rarity: n.rarity, swatch: [n.color, n.color] })) },
+    { label: 'ჩარჩოები',    items: FRAMES.map(f => ({ id: f.id, name: f.name, rarity: f.rarity, swatch: f.colors })) },
+    { label: 'რგოლები',   items: BORDERS.map(b => ({ id: b.id, name: b.name, rarity: b.rarity, swatch: b.colors })) },
+    { label: 'ტიტულები',    items: TITLES.map(t => ({ id: t.id, name: t.name, rarity: t.rarity, swatch: [t.color, t.color] })) },
+    { label: 'ფონები',items: WALLPAPERS.map(w => ({ id: w.id, name: w.name, rarity: w.rarity, swatch: [w.accent, w.accent] })) },
+    { label: 'ბარათები',items: ROLE_SKINS.map(s => ({ id: s.id, name: s.name, rarity: s.rarity, swatch: [s.c1, s.c2] })) },
+    { label: 'სახელის ფერები',items: NAME_COLORS.map(n => ({ id: n.id, name: n.name, rarity: n.rarity, swatch: [n.color, n.color] })) },
   ];
 
   const ownedCount = [...unlocked].length;
@@ -78,8 +80,8 @@ function CosmeticsShowcase({ cosmetics }: { cosmetics: import('@/types/index').P
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <p className="font-mono text-[12px] text-white/30 uppercase tracking-wider">Collection</p>
-        <span className="font-mono text-[12px] text-white/25">{ownedCount} unlocked</span>
+        <p className="font-mono text-[12px] text-white/30 uppercase tracking-wider">კოლექცია</p>
+        <span className="font-mono text-[12px] text-white/25">{ownedCount} გახსნილი</span>
       </div>
       {sections.map(sec => {
         const owned = sec.items.filter(it => unlocked.has(it.id));
@@ -103,18 +105,18 @@ function CosmeticsShowcase({ cosmetics }: { cosmetics: import('@/types/index').P
                       border: `1px solid ${has ? `${rc}40` : 'rgba(255,255,255,0.05)'}`,
                       opacity: has ? 1 : 0.4,
                     }}
-                    title={`${it.name} · ${RARITY_LABEL[it.rarity]}${has ? '' : ' (locked)'}`}
+                    title={`${itemName(it)} · ${RARITY_KA[it.rarity] ?? it.rarity}${has ? '' : ' (დაკეტილი)'}`}
                   >
                     {isOn && (
                       <span className="absolute -top-1 -right-1 text-[10px] px-1 rounded-full font-mono font-bold"
-                        style={{ background: rc, color: '#03000d' }}>ON</span>
+                        style={{ background: rc, color: '#03000d' }}>✓</span>
                     )}
                     <span
                       className="w-6 h-6 rounded-full flex-shrink-0"
                       style={{ background: `linear-gradient(135deg, ${it.swatch[0]}, ${it.swatch[1]})`, boxShadow: has ? `0 0 8px ${rc}55` : 'none' }}
                     />
                     <span className="font-mono text-[10px] text-center leading-tight" style={{ color: has ? `${rc}dd` : 'rgba(255,255,255,0.3)' }}>
-                      {has ? it.name : '🔒'}
+                      {has ? itemName(it) : '🔒'}
                     </span>
                   </div>
                 );
@@ -149,7 +151,7 @@ function UserPostsList({ authorId }: { authorId: string }) {
     );
   }
   if (posts.length === 0) {
-    return <p className="text-center font-mono text-[12px] text-white/25 py-8">No posts yet</p>;
+    return <p className="text-center font-mono text-[12px] text-white/25 py-8">პოსტები ჯერ არ არის</p>;
   }
   return (
     <div className="space-y-2">
@@ -202,14 +204,14 @@ function FollowListOverlay({ profileId, mode, onClose }: { profileId: string; mo
         onClick={e => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-4 py-3 border-b border-white/8">
-          <span className="font-display font-bold text-white text-sm capitalize">{mode}</span>
-          <button onClick={onClose} className="w-7 h-7 flex items-center justify-center rounded-full text-white/30 hover:text-white/70 text-[13px]">✕</button>
+          <span className="font-display font-bold text-white text-sm">{mode === 'followers' ? 'გამომწერები' : 'გამოწერილი'}</span>
+          <button onClick={onClose} aria-label="დახურვა" className="w-11 h-11 flex items-center justify-center rounded-full text-white/40 hover:text-white/70 text-[15px]">✕</button>
         </div>
         <div className="overflow-y-auto flex-1 p-3 space-y-1.5">
           {loading ? (
             [0,1,2,3].map(i => <div key={i} className="h-11 rounded-xl animate-pulse" style={{ background: 'rgba(255,255,255,0.04)' }} />)
           ) : list.length === 0 ? (
-            <p className="text-center font-mono text-[12px] text-white/25 py-6">No {mode} yet</p>
+            <p className="text-center font-mono text-[12px] text-white/25 py-6">სია ცარიელია</p>
           ) : (
             list.map(u => (
               <div key={u.id} className="flex items-center gap-2.5 px-2 py-1.5 rounded-xl bg-white/3 border border-white/6">
@@ -219,7 +221,7 @@ function FollowListOverlay({ profileId, mode, onClose }: { profileId: string; mo
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="font-mono text-[13px] text-white/80 truncate">{u.username}</p>
-                  <p className="font-mono text-[11px] text-white/30">Lv.{u.level}{u.clanTag ? ` · [${u.clanTag}]` : ''}</p>
+                  <p className="font-mono text-[11px] text-white/30">ლეველი {u.level}{u.clanTag ? ` · [${u.clanTag}]` : ''}</p>
                 </div>
               </div>
             ))
@@ -230,15 +232,7 @@ function FollowListOverlay({ profileId, mode, onClose }: { profileId: string; mo
   );
 }
 
-function formatDate(ts: number | null | undefined) {
-  if (!ts) return '—';
-  const d = new Date(ts);
-  const now = Date.now();
-  const diff = now - ts;
-  if (diff < 86_400_000) return 'today';
-  if (diff < 172_800_000) return 'yesterday';
-  return d.toLocaleDateString();
-}
+const formatDate = (ts: number | null | undefined) => dateKa(ts);
 
 const TEAM_COLOR: Record<string, string> = {
   mafia:   '#ff1e3c',
@@ -247,10 +241,6 @@ const TEAM_COLOR: Record<string, string> = {
   cult:    '#9b00ff',
   yakuza:  '#00e5ff',
 };
-const TEAM_LABEL: Record<string, string> = {
-  mafia: 'Mafia', town: 'Town', neutral: 'Neutral', cult: 'Cult', yakuza: 'Yakuza',
-};
-
 function StatRow({ label, value }: { label: string; value: string | number }) {
   return (
     <div className="flex items-center justify-between py-1.5 border-b border-white/5 last:border-0">
@@ -271,10 +261,10 @@ function TeamBreakdown({ roleStats }: { roleStats: PlayerRoleStats }) {
           <div key={t.team} className="flex items-center gap-2 py-1">
             <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: col }} />
             <span className="font-mono text-[11px] flex-1" style={{ color: `${col}cc` }}>
-              {TEAM_LABEL[t.team] ?? t.team}
+              {TEAM_KA[t.team] ?? t.team}
             </span>
-            <span className="font-mono text-[11px] text-white/50">{t.games}g</span>
-            <span className="font-mono text-[11px] font-bold" style={{ color: `${col}cc` }}>{wr}% WR</span>
+            <span className="font-mono text-[11px] text-white/50">{t.games} თამაში</span>
+            <span className="font-mono text-[11px] font-bold" style={{ color: `${col}cc` }}>{wr}%</span>
           </div>
         );
       })}
@@ -306,6 +296,7 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
   const isMod = myRank >= 0;
   const myClanId = useAuthStore(s => s.myClanId);
   const myClanRole = useAuthStore(s => s.myClanRole);
+  const { summary } = useProfileSummary(playerId);
 
   const { openDmWith } = useSocialStore();
   const addToast = useGameStore(s => s.addToast);
@@ -353,33 +344,33 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
   const closeModPanel = useCallback(() => setModPanel(null), []);
 
   const doModWarn = useCallback(() => {
-    if (!playerId || !modReason.trim()) { addToast('Reason required', 'error'); return; }
+    if (!playerId || !modReason.trim()) { addToast('მიუთითე მიზეზი', 'error'); return; }
     setModActionLoading(true);
     socket.emit('mod:warn' as any, { targetProfileId: playerId, reason: modReason, category: modCategory }, (res: Res<null>) => {
       setModActionLoading(false);
-      if (res.ok) { addToast(`Warning sent`, 'success'); closeModPanel(); }
+      if (res.ok) { addToast('გაფრთხილება გაიგზავნა', 'success'); closeModPanel(); }
       else addToast(res.error, 'error');
     });
   }, [playerId, modReason, modCategory, addToast, closeModPanel]);
 
   const doModKick = useCallback(() => {
-    if (!playerId || !modReason.trim()) { addToast('Reason required', 'error'); return; }
+    if (!playerId || !modReason.trim()) { addToast('მიუთითე მიზეზი', 'error'); return; }
     setModActionLoading(true);
     socket.emit('mod:kick_player' as any, { targetProfileId: playerId, reason: modReason }, (res: Res<null>) => {
       setModActionLoading(false);
-      if (res.ok) { addToast(`Player kicked`, 'success'); closeModPanel(); }
+      if (res.ok) { addToast('მოთამაშე გაგდებულია', 'success'); closeModPanel(); }
       else addToast(res.error, 'error');
     });
   }, [playerId, modReason, addToast, closeModPanel]);
 
   const doModBan = useCallback(() => {
-    if (!playerId || !modReason.trim()) { addToast('Reason required', 'error'); return; }
-    if (modBanDuration === -1 && myRank < 3) { addToast('Permanent ban requires owner', 'error'); return; }
+    if (!playerId || !modReason.trim()) { addToast('მიუთითე მიზეზი', 'error'); return; }
+    if (modBanDuration === -1 && myRank < 3) { addToast('სამუდამო ბანი მხოლოდ მფლობელს შეუძლია', 'error'); return; }
     const duration = modBanDuration === -1 ? 365 * 24 * 3600 : modBanDuration;
     setModActionLoading(true);
     socket.emit('mod:ban' as any, { targetProfileId: playerId, reason: modReason, duration }, (res: Res<null>) => {
       setModActionLoading(false);
-      if (res.ok) { addToast(`Player banned`, 'success'); closeModPanel(); onClose(); }
+      if (res.ok) { addToast('მოთამაშე დაბანილია', 'success'); closeModPanel(); onClose(); }
       else addToast(res.error, 'error');
     });
   }, [playerId, modReason, modBanDuration, myRank, addToast, closeModPanel, onClose]);
@@ -418,21 +409,21 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
   };
 
   const doClanWarn = useCallback(() => {
-    if (!playerId || !clanModReason.trim()) { addToast('Reason required', 'error'); return; }
+    if (!playerId || !clanModReason.trim()) { addToast('მიუთითე მიზეზი', 'error'); return; }
     setClanModLoading(true);
     socket.emit('clanRoom:warn' as any, { targetPlayerId: playerId, reason: clanModReason }, (res: Res<null>) => {
       setClanModLoading(false);
-      if (res.ok) { addToast('Clan warning sent', 'success'); setClanModPanel(null); setClanModReason(''); }
+      if (res.ok) { addToast('კლანის გაფრთხილება გაიგზავნა', 'success'); setClanModPanel(null); setClanModReason(''); }
       else addToast(res.error, 'error');
     });
   }, [playerId, clanModReason, addToast]);
 
   const doClanKick = useCallback(() => {
-    if (!playerId || !clanModReason.trim()) { addToast('Reason required', 'error'); return; }
+    if (!playerId || !clanModReason.trim()) { addToast('მიუთითე მიზეზი', 'error'); return; }
     setClanModLoading(true);
     socket.emit('clanRoom:kick' as any, { targetPlayerId: playerId, reason: clanModReason }, (res: Res<null>) => {
       setClanModLoading(false);
-      if (res.ok) { addToast('Player removed from clan room', 'success'); setClanModPanel(null); setClanModReason(''); onClose(); }
+      if (res.ok) { addToast('მოთამაშე გაყვანილია ოთახიდან', 'success'); setClanModPanel(null); setClanModReason(''); onClose(); }
       else addToast(res.error, 'error');
     });
   }, [playerId, clanModReason, addToast, onClose]);
@@ -445,7 +436,8 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[300] bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-4"
+          className="fixed inset-0 z-[300] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          style={{ paddingTop: 'max(16px, env(safe-area-inset-top))', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
           onClick={onClose}
         >
           <motion.div
@@ -453,8 +445,9 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 60, opacity: 0 }}
             transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-            className="w-full max-w-xs glass-panel border border-neon-purple/30 rounded-2xl overflow-hidden flex flex-col"
-            style={{ maxHeight: '88vh' }}
+            className="pf pf-card w-full max-w-sm overflow-hidden flex flex-col"
+            data-testid="player-modal" role="dialog" aria-modal="true" aria-label="მოთამაშის პროფილი"
+            style={{ maxHeight: '88dvh', padding: 0, background: 'linear-gradient(180deg, #120d24, #0c0919)' }}
             onClick={e => e.stopPropagation()}
           >
             {loading && (
@@ -465,9 +458,9 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
 
             {!loading && !data && (
               <div className="p-5">
-                <p className="text-center text-white/30 font-mono text-sm py-4">Profile not found</p>
+                <p className="text-center text-white/30 font-mono text-sm py-4">პროფილი ვერ მოიძებნა</p>
                 <button onClick={onClose} className="w-full py-2 rounded-xl border border-white/10 text-white/35 font-mono text-xs">
-                  Close
+                  დახურვა
                 </button>
               </div>
             )}
@@ -478,12 +471,8 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
               const titleDef = getTitleById(profile.cosmetics?.equippedTitle ?? null);
               const wallpaperDef = getWallpaperById(profile.cosmetics?.equippedWallpaper ?? null);
               const borderDef = getBorderById(profile.cosmetics?.equippedBorder ?? null);
-              const level = profile.level ?? 1;
-              const xp = profile.xp ?? 0;
-              const xpMin = xpForLevel(level);
-              const xpMax = xpForNextLevel(level);
-              const xpPct = xpMax > xpMin ? Math.min(100, Math.round(((xp - xpMin) / (xpMax - xpMin)) * 100)) : 100;
-              const col = levelColor(level);
+              const info = levelInfo(profile, summary);
+              const col = info.color;
               const survived = roleStats?.totalSurvived ?? 0;
               const totalGames = roleStats?.totalGames ?? profile.stats.gamesPlayed;
               const survivalRate = totalGames > 0 ? Math.round((survived / totalGames) * 100) : 0;
@@ -502,61 +491,13 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                       }}
                     >
                       {/* Close button */}
-                      <button
-                        onClick={onClose}
-                        className="absolute top-3 right-3 w-7 h-7 flex items-center justify-center rounded-full transition-all text-[13px]"
-                        style={{ color: 'rgba(255,255,255,0.28)', background: 'rgba(255,255,255,0.05)' }}
-                      >✕</button>
+                      <button onClick={onClose} aria-label="დახურვა" className="pf-ibtn" style={{ position: 'absolute', top: 8, right: 8 }}>✕</button>
 
-                      {/* Avatar — centered */}
-                      <div className="flex flex-col items-center mb-2">
-                        <div className="relative">
-                          {(frameDef || borderDef) ? (
-                            <div
-                              className={`w-20 h-20 rounded-full p-[2.5px] ${borderDef ? borderDef.animationClass : ''}`}
-                              style={{
-                                background: `linear-gradient(135deg, ${(borderDef ?? frameDef)!.colors[0]}, ${(borderDef ?? frameDef)!.colors[1]})`,
-                                boxShadow: `0 0 16px ${(borderDef ?? frameDef)!.glow}`,
-                              }}>
-                              <div className="w-full h-full rounded-full overflow-hidden flex items-center justify-center text-3xl font-bold"
-                                style={{ background: 'linear-gradient(135deg,rgba(255,0,128,0.6),rgba(138,43,226,0.6))' }}>
-                                {profile.avatarUrl
-                                  ? <img src={profile.avatarUrl} alt={profile.username} className="w-full h-full object-cover" />
-                                  : profile.avatar}
-                              </div>
-                              {!borderDef && frameDef?.badge && (
-                                <span aria-hidden className="absolute -top-1 -right-1 text-[20px] leading-none"
-                                  style={{ filter: `drop-shadow(0 0 6px ${frameDef.glow})` }}>{frameDef.badge}</span>
-                              )}
-                            </div>
-                          ) : (
-                            <div
-                              className="w-20 h-20 rounded-full overflow-hidden flex items-center justify-center text-3xl font-bold"
-                              style={{
-                                background: 'linear-gradient(135deg,rgba(255,0,128,0.6),rgba(138,43,226,0.6))',
-                                border: `2px solid ${col}60`,
-                                boxShadow: `0 0 20px ${col}20`,
-                              }}
-                            >
-                              {profile.avatarUrl
-                                ? <img src={profile.avatarUrl} alt={profile.username} className="w-full h-full object-cover" />
-                                : profile.avatar}
-                            </div>
-                          )}
-                          {isOnline && (
-                            <span className="absolute bottom-1 right-1 w-3.5 h-3.5 bg-neon-green rounded-full border-2 border-void" />
-                          )}
-                          <div
-                            className="absolute -bottom-3 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full font-mono font-bold text-[11px] whitespace-nowrap"
-                            style={{ background: `${col}25`, border: `1px solid ${col}60`, color: col }}
-                          >
-                            Lv.{level}
-                          </div>
-                        </div>
-                      </div>
+                      <RingAvatar info={info} avatar={profile.avatar} avatarUrl={profile.avatarUrl} name={profile.username} size={116}
+                        online={isOnline} badge={borderDef ? undefined : frameDef?.badge} frame={borderDef ?? frameDef} />
 
                       {/* Name + badges — centered */}
-                      <div className="text-center mt-5">
+                      <div className="text-center mt-3">
                         <h3
                           className={`font-display font-bold text-[17px] leading-tight ${profile.isModerator ? 'text-neon-green' : 'text-white'}`}
                           style={{ color: getNameColorById(profile.cosmetics?.equippedNameColor ?? null) ?? undefined, textShadow: nameColorGlow(getNameColorById(profile.cosmetics?.equippedNameColor ?? null)) }}
@@ -570,7 +511,7 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                           {titleDef && (
                             <span className="font-mono text-[12px] font-bold px-1.5 py-0.5 rounded"
                               style={{ color: titleDef.color, background: `${titleDef.color}15`, border: `1px solid ${titleDef.color}40` }}>
-                              {titleDef.name}
+                              {itemName(titleDef)}
                             </span>
                           )}
                         </div>
@@ -584,31 +525,13 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                             </span>
                           )}
                           {isOnline
-                            ? <span className="text-neon-green font-mono text-[12px]">● online</span>
-                            : <span className="text-white/25 font-mono text-[12px]">Last: {formatDate(roleStats?.lastGameAt ?? profile.joinedAt)}</span>
+                            ? <span className="text-neon-green font-mono text-[12px]">● ონლაინ</span>
+                            : <span className="text-white/35 font-mono text-[12px]">ბოლოს: {formatDate(roleStats?.lastGameAt ?? profile.joinedAt)}</span>
                           }
                         </div>
                       </div>
 
-                      {/* XP bar */}
-                      <div className="mt-4">
-                        <div className="flex justify-between items-center mb-1">
-                          {level >= MAX_LEVEL
-                            ? <span className="font-mono text-[12px] uppercase tracking-widest" style={{ color: '#facc1590' }}>{tNow().uiMisc.maxLevel}</span>
-                            : <span className="font-mono text-[12px]" style={{ color: `${col}80` }}>XP {xp - xpMin} / {xpMax - xpMin}</span>
-                          }
-                          <span className="font-mono text-[12px]" style={{ color: `${col}80` }}>{xpPct}%</span>
-                        </div>
-                        <div className="h-1.5 rounded-full bg-white/6 overflow-hidden">
-                          <motion.div
-                            initial={{ width: 0 }}
-                            animate={{ width: `${xpPct}%` }}
-                            transition={{ duration: 0.6, ease: 'easeOut' }}
-                            className="h-full rounded-full"
-                            style={{ background: `linear-gradient(90deg, ${col}90, ${col})` }}
-                          />
-                        </div>
-                      </div>
+                      <div className="mt-4"><LevelStrip info={info} summary={summary} /></div>
                     </div>
 
                     <div className="px-5 pb-3 space-y-3">
@@ -620,7 +543,7 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                           className="glass-panel border border-white/6 rounded-xl py-1.5 text-center transition-all active:scale-95 disabled:opacity-60"
                         >
                           <p className="font-display font-bold text-sm text-white">{v2?.followersCount ?? '—'}</p>
-                          <p className="text-white/30 text-[11px] font-mono">Followers</p>
+                          <p className="text-white/30 text-[11px] font-mono">გამომწერი</p>
                         </button>
                         <button
                           onClick={() => v2 && setFollowList('following')}
@@ -628,11 +551,11 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                           className="glass-panel border border-white/6 rounded-xl py-1.5 text-center transition-all active:scale-95 disabled:opacity-60"
                         >
                           <p className="font-display font-bold text-sm text-white">{v2?.followingCount ?? '—'}</p>
-                          <p className="text-white/30 text-[11px] font-mono">Following</p>
+                          <p className="text-white/30 text-[11px] font-mono">გამოწერილი</p>
                         </button>
                         <div className="glass-panel border border-white/6 rounded-xl py-1.5 text-center">
                           <p className="font-display font-bold text-sm text-white">{v2?.postsCount ?? '—'}</p>
-                          <p className="text-white/30 text-[11px] font-mono">Posts</p>
+                          <p className="text-white/30 text-[11px] font-mono">პოსტი</p>
                         </div>
                       </div>
 
@@ -652,7 +575,7 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                             <button
                               key={tb.id}
                               onClick={() => setTab(tb.id)}
-                              className="flex-1 py-2 rounded-xl font-mono text-[12.5px] font-bold uppercase tracking-wider transition-all active:scale-95"
+                              className="flex-1 min-h-[44px] py-2 rounded-xl font-mono text-[12.5px] font-bold uppercase tracking-wider transition-all active:scale-95"
                               style={{
                                 background: active ? 'linear-gradient(135deg, rgba(155,0,255,0.28), rgba(0,245,255,0.16))' : 'rgba(255,255,255,0.03)',
                                 border: `1px solid ${active ? 'rgba(155,0,255,0.45)' : 'rgba(255,255,255,0.08)'}`,
@@ -681,23 +604,23 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                           <div className="flex items-center gap-2 mb-1">
                             <span className="font-mono text-neon-cyan text-xs font-bold">[{clan.tag}]</span>
                             <span className="font-mono text-white/60 text-xs truncate flex-1">{clan.name}</span>
-                            <span className="font-mono text-[12px] text-white/30 capitalize">{clan.memberRole}</span>
+                            <span className="font-mono text-[12px] text-white/30 capitalize">{CLAN_ROLE_KA[clan.memberRole] ?? clan.memberRole}</span>
                           </div>
                           <p className="font-mono text-[12px] text-white/25">
-                            Joined {new Date(clan.joinedAt).toLocaleDateString()} · {clan.memberCount} members
+                            შეუერთდა {dateKa(clan.joinedAt)} · {clan.memberCount} წევრი
                           </p>
                         </div>
                       ) : (
-                        <p className="text-center font-mono text-[12px] text-white/20 py-1">Not in a clan</p>
+                        <p className="text-center font-mono text-[12px] text-white/20 py-1">კლანში არ არის</p>
                       )}
 
                       {/* ── Stats grid ─────────────────────────── */}
                       <div className="grid grid-cols-4 gap-1.5">
                         {[
-                          { label: 'Games', value: profile.stats.gamesPlayed, color: 'text-neon-cyan' },
-                          { label: 'Wins',  value: profile.stats.wins,        color: 'text-neon-green' },
-                          { label: 'Loss',  value: profile.stats.losses,      color: 'text-neon-red/80' },
-                          { label: 'WR',    value: `${profile.stats.winRate}%`, color: 'text-neon-pink' },
+                          { label: 'თამაში', value: profile.stats.gamesPlayed, color: 'text-neon-cyan' },
+                          { label: 'მოგება',  value: profile.stats.wins,        color: 'text-neon-green' },
+                          { label: 'წაგება',  value: profile.stats.losses,      color: 'text-neon-red/80' },
+                          { label: 'წილი',    value: `${profile.stats.winRate}%`, color: 'text-neon-pink' },
                         ].map(s => (
                           <div key={s.label} className="glass-panel border border-white/5 rounded-xl p-2 text-center">
                             <p className={`font-display font-bold text-base ${s.color}`}>{s.value}</p>
@@ -724,16 +647,16 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
 
                       {/* ── Info rows ──────────────────────────── */}
                       <div className="rounded-xl border border-white/8 bg-white/3 px-3 py-1">
-                        <StatRow label="Survival" value={totalGames > 0 ? `${survived}/${totalGames} (${survivalRate}%)` : '—'} />
-                        <StatRow label="First game" value={formatDate(roleStats?.firstGameAt ?? undefined)} />
-                        <StatRow label="Last played" value={formatDate(roleStats?.lastGameAt ?? undefined)} />
-                        <StatRow label="Joined" value={new Date(profile.joinedAt).toLocaleDateString()} />
+                        <StatRow label="გადარჩენა" value={totalGames > 0 ? `${survived}/${totalGames} (${survivalRate}%)` : '—'} />
+                        <StatRow label="პირველი მაფია" value={formatDate(roleStats?.firstGameAt ?? undefined)} />
+                        <StatRow label="ბოლო მაფია" value={formatDate(roleStats?.lastGameAt ?? undefined)} />
+                        <StatRow label="შემოგვიერთდა" value={dateKa(profile.joinedAt)} />
                       </div>
 
                       {/* ── Team breakdown ─────────────────────── */}
                       {roleStats && roleStats.byTeam.length > 0 && (
                         <div className="rounded-xl border border-white/8 bg-white/3 px-3 py-2">
-                          <p className="font-mono text-[12px] text-white/30 uppercase tracking-wider mb-1.5">By Team</p>
+                          <p className="font-mono text-[12px] text-white/30 uppercase tracking-wider mb-1.5">მაფია — გუნდებით</p>
                           <TeamBreakdown roleStats={roleStats} />
                         </div>
                       )}
@@ -742,11 +665,11 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                       {achievements.length > 0 && (
                         <div className="rounded-xl border border-white/8 bg-white/3 px-3 py-2">
                           <p className="font-mono text-[12px] text-white/30 uppercase tracking-wider mb-1.5">
-                            Achievements ({achievements.length})
+                            მიღწევები ({achievements.length})
                           </p>
                           <div className="flex flex-wrap gap-1.5">
                             {achievements.slice(0, 10).map(a => (
-                              <span key={a.key} className="text-xl" title={`${a.name}: ${a.description}`}>{a.icon}</span>
+                              <span key={a.key} className="text-xl" title={`${ACHIEVEMENT_KA[a.key]?.[0] ?? a.name}: ${ACHIEVEMENT_KA[a.key]?.[1] ?? a.description}`}>{a.icon}</span>
                             ))}
                             {achievements.length > 10 && (
                               <span className="text-white/30 font-mono text-xs self-center">+{achievements.length - 10}</span>
@@ -761,7 +684,7 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                         <>
                           <button
                             onClick={handleDm}
-                            className="w-full py-2.5 rounded-xl font-mono text-sm font-bold transition-all hover:scale-[1.01] active:scale-[0.98]"
+                            className="w-full min-h-[46px] py-2.5 rounded-xl font-mono text-sm font-bold transition-all hover:scale-[1.01] active:scale-[0.98]"
                             style={{
                               background: 'rgba(155,0,255,0.12)',
                               border: '1px solid rgba(155,0,255,0.35)',
@@ -771,7 +694,7 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                               boxShadow: 'inset 0 1px 0 rgba(200,100,255,0.12)',
                             }}
                           >
-                            ✉ Send Message
+                            ✉ მიწერა
                           </button>
                         </>
                       )}
@@ -780,7 +703,7 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                       {isSelf && (
                         <button
                           onClick={() => setShowCoinHistory(true)}
-                          className="w-full py-2.5 rounded-xl font-mono text-sm font-bold transition-all hover:scale-[1.01] active:scale-[0.98]"
+                          className="w-full min-h-[46px] py-2.5 rounded-xl font-mono text-sm font-bold transition-all hover:scale-[1.01] active:scale-[0.98]"
                           style={{
                             background: 'rgba(255,180,0,0.07)',
                             border: '1px solid rgba(255,180,0,0.25)',
@@ -790,7 +713,7 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                             boxShadow: 'inset 0 1px 0 rgba(255,180,0,0.08)',
                           }}
                         >
-                          🪙 Coin History
+                          🪙 ქოინების ისტორია
                         </button>
                       )}
 
@@ -798,7 +721,7 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                       {profile.publicId != null && (
                         <button
                           onClick={() => setShowShare(true)}
-                          className="w-full py-2.5 rounded-xl font-mono text-sm font-bold transition-all hover:scale-[1.01] active:scale-[0.98]"
+                          className="w-full min-h-[46px] py-2.5 rounded-xl font-mono text-sm font-bold transition-all hover:scale-[1.01] active:scale-[0.98]"
                           style={{
                             background: 'rgba(0,229,255,0.07)',
                             border: '1px solid rgba(0,229,255,0.25)',
@@ -808,7 +731,7 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                             boxShadow: 'inset 0 1px 0 rgba(0,229,255,0.10)',
                           }}
                         >
-                          ↗ Share Profile
+                          ↗ პროფილის გაზიარება
                         </button>
                       )}
 
@@ -817,7 +740,7 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                         <button
                           onClick={handleAddFriend}
                           disabled={actionLoading || !profile.friendCode}
-                          className="w-full py-2 rounded-xl font-mono text-xs transition-all hover:scale-[1.01] active:scale-[0.98] disabled:opacity-40 disabled:scale-100"
+                          className="w-full min-h-[46px] py-2 rounded-xl font-mono text-[13px] transition-all hover:scale-[1.01] active:scale-[0.98] disabled:opacity-40 disabled:scale-100"
                           style={{
                             background: 'rgba(0,229,255,0.07)',
                             border: '1px solid rgba(0,229,255,0.28)',
@@ -826,21 +749,21 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                             WebkitBackdropFilter: 'blur(12px)',
                           }}
                         >
-                          + Add Friend
+                          + მეგობრად დამატება
                         </button>
                       )}
                       {!isSelf && friendshipStatus === 'pending_sent' && (
-                        <button disabled className="w-full py-2 rounded-xl border border-white/10 text-white/30 font-mono text-xs opacity-50 cursor-not-allowed"
+                        <button disabled className="w-full min-h-[46px] py-2 rounded-xl border border-white/10 text-white/30 font-mono text-[13px] opacity-50 cursor-not-allowed"
                           style={{ background: 'rgba(8,4,20,0.85)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)' }}
                         >
-                          Request Sent
+                          მოთხოვნა გაგზავნილია
                         </button>
                       )}
                       {!isSelf && friendshipStatus === 'pending_received' && (
                         <button
                           onClick={handleAcceptFriend}
                           disabled={actionLoading}
-                          className="w-full py-2 rounded-xl font-mono text-xs transition-all hover:scale-[1.01] active:scale-[0.98] disabled:opacity-40"
+                          className="w-full min-h-[46px] py-2 rounded-xl font-mono text-[13px] transition-all hover:scale-[1.01] active:scale-[0.98] disabled:opacity-40"
                           style={{
                             background: 'rgba(0,255,136,0.08)',
                             border: '1px solid rgba(0,255,136,0.30)',
@@ -849,14 +772,14 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                             WebkitBackdropFilter: 'blur(12px)',
                           }}
                         >
-                          ✓ Accept Friend Request
+                          ✓ მეგობრობის მიღება
                         </button>
                       )}
                       {!isSelf && friendshipStatus === 'accepted' && (
                         <button
                           onClick={handleRemoveFriend}
                           disabled={actionLoading}
-                          className="w-full py-2 rounded-xl font-mono text-xs transition-all hover:scale-[1.01] active:scale-[0.98] disabled:opacity-40"
+                          className="w-full min-h-[46px] py-2 rounded-xl font-mono text-[13px] transition-all hover:scale-[1.01] active:scale-[0.98] disabled:opacity-40"
                           style={{
                             background: 'rgba(255,30,60,0.06)',
                             border: '1px solid rgba(255,30,60,0.20)',
@@ -865,7 +788,7 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                             WebkitBackdropFilter: 'blur(12px)',
                           }}
                         >
-                          Remove Friend
+                          მეგობრებიდან წაშლა
                         </button>
                       )}
 
@@ -876,9 +799,9 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                         return (
                           <div className="rounded-xl border border-yellow-400/15 bg-yellow-400/5 p-3">
                             <div className="flex items-center gap-2 mb-2">
-                              <span className="text-yellow-400/70 text-[12px] font-mono uppercase tracking-widest font-bold">🛡 Mod Actions</span>
+                              <span className="text-yellow-400/70 text-[12px] font-mono uppercase tracking-widest font-bold">🛡 მოდერაცია</span>
                               {!canAct && (
-                                <span className="text-white/20 text-[12px] font-mono">(rank protected)</span>
+                                <span className="text-white/20 text-[12px] font-mono">(რანგით დაცული)</span>
                               )}
                             </div>
                             {!modPanel ? (
@@ -886,24 +809,24 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                                 <button
                                   disabled={!canAct}
                                   onClick={() => openModPanel('warn')}
-                                  className="px-2 py-1 text-[12px] font-mono uppercase rounded-lg border border-yellow-400/30 text-yellow-400 hover:bg-yellow-400/10 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+                                  className="px-2.5 min-h-[44px] text-[12px] font-mono rounded-lg border border-yellow-400/30 text-yellow-400 hover:bg-yellow-400/10 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
                                 >
-                                  ⚠ Warn
+                                  ⚠ გაფრთხილება
                                 </button>
                                 <button
                                   disabled={!canAct}
                                   onClick={() => openModPanel('kick')}
-                                  className="px-2 py-1 text-[12px] font-mono uppercase rounded-lg border border-orange-400/30 text-orange-400 hover:bg-orange-400/10 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+                                  className="px-2.5 min-h-[44px] text-[12px] font-mono rounded-lg border border-orange-400/30 text-orange-400 hover:bg-orange-400/10 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
                                 >
-                                  ⬆ Kick
+                                  ⬆ გაგდება
                                 </button>
                                 {myRank >= 1 && (
                                   <button
                                     disabled={!canAct}
                                     onClick={() => openModPanel('ban')}
-                                    className="px-2 py-1 text-[12px] font-mono uppercase rounded-lg border border-neon-red/30 text-neon-red hover:bg-neon-red/10 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+                                    className="px-2.5 min-h-[44px] text-[12px] font-mono rounded-lg border border-neon-red/30 text-neon-red hover:bg-neon-red/10 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
                                   >
-                                    🔨 Ban
+                                    🔨 ბანი
                                   </button>
                                 )}
                               </div>
@@ -922,14 +845,14 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                                   type="text"
                                   value={modReason}
                                   onChange={e => setModReason(e.target.value)}
-                                  placeholder="Reason…"
+                                  placeholder="მიზეზი…"
                                   className="w-full bg-void-50/80 border border-yellow-400/20 rounded-lg px-2 py-1.5 text-xs text-white font-mono placeholder-white/25 focus:outline-none focus:border-yellow-400/40"
                                 />
                                 <div className="flex gap-1">
-                                  <button onClick={closeModPanel} className="flex-1 py-1.5 text-[12px] font-mono border border-white/10 text-white/40 rounded-lg hover:text-white/60">Cancel</button>
+                                  <button onClick={closeModPanel} className="flex-1 py-1.5 text-[12px] font-mono border border-white/10 text-white/40 rounded-lg hover:text-white/60">გაუქმება</button>
                                   <button onClick={doModWarn} disabled={modActionLoading || !modReason.trim()}
                                     className="flex-1 py-1.5 text-[12px] font-mono font-bold border border-yellow-400/30 bg-yellow-400/10 text-yellow-400 rounded-lg hover:bg-yellow-400/20 disabled:opacity-40">
-                                    {modActionLoading ? '…' : 'Send Warning'}
+                                    {modActionLoading ? '…' : 'გაფრთხილება'}
                                   </button>
                                 </div>
                               </div>
@@ -939,15 +862,15 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                                   type="text"
                                   value={modReason}
                                   onChange={e => setModReason(e.target.value)}
-                                  placeholder="Kick reason…"
+                                  placeholder="გაგდების მიზეზი…"
                                   className="w-full bg-void-50/80 border border-orange-400/20 rounded-lg px-2 py-1.5 text-xs text-white font-mono placeholder-white/25 focus:outline-none focus:border-orange-400/40"
                                 />
-                                <p className="text-white/30 text-[12px] font-mono">Player will be removed from room and voice.</p>
+                                <p className="text-white/30 text-[12px] font-mono">მოთამაშე ოთახიდან და ხმიდან გავა.</p>
                                 <div className="flex gap-1">
-                                  <button onClick={closeModPanel} className="flex-1 py-1.5 text-[12px] font-mono border border-white/10 text-white/40 rounded-lg hover:text-white/60">Cancel</button>
+                                  <button onClick={closeModPanel} className="flex-1 py-1.5 text-[12px] font-mono border border-white/10 text-white/40 rounded-lg hover:text-white/60">გაუქმება</button>
                                   <button onClick={doModKick} disabled={modActionLoading || !modReason.trim()}
                                     className="flex-1 py-1.5 text-[12px] font-mono font-bold border border-orange-400/30 bg-orange-400/10 text-orange-400 rounded-lg hover:bg-orange-400/20 disabled:opacity-40">
-                                    {modActionLoading ? '…' : 'Kick Player'}
+                                    {modActionLoading ? '…' : 'გაგდება'}
                                   </button>
                                 </div>
                               </div>
@@ -957,7 +880,7 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                                   type="text"
                                   value={modReason}
                                   onChange={e => setModReason(e.target.value)}
-                                  placeholder="Ban reason…"
+                                  placeholder="ბანის მიზეზი…"
                                   className="w-full bg-void-50/80 border border-neon-red/20 rounded-lg px-2 py-1.5 text-xs text-white font-mono placeholder-white/25 focus:outline-none focus:border-neon-red/40"
                                 />
                                 <select
@@ -970,10 +893,10 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                                   ))}
                                 </select>
                                 <div className="flex gap-1">
-                                  <button onClick={closeModPanel} className="flex-1 py-1.5 text-[12px] font-mono border border-white/10 text-white/40 rounded-lg hover:text-white/60">Cancel</button>
+                                  <button onClick={closeModPanel} className="flex-1 py-1.5 text-[12px] font-mono border border-white/10 text-white/40 rounded-lg hover:text-white/60">გაუქმება</button>
                                   <button onClick={doModBan} disabled={modActionLoading || !modReason.trim()}
                                     className="flex-1 py-1.5 text-[12px] font-mono font-bold border border-neon-red/30 bg-neon-red/10 text-neon-red rounded-lg hover:bg-neon-red/20 disabled:opacity-40">
-                                    {modActionLoading ? '…' : 'Ban Player'}
+                                    {modActionLoading ? '…' : 'დაბანა'}
                                   </button>
                                 </div>
                               </div>
@@ -986,31 +909,31 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                       {hasClanModPower && playerId !== myProfileId && (
                         <div className="rounded-xl border border-cyan-400/20 bg-cyan-400/5 p-3">
                           <div className="flex items-center gap-2 mb-2">
-                            <span className="text-cyan-400/70 text-[12px] font-mono uppercase tracking-widest font-bold">🛡 Clan Moderation</span>
+                            <span className="text-cyan-400/70 text-[12px] font-mono uppercase tracking-widest font-bold">🛡 კლანის მოდერაცია</span>
                             <span className="text-cyan-400/40 text-[12px] font-mono capitalize">{myClanRole}</span>
                           </div>
                           {!clanModPanel ? (
                             <div className="flex flex-wrap gap-1">
                               <button
                                 onClick={() => { setClanModPanel('warn'); setClanModReason(''); }}
-                                className="px-2 py-1 text-[12px] font-mono uppercase rounded-lg border border-yellow-400/30 text-yellow-400 hover:bg-yellow-400/10 transition-all"
+                                className="px-2.5 min-h-[44px] text-[12px] font-mono rounded-lg border border-yellow-400/30 text-yellow-400 hover:bg-yellow-400/10 transition-all"
                               >
-                                ⚠ Clan Warn
+                                ⚠ კლანის გაფრთხილება
                               </button>
                               {(myClanRole === 'owner' || myClanRole === 'admin') && (
                                 <button
                                   onClick={() => { setClanModPanel('kick'); setClanModReason(''); }}
-                                  className="px-2 py-1 text-[12px] font-mono uppercase rounded-lg border border-orange-400/30 text-orange-400 hover:bg-orange-400/10 transition-all"
+                                  className="px-2.5 min-h-[44px] text-[12px] font-mono rounded-lg border border-orange-400/30 text-orange-400 hover:bg-orange-400/10 transition-all"
                                 >
-                                  ⬆ Clan Kick
+                                  ⬆ კლანიდან გაგდება
                                 </button>
                               )}
                               {myClanRole === 'moderator' && (
                                 <button
                                   onClick={() => { setClanModPanel('kick'); setClanModReason(''); }}
-                                  className="px-2 py-1 text-[12px] font-mono uppercase rounded-lg border border-orange-400/30 text-orange-400 hover:bg-orange-400/10 transition-all"
+                                  className="px-2.5 min-h-[44px] text-[12px] font-mono rounded-lg border border-orange-400/30 text-orange-400 hover:bg-orange-400/10 transition-all"
                                 >
-                                  ⬆ Clan Kick
+                                  ⬆ კლანიდან გაგდება
                                 </button>
                               )}
                             </div>
@@ -1020,16 +943,16 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                                 type="text"
                                 value={clanModReason}
                                 onChange={e => setClanModReason(e.target.value)}
-                                placeholder="Reason for clan warning…"
+                                placeholder="გაფრთხილების მიზეზი…"
                                 maxLength={300}
                                 className="w-full bg-void-50/80 border border-yellow-400/20 rounded-lg px-2 py-1.5 text-xs text-white font-mono placeholder-white/25 focus:outline-none focus:border-yellow-400/40"
                               />
-                              <p className="text-white/30 text-[12px] font-mono">Warning will show clan name and your role.</p>
+                              <p className="text-white/30 text-[12px] font-mono">გაფრთხილებაში გამოჩნდება კლანი და შენი როლი.</p>
                               <div className="flex gap-1">
-                                <button onClick={() => setClanModPanel(null)} className="flex-1 py-1.5 text-[12px] font-mono border border-white/10 text-white/40 rounded-lg hover:text-white/60">Cancel</button>
+                                <button onClick={() => setClanModPanel(null)} className="flex-1 py-1.5 text-[12px] font-mono border border-white/10 text-white/40 rounded-lg hover:text-white/60">გაუქმება</button>
                                 <button onClick={doClanWarn} disabled={clanModLoading || !clanModReason.trim()}
                                   className="flex-1 py-1.5 text-[12px] font-mono font-bold border border-yellow-400/30 bg-yellow-400/10 text-yellow-400 rounded-lg hover:bg-yellow-400/20 disabled:opacity-40">
-                                  {clanModLoading ? '…' : 'Send Warning'}
+                                  {clanModLoading ? '…' : 'გაფრთხილება'}
                                 </button>
                               </div>
                             </div>
@@ -1039,16 +962,16 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                                 type="text"
                                 value={clanModReason}
                                 onChange={e => setClanModReason(e.target.value)}
-                                placeholder="Reason for clan kick…"
+                                placeholder="გაგდების მიზეზი…"
                                 maxLength={300}
                                 className="w-full bg-void-50/80 border border-orange-400/20 rounded-lg px-2 py-1.5 text-xs text-white font-mono placeholder-white/25 focus:outline-none focus:border-orange-400/40"
                               />
-                              <p className="text-white/30 text-[12px] font-mono">Player will be removed from this clan room only.</p>
+                              <p className="text-white/30 text-[12px] font-mono">მოთამაშე მხოლოდ ამ კლანის ოთახიდან გავა.</p>
                               <div className="flex gap-1">
-                                <button onClick={() => setClanModPanel(null)} className="flex-1 py-1.5 text-[12px] font-mono border border-white/10 text-white/40 rounded-lg hover:text-white/60">Cancel</button>
+                                <button onClick={() => setClanModPanel(null)} className="flex-1 py-1.5 text-[12px] font-mono border border-white/10 text-white/40 rounded-lg hover:text-white/60">გაუქმება</button>
                                 <button onClick={doClanKick} disabled={clanModLoading || !clanModReason.trim()}
                                   className="flex-1 py-1.5 text-[12px] font-mono font-bold border border-orange-400/30 bg-orange-400/10 text-orange-400 rounded-lg hover:bg-orange-400/20 disabled:opacity-40">
-                                  {clanModLoading ? '…' : 'Kick from Clan Room'}
+                                  {clanModLoading ? '…' : 'გაგდება ოთახიდან'}
                                 </button>
                               </div>
                             </div>
@@ -1070,7 +993,7 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                         {!isSelf && (
                         <button
                           onClick={() => setShowReport(true)}
-                          className="flex-1 py-2 rounded-xl font-mono text-[12px] transition-all hover:scale-[1.01] active:scale-[0.98]"
+                          className="flex-1 min-h-[44px] py-2 rounded-xl font-mono text-[12px] transition-all hover:scale-[1.01] active:scale-[0.98]"
                           style={{
                             background: 'rgba(255,30,60,0.05)',
                             border: '1px solid rgba(255,30,60,0.15)',
@@ -1081,12 +1004,12 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                           onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = 'rgba(255,60,80,0.6)'; (e.currentTarget as HTMLButtonElement).style.borderColor = 'rgba(255,30,60,0.3)'; }}
                           onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.color = 'rgba(255,255,255,0.22)'; (e.currentTarget as HTMLButtonElement).style.borderColor = 'rgba(255,30,60,0.15)'; }}
                         >
-                          Report
+                          გასაჩივრება
                         </button>
                         )}
                         <button
                           onClick={onClose}
-                          className="flex-1 py-2 rounded-xl font-mono text-xs transition-all hover:scale-[1.01] active:scale-[0.98]"
+                          className="flex-1 min-h-[44px] py-2 rounded-xl font-mono text-xs transition-all hover:scale-[1.01] active:scale-[0.98]"
                           style={{
                             background: 'rgba(255,255,255,0.04)',
                             border: '1px solid rgba(255,255,255,0.10)',
@@ -1095,7 +1018,7 @@ export function PlayerProfileModal({ playerId, onClose }: Props) {
                             WebkitBackdropFilter: 'blur(8px)',
                           }}
                         >
-                          Close
+                          დახურვა
                         </button>
                       </div>
                     </div>

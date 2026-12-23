@@ -8,6 +8,8 @@
  * answered by the shared kit (lib/tableSockets). A room is one socket.io room, and everybody in it — the players and
  * the watchers — is sent the same news: once a round has begun there is nothing here that one may see and another not.
  */
+import { trackCompletion } from './services/gameProgressService.js';
+import { KING_ADAPTERS } from './services/kingAdapters.js';
 import { Server, Socket } from 'socket.io';
 import {
   ServerToClientEvents, ClientToServerEvents, InterServerEvents, SocketData, ok, err,
@@ -44,6 +46,7 @@ const LIVE_EVERY_MS = 300;
 function broadcastState(io: AppServer, matchId: string): void {
   const m = getMatch(matchId);
   if (!m) return;
+  trackCompletion(KING_ADAPTERS.toko, m, { flat: false });
   // Resolved by identity, so a reconnected player keeps receiving the room — see lib/liveSocket.
   emitToPlayers(io, [...m.players, ...m.spectators], 'toko:state', p => stateFor(m, p.userId), (p, sid) => { p.socketId = sid; p.connected = true; });
 }

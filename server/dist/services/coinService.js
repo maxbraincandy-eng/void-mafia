@@ -32,6 +32,14 @@ async function recordTransaction(playerId, type, amount, description, opts = {})
         return { id, balanceBefore, balanceAfter };
     });
 }
+/** Whether today's coins are taken, how many they are, and when the next day starts (UTC, as the claim counts it). */
+export async function dailyRewardState(playerId, now = Date.now()) {
+    const d = new Date(now);
+    const [row] = await sql `SELECT 1 FROM daily_coin_claims WHERE player_id = ${playerId} AND date_key = ${d.toISOString().slice(0, 10)}`;
+    const { applyCoinMagnet } = await import('./perkService.js');
+    const { amount } = await applyCoinMagnet(playerId, DAILY_REWARD_COINS);
+    return { claimed: !!row, amount, resetsAt: Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1) };
+}
 export async function claimDailyReward(playerId) {
     const dateKey = new Date().toISOString().slice(0, 10);
     // Resolve the perk first; the claim, credit, and ledger then commit together.

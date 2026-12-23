@@ -9,6 +9,8 @@
  * watchers are another (`yavela:<id>:w`): they are sent the same, and in a round the position of each
  * player's thumb as well, which no player is sent.
  */
+import { trackCompletion } from './services/gameProgressService.js';
+import { KING_ADAPTERS } from './services/kingAdapters.js';
 import { ok, err, } from './types/index.js';
 import { createMatch, joinMatch, spectateMatch, leaveMatch, getMatch, getMatchByCode, listMatches, listWatchable, startMatch, report, relayPos, finalize, rematch, allFinished, closesAt, live, sweepStale, resumeForUser, disconnectSocket, publicView, soloStart, soloFinish, tableOf, } from './services/yavelaService.js';
 import { recordRound, getMine, getBoard } from './services/yavelaStats.js';
@@ -38,6 +40,7 @@ function broadcastState(io, matchId) {
     const m = getMatch(matchId);
     if (!m)
         return;
+    trackCompletion(KING_ADAPTERS.yavela, m, { flat: false });
     const view = publicView(m);
     io.to(ROOM(matchId)).emit('yavela:state', view);
     io.to(WROOM(matchId)).emit('yavela:state', view);

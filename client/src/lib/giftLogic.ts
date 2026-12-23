@@ -67,7 +67,11 @@ export function collectionStats(list: UserGift[]): CollectionStats {
 
 /** Flip one gift's `hidden` in a local list (optimistic update); returns a new array. */
 export const withHidden = (list: UserGift[], id: string, hidden: boolean): UserGift[] =>
-  list.map(g => (g.id === id ? { ...g, hidden } : g));
+  list.map(g => (g.id === id ? { ...g, hidden, pinned: hidden ? false : g.pinned } : g));
+
+export const MAX_PINNED = 3;
+/** The owner's favourites, in the order the list gives them; a hidden gift is never one. */
+export const pinnedOf = (list: UserGift[]): UserGift[] => openedOnly(list).filter(g => g.pinned && !g.hidden).slice(0, MAX_PINNED);
 
 /** Move an opened gift from the inbox into the collection list. */
 export function applyOpened(inbox: UserGift[], collection: UserGift[], opened: UserGift[]): { inbox: UserGift[]; collection: UserGift[] } {

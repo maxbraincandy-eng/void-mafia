@@ -1224,7 +1224,7 @@ export interface ClientToServerEvents {
   // the difference between "they are about to join" and "they will see it later".
   'game:invite': (data: { targetProfileId: string; game: string; code: string }, cb: Cb<{ delivered: 'live' | 'push' }>) => void;
   'friend:requests':       (cb: Cb<FriendRequest[]>) => void;
-  'friend:suggestions':    (cb: Cb<{ profileId: string; username: string; avatar: string; avatarUrl: string | null; mutualCount: number }[]>) => void;
+  'friend:suggestions':    (cb: Cb<{ profileId: string; username: string; avatar: string; avatarUrl: string | null; level: number; mutualCount: number; playedTogether: number }[]>) => void;
   // Pet
   'pet:data':              (cb: Cb<{ petXp: number; petLevel: number; xpToNext: number }>) => void;
   // Tournaments

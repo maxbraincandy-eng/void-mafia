@@ -53,7 +53,8 @@ import { registerCourtHandlers, handleCourtDisconnect } from './court.js';
 import { registerMfnHandlers, handleMfnDisconnect } from './mfn.js';
 import { registerBnkHandlers, handleBnkDisconnect } from './bnk.js';
 import { registerLkHandlers, handleLkDisconnect } from './lk.js';
-import { registerKingHandlers } from './services/kingStats.js';
+import { registerKingHandlers, finishTable } from './services/kingStats.js';
+import { getProfileSummary } from './services/profileSummary.js';
 import { registerGuessHandlers, handleGuessDisconnect } from './guess.js';
 import { registerP2PVoice, refreshP2PHidden } from './p2pVoice.js';
 import { registerCfSfuVoice, refreshCfHidden } from './cfSfuVoice.js';
@@ -205,7 +206,7 @@ import {
 } from './services/coinService.js';
 import {
   sendUserGift, getInbox as getGiftInbox, openGift as openUserGift, openAllGifts as openAllUserGifts,
-  getCollection as getGiftCollection, setGiftHidden, getGiftsOf, getUnreadGiftCount, giftLeaderboard, getGiftSuggestions,
+  getCollection as getGiftCollection, setGiftHidden, setGiftPinned, getGiftsOf, getUnreadGiftCount, giftLeaderboard, getGiftSuggestions,
 } from './services/giftService.js';
 import { giftPushPayload } from './services/giftCore.js';
 import {
@@ -1699,6 +1700,15 @@ async function emitGameOver(io: AppServer, room: Room): Promise<void> {
     title: 'Game Over',
     body: room.winner ? `${room.winner.charAt(0).toUpperCase() + room.winner.slice(1)} wins!` : 'Game ended.',
   });
+
+  // The King ranking (mafia XP stays the award below). Its history is game_players, so it is not logged twice.
+  if (room.winner && room.startedAt && Date.now() - room.startedAt >= 60_000) {
+    void finishTable({
+      key: `mafia:${room.code}:${room.startedAt}`, game: 'mafia', team: true, log: false,
+      seats: [...room.players.values()].filter(p => !p.isSpectator && p.role)
+        .map(p => ({ userId: p.profileId ?? p.id, won: isWinner(room, p), bot: /^bot_/.test(p.profileId ?? p.id) })),
+    }).catch(e => console.warn('[mafia] not ranked:', (e as Error)?.message ?? e));
+  }
 
   for (const p of room.players.values()) {
     if (p.socketId) io.to(p.socketId).emit('game:over', result);
@@ -4769,6 +4779,18 @@ export function attachSocketHandlers(io: AppServer): void {
       } catch (e: any) { cb(err(e.message)); }
     });
 
+    // Level/XP and the King ranking of anybody (both are public), plus your own daily-coin state.
+    socket.on('profile:summary' as any, async (data: { profileId?: string } | undefined, cb: (r: any) => void) => {
+      try {
+        const me = socket.data.profileId ?? null;
+        const profileId = String(data?.profileId ?? me ?? '');
+        if (!profileId) throw new Error('Not authenticated.');
+        const summary = await getProfileSummary(profileId, me);
+        if (!summary) throw new Error('Profile not found.');
+        cb(ok(summary));
+      } catch (e: any) { cb(err(e.message)); }
+    });
+
     // ── Achievements ─────────────────────────────────────────────────
     socket.on('player:achievements', async ({ profileId }, cb) => {
       try {
@@ -7072,6 +7094,14 @@ export function attachSocketHandlers(io: AppServer): void {
         const profileId = socket.data.profileId;
         if (!profileId) throw new Error('Not authenticated.');
         cb(ok(await setGiftHidden(profileId, String(id ?? ''), !!hidden)));
+      } catch (e: any) { cb(err(e.message)); }
+    });
+
+    socket.on('gifts:set_pinned' as any, async ({ id, pinned }: any, cb: any) => {
+      try {
+        const profileId = socket.data.profileId;
+        if (!profileId) throw new Error('Not authenticated.');
+        cb(ok(await setGiftPinned(profileId, String(id ?? ''), !!pinned)));
       } catch (e: any) { cb(err(e.message)); }
     });
 

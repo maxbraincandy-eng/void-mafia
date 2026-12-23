@@ -13,7 +13,7 @@ interface KingBoard { rows: KingRow[]; me: KingRow | null; seasonKey: string; da
 type Res = { ok: boolean; data?: KingBoard; error?: string };
 
 import { MFN_VISIBLE } from '@/lib/featureFlags';
-const GAME_NAME: Record<string, string> = { lk: 'ლუდო', trust: 'ნდობა', bnk: 'ბუნკერი', one: 'აზაზელი', gsp: 'ჭორიანი სოფელი', court: 'სასამართლო', mfn: 'მაფიის ღამე', auc: 'აუქციონი', gal: 'გალერეა', tel: 'ტელეფონი', guess: 'გამოიცანი', bx: 'Ballistix', vor: 'ვოროვსკოი' };
+import { gameMeta } from '@/components/profile/logic';
 const MEDAL = ['🥇', '🥈', '🥉'];
 const GOLD = '#ffd24a';
 
@@ -35,7 +35,7 @@ function Row({ r, me, onPick }: { r: KingRow; me: boolean; onPick: (r: KingRow) 
       </div>
       {chips.length > 0 && (
         <div className="flex flex-wrap" style={{ gap: 4, marginTop: 6, paddingLeft: 40 }}>
-          {chips.map(([g, p]) => <span key={g} className="font-mono" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: 'rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.7)' }}>{GAME_NAME[g] ?? g} · {p}</span>)}
+          {chips.map(([g, p]) => <span key={g} className="font-mono" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: 'rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.7)' }}>{gameMeta(g).name} · {p}</span>)}
         </div>
       )}
     </div>

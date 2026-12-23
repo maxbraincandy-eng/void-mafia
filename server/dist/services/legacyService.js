@@ -30,7 +30,7 @@
  * arrives with the event.
  */
 import { sql } from '../db.js';
-import { addXP, LEVEL_THRESHOLDS, MAX_LEVEL, getLevel } from './playerService.js';
+import { addXP, checkLevelCosmetics, LEVEL_THRESHOLDS, MAX_LEVEL, getLevel } from './playerService.js';
 /**
  * Everything that can earn XP.
  *
@@ -55,6 +55,24 @@ export const SOURCES = [
     { id: 'lies', label: 'ტყუილები', emoji: '🎭', color: '#a855f7', kind: 'game' },
     { id: 'spyfall', label: 'ჯაშუში', emoji: '🕵️', color: '#ff5d6c', kind: 'game' },
     { id: 'whosaid', label: 'ვინ თქვა?', emoji: '🎙', color: '#a855f7', kind: 'game' },
+    // Games of the King ranking: their XP is converted from King points (kingStats.convertKingXp).
+    { id: 'lk', label: 'ლუდო კინგი', emoji: '🎲', color: '#ffb020', kind: 'game' },
+    { id: 'trust', label: 'ნდობა თუ ღალატი', emoji: '🤝', color: '#4fd1a5', kind: 'game' },
+    { id: 'one', label: 'აზაზელი', emoji: '😈', color: '#ff5d6c', kind: 'game' },
+    { id: 'gsp', label: 'ჭორიანი სოფელი', emoji: '🗣️', color: '#c9a227', kind: 'game' },
+    { id: 'mfn', label: 'მაფიის ღამე', emoji: '🌙', color: '#8b7cff', kind: 'game' },
+    { id: 'bnk', label: 'ბუნკერი', emoji: '☢️', color: '#9acd32', kind: 'game' },
+    { id: 'auc', label: 'მაფიის აუქციონი', emoji: '💰', color: '#ffcc33', kind: 'game' },
+    { id: 'gal', label: 'გალერეა', emoji: '🖼️', color: '#ff8fc7', kind: 'game' },
+    { id: 'tel', label: 'გატეხილი ტელეფონი', emoji: '📞', color: '#38bdf8', kind: 'game' },
+    { id: 'guess', label: 'გამოიცანი მოთამაშე', emoji: '🕵️', color: '#a78bfa', kind: 'game' },
+    { id: 'bx', label: 'ბალისტიქსი', emoji: '⚽', color: '#34d399', kind: 'game' },
+    { id: 'court', label: 'სასამართლო', emoji: '⚖️', color: '#d4b06a', kind: 'game' },
+    { id: 'www', label: 'რა? სად? როდის?', emoji: '🦉', color: '#f59e0b', kind: 'game' },
+    { id: 'ice', label: 'ყინულის ბიძგი', emoji: '🧊', color: '#7dd3fc', kind: 'game' },
+    { id: 'toko', label: 'თოკო და ქაშაყუნები', emoji: '🎣', color: '#2dd4bf', kind: 'game' },
+    { id: 'yavela', label: 'ყაველა', emoji: '🏆', color: '#fbbf24', kind: 'game' },
+    { id: 'sxvamafia', label: 'მაფია ჰოსტით', emoji: '🎙', color: '#f43f5e', kind: 'game' },
     { id: 'daily', label: 'დღის დავალება', emoji: '📅', color: '#ffd700', kind: 'social' },
     { id: 'post', label: 'პოსტები', emoji: '📝', color: '#9b8cff', kind: 'social' },
     { id: 'live', label: 'ეთერი', emoji: '📡', color: '#ff6b6b', kind: 'social' },
@@ -121,6 +139,38 @@ export async function award(ev) {
     catch {
         return nil;
     }
+}
+// ── Granting inside somebody else's transaction ───────────────────────────────
+/**
+ * `award`, for a caller that has to claim something and pay for it atomically (the King-points conversion):
+ * the XP, the level and the ledger rows commit with the claim or not at all. The level never goes down.
+ * Call `afterGrant` once the transaction has committed, for the level cosmetics.
+ */
+export async function grantInTx(tx, userId, entries) {
+    const nil = { awarded: false, newXP: 0, newLevel: 1, leveledUp: false };
+    const list = entries.filter(e => Number.isFinite(e.amount) && e.amount > 0);
+    const total = list.reduce((n, e) => n + Math.round(e.amount), 0);
+    if (!userId || total <= 0)
+        return nil;
+    const [p] = await tx `SELECT xp, level FROM players WHERE id = ${userId} FOR UPDATE`;
+    if (!p)
+        return nil;
+    const oldLevel = Number(p.level ?? 1);
+    const newXP = Number(p.xp ?? 0) + total;
+    const newLevel = Math.max(oldLevel, getLevel(newXP));
+    await tx `UPDATE players SET xp = ${newXP}, level = ${newLevel} WHERE id = ${userId}`;
+    for (const e of list) {
+        await tx `
+      INSERT INTO legacy_xp_events (user_id, source, amount, reason, created_at)
+      VALUES (${userId}, ${e.source}, ${Math.round(e.amount)}, ${e.reason.slice(0, 60)}, ${Date.now()})
+    `;
+    }
+    return { awarded: true, newXP, newLevel, leveledUp: newLevel > oldLevel };
+}
+/** Cosmetic unlocks follow a level-up and are not part of the payment: a failure here undoes nothing. */
+export async function afterGrant(userId, res) {
+    if (res.awarded && res.leveledUp)
+        await checkLevelCosmetics(userId, res.newLevel).catch(() => { });
 }
 export const AURA_TIERS = [
     { tier: 'bronze', minLevel: 10, label: 'ბრინჯაო', color: '#cd7f32' },

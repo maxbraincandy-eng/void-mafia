@@ -1,3 +1,8 @@
+/**
+ * Checkers mini-game socket handlers.
+ * Completely separate from Mafia rooms.
+ */
+import { finishTable } from './services/kingStats.js';
 import { ok, err, } from './types/index.js';
 import { createMatch, getMatch, getMatchByCode, getMatchForSocket, getOpenMatches, applyMove, finishMatch, getAbandonedMatches, } from './services/checkersService.js';
 import { award } from './services/legacyService.js';
@@ -57,6 +62,15 @@ function broadcastState(io, match) {
 // Leave and disconnect normally close it; this catches whatever path does not.
 const SWEEP_MS = 60000;
 let sweepStarted = false;
+/** The King ranking (its XP is the award above): a decided game of two accounts that lasted at least a minute. */
+function rankCheckers(match, winner) {
+    if (Date.now() - match.createdAt < 60000 || !match.red.profileId || !match.black?.profileId)
+        return;
+    void finishTable({
+        key: `checkers:${match.id}:${match.createdAt}`, game: 'checkers', team: true,
+        seats: [{ userId: match.red.profileId, won: winner === 'red' }, { userId: match.black.profileId, won: winner === 'black' }],
+    }).catch(e => console.warn('[checkers] not ranked:', e?.message ?? e));
+}
 export function sweepAbandonedCheckers(io) {
     const gone = getAbandonedMatches(id => io.sockets.sockets.has(id));
     for (const m of gone) {
@@ -190,6 +204,7 @@ export function registerCheckersHandlers(io, socket) {
                     award({ userId: winner.profileId, source: 'checkers', amount: 20, reason: 'win' });
                 if (loser?.profileId)
                     award({ userId: loser.profileId, source: 'checkers', amount: 5, reason: 'loss' });
+                rankCheckers(match, result.winnerColor);
             }
             else if (result.draw) {
                 finishMatch(match, null);
@@ -228,6 +243,8 @@ export function registerCheckersHandlers(io, socket) {
                 award({ userId: winnerPart.profileId, source: 'checkers', amount: 20, reason: 'win' });
             if (loserPart?.profileId)
                 award({ userId: loserPart.profileId, source: 'checkers', amount: 5, reason: 'forfeit' });
+            if (winner)
+                rankCheckers(match, winner);
             broadcastState(io, match);
             cb(ok(null));
         }

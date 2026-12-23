@@ -9,6 +9,10 @@
  *   daily cap      at most DAILY_CAP (800) points per player per UTC day, so nobody can farm it
  * Bots earn nothing and unknown users (guests) are skipped.
  *
+ * XP: every King point is also worth XP_PER_KING_POINT account XP (convertKingXp). `king_points.xp_done` on the
+ * all-time row remembers, per game, how many points were already paid, so the live path and the start-up backfill
+ * can run any number of times. ვოროვსკოი is left out: its tables already pay XP as ალიასი tables (gameProgressService).
+ *
  * Tables, made here the first time they are needed:
  *   king_points   one row per player for all time ('all') and for the month ('YYYY-MM'): points, games, wins, by_game JSON
  *   king_daily    points granted per player per UTC day (the cap)
@@ -19,6 +23,8 @@
 
 import { sql } from '../db.js';
 import { lightAvatar } from '../lib/avatarUrl.js';
+import { grantInTx, afterGrant } from './legacyService.js';
+import { recordPlayed } from './playLog.js';
 
 export type Scope = 'all' | 'season';
 export const DAILY_CAP = 800;
@@ -63,6 +69,7 @@ export function ensureSchema(): Promise<void> {
           by_game TEXT NOT NULL DEFAULT '{}', updated_at BIGINT NOT NULL DEFAULT 0,
           PRIMARY KEY (player_id, season)
         )`;
+      await sql`ALTER TABLE king_points ADD COLUMN IF NOT EXISTS xp_done TEXT NOT NULL DEFAULT '{}'`;
       await sql`CREATE INDEX IF NOT EXISTS idx_king_points_rank ON king_points (season, points DESC)`;
       await sql`CREATE TABLE IF NOT EXISTS king_daily (player_id TEXT NOT NULL, day TEXT NOT NULL, points INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (player_id, day))`;
       await sql`CREATE TABLE IF NOT EXISTS king_settled (season TEXT PRIMARY KEY, settled_at BIGINT NOT NULL)`;
@@ -88,7 +95,7 @@ export async function awardKing(a: KingAward): Promise<number> {
   const at = a.at ?? Date.now();
   const won = a.won ?? (!a.team && a.place === 1);
   const raw = kingPoints(a);
-  return sql.begin(async tx => {
+  const granted = await sql.begin(async tx => {
     const [known] = await tx`SELECT id FROM players WHERE id = ${a.userId}`;
     if (!known) return 0;
     const [d] = await tx`SELECT points FROM king_daily WHERE player_id = ${a.userId} AND day = ${dayOf(at)} FOR UPDATE`;
@@ -108,6 +115,122 @@ export async function awardKing(a: KingAward): Promise<number> {
     }
     return pts;
   });
+  // After the points are committed. A failure leaves them unconverted, and the next game or restart pays them.
+  if (granted > 0) await convertKingXp(a.userId).catch(e => console.warn('[king] xp not converted:', (e as Error)?.message ?? e));
+  return granted;
+}
+
+export const XP_PER_KING_POINT = 3;
+/** Games whose XP is paid elsewhere already (award() in their own code; ვოროვსკოი as an ალიასი table). */
+export const KING_XP_EXCLUDED: ReadonlySet<string> = new Set(['vor', 'checkers', 'joker', 'ludo', 'mafia']);
+
+export interface TableSeat {
+  userId: string;
+  won?: boolean;
+  /** Higher is better; used to rank when the game is not a team game. Equal scores share the place. */
+  score?: number;
+  /** False for somebody who was not at the table at the end. */
+  present?: boolean;
+  bot?: boolean;
+}
+export interface FinishedTable {
+  /** One game, the same every time it is reported. */
+  key: string;
+  game: string;
+  seats: TableSeat[];
+  team?: boolean;
+  at?: number;
+  /** False: classic mafia, whose history is already in game_players. */
+  log?: boolean;
+}
+
+const isBotSeat = (s: TableSeat): boolean => !!s.bot || /^(bot|lkbot)/i.test(s.userId);
+
+/**
+ * The funnel for a finished game that has no recorder of its own: the game's own server-side result in, at most
+ * once per key. Returns the players who were given King points.
+ *
+ * Points need two different accounts still at the table, no computer player anywhere at it, and — for team
+ * games — somebody who won and somebody who did not.
+ */
+export async function finishTable(t: FinishedTable): Promise<Set<string>> {
+  const paid = new Set<string>();
+  const seats = t.seats.filter(s => s.present !== false && !isBotSeat(s));
+  if (seats.length < 2) return paid;
+  const known = new Set((await sql`SELECT id FROM players WHERE id = ANY(${seats.map(s => s.userId)})`).map(r => String(r.id)));
+  const people = [...new Map(seats.filter(s => known.has(s.userId)).map(s => [s.userId, s])).values()];
+  if (people.length < 2) return paid;
+  const at = t.at ?? Date.now();
+  if (t.log !== false && !(await recordPlayed(t.key, t.game, people.map(p => p.userId), at))) return paid;
+  if (t.seats.some(isBotSeat)) return paid;
+  if (t.team && !(people.some(p => p.won) && people.some(p => !p.won))) return paid;
+  for (const p of people) {
+    const place = t.team ? undefined : 1 + seats.filter(q => (q.score ?? 0) > (p.score ?? 0)).length;
+    const tied = t.team ? 1 : seats.filter(q => (q.score ?? 0) === (p.score ?? 0)).length;
+    const pts = await awardKing({ userId: p.userId, game: t.game, place, tied, team: t.team, won: p.won, at }).catch(() => 0);
+    if (pts > 0) paid.add(p.userId);
+  }
+  return paid;
+}
+
+/** The points per game that have not been turned into XP yet. */
+export function pendingKingXp(byGame: Record<string, number>, done: Record<string, number>): Array<{ game: string; points: number }> {
+  return Object.entries(byGame)
+    .filter(([g]) => !KING_XP_EXCLUDED.has(g))
+    .map(([game, v]) => ({ game, points: Math.floor(num(v) - num(done[game])) }))
+    .filter(x => x.points > 0);
+}
+
+/** Pays one player's unconverted King points as XP. Claim and payment are one transaction. Returns the XP paid. */
+export async function convertKingXp(userId: string): Promise<number> {
+  await ensureSchema();
+  const out = await sql.begin(async tx => {
+    const none = { xp: 0, res: null as Awaited<ReturnType<typeof grantInTx>> | null };
+    // The player first, then the row: the same order for everybody, so two games ending together take turns.
+    const [player] = await tx`SELECT id FROM players WHERE id = ${userId} FOR UPDATE`;
+    if (!player) return none;
+    const [row] = await tx`SELECT by_game, xp_done FROM king_points WHERE player_id = ${userId} AND season = 'all' FOR UPDATE`;
+    if (!row) return none;
+    const done = parseJson(row.xp_done);
+    const pending = pendingKingXp(parseJson(row.by_game), done);
+    if (pending.length === 0) return none;
+    for (const p of pending) done[p.game] = num(done[p.game]) + p.points;
+    await tx`UPDATE king_points SET xp_done = ${JSON.stringify(done)} WHERE player_id = ${userId} AND season = 'all'`;
+    const res = await grantInTx(tx, userId, pending.map(p => ({ source: p.game, amount: p.points * XP_PER_KING_POINT, reason: 'king' })));
+    return { xp: pending.reduce((n, p) => n + p.points, 0) * XP_PER_KING_POINT, res };
+  });
+  if (out.res) await afterGrant(userId, out.res);
+  return out.xp;
+}
+
+/** Start-up: turns all the King points collected so far into XP, once. Safe to run again. */
+export async function backfillKingXp(): Promise<{ players: number; xp: number }> {
+  await ensureSchema();
+  const rows = await sql`SELECT player_id, by_game, xp_done FROM king_points WHERE season = 'all' AND points > 0`;
+  let players = 0, xp = 0;
+  for (const r of rows) {
+    if (pendingKingXp(parseJson(r.by_game), parseJson(r.xp_done)).length === 0) continue;
+    try { const got = await convertKingXp(String(r.player_id)); if (got > 0) { players++; xp += got; } }
+    catch (e) { console.warn('[king] backfill failed for one player:', (e as Error)?.message ?? e); }
+  }
+  return { players, xp };
+}
+
+export interface KingStanding { points: number; rank: number; games: number; wins: number; byGame: Record<string, number> }
+/** One player's own line for all time and for this month, with the rank; null when they have no points there. */
+export async function getKingStanding(userId: string, now: number = Date.now()): Promise<{ all: KingStanding | null; season: KingStanding | null; seasonKey: string; daysLeft: number }> {
+  await ensureSchema();
+  const one = async (season: string): Promise<KingStanding | null> => {
+    const [r] = await sql`
+      SELECT * FROM (
+        SELECT player_id, points, games, wins, by_game,
+               ROW_NUMBER() OVER (ORDER BY points DESC, wins DESC, games ASC, player_id) AS pos
+          FROM king_points WHERE season = ${season} AND points > 0
+      ) r WHERE r.player_id = ${userId}`;
+    return r ? { points: num(r.points), rank: num(r.pos), games: num(r.games), wins: num(r.wins), byGame: parseJson(r.by_game) } : null;
+  };
+  const [all, season] = await Promise.all([one('all'), one(seasonOf(now))]);
+  return { all, season, seasonKey: seasonOf(now), daysLeft: daysLeft(now) };
 }
 
 interface Seat { userId: string; place?: number; won?: boolean }
@@ -132,6 +255,9 @@ const byScore = <T extends { userId: string; score: number; won?: boolean }>(ps:
 export async function kingRecord(game: 'lk' | 'trust' | 'one' | 'gsp' | 'mfn' | 'bnk' | 'auc' | 'gal' | 'tel' | 'guess' | 'bx' | 'vor' | 'court', rec: any): Promise<void> {
   const ps: any[] = Array.isArray(rec?.players) ? rec.players : [];
   const at = Number(rec?.at) || Date.now();
+  // Played together: people only, once per finished game (also when the table had a bot and earns no points).
+  const people = ps.map(p => String(p.userId)).filter(id => id && !/^(bot|lkbot)/i.test(id)).sort();
+  if (people.length >= 2) await recordPlayed(`${game}:${at}:${people.join(',')}`, game, people, at).catch(e => console.warn('[king] game not logged:', (e as Error)?.message ?? e));
   // A table that had a bot (tableBots.ts) is practice: no King points. (Ludo and Ballistix have their own rule below.)
   if (rec?.bots && game !== 'lk' && game !== 'bx') return;
   try {

@@ -53,13 +53,25 @@ export interface InvitePerson extends Friend {
  */
 export declare function getPeopleToInvite(playerId: string, q?: string, limit?: number): Promise<InvitePerson[]>;
 export declare function getFriendIds(playerId: string): Promise<string[]>;
-export declare function getFriendSuggestions(playerId: string, limit?: number): Promise<{
+export interface FriendSuggestion {
     profileId: string;
     username: string;
     avatar: string;
     avatarUrl: string | null;
+    level: number;
     mutualCount: number;
-}[]>;
+    /** Mafia games at the same table in the last TABLE_MATE_DAYS. */
+    playedTogether: number;
+}
+export declare const TABLE_MATE_DAYS = 60;
+/**
+ * People worth adding: friends of friends (most mutual friends first), then recent table-mates.
+ *
+ * Never offered: yourself, anybody you already have a friendship row with (friends and pending, either way),
+ * banned accounts, people who turned friend requests off or made their profile secret, and anyone who is to appear
+ * offline (stored switch or owner stealth). No presence is sent at all.
+ */
+export declare function getFriendSuggestions(playerId: string, limit?: number, now?: number): Promise<FriendSuggestion[]>;
 export declare function getPendingRequests(playerId: string): Promise<FriendRequest[]>;
 export declare function getFriendshipStatus(userId: string, otherId: string): Promise<string>;
 //# sourceMappingURL=friendService.d.ts.map

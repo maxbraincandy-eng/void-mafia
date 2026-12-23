@@ -13,7 +13,7 @@ import { generateId } from '../utils/helpers.js';
 import { GIFT_INBOX_CAP, checkSendParties, createGiftLimiter, giftAnnouncement, rankContacts, sanitizeGiftMessage, senderFor, } from './giftCore.js';
 import { inspectMessage } from './autoModService.js';
 const SELECT_GIFT = sql `
-  ug.id, ug.gift_id, ug.from_user, ug.to_user, ug.message, ug.anonymous, ug.created_at, ug.opened_at, ug.hidden,
+  ug.id, ug.gift_id, ug.from_user, ug.to_user, ug.message, ug.anonymous, ug.created_at, ug.opened_at, ug.hidden, ug.pinned_at,
   COALESCE(NULLIF(s.username, ''), NULLIF(ug.sender_name, ''), '—') AS sender_name,
   COALESCE(s.avatar, '') AS sender_avatar, s.avatar_url AS sender_avatar_url,
   gc.name AS gift_name, gc.icon AS gift_icon, COALESCE(gc.image_url, '') AS gift_img,
@@ -32,7 +32,7 @@ function toDTO(r, viewerId, viewerIsAdmin) {
         giftRarity: sealed ? 'common' : (r.gift_rarity ?? 'common'), giftStars: sealed ? 1 : Number(r.gift_stars ?? 1),
         message: r.message ?? '', anonymous: !!r.anonymous,
         createdAt: Number(r.created_at), openedAt: r.opened_at != null ? Number(r.opened_at) : null,
-        hidden: !!r.hidden, toUser: r.to_user,
+        hidden: !!r.hidden, pinned: !r.hidden && r.pinned_at != null, toUser: r.to_user,
         senderId: sender.senderId, senderName: sender.senderName, senderAvatar: sender.senderAvatar, senderAvatarUrl: sender.senderAvatarUrl,
     };
 }
@@ -193,13 +193,48 @@ export async function getCollection(userId) {
 /** Show or hide one opened gift on the public display. A sealed gift cannot be toggled (it is not displayed anyway). */
 export async function setGiftHidden(userId, giftRowId, hidden) {
     const [upd] = await sql `
-    UPDATE user_gifts SET hidden = ${!!hidden}
+    UPDATE user_gifts SET hidden = ${!!hidden}, pinned_at = CASE WHEN ${!!hidden} THEN NULL ELSE pinned_at END
     WHERE id = ${giftRowId} AND to_user = ${userId} AND opened_at IS NOT NULL
     RETURNING id
   `;
     if (!upd)
         throw new Error('საჩუქარი ვერ მოიძებნა.');
     return (await fetchGift(giftRowId, userId));
+}
+export const MAX_PINNED = 3;
+/** Puts a gift in the header of your own profile, or takes it out. Your own, opened, shown, and at most three. */
+export async function setGiftPinned(userId, giftRowId, pinned, now = Date.now()) {
+    await sql.begin(async (tx) => {
+        // The player's row is the lock: two quick taps cannot make a fourth.
+        await tx `SELECT id FROM players WHERE id = ${userId} FOR UPDATE`;
+        const [g] = await tx `SELECT hidden, pinned_at FROM user_gifts WHERE id = ${giftRowId} AND to_user = ${userId} AND opened_at IS NOT NULL FOR UPDATE`;
+        if (!g)
+            throw new Error('საჩუქარი ვერ მოიძებნა.');
+        if (pinned) {
+            if (g.hidden)
+                throw new Error('დამალული საჩუქარი პროფილის თავში ვერ განთავსდება.');
+            if (g.pinned_at != null)
+                return;
+            const [c] = await tx `SELECT COUNT(*)::int AS n FROM user_gifts WHERE to_user = ${userId} AND pinned_at IS NOT NULL AND hidden = false`;
+            if (Number(c?.n ?? 0) >= MAX_PINNED)
+                throw new Error(`მაქსიმუმ ${MAX_PINNED} საყვარელი საჩუქარი შეგიძლია აირჩიო.`);
+        }
+        await tx `UPDATE user_gifts SET pinned_at = ${pinned ? now : null} WHERE id = ${giftRowId}`;
+    });
+    return (await fetchGift(giftRowId, userId));
+}
+/** The favourites of a player, as `viewerId` may see them, in the order they were pinned. */
+export async function getPinnedGifts(targetId, viewerId) {
+    const rows = await sql `
+    SELECT ${SELECT_GIFT}
+    FROM user_gifts ug
+    JOIN gift_catalog gc ON gc.id = ug.gift_id
+    LEFT JOIN players s ON s.id = ug.from_user
+    WHERE ug.to_user = ${targetId} AND ug.opened_at IS NOT NULL AND ug.hidden = false AND ug.pinned_at IS NOT NULL
+    ORDER BY ug.pinned_at, ug.id
+    LIMIT ${MAX_PINNED}
+  `;
+    return rows.map(r => toDTO(r, viewerId, false));
 }
 /**
  * The gifts on a player's display, as `viewerId` may see them: opened only; hidden ones only for the player

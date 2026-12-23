@@ -10,6 +10,8 @@
  * player's thumb as well, which no player is sent.
  */
 
+import { trackCompletion } from './services/gameProgressService.js';
+import { KING_ADAPTERS } from './services/kingAdapters.js';
 import { Server, Socket } from 'socket.io';
 import {
   ServerToClientEvents, ClientToServerEvents, InterServerEvents, SocketData, ok, err,
@@ -51,6 +53,7 @@ const SWEEP_EVERY_MS = 3000;
 function broadcastState(io: AppServer, matchId: string): void {
   const m = getMatch(matchId);
   if (!m) return;
+  trackCompletion(KING_ADAPTERS.yavela, m, { flat: false });
   const view = publicView(m);
   io.to(ROOM(matchId)).emit('yavela:state' as any, view);
   io.to(WROOM(matchId)).emit('yavela:state' as any, view);

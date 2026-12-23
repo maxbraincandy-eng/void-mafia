@@ -1,6 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { haptic } from '@/lib/haptics';
-import { collectionStats, giftDate, isAnonymousToOthers, senderLabel, showcaseOrder } from '@/lib/giftLogic';
+import { collectionStats, giftDate, isAnonymousToOthers, MAX_PINNED, senderLabel, showcaseOrder } from '@/lib/giftLogic';
 import { useGiftStore } from '@/store/giftStore';
 import type { UserGift } from '@/types/index';
 import { GiftArt, MiniAvatar } from './GiftArt';
@@ -12,7 +12,7 @@ function ShowToggle({ gift, onToggle }: { gift: UserGift; onToggle: () => void }
   return (
     <button type="button" role="checkbox" aria-checked={on} aria-label={on ? 'დამალვა პროფილიდან' : 'პროფილზე ჩვენება'} data-testid={`gift-toggle-${gift.id}`}
       onClick={e => { e.stopPropagation(); haptic('selection'); onToggle(); }}
-      className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 active:scale-90 transition-transform"
+      className="w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0 active:scale-90 transition-transform"
       style={{ background: on ? 'linear-gradient(135deg,#34e0a1,#12a672)' : 'rgba(255,255,255,0.05)', border: `1.5px solid ${on ? '#34e0a1' : 'rgba(255,255,255,0.22)'}`, boxShadow: on ? '0 0 12px rgba(52,224,161,0.4)' : 'none' }}>
       {on && <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#04281c" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7" /></svg>}
     </button>
@@ -25,6 +25,8 @@ export function GiftCollection({ compact = false }: { compact?: boolean }) {
   const loaded = useGiftStore(s => s.collectionLoaded);
   const load = useGiftStore(s => s.loadCollection);
   const setHidden = useGiftStore(s => s.setHidden);
+  const setPinned = useGiftStore(s => s.setPinned);
+  const [why, setWhy] = useState<string | null>(null);
   useEffect(() => { void load(); }, [load]);
 
   const stats = collectionStats(collection);
@@ -49,6 +51,8 @@ export function GiftCollection({ compact = false }: { compact?: boolean }) {
         <span className="px-2.5 h-7 inline-flex items-center rounded-full font-mono text-[11px] text-white/50" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.12)' }}>{stats.types} სახეობა</span>
       </div>
       {!compact && <p className="font-mono text-[11px] text-white/35 px-1 pb-2.5">✔ მონიშნული საჩუქარი სხვებს პროფილზე ეჩვენება. მოხსნილი რჩება შენს კოლექციაში.</p>}
+      <p className="font-mono text-[11px] text-white/35 px-1 pb-2.5">★ აირჩიე {MAX_PINNED} საყვარელი — ისინი შენი პროფილის თავში გამოჩნდება.</p>
+      {why && <p role="status" className="text-[12px] px-1 pb-2" style={{ color: '#ffd873' }}>{why}</p>}
       <div className="grid grid-cols-2 gap-2">
         {list.map(g => {
           const th = themeOf(g.giftRarity);
@@ -68,6 +72,13 @@ export function GiftCollection({ compact = false }: { compact?: boolean }) {
               </div>
               {g.message && <p className="text-[11.5px] text-white/65 leading-snug line-clamp-2 break-words italic">„{g.message}“</p>}
               <p className="font-mono text-[10.5px] text-white/30">{g.hidden ? 'დამალული · ' : ''}{giftDate(g.openedAt ?? g.createdAt)}</p>
+              {!g.hidden && (
+                <button type="button" aria-pressed={!!g.pinned} data-testid={`gift-pin-${g.id}`} className="w-full h-11 rounded-xl text-[12px] font-bold active:scale-95 transition-transform mt-auto"
+                  style={{ color: g.pinned ? '#2a1d00' : '#ffd873', background: g.pinned ? 'linear-gradient(135deg,#ffe08a,#f5a524)' : 'rgba(255,200,58,0.08)', border: '1px solid rgba(255,200,58,0.4)' }}
+                  onClick={async () => { haptic('selection'); setWhy(await setPinned(g.id, !g.pinned)); }}>
+                  {g.pinned ? '★ საყვარელი' : '☆ საყვარელი'}
+                </button>
+              )}
             </div>
           );
         })}

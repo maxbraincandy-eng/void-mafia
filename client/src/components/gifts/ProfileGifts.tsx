@@ -121,7 +121,7 @@ export function MyGifts() {
   const openCenter = useGiftStore(s => s.openCenter);
   return (
     <section data-testid="my-gifts" aria-label="ჩემი გიფთები">
-      <button onClick={() => openCenter('new')} data-testid="gift-inbox-btn" className="w-full flex items-center gap-3 px-3.5 h-14 rounded-2xl mb-3 active:scale-[0.99] transition-transform"
+      <button onClick={() => openCenter('new')} data-testid="gift-inbox-btn" className="w-full flex items-center gap-3 px-3.5 py-2 min-h-[56px] rounded-2xl mb-3 active:scale-[0.99] transition-transform"
         style={{ background: unread > 0 ? 'linear-gradient(135deg, rgba(255,77,109,0.18), rgba(255,200,58,0.12))' : 'rgba(255,255,255,0.04)', border: `1px solid ${unread > 0 ? 'rgba(255,77,109,0.5)' : 'rgba(255,255,255,0.1)'}` }}>
         <span className="text-2xl">{unread > 0 ? '🎁' : '📦'}</span>
         <span className="flex-1 text-left min-w-0">

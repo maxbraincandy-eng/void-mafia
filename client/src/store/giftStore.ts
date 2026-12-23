@@ -43,6 +43,8 @@ interface GiftState {
   openAll: () => Promise<boolean>;
   endCeremony: () => void;
   setHidden: (id: string, hidden: boolean) => Promise<boolean>;
+  /** Favourite (shown in the profile header). Returns why not, or null when done. */
+  setPinned: (id: string, pinned: boolean) => Promise<string | null>;
   dismissArrival: () => void;
 }
 
@@ -121,6 +123,15 @@ export const useGiftStore = create<GiftState>((set, get) => ({
   },
 
   endCeremony: () => set({ ceremony: null }),
+
+  setPinned: async (id, pinned) => {
+    try {
+      const r = await emitWithAck<{ id: string; pinned: boolean }, Res<UserGift>>('gifts:set_pinned', { id, pinned });
+      if (!r.ok) return r.error;
+      set(st => ({ collection: st.collection.map(g => (g.id === id ? { ...g, pinned: r.data.pinned } : g)), displayVersion: st.displayVersion + 1 }));
+      return null;
+    } catch { return 'კავშირი გაწყდა — სცადე თავიდან.'; }
+  },
 
   setHidden: async (id, hidden) => {
     const before = get().collection;

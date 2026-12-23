@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import { backfillKingXp } from './services/kingStats.js';
+import { ensurePlaySchema } from './services/playLog.js';
 import { loadAppearOffline } from './services/friendService.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -695,6 +697,13 @@ async function tryInitDb(attempt = 1) {
         dbReady = true;
         setDbReady(true);
         console.log('[Startup] Database ready.');
+        // „Played together“ counts from the day its table is made: at start-up, not at the first game.
+        ensurePlaySchema().catch(e => console.warn('[Startup] play log schema failed:', e?.message ?? e));
+        // King points collected before they were worth XP are turned into XP once (idempotent).
+        backfillKingXp()
+            .then(r => { if (r.players)
+            console.log(`[Startup] King XP backfill: ${r.xp} XP to ${r.players} players.`); })
+            .catch(e => console.warn('[Startup] King XP backfill failed:', e?.message ?? e));
         // Poker's schema, sinks and scheduled jobs. Only when poker is enabled —
         // a deployment with it switched off should not carry its tables around.
         if (pokerEnabled()) {

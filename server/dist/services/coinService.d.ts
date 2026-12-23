@@ -32,6 +32,12 @@ export interface GiftCatalogItem {
     updatedAt: number;
 }
 export declare function getCoins(playerId: string): Promise<number>;
+/** Whether today's coins are taken, how many they are, and when the next day starts (UTC, as the claim counts it). */
+export declare function dailyRewardState(playerId: string, now?: number): Promise<{
+    claimed: boolean;
+    amount: number;
+    resetsAt: number;
+}>;
 export declare function claimDailyReward(playerId: string): Promise<{
     coins: number;
     balance: number;

@@ -7,6 +7,8 @@
  * no media code here — only game state and the speech/vote/last-words deadlines.
  * Follows the lies/spyfall socket-module conventions.
  */
+import { trackCompletion } from './services/gameProgressService.js';
+import { KING_ADAPTERS } from './services/kingAdapters.js';
 import { hasWatchPass } from './lib/stealth.js';
 import { ok, err, } from './types/index.js';
 import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, leaveMatch, dissolveMatch, transferHost, startMatch, reshuffleRoles, setRoleConfig, setSettings, pickCard, beginMafiaMeet, endMafiaMeet, beginNight, mafiaVote, setHostShot, donCheck, sheriffCheck, endPlanNight, nextTribunalDefense, tribunalVote, endTribunalVote, endNight, advanceNightAuto, beginDay, nextSpeaker, advanceSpeakerAuto, extendSpeech, nominate, grabFloor, doctorHeal, maniacKill, cultConvert, castVote, endVote, nextCandidate, advanceCandidateAuto, giveFoul, endLastWords, rematch, endGame, disconnectSocket, getSafeState, kickPlayer, recipients, resumeForUser, joinMatchAsBot, mafiaChannelRole, mafiaRoomFor, } from './services/sxvaMafiaService.js';
@@ -41,6 +43,7 @@ function broadcastState(io, matchId, exceptUserId) {
     const m = getMatch(matchId);
     if (!m)
         return;
+    trackCompletion(KING_ADAPTERS.sxvamafia, m, { flat: false });
     for (const v of recipients(m)) {
         if (exceptUserId && v.userId === exceptUserId)
             continue;

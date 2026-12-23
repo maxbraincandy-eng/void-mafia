@@ -7,6 +7,8 @@
  * no media code here — only game state and the speech/vote/last-words deadlines.
  * Follows the lies/spyfall socket-module conventions.
  */
+import { trackCompletion } from './services/gameProgressService.js';
+import { KING_ADAPTERS } from './services/kingAdapters.js';
 import { hasWatchPass } from './lib/stealth.js';
 import { Server, Socket } from 'socket.io';
 import {
@@ -55,6 +57,7 @@ function userId(socket: AppSocket): string { return socket.data.profileId ?? soc
 function broadcastState(io: AppServer, matchId: string, exceptUserId?: string): void {
   const m = getMatch(matchId);
   if (!m) return;
+  trackCompletion(KING_ADAPTERS.sxvamafia, m, { flat: false });
   for (const v of recipients(m)) {
     if (exceptUserId && v.userId === exceptUserId) continue;
     const s = io.sockets.sockets.get(v.socketId);

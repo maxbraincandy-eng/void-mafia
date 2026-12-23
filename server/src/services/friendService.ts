@@ -2,6 +2,7 @@ import { sql } from '../db.js';
 import { generateId } from '../utils/helpers.js';
 import type { Friend, FriendRequest, PlayerStatus, PlayerPresence } from '../types/index.js';
 import { getAllRooms } from './roomService.js';
+import { lightAvatar } from '../lib/avatarUrl.js';
 
 // ── Online status tracking (in-memory, ephemeral) ─────────────────────
 const onlineProfiles = new Set<string>();
@@ -288,34 +289,67 @@ export async function getFriendIds(playerId: string): Promise<string[]> {
   return rows.map((r: any) => r.fid as string);
 }
 
-export async function getFriendSuggestions(playerId: string, limit = 10): Promise<{ profileId: string; username: string; avatar: string; avatarUrl: string | null; mutualCount: number }[]> {
+export interface FriendSuggestion {
+  profileId: string; username: string; avatar: string; avatarUrl: string | null; level: number;
+  mutualCount: number;
+  /** Mafia games at the same table in the last TABLE_MATE_DAYS. */
+  playedTogether: number;
+}
+export const TABLE_MATE_DAYS = 60;
+
+/**
+ * People worth adding: friends of friends (most mutual friends first), then recent table-mates.
+ *
+ * Never offered: yourself, anybody you already have a friendship row with (friends and pending, either way),
+ * banned accounts, people who turned friend requests off or made their profile secret, and anyone who is to appear
+ * offline (stored switch or owner stealth). No presence is sent at all.
+ */
+export async function getFriendSuggestions(playerId: string, limit = 20, now = Date.now()): Promise<FriendSuggestion[]> {
+  const since = now - TABLE_MATE_DAYS * 86_400_000;
   const rows = await sql`
-    WITH my_friends AS (
-      SELECT CASE WHEN from_id = ${playerId} THEN to_id ELSE from_id END AS fid
-      FROM friendships
-      WHERE (from_id = ${playerId} OR to_id = ${playerId}) AND status = 'accepted'
+    WITH related AS (
+      SELECT CASE WHEN from_id = ${playerId} THEN to_id ELSE from_id END AS pid, status
+        FROM friendships WHERE from_id = ${playerId} OR to_id = ${playerId}
     ),
     foaf AS (
-      SELECT CASE WHEN f.from_id = mf.fid THEN f.to_id ELSE f.from_id END AS suggested_id,
-             COUNT(*) as mutual
-      FROM friendships f
-      JOIN my_friends mf ON (f.from_id = mf.fid OR f.to_id = mf.fid)
-      WHERE f.status = 'accepted'
-        AND CASE WHEN f.from_id = mf.fid THEN f.to_id ELSE f.from_id END <> ${playerId}
-        AND CASE WHEN f.from_id = mf.fid THEN f.to_id ELSE f.from_id END NOT IN (SELECT fid FROM my_friends)
-      GROUP BY suggested_id
-      ORDER BY mutual DESC
-      LIMIT ${limit}
+      SELECT CASE WHEN f.from_id = r.pid THEN f.to_id ELSE f.from_id END AS sid, COUNT(DISTINCT r.pid) AS mutual
+        FROM related r
+        JOIN friendships f ON (f.from_id = r.pid OR f.to_id = r.pid) AND f.status = 'accepted'
+       WHERE r.status = 'accepted'
+       GROUP BY 1
+    ),
+    mates AS (
+      SELECT o.player_id AS sid, COUNT(*) AS together
+        FROM game_players m
+        JOIN game_history h ON h.id = m.game_id AND h.ended_at > ${since}
+        JOIN game_players o ON o.game_id = m.game_id AND o.player_id <> m.player_id
+       WHERE m.player_id = ${playerId}
+       GROUP BY 1
+    ),
+    cand AS (
+      SELECT COALESCE(foaf.sid, mates.sid) AS sid, COALESCE(foaf.mutual, 0) AS mutual, COALESCE(mates.together, 0) AS together
+        FROM foaf FULL OUTER JOIN mates ON foaf.sid = mates.sid
     )
-    SELECT p.id, p.username, p.avatar, p.avatar_url, foaf.mutual
-    FROM foaf
-    JOIN players p ON p.id = foaf.suggested_id
-    ORDER BY foaf.mutual DESC
+    SELECT p.id, p.username, p.avatar, p.avatar_url, p.level, c.mutual, c.together
+      FROM cand c
+      JOIN players p ON p.id = c.sid
+     WHERE c.sid <> ${playerId}
+       AND p.appear_offline IS NOT TRUE
+       AND NOT EXISTS (SELECT 1 FROM related r WHERE r.pid = c.sid)
+       AND NOT EXISTS (SELECT 1 FROM bans b WHERE b.player_id = c.sid AND b.active = 1 AND b.expires_at > ${now})
+       AND NOT EXISTS (SELECT 1 FROM community_bans cb WHERE cb.player_id = c.sid AND cb.active = 1 AND (cb.expires_at = 0 OR cb.expires_at > ${now}))
+       AND NOT EXISTS (SELECT 1 FROM community_privacy_settings s WHERE s.player_id = c.sid AND (s.allow_friend_requests = false OR s.profile_mode = 'secret'))
+     ORDER BY c.mutual DESC, c.together DESC, p.id
+     LIMIT ${limit * 2}
   ` as any[];
-  return rows.map((r: any) => ({
-    profileId: r.id, username: r.username, avatar: r.avatar,
-    avatarUrl: r.avatar_url ?? null, mutualCount: Number(r.mutual),
-  }));
+  return rows
+    .filter((r: any) => !appearsOffline(r.id) && !/^(bot|lkbot)/i.test(r.id))
+    .slice(0, limit)
+    .map((r: any) => ({
+      profileId: r.id, username: r.username, avatar: r.avatar,
+      avatarUrl: lightAvatar(r.id, r.avatar_url ?? null),
+      level: Number(r.level ?? 1), mutualCount: Number(r.mutual), playedTogether: Number(r.together),
+    }));
 }
 
 export async function getPendingRequests(playerId: string): Promise<FriendRequest[]> {

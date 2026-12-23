@@ -789,6 +789,8 @@ export interface UserGift {
   createdAt: number;
   openedAt: number | null;
   hidden: boolean;
+  /** Shown in the header of the owner's profile (at most three). */
+  pinned?: boolean;
   toUser: string;
   senderId: string | null;
   senderName: string;

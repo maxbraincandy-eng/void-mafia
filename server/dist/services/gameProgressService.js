@@ -14,6 +14,9 @@
  * match reaches a natural end and turns it into one completion event per
  * eligible player.
  *
+ * A finished game also goes to the King funnel (kingStats.finishTable). A player who got King points is paid in
+ * XP through those (3 XP a point) and not the flat amount below, so no game pays twice.
+ *
  * `recordCompletion` is the only writer. One transaction claims the
  * completion, pays the XP, writes the ledger and advances the quest; a replay
  * of the same event conflicts on the claim and changes nothing.
@@ -29,6 +32,7 @@
 import { randomUUID } from 'crypto';
 import { sql } from '../db.js';
 import { getLevel, checkLevelCosmetics } from './playerService.js';
+import { finishTable } from './kingStats.js';
 import { VOLUME_QUEST, stepId, stepPattern, todayKey } from './challengeService.js';
 /**
  * XP per finished game. The same shape as checkers (20 a win, 5 otherwise) and
@@ -49,16 +53,19 @@ export const ADAPTERS = {
         game: 'uno',
         playing: m => m.status === 'active' || m.status === 'color_choice',
         completed: m => m.status === 'finished' && !!m.winnerId,
-        seats: m => m.players.map(p => ({ userId: p.userId, won: p.userId === m.winnerId, present: p.connected })),
+        // Ranked by the server's own hands: the winner first, then whoever held the fewest cards.
+        seats: m => m.players.map(p => ({ userId: p.userId, won: p.userId === m.winnerId, present: p.connected, score: p.userId === m.winnerId ? 1 : -(m.hands?.[p.userId]?.length ?? 0) })),
     },
     alias: {
         game: 'alias',
+        team: true,
         playing: m => m.status === 'play',
         completed: m => m.status === 'finished' && m.winner !== null,
         seats: m => m.players.map(p => ({ userId: p.userId, won: p.team === m.winner, present: p.connected })),
     },
     blackout: {
         game: 'blackout',
+        team: true,
         playing: m => m.status === 'play' || m.status === 'meeting',
         completed: m => m.status === 'finished' && m.winner !== null,
         seats: m => m.players.map(p => ({
@@ -69,6 +76,7 @@ export const ADAPTERS = {
     },
     codenames: {
         game: 'codenames',
+        team: true,
         playing: m => m.status === 'play',
         completed: m => m.status === 'finished' && m.winner !== null,
         seats: m => m.players.map(p => ({ userId: p.userId, won: p.team === m.winner, present: p.connected })),
@@ -79,16 +87,17 @@ export const ADAPTERS = {
         // A tie leaves `winner` null, so the round count is the mark of a finished
         // game here; leaving early ends it with the round still short.
         completed: m => m.status === 'finished' && m.round > m.settings.rounds,
-        seats: m => m.players.map(p => ({ userId: p.userId, won: p.userId === m.winner, present: p.connected })),
+        seats: m => m.players.map(p => ({ userId: p.userId, won: p.userId === m.winner, present: p.connected, score: p.score })),
     },
     lies: {
         game: 'lies',
         playing: m => m.status === 'writing' || m.status === 'guessing' || m.status === 'reveal',
         completed: m => m.status === 'finished' && m.winnerIds.length > 0 && !m.players.some(p => p.bot), // a table with a bot is practice
-        seats: m => m.players.map(p => ({ userId: p.userId, won: m.winnerIds.includes(p.userId), present: p.connected })),
+        seats: m => m.players.map(p => ({ userId: p.userId, won: m.winnerIds.includes(p.userId), present: p.connected, score: p.score, bot: p.bot })),
     },
     spyfall: {
         game: 'spyfall',
+        team: true,
         playing: m => m.status === 'play' || m.status === 'voting' || m.status === 'reveal',
         completed: m => m.status === 'finished' && m.winnerIds.length > 0,
         seats: m => m.players.map(p => ({ userId: p.userId, won: m.winnerIds.includes(p.userId), present: p.connected })),
@@ -101,7 +110,7 @@ export const ADAPTERS = {
         completed: m => m.status === 'finished' && m.round >= m.rounds,
         seats: m => {
             const top = topScorers(m.players);
-            return m.players.map(p => ({ userId: p.userId, won: top.has(p.userId), present: p.connected && !p.left }));
+            return m.players.map(p => ({ userId: p.userId, won: top.has(p.userId), present: p.connected && !p.left, score: p.score }));
         },
     },
 };
@@ -129,7 +138,7 @@ export function observe(a, m, now = Date.now()) {
         tracks.set(key, t);
     }
     t.seenAt = now;
-    if (a.playing(m) || m.status === 'waiting') {
+    if (a.playing(m) || (a.idle ? a.idle(m) : m.status === 'waiting')) {
         // Back to play after an ending means a rematch: a new game at this table.
         if (t.reported) {
             t.gen++;
@@ -140,11 +149,11 @@ export function observe(a, m, now = Date.now()) {
             t.startedAt = now;
         return [];
     }
-    if (m.status !== 'finished' || t.reported)
+    if (!(a.over ? a.over(m) : m.status === 'finished') || t.reported)
         return [];
     t.reported = true;
     // Never saw it start: nothing to measure the game by, so nothing to credit.
-    if (t.startedAt === null || now - t.startedAt < MIN_GAME_MS)
+    if (t.startedAt === null || now - t.startedAt < (a.minMs ?? MIN_GAME_MS))
         return [];
     if (!a.completed(m))
         return [];
@@ -157,19 +166,32 @@ export function observe(a, m, now = Date.now()) {
         outcome: s.won ? 'win' : 'played', completedAt: now,
     }));
 }
-/** `observe`, then record each event. For `broadcastState`: never throws, never waits. */
-export function trackCompletion(a, m) {
-    let events;
+/**
+ * `observe`, then the King funnel and the XP record for each event. For `broadcastState`: never throws, never waits.
+ * `flat: false` — games that pay XP through King points only (they never paid a flat amount).
+ */
+export function trackCompletion(a, m, opts = {}) {
+    let events, seats;
     try {
         events = observe(a, m);
+        if (events.length === 0)
+            return;
+        seats = a.seats(m).map(s => ({ ...s })); // read now: the table may move on while the database answers
     }
     catch (e) {
         console.error('[progress] observe', e);
         return;
     }
-    for (const ev of events) {
-        recordCompletion(ev).catch(e => console.error('[progress] record', ev.game, e));
-    }
+    // ვოროვსკოი plays on ალიასი tables and reports to King itself (alias.ts).
+    const vor = !!m.vor;
+    void (async () => {
+        const paid = vor ? new Set() : await finishTable({ key: events[0].sessionId, game: a.game, seats, team: a.team, at: events[0].completedAt })
+            .catch(e => { console.warn('[progress] king', e?.message ?? e); return new Set(); });
+        if (opts.flat === false)
+            return;
+        for (const ev of events)
+            await recordCompletion(ev, { paidByKing: paid.has(ev.userId) }).catch(e => console.error('[progress] record', ev.game, e));
+    })();
 }
 /** For tests: forget every match. */
 export function __resetTracking() { tracks.clear(); }
@@ -185,12 +207,12 @@ export function __resetTracking() { tracks.clear(); }
  * The claim in `legacy_xp_grants` is the idempotency key. It is the table the
  * ledger already uses for "at most once ever", so no schema change was needed.
  */
-export async function recordCompletion(ev) {
+export async function recordCompletion(ev, opts = {}) {
     const none = (reason) => ({ granted: false, reason, xp: 0, questBonus: 0 });
     if (!ev.userId || !ev.sessionId || !(ev.game in ADAPTERS) || (ev.outcome !== 'win' && ev.outcome !== 'played')) {
         return none('invalid');
     }
-    const xp = XP_RULES[ev.outcome];
+    const xp = opts.paidByKing ? 0 : XP_RULES[ev.outcome];
     const out = await sql.begin(async (tx) => {
         const [player] = await tx `SELECT xp, level FROM players WHERE id = ${ev.userId} FOR UPDATE`;
         // Guests play on a socket id and have no row: the existing policy everywhere
@@ -228,7 +250,8 @@ export async function recordCompletion(ev) {
         const newXP = Number(player.xp ?? 0) + total;
         const newLevel = getLevel(newXP);
         await tx `UPDATE players SET xp = ${newXP}, level = ${newLevel} WHERE id = ${ev.userId}`;
-        await tx `
+        if (xp > 0)
+            await tx `
       INSERT INTO legacy_xp_events (user_id, source, amount, reason, created_at)
       VALUES (${ev.userId}, ${ev.game}, ${xp}, ${ev.outcome}, ${ev.completedAt})
     `;

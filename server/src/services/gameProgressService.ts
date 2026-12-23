@@ -14,6 +14,9 @@
  * match reaches a natural end and turns it into one completion event per
  * eligible player.
  *
+ * A finished game also goes to the King funnel (kingStats.finishTable). A player who got King points is paid in
+ * XP through those (3 XP a point) and not the flat amount below, so no game pays twice.
+ *
  * `recordCompletion` is the only writer. One transaction claims the
  * completion, pays the XP, writes the ledger and advances the quest; a replay
  * of the same event conflicts on the claim and changes nothing.
@@ -30,6 +33,7 @@
 import { randomUUID } from 'crypto';
 import { sql } from '../db.js';
 import { getLevel, checkLevelCosmetics } from './playerService.js';
+import { finishTable, type TableSeat } from './kingStats.js';
 import { VOLUME_QUEST, stepId, stepPattern, todayKey } from './challengeService.js';
 import type { UnoMatch } from './unoService.js';
 import type { AliasMatch } from './aliasService.js';
@@ -76,10 +80,19 @@ export const MIN_PRESENT = 2;
 
 // ── Per-game rules ────────────────────────────────────────────────────────────
 
-interface Seat { userId: string; won: boolean; present: boolean }
+interface Seat { userId: string; won: boolean; present: boolean; score?: number; bot?: boolean }
 
-interface Adapter<M> {
-  game: GameId;
+export interface Adapter<M> {
+  /** A `GameId` for the games `recordCompletion` pays; the King-only ones (kingAdapters.ts) have ids of their own. */
+  game: string;
+  /** King ranking: team game (winners and losers) instead of places by score. */
+  team?: boolean;
+  /** Finished, for games that do not say `status: 'finished'`. */
+  over?: (m: M) => boolean;
+  /** Back in the lobby, for games that do not say `status: 'waiting'`. */
+  idle?: (m: M) => boolean;
+  /** Shorter than this is not counted (default MIN_GAME_MS). */
+  minMs?: number;
   /** A game is under way — not the lobby, not over. */
   playing: (m: M) => boolean;
   /** Over, AND over because it was played out: a winner exists. */
@@ -98,16 +111,19 @@ export const ADAPTERS = {
     game: 'uno',
     playing: m => m.status === 'active' || m.status === 'color_choice',
     completed: m => m.status === 'finished' && !!m.winnerId,
-    seats: m => m.players.map(p => ({ userId: p.userId, won: p.userId === m.winnerId, present: p.connected })),
+    // Ranked by the server's own hands: the winner first, then whoever held the fewest cards.
+    seats: m => m.players.map(p => ({ userId: p.userId, won: p.userId === m.winnerId, present: p.connected, score: p.userId === m.winnerId ? 1 : -(m.hands?.[p.userId]?.length ?? 0) })),
   } satisfies Adapter<UnoMatch>,
   alias: {
     game: 'alias',
+    team: true,
     playing: m => m.status === 'play',
     completed: m => m.status === 'finished' && m.winner !== null,
     seats: m => m.players.map(p => ({ userId: p.userId, won: p.team === m.winner, present: p.connected })),
   } satisfies Adapter<AliasMatch>,
   blackout: {
     game: 'blackout',
+    team: true,
     playing: m => m.status === 'play' || m.status === 'meeting',
     completed: m => m.status === 'finished' && m.winner !== null,
     seats: m => m.players.map(p => ({
@@ -118,6 +134,7 @@ export const ADAPTERS = {
   } satisfies Adapter<BlackoutMatch>,
   codenames: {
     game: 'codenames',
+    team: true,
     playing: m => m.status === 'play',
     completed: m => m.status === 'finished' && m.winner !== null,
     seats: m => m.players.map(p => ({ userId: p.userId, won: p.team === m.winner, present: p.connected })),
@@ -128,16 +145,17 @@ export const ADAPTERS = {
     // A tie leaves `winner` null, so the round count is the mark of a finished
     // game here; leaving early ends it with the round still short.
     completed: m => m.status === 'finished' && m.round > m.settings.rounds,
-    seats: m => m.players.map(p => ({ userId: p.userId, won: p.userId === m.winner, present: p.connected })),
+    seats: m => m.players.map(p => ({ userId: p.userId, won: p.userId === m.winner, present: p.connected, score: p.score })),
   } satisfies Adapter<DrawMatch>,
   lies: {
     game: 'lies',
     playing: m => m.status === 'writing' || m.status === 'guessing' || m.status === 'reveal',
     completed: m => m.status === 'finished' && m.winnerIds.length > 0 && !m.players.some(p => p.bot), // a table with a bot is practice
-    seats: m => m.players.map(p => ({ userId: p.userId, won: m.winnerIds.includes(p.userId), present: p.connected })),
+    seats: m => m.players.map(p => ({ userId: p.userId, won: m.winnerIds.includes(p.userId), present: p.connected, score: p.score, bot: p.bot })),
   } satisfies Adapter<LiesMatch>,
   spyfall: {
     game: 'spyfall',
+    team: true,
     playing: m => m.status === 'play' || m.status === 'voting' || m.status === 'reveal',
     completed: m => m.status === 'finished' && m.winnerIds.length > 0,
     seats: m => m.players.map(p => ({ userId: p.userId, won: m.winnerIds.includes(p.userId), present: p.connected })),
@@ -150,7 +168,7 @@ export const ADAPTERS = {
     completed: m => m.status === 'finished' && m.round >= m.rounds,
     seats: m => {
       const top = topScorers(m.players);
-      return m.players.map(p => ({ userId: p.userId, won: top.has(p.userId), present: p.connected && !p.left }));
+      return m.players.map(p => ({ userId: p.userId, won: top.has(p.userId), present: p.connected && !p.left, score: p.score }));
     },
   } satisfies Adapter<WhoSaidMatch>,
 } as const;
@@ -169,7 +187,7 @@ let sinceSweep = 0;
  * per player who earned it. Returns [] on every other call, including every
  * repeat broadcast of the same finished state.
  */
-export function observe<M extends { id: string; status: string }>(
+export function observe<M extends { id: string; status?: string }>(
   a: Adapter<M>, m: M, now = Date.now(),
 ): GameCompletion[] {
   if (++sinceSweep >= 200) {
@@ -181,17 +199,17 @@ export function observe<M extends { id: string; status: string }>(
   if (!t) { t = { gen: 0, startedAt: null, reported: false, seenAt: now }; tracks.set(key, t); }
   t.seenAt = now;
 
-  if (a.playing(m) || m.status === 'waiting') {
+  if (a.playing(m) || (a.idle ? a.idle(m) : m.status === 'waiting')) {
     // Back to play after an ending means a rematch: a new game at this table.
     if (t.reported) { t.gen++; t.reported = false; t.startedAt = null; }
     if (a.playing(m) && t.startedAt === null) t.startedAt = now;
     return [];
   }
-  if (m.status !== 'finished' || t.reported) return [];
+  if (!(a.over ? a.over(m) : m.status === 'finished') || t.reported) return [];
 
   t.reported = true;
   // Never saw it start: nothing to measure the game by, so nothing to credit.
-  if (t.startedAt === null || now - t.startedAt < MIN_GAME_MS) return [];
+  if (t.startedAt === null || now - t.startedAt < (a.minMs ?? MIN_GAME_MS)) return [];
   if (!a.completed(m)) return [];
 
   const present = a.seats(m).filter(s => s.present);
@@ -199,18 +217,30 @@ export function observe<M extends { id: string; status: string }>(
 
   const sessionId = `${BOOT}:${a.game}:${m.id}:${t.gen}`;
   return present.map(s => ({
-    sessionId, game: a.game, userId: s.userId,
+    sessionId, game: a.game as GameId, userId: s.userId,
     outcome: s.won ? 'win' : 'played', completedAt: now,
   }));
 }
 
-/** `observe`, then record each event. For `broadcastState`: never throws, never waits. */
-export function trackCompletion<M extends { id: string; status: string }>(a: Adapter<M>, m: M): void {
-  let events: GameCompletion[];
-  try { events = observe(a, m); } catch (e) { console.error('[progress] observe', e); return; }
-  for (const ev of events) {
-    recordCompletion(ev).catch(e => console.error('[progress] record', ev.game, e));
-  }
+/**
+ * `observe`, then the King funnel and the XP record for each event. For `broadcastState`: never throws, never waits.
+ * `flat: false` — games that pay XP through King points only (they never paid a flat amount).
+ */
+export function trackCompletion<M extends { id: string; status?: string }>(a: Adapter<M>, m: M, opts: { flat?: boolean } = {}): void {
+  let events: GameCompletion[], seats: TableSeat[];
+  try {
+    events = observe(a, m);
+    if (events.length === 0) return;
+    seats = a.seats(m).map(s => ({ ...s }));   // read now: the table may move on while the database answers
+  } catch (e) { console.error('[progress] observe', e); return; }
+  // ვოროვსკოი plays on ალიასი tables and reports to King itself (alias.ts).
+  const vor = !!(m as { vor?: unknown }).vor;
+  void (async () => {
+    const paid = vor ? new Set<string>() : await finishTable({ key: events[0]!.sessionId, game: a.game, seats, team: a.team, at: events[0]!.completedAt })
+      .catch(e => { console.warn('[progress] king', (e as Error)?.message ?? e); return new Set<string>(); });
+    if (opts.flat === false) return;
+    for (const ev of events) await recordCompletion(ev, { paidByKing: paid.has(ev.userId) }).catch(e => console.error('[progress] record', ev.game, e));
+  })();
 }
 
 /** For tests: forget every match. */
@@ -229,12 +259,12 @@ export function __resetTracking(): void { tracks.clear(); }
  * The claim in `legacy_xp_grants` is the idempotency key. It is the table the
  * ledger already uses for "at most once ever", so no schema change was needed.
  */
-export async function recordCompletion(ev: GameCompletion): Promise<CompletionResult> {
+export async function recordCompletion(ev: GameCompletion, opts: { paidByKing?: boolean } = {}): Promise<CompletionResult> {
   const none = (reason: CompletionResult['reason']): CompletionResult => ({ granted: false, reason, xp: 0, questBonus: 0 });
   if (!ev.userId || !ev.sessionId || !(ev.game in ADAPTERS) || (ev.outcome !== 'win' && ev.outcome !== 'played')) {
     return none('invalid');
   }
-  const xp = XP_RULES[ev.outcome];
+  const xp = opts.paidByKing ? 0 : XP_RULES[ev.outcome];
 
   const out = await sql.begin(async tx => {
     const [player] = await tx`SELECT xp, level FROM players WHERE id = ${ev.userId} FOR UPDATE` as any[];
@@ -273,7 +303,7 @@ export async function recordCompletion(ev: GameCompletion): Promise<CompletionRe
     const newXP = Number(player.xp ?? 0) + total;
     const newLevel = getLevel(newXP);
     await tx`UPDATE players SET xp = ${newXP}, level = ${newLevel} WHERE id = ${ev.userId}`;
-    await tx`
+    if (xp > 0) await tx`
       INSERT INTO legacy_xp_events (user_id, source, amount, reason, created_at)
       VALUES (${ev.userId}, ${ev.game}, ${xp}, ${ev.outcome}, ${ev.completedAt})
     `;

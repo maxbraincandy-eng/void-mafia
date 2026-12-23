@@ -1,3 +1,16 @@
+/**
+ * ყინულის ბიძგი — socket handlers and the loop that plays the rounds.
+ *
+ * The rules, the rooms and the world are in services/iceService.ts (and the ice itself in iceCore.ts); this file only
+ * hears a request, asks them, and tells the room. What every table has the same way (ice:spectate, ice:watch_list,
+ * ice:kick, ice:transfer_host, ice:nudge) is answered by the shared kit (lib/tableSockets).
+ *
+ * A room is one socket.io room, and everybody in it — players and watchers — is sent the same pictures: thirty times a
+ * second while a round is on, the place of every body, crate and rocket, and what happened since the last picture.
+ * Nothing in a picture is private, so a watcher is simply a player who cannot steer.
+ */
+import { trackCompletion } from './services/gameProgressService.js';
+import { KING_ADAPTERS } from './services/kingAdapters.js';
 import { ok, err, } from './types/index.js';
 import { createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, startMatch, advance, applyInput, pickChar, pickTeam, setMode, addBot, removeBot, rematch, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches, snapshotOf, stateFor, tableOf, ENGINE, allMatches } from './services/iceService.js';
 import { emitToPlayers } from './lib/liveSocket.js';
@@ -14,6 +27,7 @@ function broadcastState(io, matchId) {
     const m = getMatch(matchId);
     if (!m)
         return;
+    trackCompletion(KING_ADAPTERS.ice, m, { flat: false });
     // Resolved by identity, so a reconnected player keeps receiving the room — see lib/liveSocket. Computer players have no phone.
     emitToPlayers(io, [...m.players.filter(p => !p.bot), ...m.spectators], 'ice:state', p => stateFor(m, p.userId), (p, sid) => { p.socketId = sid; p.connected = true; });
 }

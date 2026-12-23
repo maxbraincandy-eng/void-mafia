@@ -1,3 +1,8 @@
+/**
+ * Joker card game socket handlers.
+ * Completely separate from Mafia rooms.
+ */
+import { finishTable } from './services/kingStats.js';
 import { ok, err, } from './types/index.js';
 import { createMatch, getMatch, getMatchByCode, getMatchForSocket, getOpenMatches, dealRound, validateCardPlay, resolveTrick, applyRoundScores, finishMatch, forbiddenBid, bidTension, KHISHTI_PENALTIES, getJokerRoundPlan, computePulkaIds, } from './services/jokerService.js';
 import { getPlayer } from './services/playerService.js';
@@ -167,6 +172,13 @@ function executePlayCard(io, match, player, card, jokerTarget) {
                         broadcastState(io, match);
                         const sortedPlayers = [...match.players].sort((a, b) => (match.scores[b.id] ?? 0) - (match.scores[a.id] ?? 0));
                         const winnerPlayer = sortedPlayers[0];
+                        // The King ranking (XP stays the award below): not for a table the computer played a seat of.
+                        if (Date.now() - match.createdAt >= 60000) {
+                            void finishTable({
+                                key: `joker:${match.id}:${match.createdAt}`, game: 'joker',
+                                seats: match.players.map(p => ({ userId: p.profileId ?? p.id, score: match.scores[p.id] ?? 0, won: p.id === winnerPlayer.id, bot: !!p.isBot || match.botPlayerIds.includes(p.id) })),
+                            }).catch(e => console.warn('[joker] not ranked:', e?.message ?? e));
+                        }
                         for (const p of match.players) {
                             if (p.profileId) {
                                 const won = p.id === winnerPlayer.id;

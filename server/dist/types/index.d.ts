@@ -1687,7 +1687,9 @@ export interface ClientToServerEvents {
         username: string;
         avatar: string;
         avatarUrl: string | null;
+        level: number;
         mutualCount: number;
+        playedTogether: number;
     }[]>) => void;
     'pet:data': (cb: Cb<{
         petXp: number;

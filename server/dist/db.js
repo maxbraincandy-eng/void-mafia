@@ -614,6 +614,8 @@ export async function initializeDatabase() {
       sender_name    TEXT NOT NULL DEFAULT ''
     )
   `;
+    // Favourites shown in the header of the owner's profile.
+    await sql `ALTER TABLE user_gifts ADD COLUMN IF NOT EXISTS pinned_at BIGINT`;
     await sql `CREATE INDEX IF NOT EXISTS idx_user_gifts_to ON user_gifts(to_user, opened_at, created_at DESC)`;
     await sql `CREATE INDEX IF NOT EXISTS idx_user_gifts_from ON user_gifts(from_user, created_at DESC)`;
     // Everything received under v2 becomes an OPENED gift (opened_at = created_at), shown unless the player had
@@ -1314,6 +1316,8 @@ export async function initializeDatabase() {
     await sql `CREATE INDEX IF NOT EXISTS idx_community_mod_logs_created ON community_mod_logs(created_at DESC)`;
     await sql `CREATE INDEX IF NOT EXISTS idx_friendships_from_status ON friendships(from_id, status)`;
     await sql `CREATE INDEX IF NOT EXISTS idx_friendships_to_status ON friendships(to_id, status)`;
+    // Recent table-mates (friend suggestions, mafia history) look a player up across all games.
+    await sql `CREATE INDEX IF NOT EXISTS idx_game_players_player ON game_players(player_id)`;
     await sql `
     CREATE TABLE IF NOT EXISTS community_online_log (
       player_id TEXT PRIMARY KEY,
