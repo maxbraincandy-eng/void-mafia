@@ -35,6 +35,8 @@ interface SocialStore {
 
   dmPanelOpen: boolean;
   activeDmUserId: string | null;
+  /** Whose chat is on screen right now (DmPanel keeps it). */
+  viewingDmUserId: string | null;
   openDmWith: (userId: string) => void;
   openDmList: () => void;
   closeDm: () => void;
@@ -110,8 +112,8 @@ export const useSocialStore = create<SocialStore>((set, get) => {
   }) => {
     // Notify unless the user is already looking at THIS sender's conversation —
     // a message from someone else should toast even with the DM panel open.
-    const { dmPanelOpen, activeDmUserId } = get();
-    const viewingThisChat = dmPanelOpen && activeDmUserId === payload.message.senderId;
+    const { dmPanelOpen, activeDmUserId, viewingDmUserId } = get();
+    const viewingThisChat = dmPanelOpen && (viewingDmUserId ?? activeDmUserId) === payload.message.senderId;
     if (!viewingThisChat) {
       const rawText = payload.message.text ?? '';
       const preview = rawText.startsWith('data:audio') ? tNow().misc.voiceMsg
@@ -177,6 +179,7 @@ export const useSocialStore = create<SocialStore>((set, get) => {
 
     dmPanelOpen: false,
     activeDmUserId: null,
+    viewingDmUserId: null,
     openDmWith: (userId) => set({ dmPanelOpen: true, activeDmUserId: userId, profilePopupId: null, dmToast: null }),
     openDmList: () => set({ dmPanelOpen: true, activeDmUserId: null, dmToast: null }),
     loungeJoinCode: null,

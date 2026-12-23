@@ -1,5 +1,6 @@
-import { useEffect, useState, useRef, useCallback } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { socket, emitWithAck } from '@/lib/socket';
 import { startVoiceCapture, recorderOptions, preparePlayback, type VoiceCapture } from '@/lib/voiceCapture';
 import { MicLevel } from '@/components/ui/MicLevel';
@@ -14,7 +15,14 @@ import { useGameStore } from '@/store/gameStore';
 import { useCallStore } from '@/store/callStore';
 import { GifPicker } from '@/components/community/GifPicker';
 import type { DmConversation, DirectMessage, Res } from '@/types/index';
-import { useT } from '@/store/langStore';
+import { useT, useLangStore } from '@/store/langStore';
+import { useSettingsStore } from '@/store/settingsStore';
+import { Icon } from '@/components/ui/kit/icons';
+import { PlayerName } from '@/components/ui/PlayerName';
+import { friendlyError } from '@/styles/uiTokens';
+import { DM_TEXT, classifyPreview, clock, dayLabel, filterConversations, listTime, seenAgo, type DmLang } from './dmText';
+import '@/styles/kit.css';
+import './dm.css';
 
 type TFn = ReturnType<typeof useT>;
 
@@ -60,10 +68,6 @@ function stickerLabel(key: string, t: TFn): string {
   }
 }
 
-// My-message gradient (Instagram-ish purple → magenta)
-const MY_BUBBLE_BG = 'linear-gradient(135deg, #6d28d9 0%, #9333ea 55%, #c026d3 100%)';
-const THEIR_BUBBLE_BG = 'rgba(255,255,255,0.09)';
-
 function parseStoryReply(text: string): { thumb: string; reply: string } | null {
   if (!text.startsWith('📸story:')) return null;
   const nl = text.indexOf('\n');
@@ -89,7 +93,7 @@ function formatDuration(s: number) {
  * step between recording and sending — and a moment to hear what you actually
  * said is worth having on its own.
  */
-function useVoiceRecorder(onReady: (blob: Blob, duration: number) => void, maxSeconds = MAX_VOICE_SECONDS) {
+function useVoiceRecorder(onReady: (blob: Blob, duration: number) => void, maxSeconds = MAX_VOICE_SECONDS, onFail?: () => void) {
   const mediaRef   = useRef<MediaRecorder | null>(null);
   const captureRef = useRef<VoiceCapture | null>(null);
   const chunksRef  = useRef<Blob[]>([]);
@@ -147,7 +151,7 @@ function useVoiceRecorder(onReady: (blob: Blob, duration: number) => void, maxSe
         setSeconds(s);
         if (s >= maxSeconds) stopMedia(true);
       }, 200);
-    } catch { /* mic denied or not available */ }
+    } catch { onFail?.(); }
   }, [stopMedia, maxSeconds]);
 
   useEffect(() => () => { stopMedia(false); }, [stopMedia]);
@@ -199,27 +203,23 @@ async function prepareDmImage(file: File, t: TFn): Promise<string> {
   if (out.length > 940_000) throw new Error(t.dmPanel.imageTooLarge);
   return out;
 }
-
-function relTime(ts: number, t: TFn): string {
-  const s = Math.floor((Date.now() - ts) / 1000);
-  if (s < 60) return t.dmPanel.presJustNow;
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h`;
-  return `${Math.floor(s / 86400)}d`;
+type Presence = { status: string; lastSeenAt: number | null };
+/** Green: online. Cyan: at a table. Nothing for anyone who is away — or hides (the server answers «offline» for them). */
+function presenceTone(p: Presence | null | undefined): 'online' | 'game' | undefined {
+  if (!p) return undefined;
+  if (p.status === 'in_game' || p.status === 'spectating') return 'game';
+  if (p.status === 'online' || p.status === 'in_lounge') return 'online';
+  return undefined;
 }
-function presenceLabel(p: { status: string; lastSeenAt: number | null } | null, t: TFn): string | null {
+function presenceLabel(p: Presence | null, t: TFn, lang: DmLang): string | null {
   if (!p) return null;
   if (p.status === 'in_game' || p.status === 'spectating') return t.dmPanel.presInGame;
   if (p.status === 'online' || p.status === 'in_lounge') return t.dmPanel.presOnline;
   if (!p.lastSeenAt) return t.dmPanel.presOffline;
-  return t.dmPanel.presLastSeen.replace('{t}', relTime(p.lastSeenAt, t));
+  return t.dmPanel.presLastSeen.replace('{t}', seenAgo(p.lastSeenAt, lang));
 }
-function presenceColor(p: { status: string; lastSeenAt: number | null } | null): string {
-  if (!p) return 'rgba(255,255,255,0.28)';
-  if (p.status === 'in_game' || p.status === 'spectating') return '#00e5ff';
-  if (p.status === 'online' || p.status === 'in_lounge') return '#4ade80';
-  return 'rgba(255,255,255,0.28)';
-}
+/** The server's own words are technical (and English): a Georgian screen says it in Georgian. */
+const errText = (raw: unknown, lang: DmLang) => lang === 'ka' ? friendlyError(raw) : String((raw as Error)?.message ?? raw);
 
 function previewOf(msg: DirectMessage, t: TFn): string {
   const body = msg.text ?? '';
@@ -306,59 +306,29 @@ function VoiceMessageBubble({ msg, isMe }: { msg: DirectMessage; isMe: boolean }
   }, [playing, msg.text]);
 
   const dur = msg.audioDuration ?? 0;
+  const L = DM_TEXT[useLangStore(s => s.lang)];
 
   return (
-    <div
-      className="flex items-center gap-2.5 px-3 py-2.5 min-w-[170px] max-w-[230px] rounded-[18px]"
-      style={isMe ? { background: MY_BUBBLE_BG } : { background: THEIR_BUBBLE_BG }}
-    >
-      <button
-        onClick={toggle}
-        disabled={loading}
-        className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 transition-all active:scale-90 disabled:opacity-40"
-        style={{ background: isMe ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.1)', color: '#fff' }}
-      >
-        {loading ? (
-          <div className="w-3 h-3 border-2 border-white/30 border-t-white/70 rounded-full animate-spin" />
-        ) : playing ? (
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
-        ) : (
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,3 19,12 5,21"/></svg>
-        )}
+    <div className="dm-voice" data-testid="dm-voice" data-playing={playing || undefined}>
+      <button type="button" className="dm-play" onClick={e => { e.stopPropagation(); void toggle(); }} disabled={loading}
+        aria-label={playing ? L.pause : L.play}>
+        {loading ? <span className="vmk-spin" /> : <Glyph name={playing ? 'pause' : 'play'} size={18} />}
       </button>
-      <div className="flex-1 space-y-1">
-        <div className="flex items-center gap-0.5 h-5">
-          {Array.from({ length: 18 }).map((_, i) => {
+      <div className="dm-voice-body">
+        <div className="dm-wave" aria-hidden>
+          {Array.from({ length: 24 }).map((_, i) => {
             const h = 20 + Math.sin(i * 1.3) * 50 + Math.cos(i * 2.1) * 30;
-            const filled = i / 18 <= progress;
-            return (
-              <div key={i} className="flex-1 rounded-full transition-colors duration-75"
-                style={{
-                  height: `${Math.max(15, h)}%`,
-                  background: filled ? '#fff' : isMe ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.18)',
-                }}
-              />
-            );
+            return <i key={i} data-on={progress > 0 && i / 24 <= progress ? '' : undefined} style={{ height: `${Math.max(18, h)}%` }} />;
           })}
         </div>
-        <div className="flex items-center justify-between">
-          <p className="text-[11px] font-mono" style={{ color: isMe ? 'rgba(255,255,255,0.7)' : 'rgba(255,255,255,0.35)' }}>
+        <div className="dm-voice-foot">
+          <span>
             {formatDuration(dur)}
             {/* Said out loud, on the message itself: a changed voice that hides
                 the fact is a way to pretend to be someone else. */}
-            {msg.audioFx && (
-              <span className="ml-1.5" style={{ color: isMe ? 'rgba(255,255,255,0.75)' : 'rgba(192,132,252,0.9)' }}>
-                🎭 {FX_LABEL[msg.audioFx as VoiceFx] ?? 'შეცვლილი'}
-              </span>
-            )}
-          </p>
-          <button
-            onClick={cycleRate}
-            className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold active:scale-90 transition-transform"
-            style={{ background: isMe ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.1)', color: isMe ? '#fff' : 'rgba(255,255,255,0.6)' }}
-          >
-            {rate}×
-          </button>
+            {msg.audioFx && <> · 🎭 {FX_LABEL[msg.audioFx as VoiceFx] ?? L.changed}</>}
+          </span>
+          <button type="button" className="dm-rate" onClick={cycleRate} aria-label={`${L.speed} ${rate}×`}>{rate}×</button>
         </div>
       </div>
     </div>
@@ -398,39 +368,34 @@ function SwipeableRow({
   const cancel = () => { setSwipeX(0); setConfirming(false); };
 
   return (
-    <div className="relative overflow-hidden">
+    <div className="dm-swipe">
       {/* Delete action revealed behind (hidden until swiped) */}
-      <div
-        className="absolute right-0 top-0 bottom-0 flex items-center justify-center"
-        style={{ width: DELETE_THRESHOLD, background: 'rgba(239,68,68,0.14)', zIndex: confirming ? 10 : 0 }}
-      >
+      <div className="dm-swipe-behind" style={{ zIndex: confirming ? 10 : 0 }}>
         {confirming ? (
-          <div className="flex flex-col gap-1 px-1">
-            <button
+          <>
+            <button type="button" data-bad data-testid="dm-delete-yes"
               onPointerDown={e => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); onDelete(); }}
-              className="px-2.5 py-1 text-[11px] font-mono text-white bg-red-500/80 rounded-lg active:bg-red-600"
             >
               {t.dmPanel.delete}
             </button>
-            <button
+            <button type="button"
               onPointerDown={e => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); cancel(); }}
-              className="px-2.5 py-1 text-[11px] font-mono text-white/50"
             >
               {t.dmPanel.no}
             </button>
-          </div>
+          </>
         ) : (
-          <span className="text-red-400/90 text-lg">🗑</span>
+          <Icon name="trash" size={22} />
         )}
       </div>
       {/* Sliding content — opaque so the delete layer never bleeds through */}
       <div
+        className="dm-swipe-front"
         style={{
           transform: `translateX(-${swipeX}px)`,
           transition: swipeX === 0 || confirming ? 'transform 0.2s ease' : 'none',
-          background: 'rgb(10,6,22)',
           pointerEvents: confirming ? 'none' : 'auto',
         }}
         onTouchStart={onTouchStart}
@@ -443,30 +408,49 @@ function SwipeableRow({
   );
 }
 
-function formatTime(ts: number): string {
-  const d = new Date(ts);
-  const now = new Date();
-  if (d.toDateString() === now.toDateString()) {
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  }
-  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
-}
-
-function formatDayChip(ts: number, t: TFn): string {
-  const d = new Date(ts);
-  const now = new Date();
-  const yesterday = new Date(now.getTime() - 86_400_000);
-  if (d.toDateString() === now.toDateString()) return t.dmPanel.today;
-  if (d.toDateString() === yesterday.toDateString()) return t.dmPanel.yesterday;
-  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
-}
-
-function ChatIcon({ size = 20 }: { size?: number }) {
+/** The few line icons the kit does not have. */
+const GLYPHS = {
+  phone: 'M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3.1-8.7A2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.4 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z',
+  video: 'M23 7l-7 5 7 5V7ZM3 5h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z',
+  smile: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM8 14.5s1.5 2 4 2 4-2 4-2M9 9.5h.01M15 9.5h.01',
+  reply: 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 6 6v4',
+  play: 'M7 4.5v15l12-7.5-12-7.5Z',
+  pause: 'M7 5h3v14H7zM14 5h3v14h-3z',
+  check: 'M4 12.5 9 17.5 20 6.5',
+  checks: 'M2 12.5 7 17.5 17 7M11.5 16.5l1 1L22 7',
+} as const;
+function Glyph({ name, size = 18, weight = 2 }: { name: keyof typeof GLYPHS; size?: number; weight?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={name === 'play' || name === 'pause' ? 'currentColor' : 'none'} stroke="currentColor"
+      strokeWidth={weight} strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">
+      <path d={GLYPHS[name]} />
     </svg>
+  );
+}
+
+/** A conversation's last line, with the icon of what it was. */
+function Preview({ line, lang }: { line: string; lang: DmLang }) {
+  const p = classifyPreview(line, lang);
+  return (
+    <p className="dm-preview" data-kind={p.kind} data-missed={p.missed || undefined} style={{ margin: 0 }}>
+      {p.kind === 'voice' && <Icon name="mic" size={15} weight={2} />}
+      {(p.kind === 'photo' || p.kind === 'story' || p.kind === 'gif') && <Icon name="image" size={15} weight={2} />}
+      {p.kind === 'viewOnce' && <Icon name="eye" size={15} weight={2} />}
+      {p.kind === 'call' && <Glyph name="phone" size={14} />}
+      {p.kind === 'videoCall' && <Glyph name="video" size={15} />}
+      {p.kind === 'sticker' && <Glyph name="smile" size={15} />}
+      {p.kind === 'invite' && <Icon name="gamepad" size={16} weight={2} />}
+      <span>{p.text}</span>
+    </p>
+  );
+}
+
+function Face({ url, emoji, size, tone, ring }: { url?: string | null; emoji: string; size?: 'xs' | 'lg' | 'xl'; tone?: 'online' | 'game'; ring?: boolean }) {
+  return (
+    <span className="dm-ava" data-size={size} data-ring={ring || undefined}>
+      <span>{url ? <img src={url} alt="" /> : emoji}</span>
+      {tone && <i data-tone={tone} data-testid="dm-online-dot" />}
+    </span>
   );
 }
 
@@ -474,6 +458,10 @@ export function DmPanel() {
   const t = useT();
   const { dmPanelOpen, activeDmUserId, closeDm, setUnreadDmCount, openProfile } = useSocialStore();
   const myProfileId = useAuthStore(s => s.profile?.id);
+  const lang = useLangStore(s => s.lang) as DmLang;
+  const L = DM_TEXT[lang];
+  const lessMotion = useSettingsStore(s => s.reduceAnimations);
+  const still = !!useReducedMotion() || lessMotion;
 
   const [conversations, setConversations] = useState<DmConversation[]>([]);
   const [unreadCounts, setUnreadCounts] = useState<Map<string, number>>(new Map());
@@ -482,7 +470,12 @@ export function DmPanel() {
   const [activeAvatar, setActiveAvatar] = useState('');
   const [activeAvatarUrl, setActiveAvatarUrl] = useState<string | null>(null);
   const [activeOtherProfileId, setActiveOtherProfileId] = useState<string | null>(null);
-  const [peerPresence, setPeerPresence] = useState<{ status: string; lastSeenAt: number | null } | null>(null);
+  const [peerPresence, setPeerPresence] = useState<Presence | null>(null);
+  const [listPresence, setListPresence] = useState<Record<string, Presence>>({});
+  const [query, setQuery] = useState('');
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [pickerBelow, setPickerBelow] = useState(false);
+  const [startTry, setStartTry] = useState(0);
   const [messages, setMessages] = useState<DirectMessage[]>([]);
   const [loadingConvs, setLoadingConvs] = useState(false);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
@@ -534,10 +527,10 @@ export function DmPanel() {
           c.id === activeConvId ? { ...c, lastMessage: t.dmPanel.voiceMessage, lastMessageAt: res.data.createdAt } : c
         ));
       } else {
-        setVoiceError(res.error ?? 'Failed to send');
+        setVoiceError(errText(res.error ?? t.dmPanel.sendFailed, lang));
       }
     } catch (e: any) {
-      setVoiceError(e?.message ?? 'Send failed');
+      setVoiceError(errText(e, lang));
     }
     finally { setSending(false); }
   };
@@ -564,6 +557,14 @@ export function DmPanel() {
     }, myLimits.voiceSeconds);
 
   const discardVoice = () => { setPendingVoice(null); setVoicePick(null); };
+  // One object URL per clip: making it on every render restarted the player mid-listen.
+  const pendingUrl = useMemo(() => pendingVoice ? URL.createObjectURL(pendingVoice.blob) : null, [pendingVoice]);
+  useEffect(() => () => { if (pendingUrl) URL.revokeObjectURL(pendingUrl); }, [pendingUrl]);
+  /** What was being written or recorded belongs to the chat it was started in, never to the next one. */
+  const resetComposer = () => {
+    cancelRecording(); discardVoice(); setText(''); setVoiceError(null); setReplyTo(null);
+    setPickerFor(null); setShowAttach(false); setShowStickers(false); setShowGifPicker(false); setViewOnceOpen(null);
+  };
 
   const sendPendingVoice = async () => {
     if (!pendingVoice || voiceBusy) return;
@@ -582,7 +583,7 @@ export function DmPanel() {
         await handleVoiceSend(url, pendingVoice.duration, null);
       }
       discardVoice();
-    } catch { setVoiceError('ვერ გაიგზავნა'); }
+    } catch { setVoiceError(t.dmPanel.sendFailed); }
     finally { setVoiceBusy(false); }
   };
 
@@ -607,10 +608,10 @@ export function DmPanel() {
           c.id === activeConvId ? { ...c, lastMessage: previewOf(res.data, t), lastMessageAt: res.data.createdAt } : c
         ));
       } else {
-        setVoiceError(res.error ?? t.dmPanel.sendFailed);
+        setVoiceError(errText(res.error ?? t.dmPanel.sendFailed, lang));
       }
     } catch (err2: any) {
-      setVoiceError(err2?.message ?? t.dmPanel.sendFailed);
+      setVoiceError(err2?.message && /[\u10A0-\u10FF]/.test(err2.message) ? err2.message : err2?.message ? errText(err2, lang) : t.dmPanel.sendFailed);
     } finally { setSending(false); }
   };
 
@@ -654,8 +655,10 @@ export function DmPanel() {
         setConversations(prev => prev.map(c =>
           c.id === activeConvId ? { ...c, lastMessage: previewOf(res.data, t), lastMessageAt: res.data.createdAt } : c
         ));
+      } else {
+        setVoiceError(errText(res.error ?? t.dmPanel.sendFailed, lang));   // silence read as «nothing happened»
       }
-    } catch { /* ignore */ }
+    } catch (e) { setVoiceError(errText(e, lang)); }
     finally { setSending(false); }
   };
 
@@ -708,10 +711,10 @@ export function DmPanel() {
       if (res.ok) {
         setConversations(res.data ?? []);
       } else {
-        setConvError(res.error ?? 'Failed to load conversations');
+        setConvError(errText(res.error ?? L.loadFailed, lang));
       }
     } catch (e: any) {
-      setConvError(e.message ?? 'Connection error — tap to retry');
+      setConvError(errText(e, lang));
     } finally {
       setLoadingConvs(false);
     }
@@ -732,10 +735,10 @@ export function DmPanel() {
       if (res.ok) {
         setMessages(res.data ?? []);
       } else {
-        setMsgError(res.error ?? 'Failed to load messages');
+        setMsgError(errText(res.error ?? L.loadFailed, lang));
       }
     } catch (e: any) {
-      setMsgError(e.message ?? 'Connection error');
+      setMsgError(errText(e, lang));
     } finally {
       setLoadingMsgs(false);
     }
@@ -757,6 +760,7 @@ export function DmPanel() {
           Res<{ id: string; otherUsername: string; otherAvatar: string; messages: DirectMessage[] }>
         >('dm:start', { profileId: activeDmUserId });
         if (res.ok) {
+          resetComposer();
           setActiveConvId(res.data.id);
           setActiveUsername(res.data.otherUsername);
           setActiveAvatar(res.data.otherAvatar);
@@ -770,14 +774,14 @@ export function DmPanel() {
             await loadConversations();
           } catch {}
         } else {
-          setMsgError(res.error ?? 'Failed to open conversation');
+          setMsgError(errText(res.error ?? L.loadFailed, lang));
         }
       } catch (e: any) {
-        setMsgError(e.message ?? 'Connection error');
+        setMsgError(errText(e, lang));
       }
     })();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeDmUserId, dmPanelOpen]);
+  }, [activeDmUserId, dmPanelOpen, startTry]);
 
   // Load conversation list when panel opens to list view
   useEffect(() => {
@@ -794,6 +798,8 @@ export function DmPanel() {
       setMsgError(null);
       setViewImage(null);
       setUnreadCounts(new Map());
+      resetComposer();   // closing the panel also lets go of the microphone
+      setQuery(''); setUnreadOnly(false);
     }
   }, [dmPanelOpen, activeDmUserId, loadConversations, refreshUnreadCount]);
 
@@ -804,8 +810,8 @@ export function DmPanel() {
       if (convId === activeConvId) {
         setOtherTyping(false);
         setMessages(prev => [...prev, message]);
-        emitWithAck('dm:mark_read', { conversationId: convId }).catch(() => {});
-        refreshUnreadCount();
+        // In this order: counting before the read mark had landed left the badge at 1.
+        emitWithAck('dm:mark_read', { conversationId: convId }).then(refreshUnreadCount).catch(() => {});
       } else {
         setConversations(prev => {
           const exists = prev.some(c => c.id === convId);
@@ -853,6 +859,25 @@ export function DmPanel() {
     const id = window.setInterval(fetchPresence, 20000);
     return () => { alive = false; clearInterval(id); };
   }, [dmPanelOpen, activeOtherProfileId]);
+
+  // Online dots for the top of the list (presence:get already answers «offline» for anyone who hides).
+  const dotIds = conversations.slice(0, 20).map(c => c.otherUserId).join(',');
+  useEffect(() => {
+    if (!dmPanelOpen || activeConvId || !dotIds) return;
+    let alive = true;
+    const pull = () => dotIds.split(',').forEach(profileId => {
+      emitWithAck<{ profileId: string }, Res<Presence>>('presence:get', { profileId })
+        .then(res => { if (alive && res.ok) setListPresence(p => ({ ...p, [profileId]: res.data })); }).catch(() => {});
+    });
+    pull();
+    const id = window.setInterval(pull, 60_000);
+    return () => { alive = false; clearInterval(id); };
+  }, [dmPanelOpen, activeConvId, dotIds]);
+
+  // The store must not toast a message from the person whose chat is on screen — however that chat was opened.
+  useEffect(() => {
+    useSocialStore.setState({ viewingDmUserId: dmPanelOpen && activeConvId ? activeOtherProfileId : null });
+  }, [dmPanelOpen, activeConvId, activeOtherProfileId]);
 
   // Typing indicator (peer → me)
   useEffect(() => {
@@ -968,16 +993,15 @@ export function DmPanel() {
   };
 
   const handleBack = () => {
+    resetComposer();
     setActiveConvId(null);
     setMessages([]);
     setMsgError(null);
     setOtherTyping(false);
-    setReplyTo(null);
-    setPickerFor(null);
-    setShowAttach(false);
-    setShowStickers(false);
-    setViewOnceOpen(null);
-    loadConversations();
+    // Opened on one person (toast, profile): forget that, or the same person could not be opened again.
+    // The list effect then loads the list itself.
+    if (activeDmUserId) useSocialStore.setState({ activeDmUserId: null });
+    else loadConversations();
   };
 
   const handleDeleteConversation = async (convId: string) => {
@@ -989,263 +1013,225 @@ export function DmPanel() {
     await refreshUnreadCount();
   };
 
-  return (
+  const openPicker = (id: string, el: Element) => {
+    // Near the top of the chat the menu opens downwards, or the header would cut it off.
+    const top = el.closest('.dm-scroll')?.getBoundingClientRect().top ?? 0;
+    setPickerBelow(el.getBoundingClientRect().top - top < 130);
+    setPickerFor(id);
+  };
+  const startCall = (wantVideo: boolean) => {
+    if (!activeConvId || !activeOtherProfileId) return;
+    useCallStore.getState().startOutgoing({
+      peer: {
+        profileId: activeOtherProfileId,
+        username: activeUsername,
+        avatar: activeAvatar || '👤',
+        avatarUrl: activeAvatarUrl ?? null,
+      },
+      conversationId: activeConvId,
+      video: wantVideo,
+    });
+  };
+  const isUnread = (c: DmConversation) => c.unread || (unreadCounts.get(c.id) ?? 0) > 0;
+  const unreadTotal = conversations.filter(isUnread).length;
+  const shown = filterConversations(conversations, query, unreadOnly, isUnread, lang);
+  const opening = !!activeDmUserId && !activeConvId;
+  const typingNow = !!activeConvId && otherTyping;
+  const statusText = typingNow ? t.dmPanel.typing : (presenceLabel(peerPresence, t, lang) ?? t.dmPanel.viewProfile);
+  const statusTone = typingNow ? 'online' : presenceTone(peerPresence);
+  const move = still ? { duration: 0 } : undefined;
+  const pop = { initial: still ? false as const : { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: still ? 0 : 8 }, transition: move };
+
+  const listSkeleton = (
+    <div aria-busy="true" data-testid="dm-loading">
+      {[0, 1, 2, 3, 4].map(i => <div key={i} className="dm-skel"><i /><span><b /><b /></span></div>)}
+    </div>
+  );
+  const errorState = (message: string, retry: () => void) => (
+    <div className="dm-state" role="alert" data-testid="dm-error">
+      <span className="ring"><Icon name="wifiOff" size={32} /></span>
+      <b>{L.loadFailed}</b>
+      <small>{message}</small>
+      <button type="button" className="dm-pill" onClick={retry}><Icon name="refresh" size={18} weight={2} />{L.retry}</button>
+    </div>
+  );
+
+  return createPortal(
     <AnimatePresence>
       {dmPanelOpen && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[850] bg-black/60 backdrop-blur-sm"
+          transition={move}
+          className="dm-scrim"
           onClick={closeDm}
         >
           <motion.div
-            initial={{ x: '100%' }}
+            initial={{ x: still ? 0 : '100%' }}
             animate={{ x: 0 }}
-            exit={{ x: '100%' }}
-            transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-            className="absolute right-0 top-0 bottom-0 w-full sm:max-w-sm flex flex-col safe-top-only"
-            style={{
-              background: 'rgb(10,6,22)',
-              borderLeft: '1px solid rgba(138,43,226,0.2)',
+            exit={{ x: still ? 0 : '100%' }}
+            transition={move ?? { type: 'spring', stiffness: 300, damping: 30 }}
+            className="vmk dm safe-top-only"
+            data-testid="dm-panel"
+            data-still={still || undefined}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.dmPanel.messagesTitle}
+            style={
               // Legacy-Android fallback: pin the panel to the visible rect
               // (top offset + height) so the input sits above the keyboard.
-              ...(vvBox ? { top: vvBox.top, height: vvBox.height, bottom: 'auto' } : {}),
-            }}
+              vvBox ? { top: vvBox.top, height: vvBox.height, bottom: 'auto' } : undefined
+            }
             onClick={e => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="flex items-center gap-2.5 px-3.5 py-2.5 border-b border-white/[0.06] flex-shrink-0"
-              style={{ background: 'rgba(14,9,30,0.9)' }}>
+            <header className="dm-head" data-chat={activeConvId ? '' : undefined}>
               {activeConvId ? (
-                <button
-                  onClick={handleBack}
-                  className="w-8 h-8 -ml-1 rounded-full flex items-center justify-center text-white/50 hover:text-white/80 hover:bg-white/5 transition-all"
-                >
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="15 18 9 12 15 6" />
-                  </svg>
-                </button>
-              ) : null}
-              {activeConvId && (activeAvatar || activeAvatarUrl) ? (
-                <button
-                  className="w-9 h-9 rounded-full flex items-center justify-center text-base shrink-0 overflow-hidden hover:ring-2 ring-neon-purple/60 transition-all"
-                  style={{ background: 'linear-gradient(135deg, #ff0080, #8a2be2)' }}
-                  onClick={() => activeOtherProfileId && openProfile(activeOtherProfileId)}
-                  title={`View ${activeUsername}'s profile`}
-                >
-                  {activeAvatarUrl
-                    ? <img src={activeAvatarUrl} alt={activeUsername} className="w-full h-full object-cover rounded-full" />
-                    : activeAvatar
-                  }
-                </button>
-              ) : (
-                !activeConvId && (
-                  <span className="w-9 h-9 rounded-full flex items-center justify-center text-neon-purple/70"
-                    style={{ background: 'rgba(138,43,226,0.12)', border: '1px solid rgba(138,43,226,0.25)' }}>
-                    <ChatIcon size={17} />
-                  </span>
-                )
-              )}
-              <div className="flex-1 min-w-0">
-                {activeConvId && activeOtherProfileId ? (
+                <>
+                  <button type="button" className="dm-icon" onClick={handleBack} aria-label={L.back} data-testid="dm-back">
+                    <Icon name="back" size={24} weight={2.2} />
+                  </button>
                   <button
-                    className="text-left block"
-                    onClick={() => openProfile(activeOtherProfileId)}
+                    type="button"
+                    className="dm-peer"
+                    onClick={() => activeOtherProfileId && openProfile(activeOtherProfileId)}
+                    aria-label={L.profile(activeUsername)}
+                    data-testid="dm-peer"
                   >
-                    <span className="font-display font-bold text-sm text-white tracking-wide truncate block leading-tight">
-                      {activeUsername}
-                    </span>
-                    <span className="font-mono text-[10px] leading-tight block" style={{ color: otherTyping ? '#4ade80' : presenceColor(peerPresence) }}>
-                      {otherTyping ? t.dmPanel.typing : (presenceLabel(peerPresence, t) ?? t.dmPanel.viewProfile)}
+                    <Face url={activeAvatarUrl} emoji={activeAvatar || '👤'} tone={presenceTone(peerPresence)} />
+                    <span className="dm-peer-text">
+                      <span className="dm-name dm-peer-name"><PlayerName profileId={activeOtherProfileId} name={activeUsername} /></span>
+                      <span className="dm-status" data-tone={statusTone} data-testid="dm-status">{statusText}</span>
                     </span>
                   </button>
-                ) : (
-                  <h3 className="font-display font-bold text-sm text-white tracking-[0.14em] truncate uppercase">
-                    {activeConvId ? activeUsername : t.dmPanel.messagesTitle}
-                  </h3>
-                )}
-              </div>
-              {/* Audio / video call — only inside an open conversation */}
-              {activeConvId && activeOtherProfileId && (() => {
-                const startCall = (wantVideo: boolean) => {
-                  useCallStore.getState().startOutgoing({
-                    peer: {
-                      profileId: activeOtherProfileId,
-                      username: activeUsername,
-                      avatar: activeAvatar || '👤',
-                      avatarUrl: activeAvatarUrl ?? null,
-                    },
-                    conversationId: activeConvId,
-                    video: wantVideo,
-                  });
-                };
-                return (
-                  <>
-                    <button
-                      onClick={() => startCall(false)}
-                      className="w-9 h-9 rounded-full flex items-center justify-center text-white/55 hover:text-neon-green hover:bg-white/5 transition-all"
-                      title={t.dmPanel.callAudio}
-                    >
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.9.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" />
-                      </svg>
-                    </button>
-                    <button
-                      onClick={() => startCall(true)}
-                      className="w-9 h-9 rounded-full flex items-center justify-center text-white/55 hover:text-neon-cyan hover:bg-white/5 transition-all"
-                      title={t.dmPanel.callVideo}
-                    >
-                      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <polygon points="23 7 16 12 23 17 23 7" /><rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
-                      </svg>
-                    </button>
-                  </>
-                );
-              })()}
-              <button
-                onClick={closeDm}
-                className="w-8 h-8 rounded-full flex items-center justify-center text-white/35 hover:text-white/70 hover:bg-white/5 transition-all"
-              >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-                  <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-                </svg>
+                  {activeOtherProfileId && (
+                    <>
+                      <button type="button" className="dm-icon" data-v="tone" onClick={() => startCall(false)} aria-label={t.dmPanel.callAudio} title={t.dmPanel.callAudio} data-testid="dm-call-audio">
+                        <Glyph name="phone" size={20} />
+                      </button>
+                      <button type="button" className="dm-icon" data-v="tone" onClick={() => startCall(true)} aria-label={t.dmPanel.callVideo} title={t.dmPanel.callVideo} data-testid="dm-call-video">
+                        <Glyph name="video" size={21} />
+                      </button>
+                    </>
+                  )}
+                </>
+              ) : (
+                <h2 className="dm-title">
+                  <span>{t.dmPanel.messagesTitle}</span>
+                  {unreadTotal > 0 && <span className="dm-count">{unreadTotal}</span>}
+                </h2>
+              )}
+              <button type="button" className="dm-icon" data-v={activeConvId ? undefined : 'soft'} onClick={closeDm} aria-label={L.close} data-testid="dm-close">
+                <Icon name="close" size={20} weight={2} />
               </button>
-            </div>
+            </header>
 
             {/* Conversation list */}
             {!activeConvId ? (
-              <div className="flex-1 overflow-y-auto">
-                {loadingConvs ? (
-                  <div className="flex justify-center py-10">
-                    <div className="w-5 h-5 border-2 border-neon-purple/40 border-t-neon-purple rounded-full animate-spin" />
-                  </div>
-                ) : convError ? (
-                  <div className="text-center py-14 px-4">
-                    <p className="text-white/25 font-mono text-xs mb-3">{convError}</p>
-                    <button
-                      onClick={loadConversations}
-                      className="px-4 py-2 rounded-xl border border-neon-purple/30 text-neon-purple/70 font-mono text-xs hover:bg-neon-purple/10 transition-colors"
-                    >
-                      Retry
-                    </button>
-                  </div>
-                ) : conversations.length === 0 ? (
-                  <div className="text-center py-14 px-4">
-                    <div className="flex justify-center mb-3 opacity-15">
-                      <ChatIcon size={40} />
+              <>
+                {!opening && conversations.length > 0 && (
+                  <div className="dm-tools">
+                    <div className="dm-search">
+                      <Icon name="search" size={19} weight={2} />
+                      <input
+                        value={query}
+                        onChange={e => setQuery(e.target.value)}
+                        placeholder={L.search}
+                        aria-label={L.search}
+                        enterKeyHint="search"
+                        data-testid="dm-search"
+                      />
+                      {query && (
+                        <button type="button" className="dm-icon" onClick={() => setQuery('')} aria-label={L.clear}>
+                          <Icon name="close" size={18} weight={2} />
+                        </button>
+                      )}
                     </div>
-                    <p className="text-white/20 font-mono text-sm">{t.dmPanel.noMessages}</p>
-                    <p className="text-white/10 font-mono text-xs mt-1">
-                      {t.dmPanel.noMessagesHint}
-                    </p>
-                  </div>
-                ) : (
-                  <div>
-                    {conversations.map(conv => {
-                      const count = unreadCounts.get(conv.id) ?? 0;
-                      const hasUnread = conv.unread || count > 0;
-                      return (
-                        <SwipeableRow
-                          key={conv.id}
-                          onDelete={() => handleDeleteConversation(conv.id)}
-                        >
-                          <div className="w-full flex items-center gap-3 px-3.5 py-3 active:bg-white/[0.03] transition-colors">
-                            {/* Avatar — unread gets an Instagram-style gradient ring */}
-                            <button
-                              className="relative shrink-0"
-                              onClick={() => openProfile(conv.otherUserId)}
-                              title={`View ${conv.otherUsername}'s profile`}
-                            >
-                              <div
-                                className="w-[52px] h-[52px] rounded-full p-[2px]"
-                                style={{
-                                  background: hasUnread
-                                    ? 'linear-gradient(135deg,#9b00ff,#ff00cc,#00e5ff)'
-                                    : 'rgba(255,255,255,0.08)',
-                                }}
-                              >
-                                <div className="w-full h-full rounded-full p-[2px]" style={{ background: 'rgb(10,6,22)' }}>
-                                  <div
-                                    className="w-full h-full rounded-full flex items-center justify-center text-lg overflow-hidden"
-                                    style={{ background: 'linear-gradient(135deg, #ff0080, #8a2be2)' }}
-                                  >
-                                    {conv.otherAvatarUrl
-                                      ? <img src={conv.otherAvatarUrl} alt={conv.otherUsername} className="w-full h-full object-cover rounded-full" />
-                                      : conv.otherAvatar
-                                    }
-                                  </div>
-                                </div>
-                              </div>
-                            </button>
-                            {/* Text area — tap to open chat */}
-                            <button
-                              className="flex-1 min-w-0 text-left"
-                              onClick={() => openConversation(conv.id, conv.otherUsername, conv.otherAvatar, conv.otherUserId, conv.otherAvatarUrl)}
-                            >
-                              <div className="flex items-center justify-between mb-0.5">
-                                <p className={`font-display text-[14px] truncate ${hasUnread ? 'text-white font-bold' : 'text-white/65 font-medium'}`}>
-                                  {conv.otherUsername}
-                                </p>
-                                {conv.lastMessageAt && (
-                                  <span className={`font-mono text-[11px] shrink-0 ml-2 ${hasUnread ? 'text-neon-purple/80' : 'text-white/20'}`}>
-                                    {formatTime(conv.lastMessageAt)}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="flex items-center justify-between gap-2">
-                                <p className={`font-mono text-[11px] truncate ${hasUnread ? 'text-white/70' : 'text-white/25'}`}>
-                                  {conv.lastMessage ?? t.dmPanel.writeFirst}
-                                </p>
-                                {count > 0 ? (
-                                  <span
-                                    className="min-w-[19px] h-[19px] px-1 rounded-full flex items-center justify-center text-[11px] font-mono font-bold shrink-0"
-                                    style={{ background: '#c026d3', color: '#fff', boxShadow: '0 0 8px rgba(192,38,211,0.6)' }}
-                                  >
-                                    {count > 99 ? '99+' : count}
-                                  </span>
-                                ) : hasUnread ? (
-                                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: '#c026d3', boxShadow: '0 0 6px rgba(192,38,211,0.7)' }} />
-                                ) : null}
-                              </div>
-                            </button>
-                          </div>
-                        </SwipeableRow>
-                      );
-                    })}
+                    <div className="dm-filters">
+                      <button type="button" className="dm-filter" aria-pressed={!unreadOnly} onClick={() => setUnreadOnly(false)} data-testid="dm-filter-all">{L.all}</button>
+                      <button type="button" className="dm-filter" aria-pressed={unreadOnly} onClick={() => setUnreadOnly(true)} data-testid="dm-filter-unread">
+                        {L.unread}{unreadTotal > 0 && <span className="dm-count">{unreadTotal}</span>}
+                      </button>
+                    </div>
                   </div>
                 )}
-              </div>
+                <div className="dm-scroll dm-list" data-testid="dm-list">
+                  {opening ? (
+                    msgError ? errorState(msgError, () => { setMsgError(null); setStartTry(n => n + 1); }) : listSkeleton
+                  ) : loadingConvs && conversations.length === 0 ? listSkeleton
+                  : convError && conversations.length === 0 ? errorState(convError, () => void loadConversations())
+                  : conversations.length === 0 ? (
+                    <div className="dm-state" data-testid="dm-empty">
+                      <span className="ring"><Icon name="chat" size={34} /></span>
+                      <b>{t.dmPanel.noMessages}</b>
+                      <small>{t.dmPanel.noMessagesHint}</small>
+                    </div>
+                  ) : shown.length === 0 ? (
+                    <div className="dm-state" data-testid="dm-nomatch">
+                      <span className="ring"><Icon name={query ? 'search' : 'check'} size={32} /></span>
+                      <b>{query ? L.noMatches : L.noUnread}</b>
+                      <button type="button" className="dm-pill" onClick={() => { setQuery(''); setUnreadOnly(false); }}>{L.showAll}</button>
+                    </div>
+                  ) : shown.map(conv => {
+                    const count = unreadCounts.get(conv.id) ?? 0;
+                    const hasUnread = isUnread(conv);
+                    return (
+                      <SwipeableRow
+                        key={conv.id}
+                        onDelete={() => handleDeleteConversation(conv.id)}
+                      >
+                        <div className="dm-row" data-unread={hasUnread || undefined} data-testid="dm-row">
+                          <button
+                            type="button"
+                            className="dm-row-ava"
+                            onClick={() => openProfile(conv.otherUserId)}
+                            aria-label={L.profile(conv.otherUsername)}
+                          >
+                            <Face url={conv.otherAvatarUrl} emoji={conv.otherAvatar} size="lg" ring={hasUnread} tone={presenceTone(listPresence[conv.otherUserId])} />
+                          </button>
+                          <button
+                            type="button"
+                            className="dm-row-main"
+                            data-testid="dm-row-open"
+                            onClick={() => openConversation(conv.id, conv.otherUsername, conv.otherAvatar, conv.otherUserId, conv.otherAvatarUrl)}
+                          >
+                            <div className="dm-line">
+                              <span className="dm-name dm-row-name"><PlayerName profileId={conv.otherUserId} name={conv.otherUsername} /></span>
+                              {conv.lastMessageAt && <span className="dm-row-time">{listTime(conv.lastMessageAt, lang)}</span>}
+                            </div>
+                            <div className="dm-line">
+                              {conv.lastMessage
+                                ? <Preview line={conv.lastMessage} lang={lang} />
+                                : <p className="dm-preview" style={{ margin: 0 }}><span>{t.dmPanel.writeFirst}</span></p>}
+                              {count > 0 ? (
+                                <span className="dm-count" data-testid="dm-unread">{count > 99 ? '99+' : count}</span>
+                              ) : hasUnread ? (
+                                <span className="dm-dot" data-testid="dm-unread" />
+                              ) : null}
+                            </div>
+                          </button>
+                        </div>
+                      </SwipeableRow>
+                    );
+                  })}
+                </div>
+              </>
             ) : (
               /* Chat view */
               <>
-                <div className="flex-1 overflow-y-auto px-3 py-3 min-h-0" onClick={() => { setPickerFor(null); setShowAttach(false); }}>
+                <div className="dm-scroll dm-msgs" data-testid="dm-msgs" onClick={() => { setPickerFor(null); setShowAttach(false); }}>
                   {loadingMsgs ? (
-                    <div className="flex justify-center py-10">
-                      <div className="w-5 h-5 border-2 border-neon-purple/40 border-t-neon-purple rounded-full animate-spin" />
+                    <div aria-busy="true" data-testid="dm-loading">
+                      {[58, 40, 66, 34, 52].map((w, i) => <div key={i} className="dm-skel-bubble" style={{ width: `${w}%`, marginLeft: i % 2 ? 'auto' : 0 }} />)}
                     </div>
                   ) : msgError ? (
-                    <div className="text-center py-10">
-                      <p className="text-white/25 font-mono text-xs mb-3">{msgError}</p>
-                      <button
-                        onClick={() => openConversation(activeConvId, activeUsername, activeAvatar, activeOtherProfileId, activeAvatarUrl)}
-                        className="px-4 py-2 rounded-xl border border-neon-purple/30 text-neon-purple/70 font-mono text-xs hover:bg-neon-purple/10 transition-colors"
-                      >
-                        Retry
-                      </button>
-                    </div>
+                    errorState(msgError, () => void openConversation(activeConvId, activeUsername, activeAvatar, activeOtherProfileId, activeAvatarUrl))
                   ) : messages.length === 0 ? (
-                    <div className="text-center pt-14">
-                      <div
-                        className="w-16 h-16 mx-auto mb-3 rounded-full flex items-center justify-center text-2xl overflow-hidden"
-                        style={{ background: 'linear-gradient(135deg, #ff0080, #8a2be2)' }}
-                      >
-                        {activeAvatarUrl
-                          ? <img src={activeAvatarUrl} alt={activeUsername} className="w-full h-full object-cover rounded-full" />
-                          : activeAvatar}
-                      </div>
-                      <p className="font-display font-bold text-sm text-white/70">{activeUsername}</p>
-                      <p className="text-white/20 font-mono text-xs mt-1.5">{t.dmPanel.writeFirst}</p>
+                    <div className="dm-state">
+                      <Face url={activeAvatarUrl} emoji={activeAvatar} size="xl" />
+                      <span className="dm-name" style={{ fontSize: 18, fontWeight: 800 }}><PlayerName profileId={activeOtherProfileId} name={activeUsername} /></span>
+                      <small>{t.dmPanel.writeFirst}</small>
                     </div>
                   ) : (
                     messages.map((msg, i) => {
@@ -1264,43 +1250,34 @@ export function DmPanel() {
                       const quoted = msg.replyToId ? messages.find(m => m.id === msg.replyToId) : null;
                       const rxList = msg.reactions ? Object.values(msg.reactions) : [];
                       const rxCounts = rxList.reduce<Record<string, number>>((a, e) => { a[e] = (a[e] ?? 0) + 1; return a; }, {});
-                      const burned = msg.viewOnce && !msg.text;
+                      const hasRx = rxList.length > 0;
+                      // The sender's copy is blank from the start: only the other side's opening makes it «seen» for them.
+                      const burned = msg.viewOnce && (isMe ? !!msg.viewedAt : !msg.text);
+                      const story = parseStoryReply(msg.text);
+                      const canCopy = msg.type !== 'voice' && msg.type !== 'image' && msg.type !== 'call' && msg.type !== 'sticker' && !!msg.text && !msg.text.startsWith('data:');
                       return (
                         <div key={msg.id}>
-                          {newDay && (
-                            <div className="flex justify-center my-3">
-                              <span className="px-3 py-1 rounded-full text-[10px] font-mono text-white/35"
-                                style={{ background: 'rgba(255,255,255,0.05)' }}>
-                                {formatDayChip(msg.createdAt, t)}
-                              </span>
-                            </div>
-                          )}
-                          <div className={`flex items-end gap-1.5 ${isMe ? 'justify-end' : 'justify-start'} ${groupStart ? 'mt-2.5' : 'mt-1'} ${Object.keys(rxCounts).length > 0 ? 'mb-4' : ''}`}>
+                          {newDay && <div className="dm-day"><span>{dayLabel(msg.createdAt, lang)}</span></div>}
+                          <div className="dm-msg" data-testid="dm-msg" data-type={msg.type ?? 'text'}
+                            data-me={isMe || undefined} data-start={groupStart || undefined} data-end={groupEnd || undefined} data-rx={hasRx || undefined}>
                             {/* Peer avatar — once per group, bottom-aligned (Messenger style) */}
                             {!isMe && (
-                              <div className="w-6 shrink-0">
-                                {groupEnd && (
-                                  <div
-                                    className="w-6 h-6 rounded-full flex items-center justify-center text-[11px] overflow-hidden"
-                                    style={{ background: 'linear-gradient(135deg, #ff0080, #8a2be2)' }}
-                                  >
-                                    {activeAvatarUrl
-                                      ? <img src={activeAvatarUrl} alt="" className="w-full h-full object-cover rounded-full" />
-                                      : activeAvatar}
-                                  </div>
-                                )}
+                              <div className="dm-gutter">
+                                {groupEnd && <Face url={activeAvatarUrl} emoji={activeAvatar} size="xs" />}
                               </div>
                             )}
                             {/* Bubble wrapper — double-tap ❤️, long-press picker, swipe-right reply */}
                             <div
-                              className="relative"
+                              className="dm-bwrap"
+                              data-testid="dm-bubble"
                               onClick={e => { e.stopPropagation(); handleBubbleTap(msg); }}
-                              onContextMenu={e => { e.preventDefault(); setPickerFor(msg.id); }}
+                              onContextMenu={e => { e.preventDefault(); openPicker(msg.id, e.currentTarget); }}
                               onTouchStart={e => {
                                 const t = e.touches[0];
+                                const el = e.currentTarget;
                                 gestureRef.current = {
                                   id: msg.id, x: t.clientX, y: t.clientY, swiped: false,
-                                  long: setTimeout(() => { setPickerFor(msg.id); navigator.vibrate?.(40); }, 450),
+                                  long: setTimeout(() => { openPicker(msg.id, el); navigator.vibrate?.(40); }, 450),
                                 };
                               }}
                               onTouchMove={e => {
@@ -1321,49 +1298,42 @@ export function DmPanel() {
                                 gestureRef.current = null;
                               }}
                             >
-                              {/* Reaction picker popover */}
+                              {/* Reactions + actions popover */}
                               <AnimatePresence>
                                 {pickerFor === msg.id && (
-                                  <motion.div
-                                    initial={{ opacity: 0, scale: 0.8, y: 6 }}
-                                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                                    exit={{ opacity: 0, scale: 0.8, y: 6 }}
-                                    className={`absolute -top-11 z-30 flex gap-0.5 px-2 py-1.5 rounded-full ${isMe ? 'right-0' : 'left-0'}`}
-                                    style={{ background: 'rgba(22,13,44,0.98)', border: '1px solid rgba(255,255,255,0.14)', boxShadow: '0 6px 24px rgba(0,0,0,0.5)' }}
-                                    onClick={e => e.stopPropagation()}
-                                  >
-                                    {REACTION_EMOJIS.map(em => (
-                                      <button key={em} onClick={() => sendReaction(msg.id, em)}
-                                        className="text-lg leading-none px-1 active:scale-125 transition-transform">
-                                        {em}
+                                  <motion.div {...pop} className="dm-menu" data-below={pickerBelow || undefined} data-testid="dm-menu"
+                                    onClick={e => e.stopPropagation()}>
+                                    <div>
+                                      {REACTION_EMOJIS.map(em => (
+                                        <button type="button" key={em} onClick={() => sendReaction(msg.id, em)}
+                                          aria-pressed={!!myProfileId && msg.reactions?.[myProfileId] === em}>
+                                          {em}
+                                        </button>
+                                      ))}
+                                    </div>
+                                    <div>
+                                      <button type="button" data-testid="dm-menu-reply"
+                                        onClick={() => { setReplyTo(msg); setPickerFor(null); inputRef.current?.focus(); }}>
+                                        <Glyph name="reply" />{L.reply}
                                       </button>
-                                    ))}
-                                    {/* The same long-press that reacts can also
-                                        copy — that is what people reach for. */}
-                                    {msg.type !== 'voice' && msg.type !== 'image' && msg.text && !msg.text.startsWith('data:') && (
-                                      <button
-                                        onClick={async () => {
-                                          const ok = await copyText(msg.text);
-                                          setPickerFor(null);
-                                          setCopiedId(ok ? msg.id : null);
-                                          setTimeout(() => setCopiedId(null), 1800);
-                                        }}
-                                        className="text-base leading-none px-1.5 active:scale-125 transition-transform"
-                                        title="კოპირება"
-                                      >
-                                        📋
-                                      </button>
-                                    )}
+                                      {/* The same long-press that reacts can also
+                                          copy — that is what people reach for. */}
+                                      {canCopy && (
+                                        <button type="button" data-testid="dm-menu-copy"
+                                          onClick={async () => {
+                                            const ok = await copyText(msg.text);
+                                            setPickerFor(null);
+                                            setCopiedId(ok ? msg.id : null);
+                                            setTimeout(() => setCopiedId(null), 1800);
+                                          }}>
+                                          <Icon name="copy" size={17} weight={2} />{L.copy}
+                                        </button>
+                                      )}
+                                    </div>
                                   </motion.div>
                                 )}
                                 {copiedId === msg.id && (
-                                  <motion.div
-                                    initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                                    className={`absolute -top-6 z-30 px-2 py-0.5 rounded-full font-mono text-[10px] ${isMe ? 'right-0' : 'left-0'}`}
-                                    style={{ background: 'rgba(22,13,44,0.98)', border: '1px solid rgba(74,222,128,0.35)', color: '#4ade80' }}
-                                  >
-                                    დაკოპირდა
-                                  </motion.div>
+                                  <motion.div {...pop} className="dm-toast">{L.copied}</motion.div>
                                 )}
                               </AnimatePresence>
 
@@ -1372,133 +1342,89 @@ export function DmPanel() {
                               ) : msg.type === 'call' ? (() => {
                                 const [kind, status] = (msg.text || 'audio:completed').split(':');
                                 const secs = msg.audioDuration ?? 0;
-                                const dur = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
                                 const missedIn = status !== 'completed' && !isMe;
-                                const label = status === 'completed' ? dur
+                                const label = status === 'completed' ? formatDuration(secs)
                                   : status === 'declined' ? (isMe ? t.dmPanel.callDeclined : t.dmPanel.callMissed)
                                   : (isMe ? t.dmPanel.callNoAnswer : t.dmPanel.callMissed);
                                 return (
-                                  <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-[18px]"
-                                    style={isMe ? { background: MY_BUBBLE_BG } : { background: THEIR_BUBBLE_BG, border: '1px solid rgba(255,255,255,0.08)' }}>
-                                    <span className="text-lg" style={{ filter: missedIn ? 'none' : undefined }}>{kind === 'video' ? '📹' : '📞'}</span>
-                                    <div className="flex flex-col leading-tight">
-                                      <span className="text-[12.5px] font-mono font-bold" style={{ color: missedIn ? '#ff6b6b' : '#fff' }}>
-                                        {kind === 'video' ? t.dmPanel.callVideo : t.dmPanel.callAudio}
-                                      </span>
-                                      <span className="text-[11px] font-mono" style={{ color: missedIn ? 'rgba(255,107,107,0.85)' : 'rgba(255,255,255,0.5)' }}>
-                                        {isMe ? '↗' : '↙'} {label}
-                                      </span>
-                                    </div>
+                                  <div className="dm-card" data-missed={missedIn || undefined}>
+                                    <span className="dm-card-ic"><Glyph name={kind === 'video' ? 'video' : 'phone'} size={17} /></span>
+                                    <span>
+                                      <b style={{ display: 'block' }}>{kind === 'video' ? t.dmPanel.callVideo : t.dmPanel.callAudio}</b>
+                                      <small>{isMe ? '↗' : '↙'} {label}</small>
+                                    </span>
                                   </div>
                                 );
                               })() : msg.type === 'sticker' ? (
-                                <div className="flex flex-col items-center px-2 py-1">
-                                  <span style={{ fontSize: 54, lineHeight: 1.1, filter: 'drop-shadow(0 0 12px rgba(155,0,255,0.55))' }}>
-                                    {stickerByKey(msg.text)?.emoji ?? '🎭'}
-                                  </span>
-                                  <span className="text-[10px] font-mono text-white/30 mt-1">{stickerLabel(msg.text, t)}</span>
+                                <div className="dm-sticker">
+                                  <span>{stickerByKey(msg.text)?.emoji ?? '🎭'}</span>
+                                  <span>{stickerLabel(msg.text, t)}</span>
                                 </div>
                               ) : msg.type === 'invite' ? (
-                                <div className="rounded-[16px] p-3 w-[220px]"
-                                  style={isMe ? { background: MY_BUBBLE_BG } : { background: THEIR_BUBBLE_BG, border: '1px solid rgba(255,255,255,0.1)' }}>
-                                  <div className="flex items-center gap-2.5 mb-2.5">
-                                    <span className="text-2xl">🎮</span>
-                                    <div className="min-w-0">
-                                      <p className="text-[12.5px] font-display font-bold text-white leading-tight">{t.dmPanel.gameInvite}</p>
-                                      <p className="text-[11px] font-mono" style={{ color: 'rgba(255,255,255,0.55)' }}>{t.dmPanel.room} · {msg.text}</p>
-                                    </div>
+                                <div className="dm-invite">
+                                  <div>
+                                    <span className="dm-card-ic"><Icon name="gamepad" size={20} /></span>
+                                    <span>
+                                      <b>{t.dmPanel.gameInvite}</b>
+                                      <small>{t.dmPanel.room} · {msg.text}</small>
+                                    </span>
                                   </div>
-                                  <button
-                                    onClick={e => { e.stopPropagation(); window.location.href = '/join/' + msg.text; }}
-                                    className="w-full py-2 rounded-xl text-[12px] font-mono font-bold active:scale-[0.98] transition-transform"
-                                    style={{ background: 'rgba(255,255,255,0.18)', color: '#fff', border: '1px solid rgba(255,255,255,0.22)' }}
-                                  >
+                                  <button type="button" data-testid="dm-join"
+                                    onClick={e => { e.stopPropagation(); window.location.href = '/join/' + msg.text; }}>
                                     {t.dmPanel.joinGame}
                                   </button>
                                 </div>
                               ) : msg.viewOnce ? (
                                 <button
+                                  type="button"
+                                  className="dm-card"
+                                  data-once={burned ? 'burned' : isMe ? 'mine' : 'open'}
                                   disabled={!!burned || isMe}
                                   onClick={e => { e.stopPropagation(); openViewOnce(msg); }}
-                                  className="flex items-center gap-2.5 px-4 py-3 rounded-[18px] disabled:opacity-100"
-                                  style={isMe ? { background: MY_BUBBLE_BG } : { background: THEIR_BUBBLE_BG, border: burned ? '1px solid rgba(255,255,255,0.06)' : '1px dashed rgba(192,132,252,0.5)' }}
                                 >
-                                  <span className="text-lg">{burned ? '🫥' : '📸'}</span>
-                                  <span className="text-[12.5px] font-mono" style={{ color: burned ? 'rgba(255,255,255,0.35)' : '#fff' }}>
-                                    {burned ? t.dmPanel.viewed : isMe ? t.dmPanel.viewOnce : t.dmPanel.viewOnceOpen}
-                                  </span>
+                                  <span className="dm-card-ic"><Icon name={burned ? 'check' : 'eye'} size={18} weight={2} /></span>
+                                  {burned ? t.dmPanel.viewed : isMe ? t.dmPanel.viewOnce : t.dmPanel.viewOnceOpen}
                                 </button>
                               ) : isImage ? (
                                 <button
+                                  type="button"
+                                  className="dm-photo"
+                                  data-testid="dm-photo"
                                   onClick={e => { e.stopPropagation(); handleBubbleTap(msg); setViewImage(msg.text); }}
-                                  className="overflow-hidden rounded-[16px] active:scale-[0.98] transition-transform"
-                                  style={{ border: '1px solid rgba(255,255,255,0.08)' }}
                                 >
-                                  <img src={msg.text} alt="" className="block max-w-[210px] max-h-[260px] object-cover" loading="lazy" />
+                                  <img src={msg.text} alt={L.photo} loading="lazy" />
                                 </button>
                               ) : (
-                                <div
-                                  className={[
-                                    'max-w-full px-3.5 py-2 text-[13.5px] leading-snug break-words rounded-[18px]',
-                                    isMe
-                                      ? (groupEnd ? 'rounded-br-[5px]' : '') + (groupStart ? '' : ' rounded-tr-[5px]')
-                                      : (groupEnd ? 'rounded-bl-[5px]' : '') + (groupStart ? '' : ' rounded-tl-[5px]'),
-                                  ].join(' ')}
-                                  style={isMe
-                                    ? { background: MY_BUBBLE_BG, color: '#fff' }
-                                    : { background: THEIR_BUBBLE_BG, color: 'rgba(255,255,255,0.88)' }}
-                                >
+                                <div className="dm-bubble">
                                   {/* Quoted reply preview */}
                                   {msg.replyToId && (
-                                    <div className="mb-1.5 pl-2 py-1 pr-2 rounded-lg text-[11px] font-mono truncate max-w-[220px]"
-                                      style={{
-                                        borderLeft: '2.5px solid rgba(255,255,255,0.5)',
-                                        background: 'rgba(0,0,0,0.22)',
-                                        color: isMe ? 'rgba(255,255,255,0.75)' : 'rgba(255,255,255,0.5)',
-                                      }}>
-                                      {quoted ? previewOf(quoted, t) : '…'}
-                                    </div>
+                                    <span className="dm-quote">{quoted ? previewOf(quoted, t) : '…'}</span>
                                   )}
-                                  {(() => {
-                                    const sr = parseStoryReply(msg.text);
-                                    if (sr) return (
-                                      <>
-                                        <div className="mb-1.5 flex items-start gap-2 rounded-lg overflow-hidden"
-                                          style={{ background: 'rgba(0,0,0,0.25)', padding: 6 }}>
-                                          <img src={sr.thumb} alt="" style={{ width: 44, height: 58, borderRadius: 6, objectFit: 'cover', flexShrink: 0 }} />
-                                          <div className="flex flex-col justify-center min-w-0 py-0.5">
-                                            <span style={{ fontSize: 9, fontFamily: 'monospace', color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t.dmPanel.storyReply}</span>
-                                          </div>
-                                        </div>
-                                        {sr.reply}
-                                      </>
-                                    );
-                                    return msg.text;
-                                  })()}
+                                  {story ? (
+                                    <>
+                                      <span className="dm-story"><img src={story.thumb} alt="" />{t.dmPanel.storyReply}</span>
+                                      {story.reply}
+                                    </>
+                                  ) : msg.text}
                                 </div>
                               )}
 
                               {/* Reaction chips */}
-                              {Object.keys(rxCounts).length > 0 && (
-                                <div className={`absolute -bottom-3 flex gap-0.5 ${isMe ? 'right-1' : 'left-1'}`}>
+                              {hasRx && (
+                                <div className="dm-rx" data-testid="dm-rx">
                                   {Object.entries(rxCounts).map(([em, n]) => (
-                                    <span key={em}
-                                      className="flex items-center px-1.5 py-0.5 rounded-full text-[11px] leading-none"
-                                      style={{ background: 'rgba(24,14,46,0.97)', border: '1px solid rgba(155,0,255,0.35)', boxShadow: '0 2px 8px rgba(0,0,0,0.4)' }}>
-                                      {em}{n > 1 && <span className="text-[9px] font-mono text-white/60 ml-0.5">{n}</span>}
-                                    </span>
+                                    <span key={em}>{em}{n > 1 && <b>{n}</b>}</span>
                                   ))}
                                 </div>
                               )}
                             </div>
                           </div>
                           {groupEnd && (
-                            <p className={`text-[10px] font-mono ${Object.keys(rxCounts).length ? '-mt-2.5' : 'mt-0.5'} ${isMe ? 'text-right pr-1' : 'text-left pl-9'}`}
-                               style={{ color: 'rgba(255,255,255,0.2)' }}>
-                              {formatTime(msg.createdAt)}
+                            <p className="dm-meta">
+                              <time>{clock(msg.createdAt)}</time>
                               {isMe && (
-                                <span className="ml-1" style={{ color: msg.readAt ? '#c084fc' : 'rgba(255,255,255,0.25)' }}>
-                                  {msg.readAt ? '✓✓' : '✓'}
+                                <span className="dm-ticks" data-testid="dm-ticks" data-read={msg.readAt ? '' : undefined} role="img" aria-label={msg.readAt ? L.read : L.sent}>
+                                  <Glyph name={msg.readAt ? 'checks' : 'check'} size={16} weight={2.4} />
                                 </span>
                               )}
                             </p>
@@ -1510,31 +1436,9 @@ export function DmPanel() {
                   {/* Typing indicator bubble */}
                   <AnimatePresence>
                     {otherTyping && (
-                      <motion.div
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: 6 }}
-                        className="flex items-end gap-1.5 mt-2"
-                      >
-                        <div
-                          className="w-6 h-6 rounded-full flex items-center justify-center text-[11px] overflow-hidden shrink-0"
-                          style={{ background: 'linear-gradient(135deg, #ff0080, #8a2be2)' }}
-                        >
-                          {activeAvatarUrl
-                            ? <img src={activeAvatarUrl} alt="" className="w-full h-full object-cover rounded-full" />
-                            : activeAvatar}
-                        </div>
-                        <div className="px-3.5 py-2.5 rounded-[18px] rounded-bl-[5px] flex items-center gap-1"
-                          style={{ background: THEIR_BUBBLE_BG }}>
-                          {[0, 1, 2].map(d => (
-                            <motion.span
-                              key={d}
-                              className="w-1.5 h-1.5 rounded-full bg-white/50"
-                              animate={{ y: [0, -3, 0], opacity: [0.4, 1, 0.4] }}
-                              transition={{ repeat: Infinity, duration: 0.9, delay: d * 0.15 }}
-                            />
-                          ))}
-                        </div>
+                      <motion.div {...pop} className="dm-typing" data-testid="dm-typing">
+                        <Face url={activeAvatarUrl} emoji={activeAvatar} size="xs" />
+                        <div><i /><i /><i /></div>
                       </motion.div>
                     )}
                   </AnimatePresence>
@@ -1542,102 +1446,52 @@ export function DmPanel() {
                 </div>
 
                 {/* Input bar */}
-                <div
-                  className="px-2.5 pt-2 border-t border-white/[0.06] flex-shrink-0"
-                  style={{ paddingBottom: 'calc(0.7rem + env(safe-area-inset-bottom, 0px))', background: 'rgba(14,9,30,0.9)' }}
-                >
+                <div className="dm-composer">
                   {/* Hidden image/GIF picker */}
-                  <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleImagePick} />
+                  <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleImagePick} data-testid="dm-file" />
 
                   {/* Send error */}
                   <AnimatePresence>
                     {voiceError && (
-                      <motion.p
-                        initial={{ opacity: 0, y: -4 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0 }}
-                        className="text-[11px] font-mono text-red-400/80 px-1 mb-1"
-                      >
-                        ⚠ {voiceError}
-                      </motion.p>
+                      <motion.p {...pop} className="dm-error" role="alert">⚠ {voiceError}</motion.p>
                     )}
                   </AnimatePresence>
 
                   {/* Reply-to bar */}
                   <AnimatePresence>
                     {replyTo && (
-                      <motion.div
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: 'auto' }}
-                        exit={{ opacity: 0, height: 0 }}
-                        className="overflow-hidden"
-                      >
-                        <div className="flex items-center gap-2 mb-1.5 px-3 py-2 rounded-xl"
-                          style={{ background: 'rgba(138,43,226,0.1)', borderLeft: '3px solid rgba(192,132,252,0.7)' }}>
-                          <div className="flex-1 min-w-0">
-                            <p className="text-[10px] font-mono text-neon-purple/70 mb-0.5">
-                              ↩ {t.dmPanel.reply} · {replyTo.senderId === myProfileId ? t.dmPanel.you : activeUsername}
-                            </p>
-                            <p className="text-[11.5px] font-mono text-white/55 truncate">{previewOf(replyTo, t)}</p>
-                          </div>
-                          <button onClick={() => setReplyTo(null)}
-                            className="w-6 h-6 rounded-full flex items-center justify-center text-white/40 hover:text-white/70 shrink-0">
-                            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-                              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-                            </svg>
-                          </button>
+                      <motion.div {...pop} className="dm-reply" data-testid="dm-replybar">
+                        <div>
+                          <p>{t.dmPanel.reply} · {replyTo.senderId === myProfileId ? t.dmPanel.you : activeUsername}</p>
+                          <p>{previewOf(replyTo, t)}</p>
                         </div>
+                        <button type="button" className="dm-icon" onClick={() => setReplyTo(null)} aria-label={L.cancel}>
+                          <Icon name="close" size={18} weight={2} />
+                        </button>
                       </motion.div>
                     )}
                   </AnimatePresence>
 
-                  {/* Attach popover: photo / view-once / game invite */}
+                  {/* Attach popover: photo / GIF / view-once / game invite */}
                   <AnimatePresence>
                     {showAttach && (
-                      <motion.div
-                        initial={{ opacity: 0, y: 8, scale: 0.96 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: 8, scale: 0.96 }}
-                        className="mb-1.5 rounded-2xl overflow-hidden"
-                        style={{ background: 'rgba(20,12,40,0.98)', border: '1px solid rgba(138,43,226,0.3)' }}
-                      >
-                        <button
-                          onClick={() => { viewOnceArmed.current = false; setShowAttach(false); fileRef.current?.click(); }}
-                          className="w-full flex items-center gap-3 px-4 py-3 text-left active:bg-white/5"
-                        >
-                          <span className="text-lg">🖼</span>
-                          <span className="text-[13px] font-mono text-white/80">{t.dmPanel.photoOrGif}</span>
+                      <motion.div {...pop} className="dm-sheet" data-testid="dm-attach-sheet">
+                        <button type="button" onClick={() => { viewOnceArmed.current = false; setShowAttach(false); fileRef.current?.click(); }} data-testid="dm-attach-photo">
+                          <span><Icon name="image" size={20} /></span>
+                          <b>{t.dmPanel.photoOrGif}</b>
                         </button>
-                        <button
-                          onClick={() => { setShowAttach(false); setShowGifPicker(true); }}
-                          className="w-full flex items-center gap-3 px-4 py-3 text-left active:bg-white/5 border-t border-white/[0.05]"
-                        >
-                          <span className="text-lg">🎞</span>
-                          <div>
-                            <span className="text-[13px] font-mono text-white/80 block">GIF (Tenor)</span>
-                            <span className="text-[10px] font-mono text-white/30">{t.dmPanel.searchAndSend}</span>
-                          </div>
+                        <button type="button" onClick={() => { setShowAttach(false); setShowGifPicker(true); }} data-testid="dm-attach-gif">
+                          <span style={{ fontSize: 11, fontWeight: 900 }}>GIF</span>
+                          <span><b>GIF (Tenor)</b><small>{t.dmPanel.searchAndSend}</small></span>
                         </button>
-                        <button
-                          onClick={() => { viewOnceArmed.current = true; setShowAttach(false); fileRef.current?.click(); }}
-                          className="w-full flex items-center gap-3 px-4 py-3 text-left active:bg-white/5 border-t border-white/[0.05]"
-                        >
-                          <span className="text-lg">📸</span>
-                          <div>
-                            <span className="text-[13px] font-mono text-white/80 block">{t.dmPanel.viewOnce}</span>
-                            <span className="text-[10px] font-mono text-white/30">{t.dmPanel.disappearsAfterView}</span>
-                          </div>
+                        <button type="button" onClick={() => { viewOnceArmed.current = true; setShowAttach(false); fileRef.current?.click(); }} data-testid="dm-attach-once">
+                          <span><Icon name="eye" size={20} /></span>
+                          <span><b>{t.dmPanel.viewOnce}</b><small>{t.dmPanel.disappearsAfterView}</small></span>
                         </button>
                         {myRoomCode && (
-                          <button
-                            onClick={() => sendSpecial('invite', myRoomCode)}
-                            className="w-full flex items-center gap-3 px-4 py-3 text-left active:bg-white/5 border-t border-white/[0.05]"
-                          >
-                            <span className="text-lg">🎮</span>
-                            <div>
-                              <span className="text-[13px] font-mono text-white/80 block">{t.dmPanel.inviteToGame}</span>
-                              <span className="text-[10px] font-mono text-white/30">{t.dmPanel.room} · {myRoomCode}</span>
-                            </div>
+                          <button type="button" onClick={() => sendSpecial('invite', myRoomCode)} data-testid="dm-attach-invite">
+                            <span><Icon name="gamepad" size={20} /></span>
+                            <span><b>{t.dmPanel.inviteToGame}</b><small>{t.dmPanel.room} · {myRoomCode}</small></span>
                           </button>
                         )}
                       </motion.div>
@@ -1647,157 +1501,73 @@ export function DmPanel() {
                   {/* Sticker sheet */}
                   <AnimatePresence>
                     {showStickers && (
-                      <motion.div
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: 10 }}
-                        className="mb-1.5 rounded-2xl p-3 grid grid-cols-4 gap-1.5"
-                        style={{ background: 'rgba(20,12,40,0.98)', border: '1px solid rgba(138,43,226,0.3)' }}
-                      >
+                      <motion.div {...pop} className="dm-sheet dm-stickers" data-testid="dm-sticker-sheet">
                         {DM_STICKERS.map(s => (
-                          <button
-                            key={s.key}
-                            onClick={() => sendSpecial('sticker', s.key)}
-                            className="flex flex-col items-center gap-1 py-2 rounded-xl active:bg-white/8 active:scale-95 transition-all"
-                          >
-                            <span style={{ fontSize: 30, lineHeight: 1, filter: 'drop-shadow(0 0 8px rgba(155,0,255,0.4))' }}>{s.emoji}</span>
-                            <span className="text-[9px] font-mono text-white/35">{stickerLabel(s.key, t)}</span>
+                          <button type="button" key={s.key} onClick={() => sendSpecial('sticker', s.key)} data-testid={`dm-sticker-${s.key}`}>
+                            <span>{s.emoji}</span>
+                            <span>{stickerLabel(s.key, t)}</span>
                           </button>
                         ))}
                       </motion.div>
                     )}
                   </AnimatePresence>
 
-                  <AnimatePresence mode="wait">
-                    {pendingVoice ? (
-                      /* ── Review: hear it, pick a voice, then send ── */
-                      <motion.div
-                        key="voice-review"
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: 6 }}
-                        className="flex flex-col gap-2"
-                      >
-                        <VoiceFxPicker
-                          source={pendingVoice.blob}
-                          maxChars={dmVoiceCap}
-                          onPick={setVoicePick}
+                  {pendingVoice ? (
+                    /* ── Review: hear it, pick a voice, then send ── */
+                    <div className="dm-review" data-testid="dm-review">
+                      <VoiceFxPicker
+                        source={pendingVoice.blob}
+                        maxChars={dmVoiceCap}
+                        onPick={setVoicePick}
+                      />
+                      <div className="dm-bar">
+                        <button type="button" className="dm-round" data-v="bad" onClick={discardVoice} aria-label={t.dmPanel.delete} title={t.dmPanel.delete} data-testid="dm-voice-discard">
+                          <Icon name="trash" size={20} weight={2} />
+                        </button>
+                        <audio
+                          key={voicePick?.dataUrl ?? 'original'}
+                          src={voicePick?.dataUrl ?? pendingUrl ?? undefined}
+                          controls
                         />
-                        <div className="flex items-center gap-2">
-                          <button
-                            onClick={discardVoice}
-                            className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 active:scale-90"
-                            style={{ background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.3)', color: '#f87171' }}
-                            title={t.dmPanel.delete}
-                          >✕</button>
-
-                          <audio
-                            key={voicePick?.dataUrl ?? 'original'}
-                            src={voicePick?.dataUrl ?? undefined}
-                            ref={el => { if (el && !voicePick && pendingVoice) el.src = URL.createObjectURL(pendingVoice.blob); }}
-                            controls
-                            className="flex-1 min-w-0"
-                            style={{ height: 34 }}
-                          />
-
-                          <motion.button
-                            whileTap={{ scale: 0.9 }}
-                            onClick={() => void sendPendingVoice()}
-                            disabled={voiceBusy}
-                            className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 transition-all disabled:opacity-50"
-                            style={{ background: MY_BUBBLE_BG, color: '#fff' }}
-                          >
-                            {voiceBusy ? '…' : (
-                              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
-                              </svg>
-                            )}
-                          </motion.button>
-                        </div>
-                      </motion.div>
-                    ) : recording ? (
-                      /* ── Recording bar: tap Send or Cancel ── */
-                      <motion.div
-                        key="recording"
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: 6 }}
-                        className="flex items-center gap-2"
+                        <button type="button" className="dm-round" data-v="send" onClick={() => void sendPendingVoice()} disabled={voiceBusy} aria-label={L.send} data-testid="dm-voice-send">
+                          {voiceBusy ? <span className="vmk-spin" /> : <Icon name="send" size={20} weight={2} />}
+                        </button>
+                      </div>
+                    </div>
+                  ) : recording ? (
+                    /* ── Recording bar: stop or cancel ── */
+                    <div className="dm-bar" data-testid="dm-recording">
+                      <button type="button" className="dm-round" onClick={cancelRecording} aria-label={L.cancel} data-testid="dm-rec-cancel">
+                        <Icon name="close" size={20} weight={2.2} />
+                      </button>
+                      <div className="dm-rec">
+                        <i />
+                        {/* The real input, not an animation on a timer. */}
+                        <MicLevel level={micLevel} bars={24} color="#ff6f8a" dim="rgba(255,111,138,0.25)" height={22} />
+                        <span style={{ marginLeft: 'auto' }}>{formatDuration(seconds)}</span>
+                      </div>
+                      {/* Stop — the clip then waits for review */}
+                      <button type="button" className="dm-round" data-v="send" onClick={finishRecording} aria-label={L.send} data-testid="dm-rec-done">
+                        <Icon name="send" size={20} weight={2} />
+                      </button>
+                    </div>
+                  ) : (
+                    /* ── Normal text input bar ── */
+                    <div className="dm-bar">
+                      <button
+                        type="button"
+                        className="dm-round"
+                        onClick={() => { setShowAttach(v => !v); setShowStickers(false); }}
+                        disabled={sending}
+                        aria-label={t.dmPanel.attach}
+                        title={t.dmPanel.attach}
+                        aria-expanded={showAttach}
+                        data-testid="dm-attach"
                       >
-                        {/* Cancel */}
-                        <button
-                          onClick={cancelRecording}
-                          className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 text-white/50 hover:text-white/80 transition-colors"
-                          style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)' }}
-                        >
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-                        </button>
+                        <Icon name={showAttach ? 'close' : 'plus'} size={22} weight={2.2} />
+                      </button>
 
-                        {/* Waveform / timer */}
-                        <div className="flex-1 flex items-center gap-2 px-3 py-2 rounded-full"
-                          style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)' }}>
-                          <motion.div
-                            animate={{ opacity: [1, 0.2, 1] }}
-                            transition={{ repeat: Infinity, duration: 0.9 }}
-                            className="w-2 h-2 rounded-full bg-red-500 flex-shrink-0"
-                          />
-                          {/* The real input, not an animation on a timer. */}
-                          <MicLevel level={micLevel} bars={24} color="#f87171" dim="rgba(248,113,113,0.22)" height={20} />
-                          <span className="text-xs font-mono text-red-400 flex-shrink-0 tabular-nums">{formatDuration(seconds)}</span>
-                        </div>
-
-                        {/* Stop — the clip then waits for review */}
-                        <motion.button
-                          whileTap={{ scale: 0.9 }}
-                          onClick={finishRecording}
-                          className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 transition-all"
-                          style={{ background: MY_BUBBLE_BG, color: '#fff' }}
-                        >
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                            <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
-                          </svg>
-                        </motion.button>
-                      </motion.div>
-                    ) : (
-                      /* ── Normal text input bar ── */
-                      <motion.div
-                        key="text"
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: 6 }}
-                        className="flex items-center gap-1.5"
-                      >
-                        {/* Attach menu (photo / view-once / invite) */}
-                        <button
-                          onClick={() => { setShowAttach(v => !v); setShowStickers(false); }}
-                          disabled={sending}
-                          className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 transition-all active:scale-90 disabled:opacity-40"
-                          style={{
-                            background: showAttach ? 'rgba(138,43,226,0.3)' : 'rgba(138,43,226,0.13)',
-                            border: '1px solid rgba(138,43,226,0.28)', color: '#c084fc',
-                            transform: showAttach ? 'rotate(45deg)' : undefined,
-                          }}
-                          title={t.dmPanel.attach}
-                        >
-                          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round">
-                            <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
-                          </svg>
-                        </button>
-
-                        {/* Stickers */}
-                        <button
-                          onClick={() => { setShowStickers(v => !v); setShowAttach(false); }}
-                          disabled={sending}
-                          className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 text-lg transition-all active:scale-90 disabled:opacity-40"
-                          style={{
-                            background: showStickers ? 'rgba(138,43,226,0.3)' : 'rgba(138,43,226,0.13)',
-                            border: '1px solid rgba(138,43,226,0.28)',
-                          }}
-                          title={t.dmPanel.stickersTitle}
-                        >
-                          🎭
-                        </button>
-
+                      <div className="dm-input">
                         <input
                           ref={inputRef}
                           value={text}
@@ -1807,54 +1577,35 @@ export function DmPanel() {
                           }}
                           placeholder={t.dmPanel.messagePlaceholder}
                           maxLength={500}
-                          className="flex-1 rounded-full px-4 py-2.5 text-sm focus:outline-none transition-all min-w-0"
-                          style={{
-                            background: 'rgba(255,255,255,0.06)',
-                            border: '1px solid rgba(255,255,255,0.1)',
-                            color: '#ffffff',
-                            WebkitTextFillColor: '#ffffff',
-                            caretColor: '#c084fc',
-                            colorScheme: 'dark',
-                          }}
-                          onFocus={e => { (e.target as HTMLInputElement).style.borderColor = 'rgba(138,43,226,0.55)'; }}
-                          onBlur={e => { (e.target as HTMLInputElement).style.borderColor = 'rgba(255,255,255,0.1)'; }}
+                          style={{ colorScheme: 'dark' }}
+                          data-testid="dm-input"
                         />
+                        <button
+                          type="button"
+                          onClick={() => { setShowStickers(v => !v); setShowAttach(false); }}
+                          disabled={sending}
+                          aria-label={t.dmPanel.stickersTitle}
+                          title={t.dmPanel.stickersTitle}
+                          aria-expanded={showStickers}
+                          data-testid="dm-stickers"
+                        >
+                          <Glyph name="smile" size={23} />
+                        </button>
+                      </div>
 
-                        {/* Mic (no text) or gradient Send (has text) */}
-                        {text.trim() ? (
-                          <motion.button
-                            key="send"
-                            initial={{ scale: 0.6, opacity: 0 }}
-                            animate={{ scale: 1, opacity: 1 }}
-                            whileTap={{ scale: 0.88 }}
-                            onClick={handleSend}
-                            disabled={sending}
-                            className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 disabled:opacity-40"
-                            style={{ background: MY_BUBBLE_BG, color: '#fff', boxShadow: '0 2px 12px rgba(147,51,234,0.4)' }}
-                          >
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                              strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                              <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
-                            </svg>
-                          </motion.button>
-                        ) : (
-                          <button
-                            onClick={startRecording}
-                            disabled={sending}
-                            className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 transition-all active:scale-90 disabled:opacity-40"
-                            style={{ background: 'rgba(138,43,226,0.13)', border: '1px solid rgba(138,43,226,0.28)', color: '#c084fc' }}
-                            title={t.dmPanel.voiceMessageTitle}
-                          >
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
-                              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-                              <line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>
-                            </svg>
-                          </button>
-                        )}
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                      {/* Mic (no text) or Send (has text) */}
+                      {text.trim() ? (
+                        <button type="button" key="send" className="dm-round" data-v="send" onClick={handleSend} disabled={sending} aria-label={L.send} data-testid="dm-send">
+                          <Icon name="send" size={20} weight={2} />
+                        </button>
+                      ) : (
+                        <button type="button" className="dm-round" onClick={() => { setVoiceError(null); void startRecording(); }} disabled={sending}
+                          aria-label={t.dmPanel.voiceMessageTitle} title={t.dmPanel.voiceMessageTitle} data-testid="dm-mic">
+                          <Icon name="mic" size={21} weight={2} />
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </>
             )}
@@ -1866,27 +1617,24 @@ export function DmPanel() {
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
-                  className="absolute inset-0 z-20 flex items-center justify-center"
-                  style={{ background: 'rgba(0,0,0,0.94)' }}
+                  transition={move}
+                  className="dm-viewer"
+                  data-testid="dm-viewer"
                   onClick={() => setViewImage(null)}
                 >
-                  <button
-                    onClick={() => setViewImage(null)}
-                    className="absolute top-3 right-3 w-9 h-9 rounded-full flex items-center justify-center text-white/70 z-10"
-                    style={{ background: 'rgba(255,255,255,0.1)' }}
-                  >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-                      <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-                    </svg>
-                  </button>
-                  <img src={viewImage} alt="" className="max-w-full max-h-full object-contain" onClick={e => e.stopPropagation()} />
+                  <div>
+                    <button type="button" className="dm-icon" onClick={() => setViewImage(null)} aria-label={L.close}>
+                      <Icon name="close" size={20} weight={2} />
+                    </button>
+                  </div>
+                  <img src={viewImage} alt="" onClick={e => e.stopPropagation()} />
                 </motion.div>
               )}
             </AnimatePresence>
 
             {/* Tenor GIF picker */}
             <AnimatePresence>
-              {showGifPicker && <GifPicker onSelect={sendGifUrl} onClose={() => setShowGifPicker(false)} />}
+              {showGifPicker && <GifPicker onSelect={sendGifUrl} onClose={() => setShowGifPicker(false)} zIndex={880} />}
             </AnimatePresence>
 
             {/* View-once fullscreen — closing burns the photo */}
@@ -1896,32 +1644,25 @@ export function DmPanel() {
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
-                  className="absolute inset-0 z-20 flex flex-col items-center justify-center"
-                  style={{ background: 'rgba(0,0,0,0.97)' }}
+                  transition={move}
+                  className="dm-viewer"
+                  data-testid="dm-viewonce"
                   onClick={closeViewOnce}
                 >
-                  <div className="absolute top-3 left-0 right-0 flex items-center justify-between px-3 z-10">
-                    <span className="px-2.5 py-1 rounded-full text-[10px] font-mono text-white/60"
-                      style={{ background: 'rgba(255,255,255,0.08)' }}>
-                      {t.dmPanel.viewOnceHint}
-                    </span>
-                    <button
-                      onClick={closeViewOnce}
-                      className="w-9 h-9 rounded-full flex items-center justify-center text-white/70"
-                      style={{ background: 'rgba(255,255,255,0.1)' }}
-                    >
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-                        <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-                      </svg>
+                  <div>
+                    <span>{t.dmPanel.viewOnceHint}</span>
+                    <button type="button" className="dm-icon" onClick={closeViewOnce} aria-label={L.close}>
+                      <Icon name="close" size={20} weight={2} />
                     </button>
                   </div>
-                  <img src={viewOnceOpen.text} alt="" className="max-w-full max-h-full object-contain" onClick={e => e.stopPropagation()} />
+                  <img src={viewOnceOpen.text} alt="" onClick={e => e.stopPropagation()} />
                 </motion.div>
               )}
             </AnimatePresence>
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }

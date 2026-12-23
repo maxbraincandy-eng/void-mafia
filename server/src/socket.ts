@@ -6515,7 +6515,7 @@ export function attachSocketHandlers(io: AppServer): void {
         if (!text?.trim()) throw new Error('Message cannot be empty.');
         const msgType = type === 'sticker' || type === 'invite' ? type : 'text';
         if (msgType === 'sticker' && !DM_STICKER_KEYS.has(text.trim())) throw new Error('Unknown sticker.');
-        if (msgType === 'invite' && !/^[A-F0-9]{6}$/i.test(text.trim())) throw new Error('Invalid room code.');
+        if (msgType === 'invite' && !/^[A-Z0-9]{6}$/i.test(text.trim())) throw new Error('Invalid room code.');
         const [conv] = await sql`SELECT * FROM conversations WHERE id = ${conversationId}` as any[];
         if (!conv) throw new Error('Conversation not found.');
         const receiverId = conv.participant1 === senderId ? conv.participant2 : conv.participant1;

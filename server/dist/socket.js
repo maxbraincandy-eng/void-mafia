@@ -7027,7 +7027,7 @@ export function attachSocketHandlers(io) {
                 const msgType = type === 'sticker' || type === 'invite' ? type : 'text';
                 if (msgType === 'sticker' && !DM_STICKER_KEYS.has(text.trim()))
                     throw new Error('Unknown sticker.');
-                if (msgType === 'invite' && !/^[A-F0-9]{6}$/i.test(text.trim()))
+                if (msgType === 'invite' && !/^[A-Z0-9]{6}$/i.test(text.trim()))
                     throw new Error('Invalid room code.');
                 const [conv] = await sql `SELECT * FROM conversations WHERE id = ${conversationId}`;
                 if (!conv)

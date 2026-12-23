@@ -12,9 +12,11 @@ interface GifResult {
 interface Props {
   onSelect: (url: string) => void;
   onClose: () => void;
+  /** To open above a panel that itself sits high (messages). */
+  zIndex?: number;
 }
 
-export function GifPicker({ onSelect, onClose }: Props) {
+export function GifPicker({ onSelect, onClose, zIndex = 300 }: Props) {
   const t = useT();
   const [query, setQuery] = useState('');
   const [gifs, setGifs] = useState<GifResult[]>([]);
@@ -64,8 +66,8 @@ export function GifPicker({ onSelect, onClose }: Props) {
   return createPortal(
     <motion.div
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[300] flex items-center justify-center p-4"
-      style={{ background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)' }}
+      className="fixed inset-0 flex items-center justify-center p-4"
+      style={{ zIndex, background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)' }}
       onClick={onClose}
     >
       <motion.div
@@ -82,9 +84,9 @@ export function GifPicker({ onSelect, onClose }: Props) {
             value={query} onChange={e => setQuery(e.target.value)}
             placeholder={t.commB.searchGif}
             autoFocus
-            style={{ flex: 1, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(0,229,255,0.2)', borderRadius: 10, padding: '8px 12px', color: 'white', fontFamily: 'monospace', fontSize: 12, outline: 'none' }}
+            style={{ flex: 1, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(0,229,255,0.2)', borderRadius: 10, padding: '8px 12px', color: 'white', fontFamily: 'monospace', fontSize: 16, minWidth: 0, outline: 'none' }}
           />
-          <button onClick={onClose} style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.4)', borderRadius: 10, width: 32, height: 32, fontSize: 14, cursor: 'pointer', flexShrink: 0 }}>✕</button>
+          <button onClick={onClose} style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.4)', borderRadius: 12, width: 44, height: 44, fontSize: 16, cursor: 'pointer', flexShrink: 0 }}>✕</button>
         </div>
 
         {/* Results */}

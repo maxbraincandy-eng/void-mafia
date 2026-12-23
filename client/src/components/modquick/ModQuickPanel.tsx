@@ -59,7 +59,8 @@ export function ModQuickPanel() {
   const isMod = useAuthStore(s => s.profile?.isModerator ?? false);
   const { open, hidden, setCounts, full } = useModQuickStore();
   // The side menu has the panels and the shield's switch itself; the floating one would lie on top of its rows.
-  const menuOpen = useSocialStore(s => s.morePanelOpen);
+  // Messages are a full screen too: the shield covered the chat.
+  const menuOpen = useSocialStore(s => s.morePanelOpen || s.dmPanelOpen);
   const over = useModQuickStore(s => s.open || s.full || !!s.card || !!s.ask);
 
   // The profile sheet raises itself above the panels while one is open (PlayerSheet reads this).
