@@ -25,6 +25,7 @@ import { PlayerAvatar } from './PlayerAvatar';
 import { PlayerMenu, type MenuTarget } from './PlayerMenu';
 import { VOR, VorStar, VorScoreStrip, VorExplainer, VorGuesser, VorReview, VorLobby, vorTeams } from './vorUi';
 import { fmtPts, type TeamLook } from './vorFormat';
+import { ScoreHeader, TeamRosters } from './TeamBoard';
 import { geError } from './aliasRooms';
 
 /**
@@ -49,18 +50,74 @@ type Player = AliasPublicState['players'][number];
  * so the longer the longest unbroken piece of the word, the smaller the type, down from 36px. It is
  * set inline on purpose: the app's "large text" mode (on by default) forces .text-2xl/.text-3xl
  * bigger with !important, which would push a long word past the card. aliasWords.test.ts caps a
- * word at the sixteen letters that still fit.
+ * word at the sixteen letters that still fit. The second bound is the card of a 320px phone.
  */
-const wordSize = (word: string | null): number => {
+const wordSize = (word: string | null): string => {
   const longest = Math.max(1, ...(word ?? '').split(/[ -]/).map(part => part.length));
-  return Math.min(36, Math.floor(292 / (longest * 0.8)));
+  return `min(${Math.min(36, Math.floor(292 / (longest * 0.8)))}px, calc((100vw - 56px) / ${(longest * 0.8).toFixed(1)}))`;
 };
 
-/** The big countdown of a turn. */
-const TurnClock = memo(function TurnClock({ endsAt }: { endsAt: number }) {
+/** The countdown of a turn, as a ring that runs out. It ticks by itself. */
+const TurnClock = memo(function TurnClock({ endsAt, total }: { endsAt: number; total: number }) {
   const secs = useSecondsLeft(endsAt);
-  return <span className="font-display font-bold text-3xl" style={{ color: secs <= 10 ? '#ff5d6c' : '#fff' }}>⏱ {secs}წმ</span>;
+  const low = secs <= 10;
+  const len = 2 * Math.PI * 27;
+  return (
+    <div className="relative flex-shrink-0 flex items-center justify-center" data-testid="alias-clock" role="timer" aria-label={`${secs} წამი`} style={{ width: 62, height: 62 }}>
+      <svg width="62" height="62" viewBox="0 0 62 62" aria-hidden className="absolute inset-0" style={{ transform: 'rotate(-90deg)' }}>
+        <circle cx="31" cy="31" r="27" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="5" />
+        <circle cx="31" cy="31" r="27" fill="none" stroke={low ? '#ff5d6c' : '#fff'} strokeWidth="5" strokeLinecap="round" strokeDasharray={len}
+          strokeDashoffset={len * (1 - Math.max(0, Math.min(1, secs / Math.max(1, total))))} className="motion-safe:transition-[stroke-dashoffset] motion-safe:duration-1000 motion-safe:ease-linear" />
+      </svg>
+      <span className="font-display font-black tabular-nums" style={{ fontSize: 22, lineHeight: 1, color: low ? '#ff5d6c' : '#fff' }}>{secs}</span>
+    </div>
+  );
 });
+
+/**
+ * The other team's card, with „აკრძალული!“ on: the word, and the button. The card keeps its height, so the button does
+ * not move; it sleeps for a moment after a new word (the server refuses such a press anyway).
+ */
+function RivalCard({ word, cardNo, left }: { word: string; cardNo: number; left: number }) {
+  const [fresh, setFresh] = useState(true);
+  useEffect(() => { setFresh(true); const t = setTimeout(() => setFresh(false), 2600); return () => clearTimeout(t); }, [cardNo]);
+  return (
+    <div className="text-center" data-testid="alias-rival">
+      <div className="rounded-2xl flex flex-col items-center justify-center" style={{ height: 104, padding: '8px 12px', background: 'var(--vm-surface-1, rgba(255,255,255,0.05))', border: '1px dashed rgba(255,176,32,0.6)' }}>
+        <p className="font-mono" style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)', marginBottom: 4 }}>მათი სიტყვა — ხმამაღლა არ თქვა</p>
+        <p data-testid="alias-rival-word" className="font-display font-black text-white break-words max-w-full" style={{ fontSize: wordSize(word), lineHeight: 1.15 }}>{word}</p>
+      </div>
+      <button onClick={() => { void useAliasStore.getState().forbidden(); haptic('heavy'); }} disabled={fresh || left <= 0} data-testid="alias-forbidden"
+        className="w-full rounded-2xl font-display font-black motion-safe:active:scale-[0.98] motion-safe:transition-transform disabled:opacity-45"
+        style={{ minHeight: 68, marginTop: 12, fontSize: 20, color: '#1a1206', background: 'linear-gradient(135deg, #ffcf5c, #ff9f1a)' }}>
+        ⛔ აკრძალული!
+      </button>
+      <p className="font-mono" style={{ fontSize: 12, lineHeight: 1.4, color: 'rgba(255,255,255,0.65)', marginTop: 8 }}>{left > 0 ? `დააჭირე, თუ იმავე ფუძის სიტყვა თქვა · დარჩა ${left}` : 'ამ რაუნდის ლიმიტი ამოიწურა'}</p>
+    </div>
+  );
+}
+
+/** Everyone is told who called „აკრძალული!“, and on which word. */
+function ForbiddenToast({ call, turn }: { call: { n: number; byName: string; word: string } | null; turn: number }) {
+  const [shown, setShown] = useState<{ byName: string; word: string } | null>(null);
+  const seen = useRef<string | null>(null);
+  const key = call ? `${turn}:${call.n}` : '';
+  useEffect(() => {
+    const first = seen.current === null;
+    seen.current = key;
+    if (first || !call) return;   // what had happened before the screen opened is not news
+    setShown(call); SFX.tick(true); haptic('heavy');
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!shown) return; const t = setTimeout(() => setShown(null), 3200); return () => clearTimeout(t); }, [shown]);
+  if (!shown) return null;
+  return (
+    <div className="absolute left-1/2 -translate-x-1/2 z-40 pointer-events-none rounded-2xl text-center" role="alert" data-testid="alias-forbidden-toast"
+      style={{ top: 'calc(env(safe-area-inset-top, 0px) + 58px)', width: 'max-content', maxWidth: '92vw', padding: '8px 16px', background: 'rgba(40,24,4,0.97)', border: '1px solid #ffb020', boxShadow: '0 6px 26px rgba(0,0,0,0.55)' }}>
+      <p className="font-display font-black" style={{ fontSize: 14, color: '#ffcf5c' }}>⛔ {shown.byName}: აკრძალული! −1</p>
+      <p className="font-mono break-words" style={{ fontSize: 12, color: 'rgba(255,255,255,0.8)' }}>„{shown.word}“</p>
+    </div>
+  );
+}
 
 /** What the pill at the top of the app says: a toast, the clock, or where the table is. */
 function PillStatus({ wake, finished, waiting, endsAt }: { wake: string | null; finished: boolean; waiting: boolean; endsAt: number | null }) {
@@ -86,37 +143,7 @@ const AliasVoiceBar = memo(function AliasVoiceBar({ spectator }: { spectator: bo
   const voice = useLivekitState();
   return (
     <div className="px-3 pt-2 flex-shrink-0 flex flex-col gap-2">
-      <LiveKitVoiceBarView voice={voice} listenOnlyLabel="🎧 მხოლოდ მოსმენა" />
-    </div>
-  );
-});
-
-/**
- * Both teams with their scores and faces; a face opens that person's menu. It is its own component (declared
- * here, not inside the table) and redraws only when what it shows changes, so a tap on a face is never aimed
- * at something that is rebuilt a moment later.
- */
-const Scoreboard = memo(function Scoreboard({ players, scores, activeTeam, playing, describerId, hostId, onPick, teams }: {
-  players: Player[]; scores: AliasPublicState['scores']; activeTeam: number; playing: boolean; describerId: string | undefined; hostId: string; onPick: (p: Player) => void; teams: TeamLook[];
-}) {
-  const TEAM = teams;
-  return (
-    <div className="flex gap-2 justify-center">
-      {[0, 1].map(t => (
-        <div key={t} className="flex-1 rounded-xl px-3 py-2 text-center" style={{ background: TEAM[t]!.bg, border: `1px solid ${activeTeam === t && playing ? TEAM[t]!.color : 'transparent'}` }}>
-          <p className="font-mono text-[12px] truncate" style={{ color: TEAM[t]!.color }}>{TEAM[t]!.name}</p>
-          <p className="font-display font-bold text-2xl" style={{ color: TEAM[t]!.color }}>{fmtPts(scores[t]!)}</p>
-          <div className="flex flex-wrap justify-center gap-2 mt-1.5">
-            {players.filter(p => p.team === t).map(p => (
-              <button key={p.userId} onClick={() => onPick(p)} aria-label={p.nickname} className="relative vmk-hit active:scale-90 transition-transform"
-                style={{ outline: describerId === p.userId ? `2px solid ${TEAM[t]!.color}` : 'none', borderRadius: '50%' }}>
-                <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={26} dim={!p.connected} />
-                {p.userId === hostId && <span className="absolute -top-1 -right-1"><CrownIcon size={11} /></span>}
-              </button>
-            ))}
-          </div>
-        </div>
-      ))}
+      <LiveKitVoiceBarView voice={voice} listenOnlyLabel="🎧 მხოლოდ მოსმენა" compact />
     </div>
   );
 });
@@ -128,7 +155,7 @@ const GuessChat = memo(function GuessChat({ teams }: { teams: TeamLook[] }) {
   return (
     <div className="max-h-40 overflow-y-auto space-y-1 mb-2 px-1">
       {guesses.slice(-20).map((g, i) => (
-        <p key={i} className="font-mono text-[13px]"><span style={{ color: teams[g.team]!.color }}><TableName userId={players?.find(q => q.nickname === g.nickname)?.userId} name={g.nickname} />:</span> <span className="text-white/80">{g.text}</span></p>
+        <p key={i} className="font-mono text-[13px] break-words"><span style={{ color: teams[g.team]!.color }}><TableName userId={players?.find(q => q.nickname === g.nickname)?.userId} name={g.nickname} />:</span> <span className="text-white/80">{g.text}</span></p>
       ))}
     </div>
   );
@@ -257,7 +284,12 @@ export function AliasGame() {
   const amSpectator = match.amSpectator;
   const isHost = match.hostId === myId;
   const vor = match.pack === 'vor' && !!match.vor;
-  const teams: TeamLook[] = vor ? vorTeams(match.vor!.teamNames) : TEAM;
+  // A name the host has given cannot be given a Georgian ending, so it is said the way ვოროვსკოი says its names.
+  const teams: TeamLook[] = vor ? vorTeams(match.vor!.teamNames)
+    : TEAM.map((t, i) => { const name = match.settings.teamNames[i]!; return name === t.name ? t : { ...t, name, gen: name, erg: name }; });
+  const custom = (t: number) => teams[t]!.gen === teams[t]!.name;
+  /** The other team, with „აკრძალული!“ on: it reads the card and does not write while the turn runs. */
+  const rival = !vor && match.settings.forbidden && !!match.turn && !amSpectator && match.myTeam !== null && match.myTeam !== match.turn.team;
   const accent = vor ? VOR.red : '#4d9fff';
   /** The refined table chrome (top-bar actions, seat button, waiting room) is Alias's; ვოროვსკოი keeps its own for now. */
   const kit = !vor;
@@ -272,7 +304,9 @@ export function AliasGame() {
     const e = useAliasStore.getState().error;
     if (e) { setSeatError(geError(e)); useAliasStore.getState().clearError(); }
   };
-  const turnOf = (t: number) => vor ? `რიგია: ${teams[t]!.name}` : `${teams[t]!.gen} რიგია`;
+  const describer = match.turn ? match.players.find(p => p.userId === match.turn!.describerId) : undefined;
+  const next = match.players.find(p => p.userId === match.nextDescriberId);
+  const turnOf = (t: number) => custom(t) ? `რიგია: ${teams[t]!.name}` : `${teams[t]!.gen} რიგია`;
 
   const pickWatcher = (w: AliasPublicState['spectators'][number]) => {
     setShowWatchers(false);
@@ -308,17 +342,17 @@ export function AliasGame() {
       <div className="flex items-center justify-between px-4 pt-[calc(env(safe-area-inset-top,0px)+10px)] pb-2 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
         <div className="flex items-center gap-2.5">
           <DoorButton onClick={() => setShowExit(true)} />
-          <span className={`items-center gap-1.5 text-[14px] font-display font-bold tracking-wide text-white ${kit ? 'hidden min-[400px]:flex' : 'flex'}`}>{vor ? <><VorStar size={22} /> <span className="whitespace-nowrap">ვოროვსკოი</span></> : '🗣 ალიასი'}</span>
+          <span className={`items-center gap-1.5 text-[14px] font-display font-bold tracking-wide text-white ${kit ? 'hidden min-[400px]:flex' : 'flex'}`}>{vor ? <><VorStar size={22} /> <span className="whitespace-nowrap hidden min-[400px]:inline">ვოროვსკოი</span></> : '🗣 ალიასი'}</span>
         </div>
         <div className="flex items-center gap-1.5 min-w-0">
           <AdminsHere ids={[...match.players.map(p => p.userId), ...match.spectators.map(w => w.userId)]} />
           <WatchReg count={match.spectators.length} onOpen={() => setShowWatchers(true)} />
           <DockSlot />
-          {match.status === 'play' && <span className={`font-mono text-[12px] text-white/65 ${kit ? 'hidden min-[400px]:inline' : ''}`}>{match.settings.targetScore}-მდე</span>}
+          {match.status === 'play' && vor && <span className="hidden min-[400px]:inline font-mono text-[12px] text-white/65">{match.settings.targetScore}-მდე</span>}
         </div>
       </div>
 
-      {kit && <TakeSeatBar offer={offer} accent={accent} busy={seatBusy} error={seatError} onSeat={() => void takeSeat()} />}
+      {kit && <TakeSeatBar offer={offer} accent={accent} busy={seatBusy} error={seatError} onSeat={() => void takeSeat()} compact />}
       {!kit && amSpectator && match.status !== 'finished' && (
         <div className="mx-3 mt-2 px-3 py-2 rounded-xl flex items-center gap-2 flex-shrink-0" style={{ background: 'rgba(77,159,255,0.08)', border: '1px solid rgba(77,159,255,0.3)' }}>
           <EyeIcon size={16} />
@@ -328,7 +362,7 @@ export function AliasGame() {
 
       {livekitEnabled && match.status !== 'finished' && <AliasVoiceBar spectator={amSpectator} />}
 
-      <div className="flex-1 overflow-y-auto p-4" style={vor ? { paddingBottom: 96 } : undefined}>
+      <div className="flex-1 overflow-y-auto overflow-x-hidden" style={{ padding: vor ? '16px 16px 96px' : '12px 12px calc(env(safe-area-inset-bottom, 0px) + 20px)' }}>
         <div className="max-w-md mx-auto">
 
           {/* ══ LOBBY ══ */}
@@ -339,93 +373,123 @@ export function AliasGame() {
 
           {/* ══ PLAY ══ */}
           {match.status === 'play' && (
-            <div className="pt-1">
-              <div className="mb-4">
-                {vor && match.turn ? <VorScoreStrip teams={teams} scores={match.scores} activeTeam={match.activeTeam} endsAt={match.turn.endsAt} /> : <Scoreboard players={match.players} scores={match.scores} activeTeam={match.activeTeam} playing describerId={match.turn?.describerId} hostId={match.hostId} onPick={pickPlayer} teams={teams} />}
-              </div>
+            <div className="flex flex-col" style={{ gap: 12 }}>
+              {vor && match.turn
+                ? <VorScoreStrip teams={teams} scores={match.scores} activeTeam={match.activeTeam} endsAt={match.turn.endsAt} />
+                : <ScoreHeader teams={teams} scores={match.scores} target={match.settings.targetScore} activeTeam={match.activeTeam} />}
 
               {/* Between turns — waiting for the next describer to start */}
               {!match.turn && vor && match.vor!.review && <VorReview match={match} teams={teams} />}
               {!match.turn && !(vor && match.vor!.review) && (
-                <div className="text-center pt-6">
+                <>
+                  <div className="text-center rounded-2xl" data-testid="alias-next" style={{ padding: '14px 12px', background: teams[match.activeTeam]!.bg, border: `1px solid ${teams[match.activeTeam]!.border}` }}>
+                    <p className="font-display font-black" style={{ fontSize: 20, lineHeight: 1.25, color: teams[match.activeTeam]!.color }}>{turnOf(match.activeTeam)}</p>
+                    {match.nextDescriberId === myId ? (
+                      <>
+                        <p className="font-mono" style={{ fontSize: 13, lineHeight: 1.45, color: 'rgba(255,255,255,0.75)', margin: '6px 0 12px' }}>{vor ? 'შენ ხსნი მნიშვნელობას — შენი გუნდი გამოიცნობს' : 'შენ აღწერ სიტყვებს — შენი გუნდი გამოიცნობს'}</p>
+                        <button onClick={() => { startTurn(); haptic('success'); }} data-testid="alias-start-turn" className="w-full rounded-2xl font-display font-black text-white motion-safe:active:scale-[0.98] motion-safe:transition-transform" style={{ minHeight: 60, fontSize: 19, background: `linear-gradient(135deg, ${teams[match.activeTeam]!.color}, ${vor ? '#7d1419' : '#7c3aed'})`, boxShadow: `0 6px 20px ${teams[match.activeTeam]!.color}40` }}>
+                          დაწყება ▶
+                        </button>
+                      </>
+                    ) : (
+                      <div className="flex items-center justify-center" style={{ gap: 8, marginTop: 8, minHeight: 34 }}>
+                        {next && <PlayerAvatar name={next.nickname} avatar={next.avatar} avatarUrl={next.avatarUrl} frame={next.frame} size={32} />}
+                        <p className="font-mono min-w-0 truncate" style={{ fontSize: 14, color: 'rgba(255,255,255,0.75)' }}>{vor ? 'ხსნის' : 'აღწერს'}: <b className="font-display" style={{ fontSize: 16, color: '#fff' }}>{next ? <TableName userId={next.userId} name={next.nickname} /> : '…'}</b></p>
+                      </div>
+                    )}
+                  </div>
                   {match.lastTurnLog && match.lastTurnLog.length > 0 && (
-                    <div className="mb-6 rounded-xl p-3" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
-                      <p className="font-mono text-[12px] text-white/65 mb-1.5">გასული რაუნდი</p>
+                    <div className="rounded-2xl text-center" style={{ padding: 12, background: 'var(--vm-surface-1, rgba(255,255,255,0.04))', border: '1px solid var(--vm-hairline, rgba(255,255,255,0.1))' }}>
+                      <p className="font-mono" style={{ fontSize: 12, color: 'rgba(255,255,255,0.65)', marginBottom: 8 }}>
+                        გასული რაუნდი · <span style={{ color: '#7fe0a0' }}>✓ {match.lastTurnLog.filter(l => l.got).length}</span> · <span style={{ color: '#ff8ca3' }}>✗ {match.lastTurnLog.filter(l => !l.got && !l.by).length}</span>
+                        {match.lastTurnLog.some(l => l.by) && <> · <span style={{ color: '#ffb020' }}>⛔ {match.lastTurnLog.filter(l => l.by).length}</span></>}
+                      </p>
                       <div className="flex flex-wrap gap-1.5 justify-center">
                         {match.lastTurnLog.map((l, i) => (
-                          <span key={i} className="font-mono text-[12px] px-2 py-0.5 rounded" style={{ color: l.got ? '#7fe0a0' : '#ff8ca3', background: l.got ? 'rgba(63,174,90,0.12)' : 'rgba(255,45,85,0.12)' }}>
-                            {l.got ? '✓' : '✗'} {l.word}
+                          <span key={i} className="font-mono rounded-lg break-words max-w-full" style={{ fontSize: 12, padding: '3px 9px', color: l.got ? '#7fe0a0' : l.by ? '#ffb020' : '#ff8ca3', background: l.got ? 'rgba(63,174,90,0.14)' : l.by ? 'rgba(255,176,32,0.14)' : 'rgba(255,45,85,0.14)' }}>
+                            {l.got ? '✓' : l.by ? '⛔' : '✗'} {l.word}{l.by ? ` · ${l.by}` : ''}
                           </span>
                         ))}
                       </div>
                     </div>
                   )}
-                  <p className="font-display font-bold text-lg mb-1" style={{ color: teams[match.activeTeam]!.color }}>{turnOf(match.activeTeam)}</p>
-                  {match.nextDescriberId === myId ? (
-                    <>
-                      <p className="font-mono text-[13px] text-white/70 mb-6">{vor ? 'შენ ხსნი მნიშვნელობას — შენი გუნდი გამოიცნობს' : 'შენ აღწერ სიტყვებს — შენი გუნდი გამოიცნობს'}</p>
-                      <button onClick={() => { startTurn(); haptic('success'); }} data-testid="alias-start-turn" className="px-10 py-4 min-h-[56px] rounded-2xl font-display font-bold text-lg text-white" style={{ background: `linear-gradient(135deg, ${teams[match.activeTeam]!.color}, ${vor ? '#7d1419' : '#7c3aed'})` }}>
-                        დაწყება ▶
-                      </button>
-                    </>
-                  ) : (
-                    <p className="font-mono text-[14px] text-white/70 mt-4">{vor ? 'ხსნის' : 'აღწერს'}: <b style={{ color: teams[match.activeTeam]!.color }}>{(() => { const d = match.players.find(p => p.userId === match.nextDescriberId); return d ? <TableName userId={d.userId} name={d.nickname} /> : '…'; })()}</b></p>
-                  )}
-                </div>
+                </>
               )}
 
               {/* Active turn */}
               {match.turn && (
                 <>
-                  {/* Timer */}
-                  {!vor && <div className="text-center mb-4"><TurnClock endsAt={match.turn.endsAt} /></div>}
+                  {/* Who describes, the clock and the round so far. ვოროვსკოი has its own clock in the score strip. */}
+                  {!vor && (
+                    <div className="flex items-center rounded-2xl" style={{ gap: 10, padding: 8, background: teams[match.turn.team]!.bg, border: `1px solid ${teams[match.turn.team]!.border}` }}>
+                      <TurnClock endsAt={match.turn.endsAt} total={match.settings.roundSeconds} />
+                      <button type="button" data-testid="alias-describer" onClick={() => { if (describer) pickPlayer(describer); }} className="flex-1 min-w-0 flex items-center text-left" style={{ gap: 8, minHeight: 48 }}>
+                        {describer && <PlayerAvatar name={describer.nickname} avatar={describer.avatar} avatarUrl={describer.avatarUrl} frame={describer.frame} size={36} dim={!describer.connected} />}
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-mono" style={{ fontSize: 12, lineHeight: 1.3, color: teams[match.turn.team]!.color }}>{match.amDescriber ? 'შენ აღწერ' : 'აღწერს:'}</span>
+                          <span className="block font-display font-bold truncate" style={{ fontSize: 16, lineHeight: 1.3, color: '#fff' }}><TableName userId={match.turn.describerId} name={match.turn.describerName} /></span>
+                        </span>
+                      </button>
+                      <div className="flex-shrink-0 text-right font-display font-bold tabular-nums" style={{ fontSize: 15, lineHeight: 1.45, paddingRight: 4 }}>
+                        <p aria-label={`სწორი: ${match.turn.correct}`} style={{ color: '#7fe0a0' }}>✓ {match.turn.correct}</p>
+                        <p aria-label={`გამოტოვება: ${match.turn.skipped}`} style={{ color: '#ff8ca3' }}>→ {match.turn.skipped}</p>
+                        {match.settings.forbidden && <p aria-label={`აკრძალული: ${match.turn.forbidden}`} style={{ color: '#ffb020' }}>⛔ {match.turn.forbidden}</p>}
+                      </div>
+                    </div>
+                  )}
 
                   {vor ? (match.amDescriber
                     ? <VorExplainer vor={match.vor!} color={teams[match.turn.team]!.color} />
                     : <VorGuesser vor={match.vor!} teamColor={teams[match.turn.team]!.color} describerName={match.turn.describerName} myTeamPlays={match.myTeam === match.turn.team} spectator={amSpectator} />
                   ) : match.amDescriber ? (
                     <div className="text-center">
-                      <p className="font-mono text-[12px] text-white/65 mb-3">აღწერე ეს სიტყვა (თავად სიტყვა არ თქვა!):</p>
-                      <div className="rounded-2xl py-10 px-4 mb-6" style={{ background: 'rgba(255,255,255,0.05)', border: `2px solid ${teams[match.turn.team]!.color}66` }}>
-                        <p className="font-display font-bold text-white break-words" style={{ fontSize: wordSize(match.myWord), lineHeight: 1.15 }}>{match.myWord}</p>
+                      {/* A fixed height: the buttons stay where they are however long the next word is. */}
+                      <div className="rounded-3xl flex flex-col items-center justify-center" style={{ height: 164, padding: '10px 12px', background: 'linear-gradient(180deg, rgba(255,255,255,0.09), rgba(255,255,255,0.03))', border: `2px solid ${teams[match.turn.team]!.color}`, boxShadow: `0 8px 30px rgba(0,0,0,0.35), inset 0 0 36px ${teams[match.turn.team]!.color}1f` }}>
+                        <p data-testid="alias-word" className="font-display font-black text-white break-words max-w-full" style={{ fontSize: wordSize(match.myWord), lineHeight: 1.15 }}>{match.myWord}</p>
+                        {match.turn.lastForbidden
+                          ? <p className="font-mono max-w-full truncate" data-testid="alias-called" style={{ fontSize: 13, lineHeight: 1.35, color: '#ffb020', marginTop: 10 }}>⛔ აკრძალული! {match.turn.lastForbidden.byName} · −1</p>
+                          : <p className="font-mono" style={{ fontSize: 12, lineHeight: 1.35, color: 'rgba(255,255,255,0.6)', marginTop: 10 }}>{match.settings.forbidden ? 'სიტყვა და მისი ფუძე არ თქვა!' : 'აღწერე — თავად სიტყვა არ თქვა!'}</p>}
                       </div>
-                      <div className="flex gap-3">
-                        <button onClick={() => { mark(false); haptic('tap'); }} className="flex-1 py-5 rounded-2xl font-display font-bold text-[15px] min-[360px]:text-lg whitespace-nowrap" style={{ background: 'rgba(255,45,85,0.14)', border: '1px solid rgba(255,45,85,0.5)', color: '#ff8ca3' }}>
-                          → გამოტოვება
+                      <div className="grid grid-cols-2 gap-3" style={{ marginTop: 12 }}>
+                        <button onClick={() => { mark(false); haptic('tap'); }} data-testid="alias-skip" className="min-w-0 flex flex-col items-center justify-center rounded-2xl font-display font-bold motion-safe:active:scale-[0.97] motion-safe:transition-transform" style={{ height: 84, gap: 4, background: 'rgba(255,45,85,0.14)', border: '1.5px solid rgba(255,45,85,0.55)', color: '#ff8ca3' }}>
+                          <span aria-hidden style={{ fontSize: 26, lineHeight: 1 }}>→</span> <span style={{ fontSize: 15, lineHeight: 1.2 }}>{match.settings.skipPenalty ? 'გამოტოვება −1' : 'გამოტოვება'}</span>
                         </button>
-                        <button onClick={() => { mark(true); SFX.voteConfirm(); haptic('success'); }} className="flex-1 py-5 rounded-2xl font-display font-bold text-[15px] min-[360px]:text-lg whitespace-nowrap" style={{ background: 'rgba(63,174,90,0.18)', border: '1px solid rgba(63,174,90,0.6)', color: '#7fe0a0' }}>
-                          ✓ სწორი
+                        <button onClick={() => { mark(true); SFX.voteConfirm(); haptic('success'); }} data-testid="alias-correct" className="min-w-0 flex flex-col items-center justify-center rounded-2xl font-display font-black motion-safe:active:scale-[0.97] motion-safe:transition-transform" style={{ height: 84, gap: 4, background: 'linear-gradient(135deg, #8be8ab, #4fc77d)', color: '#0b1a10', boxShadow: '0 6px 20px rgba(79,199,125,0.25)' }}>
+                          <span aria-hidden style={{ fontSize: 28, lineHeight: 1 }}>✓</span> <span style={{ fontSize: 16, lineHeight: 1.2 }}>სწორი</span>
                         </button>
                       </div>
-                      <p className="font-mono text-[12px] text-white/65 mt-4">სწორი: {match.turn.correct} · გამოტოვება: {match.turn.skipped}</p>
                     </div>
+                  ) : rival && match.rivalWord ? (
+                    <RivalCard word={match.rivalWord} cardNo={match.turn.cardNo} left={match.turn.forbiddenLeft} />
                   ) : (
-                    <div className="text-center">
-                      <p className="font-mono text-[13px] text-white/70 mb-1">აღწერს: <b style={{ color: teams[match.turn.team]!.color }}>{match.turn.describerName}</b></p>
+                    <div className="text-center rounded-2xl" data-testid="alias-prompt" style={{ padding: '18px 12px', background: 'var(--vm-surface-1, rgba(255,255,255,0.04))', border: `1px ${match.myTeam === match.turn.team && !amSpectator ? `solid ${teams[match.turn.team]!.color}` : 'solid var(--vm-hairline, rgba(255,255,255,0.1))'}` }}>
                       {amSpectator
-                        ? <p className="font-display font-bold text-lg text-white/80 mb-4">🎧 უსმენ — გამოიცანი გონებაში</p>
+                        ? <p className="font-display font-bold" style={{ fontSize: 17, lineHeight: 1.35, color: 'rgba(255,255,255,0.85)' }}>🎧 უსმენ — გამოიცანი გონებაში</p>
                         : match.myTeam === match.turn.team
-                          ? <p className="font-display font-bold text-xl text-white mb-4">🎯 გამოიცანი! ხმამაღლა ან ჩატში</p>
-                          : <p className="font-mono text-[13px] text-white/65 mb-4">დაელოდე შენს რიგს…</p>}
-                      <p className="font-mono text-[12px] text-white/65">სწორი: {match.turn.correct}</p>
+                          ? <p className="font-display font-black text-white" style={{ fontSize: 20, lineHeight: 1.35 }}>🎯 გამოიცანი! ხმამაღლა ან ჩატში</p>
+                          : <p className="font-mono" style={{ fontSize: 13, color: 'rgba(255,255,255,0.7)' }}>დაელოდე შენს რიგს…</p>}
                     </div>
                   )}
 
                   {/* Guess chat */}
-                  <div className="mt-6">
+                  <div>
                     <GuessChat teams={teams} />
-                    {!match.amDescriber && !amSpectator && <GuessBox nickname={nickname} />}
+                    {!match.amDescriber && !amSpectator && !rival && <GuessBox nickname={nickname} />}
                   </div>
                 </>
               )}
+
+              <TeamRosters teams={teams} players={match.players} hostId={match.hostId} myId={myId} onPick={pickPlayer}
+                turnId={match.turn?.describerId ?? (vor && match.vor!.review ? null : match.nextDescriberId)} turnNow={!!match.turn}
+                turnLabel={match.turn ? (vor ? 'ხსნის' : 'აღწერს') : 'რიგია'} />
             </div>
           )}
 
           {/* ══ FINISHED ══ */}
           {match.status === 'finished' && !match.dissolved && (
             <GameResults title={vor ? 'ვოროვსკოი ალიასი' : 'ალიასი'} accent={accent} mine={myId} isHost={isHost} spectator={amSpectator} onRematch={() => rematch()} onLobby={() => { void toLobbyTable('alias', match.id); }} onExit={() => leaveMatch()} shareTitle={vor ? 'ვოროვსკოი ალიასი · voidmafia.one' : 'ალიასი · voidmafia.one'} testId="alias-results"
-              highlights={[{ icon: '🏆', label: vor ? `${teams[match.winner ?? 0]!.name} — გამარჯვებული` : `${teams[match.winner ?? 0]!.erg} მოიგო`, who: `${fmtPts(match.scores[0])} : ${fmtPts(match.scores[1])}` }]}
-              rows={match.players.map(p => ({ userId: p.userId, name: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, place: match.winner === null || match.winner === p.team ? 1 : 2, extra: teams[p.team]!.erg }))} />
+              highlights={[{ icon: '🏆', label: custom(match.winner ?? 0) ? `${teams[match.winner ?? 0]!.name} — გამარჯვებული` : `${teams[match.winner ?? 0]!.erg} მოიგო`, who: `${fmtPts(match.scores[0])} : ${fmtPts(match.scores[1])}` }]}
+              rows={match.players.map(p => ({ userId: p.userId, name: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, place: match.winner === null || match.winner === p.team ? 1 : 2, extra: teams[p.team]!.name }))} />
           )}
           {match.status === 'finished' && match.dissolved && (
             <div className="text-center pt-10">
@@ -465,6 +529,8 @@ export function AliasGame() {
         <PlayerMenu target={menuFor} onClose={() => setMenuFor(null)} onProfile={id => setProfileId(id)}
           viewer={{ id: myId, isHost, canModerate: match.canModerate, isPlayer: !amSpectator }} />
       )}
+
+      <ForbiddenToast call={match.turn?.lastForbidden ?? null} turn={match.turn?.endsAt ?? 0} />
 
       {wakeToast && (
         <div className="absolute left-1/2 -translate-x-1/2 z-40 px-4 py-2.5 rounded-full flex items-center gap-2 pointer-events-none whitespace-nowrap"

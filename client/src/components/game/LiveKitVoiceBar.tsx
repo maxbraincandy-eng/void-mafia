@@ -59,7 +59,7 @@ export function LiveKitVoiceBar() {
 }
 
 /** Presentational bar — render with any LiveKit voice binding. */
-export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only' }: { voice: LivekitVoice & { cameraOn?: boolean; toggleCamera?: () => void }; listenOnlyLabel?: string }) {
+export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only', compact = false }: { voice: LivekitVoice & { cameraOn?: boolean; toggleCamera?: () => void }; listenOnlyLabel?: string; compact?: boolean }) {
   const t = useT();
   useRegisterVoiceBar();   // the bar shows the "tap to switch the microphone on" button itself: the app-wide one stays away while it is here
   const STATUS_LABEL: Record<string, string> = {
@@ -87,13 +87,14 @@ export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only
   const othersMasked = voice.connected ? getLiveKitMasks().size : 0;
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10, padding: '10px 12px', borderRadius: 12, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(155,0,255,0.25)' }}>
+    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: compact ? 6 : 10, padding: compact ? '4px 10px' : '10px 12px', minHeight: compact ? 46 : undefined, borderRadius: 12, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(155,0,255,0.25)' }}>
       <span data-testid="voice-link-dot" data-link={link} style={{ width: 8, height: 8, borderRadius: '50%', background: dot, flexShrink: 0 }} />
       <span style={{ fontFamily: 'monospace', fontSize: 12, color: 'rgba(255,255,255,0.7)' }}>
-        🎧 {linkLabel ?? STATUS_LABEL[voice.status] ?? voice.status}
-        {voice.connected && link !== 'failed' && ` · ${voice.participants}`}
+        {compact && voice.connected && !linkLabel
+          ? <span title={STATUS_LABEL[voice.status]} aria-label={`${STATUS_LABEL[voice.status] ?? voice.status} · ${voice.participants}`}>🎧 {voice.participants}</span> /* the green dot says the rest */
+          : <>🎧 {linkLabel ?? STATUS_LABEL[voice.status] ?? voice.status}{voice.connected && link !== 'failed' && ` · ${voice.participants}`}</>}
       </span>
-      {link !== 'failed' && voice.status !== 'disconnected' && <VoiceReconnectButton retry={voice.retry} />}
+      {link !== 'failed' && voice.status !== 'disconnected' && <VoiceReconnectButton retry={voice.retry} compact={compact} />}
       {link === 'failed' && voice.retry && (
         <button
           onClick={voice.retry}

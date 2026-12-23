@@ -45,6 +45,8 @@ export interface TableWaitingRoomProps<P extends WaitPlayer = WaitPlayer> {
   intro?: ReactNode;
   /** Host-only extras above the list (the add-bot button). */
   hostExtras?: ReactNode;
+  /** A game's own row for a player, in place of the shared one. */
+  playerRow?: (p: P) => ReactNode;
   /** Beside a player's row (the remove-bot button). */
   rowExtra?: (p: P) => ReactNode;
   /** Under the capacity bar, before the players (the bot line). */
@@ -73,7 +75,7 @@ function Room<P extends WaitPlayer>(p: TableWaitingRoomProps<P>) {
   const block = startBlock(p.players, p.rule, teams.length);
   const sorted = p.layout === 'seats' ? [...p.players].sort((a, b) => (a.seat ?? 0) - (b.seat ?? 0)) : p.players;
 
-  const row = (pl: P) => (
+  const row = (pl: P) => p.playerRow ? <div key={pl.userId}>{p.playerRow(pl)}</div> : (
     <div key={pl.userId} className="flex items-center gap-2">
       <button onClick={() => p.onPick(pl)} className="flex-1 min-w-0 flex items-center gap-2 px-1 min-h-[44px] rounded-xl text-left active:scale-[0.98] transition-transform" style={pl.userId === p.myUserId ? { background: 'rgba(255,255,255,0.07)' } : undefined}>
         {p.layout === 'seats' && <span className="font-mono text-[12px] text-white/60 w-4 text-center flex-shrink-0">{(pl.seat ?? 0) + 1}</span>}

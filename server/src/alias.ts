@@ -10,7 +10,7 @@ import {
   leaveMatch, startMatch, startTurn, markWord, endTurn, rematch, disconnectSocket, getSafeState,
   resumeForUser, allMatches, spectateMatch, leaveSpectator, isSpectator, listWatchable,
   kickFromTable, transferHost, nudge, tableOf, type AliasMatch, type AliasWho,
-  setVorSettings, importVorWords, resetVorWords, markVor, flipVorCard, confirmVorReview,
+  setAliasSettings, callForbidden, setVorSettings, importVorWords, resetVorWords, markVor, flipVorCard, confirmVorReview,
 } from './services/aliasService.js';
 import { registerTableLobbyChat } from './lib/tableSockets.js';
 import { emitToPlayers, socketForUser } from './lib/liveSocket.js';
@@ -250,13 +250,35 @@ export function registerAliasHandlers(io: AppServer, socket: AppSocket): void {
     } catch (e: any) { cb(err(e.message)); }
   });
 
-  socket.on('alias:mark' as any, (data: { matchId: string; got: boolean }, cb: (r: any) => void) => {
+  socket.on('alias:mark' as any, (data: { matchId: string; got: boolean; cardNo?: number }, cb: (r: any) => void) => {
     try {
       const matchId = String(data?.matchId);
-      const m = markWord(matchId, uid(), !!data?.got);
+      const m = markWord(matchId, uid(), !!data?.got, data?.cardNo);
       if (!m) return cb(err('Cannot mark'));
       broadcastState(io, matchId);
       if (m.status === 'finished') { clearTurnTimer(matchId); broadcastList(io); }
+      cb(ok(null));
+    } catch (e: any) { cb(err(e.message)); }
+  });
+
+  /** ალიასი: the host sets the table up in the lobby (ვოროვსკოი has its own event below). */
+  socket.on('alias:settings' as any, (data: any, cb: (r: any) => void) => {
+    try {
+      const m = setAliasSettings(String(data?.matchId), uid(), data ?? {});
+      if (!m) return cb(err('Cannot change'));
+      broadcastState(io, m.id);
+      broadcastList(io);
+      cb(ok(null));
+    } catch (e: any) { cb(err(e.message)); }
+  });
+
+  /** „აკრძალული!“ — from the team that is not describing. Who may, and how often, is the service's to say. */
+  socket.on('alias:forbidden' as any, (data: { matchId: string; cardNo: number }, cb: (r: any) => void) => {
+    try {
+      const matchId = String(data?.matchId);
+      const m = callForbidden(matchId, uid(), data?.cardNo);
+      if (typeof m === 'string') return cb(err(m));
+      broadcastState(io, matchId);
       cb(ok(null));
     } catch (e: any) { cb(err(e.message)); }
   });
@@ -320,6 +342,8 @@ export function registerAliasHandlers(io: AppServer, socket: AppSocket): void {
       if (!m) return;
       const p = m.players.find(pl => pl.userId === uid());
       if (!p) return;
+      // With „აკრძალული!“ on the other team has the word in front of it, so it does not write while the turn runs.
+      if (!m.vor && m.settings.forbidden && m.turn && p.team !== m.turn.team) return;
       const text = String(data?.text ?? '').trim().slice(0, 60);
       if (!text) return;
       // A muted player is muted here too: the moderators' mute applies to every chat, not just Mafia's.

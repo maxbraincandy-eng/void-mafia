@@ -21,6 +21,18 @@ export interface AliasLook { avatar: string; avatarUrl: string | null; frame: st
 
 export interface AliasPublicPlayer extends AliasLook { userId: string; nickname: string; seat: number; connected: boolean; team: 0 | 1 }
 
+export type AliasCategory = 'animals' | 'food' | 'home' | 'clothes' | 'nature' | 'people' | 'jobs' | 'sport' | 'transport' | 'places' | 'culture' | 'abstract' | 'actions';
+export interface AliasSettings {
+  targetScore: number;
+  roundSeconds: number;
+  skipPenalty: 0 | 1;
+  teamNames: [string, string];
+  forbidden: boolean;
+  /** Empty = all. */
+  difficulties: (1 | 2 | 3)[];
+  categories: AliasCategory[];
+}
+
 export interface AliasPublicState {
   id: string;
   code: string;
@@ -32,12 +44,19 @@ export interface AliasPublicState {
   players: AliasPublicPlayer[];
   /** Who is watching — everyone is shown this, so the players can see their audience. */
   spectators: ({ userId: string; nickname: string } & AliasLook)[];
-  settings: { targetScore: number; roundSeconds: number };
+  settings: AliasSettings;
+  /** Cards in the deck the settings deal from, and how many match the filter itself. */
+  deckInfo: { size: number; matched: number };
   scores: [number, number];
   activeTeam: 0 | 1;
-  turn: { team: 0 | 1; describerId: string; describerName: string; endsAt: number; correct: number; skipped: number } | null;
+  turn: {
+    team: 0 | 1; describerId: string; describerName: string; endsAt: number; correct: number; skipped: number;
+    cardNo: number; forbidden: number; forbiddenLeft: number; lastForbidden: { n: number; byId: string; byName: string; word: string } | null;
+  } | null;
+  /** The word, for an opponent who may call „აკრძალული!“ on it. */
+  rivalWord: string | null;
   nextDescriberId: string | null;
-  lastTurnLog: { word: string; got: boolean }[] | null;
+  lastTurnLog: { word: string; got: boolean; by?: string }[] | null;
   myWord: string | null;
   amDescriber: boolean;
   myTeam: 0 | 1 | null;

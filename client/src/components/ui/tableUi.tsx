@@ -126,17 +126,18 @@ export function SpectatorBanner({ accent = '#4d9fff', waiting = false }: { accen
  * once; in a running game they wait for the next one — the server's waiting list). To enable it in another game: pass the
  * viewer's state to `seatOffer` and render this instead of `SpectatorBanner`.
  */
-export function TakeSeatBar({ offer, accent = '#4d9fff', busy = false, error, onSeat }: { offer: SeatOffer; accent?: string; busy?: boolean; error?: string | null; onSeat: () => void }) {
+export function TakeSeatBar({ offer, accent = '#4d9fff', busy = false, error, onSeat, compact = false }: { offer: SeatOffer; accent?: string; busy?: boolean; error?: string | null; onSeat: () => void; compact?: boolean }) {
   const watchOnly = useWatchOnly();   // the owner in a private room: never a seat
   if (offer.kind === 'none' || watchOnly) return null;
   const text = offer.kind === 'take'
-    ? (offer.now ? 'უყურებ და უსმენ — თავისუფალი ადგილი არის' : 'თამაში მიმდინარეობს — შეგიძლია შემდეგ თამაშში ჩაჯდე')
+    ? compact ? (offer.now ? 'თავისუფალი ადგილია' : 'უყურებ და უსმენ')
+    : (offer.now ? 'უყურებ და უსმენ — თავისუფალი ადგილი არის' : 'თამაში მიმდინარეობს — შეგიძლია შემდეგ თამაშში ჩაჯდე')
     : offer.kind === 'waiting' ? 'ადგილი დაგიჭირეს — შემდეგ თამაშში ჩაგსვამთ, ჯერ უყურებ'
     : 'უყურებ და უსმენ — ყველა ადგილი დაკავებულია';
   return (
-    <div className="mx-3 mt-2 px-3 py-2.5 rounded-2xl flex flex-wrap items-center gap-x-3 gap-y-2 flex-shrink-0" data-testid="seat-bar" style={{ background: `${accent}14`, border: `1px solid ${accent}4d` }}>
+    <div className={`mx-3 mt-2 px-3 rounded-2xl flex flex-wrap items-center gap-y-2 flex-shrink-0 ${compact ? 'py-1.5 gap-x-2' : 'py-2.5 gap-x-3'}`} data-testid="seat-bar" style={{ background: `${accent}14`, border: `1px solid ${accent}4d` }}>
       <EyeIcon size={16} color={accent} />
-      <p className="font-mono text-[12.5px] text-white/80 flex-1" style={{ minWidth: 150 }}>{text}</p>
+      <p className="font-mono text-[12.5px] text-white/80 flex-1" style={compact ? { minWidth: 80, fontSize: 12, lineHeight: 1.35 } : { minWidth: 150 }}>{text}</p>
       {offer.kind === 'take' && (
         <Button size="sm" accent={accent} loading={busy} onClick={onSeat} data-testid="seat-take">{offer.now ? 'ადგილის დაკავება' : 'შემდეგ თამაშში ჩაჯდომა'}</Button>
       )}

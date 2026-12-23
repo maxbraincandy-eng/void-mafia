@@ -1,3 +1,4 @@
+import { type AliasCategory, type AliasDifficulty } from './aliasWords.js';
 import { type VorCard } from './vorPack.js';
 export type AliasStatus = 'waiting' | 'play' | 'finished';
 /**
@@ -36,6 +37,37 @@ export interface VorRoundCard extends VorCard {
 export declare const VOR_ROUND_SECONDS: readonly [45, 60, 90];
 export declare const VOR_TARGETS: readonly [20, 30, 50];
 export declare const VOR_TEAM_NAME_MAX = 16;
+/** ალიასი — what the host may choose in the lobby. */
+export declare const ALIAS_ROUND_SECONDS: readonly [30, 45, 60, 90];
+export declare const ALIAS_TARGETS: readonly [20, 30, 50, 75];
+export declare const ALIAS_TEAM_NAMES: [string, string];
+export declare const ALIAS_TEAM_NAME_MAX = 16;
+/** A filtered deck smaller than this is widened: a team would be playing it from memory. */
+export declare const ALIAS_MIN_DECK = 60;
+/** „აკრძალული!“: how often the other team may call it in one turn, and how soon after a new card. */
+export declare const FORBIDDEN_PER_TURN = 3;
+export declare const FORBIDDEN_GRACE_MS = 2500;
+export interface AliasSettings {
+    targetScore: number;
+    roundSeconds: number;
+    /** What a skipped word costs the team: 0 or 1. */
+    skipPenalty: 0 | 1;
+    teamNames: [string, string];
+    /** „აკრძალული!“ is on. */
+    forbidden: boolean;
+    /** Empty = all of them. */
+    difficulties: AliasDifficulty[];
+    categories: AliasCategory[];
+}
+/**
+ * The words these settings deal from. A choice too narrow to play keeps its categories and takes
+ * every difficulty; narrower still (no category is, today) it is the whole bank. `matched` is what
+ * the choice itself holds, so the host can be told when the deck is wider than what was asked for.
+ */
+export declare function aliasPool(f: Pick<AliasSettings, 'difficulties' | 'categories'>): {
+    words: string[];
+    matched: number;
+};
 /** Everything ვოროვსკოი adds to a table. Lives on the match only when `pack === 'vor'`. */
 export interface VorState {
     teamNames: [string, string];
@@ -65,11 +97,22 @@ export interface AliasTurn {
     endsAt: number;
     correct: number;
     skipped: number;
-    /** Words resolved this turn, for the end-of-turn recap (word + gotIt). */
+    /** Words resolved this turn, for the end-of-turn recap (word + gotIt; `by` = who called „აკრძალული!“ on it). */
     log: {
         word: string;
         got: boolean;
+        by?: string;
     }[];
+    /** Which card of the turn is in hand, and since when: a tap meant for the one before is refused. */
+    cardNo: number;
+    cardAt: number;
+    forbidden: number;
+    lastForbidden: {
+        n: number;
+        byId: string;
+        byName: string;
+        word: string;
+    } | null;
 }
 export interface AliasMatch {
     id: string;
@@ -88,10 +131,7 @@ export interface AliasMatch {
     nudgedAt: Map<string, number>;
     pack: AliasPack;
     vor: VorState | null;
-    settings: {
-        targetScore: number;
-        roundSeconds: number;
-    };
+    settings: AliasSettings;
     scores: [number, number];
     deck: string[];
     deckPos: number;
@@ -130,9 +170,11 @@ export interface AliasPublicState {
         avatarUrl: string | null;
         frame: string | null;
     }[];
-    settings: {
-        targetScore: number;
-        roundSeconds: number;
+    settings: AliasSettings;
+    /** ალიასი only: cards in the deck these settings deal from, and how many match the filter itself. */
+    deckInfo: {
+        size: number;
+        matched: number;
     };
     scores: [number, number];
     activeTeam: 0 | 1;
@@ -143,12 +185,24 @@ export interface AliasPublicState {
         endsAt: number;
         correct: number;
         skipped: number;
+        cardNo: number;
+        forbidden: number;
+        forbiddenLeft: number;
+        lastForbidden: {
+            n: number;
+            byId: string;
+            byName: string;
+            word: string;
+        } | null;
     } | null;
+    /** The word for an opponent who may call „აკრძალული!“ on it — only while that is switched on and the turn runs. */
+    rivalWord: string | null;
     /** When it's between turns, the player who may press "start" for the active team. */
     nextDescriberId: string | null;
     lastTurnLog: {
         word: string;
         got: boolean;
+        by?: string;
     }[] | null;
     /** ვოროვსკოი only. The meaning of the card is in here for the explainer alone; the review is for the whole table. */
     vor: {
@@ -266,6 +320,8 @@ export declare function resumeForUser(userId: string, socketId: string): AliasMa
 export declare function disconnectSocket(socketId: string): string | null;
 /** Explicit leave during active play — end the match for everyone. */
 export declare function dissolveMatch(matchId: string, leaverId: string): AliasMatch | null;
+/** ალიასი: the host sets the table up in the lobby. Anything that is not one of the offered values is left as it was. */
+export declare function setAliasSettings(matchId: string, byUserId: string, patch: Partial<Record<keyof AliasSettings, unknown>>): AliasMatch | null;
 /** The host sets the table up in the lobby: round length, target, the cost of a skip, the teams' names. */
 export declare function setVorSettings(matchId: string, byUserId: string, patch: {
     roundSeconds?: unknown;
@@ -301,8 +357,20 @@ export declare function confirmVorReview(matchId: string, byUserId: string): Ali
 export declare function startMatch(matchId: string, byUserId: string): AliasMatch | null;
 /** The next describer of the active team starts their timed turn. */
 export declare function startTurn(matchId: string, byUserId: string): AliasMatch | null;
-/** Describer marks the current word. got=true → +1, got=false → skip (−1, min 0). */
-export declare function markWord(matchId: string, byUserId: string, got: boolean): AliasMatch | null;
+/**
+ * Describer marks the current word. got=true → +1, got=false → skip (the table's penalty, min 0).
+ * `cardNo` is the card the describer was looking at: if the other team has just had it replaced,
+ * the tap must not settle a word nobody has read.
+ */
+export declare function markWord(matchId: string, byUserId: string, got: boolean, cardNo?: unknown): AliasMatch | null;
+export type ForbiddenError = 'no' | 'stale' | 'soon' | 'cap';
+/**
+ * „აკრძალული!“ — a player of the other team says the describer used the word's root: the describing
+ * team loses a point and the card is replaced. Everyone is told who called it. Kept hard to abuse:
+ * opponents only, once per card (`cardNo`), not in the first moments of a card, and only
+ * FORBIDDEN_PER_TURN times a turn.
+ */
+export declare function callForbidden(matchId: string, byUserId: string, cardNo: unknown, now?: number): AliasMatch | ForbiddenError;
 /** Called by the turn timer when time is up. Advances to the other team. */
 export declare function endTurn(matchId: string): AliasMatch | null;
 export declare function rematch(matchId: string, byUserId: string): AliasMatch | null;

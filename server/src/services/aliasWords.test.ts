@@ -12,7 +12,7 @@
 import { test } from 'node:test';
 import { strict as assert } from 'assert';
 
-import { ALIAS_WORDS } from './aliasWords.js';
+import { ALIAS_WORDS, ALIAS_CARDS, ALIAS_CATEGORIES, ALIAS_DIFFICULTIES } from './aliasWords.js';
 import { createMatch, joinMatch, startMatch, startTurn, markWord, rematch } from './aliasService.js';
 
 /**
@@ -109,4 +109,14 @@ test('when a deck runs out it is dealt again, and the table carries on', () => {
   assert.equal(m.deckPos, 1, 'the deck was not dealt again');
   assert.equal(m.deck.length, ALIAS_WORDS.length);
   assert.ok(m.currentWord, 'no word came up after the deck ran out');
+});
+
+test('every word has exactly one category and one difficulty, and every category has all three', () => {
+  assert.equal(ALIAS_CARDS.length, ALIAS_WORDS.length);
+  for (const category of ALIAS_CATEGORIES) {
+    for (const difficulty of ALIAS_DIFFICULTIES) {
+      assert.ok(ALIAS_CARDS.some(c => c.category === category && c.difficulty === difficulty), `${category} has no ${difficulty}`);
+    }
+  }
+  for (const c of ALIAS_CARDS) assert.ok((ALIAS_CATEGORIES as readonly string[]).includes(c.category) && (ALIAS_DIFFICULTIES as readonly number[]).includes(c.difficulty), c.word);
 });

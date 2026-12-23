@@ -1,5 +1,5 @@
 import { ok, err, } from './types/index.js';
-import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, switchTeam, leaveMatch, startMatch, startTurn, markWord, endTurn, rematch, disconnectSocket, getSafeState, resumeForUser, allMatches, spectateMatch, leaveSpectator, isSpectator, listWatchable, kickFromTable, transferHost, nudge, tableOf, setVorSettings, importVorWords, resetVorWords, markVor, flipVorCard, confirmVorReview, } from './services/aliasService.js';
+import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, switchTeam, leaveMatch, startMatch, startTurn, markWord, endTurn, rematch, disconnectSocket, getSafeState, resumeForUser, allMatches, spectateMatch, leaveSpectator, isSpectator, listWatchable, kickFromTable, transferHost, nudge, tableOf, setAliasSettings, callForbidden, setVorSettings, importVorWords, resetVorWords, markVor, flipVorCard, confirmVorReview, } from './services/aliasService.js';
 import { registerTableLobbyChat } from './lib/tableSockets.js';
 import { emitToPlayers, socketForUser } from './lib/liveSocket.js';
 import { trackCompletion, ADAPTERS } from './services/gameProgressService.js';
@@ -302,7 +302,7 @@ export function registerAliasHandlers(io, socket) {
     socket.on('alias:mark', (data, cb) => {
         try {
             const matchId = String(data?.matchId);
-            const m = markWord(matchId, uid(), !!data?.got);
+            const m = markWord(matchId, uid(), !!data?.got, data?.cardNo);
             if (!m)
                 return cb(err('Cannot mark'));
             broadcastState(io, matchId);
@@ -310,6 +310,34 @@ export function registerAliasHandlers(io, socket) {
                 clearTurnTimer(matchId);
                 broadcastList(io);
             }
+            cb(ok(null));
+        }
+        catch (e) {
+            cb(err(e.message));
+        }
+    });
+    /** ალიასი: the host sets the table up in the lobby (ვოროვსკოი has its own event below). */
+    socket.on('alias:settings', (data, cb) => {
+        try {
+            const m = setAliasSettings(String(data?.matchId), uid(), data ?? {});
+            if (!m)
+                return cb(err('Cannot change'));
+            broadcastState(io, m.id);
+            broadcastList(io);
+            cb(ok(null));
+        }
+        catch (e) {
+            cb(err(e.message));
+        }
+    });
+    /** „აკრძალული!“ — from the team that is not describing. Who may, and how often, is the service's to say. */
+    socket.on('alias:forbidden', (data, cb) => {
+        try {
+            const matchId = String(data?.matchId);
+            const m = callForbidden(matchId, uid(), data?.cardNo);
+            if (typeof m === 'string')
+                return cb(err(m));
+            broadcastState(io, matchId);
             cb(ok(null));
         }
         catch (e) {
@@ -418,6 +446,9 @@ export function registerAliasHandlers(io, socket) {
                 return;
             const p = m.players.find(pl => pl.userId === uid());
             if (!p)
+                return;
+            // With „აკრძალული!“ on the other team has the word in front of it, so it does not write while the turn runs.
+            if (!m.vor && m.settings.forbidden && m.turn && p.team !== m.turn.team)
                 return;
             const text = String(data?.text ?? '').trim().slice(0, 60);
             if (!text)

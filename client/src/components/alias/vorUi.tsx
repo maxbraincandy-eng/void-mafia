@@ -5,11 +5,9 @@ import { haptic } from '@/lib/haptics';
 import { useAliasStore } from '@/store/aliasStore';
 import { useSecondsLeft } from '@/hooks/useSecondsLeft';
 import { GameInviteButton } from '@/components/social/GameInviteButton';
-import { TableName } from '@/components/ui/tableUi';
 import type { AliasPublicState, VorMark, VorView } from '@/types/alias';
-import { CrownIcon } from './icons';
 import { fmtDelta, fmtPts, type TeamLook } from './vorFormat';
-import { PlayerAvatar } from './PlayerAvatar';
+import { RosterRow } from './TeamBoard';
 
 /**
  * ვოროვსკოი ალიასი — the screens of the thieves'-slang variant of Alias. The table, the teams, the voice, the
@@ -287,16 +285,11 @@ export function VorLobby({ match, teams, pickPlayer, spectator }: {
 
       <div className="flex gap-2" style={{ marginBottom: 12 }}>
         {[0, 1].map(t => (
-          <div key={t} className="flex-1 min-w-0 rounded-xl p-2.5" style={{ background: teams[t]!.bg, border: `1px solid ${teams[t]!.border}` }}>
+          <div key={t} className="flex-1 min-w-0 rounded-xl p-1.5" style={{ background: teams[t]!.bg, border: `1px solid ${teams[t]!.border}` }}>
             <TeamNameBox name={vor.teamNames[t]!} color={teams[t]!.color} editable={isHost} onSave={v => { const names: [string, string] = [...vor.teamNames]; names[t] = v; void vorSettings({ teamNames: names }); }} />
             <div className="space-y-1">
               {match.players.filter(p => p.team === t).map(p => (
-                <button key={p.userId} onClick={() => pickPlayer(p)} className="w-full flex items-center justify-center gap-2 min-h-[44px] rounded-lg active:scale-[0.98] transition-transform">
-                  <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={26} dim={!p.connected} />
-                  <span className="font-mono text-[13px] truncate" style={{ color: VOR.bone }}><TableName userId={p.userId} name={p.nickname} /></span>
-                  {p.userId === match.hostId && <CrownIcon size={14} />}
-                  {p.userId === match.myUserId && <span aria-label="შენ" style={{ width: 6, height: 6, borderRadius: '50%', background: VOR.gold, flexShrink: 0 }} />}
-                </button>
+                <RosterRow key={p.userId} player={p} color={teams[t]!.color} nameColor={VOR.bone} isHost={p.userId === match.hostId} isMe={p.userId === match.myUserId} onPick={pickPlayer} />
               ))}
             </div>
           </div>

@@ -60,6 +60,9 @@ interface AliasStore {
   startMatch: () => Promise<void>;
   startTurn: () => Promise<void>;
   mark: (got: boolean) => Promise<void>;
+  /** ალიასი — the host's lobby settings; the other team's „აკრძალული!“ on the card in play. */
+  settings: (patch: Partial<AliasPublicState['settings']>) => Promise<void>;
+  forbidden: () => Promise<void>;
   rematch: () => Promise<void>;
   /** ვოროვსკოი — the host's lobby settings, his word list, the explainer's marks, the host's review. */
   vorSettings: (patch: { roundSeconds?: number; targetScore?: number; skipPenalty?: 0 | 1; teamNames?: [string, string] }) => Promise<void>;
@@ -103,7 +106,10 @@ export const useAliasStore = create<AliasStore>((set, get) => ({
   },
   startMatch: async () => { const { match } = get(); if (!match) return; try { const r = await emitWithAck<any, any>('alias:start', { matchId: match.id }); if (!r.ok) set({ error: r.error }); } catch (e: any) { set({ error: e.message }); } },
   startTurn: async () => { const { match } = get(); if (!match) return; try { await emitWithAck<any, any>('alias:start_turn', { matchId: match.id }); } catch { /* ignore */ } },
-  mark: async (got) => { const { match } = get(); if (!match) return; try { await emitWithAck<any, any>('alias:mark', { matchId: match.id, got }); } catch { /* ignore */ } },
+  mark: async (got) => { const { match } = get(); if (!match) return; try { await emitWithAck<any, any>('alias:mark', { matchId: match.id, got, cardNo: match.turn?.cardNo }); } catch { /* ignore */ } },
+  settings: async patch => { const { match } = get(); if (!match) return; try { const r = await emitWithAck<any, any>('alias:settings', { matchId: match.id, ...patch }); if (!r.ok) set({ error: r.error }); } catch (e: any) { set({ error: e.message }); } },
+  // A refusal (the card has just changed, or it is too soon) is nothing to report: the next state shows what stands.
+  forbidden: async () => { const { match } = get(); if (!match?.turn) return; try { await emitWithAck<any, any>('alias:forbidden', { matchId: match.id, cardNo: match.turn.cardNo }); } catch { /* ignore */ } },
   rematch: async () => { const { match } = get(); if (!match) return; try { const r = await emitWithAck<any, any>('alias:rematch', { matchId: match.id }); if (!r.ok) set({ error: r.error }); } catch (e: any) { set({ error: e.message }); } },
   vorSettings: async patch => { const { match } = get(); if (!match) return; try { const r = await emitWithAck<any, any>('alias:vor_settings', { matchId: match.id, ...patch }); if (!r.ok) set({ error: r.error }); } catch (e: any) { set({ error: e.message }); } },
   vorImport: async (json, mode) => {

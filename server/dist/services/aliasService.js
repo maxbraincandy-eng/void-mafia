@@ -1,17 +1,20 @@
 /**
  * ალიასი (Alias / Taboo) — team word-guessing game. Two teams; on each turn a
  * describer from the active team explains words (out loud, via voice/chat)
- * while teammates guess. Describer marks ✓ (correct, +1) or → (skip, −1).
+ * while teammates guess. Describer marks ✓ (correct, +1) or → (skip, −1 or 0, the host's choice).
  * First team to the target score wins. Turn timing lives in the socket layer.
+ *
+ * The host may also name the teams, filter the words by category and difficulty, and switch on
+ * „აკრძალული!“: the other team then sees the word and may call out a describer who used its root.
  *
  * Pure logic — no socket.io. Follows the UNO/Blackout service conventions:
  * in-memory Maps, reconnect-aware join, per-viewer safe state, 3h GC.
  */
 import { waitAtTable, seatWaiting, canWait, dropWatcher, isWaiting, freeSeats } from './tableKit.js';
 import { randomBytes } from 'crypto';
-import { ALIAS_WORDS } from './aliasWords.js';
+import { ALIAS_WORDS, ALIAS_CARDS, ALIAS_CATEGORIES, ALIAS_DIFFICULTIES } from './aliasWords.js';
 import { visibleWatchers } from '../lib/stealth.js';
-import { cleanText, defaultVorCards, parseVorImport, shuffledDeck } from './vorPack.js';
+import { cleanText, isCrude, defaultVorCards, parseVorImport, shuffledDeck } from './vorPack.js';
 import { isListed, bornPrivate } from './tablePrivacy.js';
 /**
  * A room is only open while somebody is still in it.
@@ -27,6 +30,32 @@ const person = (who = {}) => ({ avatar: who.avatar ?? '', avatarUrl: who.avatarU
 export const VOR_ROUND_SECONDS = [45, 60, 90];
 export const VOR_TARGETS = [20, 30, 50];
 export const VOR_TEAM_NAME_MAX = 16;
+/** ალიასი — what the host may choose in the lobby. */
+export const ALIAS_ROUND_SECONDS = [30, 45, 60, 90];
+export const ALIAS_TARGETS = [20, 30, 50, 75];
+export const ALIAS_TEAM_NAMES = ['ლურჯები', 'წითლები'];
+export const ALIAS_TEAM_NAME_MAX = 16;
+/** A filtered deck smaller than this is widened: a team would be playing it from memory. */
+export const ALIAS_MIN_DECK = 60;
+/** „აკრძალული!“: how often the other team may call it in one turn, and how soon after a new card. */
+export const FORBIDDEN_PER_TURN = 3;
+export const FORBIDDEN_GRACE_MS = 2500;
+/**
+ * The words these settings deal from. A choice too narrow to play keeps its categories and takes
+ * every difficulty; narrower still (no category is, today) it is the whole bank. `matched` is what
+ * the choice itself holds, so the host can be told when the deck is wider than what was asked for.
+ */
+export function aliasPool(f) {
+    const cat = (c) => f.categories.length === 0 || f.categories.includes(c);
+    const dif = (d) => f.difficulties.length === 0 || f.difficulties.includes(d);
+    const exact = ALIAS_CARDS.filter(c => cat(c.category) && dif(c.difficulty));
+    let cards = exact;
+    if (cards.length < ALIAS_MIN_DECK)
+        cards = ALIAS_CARDS.filter(c => cat(c.category));
+    if (cards.length < ALIAS_MIN_DECK)
+        cards = ALIAS_CARDS;
+    return { words: cards.map(c => c.word), matched: exact.length };
+}
 /** A table has room for this many watchers; past it the screen is a crowd, not an audience. */
 export const MAX_SPECTATORS = 30;
 const matches = new Map();
@@ -52,12 +81,12 @@ function noteDealt(word) {
     if (recentlyDealt.length > RECENT_CAP)
         recentlyDealt.shift();
 }
-/** The whole bank once, shuffled — the words nobody has been dealt lately first. */
-function freshDeck() {
+/** The whole pool once, shuffled — the words nobody has been dealt lately first. */
+function freshDeck(pool = ALIAS_WORDS) {
     const recent = new Set(recentlyDealt);
     return [
-        ...shuffle(ALIAS_WORDS.filter(w => !recent.has(w))),
-        ...shuffle(ALIAS_WORDS.filter(w => recent.has(w))),
+        ...shuffle(pool.filter(w => !recent.has(w))),
+        ...shuffle(pool.filter(w => recent.has(w))),
     ];
 }
 export function createMatch(hostId, socketId, nickname, opts, who) {
@@ -73,6 +102,7 @@ export function createMatch(hostId, socketId, nickname, opts, who) {
         settings: {
             targetScore: Math.min(100, Math.max(10, Number(opts.targetScore ?? 30))),
             roundSeconds: Math.min(120, Math.max(30, Number(opts.roundSeconds ?? 60))),
+            skipPenalty: 1, teamNames: [...ALIAS_TEAM_NAMES], forbidden: false, difficulties: [], categories: [],
         },
         scores: [0, 0], deck: pack === 'vor' ? [] : freshDeck(), deckPos: 0,
         describerIdx: [0, 0], activeTeam: 0, turn: null, currentWord: null, winner: null, dissolved: false, round: 0, createdAt: Date.now(),
@@ -80,9 +110,9 @@ export function createMatch(hostId, socketId, nickname, opts, who) {
     if (pack === 'vor') {
         // Its own clock and goal: a round of 45/60/90 seconds, a target of 20/30/50.
         const near = (list, v, d) => list.reduce((b, x) => (Math.abs(x - v) < Math.abs(b - v) ? x : b), list.includes(d) ? d : list[0]);
-        m.settings = { roundSeconds: near(VOR_ROUND_SECONDS, Number(opts.roundSeconds ?? 60), 60), targetScore: near(VOR_TARGETS, Number(opts.targetScore ?? 30), 30) };
+        m.settings = { ...m.settings, roundSeconds: near(VOR_ROUND_SECONDS, Number(opts.roundSeconds ?? 60), 60), targetScore: near(VOR_TARGETS, Number(opts.targetScore ?? 30), 30) };
         const cards = defaultVorCards();
-        m.vor = { teamNames: ['ლურჯები', 'წითლები'], skipPenalty: 0, cards, imported: 0, deck: shuffledDeck(cards.length), deckPos: 0, current: null, round: [], review: null, kingPaid: false };
+        m.vor = { teamNames: [...ALIAS_TEAM_NAMES], skipPenalty: 0, cards, imported: 0, deck: shuffledDeck(cards.length), deckPos: 0, current: null, round: [], review: null, kingPaid: false };
     }
     matches.set(id, m);
     playerMatch.set(hostId, id);
@@ -377,7 +407,7 @@ export function dissolveMatch(matchId, leaverId) {
 }
 function drawWord(m) {
     if (m.deckPos >= m.deck.length) {
-        m.deck = freshDeck();
+        m.deck = freshDeck(aliasPool(m.settings).words);
         m.deckPos = 0;
     }
     const word = m.deck[m.deckPos++];
@@ -407,6 +437,49 @@ const vorHost = (matchId, byUserId) => {
 };
 /** Cleaned team name, or the old one when what came is empty. */
 const teamName = (v, old) => cleanText(String(v ?? '')).slice(0, VOR_TEAM_NAME_MAX).trim() || old;
+/** ალიასი's team names: cleaned, never an insult, and never the same for both teams. */
+function aliasTeamNames(v, old) {
+    const clean = (i) => {
+        const t = typeof v[i] === 'string' ? cleanText(v[i]).slice(0, ALIAS_TEAM_NAME_MAX).trim() : '';
+        return !t ? old[i] : isCrude(t) ? old[i] : t;
+    };
+    const a = clean(0), b = clean(1);
+    return a.toLowerCase() === b.toLowerCase() ? old : [a, b];
+}
+/** A multi-choice from the wire: known values only, in the list's own order; all of them is the same as none. */
+function choose(v, known) {
+    if (!Array.isArray(v))
+        return null;
+    const picked = known.filter(k => v.includes(k));
+    return picked.length === known.length ? [] : picked;
+}
+/** ალიასი: the host sets the table up in the lobby. Anything that is not one of the offered values is left as it was. */
+export function setAliasSettings(matchId, byUserId, patch) {
+    const m = matches.get(matchId);
+    if (!m || m.vor || m.hostId !== byUserId || m.status !== 'waiting')
+        return null;
+    const st = m.settings;
+    const r = patch.roundSeconds, t = patch.targetScore;
+    if (ALIAS_ROUND_SECONDS.includes(r))
+        st.roundSeconds = r;
+    if (ALIAS_TARGETS.includes(t))
+        st.targetScore = t;
+    if (patch.skipPenalty === 0 || patch.skipPenalty === 1)
+        st.skipPenalty = patch.skipPenalty;
+    if (typeof patch.forbidden === 'boolean')
+        st.forbidden = patch.forbidden;
+    if (Array.isArray(patch.teamNames))
+        st.teamNames = aliasTeamNames(patch.teamNames, st.teamNames);
+    const before = `${st.difficulties}|${st.categories}`;
+    st.difficulties = choose(patch.difficulties, ALIAS_DIFFICULTIES) ?? st.difficulties;
+    st.categories = choose(patch.categories, ALIAS_CATEGORIES) ?? st.categories;
+    // Another filter is another deck; the words dealt lately still go to the back of it.
+    if (`${st.difficulties}|${st.categories}` !== before) {
+        m.deck = freshDeck(aliasPool(st).words);
+        m.deckPos = 0;
+    }
+    return m;
+}
 /** The host sets the table up in the lobby: round length, target, the cost of a skip, the teams' names. */
 export function setVorSettings(matchId, byUserId, patch) {
     const m = vorHost(matchId, byUserId);
@@ -555,7 +628,7 @@ export function startTurn(matchId, byUserId) {
     // Only the designated describer may start.
     if (describer.userId !== byUserId)
         return null;
-    m.turn = { team, describerId: describer.userId, endsAt: Date.now() + m.settings.roundSeconds * 1000, correct: 0, skipped: 0, log: [] };
+    m.turn = { team, describerId: describer.userId, endsAt: Date.now() + m.settings.roundSeconds * 1000, correct: 0, skipped: 0, log: [], cardNo: 1, cardAt: Date.now(), forbidden: 0, lastForbidden: null };
     if (m.vor) {
         m.vor.round = [];
         m.vor.current = drawVor(m.vor);
@@ -565,12 +638,24 @@ export function startTurn(matchId, byUserId) {
         m.currentWord = drawWord(m);
     return m;
 }
-/** Describer marks the current word. got=true → +1, got=false → skip (−1, min 0). */
-export function markWord(matchId, byUserId, got) {
+/** The next word of the running turn. */
+function nextCard(m) {
+    m.currentWord = drawWord(m);
+    m.turn.cardNo++;
+    m.turn.cardAt = Date.now();
+}
+/**
+ * Describer marks the current word. got=true → +1, got=false → skip (the table's penalty, min 0).
+ * `cardNo` is the card the describer was looking at: if the other team has just had it replaced,
+ * the tap must not settle a word nobody has read.
+ */
+export function markWord(matchId, byUserId, got, cardNo) {
     const m = matches.get(matchId);
     if (!m || m.vor || m.status !== 'play' || !m.turn || m.turn.describerId !== byUserId)
         return null;
     if (m.turn.endsAt <= Date.now())
+        return null;
+    if (cardNo !== undefined && cardNo !== m.turn.cardNo)
         return null;
     const word = m.currentWord ?? '';
     m.turn.log.push({ word, got });
@@ -580,7 +665,7 @@ export function markWord(matchId, byUserId, got) {
     }
     else {
         m.turn.skipped++;
-        m.scores[m.turn.team] = Math.max(0, m.scores[m.turn.team] - 1);
+        m.scores[m.turn.team] = Math.max(0, m.scores[m.turn.team] - m.settings.skipPenalty);
     }
     if (m.scores[m.turn.team] >= m.settings.targetScore) {
         m.winner = m.turn.team;
@@ -588,7 +673,34 @@ export function markWord(matchId, byUserId, got) {
         m.currentWord = null;
         return m;
     }
-    m.currentWord = drawWord(m);
+    nextCard(m);
+    return m;
+}
+/**
+ * „აკრძალული!“ — a player of the other team says the describer used the word's root: the describing
+ * team loses a point and the card is replaced. Everyone is told who called it. Kept hard to abuse:
+ * opponents only, once per card (`cardNo`), not in the first moments of a card, and only
+ * FORBIDDEN_PER_TURN times a turn.
+ */
+export function callForbidden(matchId, byUserId, cardNo, now = Date.now()) {
+    const m = matches.get(matchId);
+    if (!m || m.vor || !m.settings.forbidden || m.status !== 'play' || !m.turn || m.turn.endsAt <= now)
+        return 'no';
+    const by = m.players.find(p => p.userId === byUserId);
+    if (!by || !by.connected || by.team === m.turn.team)
+        return 'no';
+    if (cardNo !== m.turn.cardNo)
+        return 'stale';
+    if (m.turn.forbidden >= FORBIDDEN_PER_TURN)
+        return 'cap';
+    if (now - m.turn.cardAt < FORBIDDEN_GRACE_MS)
+        return 'soon';
+    const word = m.currentWord ?? '';
+    m.turn.forbidden++;
+    m.turn.lastForbidden = { n: m.turn.forbidden, byId: by.userId, byName: by.nickname, word };
+    m.turn.log.push({ word, got: false, by: by.nickname });
+    m.scores[m.turn.team] = Math.max(0, m.scores[m.turn.team] - 1);
+    nextCard(m);
     return m;
 }
 /** Called by the turn timer when time is up. Advances to the other team. */
@@ -651,6 +763,9 @@ export function getSafeState(m, viewerUserId) {
         if (tp.length)
             nextDescriberId = tp[m.describerIdx[m.activeTeam] % tp.length].userId;
     }
+    const t = m.turn;
+    // The other team reads the card only so as to call „აკრძალული!“ on it.
+    const rival = !!(t && viewer && viewer.team !== t.team && !m.vor && m.settings.forbidden && m.status === 'play');
     const v = m.vor;
     const vorView = v ? {
         teamNames: v.teamNames, skipPenalty: v.skipPenalty, packSize: v.cards.length, imported: v.imported,
@@ -666,7 +781,12 @@ export function getSafeState(m, viewerUserId) {
         // The owner who watches in stealth is not listed, nor counted anywhere (lib/stealth.ts) — they still get this state.
         spectators: visibleWatchers(m.spectators.filter(sp => sp.connected)).map(sp => ({ userId: sp.userId, nickname: sp.nickname, avatar: sp.avatar, avatarUrl: sp.avatarUrl, frame: sp.frame })),
         settings: m.settings, scores: m.scores, activeTeam: m.activeTeam,
-        turn: m.turn ? { team: m.turn.team, describerId: m.turn.describerId, describerName, endsAt: m.turn.endsAt, correct: m.turn.correct, skipped: m.turn.skipped } : null,
+        deckInfo: v ? { size: v.cards.length, matched: v.cards.length } : (() => { const p = aliasPool(m.settings); return { size: p.words.length, matched: p.matched }; })(),
+        turn: t ? {
+            team: t.team, describerId: t.describerId, describerName, endsAt: t.endsAt, correct: t.correct, skipped: t.skipped,
+            cardNo: t.cardNo, forbidden: t.forbidden, forbiddenLeft: Math.max(0, FORBIDDEN_PER_TURN - t.forbidden), lastForbidden: t.lastForbidden,
+        } : null,
+        rivalWord: rival ? m.currentWord : null,
         nextDescriberId,
         lastTurnLog: m._lastTurnLog ?? null,
         myWord: amDescriber ? m.currentWord : null,
