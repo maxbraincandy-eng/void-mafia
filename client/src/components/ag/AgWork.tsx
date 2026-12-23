@@ -11,7 +11,7 @@ const BEAT = 900;
 const haptic = (ms: number) => { try { navigator.vibrate?.(ms); } catch { /* an iPhone */ } };
 
 /** Whichever is newer: the table's last word, or the answer to my own last tap. */
-function useWork(room: AgState): View | null {
+export function useWork(room: AgState): View | null {
   const stateAt = useAgStore(s => s.stateAt);
   const mine = useAgStore(s => s.work);
   return mine && mine.step === room.step && mine.at >= stateAt ? mine.view : room.me.work;

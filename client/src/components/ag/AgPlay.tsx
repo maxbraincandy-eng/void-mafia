@@ -7,7 +7,7 @@ import { useAgStore } from '@/store/agStore';
 import type { AgState, AgEstate, AgTrick } from '@/types/ag';
 import { S, WORK, STAGE, seasonName } from './agStrings';
 import { Peasant, Aristocrat, Dozer, Sack, SealRing, Village, Cow, Hoe, GrapeBunch } from './agArt';
-import { WorkGame } from './AgWork';
+import { WorkGame, useWork } from './AgWork';
 import { C, Panel, Btn, Mute, Head, useLeft } from './agUi';
 
 const act = (event: string, data?: Record<string, unknown>) => { void useAgStore.getState().act(event, data); };
@@ -213,13 +213,15 @@ function Ready({ room }: { room: AgState }) {
 }
 
 function Ranking({ room, limit }: { room: AgState; limit?: number }) {
+  // My own row follows my own taps, so it never lags behind the big number above it.
+  const own = useWork(room);
   if (!room.ranking.length) return null;
   const work = WORK[room.work!];
   const mineAt = room.ranking.findIndex(r => r.id === room.myUserId);
   const show = room.ranking.map((r, i) => ({ ...r, i })).filter(r => !limit || r.i < limit || r.i === mineAt);
   return (
     <Panel testId="ag-ranking" style={{ padding: '6px 12px' }}>
-      {show.map(r => (
+      {show.map(row => row.id === room.myUserId && row.units !== null && own && room.phase === 'work' ? { ...row, units: own.units } : row).map(r => (
         <div key={r.id} className="flex items-center" style={{ gap: 8, minHeight: 26, color: r.id === room.myUserId ? C.gold : C.ink }}>
           <span style={{ width: 22, fontSize: 13 }}>{['🥇', '🥈', '🥉'][r.i] ?? r.i + 1}</span>
           <span className="truncate" style={{ flex: 1, minWidth: 0, fontSize: 13.5, fontWeight: 700 }}><Who room={room} id={r.id} /></span>
