@@ -1,3 +1,4 @@
+import { isDefaultAvatar } from '@/lib/defaultAvatar';
 import { useEffect, useRef, useState } from 'react';
 import { Modal } from '@/components/ui/kit';
 import { useAuthStore } from '@/store/authStore';
@@ -75,9 +76,9 @@ export function EditProfileModal({ open, onClose }: { open: boolean; onClose: ()
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button type="button" className="pf-btn pf-grow" data-v="accent" disabled={!!busy} onClick={() => file.current?.click()}>
-            {busy === 'photo' ? 'იტვირთება…' : localAvatar ? 'ფოტოს შეცვლა' : 'ფოტოს ატვირთვა'}
+            {busy === 'photo' ? 'იტვირთება…' : localAvatar && !isDefaultAvatar(localAvatar) ? 'ფოტოს შეცვლა' : 'ფოტოს ატვირთვა'}
           </button>
-          {localAvatar && <button type="button" className="pf-btn" data-v="danger" disabled={!!busy} onClick={remove}>წაშლა</button>}
+          {localAvatar && !isDefaultAvatar(localAvatar) && <button type="button" className="pf-btn" data-v="danger" disabled={!!busy} onClick={remove}>წაშლა</button>}
         </div>
         <form onSubmit={save} className="pf-stack">
           <label className="pf-s" htmlFor="pf-name">სახელი</label>

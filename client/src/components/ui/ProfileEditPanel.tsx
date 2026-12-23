@@ -1,3 +1,4 @@
+import { isDefaultAvatar } from '@/lib/defaultAvatar';
 import { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
@@ -95,7 +96,7 @@ export function ProfileEditPanel({ onClose }: { onClose: () => void }) {
               style={{ padding: '8px 14px', borderRadius: 12, fontFamily: 'monospace', fontSize: 12, background: 'rgba(155,0,255,.14)', border: '1px solid rgba(155,0,255,.4)', color: '#c084fc', cursor: 'pointer' }}>
               {busy ? '…' : t.uiMisc.changeImage}
             </button>
-            {avatarSrc && (
+            {avatarSrc && !isDefaultAvatar(avatarSrc) && (
               <button onClick={onRemove} disabled={busy}
                 style={{ padding: '8px 12px', borderRadius: 12, fontFamily: 'monospace', fontSize: 12, background: 'rgba(255,45,85,.1)', border: '1px solid rgba(255,45,85,.3)', color: '#ff2d55', cursor: 'pointer' }}>{t.uiMisc.deleteBtn}</button>
             )}

@@ -1,3 +1,4 @@
+import { isDefaultAvatar } from './defaultAvatar.js';
 import { sql } from '../db.js';
 import { generateId } from '../utils/helpers.js';
 import { isValidGiftImage } from './giftCore.js';
@@ -364,7 +365,8 @@ export async function checkProfileCompletionBonus(playerId) {
   `;
     if (!player)
         return { awarded: false };
-    if (!player.avatar_url || !player.community_cover_url)
+    // a Void portrait we gave is not the player's own picture
+    if (!player.avatar_url || isDefaultAvatar(player.avatar_url) || !player.community_cover_url)
         return { awarded: false };
     const [already] = await sql `
     SELECT 1 FROM coin_transactions

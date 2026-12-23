@@ -2527,7 +2527,7 @@ export function attachSocketHandlers(io: AppServer): void {
 
         const profile = await getPlayer(profileId);
         for (const room of getAllRooms()) {
-          setPlayerAvatarUrl(room, profileId, null);
+          setPlayerAvatarUrl(room, profileId, profile?.avatarUrl ?? null);
           broadcastRoom(io, room);
         }
 

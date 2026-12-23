@@ -269,7 +269,7 @@ export const useAuthStore = create<AuthStore>((set, get) => {
           socket.emit('player:remove_avatar' as any, resolve);
         });
         if (res.ok) {
-          set({ profile: res.data, localAvatar: null });
+          set({ profile: res.data, localAvatar: res.data?.avatarUrl ?? null });
           return { ok: true };
         }
         return { ok: false, error: res.error };
