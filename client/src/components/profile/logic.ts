@@ -28,7 +28,7 @@ export const GAME_META: Record<string, { name: string; emoji: string; color: str
   toko:      { name: 'თოკო',             emoji: '🎣', color: '#2dd4bf' },
   yavela:    { name: 'ყაველა',           emoji: '🏵️', color: '#fbbf24' },
   sxvamafia: { name: 'მაფია ჰოსტით',     emoji: '🎤', color: '#f43f5e' },
-  checkers:  { name: 'შაშ-მათი',         emoji: '♟', color: '#5ee6c0' },
+  checkers:  { name: 'დამკა',         emoji: '♟', color: '#5ee6c0' },
   joker:     { name: 'ჯოკერი',           emoji: '🃏', color: '#c084fc' },
   ludo:      { name: 'ლუდო',             emoji: '🎯', color: '#ffcc33' },
   mafia:     { name: 'მაფია',            emoji: '🎩', color: '#ff4d5e' },

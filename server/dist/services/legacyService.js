@@ -40,7 +40,7 @@ import { addXP, checkLevelCosmetics, LEVEL_THRESHOLDS, MAX_LEVEL, getLevel } fro
  */
 export const SOURCES = [
     { id: 'mafia', label: 'მაფია', emoji: '🎩', color: '#ff4d5e', kind: 'game' },
-    { id: 'checkers', label: 'შაშ-მათი', emoji: '♟', color: '#5ee6c0', kind: 'game' },
+    { id: 'checkers', label: 'დამკა', emoji: '♟', color: '#5ee6c0', kind: 'game' },
     { id: 'ludo', label: 'ლუდო', emoji: '🎲', color: '#ffcc33', kind: 'game' },
     { id: 'joker', label: 'ჯოკერი', emoji: '🃏', color: '#c084fc', kind: 'game' },
     { id: 'poker', label: 'პოკერი', emoji: '🂡', color: '#4fb8ff', kind: 'game' },
