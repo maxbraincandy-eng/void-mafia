@@ -122,7 +122,7 @@ export function LiveStrip({ onWatch, onResume }: {
                     background: RED, color: '#fff', fontFamily: 'monospace', fontWeight: 700,
                     fontSize: 8.5, lineHeight: 1, padding: '2px 5px', borderRadius: 999,
                     border: '1px solid rgba(0,0,0,0.5)', whiteSpace: 'nowrap',
-                  }}>{isMine ? 'შენ' : 'LIVE'}</span>
+                  }}>{isMine ? 'შენ' : 'ეთერი'}</span>
                 </span>
 
                 <span className="font-mono text-[10px] mt-2 truncate w-full text-center"

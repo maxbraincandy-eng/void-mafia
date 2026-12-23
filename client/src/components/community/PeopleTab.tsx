@@ -9,6 +9,7 @@ import type { Res } from '@/types/index';
 import { PlayerName } from '@/components/ui/PlayerName';
 import { VerifiedBadge } from '@/components/ui/VerifiedBadge';
 import { useVerifiedTier } from '@/store/verifiedStore';
+import './voidgram.css';
 
 function PersonCard({ person, onOpenProfile }: { person: CommunityProfileV2; onOpenProfile: (id: string) => void }) {
   const t = useT();
@@ -30,44 +31,38 @@ function PersonCard({ person, onOpenProfile }: { person: CommunityProfileV2; onO
   }
 
   return (
-    <div
-      className="flex items-center gap-3 rounded-2xl border px-3 py-2.5 transition-all"
-      style={{ borderColor: isMrMax ? 'rgba(255,215,0,0.3)' : 'rgba(155,0,255,0.18)', background: isMrMax ? 'rgba(255,215,0,0.03)' : 'rgba(255,255,255,0.02)' }}
-    >
-      <button onClick={() => onOpenProfile(person.id)} className="flex-shrink-0 active:scale-95 transition-transform">
-        <Avatar avatar={person.avatar} avatarUrl={person.avatarUrl} size={40} />
-      </button>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-1.5">
-          {/* One badge across both branches: PlayerName's own is suppressed so a
-              verified non-Mr-Max person doesn't get two. */}
-          {isMrMax ? (
-            <MrMaxGlow><span className="font-mono text-sm text-yellow-300 font-bold truncate">{person.username}</span></MrMaxGlow>
-          ) : (
-            <span className="font-mono text-sm text-white/80 truncate">
-              <PlayerName profileId={person.id} name={person.username} verified={false} />
+    <div className="vg-prow" data-gold={isMrMax || undefined}>
+      <button onClick={() => onOpenProfile(person.id)} className="flex min-h-[48px] min-w-0 flex-1 items-center gap-2.5 text-left active:opacity-70">
+        <Avatar avatar={person.avatar} avatarUrl={person.avatarUrl} size={44} />
+        <span className="vg-who">
+          <span className="vg-nameline">
+            <span className="vg-name">
+              {/* One badge across both branches: PlayerName's own is suppressed so a
+                  verified non-Mr-Max person doesn't get two. */}
+              {isMrMax ? (
+                <MrMaxGlow><span className="text-yellow-300 truncate block">{person.username}</span></MrMaxGlow>
+              ) : (
+                <PlayerName profileId={person.id} name={person.username} verified={false} />
+              )}
             </span>
-          )}
-          {personTier && <VerifiedBadge size={13} tone={personTier === 'owner' ? 'owner' : 'staff'} />}
-          {person.badges?.length > 0 && <BadgeRow badges={person.badges} max={3} />}
-        </div>
-        <p className="font-mono text-[12px] text-white/35">
-          {person.followersCount} {t.community.profile.followers}
-          {person.reputation > 0 && ` · ⭐ ${person.reputation}`}
-        </p>
-      </div>
+            {personTier && <VerifiedBadge size={14} tone={personTier === 'owner' ? 'owner' : 'staff'} />}
+            {person.badges?.length > 0 && <BadgeRow badges={person.badges} max={3} />}
+          </span>
+          <span className="block truncate whitespace-nowrap text-[11.5px] text-white/45">
+            {person.followersCount} {t.community.profile.followers}
+            {person.reputation > 0 && ` · ⭐ ${person.reputation}`}
+          </span>
+        </span>
+      </button>
       {!isSelf && (
         <button
           onClick={handleFollow}
           disabled={followBusy}
-          className="flex-shrink-0 px-2.5 py-1 rounded-full font-mono text-[12px] uppercase tracking-wider transition-all disabled:opacity-40"
-          style={{
-            background: following ? 'rgba(0,245,255,0.1)' : 'rgba(155,0,255,0.15)',
-            border: `1px solid ${following ? 'rgba(0,245,255,0.3)' : 'rgba(155,0,255,0.35)'}`,
-            color: following ? '#00f5ff' : '#c084fc',
-          }}
+          className="vg-follow"
+          data-on={following || undefined}
+          aria-label={following ? t.community.profile.unfollow : t.community.profile.follow}
         >
-          {following ? t.community.profile.unfollow : t.community.profile.follow}
+          {following ? t.community.profile.unfollowShort : t.community.profile.follow}
         </button>
       )}
     </div>
@@ -90,14 +85,12 @@ export function PeopleTab({ onOpenProfile }: { onOpenProfile: (playerId: string)
   }, [fetchPeopleList, fetchOnlineMembers]);
 
   return (
-    <div className="space-y-5">
-      <h2 className="font-display font-bold text-white text-lg">{t.community.people.title}</h2>
-
+    <div className="space-y-4">
       {/* Online now */}
       {(onlineMembers?.length ?? 0) > 0 && (
         <div className="space-y-2">
           <div className="flex items-center gap-2">
-            <span className="font-mono text-[12px] uppercase tracking-[0.25em] text-white/30">{t.community.people.online}</span>
+            <span className="font-mono text-[12px] text-white/45 font-bold">{t.community.people.online}</span>
             <span
               className="font-mono text-[12px] px-1.5 py-0.5 rounded-full"
               style={{ background: 'rgba(0,255,136,0.15)', color: '#00ff88', border: '1px solid rgba(0,255,136,0.3)' }}
@@ -128,13 +121,13 @@ export function PeopleTab({ onOpenProfile }: { onOpenProfile: (playerId: string)
 
       {/* All members */}
       <div className="space-y-2">
-        <h3 className="font-mono text-[12px] uppercase tracking-[0.25em] text-white/30">{t.community.people.title}</h3>
+        <h3 className="font-mono text-[12px] text-white/45 font-bold">{t.community.people.title}</h3>
         {loading ? (
           <Spinner color="#9b00ff" />
         ) : peopleList.length === 0 ? (
           <EmptyState text={t.community.people.empty} />
         ) : (
-          <div className="space-y-2">
+          <div className="vg-people">
             {(peopleList ?? []).map(person => (
               <PersonCard key={person.id} person={person} onOpenProfile={onOpenProfile} />
             ))}

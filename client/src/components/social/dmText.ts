@@ -97,6 +97,28 @@ export function seenAgo(ts: number, lang: DmLang, now = Date.now()): string {
   return days < 30 ? L.dayAgo(days) : shortDate(ts, lang, now);
 }
 
+/** Voidgram's «16 საათის წინ»: the same steps as `seenAgo`, spelled out. */
+const AGO: Record<DmLang, { min: (n: number) => string; hour: (n: number) => string; day: (n: number) => string }> = {
+  ka: { min: n => `${n} წუთის წინ`, hour: n => `${n} საათის წინ`, day: n => `${n} დღის წინ` },
+  en: { min: n => `${n} min ago`, hour: n => `${n} h ago`, day: n => `${n} d ago` },
+  ru: { min: n => `${n} мин назад`, hour: n => `${n} ч назад`, day: n => `${n} дн назад` },
+};
+export function agoLong(ts: number, lang: DmLang, now = Date.now()): string {
+  const s = Math.max(0, Math.floor((now - ts) / 1000));
+  if (s < 60) return DM_TEXT[lang].justNow;
+  if (s < 3600) return AGO[lang].min(Math.floor(s / 60));
+  if (s < 86_400) return AGO[lang].hour(Math.floor(s / 3600));
+  const days = Math.floor(s / 86_400);
+  return days < 30 ? AGO[lang].day(days) : shortDate(ts, lang, now);
+}
+
+/** A moment that is still to come (an event): «27 დეკემბერი, 20:00». */
+export function dateTime(ts: number, lang: DmLang, now = Date.now()): string {
+  const d = new Date(ts);
+  const year = d.getFullYear() === new Date(now).getFullYear() ? '' : ` ${d.getFullYear()}`;
+  return `${d.getDate()} ${MONTHS[lang][d.getMonth()]}${year}, ${clock(ts)}`;
+}
+
 /** The separator between days inside a chat. */
 export function dayLabel(ts: number, lang: DmLang, now = Date.now()): string {
   const L = DM_TEXT[lang];

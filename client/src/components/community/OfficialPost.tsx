@@ -43,13 +43,13 @@ export function OfficialBar({ kind }: { kind: string | null | undefined }) {
   const k = kindMeta(kind);
   return (
     <div
-      className="-mx-4 -mt-3.5 px-4 py-1.5 rounded-t-2xl flex items-center justify-between gap-2 overflow-hidden relative"
+      className="-mt-2.5 px-3.5 py-1.5 rounded-t-[19px] flex items-center justify-between gap-2 overflow-hidden relative"
       style={{ background: `linear-gradient(90deg, rgba(${GOLD},0.22), rgba(155,0,255,0.2), rgba(0,245,255,0.14))`, borderBottom: `1px solid rgba(${GOLD},0.3)` }}
       data-testid="official-bar"
     >
       <Keyframes />
       <span aria-hidden style={{ position: 'absolute', inset: 0, width: '35%', background: 'linear-gradient(100deg, transparent, rgba(255,255,255,0.14), transparent)', animation: 'vmOfficialGlint 5s ease-in-out infinite' }} />
-      <span className="font-mono text-[11px] uppercase tracking-widest font-bold relative" style={{ color: `rgb(${GOLD})`, textShadow: `0 0 8px rgba(${GOLD},0.45)` }}>
+      <span className="font-mono text-[11px] font-bold relative min-w-0 leading-snug" style={{ color: `rgb(${GOLD})`, textShadow: `0 0 8px rgba(${GOLD},0.45)` }}>
         📣 ოფიციალური განცხადება
       </span>
       {k && (
@@ -83,8 +83,8 @@ export function OfficialRing({ active, size, children }: { active: boolean; size
 export function OfficialMark() {
   return (
     <span className="font-mono font-bold whitespace-nowrap" data-testid="official-mark"
-      style={{ fontSize: 9, letterSpacing: 1, padding: '1px 6px', borderRadius: 999, color: '#1a1200', background: `linear-gradient(135deg, rgb(${GOLD}), #ffb800)`, boxShadow: `0 0 8px rgba(${GOLD},0.5)` }}>
-      ✓ OFFICIAL
+      style={{ fontSize: 9, padding: '1px 6px', borderRadius: 999, color: '#1a1200', background: `linear-gradient(135deg, rgb(${GOLD}), #ffb800)`, boxShadow: `0 0 8px rgba(${GOLD},0.5)` }}>
+      ✓ ოფიციალური
     </span>
   );
 }
@@ -175,7 +175,7 @@ export function NewsStrip({ onOpenAll }: { onOpenAll?: () => void }) {
     <div className="rounded-2xl border overflow-hidden" data-testid="news-strip"
       style={{ borderColor: `rgba(${GOLD},0.5)`, background: `linear-gradient(135deg, rgba(${GOLD},0.09), rgba(155,0,255,0.09))`, boxShadow: `0 0 16px rgba(${GOLD},0.1)` }}>
       <div className="flex items-center justify-between gap-2 px-3 py-1.5" style={{ borderBottom: `1px solid rgba(${GOLD},0.2)` }}>
-        <span className="font-mono text-[11px] font-bold uppercase tracking-widest" style={{ color: `rgb(${GOLD})` }}>📣 Void News</span>
+        <span className="font-mono text-[11px] font-bold" style={{ color: `rgb(${GOLD})` }}>📣 Void სიახლეები</span>
         <div className="flex items-center gap-2">
           <NewsBell initial={subscribed} compact />
           <button onClick={() => { writeDismissed(newest); setDismissed(newest); }} aria-label="დახურვა" data-testid="news-close"

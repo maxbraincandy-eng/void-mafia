@@ -83,7 +83,7 @@ export function MemeBuilder({ onClose, onPost }: Props) {
         onClick={e => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-4 pt-4 pb-3 flex-shrink-0">
-          <span style={{ fontFamily: 'monospace', fontSize: 13, color: '#c084fc', letterSpacing: '0.1em' }}>🎭 MEME BUILDER</span>
+          <span style={{ fontFamily: 'monospace', fontSize: 13, color: '#c084fc', letterSpacing: '0.1em' }}>🎭 მემის შექმნა</span>
           <button onClick={onClose} style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.4)', borderRadius: 10, width: 30, height: 30, fontSize: 14, cursor: 'pointer' }}>✕</button>
         </div>
 

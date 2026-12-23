@@ -8,6 +8,8 @@ import { useLiveStore } from '@/store/liveStore';
 import { createPortal } from 'react-dom';
 import { SkeletonRow, EmptyState as KitEmptyState } from '@/components/ui/kit';
 import { motion } from 'framer-motion';
+import { agoLong } from '@/components/social/dmText';
+import { useLangStore } from '@/store/langStore';
 
 export type Accent = 'purple' | 'cyan';
 
@@ -38,8 +40,8 @@ export function EmptyState({ text }: { text: string }) {
 
 export function SectionHeader({ label, action }: { label: string; action?: ReactNode }) {
   return (
-    <div className="flex items-center justify-between mb-3">
-      <h2 className="font-mono text-[12px] uppercase tracking-[0.25em] text-white/30">{label}</h2>
+    <div className="flex items-center justify-between gap-2 mb-3">
+      <h2 className="min-w-0 text-[13px] font-bold text-white/50">{label}</h2>
       {action}
     </div>
   );
@@ -210,7 +212,7 @@ export function Avatar({
           lineHeight: 1, padding: `${Math.max(1.5, size * 0.035)}px ${Math.max(3, size * 0.1)}px`,
           borderRadius: 999, border: '1px solid rgba(0,0,0,0.45)',
           whiteSpace: 'nowrap', pointerEvents: 'none',
-        }}>LIVE</span>
+        }}>ეთერი</span>
       )}
     </span>
   );
@@ -295,13 +297,9 @@ export function TextArea({
   return mentions ? <div className="relative w-full">{field}<MentionPicker m={m} /></div> : field;
 }
 
+/** «16 საათის წინ», in the app's language. */
 export function timeAgo(ms: number): string {
-  const diff = Date.now() - ms;
-  if (diff < 60_000) return 'now';
-  if (diff < 3600_000) return `${Math.floor(diff / 60_000)}m`;
-  if (diff < 86400_000) return `${Math.floor(diff / 3600_000)}h`;
-  if (diff < 2592000_000) return `${Math.floor(diff / 86400_000)}d`;
-  return new Date(ms).toLocaleDateString();
+  return agoLong(ms, useLangStore.getState().lang);
 }
 
 const BADGE_STYLE: Record<string, { emoji: string; color: string }> = {

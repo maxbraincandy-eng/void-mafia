@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useT } from '@/store/langStore';
+import { useT, useLangStore } from '@/store/langStore';
+import { dateTime } from '@/components/social/dmText';
 import { useCommunityStore } from '@/store/communityStore';
 import type { CommunityEvent, CommunityEventCategory } from '@/types/index';
 import {
@@ -15,6 +16,7 @@ function EventCard({ event, onJoin, onLeave }: {
   onLeave: (id: string) => void;
 }) {
   const t = useT();
+  const lang = useLangStore(s => s.lang);
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
@@ -28,7 +30,7 @@ function EventCard({ event, onJoin, onLeave }: {
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <h3 className="font-display font-bold text-white text-base leading-snug">{event.title}</h3>
-          <p className="font-mono text-[12px] text-white/35 mt-0.5">{new Date(event.eventAt).toLocaleString()}</p>
+          <p className="font-mono text-[12px] text-white/35 mt-0.5">{dateTime(event.eventAt, lang)}</p>
         </div>
         <span
           className="font-mono text-[12px] uppercase tracking-wider px-2 py-0.5 rounded-full border flex-shrink-0"
@@ -78,7 +80,7 @@ function CreateEventModal({ onClose }: { onClose: () => void }) {
       await createEvent(title.trim(), description.trim(), category, eventAt);
       onClose();
     } catch (e: any) {
-      setError(e?.message ?? 'Failed to create event.');
+      setError(e?.message ?? 'ივენთი ვერ შეიქმნა.');
     } finally {
       setSubmitting(false);
     }

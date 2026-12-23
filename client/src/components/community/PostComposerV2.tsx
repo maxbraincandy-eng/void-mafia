@@ -132,7 +132,7 @@ function ImagePicker({
           className="flex items-center gap-2 px-3 py-2 rounded-xl font-mono text-xs transition-all active:scale-95"
           style={{ background: 'rgba(0,245,255,0.08)', border: '1px solid rgba(0,245,255,0.25)', color: '#67e8f9' }}
         >
-          🎨 Meme Builder
+          🎨 მემის შექმნა
         </button>
         <input
           ref={fileRef}
@@ -213,7 +213,7 @@ export function PostComposerV2({ onClose }: { onClose: () => void }) {
     { id: 'text',   label: t.community.composer.text },
     { id: 'image',  label: t.community.composer.image },
     { id: 'gif',    label: t.community.composer.gif },
-    { id: 'voice',  label: 'Voice' },
+    { id: 'voice',  label: t.community.composer.voice },
     { id: 'video',  label: t.community.composer.video },
     { id: 'poll',   label: t.community.composer.poll },
   ];
@@ -469,7 +469,7 @@ export function PostComposerV2({ onClose }: { onClose: () => void }) {
                   <Avatar avatar={profile?.avatar ?? '?'} avatarUrl={profile?.avatarUrl ?? null} size={36} />
                 )}
                 <div className="flex-1 min-w-0">
-                  <TextArea value={content} onChange={setContent} placeholder="Add a caption… (optional)" maxLength={500} rows={2} mentions={!isAnonymous} />
+                  <TextArea value={content} onChange={setContent} placeholder="დაამატე წარწერა (არასავალდებულო)…" maxLength={500} rows={2} mentions={!isAnonymous} />
                 </div>
               </div>
             </div>

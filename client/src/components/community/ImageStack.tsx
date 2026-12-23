@@ -20,7 +20,8 @@ import type { CommunityPostV2 } from '@/types/index';
  * work when the rail has focus. All three move the same scroll position the
  * swipe does; none of them is a second carousel.
  */
-export function ImageStack({ post, maxHeight = 560 }: { post: CommunityPostV2; maxHeight?: number | string }) {
+export function ImageStack({ post, maxHeight = 560, bleed = false }: { post: CommunityPostV2; maxHeight?: number | string; /** Edge to edge inside a card: no frame of its own. */ bleed?: boolean }) {
+  const edge = bleed ? '' : ' rounded-xl border border-white/10';
   const urls = post.imageUrls?.length ? post.imageUrls : (post.imageUrl ? [post.imageUrl] : []);
   const [at, setAt] = useState(0);
   const railRef = useRef<HTMLDivElement>(null);
@@ -68,11 +69,11 @@ export function ImageStack({ post, maxHeight = 560 }: { post: CommunityPostV2; m
 
   if (urls.length === 1) {
     return (
-      <div className="w-full rounded-xl border border-white/10 overflow-hidden bg-black flex items-center justify-center" style={{ maxHeight }}>
+      <div className={`w-full${edge} overflow-hidden bg-black flex items-center justify-center`} style={{ maxHeight }}>
         {/* object-contain so vertical photos show in full (letterboxed) while
             horizontal photos still fill the width without being cropped. */}
         <img src={urls[0]} alt="" loading="lazy" decoding="async" className="select-none" draggable={false}
-          style={{ maxWidth: '100%', maxHeight, width: 'auto', height: 'auto', objectFit: 'contain' }} />
+          style={{ maxWidth: '100%', maxHeight, width: bleed ? '100%' : 'auto', height: 'auto', objectFit: 'contain' }} />
       </div>
     );
   }
@@ -82,7 +83,7 @@ export function ImageStack({ post, maxHeight = 560 }: { post: CommunityPostV2; m
     return (
       <button
         onClick={e => { e.stopPropagation(); goTo(at + dir); }}
-        aria-label={dir === -1 ? 'Previous image' : 'Next image'}
+        aria-label={dir === -1 ? 'წინა სურათი' : 'შემდეგი სურათი'}
         className="absolute top-1/2 flex items-center justify-center rounded-full transition-opacity"
         style={{
           [dir === -1 ? 'left' : 'right']: 8,
@@ -120,7 +121,7 @@ export function ImageStack({ post, maxHeight = 560 }: { post: CommunityPostV2; m
           const i = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
           if (i !== at) setAt(Math.max(0, Math.min(urls.length - 1, i)));
         }}
-        className="flex w-full rounded-xl border border-white/10 overflow-x-auto"
+        className={`flex w-full${edge} overflow-x-auto`}
         style={{ scrollSnapType: 'x mandatory', scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch', outline: 'none' }}
       >
         {urls.map(frame)}
@@ -139,7 +140,7 @@ export function ImageStack({ post, maxHeight = 560 }: { post: CommunityPostV2; m
       <div className="flex justify-center gap-1.5 mt-1.5">
         {urls.map((_, i) => (
           <button key={i} onClick={e => { e.stopPropagation(); goTo(i); }}
-            aria-label={`Image ${i + 1}`}
+            aria-label={`სურათი ${i + 1}`}
             className="rounded-full transition-all"
             style={{
               width: i === at ? 14 : 5, height: 5,

@@ -133,7 +133,7 @@ export function ReactionPicker({ postId, commentId, myReaction, reactions, onRea
           onContextMenu={e => e.preventDefault()}
           aria-label="რეაქცია"
           style={quick ? {
-            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, height: 40, width: '100%',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', height: 44, width: 44, padding: 0,
             borderRadius: 12, border: 'none', background: 'transparent', cursor: 'pointer',
             color: myReaction ? '#c084fc' : 'rgba(255,255,255,0.5)',
             WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none', touchAction: 'manipulation',
@@ -155,18 +155,16 @@ export function ReactionPicker({ postId, commentId, myReaction, reactions, onRea
             {topReactions.length > 0 ? topReactions.join('') : '🤍'}
           </span>
           )}
-          {quick ? (total > 0 && (
-            <span
-              role="button" aria-label={t.commB.reactions}
-              onMouseDown={e => e.stopPropagation()} onTouchStart={e => e.stopPropagation()} onTouchEnd={e => e.stopPropagation()}
-              onClick={e => { e.stopPropagation(); showReactors(); }}
-              style={{ fontSize: 13, fontFamily: 'monospace', padding: '6px 2px' }}>{total}</span>
-          )) : total > 0 && (
+          {!quick && total > 0 && (
             <span style={{ fontSize: compact ? 10 : 11, fontFamily: 'monospace', color: myReaction ? '#c084fc' : 'rgba(255,255,255,0.4)' }}>
               {total}
             </span>
           )}
         </button>
+        {/* The number is its own button, beside the heart: a finger aiming at the heart must not open the list. */}
+        {quick && total > 0 && (
+          <button type="button" aria-label={t.commB.reactions} onClick={showReactors} className="vg-count">{total}</button>
+        )}
 
         {/* Emoji picker */}
         {open && quick && <div style={{ position: 'fixed', inset: 0, zIndex: 99 }} onClick={() => setOpen(false)} onTouchEnd={() => setOpen(false)} />}

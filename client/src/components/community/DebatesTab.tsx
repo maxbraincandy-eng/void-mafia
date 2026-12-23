@@ -6,6 +6,7 @@ import {
 } from '@/store/debateStore';
 import { useAuthStore } from '@/store/authStore';
 import { useT } from '@/store/langStore';
+import { clock } from '@/components/social/dmText';
 import { Spinner, EmptyState } from '@/components/community/shared';
 import { socket } from '@/lib/socket';
 import { useDebateVoice } from '@/hooks/useDebateVoice';
@@ -166,7 +167,7 @@ function RaisedHandsPanel({
   if (debate.raisedHands.length === 0) return null;
   return (
     <div className="rounded-xl p-3 mb-3" style={{ background: 'rgba(155,0,255,0.06)', border: '1px solid rgba(155,0,255,0.2)' }}>
-      <p className="font-mono text-[12px] uppercase tracking-widest text-white/40 mb-2">✋ Raised Hands</p>
+      <p className="font-mono text-[12px] uppercase tracking-widest text-white/40 mb-2">✋ აწეული ხელები</p>
       {debate.raisedHands.map(h => (
         <div key={h.playerId} className="flex items-center gap-2 py-1">
           <span className="font-mono text-[12px] text-white/60 flex-1">{h.username ?? '???'}</span>
@@ -556,7 +557,7 @@ function DebateRoom({ debate, onBack, uid, username }: { debate: DebateFull; onB
               />
               <span className="font-mono text-[12px] text-white/50">{arg.username ?? '???'}</span>
               <span className="font-mono text-[12px] text-white/25 ml-auto">
-                {new Date(arg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                {clock(arg.createdAt)}
               </span>
             </div>
             <p className="text-white/75 text-xs font-mono leading-relaxed">{arg.content}</p>

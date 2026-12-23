@@ -12,7 +12,6 @@ const GoLive = lz(() => import('@/components/live/GoLive').then(m => m.GoLive));
 import { LiveStrip, LiveDot } from '@/components/live/LiveStrip';
 import { AvatarStatusStyles } from '@/components/community/shared';
 import { useLiveStore } from '@/store/liveStore';
-import { FriendsPresenceStrip } from '@/components/community/FriendsPresenceStrip';
 import { StoriesStrip } from '@/components/community/Stories';
 import { SkeletonPost } from '@/components/ui/Skeleton';
 import { NewsStrip } from '@/components/community/OfficialPost';
@@ -221,7 +220,7 @@ export function FeedTabV2({ onOpenProfile }: { onOpenProfile: (playerId: string)
           <button
             type="button"
             onClick={() => setActiveHashtag(null)}
-            aria-label="Clear hashtag filter"
+            aria-label="ჰეშთეგის ფილტრის მოხსნა"
             className="ml-auto flex h-6 w-6 items-center justify-center rounded-full text-white/45 transition-colors hover:bg-white/10 hover:text-white"
           >
             ×
@@ -229,20 +228,19 @@ export function FeedTabV2({ onOpenProfile }: { onOpenProfile: (playerId: string)
         </div>
       )}
 
-      {/* Stories: one slim strip of rings, no frame. */}
+      {/* One row: add story, stories, online friends. */}
       <StoriesStrip onOpenProfile={onOpenProfile} />
-      <FriendsPresenceStrip onOpenProfile={onOpenProfile} />
 
       {/* The latest official news, pinned above the feed until it is closed (comes back with the next one) */}
       {feedCategory === 'all' && <NewsStrip onOpenAll={() => pickCategory('void_news')} />}
 
       {/* One thin segmented filter + the two feed actions (Live, new post). */}
-      <div className="flex items-center gap-2">
-        <nav aria-label="Feed filters" className="flex min-w-0 flex-1 items-center justify-between gap-0.5 rounded-xl border border-white/[0.07] bg-[#151720]/90 p-[3px]">
+      <div className="flex items-center gap-1.5 min-[360px]:gap-2">
+        <nav aria-label="ფიდის ფილტრი" className="flex min-w-0 flex-1 items-center justify-between gap-0.5 rounded-xl border border-white/[0.07] bg-[#151720]/90 p-[3px]">
           {([
             { id: 'all' as FeedCategory, label: t.community.feedCategories.all },
             { id: 'following' as FeedCategory, label: t.community.feedCategories.following },
-            { id: 'void_news' as FeedCategory, label: '📣 სიახლეები' },
+            { id: 'void_news' as FeedCategory, label: 'სიახლეები', icon: '📣' },
           ]).map(item => {
             const active = feedCategory === item.id;
             return (
@@ -251,14 +249,14 @@ export function FeedTabV2({ onOpenProfile }: { onOpenProfile: (playerId: string)
                 type="button"
                 onClick={() => pickCategory(item.id)}
                 aria-pressed={active}
-                className="h-[30px] min-w-0 flex-auto truncate rounded-[9px] px-2 text-[11.5px] font-semibold whitespace-nowrap transition-all active:scale-[0.98]"
+                className="h-[34px] min-w-0 flex-auto truncate rounded-[9px] px-1 text-[length:clamp(10px,3vw,11.5px)] font-semibold whitespace-nowrap transition-all active:scale-[0.98]"
                 style={{
                   color: active ? '#fff' : 'rgba(255,255,255,0.5)',
                   background: active ? 'linear-gradient(110deg, rgba(139,92,246,0.3), rgba(99,102,241,0.16))' : 'transparent',
                   boxShadow: active ? 'inset 0 0 0 1px rgba(167,139,250,0.25)' : 'none',
                 }}
               >
-                {item.label}
+                {'icon' in item && <span aria-hidden className="hidden min-[360px]:inline">{item.icon} </span>}{item.label}
               </button>
             );
           })}
@@ -268,7 +266,7 @@ export function FeedTabV2({ onOpenProfile }: { onOpenProfile: (playerId: string)
           onClick={() => setShowGoLive(true)}
           aria-label={iAmLive ? 'შენ ეთერში ხარ' : 'პირდაპირი ეთერი'}
           title={iAmLive ? 'შენ ეთერში ხარ' : 'პირდაპირი ეთერი'}
-          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full border transition-all active:scale-90"
+          className="flex relative h-9 w-9 flex-shrink-0 items-center justify-center rounded-full border after:absolute after:-inset-1 transition-all active:scale-90"
           style={{
             background: iAmLive ? 'rgba(255,45,85,0.16)' : 'rgba(255,255,255,0.04)',
             borderColor: iAmLive ? 'rgba(255,75,105,0.55)' : 'rgba(255,255,255,0.10)',
@@ -281,7 +279,7 @@ export function FeedTabV2({ onOpenProfile }: { onOpenProfile: (playerId: string)
           type="button"
           onClick={() => setShowComposer(true)}
           aria-label="პოსტის შექმნა"
-          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-[22px] font-light leading-none text-white transition-all active:scale-90"
+          className="flex relative h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-[22px] after:absolute after:-inset-1 font-light leading-none text-white transition-all active:scale-90"
           style={{ background: 'linear-gradient(135deg, #8b5cf6, #6366f1)', boxShadow: '0 4px 14px rgba(124,92,246,0.4)' }}
         >
           +

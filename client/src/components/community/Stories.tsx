@@ -4,7 +4,11 @@ import { createPortal } from 'react-dom';
 import { emitWithAck, socket } from '@/lib/socket';
 import { useAuthStore } from '@/store/authStore';
 import { useT } from '@/store/langStore';
-import type { Res } from '@/types/index';
+import type { Res, Friend } from '@/types/index';
+import { storyRow } from '@/components/community/storyRow';
+import { useOnlineFriends, joinFriend, statusColor } from '@/components/community/useOnlineFriends';
+import './voidgram.css';
+import { timeAgo } from '@/components/community/shared';
 
 export interface StoryItem { id: string; imageUrl: string; caption: string; createdAt: number; viewCount?: number; tags?: { id: string; username: string }[]; musicVideoId?: string; musicTitle?: string; }
 export interface StoryGroup {
@@ -26,13 +30,6 @@ function loadSeen(): Set<string> {
 }
 function saveSeen(s: Set<string>) {
   try { localStorage.setItem(SEEN_KEY, JSON.stringify([...s].slice(-500))); } catch { /* ignore */ }
-}
-
-function timeAgo(ts: number, t: ReturnType<typeof useT>): string {
-  const d = Date.now() - ts;
-  if (d < 60_000) return t.stories.now;
-  if (d < 3_600_000) return `${Math.floor(d / 60_000)}${t.stories.minSuffix}`;
-  return `${Math.floor(d / 3_600_000)}${t.stories.hourSuffix}`;
 }
 
 // Resize an image file to a story-sized JPEG data URL, guaranteed under the
@@ -383,14 +380,14 @@ function StoryViewer({ groups, startIndex, onClose, onOpenProfile, myId, onDelet
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '4px 14px 10px' }}>
         {sheetOpen ? (
-          <button onClick={closeSheet} style={{ fontSize: 20, color: '#fff', lineHeight: 1 }} aria-label="back">‹ {t.stories.back}</button>
+          <button onClick={closeSheet} style={{ fontSize: 20, color: '#fff', lineHeight: 1 }} aria-label={t.stories.back}>‹ {t.stories.back}</button>
         ) : (
           <button onClick={() => { onOpenProfile(group.authorId); onClose(); }} className="flex items-center gap-2">
             <Avatar avatar={group.avatar} avatarUrl={group.avatarUrl} size={32} />
             <span style={{ fontFamily: 'monospace', fontSize: 13, color: '#fff', fontWeight: 600 }}>{group.username}</span>
           </button>
         )}
-        {!sheetOpen && <span style={{ fontFamily: 'monospace', fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>{timeAgo(story.createdAt, t)}</span>}
+        {!sheetOpen && <span style={{ fontFamily: 'monospace', fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>{timeAgo(story.createdAt)}</span>}
         <div style={{ flex: 1 }} />
         {isMine && !sheetOpen && (
           <button onClick={() => setConfirmDelete(true)} style={{ fontSize: 16, color: 'rgba(255,255,255,0.7)' }} title={t.stories.delete}>🗑</button>
@@ -605,7 +602,7 @@ function StoryViewer({ groups, startIndex, onClose, onOpenProfile, myId, onDelet
               <span style={{ fontFamily: 'monospace', fontSize: 13, color: '#fff' }}>{v.username}</span>
               {v.reaction && <span style={{ fontSize: 15, lineHeight: 1 }}>{v.reaction}</span>}
               <div style={{ flex: 1 }} />
-              <span style={{ fontFamily: 'monospace', fontSize: 11, color: 'rgba(255,255,255,0.35)' }}>{timeAgo(v.viewedAt, t)}</span>
+              <span style={{ fontFamily: 'monospace', fontSize: 11, color: 'rgba(255,255,255,0.35)' }}>{timeAgo(v.viewedAt)}</span>
             </button>
           ))}
         </div>
@@ -795,6 +792,7 @@ export function StoriesStrip({ onOpenProfile }: { onOpenProfile: (id: string) =>
   const [seen, setSeen] = useState<Set<string>>(() => loadSeen());
   const [storyNotif, setStoryNotif] = useState(false); // red dot: someone reacted to my story
   const fileRef = useRef<HTMLInputElement>(null);
+  const friends = useOnlineFriends();
 
   // File picking happens here, inside the direct tap on "+ შენი Story", so iOS
   // Safari reliably opens the picker (a deferred .click() would be blocked).
@@ -848,36 +846,52 @@ export function StoriesStrip({ onOpenProfile }: { onOpenProfile: (id: string) =>
   }, []);
 
   const groupSeen = (g: StoryGroup) => g.stories.every(s => seen.has(s.id));
+  const row = storyRow(groups, friends);
+  const dot = (f: Friend) => <span className="vg-dot" data-testid="online-dot" style={{ background: statusColor(f) }} />;
+  const join = (f: Friend) => f.presence && (
+    <button type="button" className="vg-join" style={{ color: statusColor(f) }} onClick={() => joinFriend(f)}>{t.commB.enter}</button>
+  );
+  const kind = (f?: Friend) => f?.presence && <span className="vg-kind" aria-hidden>{f.presence.kind === 'lounge' ? '🎬' : '🎮'}</span>;
 
   return (
-    <div className="flex gap-2.5 overflow-x-auto -mx-4 px-4 scrollbar-none">
+    <div className="vg-row" data-testid="vg-story-row">
       {/* Add own story — file picker fires inside this direct tap */}
       <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickFile} />
-      <button onClick={() => fileRef.current?.click()} className="flex flex-col items-center gap-0.5 flex-shrink-0" style={{ width: 60 }}>
-        <div style={{ position: 'relative', width: 56, height: 56, borderRadius: '50%', padding: 2, border: '1.5px dashed rgba(255,255,255,0.18)' }}>
-          {profile && <Avatar avatar={profile.avatar} avatarUrl={profile.avatarUrl ?? null} size={50} />}
-          <span style={{ position: 'absolute', bottom: -2, right: -2, width: 20, height: 20, borderRadius: '50%', background: '#9b00ff', color: '#fff', fontSize: 14, lineHeight: '18px', textAlign: 'center', border: '2px solid #06040f' }}>{picking ? '…' : '+'}</span>
-        </div>
-        <span className="font-mono text-[10px] leading-tight text-white/45 text-center" style={{ maxWidth: 72 }}>{t.stories.yourStory}</span>
-      </button>
+      <div className="vg-person">
+        <button type="button" onClick={() => fileRef.current?.click()} aria-label={t.stories.yourStory}>
+          <span className="vg-ring" data-ring="add"><span>{profile && <Avatar avatar={profile.avatar} avatarUrl={profile.avatarUrl ?? null} size={52} />}</span></span>
+          <span className="vg-plus">{picking ? '…' : '+'}</span>
+        </button>
+        <span className="vg-label">{t.stories.yourStory}</span>
+      </div>
 
-      {groups.map((g, i) => {
-        const fresh = !groupSeen(g);
+      {row.stories.map(({ group: g, index, friend }) => {
         const mine = g.authorId === profile?.id;
         return (
-          <button key={g.authorId} onClick={() => openStory(i)} className="flex flex-col items-center gap-0.5 flex-shrink-0" style={{ width: 60 }}>
-            <div style={{ position: 'relative', width: 56, height: 56, borderRadius: '50%', padding: 2, background: fresh ? 'linear-gradient(135deg,#9b00ff,#00e5ff,#ff00cc)' : 'rgba(255,255,255,0.12)' }}>
-              <div style={{ width: '100%', height: '100%', borderRadius: '50%', padding: 2, background: '#06040f' }}>
-                <Avatar avatar={g.avatar} avatarUrl={g.avatarUrl} size={48} />
-              </div>
+          <div className="vg-person" key={g.authorId}>
+            <button type="button" onClick={() => openStory(index)} aria-label={g.username}>
+              <span className="vg-ring" data-ring={groupSeen(g) ? 'seen' : 'fresh'}><span><Avatar avatar={g.avatar} avatarUrl={g.avatarUrl} size={52} /></span></span>
+              {friend && dot(friend)}
+              {kind(friend)}
               {mine && storyNotif && (
                 <span style={{ position: 'absolute', top: 0, right: 0, width: 14, height: 14, borderRadius: '50%', background: '#ff2d55', border: '2px solid #06040f', boxShadow: '0 0 6px rgba(255,45,85,0.8)' }} />
               )}
-            </div>
-            <span className="font-mono text-[10px] text-white/55 truncate" style={{ maxWidth: 58 }}>{g.username}</span>
-          </button>
+            </button>
+            {friend?.presence ? join(friend) : <span className="vg-label">{g.username}</span>}
+          </div>
         );
       })}
+
+      {row.online.map(f => (
+        <div className="vg-person" key={f.profileId}>
+          <button type="button" onClick={() => (f.presence ? joinFriend(f) : onOpenProfile(f.profileId))} aria-label={f.username}>
+            <span className="vg-ring"><span><Avatar avatar={f.avatar} avatarUrl={f.avatarUrl ?? null} size={52} /></span></span>
+            {dot(f)}
+            {kind(f)}
+          </button>
+          {f.presence ? join(f) : <span className="vg-label">{f.username}</span>}
+        </div>
+      ))}
 
       <AnimatePresence>
         {viewer !== null && groups[viewer] && (

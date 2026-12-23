@@ -24,6 +24,7 @@ const PostDetailModal = lz(() => import('@/components/community/PostDetailModal'
 import { isMafiaNewYear } from '@/lib/newYear';
 import { NewYearLayer } from '@/components/game/NewYearLayer';
 import { useGiftStore } from '@/store/giftStore';
+import '@/components/community/voidgram.css';
 
 type CommunityTab = 'feed' | 'voice' | 'people' | 'games' | 'debates' | 'activity' | 'events' | 'leaderboard';
 
@@ -102,25 +103,14 @@ export function CommunityPage() {
   ];
 
   const renderTabs = (compact: boolean) => (
-    <div className="flex gap-1.5 overflow-x-auto scrollbar-none" style={{ overflowX: 'auto' }}>
-      {TABS.map(tb => {
-        const active = tab === tb.id;
-        return (
-          <button
-            key={tb.id}
-            onClick={() => selectTab(tb.id)}
-            className={`flex items-center gap-1.5 rounded-full font-mono uppercase tracking-wider whitespace-nowrap transition-all flex-shrink-0 active:scale-95 ${compact ? 'px-3 h-8 text-[11px]' : 'px-3.5 h-10 text-[12px]'}`}
-            style={{
-              background: active ? 'var(--vm-tab-active-bg)' : 'var(--vm-tab-inactive-bg)',
-              border: `1px solid ${active ? 'var(--vm-tab-active-border)' : 'var(--vm-tab-inactive-border)'}`,
-              color: active ? 'var(--vm-tab-active-color)' : 'var(--vm-tab-inactive-color)',
-            }}
-          >
-            <span>{tb.icon}</span>{tb.label}
-          </button>
-        );
-      })}
-    </div>
+    <nav className="vg-tabs" data-compact={compact || undefined} data-testid={compact ? 'vg-tabs-compact' : 'vg-tabs'}>
+      {TABS.map(tb => (
+        <button key={tb.id} type="button" onClick={() => selectTab(tb.id)} className="vg-tab"
+          aria-current={tab === tb.id ? 'page' : undefined} aria-label={tb.label}>
+          <i aria-hidden>{tb.icon}</i>{!compact && <span>{tb.label}</span>}
+        </button>
+      ))}
+    </nav>
   );
 
   return (
@@ -130,7 +120,8 @@ export function CommunityPage() {
       <div className="absolute top-0 right-0 w-80 h-80 rounded-full blur-[120px] pointer-events-none" style={{ background: 'var(--vm-orb-1)' }} />
       <div className="absolute bottom-0 left-0 w-64 h-64 rounded-full blur-[100px] pointer-events-none" style={{ background: 'var(--vm-orb-2)' }} />
 
-      <div className="relative z-10 vm-page px-4" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
+      {/* In season the lights hang along the top edge: the header starts below them. */}
+      <div className="relative z-10 vm-page px-4" style={{ paddingTop: isMafiaNewYear() ? 'max(env(safe-area-inset-top, 0px), 18px)' : 'env(safe-area-inset-top, 0px)' }}>
         {/* Header: one slim row. Name left; search, gifts, notifications and a "more" menu right (messages are on the bottom bar). */}
         <div className="flex items-center justify-between gap-1 -mx-2" style={{ height: 52 }}>
           <h1 className="min-w-0 pl-2 flex items-center gap-1.5 font-display font-bold tracking-wide leading-none whitespace-nowrap" style={{ fontSize: 'clamp(16px, 5.4vw, 24px)' }}>
@@ -178,7 +169,7 @@ export function CommunityPage() {
         </div>
 
         {/* Tab bar */}
-        <div className="mb-2 -mx-1 px-1">
+        <div className="mb-2.5 -mx-3.5">
           {renderTabs(false)}
         </div>
 
@@ -237,7 +228,7 @@ export function CommunityPage() {
               className="fixed top-0 left-0 right-0 z-40"
               style={{ background: 'rgba(8,4,22,0.82)', backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)', borderBottom: '1px solid rgba(155,0,255,0.18)', paddingTop: 'env(safe-area-inset-top)' }}
             >
-              <div className="vm-page px-3 flex items-center gap-2" style={{ height: 52 }}>
+              <div className="vm-page px-2 flex items-center gap-1.5" style={{ height: 52 }}>
                 <button
                   onClick={() => profile && setFullProfileId(profile.id)}
                   className="flex-shrink-0 active:scale-90 transition-transform"

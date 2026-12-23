@@ -26,7 +26,7 @@ export function PostDetailModal({ postId, onClose, onOpenProfile }: Props) {
     emitWithAck<any, Res<CommunityPostV2>>('community:post_get', { postId }).then(r => {
       if (cancelled) return;
       if (r.ok) setPost(r.data);
-      else setError(r.error ?? 'Not found');
+      else setError(r.error ?? 'პოსტი ვერ მოიძებნა.');
       setLoading(false);
     });
     return () => { cancelled = true; };

@@ -52,7 +52,7 @@ function LoungeCard({ lounge, onEnter, onDelete }: { lounge: CommunityLounge; on
             <button
               onClick={e => { e.stopPropagation(); if (window.confirm('Delete this lounge?')) onDelete(); }}
               className="font-mono text-[11px] text-red-400/50 hover:text-red-400/80 transition-colors leading-none"
-              title="Delete lounge"
+              title="ლაუნჯის წაშლა"
             >
               🗑
             </button>
@@ -92,7 +92,7 @@ function CreateLoungeModal({ onClose, onCreated }: { onClose: () => void; onCrea
       const lounge = await createLounge(name.trim(), description.trim());
       onCreated(lounge);
     } catch (e: any) {
-      setError(e?.message ?? 'Failed to create lounge.');
+      setError(e?.message ?? 'ლაუნჯი ვერ შეიქმნა.');
     } finally {
       setSubmitting(false);
     }
@@ -147,7 +147,7 @@ export function LoungesTab({ onOpenProfile }: { onOpenProfile: (playerId: string
     try {
       await fetchLounges();
     } catch (e: any) {
-      if (!hasCache) setLoadError(e.message ?? 'Failed to load.');
+      if (!hasCache) setLoadError(e.message ?? 'ვერ ჩაიტვირთა.');
     } finally {
       setLoading(false);
     }
