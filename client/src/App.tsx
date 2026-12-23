@@ -694,6 +694,7 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
         onClansClick={() => navigate('clans')}
         onLeaderboardClick={() => navigate('leaderboard')}
         onMessagesClick={openDmList}
+        onProfileClick={() => navigate('profile')}
         onModClick={() => useModQuickStore.getState().setFull(true)}
       />
       <YourTurnToast />

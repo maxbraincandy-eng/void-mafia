@@ -76,7 +76,7 @@ export function ModTools({ playerId, targetLevel, onDone }: { playerId: string; 
           )}
           {action === 'ban' && (
             <select className="pf-input" value={duration} onChange={e => setDuration(Number(e.target.value))} aria-label="ვადა">
-              {BAN_DURATIONS.filter(([v]) => v !== -1 || myRank >= 3).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              {BAN_DURATIONS.filter(([v]) => myRank >= 3 || (v !== -1 && v <= (myRank >= 2 ? 7 * 86400 : 86400))).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           )}
           <input className="pf-input" value={reason} maxLength={300} onChange={e => setReason(e.target.value)} placeholder="მიზეზი…" />

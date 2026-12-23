@@ -44,7 +44,7 @@ import { registerGalHandlers, handleGalDisconnect } from './gal.js';
 import { registerTelHandlers, handleTelDisconnect } from './tel.js';
 import { registerAucHandlers, handleAucDisconnect } from './auc.js';
 import { setWatchHidden, isUnseen, hasWatchPass, hiddenOnlineFrom, hiddenAtTableFrom } from './lib/stealth.js';
-import { rankOf } from './services/modQuickCore.js';
+import { rankOf, banRefusal } from './services/modQuickCore.js';
 import { coalesceEmit, isListEvent } from './lib/emitCoalesce.js';
 import { registerGamesLive, noteList } from './gamesLive.js';
 import { registerTrustHandlers, handleTrustDisconnect } from './trust.js';
@@ -4116,6 +4116,8 @@ export function attachSocketHandlers(io: AppServer): void {
           const modRank = mod.moderatorLevel ? ['moderator', 'senior_moderator', 'admin', 'owner'].indexOf(mod.moderatorLevel) : -1;
           if (targetRank >= modRank) throw new Error('Cannot ban a moderator of equal or higher rank.');
         }
+        const tooLong = banRefusal(mod.moderatorLevel, duration);
+        if (tooLong) throw new Error(tooLong);
 
         const ban = await banPlayer(modProfileId, mod.username, targetProfileId, reason, duration);
 
@@ -7875,6 +7877,12 @@ export function attachSocketHandlers(io: AppServer): void {
         if (!profileId) throw new Error('Not authenticated.');
         const requester = await getPlayer(profileId);
         if (!requester || !canDo(requester, 'ban_short')) throw new Error('Insufficient permissions.');
+        // the feed's ban: `duration` in seconds, 0 = permanent. Same limits by role, and never on an equal or higher rank.
+        const tooLong = banRefusal(requester.moderatorLevel, duration, true);
+        if (tooLong) throw new Error(tooLong);
+        const ranks = ['moderator', 'senior_moderator', 'admin', 'owner'];
+        const targetStaff = (await getPlayer(targetProfileId))?.moderatorLevel;
+        if (targetStaff && ranks.indexOf(targetStaff) >= ranks.indexOf(requester.moderatorLevel ?? '')) throw new Error('Cannot ban a moderator of equal or higher rank.');
         const ban = await communityBanPlayer(targetProfileId, profileId, reason, duration);
         const targetSock = findSocketByProfile(io as any, targetProfileId);
         if (targetSock) targetSock.emit('community:notification', {

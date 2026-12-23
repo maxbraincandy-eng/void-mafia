@@ -26,6 +26,11 @@ export declare const QUICK_ACTIONS: readonly QuickAction[];
 export declare function rankOf(level: string | null | undefined): number;
 /** Longest ban in seconds this rank may hand out from the quick panel (ban_short = 24 h, ban_long = 7 d, all = 1 y). */
 export declare function maxBanSeconds(rank: number): number;
+/**
+ * Why this rank may not hand out a ban of this length (null = it may). Every ban door asks this one: the quick panel's
+ * limits hold for the older events too. `seconds <= 0` means „permanent“ where the door has it, and only the owner may.
+ */
+export declare function banRefusal(level: string | null | undefined, seconds: unknown, permanentAllowed?: boolean): string | null;
 /** Longest mute in seconds from the quick panel: a plain moderator 24 h, higher ranks 7 days. */
 export declare function maxMuteSeconds(rank: number): number;
 export interface QuickCheckInput {

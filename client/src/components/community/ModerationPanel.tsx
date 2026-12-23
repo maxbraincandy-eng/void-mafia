@@ -21,11 +21,12 @@ function BanForm({ targetProfileId, onClose }: { targetProfileId: string; onClos
   async function handleSubmit() {
     if (!reason.trim() || submitting) return;
     const hoursNum = Number(hours) || 0;
-    const durationMs = hoursNum > 0 ? hoursNum * 3600 * 1000 : 0;
+    // seconds, not milliseconds (the server multiplies by 1000): 1 hour used to become 41 days
+    const seconds = hoursNum > 0 ? Math.round(hoursNum * 3600) : 0;
     setSubmitting(true);
     setError('');
     try {
-      await banPlayer(targetProfileId, reason.trim(), durationMs);
+      await banPlayer(targetProfileId, reason.trim(), seconds);
       onClose();
     } catch (e: any) {
       setError(e?.message ?? 'Failed to ban player.');

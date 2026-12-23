@@ -41,6 +41,21 @@ export function maxBanSeconds(rank: number): number {
   return 0;
 }
 
+/**
+ * Why this rank may not hand out a ban of this length (null = it may). Every ban door asks this one: the quick panel's
+ * limits hold for the older events too. `seconds <= 0` means „permanent“ where the door has it, and only the owner may.
+ */
+export function banRefusal(level: string | null | undefined, seconds: unknown, permanentAllowed = false): string | null {
+  const rank = ['moderator', 'senior_moderator', 'admin', 'owner'].indexOf(level ?? '');
+  const max = maxBanSeconds(rank);
+  if (max <= 0) return 'ბანის უფლება არ გაქვს.';
+  const n = typeof seconds === 'number' && Number.isFinite(seconds) ? seconds : NaN;
+  if (Number.isNaN(n)) return 'ბანის ხანგრძლივობა არასწორია.';
+  if (n <= 0) return permanentAllowed && rank >= 3 ? null : permanentAllowed ? 'სამუდამო ბანი მხოლოდ მფლობელს შეუძლია.' : 'ბანის ხანგრძლივობა არასწორია.';
+  if (n > max) return `შენი როლისთვის ბანის მაქსიმუმი ${rank >= 3 ? '1 წელია' : rank >= 2 ? '7 დღეა' : '24 საათია'}.`;
+  return null;
+}
+
 /** Longest mute in seconds from the quick panel: a plain moderator 24 h, higher ranks 7 days. */
 export function maxMuteSeconds(rank: number): number {
   return rank >= 1 ? 7 * 86_400 : 86_400;

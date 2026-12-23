@@ -1,15 +1,16 @@
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useFxSettings } from '@/store/fxSettings';
 import { useModQuickStore } from '@/store/modQuickStore';
-import { VipSheet } from '@/components/ui/VipSheet';
-import { useState } from 'react';
-import type { ReactNode } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { useSocialStore } from '@/store/socialStore';
 import { useAuthStore } from '@/store/authStore';
 import { useT, useLangStore } from '@/store/langStore';
 import type { Lang } from '@/i18n/translations';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useVerifiedTier } from '@/store/verifiedStore';
 import { onSettingsChange } from '@/lib/audioEngine';
+import { emitWithAck, socket } from '@/lib/socket';
 import { SettingsPanel } from '@/pages/SettingsPanel';
 import { ProfileEditPanel } from '@/components/ui/ProfileEditPanel';
 import { CoinHistoryModal } from '@/components/ui/CoinHistoryModal';
@@ -17,134 +18,150 @@ import { HowToPlayModal } from '@/components/ui/HowToPlayModal';
 import { AchievementsModal } from '@/components/ui/AchievementsModal';
 import { SeasonPassModal } from '@/components/ui/SeasonPassModal';
 import { ReferralModal } from '@/components/ui/ReferralModal';
-import { VoidStatsIcon } from '@/components/ui/VoidStatsIcon';
-import { VoidClansIcon } from '@/components/ui/VoidClansIcon';
-import { CLIENT_VERSION } from '@/version';
+import { VipSheet } from '@/components/ui/VipSheet';
 import { AppealPanel } from '@/components/ui/AppealPanel';
+import { VerifiedBadge } from '@/components/ui/VerifiedBadge';
+import { Icon, SegmentedControl, useOverlay, type IconName } from '@/components/ui/kit';
+import { levelInfo, RingAvatar } from '@/components/profile/LevelRing';
+import { coverStyle, Ornament } from '@/components/profile/player/cover';
+import { useProfileSummary } from '@/components/profile/useProfileSummary';
+import { LEVEL_TITLES, levelTitleLocal } from '@/lib/level';
+import { fmt } from '@/components/profile/logic';
+import { getBorderById, getFrameById, getNameColorById, nameColorGlow } from '@/constants/cosmetics';
+import { CLIENT_VERSION } from '@/version';
+import type { Res } from '@/types/index';
+import '@/components/profile/player/player.css'; // the ornamented section heading (.pl-h)
+import './morePanel.css';
 
-interface MenuItem {
-  icon: ReactNode;
-  label: string;
-  description: string;
-  iconBg: string;
-  iconGlow: string;
-  badge?: { text: string; color: string };
-  comingSoon?: boolean;
-  onClick?: () => void;
-}
+/** `--c` colours one tile or row icon; morePanel.css derives the gradient, tint and glow from it. */
+const tone = (c: string) => ({ '--c': c }) as CSSProperties;
+/** Where an entrance starts in the queue (morePanel.css). */
+const rise = (n: number) => ({ '--n': n }) as CSSProperties;
 
-interface Section {
-  title: string;
-  items: MenuItem[];
-}
-
-function SectionLabel({ title }: { title: string }) {
+function Tile({ icon, label, color, onClick, badge, count }: {
+  icon: IconName; label: string; color: string; onClick: () => void; badge?: string; count?: number;
+}) {
   return (
-    <div className="flex items-center gap-2 px-1 pt-4 pb-1">
-      <p className="text-[11px] font-mono font-bold uppercase tracking-[0.28em] text-white/18">
-        {title}
-      </p>
-      <div className="flex-1 h-px" style={{ background: 'rgba(255,255,255,0.04)' }} />
-    </div>
+    <button type="button" className="vmm-tile" style={tone(color)} onClick={onClick}>
+      <span className="vmm-medal"><Icon name={icon} size={24} weight={2} /></span>
+      <span className="vmm-tl">{label}</span>
+      {!!count && <span className="vmm-count">{count > 99 ? '99+' : count}</span>}
+      {badge && !count && <span className="vmm-tag">{badge}</span>}
+    </button>
   );
 }
 
-function MenuRow({ item, index }: { item: MenuItem; index: number }) {
+function RowText({ label, sub }: { label: string; sub?: string }) {
+  return <span className="vmm-rl"><b>{label}</b>{sub && <small>{sub}</small>}</span>;
+}
+
+function Row({ icon, label, sub, color, onClick, badge }: { icon: IconName; label: string; sub?: string; color: string; onClick: () => void; badge?: string }) {
   return (
-    <motion.button
-      initial={{ opacity: 0, x: -10 }}
-      animate={{ opacity: 1, x: 0 }}
-      transition={{ delay: 0.04 + index * 0.035, duration: 0.2, ease: 'easeOut' }}
-      onClick={item.comingSoon ? undefined : item.onClick}
-      disabled={item.comingSoon}
-      className="w-full flex items-center gap-3 px-2.5 py-2 rounded-2xl transition-all duration-150 group disabled:cursor-default active:scale-[0.98]"
-      style={{ background: 'transparent' }}
-      onMouseEnter={e => {
-        if (!item.comingSoon)
-          (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.04)';
-      }}
-      onMouseLeave={e => {
-        (e.currentTarget as HTMLElement).style.background = 'transparent';
-      }}
-    >
-      <div
-        className="w-10 h-10 rounded-2xl flex items-center justify-center flex-shrink-0 text-lg transition-transform duration-150 group-active:scale-95"
-        style={{
-          background: item.comingSoon ? 'rgba(255,255,255,0.04)' : item.iconBg,
-          boxShadow: item.comingSoon ? 'none' : `0 0 14px ${item.iconGlow}`,
-        }}
-      >
-        <span className={item.comingSoon ? 'opacity-25 grayscale' : ''}>{item.icon}</span>
+    <button type="button" className="vmm-row" style={tone(color)} onClick={onClick}>
+      <span className="vmm-ic"><Icon name={icon} size={20} weight={2} /></span>
+      <RowText label={label} sub={sub} />
+      {badge && <span className="vmm-tag" data-inline>{badge}</span>}
+      <Icon name="chevronRight" size={16} weight={2} className="vmm-chev" />
+    </button>
+  );
+}
+
+/** A settings row whose whole width is the switch. */
+function SwitchRow({ icon, label, color, on, onChange, testId }: { icon: IconName; label: string; color: string; on: boolean; onChange: (v: boolean) => void; testId?: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} className="vmm-row" style={tone(color)} onClick={() => onChange(!on)} data-testid={testId}>
+      <span className="vmm-ic"><Icon name={icon} size={20} weight={2} /></span>
+      <RowText label={label} />
+      <span className="vmm-sw" aria-hidden />
+    </button>
+  );
+}
+
+/** A section: the player sheet's ornamented heading over one card. */
+function Group({ title, n, children, testId, staff }: { title: string; n: number; children: ReactNode; testId?: string; staff?: boolean }) {
+  return (
+    <section className="vmm-group vmm-rise" style={rise(n)} data-testid={testId} data-staff={staff ? 'true' : undefined}>
+      <h3 className="pl-h">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function CoinArt() {
+  return (
+    <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden className="vmm-coin">
+      <circle cx="16" cy="16" r="14" fill="#c8901c" />
+      <circle cx="16" cy="16" r="13.2" fill="none" stroke="#ffe9a8" strokeWidth="1.6" />
+      <circle cx="16" cy="16" r="9.500" fill="#ffd45a" />
+      <path d="M16 9.500l1.900 4.100 4.500.600-3.300 3.100.800 4.500-3.900-2.200-3.900 2.200.800-4.500-3.300-3.100 4.500-.600z" fill="#a8730f" />
+      <path d="M7.500 11a10 10 0 017-5.500" fill="none" stroke="#fff6cf" strokeWidth="1.800" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** The membership card: cover, photo in the XP ring, name in its colour, tier and XP (tap: profile), balance and shop. */
+function Hero({ onProfile, onHistory, onShop }: { onProfile: () => void; onHistory: () => void; onShop: () => void }) {
+  const profile = useAuthStore(s => s.profile);
+  const mp = useT().morePanel;
+  const tierMark = useVerifiedTier(profile?.id ?? '');
+  const { summary } = useProfileSummary(profile?.id);
+  const [coins, setCoins] = useState<number | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    emitWithAck<null, Res<{ coins: number }>>('coins:balance').then(r => { if (alive && r.ok) setCoins(r.data.coins); }).catch(() => {});
+    const on = ({ coins: c }: { coins: number }) => setCoins(c);
+    socket.on('coins:updated' as any, on);
+    return () => { alive = false; socket.off('coins:updated' as any, on); };
+  }, []);
+
+  const info = levelInfo(profile ?? {}, summary);
+  const frame = getFrameById(profile?.cosmetics?.equippedFrame ?? null);
+  const border = getBorderById(profile?.cosmetics?.equippedBorder ?? null);
+  const nameColor = getNameColorById(profile?.cosmetics?.equippedNameColor ?? null);
+  // The aura the profile page names (level 10 and up); before that, the app's first level title.
+  const aura = summary?.aura?.tier;
+  const rank = aura === 'bronze' ? mp.tierBronze : aura === 'silver' ? mp.tierSilver : aura === 'gold' ? mp.tierGold : aura === 'legendary' ? mp.tierLegendary
+    : info.level >= 5 ? levelTitleLocal(LEVEL_TITLES[5]!) : null;
+
+  return (
+    <section className="vmm-pass vmm-rise" style={{ '--pl': info.color, '--n': 0 } as CSSProperties}>
+      <div className="vmm-cover" aria-hidden>
+        <div className="art" style={coverStyle(null, profile?.cosmetics?.equippedWallpaper ?? null, info.color)} />
+        <Ornament color={info.color} />
+        <i />
       </div>
 
-      <div className="flex-1 text-left min-w-0">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <p className={`text-sm font-display font-bold tracking-wide leading-none ${item.comingSoon ? 'text-white/20' : 'text-white/85'}`}>
-            {item.label}
-          </p>
-          {item.badge && !item.comingSoon && (
-            <span
-              className="text-[11px] font-mono font-black uppercase tracking-widest px-1.5 py-0.5 rounded-full leading-none"
-              style={{ background: item.badge.color + '22', color: item.badge.color, border: `1px solid ${item.badge.color}44` }}
-            >
-              {item.badge.text}
-            </span>
-          )}
-        </div>
-        <p className={`text-[12px] font-mono mt-0.5 leading-tight ${item.comingSoon ? 'text-white/12' : 'text-white/28'}`}>
-          {item.description}
-        </p>
-      </div>
-
-      {item.comingSoon ? (
-        <span
-          className="text-[12px] font-mono uppercase tracking-widest px-2 py-1 rounded-lg flex-shrink-0"
-          style={{ background: 'rgba(255,255,255,0.04)', color: 'rgba(255,255,255,0.18)', border: '1px solid rgba(255,255,255,0.06)' }}
-        >
-          soon
+      <button type="button" className="vmm-id" onClick={onProfile} aria-label={`${mp.openProfile}: ${profile?.username ?? mp.guest}`} data-testid="menu-profile">
+        <RingAvatar info={info} avatar={profile?.avatar ?? '👤'} avatarUrl={profile?.avatarUrl} name={profile?.username ?? mp.guest} size={98}
+          levelLabel={mp.level} badge={border ? undefined : frame?.badge} frame={border ?? frame} />
+        <span className="vmm-who">
+          <span className="vmm-name">
+            <b style={{ color: nameColor ?? (profile?.isModerator ? 'var(--vm-success, #34e0a1)' : undefined), textShadow: nameColorGlow(nameColor) }}>
+              {profile?.username ?? mp.guest}
+            </b>
+            {tierMark && <VerifiedBadge size={18} tone={tierMark === 'owner' ? 'owner' : 'staff'} />}
+          </span>
+          {rank && <span className="vmm-rank">{rank}</span>}
+          <span className="vmm-xp">
+            <b>{fmt(info.xp)} XP</b> · {info.max ? mp.maxLevel : mp.xpLeft.replace('{n}', fmt(info.toNext))}
+          </span>
         </span>
-      ) : (
-        <svg
-          width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-          strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
-          className="text-white/12 group-hover:text-white/35 transition-colors flex-shrink-0"
-        >
-          <polyline points="9 18 15 12 9 6" />
-        </svg>
-      )}
-    </motion.button>
-  );
-}
+        <Icon name="chevronRight" size={18} weight={2} className="vmm-chev" />
+      </button>
 
-function AudioToggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <button
-      onClick={() => onChange(!value)}
-      className="relative w-10 h-[22px] rounded-full transition-all duration-300 flex-shrink-0"
-      style={{
-        background: value ? 'var(--vm-toggle-on)' : 'rgba(255,255,255,0.08)',
-        border: value ? '1px solid var(--vm-toggle-on-border)' : '1px solid rgba(255,255,255,0.1)',
-        boxShadow: value ? 'var(--vm-toggle-on-shadow)' : 'none',
-      }}
-    >
-      <span
-        className="absolute top-[2px] rounded-full bg-white shadow transition-all duration-300"
-        style={{ width: '18px', height: '18px', left: value ? 'calc(100% - 20px)' : '2px' }}
-      />
-    </button>
-  );
-}
-
-function LogOutButton({ onClose }: { onClose: () => void }) {
-  const logout = useAuthStore(s => s.logout);
-  const t = useT();
-  return (
-    <button
-      onClick={() => { logout(); onClose(); }}
-      className="w-full py-2.5 rounded-xl border border-neon-red/25 text-neon-red/70 font-mono text-xs tracking-widest uppercase hover:bg-neon-red/10 hover:text-neon-red hover:border-neon-red/40 transition-all"
-    >
-      {t.morePanel.logout}
-    </button>
+      <div className="vmm-wallet">
+        <button type="button" className="vmm-gold" onClick={onHistory} aria-label={`${mp.coinHistory.label}: ${coins ?? ''}`} data-testid="menu-balance">
+          <CoinArt />
+          <span><b>{coins == null ? '—' : fmt(coins)}</b><small>{mp.coinsUnit}</small></span>
+          <Icon name="chevronRight" size={16} weight={2.2} />
+        </button>
+        <button type="button" className="vmm-shop" onClick={onShop} aria-label={mp.coinShop.label} data-testid="menu-shop">
+          <Icon name="bag" size={20} weight={2.2} />
+          <span>{mp.shopShort}</span>
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -159,29 +176,44 @@ interface MorePanelProps {
   onClansClick?: () => void;
   onLeaderboardClick?: () => void;
   onMessagesClick?: () => void;
+  onProfileClick?: () => void;
   onModClick?: () => void;
 }
 
-export function MorePanel({ isOwner = false, isAdmin = false, isMod = false, onEconomyClick, onShopClick, onReplaysClick, onClansClick, onLeaderboardClick, onMessagesClick, onModClick }: MorePanelProps) {
+const LANGS: { value: Lang; label: string }[] = [
+  { value: 'ka', label: 'ქართული' },
+  { value: 'en', label: 'English' },
+  { value: 'ru', label: 'Русский' },
+];
+type Theme = 'void-neon' | 'minimal-glass' | 'graphite';
+/** Each theme in three colours, for its preview (the real ones live in ThemeProvider). */
+const THEMES: { value: Theme; name: string; bg: string; a: string; b: string }[] = [
+  { value: 'void-neon', name: 'Void Neon', bg: 'linear-gradient(160deg, #1d0850, #03000d 75%)', a: '#9b00ff', b: '#00e5ff' },
+  { value: 'minimal-glass', name: 'Glass', bg: 'linear-gradient(160deg, #3a4270, #0f1629 80%)', a: '#a78bfa', b: '#22d3ee' },
+  { value: 'graphite', name: 'Graphite', bg: 'linear-gradient(160deg, #2b303c, #0b0d12 80%)', a: '#6b8afd', b: '#94a3b8' },
+];
+
+export function MorePanel({ isOwner = false, isAdmin = false, isMod = false, onEconomyClick, onShopClick, onReplaysClick, onClansClick, onLeaderboardClick, onMessagesClick, onProfileClick, onModClick }: MorePanelProps) {
   const { morePanelOpen, closeMoreMenu } = useSocialStore();
-  const modqCounts = useModQuickStore(st => st.counts);
-  const modqHidden = useModQuickStore(st => st.hidden);
-  const modqSetHidden = useModQuickStore(st => st.setHidden);
-  const profile = useAuthStore(s => s.profile);
-  const profileId = profile?.id ?? null;
-  const t = useT();
-  const mp = t.morePanel;
+  const unreadDm = useSocialStore(s => s.unreadDmCount);
+  const openReports = useModQuickStore(st => st.counts?.openReports ?? 0);
+  const shieldHidden = useModQuickStore(st => st.hidden);
+  const setShieldHidden = useModQuickStore(st => st.setHidden);
+  const profileId = useAuthStore(s => s.profile?.id ?? null);
+  const logout = useAuthStore(s => s.logout);
+  const mp = useT().morePanel;
   const sfxEnabled = useSettingsStore(s => s.sfxEnabled);
-  const fxVibe = useFxSettings(s => s.vibration);
-  const setFx = useFxSettings(s => s.set);
   const musicEnabled = useSettingsStore(s => s.musicEnabled);
-  const themeMode = useSettingsStore(s => s.themeMode) ?? 'void-neon';
+  const themeMode = (useSettingsStore(s => s.themeMode) ?? 'void-neon') as Theme;
   const updateSettings = useSettingsStore(s => s.update);
+  const lessMotion = useSettingsStore(s => s.reduceAnimations);
+  const vibration = useFxSettings(s => s.vibration);
+  const setFx = useFxSettings(s => s.set);
   const lang = useLangStore(s => s.lang);
   const setLang = useLangStore(s => s.setLang);
-
-  const toggleSfx = (v: boolean) => { updateSettings({ sfxEnabled: v }); onSettingsChange(); };
-  const toggleMusic = (v: boolean) => { updateSettings({ musicEnabled: v }); onSettingsChange(); };
+  const still = useReducedMotion() || lessMotion;
+  // Scroll lock, Escape, focus kept inside and put back.
+  const panelRef = useOverlay(morePanelOpen, closeMoreMenu);
 
   const [showSettings, setShowSettings] = useState(false);
   const [showProfileEdit, setShowProfileEdit] = useState(false);
@@ -192,495 +224,167 @@ export function MorePanel({ isOwner = false, isAdmin = false, isMod = false, onE
   const [showReferral, setShowReferral] = useState(false);
   const [showVip, setShowVip] = useState(false);
 
-  const open = (fn: () => void) => () => { closeMoreMenu(); setTimeout(fn, 220); };
+  // On a phone the menu covers the screen (no backdrop to tap), so a swipe to the left closes it too. Either way the
+  // touches stop here: the app swipes between tabs on a horizontal drag, and the page behind must not move.
+  const from = useRef<{ x: number; y: number } | null>(null);
+  const onTouchStart = (e: TouchEvent) => { e.stopPropagation(); from.current = { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY }; };
+  const onTouchEnd = (e: TouchEvent) => {
+    e.stopPropagation();
+    const a = from.current; from.current = null;
+    if (!a || !morePanelOpen) return;
+    const dx = e.changedTouches[0]!.clientX - a.x, dy = e.changedTouches[0]!.clientY - a.y;
+    if (dx < -80 && Math.abs(dy) < -dx * 0.5) closeMoreMenu();
+  };
 
-  const sections: Section[] = [
-    {
-      title: mp.navTitle,
-      items: [
-        {
-          icon: '✏️',
-          label: mp.profileEdit.label,
-          description: mp.profileEdit.desc,
-          iconBg: 'linear-gradient(135deg, rgba(155,0,255,0.28), rgba(0,229,255,0.1))',
-          iconGlow: 'rgba(155,0,255,0.2)',
-          onClick: open(() => setShowProfileEdit(true)),
-        },
-        {
-          icon: <VoidClansIcon size={22} color="#ef4444" />,
-          label: mp.clans.label,
-          description: mp.clans.desc,
-          iconBg: 'linear-gradient(135deg, rgba(239,68,68,0.28), rgba(220,38,38,0.1))',
-          iconGlow: 'rgba(239,68,68,0.2)',
-          onClick: open(() => onClansClick?.()),
-        },
-        {
-          icon: <VoidStatsIcon size={22} color="#facc15" />,
-          label: mp.top.label,
-          description: mp.top.desc,
-          iconBg: 'linear-gradient(135deg, rgba(250,204,21,0.28), rgba(245,158,11,0.1))',
-          iconGlow: 'rgba(250,204,21,0.2)',
-          onClick: open(() => onLeaderboardClick?.()),
-        },
-        {
-          icon: '💬',
-          label: mp.messages.label,
-          description: mp.messages.desc,
-          iconBg: 'linear-gradient(135deg, rgba(0,229,255,0.22), rgba(0,180,200,0.08))',
-          iconGlow: 'rgba(0,229,255,0.18)',
-          onClick: open(() => onMessagesClick?.()),
-        },
-      ],
-    },
-    {
-      title: mp.sections.discover,
-      items: [
-        {
-          icon: '❓',
-          label: mp.howToPlay.label,
-          description: mp.howToPlay.desc,
-          iconBg: 'linear-gradient(135deg, rgba(0,229,255,0.25), rgba(0,229,255,0.08))',
-          iconGlow: 'rgba(0,229,255,0.18)',
-          onClick: open(() => setShowHowToPlay(true)),
-        },
-        {
-          icon: '📺',
-          label: mp.gameReplays.label,
-          description: mp.gameReplays.desc,
-          iconBg: 'linear-gradient(135deg, rgba(99,102,241,0.3), rgba(59,130,246,0.12))',
-          iconGlow: 'rgba(99,102,241,0.2)',
-          badge: { text: 'NEW', color: '#818cf8' },
-          onClick: open(() => onReplaysClick?.()),
-        },
-      ],
-    },
-    {
-      title: mp.sections.rewards,
-      items: [
-        {
-          icon: '🏆',
-          label: mp.seasonLeaderboard.label,
-          description: mp.seasonLeaderboard.desc,
-          iconBg: 'linear-gradient(135deg, rgba(236,72,153,0.3), rgba(168,85,247,0.12))',
-          iconGlow: 'rgba(236,72,153,0.2)',
-          onClick: open(() => setShowSeasonPass(true)),
-        },
-        {
-          icon: '⭐',
-          label: mp.achievements.label,
-          description: mp.achievements.desc,
-          iconBg: 'linear-gradient(135deg, rgba(250,204,21,0.25), rgba(251,146,60,0.12))',
-          iconGlow: 'rgba(250,204,21,0.18)',
-          onClick: open(() => setShowAchievements(true)),
-        },
-      ],
-    },
-    {
-      title: mp.sections.economy,
-      items: [
-        {
-          icon: '🛍️',
-          label: mp.coinShop.label,
-          description: mp.coinShop.desc,
-          iconBg: 'linear-gradient(135deg, rgba(34,197,94,0.25), rgba(16,185,129,0.1))',
-          iconGlow: 'rgba(34,197,94,0.18)',
-          onClick: open(() => onShopClick?.()),
-        },
-        {
-          icon: '🪙',
-          label: mp.coinHistory.label,
-          description: mp.coinHistory.desc,
-          iconBg: 'linear-gradient(135deg, rgba(251,191,36,0.25), rgba(245,158,11,0.1))',
-          iconGlow: 'rgba(251,191,36,0.18)',
-          onClick: open(() => setShowCoinHistory(true)),
-        },
-        {
-          icon: '💠',
-          label: 'ვერიფიკაცია',
-          description: 'ლურჯი ნიშანი და მისი პრივილეგიები',
-          iconBg: 'linear-gradient(135deg, rgba(167,139,250,0.3), rgba(99,102,241,0.12))',
-          iconGlow: 'rgba(167,139,250,0.22)',
-          badge: { text: 'VIP', color: '#a78bfa' },
-          onClick: open(() => setShowVip(true)),
-        },
-        {
-          icon: '🔗',
-          label: mp.inviteFriends.label,
-          description: mp.inviteFriends.desc,
-          iconBg: 'linear-gradient(135deg, rgba(168,85,247,0.3), rgba(236,72,153,0.1))',
-          iconGlow: 'rgba(168,85,247,0.2)',
-          badge: { text: 'HOT', color: '#f472b6' },
-          onClick: open(() => setShowReferral(true)),
-        },
-      ],
-    },
-    {
-      title: mp.sections.account,
-      items: [
-        {
-          icon: '⚙️',
-          label: mp.settings.label,
-          description: mp.settings.desc,
-          iconBg: 'linear-gradient(135deg, rgba(100,116,139,0.3), rgba(71,85,105,0.12))',
-          iconGlow: 'rgba(100,116,139,0.18)',
-          onClick: open(() => setShowSettings(true)),
-        },
-        ...((isOwner || isAdmin) && onEconomyClick ? [{
-          icon: '👑',
-          label: mp.economyAdmin.label,
-          description: mp.economyAdmin.desc,
-          iconBg: 'linear-gradient(135deg, rgba(251,191,36,0.28), rgba(245,158,11,0.1))',
-          iconGlow: 'rgba(251,191,36,0.22)',
-          onClick: open(onEconomyClick),
-        }] : []),
-      ],
-    },
-  ];
+  /** Every destination closes the menu first, then opens. */
+  const open = (fn?: () => void) => () => { closeMoreMenu(); setTimeout(() => fn?.(), 220); };
 
-  let globalIndex = 0;
-  const level = profile?.level ?? 1;
+  const economy = (isOwner || isAdmin) && !!onEconomyClick;
+  const themeHint = themeMode === 'void-neon' ? mp.themeNeon : themeMode === 'graphite' ? mp.themeGraphite : mp.themeGlass;
 
   return (
     <>
-      <AnimatePresence>
-        {morePanelOpen && (
-          <>
-            {/* Backdrop */}
-            <motion.div
-              key="more-backdrop"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
-              className="fixed inset-0 z-[70]"
-              style={{ background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(6px)' }}
-              onClick={closeMoreMenu}
-            />
-
-            {/* Panel */}
-            <motion.div
-              key="more-panel"
-              initial={{ x: '-100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '-100%' }}
-              transition={{ type: 'spring', stiffness: 340, damping: 34 }}
-              className="vm-more-panel fixed top-0 left-0 bottom-0 z-[80] flex flex-col"
-              style={{
-                width: 'min(310px, 88vw)',
-                background: 'var(--panel-bg)',
-                borderRight: '1px solid var(--panel-border)',
-                boxShadow: '12px 0 48px rgba(0,0,0,0.7)',
-                transition: 'background 180ms ease, border-color 180ms ease',
-              }}
-            >
-              {/* Left edge accent */}
-              <div className="absolute top-0 left-0 bottom-0 w-[2px] pointer-events-none"
-                style={{ background: 'var(--vm-panel-left-accent)' }} />
-
-              {/* Header */}
-              <div className="px-4 pb-4 safe-top-plus-3" style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-                <div className="flex items-center justify-between mb-3">
-                  <p className="font-mono text-[11px] uppercase tracking-[0.32em] text-neon-purple/35">{mp.menuTitle}</p>
-                  <button
-                    onClick={closeMoreMenu}
-                    className="w-8 h-8 rounded-xl flex items-center justify-center text-white/25 hover:text-white/55 transition-all active:scale-95"
-                    style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)' }}
-                  >
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-                    </svg>
+      {/* In <body>, so that nothing of the page under it (the New Year lights) can be drawn over the menu. */}
+      {createPortal(
+        <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+          <AnimatePresence>
+            {morePanelOpen && (
+              <motion.div
+                key="more-backdrop"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: still ? 0 : 0.18 }}
+                className="vmm-backdrop"
+                data-testid="menu-backdrop"
+                onClick={closeMoreMenu}
+              />
+            )}
+            {morePanelOpen && (
+              <motion.div
+                key="more-panel"
+                ref={panelRef}
+                initial={{ x: '-100%' }}
+                animate={{ x: 0 }}
+                exit={{ x: '-100%' }}
+                transition={still ? { duration: 0 } : { type: 'spring', stiffness: 340, damping: 34 }}
+                className="vm-more-panel vmk vmm"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="vmm-title"
+                tabIndex={-1}
+                data-testid="menu-panel"
+                data-still={still ? 'true' : undefined}
+              >
+                <div className="vmm-edge" aria-hidden />
+                <header className="vmm-top safe-top-plus-3">
+                  <h2 id="vmm-title">{mp.menuTitle}</h2>
+                  <button type="button" className="vmm-x" onClick={closeMoreMenu} aria-label={mp.close} data-testid="menu-close">
+                    <Icon name="close" size={20} />
                   </button>
-                </div>
+                </header>
 
-                {/* User identity */}
-                <div className="flex items-center gap-3">
-                  <div className="relative flex-shrink-0">
-                    <div
-                      className="w-11 h-11 rounded-2xl overflow-hidden flex items-center justify-center text-xl"
-                      style={{ background: 'var(--vm-avatar-bg)', border: '1px solid var(--vm-avatar-border)' }}
-                    >
-                      {profile?.avatarUrl
-                        ? <img src={profile.avatarUrl} alt="" className="w-full h-full object-cover" />
-                        : <span>{profile?.avatar ?? '👤'}</span>}
-                    </div>
-                    {/* Level pip */}
-                    <div
-                      className="absolute -bottom-1 -right-1 min-w-[18px] h-[18px] rounded-full flex items-center justify-center px-1"
-                      style={{ background: 'var(--vm-level-pip)', boxShadow: `0 0 6px var(--vm-level-pip-shadow)`, fontSize: '10px' }}
-                    >
-                      <span className="font-mono font-black text-white leading-none" style={{ fontSize: '10px' }}>{level}</span>
-                    </div>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-display font-black text-white/90 text-base tracking-wide leading-none truncate">
-                      {profile?.username ?? 'Guest'}
-                    </p>
-                    <p className="font-mono text-[12px] text-white/22 mt-1 truncate">VOID MAFIA</p>
-                  </div>
-                </div>
-              </div>
+                <div className="vmm-body">
+                  {/* A restricted player can still open this menu, so it is the one place an appeal is
+                      reachable from. Renders nothing at all for everyone else. */}
+                  <AppealPanel />
 
-              {/* Scrollable content */}
-              <div className="flex-1 overflow-y-auto px-3 pb-4">
+                  <Hero onProfile={open(onProfileClick)} onHistory={open(() => setShowCoinHistory(true))} onShop={open(onShopClick)} />
 
-                {/* A restricted player can still open this menu, so it is the one
-                    place an appeal is reachable from. Renders nothing at all for
-                    everyone else. */}
-                <AppealPanel />
+                  <nav className="vmm-grid vmm-rise" style={rise(1)} aria-label={mp.navTitle}>
+                    <Tile icon="chat" color="#06b6d4" label={mp.messagesShort} count={unreadDm} onClick={open(onMessagesClick)} />
+                    <Tile icon="users" color="#f0524f" label={mp.clans.label} onClick={open(onClansClick)} />
+                    <Tile icon="trophy" color="#e3a008" label={mp.top.label} onClick={open(onLeaderboardClick)} />
+                    <Tile icon="star" color="#f97316" label={mp.achievements.label} onClick={open(() => setShowAchievements(true))} />
+                    <Tile icon="play" color="#6366f1" label={mp.historyShort} badge="NEW" onClick={open(onReplaysClick)} />
+                    <Tile icon="userPlus" color="#ec4899" label={mp.inviteShort} badge="HOT" onClick={open(() => setShowReferral(true))} />
+                  </nav>
 
-                {/* ── Moderation quick-access (mods only) ── */}
-                {isMod && onModClick && (
-                  <motion.button
-                    initial={{ opacity: 0, y: -6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.08, duration: 0.2 }}
-                    onClick={open(onModClick)}
-                    className="w-full mt-3 flex items-center gap-3 px-3 py-2.5 rounded-2xl transition-all active:scale-[0.98]"
-                    style={{
-                      background: 'linear-gradient(135deg, rgba(239,68,68,0.14), rgba(220,38,38,0.05))',
-                      border: '1px solid rgba(239,68,68,0.28)',
-                      boxShadow: '0 0 18px rgba(239,68,68,0.08)',
-                    }}
-                    onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = 'linear-gradient(135deg, rgba(239,68,68,0.2), rgba(220,38,38,0.08))'; }}
-                    onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = 'linear-gradient(135deg, rgba(239,68,68,0.14), rgba(220,38,38,0.05))'; }}
-                  >
-                    <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 text-base"
-                      style={{ background: 'linear-gradient(135deg, rgba(239,68,68,0.3), rgba(220,38,38,0.12))', boxShadow: '0 0 10px rgba(239,68,68,0.25)' }}>
-                      🛡
-                    </div>
-                    <div className="flex-1 text-left">
-                      <p className="text-sm font-display font-bold text-red-400/90 leading-none">{mp.moderation.label}</p>
-                      <p className="text-[12px] font-mono text-red-400/45 mt-0.5">{mp.moderation.desc}</p>
-                    </div>
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
-                      strokeLinecap="round" strokeLinejoin="round" className="text-red-400/30 flex-shrink-0">
-                      <polyline points="9 18 15 12 9 6" />
-                    </svg>
-                  </motion.button>
-                )}
-
-                {/* ── Quick actions panel (mods only): opens the panel, and brings back the floating shield if it was hidden ── */}
-                {isMod && (
-                  <div className="mt-2 rounded-2xl" style={{ border: '1px solid rgba(255,77,109,0.28)', background: 'rgba(255,77,109,0.07)' }}>
-                    <button
-                      onClick={open(() => useModQuickStore.getState().openPanel())}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 active:scale-[0.98]"
-                      style={{ minHeight: 48 }}
-                    >
-                      <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 text-base" style={{ background: 'rgba(255,77,109,0.2)' }}>🛡</div>
-                      <div className="flex-1 text-left">
-                        <p className="text-sm font-display font-bold leading-none" style={{ color: '#ff8fa3' }}>🛡 მოდ. პანელი</p>
-                        <p className="text-[12px] mt-0.5" style={{ color: 'rgba(255,143,163,0.55)' }}>ჩივილები · ეჭვმიტანილები · სწრაფი ქმედებები</p>
+                  {/* One block for staff: both panels, the floating shield and (admins) the economy page. */}
+                  {(isMod || economy) && (
+                    <Group title={mp.moderation.label} n={2} testId="menu-staff" staff>
+                      <div className="vmm-card">
+                        {isMod && (
+                          <div className="vmm-panels">
+                            <button type="button" onClick={open(() => useModQuickStore.getState().openPanel())} data-testid="menu-quick-panel">
+                              <Icon name="shield" size={22} weight={2} />
+                              <span>{mp.quickPanel}</span>
+                              {openReports > 0 && <span className="vmm-count">{openReports}</span>}
+                            </button>
+                            {onModClick && (
+                              <button type="button" onClick={open(onModClick)} data-testid="menu-full-panel">
+                                <Icon name="settings" size={22} weight={2} />
+                                <span>{mp.fullPanel}</span>
+                              </button>
+                            )}
+                          </div>
+                        )}
+                        {economy && <Row icon="crown" color="#fbbf24" label={mp.economyAdmin.label} onClick={open(onEconomyClick)} />}
+                        {isMod && <SwitchRow icon="shieldCheck" color="#ff6f8a" label={mp.shield} on={!shieldHidden} onChange={v => setShieldHidden(!v)} testId="menu-shield" />}
                       </div>
-                      {(modqCounts?.openReports ?? 0) > 0 && (
-                        <span className="min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold text-white flex items-center justify-center" style={{ background: '#ff4d6d' }}>{modqCounts!.openReports}</span>
-                      )}
-                    </button>
-                    <button
-                      onClick={() => modqSetHidden(!modqHidden)}
-                      className="w-full text-left px-3 pb-2.5 text-[12px]"
-                      style={{ color: 'rgba(255,255,255,0.5)', minHeight: 32 }}
-                    >
-                      {modqHidden ? '👁 მოძრავი 🛡 ღილაკის დაბრუნება' : '🙈 მოძრავი 🛡 ღილაკის დამალვა'}
-                    </button>
-                  </div>
-                )}
+                    </Group>
+                  )}
 
-                {/* ── Audio quick toggles ── */}
-                <div
-                  className="mt-3 mb-1 rounded-2xl px-3"
-                  style={{ background: 'rgba(255,255,255,0.025)', border: '1px solid rgba(255,255,255,0.05)' }}
-                >
-                  <div className="flex items-center justify-between py-2.5">
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-base leading-none opacity-70">🔊</span>
-                      <p className="text-xs font-mono text-white/55">{mp.sfx}</p>
+                  <Group title={mp.gameTitle} n={3}>
+                    <div className="vmm-card">
+                      <Row icon="info" color="#22d3ee" label={mp.howToPlay.label} sub={mp.howSub} onClick={open(() => setShowHowToPlay(true))} />
+                      <Row icon="ticket" color="#e879f9" label={mp.seasonLeaderboard.label} sub={mp.seasonSub} onClick={open(() => setShowSeasonPass(true))} />
                     </div>
-                    <AudioToggle value={sfxEnabled} onChange={toggleSfx} />
-                  </div>
-                  <div className="h-px" style={{ background: 'rgba(255,255,255,0.04)' }} />
-                  <div className="flex items-center justify-between py-2.5">
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-base leading-none opacity-70">📳</span>
-                      <p className="text-xs font-mono text-white/55">სუფრის ვიბრაცია</p>
+                  </Group>
+
+                  <Group title={mp.accountTitle} n={4}>
+                    <div className="vmm-card">
+                      <Row icon="edit" color="#c084fc" label={mp.profileEdit.label} sub={mp.editSub} onClick={open(() => setShowProfileEdit(true))} />
+                      <Row icon="shieldCheck" color="#60a5fa" label={mp.verification} sub={mp.verifySub} badge="VIP" onClick={open(() => setShowVip(true))} />
+                      <Row icon="coin" color="#fbbf24" label={mp.coinHistory.label} sub={mp.historySub} onClick={open(() => setShowCoinHistory(true))} />
                     </div>
-                    <AudioToggle value={fxVibe} onChange={v => setFx({ vibration: v })} />
-                  </div>
-                  <div className="h-px" style={{ background: 'rgba(255,255,255,0.04)' }} />
-                  <div className="flex items-center justify-between py-2.5">
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-base leading-none opacity-70">🎵</span>
-                      <p className="text-xs font-mono text-white/55">{mp.music}</p>
+                  </Group>
+
+                  <Group title={mp.settingsTitle} n={5}>
+                    <div className="vmm-card">
+                      <SwitchRow icon="volume" color="#34d399" label={mp.sfx} on={sfxEnabled} onChange={v => { updateSettings({ sfxEnabled: v }); onSettingsChange(); }} />
+                      <SwitchRow icon="vibrate" color="#38bdf8" label={mp.vibeLabel} on={vibration} onChange={v => setFx({ vibration: v })} />
+                      <SwitchRow icon="music" color="#f472b6" label={mp.music} on={musicEnabled} onChange={v => { updateSettings({ musicEnabled: v }); onSettingsChange(); }} />
+                      <Row icon="settings" color="#94a3b8" label={mp.allSettings} onClick={open(() => setShowSettings(true))} />
                     </div>
-                    <AudioToggle value={musicEnabled} onChange={toggleMusic} />
-                  </div>
-                </div>
-
-                {/* ── Design theme switcher ── */}
-                <div className="mt-3">
-                  <div className="flex items-center gap-2 px-1 mb-2">
-                    <p className="text-[11px] font-mono font-bold uppercase tracking-[0.28em] text-white/18">{mp.design}</p>
-                    <div className="flex-1 h-px" style={{ background: 'rgba(255,255,255,0.04)' }} />
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => updateSettings({ themeMode: 'void-neon' })}
-                      className="flex-1 flex flex-col items-center gap-1.5 py-3 px-2 rounded-2xl transition-all duration-200 active:scale-95"
-                      style={{
-                        background: themeMode === 'void-neon'
-                          ? 'linear-gradient(135deg, rgba(155,0,255,0.18), rgba(0,245,255,0.06))'
-                          : 'rgba(255,255,255,0.03)',
-                        border: themeMode === 'void-neon'
-                          ? '1px solid rgba(155,0,255,0.42)'
-                          : '1px solid rgba(255,255,255,0.07)',
-                        boxShadow: themeMode === 'void-neon' ? '0 0 14px rgba(155,0,255,0.1)' : 'none',
-                      }}
-                    >
-                      <div className="flex gap-1">
-                        <div className="w-2.5 h-2.5 rounded-full" style={{ background: '#9b00ff', boxShadow: '0 0 5px rgba(155,0,255,0.9)' }} />
-                        <div className="w-2.5 h-2.5 rounded-full" style={{ background: '#00f5ff', boxShadow: '0 0 5px rgba(0,245,255,0.9)' }} />
-                        <div className="w-2.5 h-2.5 rounded-full" style={{ background: '#ff00cc', boxShadow: '0 0 5px rgba(255,0,204,0.9)' }} />
+                    <div className="vmm-card vmm-prefs">
+                      <p><span>{mp.design}</span><small>{themeHint}</small></p>
+                      <div className="vmm-themes">
+                        <SegmentedControl<Theme>
+                          label={mp.design}
+                          value={themeMode}
+                          onChange={v => updateSettings({ themeMode: v })}
+                          options={THEMES.map(th => ({
+                            value: th.value,
+                            label: (
+                              <span className="vmm-theme">
+                                <span aria-hidden style={{ background: th.bg, '--a': th.a, '--b': th.b } as CSSProperties}><i /><i /><i /></span>
+                                {th.name}
+                              </span>
+                            ),
+                          }))}
+                        />
                       </div>
-                      <p className="text-[11px] font-mono font-bold tracking-widest uppercase leading-none" style={{ color: themeMode === 'void-neon' ? 'rgba(155,0,255,0.9)' : 'rgba(255,255,255,0.28)' }}>
-                        Void Neon
-                      </p>
-                      <p className="text-[10px] font-mono leading-none" style={{ color: 'rgba(255,255,255,0.18)' }}>{mp.themeNeon}</p>
-                      {themeMode === 'void-neon' && (
-                        <div className="w-3.5 h-3.5 rounded-full flex items-center justify-center" style={{ background: 'rgba(155,0,255,0.28)', border: '1px solid rgba(155,0,255,0.5)', fontSize: '9px', color: 'rgba(155,0,255,0.9)' }}>
-                          ✓
-                        </div>
-                      )}
+                      <p><span>{mp.language}</span></p>
+                      <SegmentedControl<Lang> label={mp.language} value={lang} onChange={setLang} options={LANGS} />
+                    </div>
+                  </Group>
+
+                  <footer className="vmm-foot vmm-rise" style={rise(6)}>
+                    <button type="button" className="vmm-logout" onClick={() => { logout(); closeMoreMenu(); }} data-testid="menu-logout">
+                      <Icon name="logout" size={17} weight={2} />
+                      {mp.logout}
                     </button>
-
-                    <button
-                      onClick={() => updateSettings({ themeMode: 'minimal-glass' })}
-                      className="flex-1 flex flex-col items-center gap-1.5 py-3 px-2 rounded-2xl transition-all duration-200 active:scale-95"
-                      style={{
-                        background: themeMode === 'minimal-glass'
-                          ? 'linear-gradient(135deg, rgba(139,92,246,0.18), rgba(34,211,238,0.06))'
-                          : 'rgba(255,255,255,0.03)',
-                        border: themeMode === 'minimal-glass'
-                          ? '1px solid rgba(139,92,246,0.42)'
-                          : '1px solid rgba(255,255,255,0.07)',
-                        boxShadow: themeMode === 'minimal-glass' ? '0 0 14px rgba(139,92,246,0.1)' : 'none',
-                      }}
-                    >
-                      <div className="flex gap-1">
-                        <div className="w-2.5 h-2.5 rounded-full" style={{ background: 'rgba(255,255,255,0.82)', boxShadow: '0 0 4px rgba(255,255,255,0.4)' }} />
-                        <div className="w-2.5 h-2.5 rounded-full" style={{ background: '#8b5cf6' }} />
-                        <div className="w-2.5 h-2.5 rounded-full" style={{ background: '#22d3ee' }} />
-                      </div>
-                      <p className="text-[11px] font-mono font-bold tracking-widest uppercase leading-none" style={{ color: themeMode === 'minimal-glass' ? 'rgba(139,92,246,0.9)' : 'rgba(255,255,255,0.28)' }}>
-                        Min. Glass
-                      </p>
-                      <p className="text-[10px] font-mono leading-none" style={{ color: 'rgba(255,255,255,0.18)' }}>{mp.themeGlass}</p>
-                      {themeMode === 'minimal-glass' && (
-                        <div className="w-3.5 h-3.5 rounded-full flex items-center justify-center" style={{ background: 'rgba(139,92,246,0.28)', border: '1px solid rgba(139,92,246,0.5)', fontSize: '9px', color: 'rgba(139,92,246,0.9)' }}>
-                          ✓
-                        </div>
-                      )}
-                    </button>
-
-                    <button
-                      onClick={() => updateSettings({ themeMode: 'graphite' })}
-                      className="flex-1 flex flex-col items-center gap-1.5 py-3 px-2 rounded-2xl transition-all duration-200 active:scale-95"
-                      style={{
-                        background: themeMode === 'graphite'
-                          ? 'linear-gradient(135deg, rgba(107,138,253,0.18), rgba(148,163,184,0.06))'
-                          : 'rgba(255,255,255,0.03)',
-                        border: themeMode === 'graphite'
-                          ? '1px solid rgba(107,138,253,0.42)'
-                          : '1px solid rgba(255,255,255,0.07)',
-                        boxShadow: themeMode === 'graphite' ? '0 0 14px rgba(107,138,253,0.1)' : 'none',
-                      }}
-                    >
-                      <div className="flex gap-1">
-                        <div className="w-2.5 h-2.5 rounded-full" style={{ background: '#94a3b8' }} />
-                        <div className="w-2.5 h-2.5 rounded-full" style={{ background: '#6b8afd' }} />
-                        <div className="w-2.5 h-2.5 rounded-full" style={{ background: '#475569' }} />
-                      </div>
-                      <p className="text-[11px] font-mono font-bold tracking-widest uppercase leading-none" style={{ color: themeMode === 'graphite' ? 'rgba(107,138,253,0.95)' : 'rgba(255,255,255,0.28)' }}>
-                        Graphite
-                      </p>
-                      <p className="text-[10px] font-mono leading-none" style={{ color: 'rgba(255,255,255,0.18)' }}>სუფთა & მშვიდი</p>
-                      {themeMode === 'graphite' && (
-                        <div className="w-3.5 h-3.5 rounded-full flex items-center justify-center" style={{ background: 'rgba(107,138,253,0.28)', border: '1px solid rgba(107,138,253,0.5)', fontSize: '9px', color: 'rgba(107,138,253,0.95)' }}>
-                          ✓
-                        </div>
-                      )}
-                    </button>
-                  </div>
+                    <p className="vmm-brand">Void Mafia</p>
+                    <p className="vmm-ver">{CLIENT_VERSION}</p>
+                  </footer>
                 </div>
-
-                {/* ── Language switcher ── */}
-                <div className="mt-3">
-                  <div className="flex items-center gap-2 px-1 mb-2">
-                    <p className="text-[11px] font-mono font-bold uppercase tracking-[0.28em] text-white/18">{mp.language}</p>
-                    <div className="flex-1 h-px" style={{ background: 'rgba(255,255,255,0.04)' }} />
-                  </div>
-                  <div className="flex gap-2">
-                    {([
-                      { id: 'ka', label: 'ქართული', sub: 'Georgian' },
-                      { id: 'en', label: 'English', sub: 'English' },
-                      { id: 'ru', label: 'Русский', sub: 'Russian' },
-                    ] as { id: Lang; label: string; sub: string }[]).map(l => {
-                      const active = lang === l.id;
-                      return (
-                        <button
-                          key={l.id}
-                          onClick={() => setLang(l.id)}
-                          className="flex-1 flex flex-col items-center gap-1.5 py-3 px-1 rounded-2xl transition-all duration-200 active:scale-95"
-                          style={{
-                            background: active
-                              ? 'linear-gradient(135deg, rgba(155,0,255,0.18), rgba(0,245,255,0.06))'
-                              : 'rgba(255,255,255,0.03)',
-                            border: active ? '1px solid rgba(155,0,255,0.42)' : '1px solid rgba(255,255,255,0.07)',
-                            boxShadow: active ? '0 0 14px rgba(155,0,255,0.1)' : 'none',
-                          }}
-                        >
-                          <p className="text-[13px] font-mono font-bold leading-none" style={{ color: active ? 'rgba(200,120,255,0.95)' : 'rgba(255,255,255,0.5)' }}>
-                            {l.label}
-                          </p>
-                          <p className="text-[9px] font-mono uppercase tracking-widest leading-none" style={{ color: 'rgba(255,255,255,0.18)' }}>{l.sub}</p>
-                          {active && (
-                            <div className="w-3.5 h-3.5 rounded-full flex items-center justify-center" style={{ background: 'rgba(155,0,255,0.28)', border: '1px solid rgba(155,0,255,0.5)', fontSize: '9px', color: 'rgba(155,0,255,0.9)' }}>
-                              ✓
-                            </div>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {sections.map(section => (
-                  <div key={section.title}>
-                    <SectionLabel title={section.title} />
-                    {section.items.map(item => {
-                      const idx = globalIndex++;
-                      return <MenuRow key={item.label} item={item} index={idx} />;
-                    })}
-                  </div>
-                ))}
-              </div>
-
-              {/* Footer */}
-              <div className="px-4 pt-3 pb-4" style={{ borderTop: '1px solid rgba(255,255,255,0.04)' }}>
-                <LogOutButton onClose={closeMoreMenu} />
-                <div className="flex items-center justify-between mt-3">
-                  <div className="flex items-center gap-1.5">
-                    <div className="w-1.5 h-1.5 rounded-full bg-neon-green/60" style={{ boxShadow: '0 0 4px rgba(0,255,136,0.5)' }} />
-                    <span className="font-mono text-[11px] text-white/18 tracking-wider uppercase">
-                      {CLIENT_VERSION}
-                    </span>
-                  </div>
-                  <p className="font-mono text-[11px] text-white/10 tracking-[0.2em] uppercase">Void Mafia</p>
-                </div>
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>,
+        document.body,
+      )}
 
       <SettingsPanel open={showSettings} onClose={() => setShowSettings(false)} />
       {showProfileEdit && <ProfileEditPanel onClose={() => setShowProfileEdit(false)} />}

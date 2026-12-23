@@ -5,7 +5,6 @@ import { RoomListItem, Season, ClanPublic, PlayerProfilePublic } from '@/types/i
 import { useGameStore } from '@/store/gameStore';
 import { useAuthStore } from '@/store/authStore';
 import { useSocialStore } from '@/store/socialStore';
-import { MorePanel } from '@/components/ui/MorePanel';
 import { useT } from '@/store/langStore';
 import { useAmbientDrone } from '@/hooks/useAudio';
 import { Button } from '@/components/ui/Button';
@@ -443,7 +442,6 @@ export function RoomsPage({ onOpenClans, onOpenLeaderboard }: { onOpenClans?: ()
       {/* New Year: lights, snow, a tree and a gift behind the page, in season only. */}
       {isMafiaNewYear() && <NewYearLayer phase="day" overNav />}
 
-      <MorePanel />
       <LobbyChatPanel />
 
       <div className="relative z-10 vm-page px-4 pt-7">

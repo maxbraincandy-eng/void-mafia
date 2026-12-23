@@ -20,10 +20,12 @@ export function levelInfo(p: { level?: number; xp?: number }, s?: ProfileSummary
   return { level, xp, max, pct, toNext: max ? 0 : Math.max(0, hi - xp), color: s?.aura?.color ?? levelColor(level), tier: s?.aura?.label ?? null };
 }
 
-export function RingAvatar({ info, avatar, avatarUrl, name, size = 112, badge, online, corner, frame }: {
+export function RingAvatar({ info, avatar, avatarUrl, name, size = 112, badge, online, corner, frame, levelLabel = 'ლეველი' }: {
   info: LevelInfo; avatar: ReactNode; avatarUrl?: string | null; name: string; size?: number;
   /** A frame's own emoji. */
   badge?: string; online?: boolean; corner?: ReactNode;
+  /** The word on the level chip, for screens that are translated. */
+  levelLabel?: string;
   /** The equipped avatar frame or border: a second, inner ring in its colours. */
   frame?: { colors: readonly [string, string]; glow: string; animationClass?: string } | null;
 }) {
@@ -46,7 +48,7 @@ export function RingAvatar({ info, avatar, avatarUrl, name, size = 112, badge, o
       {badge && <span aria-hidden style={{ position: 'absolute', top: -4, right: 0, fontSize: Math.round(size * 0.2) }}>{badge}</span>}
       {online && <span aria-label="ონლაინ" style={{ position: 'absolute', left: 4, top: size - 30, width: 14, height: 14, borderRadius: 99, background: 'var(--vm-success, #34e0a1)', border: '2px solid var(--vm-bg-page, #0a0520)' }} />}
       <span data-testid="pf-level" style={{ position: 'absolute', bottom: 0, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', padding: '2px 11px', borderRadius: 999, fontSize: 12, fontWeight: 800, color: info.color === '#9b00ff' ? '#fff' : '#0b0716', background: info.color, boxShadow: `0 2px 10px ${info.color}66` }}>
-        ლეველი {info.level}
+        {levelLabel} {info.level}
       </span>
       {corner && <div style={{ position: 'absolute', right: -16, bottom: 30 }}>{corner}</div>}
     </div>
