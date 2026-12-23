@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useFxSettings } from '@/store/fxSettings';
@@ -30,20 +30,15 @@ import { fmt } from '@/components/profile/logic';
 import { getBorderById, getFrameById, getNameColorById, nameColorGlow } from '@/constants/cosmetics';
 import { CLIENT_VERSION } from '@/version';
 import type { Res } from '@/types/index';
-import '@/components/profile/player/player.css'; // the ornamented section heading (.pl-h)
+import { CoinArt, Group, Row, SwitchRow, rise, tone } from '@/components/ui/menuKit';
 import './morePanel.css';
-
-/** `--c` colours one tile or row icon; morePanel.css derives the gradient, tint and glow from it. */
-const tone = (c: string) => ({ '--c': c }) as CSSProperties;
-/** Where an entrance starts in the queue (morePanel.css). */
-const rise = (n: number) => ({ '--n': n }) as CSSProperties;
 
 function Tile({ icon, label, color, onClick, badge, count }: {
   icon: IconName; label: string; color: string; onClick: () => void; badge?: string; count?: number;
 }) {
   return (
     <button type="button" className="vmm-tile" style={tone(color)} onClick={onClick}>
-      <span className="vmm-medal"><Icon name={icon} size={24} weight={2} /></span>
+      <span className="vmm-medal"><Icon name={icon} size={23} weight={2} /></span>
       <span className="vmm-tl">{label}</span>
       {!!count && <span className="vmm-count">{count > 99 ? '99+' : count}</span>}
       {badge && !count && <span className="vmm-tag">{badge}</span>}
@@ -51,51 +46,34 @@ function Tile({ icon, label, color, onClick, badge, count }: {
   );
 }
 
-function RowText({ label, sub }: { label: string; sub?: string }) {
-  return <span className="vmm-rl"><b>{label}</b>{sub && <small>{sub}</small>}</span>;
-}
-
-function Row({ icon, label, sub, color, onClick, badge }: { icon: IconName; label: string; sub?: string; color: string; onClick: () => void; badge?: string }) {
+/** The name on one line, its badge right after it: the type shrinks to fit, and only then is the name cut. */
+function FitName({ name, color, shadow, badge }: { name: string; color?: string; shadow?: string; badge: ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const room = el?.closest('.vmm-who');
+    if (!el || !room) return;
+    let alive = true;
+    const fit = () => {
+      if (!alive) return;
+      el.style.fontSize = '';
+      // Measured on the text itself: scrollWidth is rounded, and half a pixel too many already draws the "…".
+      const text = document.createRange();
+      text.selectNodeContents(el);
+      const over = () => text.getBoundingClientRect().width > el.getBoundingClientRect().width + 0.1;
+      for (let size = parseFloat(getComputedStyle(el).fontSize); over() && size > 15; ) el.style.fontSize = `${--size}px`;
+    };
+    fit();
+    void document.fonts?.ready.then(fit);
+    const watch = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : null;
+    watch?.observe(room);
+    return () => { alive = false; watch?.disconnect(); };
+  }, [name, badge !== null]);
   return (
-    <button type="button" className="vmm-row" style={tone(color)} onClick={onClick}>
-      <span className="vmm-ic"><Icon name={icon} size={20} weight={2} /></span>
-      <RowText label={label} sub={sub} />
-      {badge && <span className="vmm-tag" data-inline>{badge}</span>}
-      <Icon name="chevronRight" size={16} weight={2} className="vmm-chev" />
-    </button>
-  );
-}
-
-/** A settings row whose whole width is the switch. */
-function SwitchRow({ icon, label, color, on, onChange, testId }: { icon: IconName; label: string; color: string; on: boolean; onChange: (v: boolean) => void; testId?: string }) {
-  return (
-    <button type="button" role="switch" aria-checked={on} className="vmm-row" style={tone(color)} onClick={() => onChange(!on)} data-testid={testId}>
-      <span className="vmm-ic"><Icon name={icon} size={20} weight={2} /></span>
-      <RowText label={label} />
-      <span className="vmm-sw" aria-hidden />
-    </button>
-  );
-}
-
-/** A section: the player sheet's ornamented heading over one card. */
-function Group({ title, n, children, testId, staff }: { title: string; n: number; children: ReactNode; testId?: string; staff?: boolean }) {
-  return (
-    <section className="vmm-group vmm-rise" style={rise(n)} data-testid={testId} data-staff={staff ? 'true' : undefined}>
-      <h3 className="pl-h">{title}</h3>
-      {children}
-    </section>
-  );
-}
-
-function CoinArt() {
-  return (
-    <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden className="vmm-coin">
-      <circle cx="16" cy="16" r="14" fill="#c8901c" />
-      <circle cx="16" cy="16" r="13.2" fill="none" stroke="#ffe9a8" strokeWidth="1.6" />
-      <circle cx="16" cy="16" r="9.500" fill="#ffd45a" />
-      <path d="M16 9.500l1.900 4.100 4.500.600-3.300 3.100.800 4.500-3.900-2.200-3.900 2.200.800-4.500-3.300-3.100 4.500-.600z" fill="#a8730f" />
-      <path d="M7.500 11a10 10 0 017-5.500" fill="none" stroke="#fff6cf" strokeWidth="1.800" strokeLinecap="round" />
-    </svg>
+    <span className="vmm-name">
+      <b ref={ref} style={{ color, textShadow: shadow }}>{name}</b>
+      {badge}
+    </span>
   );
 }
 
@@ -133,15 +111,12 @@ function Hero({ onProfile, onHistory, onShop }: { onProfile: () => void; onHisto
       </div>
 
       <button type="button" className="vmm-id" onClick={onProfile} aria-label={`${mp.openProfile}: ${profile?.username ?? mp.guest}`} data-testid="menu-profile">
-        <RingAvatar info={info} avatar={profile?.avatar ?? '👤'} avatarUrl={profile?.avatarUrl} name={profile?.username ?? mp.guest} size={98}
+        <RingAvatar info={info} avatar={profile?.avatar ?? '👤'} avatarUrl={profile?.avatarUrl} name={profile?.username ?? mp.guest} size={92}
           levelLabel={mp.level} badge={border ? undefined : frame?.badge} frame={border ?? frame} />
         <span className="vmm-who">
-          <span className="vmm-name">
-            <b style={{ color: nameColor ?? (profile?.isModerator ? 'var(--vm-success, #34e0a1)' : undefined), textShadow: nameColorGlow(nameColor) }}>
-              {profile?.username ?? mp.guest}
-            </b>
-            {tierMark && <VerifiedBadge size={18} tone={tierMark === 'owner' ? 'owner' : 'staff'} />}
-          </span>
+          <FitName name={profile?.username ?? mp.guest} shadow={nameColorGlow(nameColor)}
+            color={nameColor ?? (profile?.isModerator ? 'var(--vm-success, #34e0a1)' : undefined)}
+            badge={tierMark ? <VerifiedBadge size={18} tone={tierMark === 'owner' ? 'owner' : 'staff'} /> : null} />
           {rank && <span className="vmm-rank">{rank}</span>}
           <span className="vmm-xp">
             <b>{fmt(info.xp)} XP</b> · {info.max ? mp.maxLevel : mp.xpLeft.replace('{n}', fmt(info.toNext))}
@@ -173,8 +148,6 @@ interface MorePanelProps {
   onEconomyClick?: () => void;
   onShopClick?: () => void;
   onReplaysClick?: () => void;
-  onClansClick?: () => void;
-  onLeaderboardClick?: () => void;
   onMessagesClick?: () => void;
   onProfileClick?: () => void;
   onModClick?: () => void;
@@ -193,7 +166,7 @@ const THEMES: { value: Theme; name: string; bg: string; a: string; b: string }[]
   { value: 'graphite', name: 'Graphite', bg: 'linear-gradient(160deg, #2b303c, #0b0d12 80%)', a: '#6b8afd', b: '#94a3b8' },
 ];
 
-export function MorePanel({ isOwner = false, isAdmin = false, isMod = false, onEconomyClick, onShopClick, onReplaysClick, onClansClick, onLeaderboardClick, onMessagesClick, onProfileClick, onModClick }: MorePanelProps) {
+export function MorePanel({ isOwner = false, isAdmin = false, isMod = false, onEconomyClick, onShopClick, onReplaysClick, onMessagesClick, onProfileClick, onModClick }: MorePanelProps) {
   const { morePanelOpen, closeMoreMenu } = useSocialStore();
   const unreadDm = useSocialStore(s => s.unreadDmCount);
   const openReports = useModQuickStore(st => st.counts?.openReports ?? 0);
@@ -293,8 +266,6 @@ export function MorePanel({ isOwner = false, isAdmin = false, isMod = false, onE
 
                   <nav className="vmm-grid vmm-rise" style={rise(1)} aria-label={mp.navTitle}>
                     <Tile icon="chat" color="#06b6d4" label={mp.messagesShort} count={unreadDm} onClick={open(onMessagesClick)} />
-                    <Tile icon="users" color="#f0524f" label={mp.clans.label} onClick={open(onClansClick)} />
-                    <Tile icon="trophy" color="#e3a008" label={mp.top.label} onClick={open(onLeaderboardClick)} />
                     <Tile icon="star" color="#f97316" label={mp.achievements.label} onClick={open(() => setShowAchievements(true))} />
                     <Tile icon="play" color="#6366f1" label={mp.historyShort} badge="NEW" onClick={open(onReplaysClick)} />
                     <Tile icon="userPlus" color="#ec4899" label={mp.inviteShort} badge="HOT" onClick={open(() => setShowReferral(true))} />

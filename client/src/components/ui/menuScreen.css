@@ -1,0 +1,104 @@
+/* The screens the side menu opens (menuKit.tsx <Screen>): coin history, season pass, settings. They share the menu's
+   look (morePanel.css); here are the screen itself and what only these need. Above the menu (80), the player sheet
+   (860) and the season lights (40); the gift centre (4900) still opens over them. */
+.vms-scrim { position: fixed; inset: 0; z-index: 889; background: rgba(0,0,0,.66); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.vmk.vmm.vms { z-index: 890; width: 100%; right: 0; margin: 0 auto; border: 0; box-shadow: none; background: radial-gradient(120% 34% at 50% 0%, var(--ui-accent-soft), transparent 70%), var(--vm-bg-page, #0a0815); }
+@media (min-width: 640px) { .vmk.vmm.vms { width: 480px; top: 24px; bottom: 24px; border-radius: 28px; overflow: hidden; border: 1px solid var(--vm-hairline-strong, rgba(255,255,255,.14)); box-shadow: 0 30px 80px rgba(0,0,0,.6); } }
+/* The floating moderator shield would lie on top of the rows. */
+body:has(.vms) [data-testid="modq-float"] { display: none; }
+
+.vmm div.vmm-row:hover { background: transparent; }
+.vmm .vmm-row:disabled { opacity: .55; }
+.vms-note { margin: 0; text-align: center; font-size: 12px; font-weight: 600; line-height: 1.5; color: var(--vm-text-3, #8b93ad); }
+
+.vmm .vms-ghost, .vmm .vms-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 16px; border-radius: 999px; font-size: 13.5px; font-weight: 800; line-height: 1.25; }
+.vmm .vms-ghost { color: var(--vm-text, #fff); background: var(--vm-surface-3, rgba(255,255,255,.06)); border: 1px solid var(--vm-hairline-strong, rgba(255,255,255,.16)); }
+.vmm .vms-ghost[data-bad] { color: var(--vm-danger, #ff6f8a); border-color: rgba(255,77,109,.34); }
+.vmm .vms-primary { color: #fff; background: linear-gradient(150deg, var(--ui-accent), #5e5ce6); border: 1px solid rgba(255,255,255,.22); }
+.vmm .vms-primary[data-bad] { background: linear-gradient(150deg, #ff5c77, #c81e47); }
+.vmm .vms-primary:disabled { opacity: .45; cursor: default; }
+.vmm .vms-ghost > svg, .vmm .vms-primary > svg { flex-shrink: 0; }
+.vms-actions { display: flex; gap: 8px; }
+.vms-actions > button { flex: 1; }
+
+/* ── Wallet ── */
+.vms-wallet { padding: 16px 14px 14px; }
+.vms-wallet .art { background: radial-gradient(90% 120% at 88% 0%, rgba(255,200,58,.42), transparent 62%), linear-gradient(135deg, #3a2606 0%, #120c14 72%); }
+.vms-wallet .vmm-cover svg { opacity: .55; }
+.vms-balance { position: relative; display: flex; align-items: center; gap: 14px; }
+.vms-balance .vmm-coin { width: 58px; height: 58px; }
+.vms-balance > div { min-width: 0; }
+.vms-balance small { display: block; font-size: 13px; font-weight: 700; color: rgba(255,226,150,.8); }
+.vms-balance b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 40px; font-weight: 900; line-height: 1.15; color: #ffd45e; font-variant-numeric: tabular-nums; }
+.vms-totals { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.vms-totals > div { min-width: 0; padding: 9px 12px; border-radius: 16px; background: rgba(9,6,20,.55); border: 1px solid rgba(255,255,255,.1); }
+.vms-totals small { display: block; font-size: 12px; font-weight: 700; color: rgba(255,255,255,.68); }
+.vms-totals b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 19px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.vms-totals [data-dir="in"] b { color: #4ce6b0; }
+.vms-totals [data-dir="out"] b { color: #ff7a90; }
+.vms-wallet .vms-note { position: relative; margin-top: 7px; color: rgba(255,255,255,.55); }
+.vms-wallet .vmm-wallet > button { flex: 1; }
+.vms-wallet .vmm-wallet .vms-ghost { min-height: 50px; color: #fff; background: rgba(9,6,20,.55); border-color: rgba(255,255,255,.2); }
+.vmm .vms-filter .vmk-seg { border-radius: 999px; }
+.vmm .vms-filter .vmk-seg button { min-height: 44px; border-radius: 999px; padding: 0 4px; font-size: 13.5px; }
+.vmm .vms-tx { cursor: default; padding-top: 9px; padding-bottom: 9px; }
+.vms-tx .vmm-rl b { font-size: 14px; overflow-wrap: anywhere; }
+.vms-tx .vmm-rl small { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.vms-amount { flex-shrink: 0; font-size: 17px; font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vms-amount[data-dir="in"] { color: var(--vm-success, #34e0a1); }
+.vms-amount[data-dir="out"] { color: var(--vm-danger, #ff6f8a); }
+.vms-state { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 40px 20px; text-align: center; color: var(--vm-text-3, #8b93ad); }
+.vms-state b { font-size: 16px; color: var(--vm-text, #fff); }
+.vms-state small { font-size: 13px; line-height: 1.5; max-width: 30ch; }
+.vms-state .vmm-coin { width: 60px; height: 60px; }
+.vms-skel { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 14px; }
+.vms-skel i, .vms-skel b { display: block; border-radius: 12px; background: linear-gradient(90deg, rgba(255,255,255,.05), rgba(255,255,255,.11), rgba(255,255,255,.05)); background-size: 200% 100%; animation: vms-skel 1.3s linear infinite; }
+.vms-skel i { width: 36px; height: 36px; }
+.vms-skel span { flex: 1; display: flex; flex-direction: column; gap: 7px; }
+.vms-skel b { height: 10px; width: 62%; border-radius: 5px; }
+.vms-skel b + b { width: 36%; }
+@keyframes vms-skel { to { background-position: -200% 0; } }
+
+/* ── Season pass ── */
+.vms-season { padding: 22px 16px 20px; }
+.vms-season .art { background: radial-gradient(90% 100% at 50% 0%, rgba(168,85,247,.5), transparent 66%), radial-gradient(70% 90% at 0% 100%, rgba(34,211,238,.2), transparent 70%), linear-gradient(160deg, #241046 0%, #0d0a1c 75%); }
+.vms-hero { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.vms-emblem { width: 72px; height: 72px; display: grid; place-items: center; margin-bottom: 10px; border-radius: 24px; color: #fff; background: linear-gradient(150deg, #a855f7, #4c1d95); border: 1px solid rgba(255,255,255,.3); box-shadow: 0 10px 30px rgba(168,85,247,.5), inset 0 1px 0 rgba(255,255,255,.4); }
+.vms-season .vmm-rank { --pl: #ffd45e; }
+.vms-hero h3 { margin: 10px 0 0; font-size: 30px; font-weight: 900; line-height: 1.2; }
+.vms-sub { margin: 2px 0 0; font-size: 15px; font-weight: 800; color: #d8b4fe; }
+.vms-lead { margin: 10px 0 0; max-width: 32ch; font-size: 13.5px; font-weight: 600; line-height: 1.55; color: rgba(255,255,255,.76); }
+.vmm .vms-tier { cursor: default; }
+.vms-tier .vmm-rl b { font-size: 14.5px; overflow-wrap: anywhere; }
+.vmm-card[data-gold] { border-color: rgba(255,206,92,.3); background: radial-gradient(90% 60% at 100% 0%, rgba(255,200,58,.12), transparent 70%), linear-gradient(180deg, rgba(255,255,255,.055), rgba(255,255,255,.024)); }
+
+/* ── Settings ── */
+.vms-control { padding: 8px 14px 12px; }
+.vms-control-head { display: flex; align-items: center; gap: 12px; min-height: 40px; margin-bottom: 8px; }
+.vmm .vms-control .vmk-seg button { min-height: 44px; font-size: 13.5px; padding: 0 4px; }
+.vms-range { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 6px; margin: 19px 0; border-radius: 3px; cursor: pointer; background: linear-gradient(var(--ui-accent), var(--ui-accent)) left / 0 100% no-repeat, rgba(255,255,255,.14); }
+/* The line is thin; the finger gets 44px. */
+.vms-range::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 2px 8px rgba(0,0,0,.5); }
+.vms-range::-moz-range-thumb { width: 28px; height: 28px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 2px 8px rgba(0,0,0,.5); }
+.vmm .vms-input { width: 100%; min-width: 0; min-height: 48px; padding: 0 14px; border-radius: 14px; font-size: 16px; outline: none; color: var(--vm-text, #fff); background: var(--vm-surface-3, rgba(255,255,255,.06)); border: 1px solid var(--vm-hairline-strong, rgba(255,255,255,.16)); user-select: text; -webkit-user-select: text; }
+.vmm .vms-input:focus { border-color: var(--ui-accent); }
+.vmm .vms-area { display: block; padding: 11px 14px; resize: none; line-height: 1.45; }
+.vms-count { margin: 4px 2px 0; text-align: right; font-size: 11.5px; color: var(--vm-text-3, #8b93ad); }
+.vms-form { display: flex; flex-direction: column; gap: 8px; padding: 2px 14px 14px; }
+.vms-msg { margin: 0; font-size: 13px; font-weight: 700; line-height: 1.4; color: var(--vm-success, #34e0a1); }
+.vms-msg[data-bad] { color: var(--vm-danger, #ff6f8a); }
+.vms-caption { margin: 0; padding: 12px 14px 4px; font-size: 12.5px; font-weight: 800; color: var(--vm-text-3, #8b93ad); }
+.vmm-card > .vms-caption + * { border-top: 0; }
+.vmm .vms-account { cursor: default; }
+.vmm .vms-account > button { flex-shrink: 0; min-height: 44px; padding: 0 14px; }
+.vmm .vms-reset { align-self: center; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 22px; border-radius: 999px; font-size: 13.5px; font-weight: 700; background: transparent; border: 1px solid var(--vm-hairline, rgba(255,255,255,.1)); color: var(--vm-text-3, #8b93ad); }
+/* The question before a reset, inside a kit window. */
+.vmk.vmm.vms-ask { position: static; display: flex; width: auto; flex-direction: column; gap: 14px; padding: 0 0 14px; background: transparent; border: 0; box-shadow: none; }
+.vms-ask p { margin: 0; font-size: 14.5px; line-height: 1.5; }
+
+@media (max-width: 359px) {
+  .vms-balance b { font-size: 34px; }
+  .vms-control, .vms-form { padding-left: 11px; padding-right: 11px; }
+  .vmm .vms-account { gap: 8px; }
+  .vmm .vms-account > button { padding: 0 11px; font-size: 12.5px; }
+}

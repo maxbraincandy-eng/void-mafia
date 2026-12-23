@@ -691,8 +691,6 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
         onEconomyClick={() => { setDirection(1); setPage('economy'); }}
         onShopClick={onOpenShop}
         onReplaysClick={() => { setInitialReplayId(undefined); setDirection(1); setPage('replays'); }}
-        onClansClick={() => navigate('clans')}
-        onLeaderboardClick={() => navigate('leaderboard')}
         onMessagesClick={openDmList}
         onProfileClick={() => navigate('profile')}
         onModClick={() => useModQuickStore.getState().setFull(true)}

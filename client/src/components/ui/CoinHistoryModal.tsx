@@ -1,185 +1,185 @@
-import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { emitWithAck } from '@/lib/socket';
-import type { CoinTransaction, TxType } from '@/types/index';
-
-type Res<T> = { ok: true; data: T } | { ok: false; error: string };
-
-const TX_CONFIG: Partial<Record<TxType, { icon: string; positiveColor: string; negativeColor: string; bg: string; label: string }>> = {
-  grant:         { icon: '🪙', positiveColor: 'text-amber-400',  negativeColor: 'text-amber-400',  bg: 'rgba(255,180,0,0.10)',   label: 'Granted' },
-  deduct:        { icon: '↓',  positiveColor: 'text-red-400',    negativeColor: 'text-red-400',    bg: 'rgba(255,60,60,0.09)',   label: 'Deducted' },
-  gift_sent:     { icon: '🎁', positiveColor: 'text-neon-pink',  negativeColor: 'text-neon-pink',  bg: 'rgba(255,0,204,0.09)',   label: 'Gift Sent' },
-  gift_received: { icon: '🎁', positiveColor: 'text-neon-cyan',  negativeColor: 'text-neon-cyan',  bg: 'rgba(0,229,255,0.09)',   label: 'Gift' },
-  daily_reward:  { icon: '☀️', positiveColor: 'text-yellow-400', negativeColor: 'text-yellow-400', bg: 'rgba(255,210,0,0.09)',   label: 'Daily Reward' },
-  refund:        { icon: '↩',  positiveColor: 'text-neon-green', negativeColor: 'text-neon-green', bg: 'rgba(0,255,128,0.09)',   label: 'Refund' },
-};
-
-const FALLBACK_CFG = { icon: '·', positiveColor: 'text-white/50', negativeColor: 'text-white/50', bg: 'rgba(255,255,255,0.05)', label: '' };
+import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { CoinShopModal } from '@/components/ui/CoinShopModal';
+import { CoinArt, Group, Screen, rise, tone } from '@/components/ui/menuKit';
+import { Icon, SegmentedControl } from '@/components/ui/kit';
+import { Ornament } from '@/components/profile/player/cover';
+import { fmt, itemName } from '@/components/profile/logic';
+import { useAuthStore } from '@/store/authStore';
+import { useGiftStore } from '@/store/giftStore';
+import { useLangStore, useT } from '@/store/langStore';
+import { emitWithAck, socket } from '@/lib/socket';
+import { giftNameKa } from '@/lib/giftLogic';
+import type { CoinTransaction, Res, TxType } from '@/types/index';
+import { byDay, byFlow, describeTx, goodsName, isGeorgian, totals, type Flow, type TxIcon } from './coinText';
 
 interface Props {
   open: boolean;
   onClose: () => void;
 }
 
+const COLOR: Record<TxIcon, string> = {
+  sun: '#f59e0b', gift: '#ec4899', bag: '#8b5cf6', refresh: '#10b981', coin: '#eab308', trophy: '#f97316',
+  crown: '#fbbf24', userPlus: '#06b6d4', star: '#60a5fa', gamepad: '#34d399', shield: '#ef4444', mic: '#f472b6',
+};
+const KA_MONTHS = ['იანვარი', 'თებერვალი', 'მარტი', 'აპრილი', 'მაისი', 'ივნისი', 'ივლისი', 'აგვისტო', 'სექტემბერი', 'ოქტომბერი', 'ნოემბერი', 'დეკემბერი'];
+const fill = (s: string, params: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(params[k] ?? ''));
+
+/** The wallet: the balance, what came in and what went out, day by day. */
 export function CoinHistoryModal({ open, onClose }: Props) {
-  const [txs, setTxs]       = useState<CoinTransaction[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError]    = useState<string | null>(null);
+  const t = useT().wallet;
+  const lang = useLangStore(s => s.lang);
+  const profileId = useAuthStore(s => s.profile?.id ?? '');
+  const [txs, setTxs] = useState<CoinTransaction[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
+  const [flow, setFlow] = useState<Flow>('all');
+  const [shop, setShop] = useState(false);
+
+  const load = useCallback(async () => {
+    setFailed(false);
+    try {
+      const [list, coins] = await Promise.all([
+        emitWithAck<Record<string, never>, Res<CoinTransaction[]>>('coins:transactions', {}),
+        emitWithAck<null, Res<{ coins: number }>>('coins:balance').catch(() => null),
+      ]);
+      if (coins?.ok) setBalance(coins.data.coins);
+      if (list.ok) setTxs(list.data); else setFailed(true);
+    } catch { setFailed(true); }
+  }, []);
 
   useEffect(() => {
     if (!open) return;
-    setLoading(true);
-    setError(null);
-    emitWithAck<Record<string, never>, Res<CoinTransaction[]>>('coins:transactions', {})
-      .then(res => {
-        if (res.ok) {
-          setTxs(res.data);
-          if (res.data.length > 0) setBalance(res.data[0]!.balanceAfter);
-        } else {
-          setError(res.error);
-        }
-      })
-      .catch(() => setError('Connection error — please try again.'))
-      .finally(() => setLoading(false));
-  }, [open]);
+    setFlow('all');
+    setTxs(null); // never yesterday's list under today's balance
+    void load();
+    // A purchase, a gift or the day's coins while the screen is open: the balance and the list follow.
+    const on = ({ coins }: { coins: number }) => { setBalance(coins); void load(); };
+    socket.on('coins:updated' as any, on);
+    return () => { socket.off('coins:updated' as any, on); };
+  }, [open, load]);
+
+  const dayName = (day: number) => {
+    const d = new Date(day), now = new Date();
+    const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - day) / 86_400_000);
+    if (days === 0) return t.today;
+    if (days === 1) return t.yesterday;
+    const year = d.getFullYear() === now.getFullYear() ? '' : ` ${d.getFullYear()}`;
+    if (lang === 'ka') return `${d.getDate()} ${KA_MONTHS[d.getMonth()]}${year}`;
+    return d.toLocaleDateString(lang, { day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}) });
+  };
+  const hhmm = (ts: number) => { const d = new Date(ts), p = (n: number) => String(n).padStart(2, '0'); return `${p(d.getHours())}:${p(d.getMinutes())}`; };
+
+  /** Title and, for a note of somebody's own that is not in Georgian, the note under it. */
+  const text = (tx: CoinTransaction) => {
+    const d = describeTx(tx);
+    const type = t.type[tx.type as TxType] ?? t.type.grant;
+    if (!d.key) return { icon: d.icon, title: d.raw && isGeorgian(d.raw) ? d.raw : type, note: d.raw && !isGeorgian(d.raw) ? d.raw : '' };
+    const p = { ...d.params };
+    if (p.name) {
+      p.name = d.key === 'giftTo' ? (lang === 'ka' ? giftNameKa(p.name) : p.name)
+        : p.itemId && lang === 'ka' && itemName({ id: p.itemId, name: p.name }) !== p.name ? itemName({ id: p.itemId, name: p.name })
+        : d.key === 'league' || d.key === 'liveSent' ? p.name : goodsName(p.name, lang);
+    }
+    return { icon: d.icon, title: fill(t.tx[d.key], p), note: d.key === 'giftTo' ? type : '' };
+  };
+
+  const list = failed ? [] : txs ?? [];
+  const sum = totals(list);
+  const shown = byFlow(list, flow);
 
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
-          className="fixed inset-0 z-[880] flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm px-0 sm:px-4 pb-0"
-          onClick={onClose}
-        >
-          <motion.div
-            initial={{ y: '100%' }}
-            animate={{ y: 0 }}
-            exit={{ y: '100%' }}
-            transition={{ type: 'spring', stiffness: 320, damping: 32 }}
-            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl overflow-hidden flex flex-col"
-            style={{
-              background: 'rgba(6,3,18,0.98)',
-              border: '1px solid rgba(255,180,0,0.14)',
-              boxShadow: '0 -8px 60px rgba(255,180,0,0.06)',
-              maxHeight: '80vh',
-            }}
-            onClick={e => e.stopPropagation()}
-          >
-            {/* Header */}
-            <div className="flex items-center justify-between px-5 pt-5 pb-4 border-b border-white/6 flex-shrink-0">
-              <div>
-                <p className="font-mono text-[12px] uppercase tracking-[0.25em] text-amber-400/50 mb-0.5">Wallet</p>
-                <div className="flex items-center gap-2">
-                  <h2 className="font-display font-bold text-white text-base">Coin History</h2>
-                  {balance !== null && (
-                    <span
-                      className="font-mono text-xs text-amber-400 px-2 py-0.5 rounded-full"
-                      style={{ background: 'rgba(255,180,0,0.12)', border: '1px solid rgba(255,180,0,0.25)' }}
-                    >
-                      {balance.toLocaleString()} 🪙
+    <>
+      <Screen open={open} onClose={() => { if (!shop) onClose(); }} title={t.title} testId="coin-history">
+        <section className="vmm-pass vms-wallet vmm-rise" style={rise(0)}>
+          <div className="vmm-cover" aria-hidden><div className="art" /><Ornament color="#ffd45e" /><i /></div>
+          <div className="vms-balance">
+            <CoinArt />
+            <div>
+              <small>{t.balance}</small>
+              <b data-testid="wallet-balance">{balance == null ? '—' : fmt(balance)}</b>
+            </div>
+          </div>
+          {list.length > 0 && (
+            <>
+              <div className="vms-totals">
+                <div data-dir="in"><small>{t.income}</small><b>+{fmt(sum.income)}</b></div>
+                <div data-dir="out"><small>{t.expense}</small><b>−{fmt(sum.expense)}</b></div>
+              </div>
+              <p className="vms-note">{fill(t.recent, { n: list.length })}</p>
+            </>
+          )}
+          <div className="vmm-wallet">
+            <button type="button" className="vmm-shop" onClick={() => setShop(true)} data-testid="wallet-shop">
+              <Icon name="bag" size={20} weight={2.2} /><span>{t.shop}</span>
+            </button>
+            <button type="button" className="vms-ghost" onClick={() => useGiftStore.getState().openCenter()} data-testid="wallet-gifts">
+              <Icon name="gift" size={20} weight={2} /><span>{t.gifts}</span>
+            </button>
+          </div>
+        </section>
+
+        {list.length > 0 && (
+          <div className="vms-filter vmm-rise" style={rise(1)}>
+            <SegmentedControl<Flow> label={t.title} value={flow} onChange={setFlow}
+              options={[{ value: 'all', label: t.all }, { value: 'in', label: t.income }, { value: 'out', label: t.expense }]} />
+          </div>
+        )}
+
+        {txs === null && !failed && (
+          <div className="vmm-card" aria-busy="true" data-testid="wallet-loading">
+            {[0, 1, 2, 3].map(i => <div key={i} className="vms-skel"><i /><span><b /><b /></span></div>)}
+          </div>
+        )}
+
+        {failed && (
+          <div className="vms-state" role="alert">
+            <Icon name="wifiOff" size={34} />
+            <b>{t.error}</b>
+            <button type="button" className="vms-ghost" onClick={() => void load()}><Icon name="refresh" size={18} weight={2} />{t.retry}</button>
+          </div>
+        )}
+
+        {txs !== null && !failed && shown.length === 0 && (
+          <div className="vms-state" data-testid="wallet-empty">
+            <CoinArt />
+            <b>{list.length ? t.emptyFiltered : t.empty}</b>
+            {!list.length && <small>{t.emptyHint}</small>}
+          </div>
+        )}
+
+        {!failed && byDay(shown).map((g, i) => (
+          <Group key={g.day} title={dayName(g.day)} n={Math.min(i + 2, 6)}>
+            <div className="vmm-card">
+              {g.rows.map(tx => {
+                const x = text(tx);
+                const plus = tx.amount >= 0;
+                return (
+                  <div key={tx.id} className="vmm-row vms-tx" style={tone(COLOR[x.icon])} data-testid="wallet-row">
+                    <span className="vmm-ic"><Icon name={x.icon} size={20} weight={2} /></span>
+                    <span className="vmm-rl">
+                      <b>{x.title}</b>
+                      {x.note && <small>{x.note}</small>}
+                      <small>{hhmm(tx.createdAt)} · {fill(t.after, { n: fmt(tx.balanceAfter) })}</small>
                     </span>
-                  )}
-                </div>
-              </div>
-              <button
-                onClick={onClose}
-                className="w-8 h-8 rounded-xl flex items-center justify-center text-white/30 hover:text-white/60 transition-colors"
-                style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}
-              >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              </button>
+                    <span className="vms-amount" data-dir={plus ? 'in' : 'out'}>{plus ? '+' : '−'}{fmt(Math.abs(tx.amount))}</span>
+                  </div>
+                );
+              })}
             </div>
+          </Group>
+        ))}
 
-            {/* Transaction list */}
-            <div className="flex-1 overflow-y-auto">
-              {loading && (
-                <div className="flex justify-center py-12">
-                  <div className="w-6 h-6 border-2 border-amber-400/30 border-t-amber-400 rounded-full animate-spin" />
-                </div>
-              )}
+        {!failed && list.length > 0 && <p className="vms-note">{fill(t.shown, { n: list.length })}</p>}
+      </Screen>
 
-              {!loading && error && (
-                <div className="text-center py-10">
-                  <p className="font-mono text-sm text-red-400/60 mb-3">{error}</p>
-                  <button
-                    onClick={() => { setLoading(true); setError(null); }}
-                    className="font-mono text-[12px] uppercase tracking-widest text-neon-cyan/60 hover:text-neon-cyan transition-colors"
-                  >
-                    Retry
-                  </button>
-                </div>
-              )}
-
-              {!loading && !error && txs.length === 0 && (
-                <div className="text-center py-14">
-                  <p className="text-4xl mb-3">🪙</p>
-                  <p className="font-mono text-sm text-white/20">No transactions yet.</p>
-                </div>
-              )}
-
-              {!loading && !error && txs.length > 0 && (
-                <div>
-                  {txs.map((tx, i) => {
-                    const cfg = TX_CONFIG[tx.type] ?? FALLBACK_CFG;
-                    const isPositive = tx.amount >= 0;
-                    const amountColor = isPositive ? cfg.positiveColor : cfg.negativeColor;
-                    return (
-                      <div
-                        key={tx.id}
-                        className="flex items-center gap-3 px-4 py-3"
-                        style={{ borderBottom: i < txs.length - 1 ? '1px solid rgba(255,255,255,0.04)' : 'none' }}
-                      >
-                        <div
-                          className="w-9 h-9 rounded-xl flex items-center justify-center text-base flex-shrink-0"
-                          style={{ background: cfg.bg, border: '1px solid rgba(255,255,255,0.07)' }}
-                        >
-                          {cfg.icon}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="font-mono text-[11px] text-white/65 truncate leading-tight">
-                            {tx.description || cfg.label}
-                          </p>
-                          <p className="font-mono text-[12px] text-white/22 mt-0.5">
-                            {new Date(tx.createdAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                            <span className="mx-1 text-white/15">·</span>
-                            <span className="text-amber-400/40">{tx.balanceAfter.toLocaleString()} 🪙</span>
-                          </p>
-                        </div>
-                        <div className="text-right flex-shrink-0">
-                          <p className={`font-display font-bold text-sm ${amountColor}`}>
-                            {isPositive ? '+' : ''}{tx.amount.toLocaleString()}
-                          </p>
-                          <p className="font-mono text-[12px] text-white/20 uppercase tracking-wider mt-0.5">
-                            {cfg.label || tx.type}
-                          </p>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {/* Footer */}
-            {txs.length > 0 && (
-              <div
-                className="px-5 py-3 flex-shrink-0"
-                style={{ borderTop: '1px solid rgba(255,255,255,0.04)' }}
-              >
-                <p className="font-mono text-[12px] text-white/15 text-center">
-                  Last {txs.length} transactions
-                </p>
-              </div>
-            )}
-          </motion.div>
-        </motion.div>
+      {/* The shop's own layers sit lower than this screen: it gets a layer of its own, above, straight in <body>. */}
+      {shop && createPortal(
+        <div style={{ position: 'relative', zIndex: 900 }} onClick={e => e.stopPropagation()} onMouseDown={e => e.stopPropagation()}>
+          <CoinShopModal open onClose={() => setShop(false)} profileId={profileId} />
+        </div>,
+        document.body,
       )}
-    </AnimatePresence>
+    </>
   );
 }
