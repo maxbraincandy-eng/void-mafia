@@ -15,6 +15,7 @@ import { useLiveStore } from '@/store/liveStore';
 import { StoriesStrip } from '@/components/community/Stories';
 import { SkeletonPost } from '@/components/ui/Skeleton';
 import { NewsStrip } from '@/components/community/OfficialPost';
+import './voidgram.css';
 
 export function FeedTabV2({ onOpenProfile }: { onOpenProfile: (playerId: string) => void; onOpenMyProfile?: () => void }) {
   const t = useT();
@@ -205,7 +206,7 @@ export function FeedTabV2({ onOpenProfile }: { onOpenProfile: (playerId: string)
   }, []);
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-3 pb-6">
+    <div className="vg-noselect mx-auto w-full max-w-3xl space-y-2.5 pb-6">
       <AvatarStatusStyles />
 
       {/* Live broadcasts: renders nothing at all when no one is live. */}
@@ -213,6 +214,38 @@ export function FeedTabV2({ onOpenProfile }: { onOpenProfile: (playerId: string)
         onWatch={id => useLiveStore.getState().requestWatch(id)}
         onResume={() => setShowGoLive(true)}
       />
+
+      {/* One band: add story and stories, then who is online. */}
+      <StoriesStrip onOpenProfile={onOpenProfile} />
+
+      {/* One bar: the filter, then the two feed actions (Live, new post). */}
+      <div className="vg-bar-feed">
+        <nav aria-label="ფიდის ფილტრი" className="vg-filter">
+          {([
+            { id: 'all' as FeedCategory, label: t.community.feedCategories.all },
+            { id: 'following' as FeedCategory, label: t.community.feedCategories.following },
+            { id: 'void_news' as FeedCategory, label: 'სიახლეები' },
+          ]).map(item => (
+            <button key={item.id} type="button" onClick={() => pickCategory(item.id)} aria-pressed={feedCategory === item.id}>
+              {item.label}
+            </button>
+          ))}
+        </nav>
+        <button
+          type="button"
+          onClick={() => setShowGoLive(true)}
+          aria-label={iAmLive ? 'შენ ეთერში ხარ' : 'პირდაპირი ეთერი'}
+          title={iAmLive ? 'შენ ეთერში ხარ' : 'პირდაპირი ეთერი'}
+          className="vg-tool"
+          data-v="live"
+          data-on={iAmLive || undefined}
+        >
+          <LiveDot size={11} color={iAmLive ? '#ff7890' : '#ff647f'} />
+        </button>
+        <button type="button" onClick={() => setShowComposer(true)} aria-label="პოსტის შექმნა" className="vg-tool" data-v="new">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+        </button>
+      </div>
 
       {activeHashtag && (
         <div className="flex items-center gap-2 rounded-xl border border-cyan-300/15 bg-cyan-300/[0.06] px-3 py-2">
@@ -228,63 +261,8 @@ export function FeedTabV2({ onOpenProfile }: { onOpenProfile: (playerId: string)
         </div>
       )}
 
-      {/* One row: add story, stories, online friends. */}
-      <StoriesStrip onOpenProfile={onOpenProfile} />
-
-      {/* The latest official news, pinned above the feed until it is closed (comes back with the next one) */}
+      {/* The latest official news, above the first post until it is closed (comes back with the next one) */}
       {feedCategory === 'all' && <NewsStrip onOpenAll={() => pickCategory('void_news')} />}
-
-      {/* One thin segmented filter + the two feed actions (Live, new post). */}
-      <div className="flex items-center gap-1.5 min-[360px]:gap-2">
-        <nav aria-label="ფიდის ფილტრი" className="flex min-w-0 flex-1 items-center justify-between gap-0.5 rounded-xl border border-white/[0.07] bg-[#151720]/90 p-[3px]">
-          {([
-            { id: 'all' as FeedCategory, label: t.community.feedCategories.all },
-            { id: 'following' as FeedCategory, label: t.community.feedCategories.following },
-            { id: 'void_news' as FeedCategory, label: 'სიახლეები', icon: '📣' },
-          ]).map(item => {
-            const active = feedCategory === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => pickCategory(item.id)}
-                aria-pressed={active}
-                className="h-[34px] min-w-0 flex-auto truncate rounded-[9px] px-1 text-[length:clamp(10px,3vw,11.5px)] font-semibold whitespace-nowrap transition-all active:scale-[0.98]"
-                style={{
-                  color: active ? '#fff' : 'rgba(255,255,255,0.5)',
-                  background: active ? 'linear-gradient(110deg, rgba(139,92,246,0.3), rgba(99,102,241,0.16))' : 'transparent',
-                  boxShadow: active ? 'inset 0 0 0 1px rgba(167,139,250,0.25)' : 'none',
-                }}
-              >
-                {'icon' in item && <span aria-hidden className="hidden min-[360px]:inline">{item.icon} </span>}{item.label}
-              </button>
-            );
-          })}
-        </nav>
-        <button
-          type="button"
-          onClick={() => setShowGoLive(true)}
-          aria-label={iAmLive ? 'შენ ეთერში ხარ' : 'პირდაპირი ეთერი'}
-          title={iAmLive ? 'შენ ეთერში ხარ' : 'პირდაპირი ეთერი'}
-          className="flex relative h-9 w-9 flex-shrink-0 items-center justify-center rounded-full border after:absolute after:-inset-1 transition-all active:scale-90"
-          style={{
-            background: iAmLive ? 'rgba(255,45,85,0.16)' : 'rgba(255,255,255,0.04)',
-            borderColor: iAmLive ? 'rgba(255,75,105,0.55)' : 'rgba(255,255,255,0.10)',
-            animation: iAmLive ? 'liveRingPulse 1.8s ease-in-out infinite' : undefined,
-          }}
-        >
-          <LiveDot size={11} color={iAmLive ? '#ff7890' : '#ff647f'} />
-        </button>
-        <button
-          type="button"
-          onClick={() => setShowComposer(true)}
-          aria-label="პოსტის შექმნა"
-          className="flex relative h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-[22px] after:absolute after:-inset-1 font-light leading-none text-white transition-all active:scale-90"
-          style={{ background: 'linear-gradient(135deg, #8b5cf6, #6366f1)', boxShadow: '0 4px 14px rgba(124,92,246,0.4)' }}
-        >
-          +
-        </button>
-      </div>
 
       {loading ? (
         <div className="space-y-3 pt-1">

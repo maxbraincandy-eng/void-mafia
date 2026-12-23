@@ -1,8 +1,9 @@
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '@/store/langStore';
 import { motion, AnimatePresence } from 'framer-motion';
 import { socket } from '@/lib/socket';
+import './voidgram.css';
 
 const REACTIONS = ['🔥','❤️','😂','💀','🤝','👑'] as const;
 export type ReactionEmoji = typeof REACTIONS[number];
@@ -14,30 +15,63 @@ interface Props {
   reactions: Record<string, number>;
   onReact: (emoji: string) => void;
   disabled?: boolean;
+  /** Comment size; otherwise the post's action row. */
   compact?: boolean;
-  /** Post action-row mode: tap = quick reaction (or undo it), hold = the picker; the count opens the reactor list. */
-  quick?: boolean;
 }
 
 interface ReactorRow { emoji: string; username: string; avatar_url: string | null; player_id: string }
 
-export function ReactionPicker({ postId, commentId, myReaction, reactions, onReact, disabled, compact, quick }: Props) {
+/** 6 buttons of 44px and the bar's own padding and border. */
+const BAR_W = 6 * 44 + 14;
+
+/**
+ * A tap on the heart opens the emoji bar; a tap on the emoji you already gave takes it back. Nothing is held down: a long
+ * press on iOS selects the page. The count beside the heart is its own button and lists who reacted.
+ */
+export function ReactionPicker({ postId, commentId, myReaction, reactions, onReact, disabled, compact }: Props) {
   const t = useT();
-  const [open, setOpen] = useState(false);
+  const [bar, setBar] = useState<{ left: number; top: number } | null>(null);
   const [showWho, setShowWho] = useState(false);
   const [popoverPos, setPopoverPos] = useState({ x: 0, y: 0, above: true });
   const [reactors, setReactors] = useState<ReactorRow[] | null>(null);
   const [loadingWho, setLoadingWho] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
-  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const longFired = useRef(false);
-  const moved = useRef(false);
+  const barRef = useRef<HTMLDivElement>(null);
 
   const total = Object.values(reactions).reduce((a, b) => a + b, 0);
-  const topReactions = Object.entries(reactions)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 3)
-    .map(([e]) => e);
+  const top = Object.entries(reactions).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([e]) => e);
+  const open = bar !== null;
+
+  const toggleBar = () => {
+    const rect = btnRef.current?.getBoundingClientRect();
+    if (open || !rect) { setBar(null); return; }
+    setBar({
+      left: Math.max(8, Math.min(rect.left - 6, window.innerWidth - BAR_W - 8)),
+      // Above the heart; below it when the heart sits under the top nav.
+      top: rect.top > 120 ? rect.top - 62 : rect.bottom + 6,
+    });
+  };
+
+  // It goes away on a touch anywhere else and on any scroll (the bar is fixed to the screen, the heart is not).
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setBar(null);
+    const outside = (e: Event) => {
+      const n = e.target as Node;
+      if (!barRef.current?.contains(n) && !btnRef.current?.contains(n)) close();
+    };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
 
   const fetchReactors = useCallback(() => {
     setLoadingWho(true);
@@ -51,6 +85,7 @@ export function ReactionPicker({ postId, commentId, myReaction, reactions, onRea
   }, [postId, commentId]);
 
   const showReactors = () => {
+    setBar(null);
     if (btnRef.current) {
       const rect = btnRef.current.getBoundingClientRect();
       const above = rect.top > window.innerHeight / 2;
@@ -58,54 +93,6 @@ export function ReactionPicker({ postId, commentId, myReaction, reactions, onRea
     }
     setShowWho(true);
     fetchReactors();
-  };
-
-  const onPressStart = () => {
-    longFired.current = false;
-    moved.current = false;
-    if (quick) {
-      longPressTimer.current = setTimeout(() => {
-        longFired.current = true;
-        navigator.vibrate?.(15);
-        setOpen(true);
-      }, 450);
-      return;
-    }
-    longPressTimer.current = setTimeout(() => {
-      longFired.current = true;
-      setOpen(false);
-      // Calculate position from button
-      if (btnRef.current) {
-        const rect = btnRef.current.getBoundingClientRect();
-        const above = rect.top > window.innerHeight / 2;
-        setPopoverPos({
-          x: Math.min(rect.left, window.innerWidth - 280),
-          y: above ? rect.top - 8 : rect.bottom + 8,
-          above,
-        });
-      }
-      setShowWho(true);
-      fetchReactors();
-    }, 500);
-  };
-
-  const onPressCancel = () => {
-    if (longPressTimer.current) {
-      clearTimeout(longPressTimer.current);
-      longPressTimer.current = null;
-    }
-  };
-
-  const onPressEnd = () => {
-    onPressCancel();
-    if (quick) {
-      if (!longFired.current && !moved.current && !disabled) {
-        if (open) setOpen(false);
-        else { navigator.vibrate?.(8); onReact(myReaction ?? '❤️'); }
-      }
-      return;
-    }
-    if (!longFired.current) setOpen(o => !o);
   };
 
   // Group by emoji
@@ -119,93 +106,36 @@ export function ReactionPicker({ postId, commentId, myReaction, reactions, onRea
 
   return (
     <>
-      <div style={{ position: 'relative', display: quick ? 'flex' : 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 0 }}>
-        <button
-          ref={btnRef}
-          disabled={disabled}
-          onMouseDown={onPressStart}
-          onMouseUp={onPressEnd}
-          onMouseLeave={onPressCancel}
-          onTouchStart={(e) => { e.preventDefault(); onPressStart(); }}
-          onTouchEnd={(e) => { e.preventDefault(); onPressEnd(); }}
-          onTouchCancel={onPressCancel}
-          onTouchMove={() => { moved.current = true; onPressCancel(); }}
-          onContextMenu={e => e.preventDefault()}
-          aria-label="რეაქცია"
-          style={quick ? {
-            display: 'flex', alignItems: 'center', justifyContent: 'center', height: 44, width: 44, padding: 0,
-            borderRadius: 12, border: 'none', background: 'transparent', cursor: 'pointer',
-            color: myReaction ? '#c084fc' : 'rgba(255,255,255,0.5)',
-            WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none', touchAction: 'manipulation',
-          } : {
-            display: 'flex', alignItems: 'center', gap: compact ? 2 : 4, padding: compact ? '2px 4px' : '4px 8px',
-            borderRadius: 20,
-            border: compact ? 'none' : myReaction ? '1px solid rgba(155,0,255,0.4)' : '1px solid rgba(255,255,255,0.08)',
-            background: compact ? 'transparent' : myReaction ? 'rgba(155,0,255,0.12)' : 'transparent',
-            cursor: 'pointer', transition: 'all .15s',
-            WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none',
-          }}
-        >
-          {quick ? (
-            myReaction
-              ? <span style={{ fontSize: 19, lineHeight: 1 }}>{myReaction}</span>
-              : <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z" /></svg>
-          ) : (
-          <span style={{ fontSize: compact ? 12 : 14 }}>
-            {topReactions.length > 0 ? topReactions.join('') : '🤍'}
-          </span>
-          )}
-          {!quick && total > 0 && (
-            <span style={{ fontSize: compact ? 10 : 11, fontFamily: 'monospace', color: myReaction ? '#c084fc' : 'rgba(255,255,255,0.4)' }}>
-              {total}
-            </span>
-          )}
+      <div className="vg-react vg-noselect" data-compact={compact || undefined}>
+        <button ref={btnRef} type="button" disabled={disabled} onClick={toggleBar} aria-label="რეაქცია" aria-haspopup="menu" aria-expanded={open}
+          className="vg-heart" data-mine={myReaction ? true : undefined}>
+          {myReaction
+            ? <span>{myReaction}</span>
+            : compact && top.length > 0 ? <span>{top.join('')}</span>
+            : <svg width={compact ? 15 : 22} height={compact ? 15 : 22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z" /></svg>}
         </button>
-        {/* The number is its own button, beside the heart: a finger aiming at the heart must not open the list. */}
-        {quick && total > 0 && (
+        {total > 0 && (
           <button type="button" aria-label={t.commB.reactions} onClick={showReactors} className="vg-count">{total}</button>
         )}
+      </div>
 
-        {/* Emoji picker */}
-        {open && quick && <div style={{ position: 'fixed', inset: 0, zIndex: 99 }} onClick={() => setOpen(false)} onTouchEnd={() => setOpen(false)} />}
+      {createPortal(
         <AnimatePresence>
-          {open && (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.85, y: 4 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.85, y: 4 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-              onMouseDown={(e) => e.stopPropagation()}
-              style={{
-                position: 'absolute', bottom: '110%', left: 0, zIndex: 100,
-                display: 'flex', gap: 6, padding: '8px 10px',
-                background: 'rgba(14,8,30,0.97)', backdropFilter: 'blur(20px)',
-                border: '1px solid rgba(155,0,255,0.25)', borderRadius: 28,
-                boxShadow: '0 8px 32px rgba(0,0,0,0.6)',
-                whiteSpace: 'nowrap',
-              }}
-            >
+          {bar && (
+            <motion.div ref={barRef} role="menu" data-testid="react-bar" className="vg-bar vg-noselect" style={bar}
+              initial={{ opacity: 0, scale: 0.9, y: 6 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.9 }}
+              transition={{ duration: 0.14 }}>
               {REACTIONS.map(emoji => (
-                <button
-                  key={emoji}
-                  onMouseDown={(e) => { e.stopPropagation(); onReact(emoji); setOpen(false); }}
-                  onTouchEnd={(e) => { e.preventDefault(); e.stopPropagation(); onReact(emoji); setOpen(false); }}
-                  style={{
-                    fontSize: compact ? 18 : 22, background: 'transparent', border: 'none', cursor: 'pointer',
-                    padding: '2px 4px', borderRadius: 8, transition: 'transform .1s',
-                    filter: myReaction === emoji ? 'drop-shadow(0 0 6px rgba(155,0,255,0.8))' : 'none',
-                    transform: myReaction === emoji ? 'scale(1.25)' : 'scale(1)',
-                  }}
-                  onMouseEnter={e => (e.currentTarget.style.transform = 'scale(1.3)')}
-                  onMouseLeave={e => (e.currentTarget.style.transform = myReaction === emoji ? 'scale(1.25)' : 'scale(1)')}
-                >
+                <button key={emoji} type="button" role="menuitemcheckbox" aria-checked={myReaction === emoji}
+                  onClick={() => { navigator.vibrate?.(8); onReact(emoji); setBar(null); }}>
                   {emoji}
                 </button>
               ))}
             </motion.div>
           )}
-        </AnimatePresence>
-      </div>
+        </AnimatePresence>,
+        document.body
+      )}
 
       {/* Who reacted — anchored popover via portal */}
       {createPortal(
@@ -218,6 +148,7 @@ export function ReactionPicker({ postId, commentId, myReaction, reactions, onRea
                 onClick={() => setShowWho(false)}
               />
               <motion.div
+                className="vg-noselect"
                 initial={{ opacity: 0, scale: 0.88, y: popoverPos.above ? 8 : -8 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.88 }}

@@ -707,7 +707,7 @@ function OwnCommunityPage({ profileId, onBack, onNavigate }: Props) {
         className="flex items-center gap-1.5 text-white/40 hover:text-white/70 transition-colors mb-4"
         style={{ fontSize: 12, fontFamily: 'monospace' }}
       >
-        ← {t.community.debates?.back ?? 'Back'}
+        ← {t.stories.back}
       </button>
 
       {loading ? (

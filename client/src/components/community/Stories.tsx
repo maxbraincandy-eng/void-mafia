@@ -359,7 +359,7 @@ function StoryViewer({ groups, startIndex, onClose, onOpenProfile, myId, onDelet
   };
 
   return createPortal(
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+    <motion.div className="vg-noselect" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
       style={{ position: 'fixed', inset: 0, zIndex: 1400, background: '#000', display: 'flex', flexDirection: 'column' }}>
       {/* Progress bars */}
       <div style={{ display: 'flex', gap: 4, padding: '10px 12px 6px' }}>
@@ -846,52 +846,62 @@ export function StoriesStrip({ onOpenProfile }: { onOpenProfile: (id: string) =>
   }, []);
 
   const groupSeen = (g: StoryGroup) => g.stories.every(s => seen.has(s.id));
-  const row = storyRow(groups, friends);
-  const dot = (f: Friend) => <span className="vg-dot" data-testid="online-dot" style={{ background: statusColor(f) }} />;
+  const row = storyRow(groups, friends, profile?.id);
+  const mine = row.mine;
+  const pick = () => fileRef.current?.click();
   const join = (f: Friend) => f.presence && (
     <button type="button" className="vg-join" style={{ color: statusColor(f) }} onClick={() => joinFriend(f)}>{t.commB.enter}</button>
   );
-  const kind = (f?: Friend) => f?.presence && <span className="vg-kind" aria-hidden>{f.presence.kind === 'lounge' ? '🎬' : '🎮'}</span>;
+  const kind = (f: Friend) => f.presence && <span className="vg-kind" aria-hidden>{f.presence.kind === 'lounge' ? '🎬' : '🎮'}</span>;
 
   return (
     <div className="vg-row" data-testid="vg-story-row">
       {/* Add own story — file picker fires inside this direct tap */}
       <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickFile} />
-      <div className="vg-person">
-        <button type="button" onClick={() => fileRef.current?.click()} aria-label={t.stories.yourStory}>
-          <span className="vg-ring" data-ring="add"><span>{profile && <Avatar avatar={profile.avatar} avatarUrl={profile.avatarUrl ?? null} size={52} />}</span></span>
-          <span className="vg-plus">{picking ? '…' : '+'}</span>
-        </button>
+
+      {/* My one tile: with a story it wears the ring and opens it, and the + adds another; without, any tap adds. */}
+      <div className="vg-person" data-testid="vg-my-story">
+        <div className="vg-face">
+          <button type="button" className="vg-open" onClick={mine ? () => openStory(mine.index) : pick} aria-label={t.stories.yourStory}>
+            <span className="vg-ring" data-ring={mine ? (groupSeen(mine.group) ? 'seen' : 'fresh') : 'add'}><span>{profile && <Avatar avatar={profile.avatar} avatarUrl={profile.avatarUrl ?? null} size={52} />}</span></span>
+            {mine && storyNotif && <span className="vg-alert" />}
+          </button>
+          <button type="button" className="vg-plus" onClick={pick} aria-label={t.stories.newStory}>{picking ? '…' : '+'}</button>
+        </div>
         <span className="vg-label">{t.stories.yourStory}</span>
       </div>
 
-      {row.stories.map(({ group: g, index, friend }) => {
-        const mine = g.authorId === profile?.id;
-        return (
-          <div className="vg-person" key={g.authorId}>
-            <button type="button" onClick={() => openStory(index)} aria-label={g.username}>
+      {row.stories.map(({ group: g, index, friend }) => (
+        <div className="vg-person" key={g.authorId} data-testid="vg-story">
+          <div className="vg-face">
+            <button type="button" className="vg-open" onClick={() => openStory(index)} aria-label={g.username}>
               <span className="vg-ring" data-ring={groupSeen(g) ? 'seen' : 'fresh'}><span><Avatar avatar={g.avatar} avatarUrl={g.avatarUrl} size={52} /></span></span>
-              {friend && dot(friend)}
-              {kind(friend)}
-              {mine && storyNotif && (
-                <span style={{ position: 'absolute', top: 0, right: 0, width: 14, height: 14, borderRadius: '50%', background: '#ff2d55', border: '2px solid #06040f', boxShadow: '0 0 6px rgba(255,45,85,0.8)' }} />
-              )}
+              {friend && kind(friend)}
             </button>
-            {friend?.presence ? join(friend) : <span className="vg-label">{g.username}</span>}
           </div>
-        );
-      })}
-
-      {row.online.map(f => (
-        <div className="vg-person" key={f.profileId}>
-          <button type="button" onClick={() => (f.presence ? joinFriend(f) : onOpenProfile(f.profileId))} aria-label={f.username}>
-            <span className="vg-ring"><span><Avatar avatar={f.avatar} avatarUrl={f.avatarUrl ?? null} size={52} /></span></span>
-            {dot(f)}
-            {kind(f)}
-          </button>
-          {f.presence ? join(f) : <span className="vg-label">{f.username}</span>}
+          {friend?.presence ? join(friend) : <span className="vg-label">{g.username}</span>}
         </div>
       ))}
+
+      {row.online.length > 0 && (
+        <div className="vg-online" data-testid="vg-online">
+          <span className="vg-online-h">{t.community.people.online}</span>
+          <div className="vg-online-row">
+            {row.online.map(f => (
+              <div className="vg-person" data-small key={f.profileId}>
+                <div className="vg-face">
+                  <button type="button" className="vg-open" onClick={() => (f.presence ? joinFriend(f) : onOpenProfile(f.profileId))} aria-label={f.username}>
+                    <span className="vg-plain"><Avatar avatar={f.avatar} avatarUrl={f.avatarUrl ?? null} size={44} /></span>
+                    <span className="vg-dot" data-testid="online-dot" style={{ background: statusColor(f) }} />
+                    {kind(f)}
+                  </button>
+                </div>
+                {f.presence ? join(f) : <span className="vg-label">{f.username}</span>}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <AnimatePresence>
         {viewer !== null && groups[viewer] && (

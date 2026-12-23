@@ -219,7 +219,7 @@ export function CommunityLeaderboard() {
         background: 'linear-gradient(180deg, rgba(155,0,255,0.08) 0%, transparent 100%)',
         borderBottom: '1px solid rgba(155,0,255,0.12)',
       }}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 10 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 10 }}>
           <div>
             <h2 style={{
               fontFamily: 'monospace',
@@ -239,7 +239,7 @@ export function CommunityLeaderboard() {
               marginTop: 3,
               letterSpacing: '0.06em',
             }}>
-              TOP 20 · ენგეიჯმენტის მიხედვით
+              ტოპ 20 · აქტიურობის მიხედვით
             </p>
           </div>
           <div style={{

@@ -127,7 +127,7 @@ export function PeopleTab({ onOpenProfile }: { onOpenProfile: (playerId: string)
         ) : peopleList.length === 0 ? (
           <EmptyState text={t.community.people.empty} />
         ) : (
-          <div className="vg-people">
+          <div className="vg-people vg-noselect">
             {(peopleList ?? []).map(person => (
               <PersonCard key={person.id} person={person} onOpenProfile={onOpenProfile} />
             ))}

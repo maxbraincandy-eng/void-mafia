@@ -25,6 +25,7 @@ import { isMafiaNewYear } from '@/lib/newYear';
 import { NewYearLayer } from '@/components/game/NewYearLayer';
 import { useGiftStore } from '@/store/giftStore';
 import '@/components/community/voidgram.css';
+import { BottomSheet, Icon, type IconName } from '@/components/ui/kit';
 
 type CommunityTab = 'feed' | 'voice' | 'people' | 'games' | 'debates' | 'activity' | 'events' | 'leaderboard';
 
@@ -83,33 +84,44 @@ export function CommunityPage() {
   };
   const selectTab = (id: CommunityTab) => { setTab(id); scrollTop(); };
 
-  const TABS: { id: CommunityTab; label: string; icon: string }[] = [
-    { id: 'feed',        label: t.community.tabs.feed,     icon: '🌌' },
-    { id: 'people',      label: t.community.tabs.people,   icon: '👥' },
-    { id: 'events',      label: t.commB.events,               icon: '📅' },
-    { id: 'leaderboard', label: t.commB.leader,                 icon: '🏆' },
-    { id: 'voice',       label: t.community.tabs.voice,    icon: '🎤' },
-    { id: 'debates',     label: t.community.tabs.debates,  icon: '⚔️' },
-    { id: 'activity',    label: t.community.tabs.activity, icon: '🔥' },
+  // Three tabs are always in sight; the rest of the sections, and everything about me and staff, is behind «მეტი».
+  const TABS: { id: CommunityTab; label: string }[] = [
+    { id: 'feed',   label: t.community.tabs.feed },
+    { id: 'people', label: t.community.tabs.people },
+    { id: 'events', label: t.commB.events },
   ];
+  const MORE_TABS: { id: CommunityTab; label: string; icon: IconName }[] = [
+    { id: 'leaderboard', label: t.commB.leader,                 icon: 'trophy' },
+    { id: 'voice',       label: t.community.tabs.voice,         icon: 'mic' },
+    { id: 'debates',     label: t.community.tabs.debates,       icon: 'chat' },
+    { id: 'activity',    label: t.community.tabs.activity,      icon: 'clock' },
+  ];
+  const elsewhere = MORE_TABS.find(tb => tb.id === tab);
 
-  const moreItems: { icon: string; label: string; badge?: string; run: () => void }[] = [
-    ...(profile ? [{ icon: '👤', label: t.commB.myProfile, run: () => setFullProfileId(profile.id) }] : []),
-    ...(isAdminOrAbove ? [{ icon: '⚙️', label: 'პარამეტრები', run: () => setShowAdminPanel(true) }] : []),
+  const moreItems: { icon: IconName; label: string; badge?: string; run: () => void }[] = [
+    ...(profile ? [{ icon: 'user' as const, label: t.commB.myProfile, run: () => setFullProfileId(profile.id) }] : []),
+    ...(isAdminOrAbove ? [{ icon: 'settings' as const, label: 'პარამეტრები', run: () => setShowAdminPanel(true) }] : []),
     ...(isMod ? [
-      { icon: '🛡', label: 'მოდ. პანელი', badge: openReports > 0 ? (openReports > 99 ? '99+' : String(openReports)) : undefined, run: () => useModQuickStore.getState().openPanel() },
-      { icon: '⚖️', label: 'მოდერაცია', run: () => setShowModeration(true) },
+      { icon: 'shield' as const, label: 'მოდ. პანელი', badge: openReports > 0 ? (openReports > 99 ? '99+' : String(openReports)) : undefined, run: () => useModQuickStore.getState().openPanel() },
+      { icon: 'flag' as const, label: 'მოდერაცია', run: () => setShowModeration(true) },
     ] : []),
   ];
 
   const renderTabs = (compact: boolean) => (
-    <nav className="vg-tabs" data-compact={compact || undefined} data-testid={compact ? 'vg-tabs-compact' : 'vg-tabs'}>
+    <nav className="vg-tabs vg-noselect" data-compact={compact || undefined} data-testid={compact ? 'vg-tabs-compact' : 'vg-tabs'}>
       {TABS.map(tb => (
-        <button key={tb.id} type="button" onClick={() => selectTab(tb.id)} className="vg-tab"
-          aria-current={tab === tb.id ? 'page' : undefined} aria-label={tb.label}>
-          <i aria-hidden>{tb.icon}</i>{!compact && <span>{tb.label}</span>}
+        <button key={tb.id} type="button" onClick={() => { setFullProfileId(null); selectTab(tb.id); }} className="vg-tab"
+          aria-current={tab === tb.id && !fullProfileId ? 'page' : undefined}>
+          {tb.label}
         </button>
       ))}
+      {/* Inside one of the other sections this tab carries its name. */}
+      <button type="button" className="vg-tab" onClick={() => setShowMore(true)} aria-haspopup="dialog" aria-expanded={showMore}
+        aria-current={elsewhere && !fullProfileId ? 'page' : undefined} data-testid={compact ? 'vg-more-compact' : 'vg-more'}>
+        {elsewhere && !fullProfileId ? elsewhere.label : 'მეტი'}
+        <Icon name="chevronDown" size={13} weight={2.2} />
+        {isMod && openReports > 0 && <span className="vg-tab-badge" />}
+      </button>
     </nav>
   );
 
@@ -122,8 +134,8 @@ export function CommunityPage() {
 
       {/* In season the lights hang along the top edge: the header starts below them. */}
       <div className="relative z-10 vm-page px-4" style={{ paddingTop: isMafiaNewYear() ? 'max(env(safe-area-inset-top, 0px), 18px)' : 'env(safe-area-inset-top, 0px)' }}>
-        {/* Header: one slim row. Name left; search, gifts, notifications and a "more" menu right (messages are on the bottom bar). */}
-        <div className="flex items-center justify-between gap-1 -mx-2" style={{ height: 52 }}>
+        {/* Header: one slim row. Name left; search, gifts and notifications right (messages are on the bottom bar). */}
+        <div className="vg-noselect flex items-center justify-between gap-1 -mx-2" style={{ height: 46 }}>
           <h1 className="min-w-0 pl-2 flex items-center gap-1.5 font-display font-bold tracking-wide leading-none whitespace-nowrap" style={{ fontSize: 'clamp(16px, 5.4vw, 24px)' }}>
             <span style={{ background: 'var(--vm-community-gradient)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>
               {t.community.header}
@@ -144,32 +156,11 @@ export function CommunityPage() {
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></svg>
               <Badge n={unreadCount} />
             </button>
-            <div className="relative">
-              <button onClick={() => setShowMore(v => !v)} aria-label="მეტი" aria-expanded={showMore} data-testid="vg-more" className={`relative ${ICON_BTN}`} style={ICON_STYLE}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
-                {isMod && openReports > 0 && <span className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full" style={{ background: '#ff4d6d', border: '1.5px solid #0a0716' }} />}
-              </button>
-              {showMore && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => setShowMore(false)} />
-                  <div role="menu" className="absolute right-0 top-full mt-1 z-50 w-56 rounded-2xl p-1.5" style={{ background: 'rgba(14,8,30,0.98)', border: '1px solid rgba(155,0,255,0.28)', boxShadow: '0 14px 40px rgba(0,0,0,0.65)' }}>
-                    {moreItems.map(it => (
-                      <button key={it.label} role="menuitem" onClick={() => { setShowMore(false); it.run(); }}
-                        className="w-full min-h-[44px] flex items-center gap-3 px-3 rounded-xl text-left text-[13px] text-white/85 active:bg-white/10 hover:bg-white/5">
-                        <span className="w-5 text-center text-base">{it.icon}</span>
-                        <span className="flex-1">{it.label}</span>
-                        {it.badge ? <span className="min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-bold text-white flex items-center justify-center" style={{ background: '#ff4d6d' }}>{it.badge}</span> : null}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
           </div>
         </div>
 
         {/* Tab bar */}
-        <div className="mb-2.5 -mx-3.5">
+        <div className="mb-2 -mx-1">
           {renderTabs(false)}
         </div>
 
@@ -228,7 +219,7 @@ export function CommunityPage() {
               className="fixed top-0 left-0 right-0 z-40"
               style={{ background: 'rgba(8,4,22,0.82)', backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)', borderBottom: '1px solid rgba(155,0,255,0.18)', paddingTop: 'env(safe-area-inset-top)' }}
             >
-              <div className="vm-page px-2 flex items-center gap-1.5" style={{ height: 52 }}>
+              <div className="vg-noselect vm-page px-2 flex items-center gap-1.5" style={{ height: 52 }}>
                 <button
                   onClick={() => profile && setFullProfileId(profile.id)}
                   className="flex-shrink-0 active:scale-90 transition-transform"
@@ -238,7 +229,7 @@ export function CommunityPage() {
                     ? <img src={profile.avatarUrl} alt="" style={{ width: 30, height: 30, borderRadius: '50%', objectFit: 'cover', border: '1px solid rgba(255,255,255,0.15)' }} />
                     : <div style={{ width: 30, height: 30, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, background: 'linear-gradient(135deg,rgba(255,0,128,.5),rgba(138,43,226,.5))' }}>{profile?.avatar ?? '👤'}</div>}
                 </button>
-                <div className="flex-1 min-w-0">{renderTabs(true)}</div>
+                {renderTabs(true)}
                 <button
                   onClick={scrollTop}
                   className="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-all"
@@ -254,6 +245,29 @@ export function CommunityPage() {
         document.body,
       )}
 
+      <BottomSheet open={showMore} onClose={() => setShowMore(false)} title="მეტი" testId="vg-more-sheet">
+        <div role="menu" className="vg-noselect">
+          <div className="vg-sheet-grid">
+            {MORE_TABS.map(tb => (
+              <button key={tb.id} type="button" role="menuitem" className="vg-sheet-tile" aria-current={tab === tb.id ? 'page' : undefined}
+                onClick={() => { setShowMore(false); setFullProfileId(null); selectTab(tb.id); }}>
+                <Icon name={tb.icon} size={24} />{tb.label}
+              </button>
+            ))}
+          </div>
+          {moreItems.length > 0 && (
+            <div className="vg-sheet-list">
+              {moreItems.map(it => (
+                <button key={it.label} type="button" role="menuitem" className="vg-sheet-row" onClick={() => { setShowMore(false); it.run(); }}>
+                  <Icon name={it.icon} size={20} /><span>{it.label}</span>
+                  {it.badge && <b>{it.badge}</b>}
+                  <Icon name="chevronRight" size={16} />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </BottomSheet>
       <AnimatePresence>
         {showNotifications && (
           <NotificationPanel

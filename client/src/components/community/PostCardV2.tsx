@@ -397,7 +397,7 @@ function renderContent(content: string, hashtags: string[], onHashtag: (tag: str
     if (/^https?:\/\//.test(part)) {
       return (
         <a key={i} href={part} target="_blank" rel="noopener noreferrer"
-          className="underline underline-offset-2 break-all"
+          className="underline underline-offset-2 break-words"
           style={{ color: '#60a5fa' }}>
           {part}
         </a>
@@ -527,7 +527,7 @@ export const PostCardV2 = memo(function PostCardV2({
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      className="vg-card"
+      className="vg-card vg-noselect"
       style={{ ...(isOfficial ? { borderColor: cardBorder, background: cardBg, ...OFFICIAL_CARD } : { borderColor: cardBorder, background: cardBg }), ...(lazy && !showModMenu ? { contentVisibility: 'auto', containIntrinsicSize: 'auto 320px' } : null) }}
       data-official={isOfficial ? '1' : undefined}
     >
@@ -704,12 +704,11 @@ export const PostCardV2 = memo(function PostCardV2({
         </div>
       )}
 
-      {/* Reactions · comments on the left, save on the right. Tap = quick ❤️, hold = picker. */}
+      {/* Reactions · comments on the left, save on the right. */}
       <div>
         <div className="vg-actions">
           <div className="flex">
             <ReactionPicker
-              quick
               postId={post.id}
               myReaction={post.myReaction ?? null}
               reactions={post.reactions ?? (post.likedByMe ? { '❤️': post.likesCount } : {})}
