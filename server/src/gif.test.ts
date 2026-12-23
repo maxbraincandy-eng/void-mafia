@@ -16,6 +16,7 @@ import express from 'express';
 import type { AddressInfo } from 'net';
 
 import { createGifRouter } from './routes/gifRoutes.js';
+import { isGifCdnUrl } from './lib/gifCdn.js';
 
 const realFetch = globalThis.fetch;
 let calls: string[] = [];
@@ -41,12 +42,12 @@ function stubFetch(body: unknown, ok = true, status = 200) {
 
 beforeEach(() => {
   calls = [];
-  delete process.env.TENOR_API_KEY;
+  delete process.env.KLIPY_API_KEY;
   delete process.env.GIPHY_API_KEY;
 });
 afterEach(() => {
   globalThis.fetch = realFetch;
-  delete process.env.TENOR_API_KEY;
+  delete process.env.KLIPY_API_KEY;
   delete process.env.GIPHY_API_KEY;
 });
 
@@ -82,21 +83,19 @@ test('with no key at all, it says so instead of pretending to search', async () 
   } finally { await close(); }
 });
 
-test('the dead Tenor v1 demo key is gone', async () => {
-  // Its 403 was the only thing running in production. Nothing may reach for it.
+test('Tenor is gone: its key alone switches nothing on', async () => {
+  process.env.TENOR_API_KEY = 'k';
   const { base, close } = await serve();
   try {
     stubFetch(TENOR_BODY);
-    process.env.TENOR_API_KEY = 'k';
-    await realFetch(`${base}/search?q=cat`);
-    assert.equal(calls.length, 1);
-    assert.ok(!calls[0]!.includes('LIVDSRZULELA'), 'no demo key');
-    assert.ok(!calls[0]!.includes('api.tenor.com/v1'), 'and no v1 endpoint');
-  } finally { await close(); }
+    const d = await (await realFetch(`${base}/search?q=cat`)).json() as any;
+    assert.equal(d.reason, 'not_configured');
+    assert.deepEqual(calls, []);
+  } finally { delete process.env.TENOR_API_KEY; await close(); }
 });
 
-test('Tenor: a query searches, an empty box gets what is featured', async () => {
-  process.env.TENOR_API_KEY = 'tk';
+test('KLIPY: a query searches, an empty box gets what is featured', async () => {
+  process.env.KLIPY_API_KEY = 'kk';
   const { base, close } = await serve();
   try {
     stubFetch(TENOR_BODY);
@@ -104,13 +103,17 @@ test('Tenor: a query searches, an empty box gets what is featured', async () => 
     assert.equal(d.ok, true);
     assert.deepEqual(d.gifs, [{ id: '1', url: 'https://t/big.gif', preview: 'https://t/small.gif' }],
       'the entry with no full-size url is dropped, not posted as an empty img');
-    assert.ok(calls[0]!.includes('/v2/search?q=cat'));
-    assert.ok(calls[0]!.includes('key=tk'));
-
-    // Tenor's search with an empty term is an error, not a trending list.
+    assert.ok(calls[0]!.startsWith('https://api.klipy.com/v2/search?q=cat'));
+    assert.ok(calls[0]!.includes('key=kk'));
     await realFetch(`${base}/search?q=`);
     assert.ok(calls[1]!.includes('/v2/featured'), 'so an empty box asks for featured');
+    assert.equal((await (await realFetch(`${base}/status`)).json() as any).provider, 'klipy');
   } finally { await close(); }
+});
+
+test('only the providers\' media hosts are accepted as a GIF link', () => {
+  for (const ok of ['https://static.klipy.com/a.gif', 'https://media0.giphy.com/media/x/giphy.gif', 'https://media.tenor.com/x.gif']) assert.ok(isGifCdnUrl(ok), ok);
+  for (const no of ['http://static.klipy.com/a.gif', 'https://klipy.com.evil.example/a.gif', 'https://evil.example/a.gif?x=giphy.com', 'https://u:p@giphy.com/a.gif', 'data:image/gif;base64,AA', '', null]) assert.ok(!isGifCdnUrl(no), String(no));
 });
 
 test('Giphy works too, and comes back in the same shape', async () => {
@@ -130,19 +133,19 @@ test('Giphy works too, and comes back in the same shape', async () => {
   } finally { await close(); }
 });
 
-test('with both keys set, Tenor is the one used', async () => {
-  process.env.TENOR_API_KEY = 'tk';
+test('with both keys set, KLIPY is the one used', async () => {
+  process.env.KLIPY_API_KEY = 'tk';
   process.env.GIPHY_API_KEY = 'gk';
   const { base, close } = await serve();
   try {
     stubFetch(TENOR_BODY);
     await realFetch(`${base}/search?q=cat`);
-    assert.ok(calls[0]!.includes('tenor.googleapis.com'));
+    assert.ok(calls[0]!.includes('api.klipy.com'));
   } finally { await close(); }
 });
 
 test('a provider that refuses is reported as a failure, not as no results', async () => {
-  process.env.TENOR_API_KEY = 'tk';
+  process.env.KLIPY_API_KEY = 'tk';
   const { base, close } = await serve();
   try {
     stubFetch({}, false, 403);
@@ -156,7 +159,7 @@ test('a provider that refuses is reported as a failure, not as no results', asyn
 });
 
 test('a repeated search is answered from memory', async () => {
-  process.env.TENOR_API_KEY = 'tk';
+  process.env.KLIPY_API_KEY = 'tk';
   const { base, close } = await serve();
   try {
     stubFetch(TENOR_BODY);

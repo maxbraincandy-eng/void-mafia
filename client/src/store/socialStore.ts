@@ -1,3 +1,4 @@
+import { isGifUrl } from '@/lib/gifUrl';
 import { create } from 'zustand';
 import { socket, emitWithAck } from '@/lib/socket';
 import { SFX } from '@/lib/audioEngine';
@@ -118,7 +119,7 @@ export const useSocialStore = create<SocialStore>((set, get) => {
       const rawText = payload.message.text ?? '';
       const preview = rawText.startsWith('data:audio') ? tNow().misc.voiceMsg
         : rawText.startsWith('📸story:') ? tNow().misc.storyReply
-        : rawText.startsWith('data:image/gif') ? '✨ GIF'
+        : rawText.startsWith('data:image/gif') || isGifUrl(rawText) ? '✨ GIF'
         : rawText.startsWith('data:image') ? tNow().misc.imageMsg
         : rawText.length > 80 ? rawText.slice(0, 77) + '…'
         : rawText;

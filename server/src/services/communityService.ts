@@ -1,3 +1,4 @@
+import { isGifCdnUrl } from '../lib/gifCdn.js';
 import { lightPostMedia, lightStoryImage } from '../lib/mediaUrl.js';
 import { appearsOffline } from '../lib/stealth.js';
 import { extractMentionIds, extractLegacyNames, mentionsToPlain, MAX_MENTIONS } from './mentionCore.js';
@@ -240,22 +241,13 @@ export async function getComments(postId: string, viewerId?: string): Promise<Co
   return rows.map((r: any) => rowToComment(r, reactionsMap[r.id] ?? {}, myReactionMap[r.id] ?? null));
 }
 
-/** GIF comments carry a Tenor CDN url — never arbitrary/data URLs. */
-function isValidCommentGif(url: string): boolean {
-  if (url.length > 500) return false;
-  try {
-    const u = new URL(url);
-    return u.protocol === 'https:' && (u.hostname === 'tenor.com' || u.hostname.endsWith('.tenor.com'));
-  } catch { return false; }
-}
-
 export async function addComment(
   postId: string, authorId: string, content: string,
   opts?: { parentId?: string | null; gifUrl?: string | null },
 ): Promise<CommunityComment> {
   const cleanContent = content.trim().slice(0, (await limitsFor(authorId)).commentChars);
   const gifUrl = opts?.gifUrl?.trim() || null;
-  if (gifUrl && !isValidCommentGif(gifUrl)) throw new Error('Invalid GIF.');
+  if (gifUrl && !isGifCdnUrl(gifUrl)) throw new Error('Invalid GIF.');
   if (!cleanContent && !gifUrl) throw new Error('Comment cannot be empty.');
   const [post] = await sql`SELECT id FROM community_posts WHERE id = ${postId}` as any[];
   if (!post) throw new Error('Post not found.');

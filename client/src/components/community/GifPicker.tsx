@@ -39,6 +39,10 @@ export function GifPicker({ onSelect, onClose, zIndex = 300 }: Props) {
   const pastedOk = /^https?:\/\/\S+$/i.test(pasted.trim());
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Which service answers: KLIPY asks for „Search KLIPY“ in the box, and both ask to be named.
+  const [provider, setProvider] = useState<'klipy' | 'giphy' | null>(null);
+  useEffect(() => { fetch('/api/gif/status').then(r => r.json()).then(d => setProvider(d?.provider ?? null)).catch(() => {}); }, []);
+
   const search = async (q: string) => {
     setLoading(true);
     try {
@@ -82,12 +86,16 @@ export function GifPicker({ onSelect, onClose, zIndex = 300 }: Props) {
           <span style={{ fontSize: 18 }}>🎞</span>
           <input
             value={query} onChange={e => setQuery(e.target.value)}
-            placeholder={t.commB.searchGif}
+            placeholder={provider === 'klipy' ? 'Search KLIPY' : t.commB.searchGif}
             autoFocus
             style={{ flex: 1, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(0,229,255,0.2)', borderRadius: 10, padding: '8px 12px', color: 'white', fontFamily: 'monospace', fontSize: 16, minWidth: 0, outline: 'none' }}
           />
           <button onClick={onClose} style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.4)', borderRadius: 12, width: 44, height: 44, fontSize: 16, cursor: 'pointer', flexShrink: 0 }}>✕</button>
         </div>
+
+        {provider && (
+          <p className="px-4 pb-2 flex-shrink-0" style={{ margin: 0, fontSize: 11, color: 'rgba(255,255,255,0.45)', textAlign: 'right' }}>Powered by {provider === 'klipy' ? 'KLIPY' : 'GIPHY'}</p>
+        )}
 
         {/* Results */}
         <div className="overflow-y-auto flex-1 px-3 pb-4">

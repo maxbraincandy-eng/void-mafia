@@ -3,6 +3,7 @@
  * Times are written by hand, not through Intl: the phone's locale is often English and «Dec 12 / 01:57 PM» leaked in.
  */
 
+import { isGifUrl } from '../../lib/gifUrl';
 export type DmLang = 'ka' | 'en' | 'ru';
 
 const MONTHS: Record<DmLang, string[]> = {
@@ -123,7 +124,7 @@ export function classifyPreview(raw: string, lang: DmLang): { kind: PreviewKind;
     return { kind: 'story', text: rest ? `${L.story}: ${rest}` : L.story };
   }
   if (/^📸 (ერთჯერადი ფოტო|One-time photo|Одноразовое фото)$/u.test(s)) return { kind: 'viewOnce', text: L.viewOnce };
-  if (s === '✨ GIF' || s.startsWith('data:image/gif')) return { kind: 'gif', text: L.gif };
+  if (s === '✨ GIF' || s.startsWith('data:image/gif') || isGifUrl(s)) return { kind: 'gif', text: L.gif };
   if (s.startsWith('data:image') || /^🖼 (სურათი|Image|Photo|Фото|Изображение)$/u.test(s)) return { kind: 'photo', text: L.photo };
   if (/^(📞|📹) /u.test(s)) {
     const missed = /გამოტოვ|Missed|Пропущ/iu.test(s);

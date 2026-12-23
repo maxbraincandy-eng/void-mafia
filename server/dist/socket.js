@@ -1,3 +1,4 @@
+import { isGifCdnUrl } from './lib/gifCdn.js';
 import { registerOwnerRooms } from './ownerRooms.js';
 import { mentionsToPlain } from './services/mentionCore.js';
 import { z } from 'zod';
@@ -7245,16 +7246,7 @@ export function attachSocketHandlers(io) {
                 const senderId = socket.data.profileId;
                 if (!senderId)
                     throw new Error('Not authenticated.');
-                const isTenor = (() => {
-                    try {
-                        const u = new URL(data.imageData ?? '');
-                        return u.protocol === 'https:' && (u.hostname === 'tenor.com' || u.hostname.endsWith('.tenor.com'));
-                    }
-                    catch {
-                        return false;
-                    }
-                })();
-                if (!data.imageData?.startsWith('data:image/') && !isTenor)
+                if (!data.imageData?.startsWith('data:image/') && !isGifCdnUrl(data.imageData))
                     throw new Error('Invalid image data.');
                 if (data.imageData.length > 950000)
                     throw new Error('სურათი ძალიან დიდია — სცადე პატარა.');

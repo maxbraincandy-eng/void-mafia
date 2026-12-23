@@ -1,3 +1,4 @@
+import { isGifCdnUrl } from '../lib/gifCdn.js';
 import { lightPostMedia, lightStoryImage } from '../lib/mediaUrl.js';
 import { appearsOffline } from '../lib/stealth.js';
 import { extractMentionIds, extractLegacyNames, mentionsToPlain, MAX_MENTIONS } from './mentionCore.js';
@@ -223,22 +224,10 @@ export async function getComments(postId, viewerId) {
         myReactionMap[r.comment_id] = r.emoji;
     return rows.map((r) => rowToComment(r, reactionsMap[r.id] ?? {}, myReactionMap[r.id] ?? null));
 }
-/** GIF comments carry a Tenor CDN url — never arbitrary/data URLs. */
-function isValidCommentGif(url) {
-    if (url.length > 500)
-        return false;
-    try {
-        const u = new URL(url);
-        return u.protocol === 'https:' && (u.hostname === 'tenor.com' || u.hostname.endsWith('.tenor.com'));
-    }
-    catch {
-        return false;
-    }
-}
 export async function addComment(postId, authorId, content, opts) {
     const cleanContent = content.trim().slice(0, (await limitsFor(authorId)).commentChars);
     const gifUrl = opts?.gifUrl?.trim() || null;
-    if (gifUrl && !isValidCommentGif(gifUrl))
+    if (gifUrl && !isGifCdnUrl(gifUrl))
         throw new Error('Invalid GIF.');
     if (!cleanContent && !gifUrl)
         throw new Error('Comment cannot be empty.');

@@ -1,8 +1,8 @@
 import { Router } from 'express';
 /** Which provider is configured, if any. */
 function provider() {
-    if (process.env.TENOR_API_KEY)
-        return 'tenor';
+    if (process.env.KLIPY_API_KEY)
+        return 'klipy';
     if (process.env.GIPHY_API_KEY)
         return 'giphy';
     return null;
@@ -10,13 +10,12 @@ function provider() {
 /** The URL to ask, for a given provider and query. */
 function endpoint(p, q, limit) {
     const term = q.trim();
-    if (p === 'tenor') {
-        const key = process.env.TENOR_API_KEY;
-        // Featured, not search, when there is no query — Tenor's search with an
-        // empty term is an error, not a trending list.
+    if (p === 'klipy') {
+        const key = encodeURIComponent(process.env.KLIPY_API_KEY);
+        // Featured, not search, when there is no query.
         const base = term
-            ? `https://tenor.googleapis.com/v2/search?q=${encodeURIComponent(term)}`
-            : 'https://tenor.googleapis.com/v2/featured?';
+            ? `https://api.klipy.com/v2/search?q=${encodeURIComponent(term)}`
+            : 'https://api.klipy.com/v2/featured?';
         return `${base}&key=${key}&limit=${limit}&contentfilter=medium&media_filter=gif,tinygif`;
     }
     const key = process.env.GIPHY_API_KEY;
@@ -34,7 +33,7 @@ function endpoint(p, q, limit) {
  * only place that has to know.
  */
 function normalize(p, data) {
-    if (p === 'tenor') {
+    if (p === 'klipy') {
         return (data?.results ?? []).map((r) => ({
             id: String(r.id),
             url: r.media_formats?.gif?.url ?? '',

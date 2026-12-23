@@ -17,20 +17,20 @@ import { Router } from 'express';
  * public beta key answers BANNED. So a fallback is not what this needed — an
  * honest answer about not being configured is.
  *
- * EITHER PROVIDER
- * ───────────────
- * Tenor and Giphy both hand out a free key and both are supported, because the
- * question "which one do I sign up for" should not be a reason for the feed to
- * have no GIFs in it. Whichever key is present is used; Tenor wins if both are.
+ * WHICH PROVIDER
+ * ──────────────
+ * Tenor's API was shut down on 30 June 2026. KLIPY speaks Tenor's v2 format on its own host (KLIPY_API_KEY: a test
+ * key allows 100 calls an hour, a production key is asked for in their partner panel); GIPHY also works
+ * (GIPHY_API_KEY, 100 calls an hour until approved). KLIPY wins if both are set.
  */
 
 interface SlimGif { id: string; url: string; preview: string }
 
-type Provider = 'tenor' | 'giphy' | null;
+type Provider = 'klipy' | 'giphy' | null;
 
 /** Which provider is configured, if any. */
 function provider(): Provider {
-  if (process.env.TENOR_API_KEY) return 'tenor';
+  if (process.env.KLIPY_API_KEY) return 'klipy';
   if (process.env.GIPHY_API_KEY) return 'giphy';
   return null;
 }
@@ -38,13 +38,12 @@ function provider(): Provider {
 /** The URL to ask, for a given provider and query. */
 function endpoint(p: Exclude<Provider, null>, q: string, limit: number): string {
   const term = q.trim();
-  if (p === 'tenor') {
-    const key = process.env.TENOR_API_KEY!;
-    // Featured, not search, when there is no query — Tenor's search with an
-    // empty term is an error, not a trending list.
+  if (p === 'klipy') {
+    const key = encodeURIComponent(process.env.KLIPY_API_KEY!);
+    // Featured, not search, when there is no query.
     const base = term
-      ? `https://tenor.googleapis.com/v2/search?q=${encodeURIComponent(term)}`
-      : 'https://tenor.googleapis.com/v2/featured?';
+      ? `https://api.klipy.com/v2/search?q=${encodeURIComponent(term)}`
+      : 'https://api.klipy.com/v2/featured?';
     return `${base}&key=${key}&limit=${limit}&contentfilter=medium&media_filter=gif,tinygif`;
   }
   const key = process.env.GIPHY_API_KEY!;
@@ -63,7 +62,7 @@ function endpoint(p: Exclude<Provider, null>, q: string, limit: number): string 
  * only place that has to know.
  */
 function normalize(p: Exclude<Provider, null>, data: any): SlimGif[] {
-  if (p === 'tenor') {
+  if (p === 'klipy') {
     return (data?.results ?? []).map((r: any): SlimGif => ({
       id: String(r.id),
       url: r.media_formats?.gif?.url ?? '',

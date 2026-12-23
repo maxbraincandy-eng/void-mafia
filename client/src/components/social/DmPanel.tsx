@@ -1,3 +1,4 @@
+import { isGifUrl } from '@/lib/gifUrl';
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
@@ -235,7 +236,7 @@ function previewOf(msg: DirectMessage, t: TFn): string {
   if (msg.type === 'invite') return t.dmPanel.gameInvitePreview;
   if (msg.viewOnce) return t.dmPanel.viewOncePhoto;
   if (body.startsWith('📸story:')) { const sr = parseStoryReply(body); return sr ? `${t.dmPanel.storyReply}: ${sr.reply.slice(0, 40)}` : t.dmPanel.storyReply; }
-  if (body.startsWith('data:image/gif')) return '✨ GIF';
+  if (body.startsWith('data:image/gif') || isGifUrl(body)) return '✨ GIF';
   if (msg.type === 'image' || body.startsWith('data:image')) return t.dmPanel.image;
   return body;
 }

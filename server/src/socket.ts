@@ -1,3 +1,4 @@
+import { isGifCdnUrl } from './lib/gifCdn.js';
 import { Server, Socket } from 'socket.io';
 import { registerOwnerRooms } from './ownerRooms.js';
 import { mentionsToPlain } from './services/mentionCore.js';
@@ -6709,13 +6710,7 @@ export function attachSocketHandlers(io: AppServer): void {
       try {
         const senderId = socket.data.profileId;
         if (!senderId) throw new Error('Not authenticated.');
-        const isTenor = (() => {
-          try {
-            const u = new URL(data.imageData ?? '');
-            return u.protocol === 'https:' && (u.hostname === 'tenor.com' || u.hostname.endsWith('.tenor.com'));
-          } catch { return false; }
-        })();
-        if (!data.imageData?.startsWith('data:image/') && !isTenor) throw new Error('Invalid image data.');
+        if (!data.imageData?.startsWith('data:image/') && !isGifCdnUrl(data.imageData)) throw new Error('Invalid image data.');
         if (data.imageData.length > 950_000) throw new Error('სურათი ძალიან დიდია — სცადე პატარა.');
         const [conv] = await sql`SELECT * FROM conversations WHERE id = ${data.conversationId}` as any[];
         if (!conv) throw new Error('Conversation not found.');
