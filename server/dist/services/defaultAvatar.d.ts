@@ -8,4 +8,10 @@ export declare const DEFAULT_AVATARS = 11;
 export declare const DEFAULT_AVATAR_PREFIX = "/avatars/void-";
 export declare const isDefaultAvatar: (url: string | null | undefined) => boolean;
 export declare function ensureDefaultAvatars(): Promise<number>;
+/** Every account, for the start-up log: how many show their own picture and how many one of ours. */
+export declare function avatarCounts(): Promise<{
+    total: number;
+    own: number;
+    portraits: number;
+}>;
 //# sourceMappingURL=defaultAvatar.d.ts.map

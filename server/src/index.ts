@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { backfillKingXp } from './services/kingStats.js';
-import { ensureDefaultAvatars } from './services/defaultAvatar.js';
+import { ensureDefaultAvatars, avatarCounts } from './services/defaultAvatar.js';
 import { ensurePlaySchema } from './services/playLog.js';
 import { loadAppearOffline } from './services/friendService.js';
 import path from 'path';
@@ -665,7 +665,7 @@ async function tryInitDb(attempt = 1): Promise<void> {
     await initializeDatabase();
     await loadAppearOffline();
     // Players without a picture get a Void portrait (only the empty ones; also covers new accounts from here on).
-    await ensureDefaultAvatars().then(n => { if (n) console.log(`[Startup] default avatars given to ${n} player(s).`); })
+    await ensureDefaultAvatars().then(async n => { const c = await avatarCounts(); console.log(`[Startup] avatars: ${c.total} accounts, ${c.own} with their own photo (untouched), ${c.portraits} with a Void portrait (${n} given now).`); })
       .catch(e => console.warn('[Startup] default avatars failed:', (e as Error)?.message ?? e));
     dbReady = true;
     setDbReady(true);

@@ -23,10 +23,16 @@ test('only players without a picture get a portrait; an uploaded one is never to
   await db.sql`DROP TRIGGER IF EXISTS players_default_avatar ON players`;
   const own = `da_own_${stamp}`, none = `da_none_${stamp}`, blank = `da_blank_${stamp}`;
   await add(own, PHOTO); await add(none, null); await add(blank, '');
+  const legacy = `da_link_${stamp}`;
+  await add(legacy, null);
+  await db.sql`UPDATE players SET avatar = 'https://example.com/me.jpg' WHERE id = ${legacy}`;
   assert.ok(await da.ensureDefaultAvatars() >= 2);
   assert.equal(await urlOf(own), PHOTO);
+  assert.equal(await urlOf(legacy), null, 'an old account with a picture link was given a portrait');
   for (const id of [none, blank]) assert.match(await urlOf(id), /^\/avatars\/void-(0[1-9]|1[01])\.webp$/);
   assert.equal(await da.ensureDefaultAvatars(), 0);
+  const c = await da.avatarCounts();
+  assert.ok(c.own >= 1 && c.portraits >= 2 && c.total >= c.own + c.portraits);
 
   // a new account has one at once; removing a photo brings the same portrait back
   const fresh = `da_new_${stamp}`;
