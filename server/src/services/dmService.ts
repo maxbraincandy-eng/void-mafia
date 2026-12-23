@@ -297,11 +297,12 @@ export async function markRead(conversationId: string, userId: string): Promise<
   return conv.participant1 === userId ? conv.participant2 : conv.participant1;
 }
 
+/** How many messages are waiting for this person (the number on the chat icon). */
 export async function getTotalUnread(userId: string): Promise<number> {
   const [row] = await sql`
-    SELECT COUNT(*) as c FROM conversations
-    WHERE (participant1 = ${userId} AND unread_by1 = 1)
-       OR (participant2 = ${userId} AND unread_by2 = 1)
+    SELECT COUNT(*) as c FROM direct_messages m JOIN conversations v ON v.id = m.conversation_id
+    WHERE m.sender_id != ${userId} AND m.read_at IS NULL
+      AND ((v.participant1 = ${userId} AND v.unread_by1 = 1) OR (v.participant2 = ${userId} AND v.unread_by2 = 1))
   ` as any[];
   return Number(row?.c ?? 0);
 }

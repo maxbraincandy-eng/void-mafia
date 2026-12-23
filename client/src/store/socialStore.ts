@@ -13,6 +13,7 @@ export interface ModAlert {
 }
 
 export interface DmToast {
+  conversationId: string;
   senderUserId: string;
   senderUsername: string;
   senderAvatar: string;
@@ -121,6 +122,7 @@ export const useSocialStore = create<SocialStore>((set, get) => {
         : rawText;
       const toast: DmToast | null = payload.senderUsername
         ? {
+            conversationId: payload.conversationId,
             senderUserId: payload.message.senderId,
             senderUsername: payload.senderUsername,
             senderAvatar: payload.senderAvatar ?? '?',
@@ -175,8 +177,8 @@ export const useSocialStore = create<SocialStore>((set, get) => {
 
     dmPanelOpen: false,
     activeDmUserId: null,
-    openDmWith: (userId) => set({ dmPanelOpen: true, activeDmUserId: userId, profilePopupId: null, unreadDmCount: 0, dmToast: null }),
-    openDmList: () => set({ dmPanelOpen: true, activeDmUserId: null, unreadDmCount: 0, dmToast: null }),
+    openDmWith: (userId) => set({ dmPanelOpen: true, activeDmUserId: userId, profilePopupId: null, dmToast: null }),
+    openDmList: () => set({ dmPanelOpen: true, activeDmUserId: null, dmToast: null }),
     loungeJoinCode: null,
     requestJoinLounge: (code: string) => set({ loungeJoinCode: code }),
     clearLoungeJoin: () => set({ loungeJoinCode: null }),

@@ -170,8 +170,8 @@ function NavItem({ tab, active, color, onPress, label, ka, badge = 0 }: { tab: T
       )}
 
       {badge > 0 && (
-        <span data-testid="nav-unread" className="absolute min-w-[16px] h-4 rounded-full bg-neon-pink text-void text-[9px] font-bold flex items-center justify-center px-1 leading-none"
-          style={{ top: 22, left: '50%', marginLeft: 7, boxShadow: '0 0 6px rgba(255,0,204,0.6)', zIndex: 1 }}>{badge > 9 ? '9+' : badge}</span>
+        <span data-testid="nav-unread" className="absolute min-w-[16px] h-4 rounded-full text-white text-[10px] font-bold flex items-center justify-center px-1 leading-none"
+          style={{ top: 22, left: '50%', marginLeft: 7, background: '#ff3b30', boxShadow: '0 0 0 2px rgba(8,3,24,0.9)', zIndex: 1 }}>{badge > 9 ? '9+' : badge}</span>
       )}
       <span className="relative flex items-center justify-center" style={{ height: ICON }}>
         {tab.kind === 'svg' ? tab.renderIcon(active, color)

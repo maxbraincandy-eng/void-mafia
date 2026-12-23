@@ -59,6 +59,7 @@ export declare function getMessages(conversationId: string, viewerId?: string, l
 /** Marks the conversation read AND stamps read_at on the peer's unread
  *  messages (drives the ✓✓ seen ticks). Returns the peer's id. */
 export declare function markRead(conversationId: string, userId: string): Promise<string | null>;
+/** How many messages are waiting for this person (the number on the chat icon). */
 export declare function getTotalUnread(userId: string): Promise<number>;
 export declare function deleteConversationForUser(conversationId: string, userId: string): Promise<void>;
 //# sourceMappingURL=dmService.d.ts.map

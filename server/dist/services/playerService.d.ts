@@ -74,14 +74,14 @@ export declare function getNameColors(profileIds: string[]): Promise<Record<stri
  * and 'owner' map to themselves, everything else (moderator, senior_moderator,
  * none, junk) maps to null so it is never sent.
  */
-export declare function shapeStaffFlag(level: unknown): 'admin' | 'owner' | null;
+export declare function shapeStaffFlag(level: unknown): 'admin' | 'owner' | 'sr' | null;
 /**
  * Batch name styling: equipped colour ids plus the admin/owner flag, in one
  * query. `staff` only lists admins and owners.
  */
 export declare function getNameStyles(profileIds: string[]): Promise<{
     colors: Record<string, string>;
-    staff: Record<string, 'admin' | 'owner'>;
+    staff: Record<string, 'admin' | 'owner' | 'sr'>;
 }>;
 export declare function equipCosmetic(profileId: string, type: 'name_color' | 'frame' | 'title' | 'role_skin' | 'wallpaper' | 'border', itemId: string | null): Promise<PlayerCosmetics>;
 export declare function grantStarterCosmetics(profileId: string): Promise<void>;

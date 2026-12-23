@@ -712,8 +712,9 @@ export async function getNameColors(profileIds: string[]): Promise<Record<string
  * and 'owner' map to themselves, everything else (moderator, senior_moderator,
  * none, junk) maps to null so it is never sent.
  */
-export function shapeStaffFlag(level: unknown): 'admin' | 'owner' | null {
-  return level === 'admin' || level === 'owner' ? level : null;
+export function shapeStaffFlag(level: unknown): 'admin' | 'owner' | 'sr' | null {
+  // 'sr' is only a look (a black name): senior moderators are not counted as admins.
+  return level === 'admin' || level === 'owner' ? level : level === 'senior_moderator' ? 'sr' : null;
 }
 
 /**
@@ -721,10 +722,10 @@ export function shapeStaffFlag(level: unknown): 'admin' | 'owner' | null {
  * query. `staff` only lists admins and owners.
  */
 export async function getNameStyles(profileIds: string[]): Promise<{
-  colors: Record<string, string>; staff: Record<string, 'admin' | 'owner'>;
+  colors: Record<string, string>; staff: Record<string, 'admin' | 'owner' | 'sr'>;
 }> {
   const ids = Array.from(new Set(profileIds.filter(Boolean))).slice(0, 200);
-  const out = { colors: {} as Record<string, string>, staff: {} as Record<string, 'admin' | 'owner'> };
+  const out = { colors: {} as Record<string, string>, staff: {} as Record<string, 'admin' | 'owner' | 'sr'> };
   if (ids.length === 0) return out;
   const rows = await sql`SELECT id, cosmetics, moderator_level FROM players WHERE id = ANY(${ids})` as any[];
   for (const row of rows) {

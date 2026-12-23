@@ -239,5 +239,8 @@ export const LEVEL_UNLOCK_MAP: Record<number, string[]> = {
 };
 
 /** Admins' and owners' names in table games and everywhere PlayerName draws them. */
+/** Senior moderators (only them) are written in black, with a soft light around the letters so it reads on the dark tables. */
+export const SR_MOD_BLACK = '#050505';
+export const SR_MOD_HALO = '0 0 1px #fff, 0 0 2px #fff, 0 0 3px rgba(255,255,255,0.9), 0 0 8px rgba(255,255,255,0.35)';
 export const STAFF_GREEN = '#4dffa0';
 export const STAFF_GREEN_GLOW = '0 0 6px rgba(77,255,160,0.55)';

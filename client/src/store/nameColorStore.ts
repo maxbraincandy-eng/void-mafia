@@ -4,7 +4,7 @@ import { emitWithAck } from '@/lib/socket';
 import { getNameColorById } from '@/constants/cosmetics';
 import type { Res } from '@/types/index';
 
-export type StaffLevel = 'admin' | 'owner';
+export type StaffLevel = 'admin' | 'owner' | 'sr';
 // Staff flags age out so a fresh promotion/demotion shows up without a reload.
 const STAFF_TTL_MS = 3 * 60_000;
 

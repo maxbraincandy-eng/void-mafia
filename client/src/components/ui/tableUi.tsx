@@ -6,7 +6,7 @@ import { EyeIcon } from '@/components/alias/EyeIcon';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { useStaffLevel, useNameColorStore } from '@/store/nameColorStore';
 import { countAdmins } from '@/lib/countAdmins';
-import { STAFF_GREEN, STAFF_GREEN_GLOW } from '@/constants/cosmetics';
+import { STAFF_GREEN, STAFF_GREEN_GLOW, SR_MOD_BLACK, SR_MOD_HALO } from '@/constants/cosmetics';
 import type { Nudge, TableNotice as Notice } from '@/store/tableExtras';
 import { isBotId } from '@/store/tableExtras';
 import type { SeatOffer } from '@/lib/tableSeat';
@@ -78,7 +78,7 @@ export function TableName({ userId, name, className, style, children }: {
 }) {
   const staff = useStaffLevel(userId);
   return (
-    <span className={className} style={staff ? { ...style, color: STAFF_GREEN, textShadow: STAFF_GREEN_GLOW } : style}>
+    <span className={className} style={staff === 'sr' ? { ...style, color: SR_MOD_BLACK, textShadow: SR_MOD_HALO } : staff ? { ...style, color: STAFF_GREEN, textShadow: STAFF_GREEN_GLOW } : style}>
       {children ?? name}
     </span>
   );

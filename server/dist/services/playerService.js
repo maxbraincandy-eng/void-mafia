@@ -665,7 +665,8 @@ export async function getNameColors(profileIds) {
  * none, junk) maps to null so it is never sent.
  */
 export function shapeStaffFlag(level) {
-    return level === 'admin' || level === 'owner' ? level : null;
+    // 'sr' is only a look (a black name): senior moderators are not counted as admins.
+    return level === 'admin' || level === 'owner' ? level : level === 'senior_moderator' ? 'sr' : null;
 }
 /**
  * Batch name styling: equipped colour ids plus the admin/owner flag, in one
