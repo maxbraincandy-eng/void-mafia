@@ -1,13 +1,18 @@
-import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { PROFILE_BACKGROUNDS, NAME_COLORS, NAME_COLOR_PRICES, RARITY_COLOR, RARITY_LABEL, nameColorGlow, nameColorUI } from '@/constants/cosmetics';
+import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { PROFILE_BACKGROUNDS, NAME_COLORS, NAME_COLOR_PRICES, RARITY_COLOR, nameColorGlow, nameColorUI, type CosmeticRarity } from '@/constants/cosmetics';
 import { SPACE_THEME_DEFS, itemIdForTheme } from '@/constants/spaceThemes';
-import { emitWithAck } from '@/lib/socket';
+import { PERK_ACCENT, PERK_EMOJI, type PerkDef, type PerkState, type TogglePerk } from '@/constants/perks';
+import { emitWithAck, socket } from '@/lib/socket';
 import { isNativeApp } from '@/lib/platform';
 import { useAuthStore } from '@/store/authStore';
 import { useNameColorStore } from '@/store/nameColorStore';
+import { useLangStore, useT } from '@/store/langStore';
+import { CoinArt, Screen, rise } from '@/components/ui/menuKit';
+import { Icon, Modal, type IconName } from '@/components/ui/kit';
+import { Ornament } from '@/components/profile/player/cover';
+import { fmt } from '@/components/profile/logic';
 import type { PlayerCosmetics, Res } from '@/types/index';
-import { PERK_EMOJI, type PerkDef, type PerkState, type TogglePerk } from '@/constants/perks';
+import './coinShop.css';
 
 interface CoinPackage {
   id: string;
@@ -41,12 +46,24 @@ function perkMode(p: PerkState | null, id: string): 'off' | 'always' {
   }
 }
 
-const RARITY_GLOW: Record<number, string> = {
-  0: 'rgba(255,255,255,0.06)',
-  1: 'rgba(0,229,255,0.1)',
-  2: 'rgba(155,0,255,0.15)',
-  3: 'rgba(255,180,0,0.2)',
-};
+type Tab = 'coins' | 'items' | 'backgrounds' | 'names' | 'spaces';
+const TABS: { id: Tab; icon: IconName }[] = [
+  { id: 'coins', icon: 'coin' }, { id: 'items', icon: 'bag' }, { id: 'backgrounds', icon: 'image' },
+  { id: 'names', icon: 'edit' }, { id: 'spaces', icon: 'globe' },
+];
+
+type Shop = ReturnType<typeof useT>['shop'];
+/** What the server says when it refuses a cosmetic, in the player's words. Its Georgian messages are kept. */
+function explain(t: Shop, error: unknown): string {
+  const e = typeof error === 'string' ? error : '';
+  if (/[\u10A0-\u10FF]/.test(e)) return e;
+  if (e.startsWith('Not enough coins')) return t.poorTitle;
+  return t.fail;
+}
+const fill = (s: string, n: number | string) => s.replace('{n}', String(n));
+
+/** Something the player is about to spend coins on. */
+interface Ask { name: string; price: number; art: ReactNode; buy: () => void }
 
 interface Props {
   open: boolean;
@@ -57,26 +74,23 @@ interface Props {
 }
 
 export function CoinShopModal({ open, onClose, profileId, coins: propCoins, onCoinsChange }: Props) {
-  const [shopTab, setShopTab] = useState<'coins' | 'items' | 'backgrounds' | 'names' | 'spaces'>('coins');
-  const [packages, setPackages] = useState<CoinPackage[]>([]);
-  const [loading, setLoading] = useState(false);
+  const all = useT();
+  const t = all.shop;
+  const lang = useLangStore(s => s.lang);
+  const [shopTab, setShopTab] = useState<Tab>('coins');
+  const [packages, setPackages] = useState<CoinPackage[] | null>(null);
+  const [stripeEnabled, setStripeEnabled] = useState(false);
+  const [packFailed, setPackFailed] = useState(false);
   const [buying, setBuying] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  // Backgrounds tab state
-  const [buyingBg, setBuyingBg] = useState<string | null>(null);
-  const [bgMsg, setBgMsg] = useState<string | null>(null);
-  // Name colors tab state
-  const [busyNc, setBusyNc] = useState<string | null>(null);
-  const [ncMsg, setNcMsg] = useState<string | null>(null);
-  // Space themes tab state
-  const [busySp, setBusySp] = useState<string | null>(null);
-  const [spMsg, setSpMsg] = useState<string | null>(null);
-  // Items (perks) tab state
   const [perks, setPerks] = useState<PerkState | null>(null);
-  const [perkCatalog, setPerkCatalog] = useState<PerkDef[]>([]);
-  const [perkBusy, setPerkBusy] = useState<string | null>(null);
-  const [perkMsg, setPerkMsg] = useState<string | null>(null);
-  const [configuring, setConfiguring] = useState<TogglePerk | null>(null);
+  const [perkCatalog, setPerkCatalog] = useState<PerkDef[] | null>(null);
+  const [perkFailed, setPerkFailed] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [balance, setBalance] = useState<number | null>(propCoins ?? null);
+  const [ask, setAsk] = useState<Ask | null>(null);
+  /** The name colour being tried on (not bought or worn). */
+  const [trying, setTrying] = useState<string | null>(null);
   const profile = useAuthStore(s => s.profile);
   // Inside the native app, Stripe/card checkout for digital goods is not allowed
   // by Google Play / Apple. Store billing (RevenueCat) is wired separately; until
@@ -84,55 +98,80 @@ export function CoinShopModal({ open, onClose, profileId, coins: propCoins, onCo
   const native = isNativeApp();
   const unlockedItems = profile?.cosmetics?.unlockedItems ?? [];
   const equippedNameColor = profile?.cosmetics?.equippedNameColor ?? null;
+  const equippedWallpaper = profile?.cosmetics?.equippedWallpaper ?? null;
+  const myName = profile?.username ?? all.morePanel.guest;
+  const nameOf = (id: string, fallback: string) => (t.names as Record<string, string>)[id] ?? fallback;
+  const rarity = (r: CosmeticRarity) => <span className="shp-rarity" style={{ color: RARITY_COLOR[r] }}>{t.rarity[r]}</span>;
+
+  const loadPackages = useCallback(async () => {
+    setPackFailed(false);
+    try {
+      const data = await (await fetch('/api/shop/packages')).json();
+      // The server answers { ok, data: [...], stripeEnabled }.
+      if (!data?.ok || !Array.isArray(data.data)) { setPackFailed(true); return; }
+      setPackages(data.data);
+      setStripeEnabled(!!data.stripeEnabled);
+    } catch { setPackFailed(true); }
+  }, []);
 
   useEffect(() => {
     if (!open) return;
-    setLoading(true);
-    fetch('/api/shop/packages')
-      .then(r => r.json())
-      .then(data => setPackages(data.packages ?? []))
-      .catch(() => setError('Failed to load packages.'))
-      .finally(() => setLoading(false));
-  }, [open]);
+    setMsg(null); setAsk(null); setTrying(null);
+    void loadPackages();
+    emitWithAck<null, Res<{ coins: number }>>('coins:balance').then(r => { if (r.ok) setBalance(r.data.coins); }).catch(() => {});
+    const on = ({ coins }: { coins: number }) => setBalance(coins);
+    socket.on('coins:updated' as any, on);
+    return () => { socket.off('coins:updated' as any, on); };
+  }, [open, loadPackages]);
+
+  useEffect(() => {
+    if (!msg) return;
+    const id = setTimeout(() => setMsg(null), 5000);
+    return () => clearTimeout(id);
+  }, [msg]);
 
   // ── Items (perks) tab ──────────────────────────────────────────────
   const loadPerks = async () => {
+    setPerkFailed(false);
     try {
       // No payload — server handler is (cb)=>…, so emitWithAck must send only the ack.
       const res = await emitWithAck<undefined, Res<{ perks: PerkState; catalog: PerkDef[] }>>('perks:get');
       if ('ok' in res && res.ok) { setPerks(res.data.perks); setPerkCatalog(res.data.catalog); }
-    } catch { /* leave prior state */ }
+      else setPerkFailed(true);
+    } catch { setPerkFailed(true); /* leave prior state */ }
   };
   useEffect(() => { if (open && shopTab === 'items') loadPerks(); }, [open, shopTab]);
 
+  const spent = (coins: number) => { setBalance(coins); onCoinsChange?.(coins); };
+
   const buyPerk = async (perkId: string) => {
-    if (perkBusy) return;
-    setPerkBusy(perkId); setPerkMsg(null);
+    if (busy) return;
+    setBusy(perkId); setMsg(null);
     try {
       const res = await emitWithAck<{ perkId: string }, Res<{ perks: PerkState; coins: number }>>('perks:buy', { perkId });
       if ('ok' in res && res.ok) {
         setPerks(res.data.perks);
-        onCoinsChange?.(res.data.coins);
-        setPerkMsg('შეძენილია ✓');
-      } else setPerkMsg(('error' in res && res.error) || 'ვერ შესრულდა');
-    } catch (e: any) { setPerkMsg(e?.message ?? 'ვერ შესრულდა'); }
-    finally { setPerkBusy(null); }
+        spent(res.data.coins);
+        setMsg({ text: t.bought });
+      } else setMsg({ text: explain(t, 'error' in res ? res.error : ''), bad: true });
+    } catch { setMsg({ text: t.netError, bad: true }); }
+    finally { setBusy(null); }
   };
 
   const configurePerk = async (which: TogglePerk, mode: 'off' | 'always') => {
     try {
       const res = await emitWithAck<{ which: string; mode: string }, Res<{ perks: PerkState }>>('perks:configure', { which, mode });
       if ('ok' in res && res.ok) setPerks(res.data.perks);
-    } catch { /* ignore */ }
-    setConfiguring(null);
+      else setMsg({ text: t.fail, bad: true });
+    } catch { setMsg({ text: t.netError, bad: true }); }
   };
 
   const handleBuy = async (pkg: CoinPackage) => {
     // Never route to Stripe from inside the native app (store-policy violation).
-    if (native) return;
+    if (native || !stripeEnabled) return;
     if (buying) return;
     setBuying(pkg.id);
-    setError(null);
+    setMsg(null);
     try {
       const res = await fetch('/api/shop/checkout', {
         method: 'POST',
@@ -144,581 +183,314 @@ export function CoinShopModal({ open, onClose, profileId, coins: propCoins, onCo
       });
       const data = await res.json();
       if (!res.ok || !data.url) {
-        setError(data.error ?? 'Checkout failed. Try again.');
+        setMsg({ text: t.checkoutFail, bad: true });
         return;
       }
       window.location.href = data.url;
     } catch {
-      setError('Network error. Please try again.');
+      setMsg({ text: t.netError, bad: true });
     } finally {
       setBuying(null);
     }
   };
 
-  const handleBuyBackground = async (itemId: string) => {
-    if (buyingBg) return;
-    setBuyingBg(itemId);
-    setBgMsg(null);
-    try {
-      const res = await emitWithAck<{ itemId: string }, Res<{ cosmetics: PlayerCosmetics; newBalance: number }>>(
-        'cosmetics:buy_item' as any, { itemId },
-      );
-      if (res.ok) {
-        useAuthStore.setState(s => s.profile
-          ? { profile: { ...s.profile!, cosmetics: res.data.cosmetics } }
-          : s,
-        );
-        onCoinsChange?.(res.data.newBalance);
-        setBgMsg('Purchased! Equip it from your Profile > Wallpapers tab.');
-      } else {
-        setBgMsg((res as any).error ?? 'Purchase failed.');
-      }
-    } finally {
-      setBuyingBg(null);
-      setTimeout(() => setBgMsg(null), 5000);
-    }
-  };
-
-  const handleBuyNameColor = async (itemId: string) => {
-    if (busyNc) return;
-    setBusyNc(itemId);
-    setNcMsg(null);
+  /** Backgrounds, name colours and space themes are all one purchase on the server. */
+  const buyCosmetic = async (itemId: string, done: string) => {
+    if (busy) return;
+    setBusy(itemId); setMsg(null);
     try {
       const res = await emitWithAck<{ itemId: string }, Res<{ cosmetics: PlayerCosmetics; newBalance: number }>>(
         'cosmetics:buy_item' as any, { itemId },
       );
       if (res.ok) {
         useAuthStore.setState(s => s.profile ? { profile: { ...s.profile!, cosmetics: res.data.cosmetics } } : s);
-        onCoinsChange?.(res.data.newBalance);
-        setNcMsg('Purchased! Tap "Equip" to wear it.');
-      } else {
-        setNcMsg((res as any).error ?? 'Purchase failed.');
-      }
-    } finally {
-      setBusyNc(null);
-      setTimeout(() => setNcMsg(null), 5000);
-    }
+        spent(res.data.newBalance);
+        setMsg({ text: done });
+      } else setMsg({ text: explain(t, (res as any).error), bad: true });
+    } catch { setMsg({ text: t.netError, bad: true }); }
+    finally { setBusy(null); }
   };
 
-  const handleBuySpaceTheme = async (itemId: string) => {
-    if (busySp) return;
-    setBusySp(itemId);
-    setSpMsg(null);
-    try {
-      const res = await emitWithAck<{ itemId: string }, Res<{ cosmetics: PlayerCosmetics; newBalance: number }>>(
-        'cosmetics:buy_item' as any, { itemId },
-      );
-      if (res.ok) {
-        useAuthStore.setState(s => s.profile ? { profile: { ...s.profile!, cosmetics: res.data.cosmetics } } : s);
-        onCoinsChange?.(res.data.newBalance);
-        setSpMsg('Purchased! Apply it from a space via the 🎨 button.');
-      } else {
-        setSpMsg((res as any).error ?? 'Purchase failed.');
-      }
-    } finally {
-      setBusySp(null);
-      setTimeout(() => setSpMsg(null), 5000);
-    }
-  };
-
-  const handleEquipNameColor = async (itemId: string | null) => {
-    if (busyNc) return;
-    setBusyNc(itemId ?? '__off');
-    setNcMsg(null);
+  const equip = async (type: 'name_color' | 'wallpaper', itemId: string | null) => {
+    if (busy) return;
+    setBusy(itemId ?? '__off'); setMsg(null);
     try {
       const res = await emitWithAck<{ type: string; itemId: string | null }, Res<PlayerCosmetics>>(
-        'cosmetics:equip' as any, { type: 'name_color', itemId },
+        'cosmetics:equip' as any, { type, itemId },
       );
       if (res.ok) {
         useAuthStore.setState(s => s.profile ? { profile: { ...s.profile!, cosmetics: res.data } } : s);
-        if (profile?.id) useNameColorStore.getState().setLocal(profile.id, itemId);
-        setNcMsg(itemId ? 'Equipped!' : 'Name color removed.');
-      } else {
-        setNcMsg((res as any).error ?? 'Could not equip.');
-      }
-    } finally {
-      setBusyNc(null);
-      setTimeout(() => setNcMsg(null), 4000);
-    }
+        if (type === 'name_color' && profile?.id) useNameColorStore.getState().setLocal(profile.id, itemId);
+        setTrying(null);
+        setMsg({ text: itemId ? t.equippedMsg : t.removedMsg });
+      } else setMsg({ text: explain(t, (res as any).error), bad: true });
+    } catch { setMsg({ text: t.netError, bad: true }); }
+    finally { setBusy(null); }
   };
 
+  /* Plain functions, not components: a component made here would be a new one on every render and remount its button. */
+  /** A price in gold. Tapping asks first; with too few coins the question says how many are missing. */
+  const priceButton = (id: string, price: number, name: string, art: ReactNode, buy: () => void, more?: boolean) => (
+    <button type="button" className="shp-price" data-poor={balance != null && balance < price ? 'true' : undefined} disabled={!!busy}
+      onClick={() => setAsk({ name, price, art, buy })} aria-label={`${t.buy}: ${name}, ${price}`} data-testid={`buy-${id}`}>
+      {busy === id ? '…' : <><CoinArt />{fmt(price)}{more && <Icon name="plus" size={15} weight={2.6} />}</>}
+    </button>
+  );
+  const ownedMark = (text: string, on?: boolean) => (
+    <span className="shp-owned" data-on={on ? 'true' : undefined}><Icon name="check" size={16} weight={2.6} />{text}</span>
+  );
+  const stateBlock = (icon: IconName, title: string, text?: string, retry?: () => void) => (
+    <div className="vms-state" role={retry ? 'alert' : undefined}>
+      <Icon name={icon} size={34} />
+      <b>{title}</b>
+      {text && <small>{text}</small>}
+      {retry && <button type="button" className="vms-ghost" onClick={retry}><Icon name="refresh" size={18} weight={2} />{all.wallet.retry}</button>}
+    </div>
+  );
+  const skeleton = (
+    <div className="vmm-card" aria-busy="true">
+      {[0, 1, 2].map(i => <div key={i} className="vms-skel"><i /><span><b /><b /></span></div>)}
+    </div>
+  );
+
+  const shownColor = NAME_COLORS.find(n => n.id === (trying ?? equippedNameColor))?.color ?? null;
+  const poor = !!ask && balance != null && balance < ask.price;
+
   return (
-    <AnimatePresence>
-      {open && (
-        <>
-          <motion.div
-            key="shop-backdrop"
-            className="fixed inset-0 z-[150]"
-            style={{ background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(6px)' }}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-          />
-          <motion.div
-            key="shop-panel"
-            className="fixed inset-x-0 bottom-0 z-[160] rounded-t-3xl overflow-hidden"
-            style={{
-              background: 'rgba(6,3,18,0.98)',
-              border: '1px solid rgba(255,180,0,0.15)',
-              boxShadow: '0 -8px 60px rgba(255,180,0,0.08)',
-              maxHeight: '90vh',
-            }}
-            initial={{ y: '100%' }}
-            animate={{ y: 0 }}
-            exit={{ y: '100%' }}
-            transition={{ type: 'spring', stiffness: 320, damping: 32 }}
-          >
-            <div className="overflow-y-auto max-h-[88vh] pb-8">
-              {/* Header */}
-              <div className="sticky top-0 z-10 px-5 pt-5 pb-0"
-                style={{ background: 'rgba(6,3,18,0.96)', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-                <div className="flex items-center justify-between mb-3">
-                  <div>
-                    <div className="flex items-center gap-2 mb-0.5">
-                      <span className="text-xl">🪙</span>
-                      <h2 className="font-display text-lg font-bold text-amber-400 tracking-widest uppercase">
-                        Coin Shop
-                      </h2>
-                    </div>
-                    {propCoins != null && (
-                      <p className="font-mono text-[12px] text-amber-400/50 tracking-widest">
-                        Balance: {propCoins.toLocaleString()} coins
-                      </p>
-                    )}
-                  </div>
-                  <button
-                    onClick={onClose}
-                    className="w-8 h-8 rounded-xl flex items-center justify-center text-white/30 hover:text-white/60 transition-colors"
-                    style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}
-                  >
-                    ✕
-                  </button>
-                </div>
-                {/* Tabs */}
-                <div className="flex gap-1 pb-3 flex-wrap">
-                  {[
-                    { id: 'coins', label: 'Buy Coins' },
-                    { id: 'items', label: 'ნივთები' },
-                    { id: 'backgrounds', label: 'Backgrounds' },
-                    { id: 'names', label: 'Name Colors' },
-                    { id: 'spaces', label: 'Spaces' },
-                  ].map(t => (
-                    <button key={t.id}
-                      onClick={() => setShopTab(t.id as any)}
-                      className={`px-3 py-1.5 rounded-lg font-mono text-[12px] uppercase tracking-wider transition-all ${shopTab === t.id ? 'bg-amber-400/15 text-amber-400 border border-amber-400/30' : 'text-white/30 hover:text-white/50'}`}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="px-4 pt-4 space-y-3">
-                {/* ── Buy Coins tab ── */}
-                {/* Inside the native app: store billing (Google Play / Apple) is
-                    required for digital goods, so the Stripe list is hidden and a
-                    placeholder shows until RevenueCat is wired. Cosmetic tabs
-                    below (bought with already-owned coins) still work in-app. */}
-                {shopTab === 'coins' && native && (
-                <div className="py-10 px-4 text-center space-y-3">
-                  <div className="text-4xl">🪙</div>
-                  <p className="font-display text-base font-bold text-amber-400">In-app purchases</p>
-                  <p className="font-mono text-[13px] text-white/40 leading-relaxed">
-                    Buying coins in the app will use secure store billing (Google Play / App Store).
-                    This is being set up — check back soon.
-                  </p>
-                </div>
-                )}
-
-                {shopTab === 'coins' && !native && (
-                <>
-                {/* Trust indicators */}
-                <div className="flex items-center justify-center gap-4 pb-1">
-                  {['🔒 Secure', '⚡ Instant', '💳 Stripe'].map(t => (
-                    <span key={t} className="font-mono text-[12px] text-white/25 uppercase tracking-widest">{t}</span>
-                  ))}
-                </div>
-
-                {loading && (
-                  <div className="py-12 text-center text-white/30 font-mono text-sm">Loading packages…</div>
-                )}
-
-                {error && (
-                  <div className="py-4 text-center text-neon-red font-mono text-xs">{error}</div>
-                )}
-
-                {!loading && packages.map((pkg, i) => (
-                  <motion.button
-                    key={pkg.id}
-                    initial={{ opacity: 0, y: 16 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: i * 0.06 }}
-                    onClick={() => handleBuy(pkg)}
-                    disabled={!!buying}
-                    className="w-full text-left rounded-2xl p-4 transition-all active:scale-[0.98] disabled:opacity-50"
-                    style={{
-                      background: i === 2 ? 'rgba(155,0,255,0.06)' : 'rgba(255,255,255,0.03)',
-                      border: i === 2
-                        ? '1px solid rgba(155,0,255,0.3)'
-                        : i === 3
-                        ? '1px solid rgba(255,180,0,0.25)'
-                        : '1px solid rgba(255,255,255,0.07)',
-                      boxShadow: RARITY_GLOW[i] ? `0 0 24px ${RARITY_GLOW[i]}` : undefined,
-                    }}
-                  >
-                    <div className="flex items-center gap-4">
-                      {/* Coin icon */}
-                      <div
-                        className="w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0 text-2xl"
-                        style={{
-                          background: i >= 2
-                            ? 'linear-gradient(135deg, rgba(255,180,0,0.15), rgba(155,0,255,0.15))'
-                            : 'rgba(255,255,255,0.04)',
-                          border: i >= 2 ? '1px solid rgba(255,180,0,0.2)' : '1px solid rgba(255,255,255,0.06)',
-                        }}
-                      >
-                        🪙
-                      </div>
-
-                      {/* Info */}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <p className="font-display text-base font-bold text-white">{pkg.label}</p>
-                          {pkg.bonus && (
-                            <span className="font-mono text-[12px] uppercase tracking-widest px-1.5 py-0.5 rounded-full text-amber-400"
-                              style={{ background: 'rgba(255,180,0,0.1)', border: '1px solid rgba(255,180,0,0.2)' }}>
-                              {pkg.bonus}
-                            </span>
-                          )}
-                          {i === 2 && (
-                            <span className="font-mono text-[12px] uppercase tracking-widest px-1.5 py-0.5 rounded-full text-neon-purple"
-                              style={{ background: 'rgba(155,0,255,0.1)', border: '1px solid rgba(155,0,255,0.25)' }}>
-                              Popular
-                            </span>
-                          )}
-                        </div>
-                        <p className="font-mono text-xs text-white/35 mt-0.5">
-                          {(pkg.coins).toLocaleString()} coins
-                          {pkg.bonus ? ' including bonus' : ''}
-                        </p>
-                      </div>
-
-                      {/* Price */}
-                      <div className="text-right flex-shrink-0">
-                        {buying === pkg.id ? (
-                          <div className="w-5 h-5 border-2 border-amber-400/40 border-t-amber-400 rounded-full animate-spin" />
-                        ) : (
-                          <p className="font-display text-lg font-bold text-amber-400">
-                            ${(pkg.price / 100).toFixed(2)}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  </motion.button>
-                ))}
-
-                {/* Disclaimer */}
-                <p className="text-center font-mono text-[12px] text-white/15 leading-relaxed pt-2 px-2">
-                  Coins are non-refundable and cannot be exchanged for real money.
-                  Purchases are processed securely via Stripe.
-                </p>
-                </>
-                )}
-
-                {/* ── Items (perks) tab ── */}
-                {shopTab === 'items' && (
-                <div className="space-y-2">
-                  <p className="font-mono text-[12px] text-white/30 tracking-widest text-center pb-1">
-                    სპეციალური შესაძლებლობები
-                  </p>
-                  {perkMsg && <p className="text-center font-mono text-[12px] text-amber-300 pb-1">{perkMsg}</p>}
-                  {perkCatalog.length === 0 && <p className="text-center font-mono text-[12px] text-white/25 py-6">იტვირთება…</p>}
-                  {perkCatalog.map(item => {
-                    // Own-once state is looked up by id through one table. The
-                    // old inline ternaries covered only the first two perks, so
-                    // every perk added after them read as never-owned and kept
-                    // offering a Buy button after purchase.
-                    const owned = !!perkOwned(perks, item.id);
-                    const isToggle = item.kind === 'toggle';
-                    const mode = perkMode(perks, item.id);
-                    const vipActive = item.id === 'vip' && perks?.vipUntil != null && perks.vipUntil > Date.now();
-                    const magnetActive = item.id === 'coinmagnet' && perks?.coinMagnetUntil != null && perks.coinMagnetUntil > Date.now();
-                    const untilMs = item.id === 'vip' ? perks?.vipUntil : item.id === 'coinmagnet' ? perks?.coinMagnetUntil : null;
-                    const unitsLeft = item.id === 'xpboost' ? (perks?.xpBoostGames ?? 0)
-                      : item.id === 'stickers' ? (perks?.stickers ?? 0)
-                      : item.id === 'postboost' ? (perks?.postBoosts ?? 0) : 0;
-                    // status line under the name: what the player currently has
-                    const status =
-                      isToggle && owned ? (mode === 'always' ? '✓ ჩართულია' : 'შეძენილია · გამორთულია')
-                      : item.kind === 'unlock' && owned ? '✓ გახსნილია'
-                      : (vipActive || magnetActive) ? `აქტიურია კიდევ ${Math.max(1, Math.ceil((untilMs! - Date.now()) / 3_600_000))} სთ`
-                      : unitsLeft > 0 ? `დარჩა ${unitsLeft}`
-                      : item.desc;
-                    return (
-                      <div key={item.id} className="rounded-2xl p-3"
-                        style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
-                        <div className="flex items-start gap-3">
-                          <div className="w-11 h-11 rounded-xl flex items-center justify-center text-xl flex-shrink-0"
-                            style={{ background: 'rgba(155,0,255,0.12)', border: '1px solid rgba(155,0,255,0.25)' }}>
-                            {PERK_EMOJI[item.id]}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2">
-                              <p className="font-display font-bold text-white text-[14px] leading-tight">{item.ka}</p>
-                              {owned && (
-                                <span className="font-mono text-[9px] px-1.5 py-0.5 rounded"
-                                  style={{ background: 'rgba(0,255,136,0.12)', color: '#5ce1a0' }}>OWNED</span>
-                              )}
-                            </div>
-                            <p className="font-mono text-[11px] text-white/45 mt-0.5 leading-snug">{status}</p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2 mt-2.5">
-                          {/* Toggles: buy once, then Configure. Consumables/duration: (re)buy. */}
-                          {item.kind === 'unlock' && owned ? (
-                            <p className="flex-1 py-2 text-center font-mono text-[12px] text-white/35">
-                              ლობიში დაარეგულირე
-                            </p>
-                          ) : isToggle && owned ? (
-                            <button onClick={() => setConfiguring(item.id as TogglePerk)}
-                              className="flex-1 py-2 rounded-xl font-mono text-[12px] font-bold transition-all active:scale-[0.98]"
-                              style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)', color: '#e8edf7' }}>
-                              Configure
-                            </button>
-                          ) : (
-                            <button onClick={() => buyPerk(item.id)} disabled={perkBusy === item.id}
-                              className="flex-1 py-2 rounded-xl font-mono text-[12px] font-bold transition-all active:scale-[0.98] disabled:opacity-50"
-                              style={{ background: 'rgba(250,204,21,0.14)', border: '1px solid rgba(250,204,21,0.4)', color: '#facc15' }}>
-                              {perkBusy === item.id ? '…' : `${item.price} 🪙${(vipActive || magnetActive || unitsLeft > 0) ? ' · კიდევ' : ''}`}
-                            </button>
-                          )}
-                        </div>
-                        {/* Configure dialog (Yes = always on / No = off) */}
-                        {configuring === item.id && (
-                          <div className="mt-2 flex gap-2">
-                            <button onClick={() => configurePerk(item.id as TogglePerk, 'always')}
-                              className="flex-1 py-2 rounded-lg font-mono text-[12px] font-bold"
-                              style={{ background: 'rgba(0,255,136,0.14)', border: '1px solid rgba(0,255,136,0.35)', color: '#5ce1a0' }}>
-                              ყოველთვის ჩართე
-                            </button>
-                            <button onClick={() => configurePerk(item.id as TogglePerk, 'off')}
-                              className="flex-1 py-2 rounded-lg font-mono text-[12px] font-bold"
-                              style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.12)', color: '#e8edf7' }}>
-                              გამორთე
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                  <p className="font-mono text-[10px] text-white/25 leading-relaxed pt-1 text-center">
-                    ჩამრთველიანი ნივთები ერთხელ იყიდება, მერე ჩართე/გამორთე. სტილის, სკინის და ხმის არჩევა მაფიის ლობიშია, „ნივთების" ზოლში.
-                  </p>
-                </div>
-                )}
-
-                {/* ── Backgrounds tab ── */}
-                {shopTab === 'backgrounds' && (
-                <div className="space-y-2">
-                  <p className="font-mono text-[12px] text-white/30 tracking-widest text-center pb-1">
-                    Full-bleed backgrounds for your profile page
-                  </p>
-                  {bgMsg && (
-                    <p className="text-center font-mono text-xs text-neon-green/70 py-1">{bgMsg}</p>
-                  )}
-                  {PROFILE_BACKGROUNDS.map(bg => {
-                    const isOwned = unlockedItems.includes(bg.id);
-                    const isBuying = buyingBg === bg.id;
-                    return (
-                      <div key={bg.id}
-                        className="flex items-center gap-3 rounded-xl p-3 border transition-all"
-                        style={isOwned
-                          ? { borderColor: `${bg.accent}30`, background: `${bg.accent}06` }
-                          : { borderColor: 'rgba(255,255,255,0.07)', background: 'rgba(255,255,255,0.02)' }}
-                      >
-                        <div className="w-12 h-12 rounded-xl shrink-0 border border-white/10" style={{ background: bg.css }} />
-                        <div className="flex-1 min-w-0">
-                          <p className="font-display font-bold text-sm text-white/90 truncate">{bg.name}</p>
-                          <p className="font-mono text-[12px] uppercase tracking-wider" style={{ color: RARITY_COLOR[bg.rarity] }}>
-                            {RARITY_LABEL[bg.rarity]}
-                          </p>
-                          {isOwned ? (
-                            <p className="font-mono text-[12px] text-neon-green/60">Owned</p>
-                          ) : (
-                            <p className="font-mono text-[12px] text-amber-400/70 font-bold">
-                              {bg.price === 0 ? 'Free' : `${bg.price} coins`}
-                            </p>
-                          )}
-                        </div>
-                        {isOwned ? (
-                          <div className="shrink-0 px-2.5 py-1 rounded-lg font-mono text-[12px] text-neon-green/60 border border-neon-green/20">
-                            Owned
-                          </div>
-                        ) : (
-                          <button
-                            disabled={isBuying || !!buyingBg || bg.price === 0}
-                            onClick={() => bg.price > 0 && handleBuyBackground(bg.id)}
-                            className="shrink-0 px-2.5 py-1.5 rounded-lg font-mono text-[12px] font-bold transition-all disabled:opacity-40"
-                            style={{ background: 'rgba(255,180,0,0.1)', color: 'rgba(255,180,0,0.85)', border: '1px solid rgba(255,180,0,0.25)' }}
-                          >
-                            {isBuying ? '...' : bg.price === 0 ? 'Free' : 'Buy'}
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                  <p className="text-center font-mono text-[12px] text-white/15 leading-relaxed pt-2 px-2">
-                    Profile backgrounds are permanent unlocks. Equip from Profile &gt; Wallpapers tab.
-                  </p>
-                </div>
-                )}
-
-                {/* ── Name Colors tab ── */}
-                {shopTab === 'names' && (
-                <div className="space-y-2">
-                  <p className="font-mono text-[12px] text-white/30 tracking-widest text-center pb-1">
-                    Your name color shows everywhere — feed, chat, lounge &amp; games
-                  </p>
-                  {/* Live preview */}
-                  <div className="flex items-center justify-center gap-2 py-2 mb-1 rounded-xl"
-                    style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
-                    <span className="font-mono text-[12px] text-white/25 uppercase tracking-widest">Preview</span>
-                    <span className="font-display font-bold text-base"
-                      style={{
-                        color: NAME_COLORS.find(n => n.id === equippedNameColor)?.color ?? 'rgba(255,255,255,0.85)',
-                        textShadow: nameColorGlow(NAME_COLORS.find(n => n.id === equippedNameColor)?.color ?? null),
-                      }}>
-                      {profile?.username ?? 'You'}
-                    </span>
-                  </div>
-                  {ncMsg && <p className="text-center font-mono text-xs text-neon-green/70 py-1">{ncMsg}</p>}
-                  {equippedNameColor && (
-                    <button
-                      onClick={() => handleEquipNameColor(null)}
-                      disabled={!!busyNc}
-                      className="w-full py-1.5 rounded-lg font-mono text-[12px] text-white/40 hover:text-white/60 border border-white/10 transition-all disabled:opacity-40"
-                    >
-                      {busyNc === '__off' ? '...' : 'Remove name color'}
-                    </button>
-                  )}
-                  {NAME_COLORS.map(nc => {
-                    const isOwned = unlockedItems.includes(nc.id);
-                    const isEquipped = equippedNameColor === nc.id;
-                    const price = NAME_COLOR_PRICES[nc.id];
-                    const isBusy = busyNc === nc.id;
-                    return (
-                      <div key={nc.id}
-                        className="flex items-center gap-3 rounded-xl p-3 border transition-all"
-                        style={isEquipped
-                          ? { borderColor: `${nameColorUI(nc.color)}80`, background: `${nameColorUI(nc.color)}12`, boxShadow: `0 0 16px ${nameColorUI(nc.color)}22` }
-                          : isOwned
-                          ? { borderColor: `${nameColorUI(nc.color)}30`, background: `${nameColorUI(nc.color)}08` }
-                          : { borderColor: 'rgba(255,255,255,0.07)', background: 'rgba(255,255,255,0.02)' }}
-                      >
-                        <div className="w-10 h-10 rounded-full shrink-0 border border-white/10" style={{ background: nc.color, boxShadow: `0 0 10px ${nameColorUI(nc.color)}66` }} />
-                        <div className="flex-1 min-w-0">
-                          <p className="font-display font-bold text-sm truncate" style={{ color: nameColorUI(nc.color) }}>{nc.name}</p>
-                          <p className="font-mono text-[12px] uppercase tracking-wider" style={{ color: RARITY_COLOR[nc.rarity] }}>
-                            {RARITY_LABEL[nc.rarity]}
-                          </p>
-                          {!isOwned && (
-                            <p className="font-mono text-[12px] text-amber-400/70 font-bold">
-                              {price != null ? `${price} coins` : 'Level unlock'}
-                            </p>
-                          )}
-                        </div>
-                        {isEquipped ? (
-                          <div className="shrink-0 px-2.5 py-1 rounded-lg font-mono text-[12px] border" style={{ color: nameColorUI(nc.color), borderColor: `${nameColorUI(nc.color)}40` }}>
-                            Equipped
-                          </div>
-                        ) : isOwned ? (
-                          <button
-                            disabled={!!busyNc}
-                            onClick={() => handleEquipNameColor(nc.id)}
-                            className="shrink-0 px-2.5 py-1.5 rounded-lg font-mono text-[12px] font-bold transition-all disabled:opacity-40"
-                            style={{ background: `${nameColorUI(nc.color)}1a`, color: nameColorUI(nc.color), border: `1px solid ${nameColorUI(nc.color)}40` }}
-                          >
-                            {isBusy ? '...' : 'Equip'}
-                          </button>
-                        ) : price != null ? (
-                          <button
-                            disabled={!!busyNc}
-                            onClick={() => handleBuyNameColor(nc.id)}
-                            className="shrink-0 px-2.5 py-1.5 rounded-lg font-mono text-[12px] font-bold transition-all disabled:opacity-40"
-                            style={{ background: 'rgba(255,180,0,0.1)', color: 'rgba(255,180,0,0.85)', border: '1px solid rgba(255,180,0,0.25)' }}
-                          >
-                            {isBusy ? '...' : 'Buy'}
-                          </button>
-                        ) : (
-                          <div className="shrink-0 px-2.5 py-1 rounded-lg font-mono text-[12px] text-white/25 border border-white/10">
-                            Locked
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                  <p className="text-center font-mono text-[12px] text-white/15 leading-relaxed pt-2 px-2">
-                    Name colors are permanent unlocks. Cyan &amp; Purple unlock at level 3.
-                  </p>
-                </div>
-                )}
-
-                {/* ── Space Themes tab ── */}
-                {shopTab === 'spaces' && (
-                <div className="space-y-2">
-                  <p className="font-mono text-[12px] text-white/30 tracking-widest text-center pb-1">
-                    Visual themes for the VOID LOUNGE &amp; your spaces
-                  </p>
-                  {spMsg && <p className="text-center font-mono text-xs text-neon-green/70 py-1">{spMsg}</p>}
-                  {SPACE_THEME_DEFS.map(th => {
-                    const itemId = itemIdForTheme(th.id);
-                    const isOwned = th.price === 0 || unlockedItems.includes(itemId);
-                    const isBusy = busySp === itemId;
-                    return (
-                      <div key={th.id}
-                        className="flex items-center gap-3 rounded-xl p-3 border transition-all"
-                        style={isOwned
-                          ? { borderColor: `${th.accent}30`, background: `${th.accent}08` }
-                          : { borderColor: 'rgba(255,255,255,0.07)', background: 'rgba(255,255,255,0.02)' }}
-                      >
-                        <div className="w-14 h-12 rounded-lg shrink-0 border border-white/10" style={{ background: th.bg }} />
-                        <div className="flex-1 min-w-0">
-                          <p className="font-display font-bold text-sm truncate" style={{ color: th.accent }}>{th.name}</p>
-                          <p className="font-mono text-[12px] uppercase tracking-wider" style={{ color: RARITY_COLOR[th.rarity] }}>
-                            {RARITY_LABEL[th.rarity]}
-                          </p>
-                          {!isOwned && (
-                            <p className="font-mono text-[12px] text-amber-400/70 font-bold">{th.price} coins</p>
-                          )}
-                        </div>
-                        {isOwned ? (
-                          <div className="shrink-0 px-2.5 py-1 rounded-lg font-mono text-[12px]" style={{ color: th.accent, border: `1px solid ${th.accent}40` }}>
-                            {th.price === 0 ? 'Default' : 'Owned'}
-                          </div>
-                        ) : (
-                          <button
-                            disabled={!!busySp}
-                            onClick={() => handleBuySpaceTheme(itemId)}
-                            className="shrink-0 px-2.5 py-1.5 rounded-lg font-mono text-[12px] font-bold transition-all disabled:opacity-40"
-                            style={{ background: 'rgba(255,180,0,0.1)', color: 'rgba(255,180,0,0.85)', border: '1px solid rgba(255,180,0,0.25)' }}
-                          >
-                            {isBusy ? '...' : 'Buy'}
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                  <p className="text-center font-mono text-[12px] text-white/15 leading-relaxed pt-2 px-2">
-                    Apply a theme inside any space you own via the 🎨 button. Everyone in the room sees it.
-                  </p>
-                </div>
-                )}
-              </div>
+    <>
+      <Screen open={open} onClose={() => { if (!ask) onClose(); }} title={t.title} testId="coin-shop" layer={891}>
+        <section className="vmm-pass vms-wallet shp-balance vmm-rise" style={rise(0)}>
+          <div className="vmm-cover" aria-hidden><div className="art" /><Ornament color="#ffd45e" /><i /></div>
+          <div className="vms-balance">
+            <CoinArt />
+            <div>
+              <small>{all.wallet.balance}</small>
+              <b data-testid="shop-balance">{balance == null ? '—' : fmt(balance)}</b>
             </div>
-          </motion.div>
-        </>
-      )}
-    </AnimatePresence>
+          </div>
+        </section>
+
+        <div className="shp-tabs" role="tablist" aria-label={t.title}>
+          {TABS.map(x => (
+            <button key={x.id} type="button" role="tab" aria-selected={shopTab === x.id} onClick={() => { setShopTab(x.id); setMsg(null); }} data-testid={`tab-${x.id}`}>
+              <Icon name={x.icon} size={20} weight={2} />
+              <span>{t.tab[x.id]}</span>
+            </button>
+          ))}
+        </div>
+
+        {msg && <p className="shp-msg" data-bad={msg.bad ? 'true' : undefined} role="status">{msg.text}</p>}
+        <p className="vms-note">{t.tabSub[shopTab]}</p>
+
+        {/* ── Coins ── Inside the native app: store billing (Google Play / Apple) is required for digital goods,
+            so the Stripe list is hidden. Cosmetic tabs (bought with already-owned coins) still work in-app. */}
+        {shopTab === 'coins' && native && stateBlock('coin', t.native, t.nativeSub)}
+
+        {shopTab === 'coins' && !native && (
+          packFailed ? stateBlock('wifiOff', t.packError, undefined, () => void loadPackages())
+          : !packages ? skeleton
+          : !packages.length ? stateBlock('coin', t.noPacks)
+          : (
+            <>
+              {!stripeEnabled && (
+                <div className="shp-notice" data-testid="shop-not-ready">
+                  <Icon name="info" size={24} weight={2} />
+                  <span><b>{t.notReady}</b><small>{t.notReadySub}</small></span>
+                </div>
+              )}
+              {stripeEnabled && (
+                <p className="shp-trust">
+                  <span><Icon name="lock" size={14} weight={2} />{t.secure}</span>
+                  <span><Icon name="check" size={14} weight={2.4} />{t.instant}</span>
+                  <span><Icon name="shield" size={14} weight={2} />Stripe</span>
+                </p>
+              )}
+              {packages.map((pkg, i) => {
+                const bonus = pkg.bonus?.match(/[\d,]+/)?.[0];
+                return (
+                  <button key={pkg.id} type="button" className="shp-pack vmm-rise" style={rise(i + 1)} data-hot={i === 2 ? 'true' : undefined} data-testid="shop-pack"
+                    disabled={!stripeEnabled || !!buying} onClick={() => handleBuy(pkg)}>
+                    <span className="shp-stack" aria-hidden data-n={Math.min(i + 1, 3)}>{Array.from({ length: Math.min(i + 1, 3) }, (_, k) => <CoinArt key={k} />)}</span>
+                    <span className="shp-pack-text">
+                      <b>{fill(t.pack, fmt(pkg.coins))}</b>
+                      {bonus && <small>{fill(t.bonus, fmt(Number(bonus.replace(/,/g, ''))))}</small>}
+                      {i === 2 && <em>{t.popular}</em>}
+                    </span>
+                    <span className="shp-pack-price">
+                      {buying === pkg.id ? '…' : `$${(pkg.price / 100).toFixed(2)}`}
+                      {!stripeEnabled && <small>{t.soon}</small>}
+                    </span>
+                  </button>
+                );
+              })}
+              {stripeEnabled && <p className="vms-note">{t.disclaimer}</p>}
+            </>
+          )
+        )}
+
+        {/* ── Items (perks) ── */}
+        {shopTab === 'items' && (
+          perkCatalog === null ? (perkFailed ? stateBlock('wifiOff', t.itemsError, undefined, () => void loadPerks()) : skeleton)
+          : (
+            <>
+              {perkCatalog.map(item => {
+                const owned = perkOwned(perks, item.id);
+                const isToggle = item.kind === 'toggle';
+                const on = perkMode(perks, item.id) === 'always';
+                const untilMs = item.id === 'vip' ? perks?.vipUntil : item.id === 'coinmagnet' ? perks?.coinMagnetUntil : null;
+                const active = untilMs != null && untilMs > Date.now();
+                const units = item.id === 'xpboost' ? (perks?.xpBoostGames ?? 0)
+                  : item.id === 'stickers' ? (perks?.stickers ?? 0)
+                  : item.id === 'postboost' ? (perks?.postBoosts ?? 0) : 0;
+                const words = lang === 'ka' ? null : (t.perks as Record<string, { name: string; desc: string }>)[item.id];
+                const name = words?.name || (lang === 'ka' ? item.ka : item.name);
+                const desc = words?.desc || item.desc;
+                const state = isToggle && owned ? (on ? t.switchOn : t.switchOff)
+                  : item.kind === 'unlock' && owned ? t.unlocked
+                  : active ? fill(t.hoursLeft, Math.max(1, Math.ceil((untilMs! - Date.now()) / 3_600_000)))
+                  : units > 0 ? fill(t.unitsLeft, units) : '';
+                const art = <span className="shp-art" style={{ '--c': `rgb(${PERK_ACCENT[item.id] ?? '155,0,255'})` } as CSSProperties} aria-hidden>{PERK_EMOJI[item.id] ?? '🎁'}</span>;
+                return (
+                  <article key={item.id} className="shp-item" data-testid={`item-${item.id}`} data-owned={owned ? 'true' : undefined}>
+                    {art}
+                    <div className="shp-item-text">
+                      <b>{name}</b>
+                      <small>{desc}</small>
+                    </div>
+                    <div className="shp-item-foot">
+                      <span className="shp-state" data-live={state ? 'true' : undefined}>{state}</span>
+                      {isToggle && owned ? (
+                        <button type="button" role="switch" aria-checked={on} aria-label={name} className="shp-switch" onClick={() => void configurePerk(item.id as TogglePerk, on ? 'off' : 'always')}>
+                          <span className="vmm-sw" aria-hidden />
+                        </button>
+                      ) : item.kind === 'unlock' && owned ? ownedMark(t.owned)
+                      : priceButton(item.id, item.price, name, art, () => void buyPerk(item.id), active || units > 0)}
+                    </div>
+                  </article>
+                );
+              })}
+              <p className="vms-note">{t.itemsFoot}</p>
+            </>
+          )
+        )}
+
+        {/* ── Profile backgrounds ── */}
+        {shopTab === 'backgrounds' && (
+          <div className="shp-grid">
+            {PROFILE_BACKGROUNDS.map(bg => {
+              const owned = bg.price === 0 || unlockedItems.includes(bg.id);
+              const equipped = equippedWallpaper === bg.id;
+              const name = nameOf(bg.id, bg.name);
+              const scene = (
+                <span className="shp-preview shp-profile" style={{ background: bg.css, '--c': bg.accent } as CSSProperties} aria-hidden>
+                  <i className="glow" /><i className="av">{profile?.avatarUrl ? <img src={profile.avatarUrl} alt="" /> : profile?.avatar ?? '👤'}</i>
+                  <em>{myName}</em><i className="bar" /><i className="bar" />
+                </span>
+              );
+              return (
+                <article key={bg.id} className="shp-card" data-testid={`card-${bg.id}`} data-on={equipped ? 'true' : undefined}>
+                  {scene}
+                  <b>{name}</b>
+                  {rarity(bg.rarity)}
+                  {equipped ? ownedMark(t.equipped, true)
+                  : owned && unlockedItems.includes(bg.id) ? <button type="button" className="vms-ghost" disabled={!!busy} onClick={() => void equip('wallpaper', bg.id)} data-testid={`equip-${bg.id}`}>{busy === bg.id ? '…' : t.equip}</button>
+                  : owned ? ownedMark(t.free)
+                  : priceButton(bg.id, bg.price, name, scene, () => void buyCosmetic(bg.id, t.boughtEquip))}
+                </article>
+              );
+            })}
+          </div>
+        )}
+
+        {/* ── Name colours ── */}
+        {shopTab === 'names' && (
+          <>
+            <div className="shp-try" data-testid="name-preview">
+              <span className="shp-try-av" aria-hidden>{profile?.avatarUrl ? <img src={profile.avatarUrl} alt="" /> : profile?.avatar ?? '👤'}</span>
+              <span className="shp-try-text">
+                <small>{t.preview}</small>
+                <b style={{ color: shownColor ?? undefined, textShadow: nameColorGlow(shownColor) }}>{myName}</b>
+                <span>{t.previewLine}</span>
+              </span>
+            </div>
+            {equippedNameColor && (
+              <button type="button" className="vms-ghost" disabled={!!busy} onClick={() => void equip('name_color', null)} data-testid="remove-color">
+                {busy === '__off' ? '…' : t.removeColor}
+              </button>
+            )}
+            <div className="shp-grid">
+              {NAME_COLORS.map(nc => {
+                const owned = unlockedItems.includes(nc.id);
+                const equipped = equippedNameColor === nc.id;
+                const price = NAME_COLOR_PRICES[nc.id];
+                const name = nameOf(nc.id, nc.name);
+                const sample = <span className="shp-preview shp-name" aria-hidden><b style={{ color: nc.color, textShadow: nameColorGlow(nc.color) }}>{myName}</b></span>;
+                return (
+                  <article key={nc.id} className="shp-card" data-testid={`card-${nc.id}`} data-on={equipped ? 'true' : undefined} data-trying={trying === nc.id ? 'true' : undefined}
+                    style={{ '--c': nameColorUI(nc.color) } as CSSProperties}>
+                    <button type="button" className="shp-tryit" onClick={() => setTrying(nc.id)} aria-label={`${t.preview}: ${name}`} aria-pressed={trying === nc.id}>{sample}</button>
+                    <b>{name}</b>
+                    {rarity(nc.rarity)}
+                    {equipped ? ownedMark(t.equipped, true)
+                    : owned ? <button type="button" className="vms-ghost" disabled={!!busy} onClick={() => void equip('name_color', nc.id)} data-testid={`equip-${nc.id}`}>{busy === nc.id ? '…' : t.equip}</button>
+                    : price != null ? priceButton(nc.id, price, name, sample, () => void buyCosmetic(nc.id, t.boughtEquip))
+                    : <span className="shp-owned" data-locked="true"><Icon name="lock" size={15} weight={2.2} />{t.levelLock}</span>}
+                  </article>
+                );
+              })}
+            </div>
+            <p className="vms-note">{t.colorsFoot}</p>
+          </>
+        )}
+
+        {/* ── Space themes ── */}
+        {shopTab === 'spaces' && (
+          <>
+            <div className="shp-grid">
+              {SPACE_THEME_DEFS.map(th => {
+                const itemId = itemIdForTheme(th.id);
+                const owned = th.price === 0 || unlockedItems.includes(itemId);
+                const name = nameOf(itemId, th.name);
+                const scene = (
+                  <span className="shp-preview shp-space" style={{ background: th.bg, '--c': th.accent } as CSSProperties} aria-hidden>
+                    <i className="moon" /><i className="floor" /><i className="p one" /><i className="p two" /><i className="p three" />
+                  </span>
+                );
+                return (
+                  <article key={th.id} className="shp-card" data-testid={`card-${itemId}`}>
+                    {scene}
+                    <b>{name}</b>
+                    {rarity(th.rarity)}
+                    {owned ? ownedMark(th.price === 0 ? t.standard : t.owned)
+                    : priceButton(itemId, th.price, name, scene, () => void buyCosmetic(itemId, t.boughtSpace))}
+                  </article>
+                );
+              })}
+            </div>
+            <p className="vms-note">{t.spacesFoot}</p>
+          </>
+        )}
+      </Screen>
+
+      <Modal open={open && !!ask} onClose={() => setAsk(null)} title={poor ? t.poorTitle : t.confirmTitle} layer={900} testId="shop-confirm">
+        {ask && (
+          <div className="vmk vmm vms-ask shp-ask">
+            <div className="shp-ask-art">{ask.art}<b>{ask.name}</b></div>
+            <dl>
+              <div><dt>{t.price}</dt><dd><CoinArt />{fmt(ask.price)}</dd></div>
+              <div><dt>{all.wallet.balance}</dt><dd>{balance == null ? '—' : fmt(balance)}</dd></div>
+              {!poor && balance != null && <div><dt>{t.left}</dt><dd>{fmt(balance - ask.price)}</dd></div>}
+            </dl>
+            {poor && <p className="shp-poor" data-testid="shop-poor">{fill(t.poorText, fmt(ask.price - balance!))}</p>}
+            <div className="vms-actions">
+              <button type="button" className="vms-ghost" onClick={() => setAsk(null)}>{t.cancel}</button>
+              {poor
+                ? <button type="button" className="vms-primary" onClick={() => { setAsk(null); setShopTab('coins'); }} data-testid="shop-get-coins">{t.getCoins}</button>
+                : <button type="button" className="shp-price" onClick={() => { const a = ask; setAsk(null); a.buy(); }} data-testid="shop-confirm-yes">{t.buy}</button>}
+            </div>
+          </div>
+        )}
+      </Modal>
+    </>
   );
 }

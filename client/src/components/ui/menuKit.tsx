@@ -66,7 +66,11 @@ export function CoinArt() {
 const stop = (e: SyntheticEvent | TouchEvent) => e.stopPropagation();
 
 /** A full screen on a phone (a centred card on a wide one) with a title bar that stays put. */
-export function Screen({ open, onClose, title, children, testId }: { open: boolean; onClose: () => void; title: string; children: ReactNode; testId?: string }) {
+export function Screen({ open, onClose, title, children, testId, layer }: {
+  open: boolean; onClose: () => void; title: string; children: ReactNode; testId?: string;
+  /** To open above another of these screens (the shop over the coin history). */
+  layer?: number;
+}) {
   const lessMotion = useSettingsStore(s => s.reduceAnimations);
   const still = useReducedMotion() || lessMotion;
   const mp = useT().morePanel;
@@ -75,7 +79,7 @@ export function Screen({ open, onClose, title, children, testId }: { open: boole
     <div onClick={stop} onMouseDown={stop} onTouchStart={stop} onTouchEnd={stop}>
       <AnimatePresence>
         {open && (
-          <motion.div key="scrim" className="vms-scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: still ? 0 : 0.18 }} onClick={onClose} />
+          <motion.div key="scrim" className="vms-scrim" style={layer ? { zIndex: layer } : undefined} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: still ? 0 : 0.18 }} onClick={onClose} />
         )}
         {open && (
           <motion.div
@@ -87,6 +91,7 @@ export function Screen({ open, onClose, title, children, testId }: { open: boole
             aria-label={title}
             tabIndex={-1}
             data-testid={testId}
+            style={layer ? { zIndex: layer } : undefined}
             data-still={still ? 'true' : undefined}
             initial={{ opacity: 0, y: still ? 0 : 36 }}
             animate={{ opacity: 1, y: 0 }}

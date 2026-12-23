@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { CoinShopModal } from '@/components/ui/CoinShopModal';
 import { CoinArt, Group, Screen, rise, tone } from '@/components/ui/menuKit';
 import { Icon, SegmentedControl } from '@/components/ui/kit';
@@ -173,13 +172,7 @@ export function CoinHistoryModal({ open, onClose }: Props) {
         {!failed && list.length > 0 && <p className="vms-note">{fill(t.shown, { n: list.length })}</p>}
       </Screen>
 
-      {/* The shop's own layers sit lower than this screen: it gets a layer of its own, above, straight in <body>. */}
-      {shop && createPortal(
-        <div style={{ position: 'relative', zIndex: 900 }} onClick={e => e.stopPropagation()} onMouseDown={e => e.stopPropagation()}>
-          <CoinShopModal open onClose={() => setShop(false)} profileId={profileId} />
-        </div>,
-        document.body,
-      )}
+      {shop && <CoinShopModal open onClose={() => setShop(false)} profileId={profileId} />}
     </>
   );
 }

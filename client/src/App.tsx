@@ -690,8 +690,6 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
         isMod={isMod}
         onEconomyClick={() => { setDirection(1); setPage('economy'); }}
         onShopClick={onOpenShop}
-        onReplaysClick={() => { setInitialReplayId(undefined); setDirection(1); setPage('replays'); }}
-        onMessagesClick={openDmList}
         onProfileClick={() => navigate('profile')}
         onModClick={() => useModQuickStore.getState().setFull(true)}
       />

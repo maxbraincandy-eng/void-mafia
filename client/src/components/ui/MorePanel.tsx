@@ -15,7 +15,6 @@ import { SettingsPanel } from '@/pages/SettingsPanel';
 import { ProfileEditPanel } from '@/components/ui/ProfileEditPanel';
 import { CoinHistoryModal } from '@/components/ui/CoinHistoryModal';
 import { HowToPlayModal } from '@/components/ui/HowToPlayModal';
-import { AchievementsModal } from '@/components/ui/AchievementsModal';
 import { SeasonPassModal } from '@/components/ui/SeasonPassModal';
 import { ReferralModal } from '@/components/ui/ReferralModal';
 import { VipSheet } from '@/components/ui/VipSheet';
@@ -32,19 +31,6 @@ import { CLIENT_VERSION } from '@/version';
 import type { Res } from '@/types/index';
 import { CoinArt, Group, Row, SwitchRow, rise, tone } from '@/components/ui/menuKit';
 import './morePanel.css';
-
-function Tile({ icon, label, color, onClick, badge, count }: {
-  icon: IconName; label: string; color: string; onClick: () => void; badge?: string; count?: number;
-}) {
-  return (
-    <button type="button" className="vmm-tile" style={tone(color)} onClick={onClick}>
-      <span className="vmm-medal"><Icon name={icon} size={23} weight={2} /></span>
-      <span className="vmm-tl">{label}</span>
-      {!!count && <span className="vmm-count">{count > 99 ? '99+' : count}</span>}
-      {badge && !count && <span className="vmm-tag">{badge}</span>}
-    </button>
-  );
-}
 
 /** The name on one line, its badge right after it: the type shrinks to fit, and only then is the name cut. */
 function FitName({ name, color, shadow, badge }: { name: string; color?: string; shadow?: string; badge: ReactNode }) {
@@ -147,8 +133,6 @@ interface MorePanelProps {
   isMod?: boolean;
   onEconomyClick?: () => void;
   onShopClick?: () => void;
-  onReplaysClick?: () => void;
-  onMessagesClick?: () => void;
   onProfileClick?: () => void;
   onModClick?: () => void;
 }
@@ -166,13 +150,11 @@ const THEMES: { value: Theme; name: string; bg: string; a: string; b: string }[]
   { value: 'graphite', name: 'Graphite', bg: 'linear-gradient(160deg, #2b303c, #0b0d12 80%)', a: '#6b8afd', b: '#94a3b8' },
 ];
 
-export function MorePanel({ isOwner = false, isAdmin = false, isMod = false, onEconomyClick, onShopClick, onReplaysClick, onMessagesClick, onProfileClick, onModClick }: MorePanelProps) {
+export function MorePanel({ isOwner = false, isAdmin = false, isMod = false, onEconomyClick, onShopClick, onProfileClick, onModClick }: MorePanelProps) {
   const { morePanelOpen, closeMoreMenu } = useSocialStore();
-  const unreadDm = useSocialStore(s => s.unreadDmCount);
   const openReports = useModQuickStore(st => st.counts?.openReports ?? 0);
   const shieldHidden = useModQuickStore(st => st.hidden);
   const setShieldHidden = useModQuickStore(st => st.setHidden);
-  const profileId = useAuthStore(s => s.profile?.id ?? null);
   const logout = useAuthStore(s => s.logout);
   const mp = useT().morePanel;
   const sfxEnabled = useSettingsStore(s => s.sfxEnabled);
@@ -192,7 +174,6 @@ export function MorePanel({ isOwner = false, isAdmin = false, isMod = false, onE
   const [showProfileEdit, setShowProfileEdit] = useState(false);
   const [showCoinHistory, setShowCoinHistory] = useState(false);
   const [showHowToPlay, setShowHowToPlay] = useState(false);
-  const [showAchievements, setShowAchievements] = useState(false);
   const [showSeasonPass, setShowSeasonPass] = useState(false);
   const [showReferral, setShowReferral] = useState(false);
   const [showVip, setShowVip] = useState(false);
@@ -264,13 +245,6 @@ export function MorePanel({ isOwner = false, isAdmin = false, isMod = false, onE
 
                   <Hero onProfile={open(onProfileClick)} onHistory={open(() => setShowCoinHistory(true))} onShop={open(onShopClick)} />
 
-                  <nav className="vmm-grid vmm-rise" style={rise(1)} aria-label={mp.navTitle}>
-                    <Tile icon="chat" color="#06b6d4" label={mp.messagesShort} count={unreadDm} onClick={open(onMessagesClick)} />
-                    <Tile icon="star" color="#f97316" label={mp.achievements.label} onClick={open(() => setShowAchievements(true))} />
-                    <Tile icon="play" color="#6366f1" label={mp.historyShort} badge="NEW" onClick={open(onReplaysClick)} />
-                    <Tile icon="userPlus" color="#ec4899" label={mp.inviteShort} badge="HOT" onClick={open(() => setShowReferral(true))} />
-                  </nav>
-
                   {/* One block for staff: both panels, the floating shield and (admins) the economy page. */}
                   {(isMod || economy) && (
                     <Group title={mp.moderation.label} n={2} testId="menu-staff" staff>
@@ -308,6 +282,7 @@ export function MorePanel({ isOwner = false, isAdmin = false, isMod = false, onE
                       <Row icon="edit" color="#c084fc" label={mp.profileEdit.label} sub={mp.editSub} onClick={open(() => setShowProfileEdit(true))} />
                       <Row icon="shieldCheck" color="#60a5fa" label={mp.verification} sub={mp.verifySub} badge="VIP" onClick={open(() => setShowVip(true))} />
                       <Row icon="coin" color="#fbbf24" label={mp.coinHistory.label} sub={mp.historySub} onClick={open(() => setShowCoinHistory(true))} />
+                      <Row icon="userPlus" color="#ec4899" label={mp.inviteFriends.label} sub={mp.inviteSub} badge="HOT" onClick={open(() => setShowReferral(true))} />
                     </div>
                   </Group>
 
@@ -361,7 +336,6 @@ export function MorePanel({ isOwner = false, isAdmin = false, isMod = false, onE
       {showProfileEdit && <ProfileEditPanel onClose={() => setShowProfileEdit(false)} />}
       <CoinHistoryModal open={showCoinHistory} onClose={() => setShowCoinHistory(false)} />
       <HowToPlayModal open={showHowToPlay} onClose={() => setShowHowToPlay(false)} />
-      <AchievementsModal open={showAchievements} onClose={() => setShowAchievements(false)} profileId={profileId} />
       <SeasonPassModal open={showSeasonPass} onClose={() => setShowSeasonPass(false)} />
       <ReferralModal open={showReferral} onClose={() => setShowReferral(false)} />
       <VipSheet open={showVip} onClose={() => setShowVip(false)} />
