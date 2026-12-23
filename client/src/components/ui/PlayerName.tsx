@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { useNameColor, useStaffLevel } from '@/store/nameColorStore';
 import { useVerifiedTier } from '@/store/verifiedStore';
-import { nameColorGlow, STAFF_GREEN, STAFF_GREEN_GLOW, SR_MOD_BLACK, SR_MOD_HALO } from '@/constants/cosmetics';
+import { nameColorGlow, STAFF_GREEN, STAFF_GREEN_GLOW, SR_MOD_SHINE } from '@/constants/cosmetics';
 import { VerifiedBadge } from './VerifiedBadge';
 
 /**
@@ -33,8 +33,8 @@ export function PlayerName({
   const ownColor = useNameColor(enabled ? profileId : null);
   // Admins and owners are always green; it outranks a bought colour.
   const staff = useStaffLevel(enabled ? profileId : null);
-  const color = staff === 'sr' ? SR_MOD_BLACK : staff ? STAFF_GREEN : ownColor;
-  const glow = enabled && color ? (staff === 'sr' ? SR_MOD_HALO : staff ? STAFF_GREEN_GLOW : nameColorGlow(color)) : undefined;
+  const color = staff ? STAFF_GREEN : ownColor;
+  const glow = enabled && color ? (staff ? STAFF_GREEN_GLOW : nameColorGlow(color)) : undefined;
   const tier = useVerifiedTier(verified ? profileId : null);
 
   // `vm-select` because a name is very often the thing someone wants to copy —
@@ -45,7 +45,8 @@ export function PlayerName({
   // rather than replacing it — someone who bought a name colour and then bought
   // a badge should end up with both, not with the second overwriting the first.
   // Falls back to the badge's own palette when no colour is equipped.
-  const shimmer = tier && staff !== 'sr'   // a black name cannot shimmer: it would lose its halo and vanish
+  const shimmer = staff === 'sr' ? (SR_MOD_SHINE as CSSProperties)
+    : tier
     ? (() => {
         const base = (enabled && color) || (tier === 'owner' ? '#f5c451' : '#a78bfa');
         return {

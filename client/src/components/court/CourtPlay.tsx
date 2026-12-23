@@ -1,3 +1,4 @@
+import { TableName } from '@/components/ui/tableUi';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useCourtStore } from '@/store/courtStore';
 import { useTableChat } from '@/store/tableChat';
@@ -35,7 +36,7 @@ function Cast({ room }: { room: CourtState }) {
         <div key={x.key} data-testid={`court-cast-${x.key}`} data-speaking={floor.includes(x.id) ? '1' : '0'} className="flex items-center" style={{ gap: 6, padding: '3px 6px', borderRadius: 10, background: 'rgba(20,11,5,.7)', border: `1.5px solid ${x.color}55`, minWidth: 0, animation: floor.includes(x.id) ? 'courtGlow 1.4s infinite' : undefined }}>
           <Face room={room} id={x.id} />
           <span style={{ minWidth: 0 }}>
-            <span className="block font-display font-bold truncate" style={{ fontSize: 12, lineHeight: 1.2 }}>{nameOf(room, x.id)}</span>
+            <span className="block font-display font-bold truncate" style={{ fontSize: 12, lineHeight: 1.2 }}><TableName userId={x.id} name={nameOf(room, x.id)} /></span>
             <span className="block truncate" style={{ fontSize: 10.5, lineHeight: 1.2, color: x.color }}>{floor.includes(x.id) ? '🎙 ' : ''}{x.title}</span>
           </span>
         </div>
@@ -250,10 +251,10 @@ function Verdict({ room, spectator }: { room: CourtState; spectator: boolean }) 
       {!spectator && room.me.playing && <Btn testId="court-next" disabled={room.me.ready} onClick={() => { void useCourtStore.getState().ready(); }}>{room.me.ready ? S.nextOn : S.next}</Btn>}
       {v.votes.length > 0 && (
         <div className="flex flex-wrap justify-center" style={{ gap: 6 }}>
-          {v.votes.map(x => <span key={x.from} style={{ fontSize: 12, padding: '4px 10px', borderRadius: 14, background: x.guilty ? 'rgba(194,65,58,.45)' : 'rgba(61,154,95,.45)' }}>{nameOf(room, x.from)}: {x.guilty ? S.guilty : S.innocent}</span>)}
+          {v.votes.map(x => <span key={x.from} style={{ fontSize: 12, padding: '4px 10px', borderRadius: 14, background: x.guilty ? 'rgba(194,65,58,.45)' : 'rgba(61,154,95,.45)' }}><TableName userId={x.from} name={nameOf(room, x.from)} />: {x.guilty ? S.guilty : S.innocent}</span>)}
         </div>
       )}
-      {gains.length > 0 && <Panel style={{ padding: '6px 10px' }}><Label>{S.points}</Label><div className="flex flex-wrap" style={{ gap: 8 }}>{gains.map(([id, n]) => <span key={id} style={{ fontSize: 12.5 }}>{nameOf(room, id)} <b style={{ color: C.goldHi }}>+{n}</b></span>)}</div></Panel>}
+      {gains.length > 0 && <Panel style={{ padding: '6px 10px' }}><Label>{S.points}</Label><div className="flex flex-wrap" style={{ gap: 8 }}>{gains.map(([id, n]) => <span key={id} style={{ fontSize: 12.5 }}><TableName userId={id} name={nameOf(room, id)} /> <b style={{ color: C.goldHi }}>+{n}</b></span>)}</div></Panel>}
     </>
   );
 }

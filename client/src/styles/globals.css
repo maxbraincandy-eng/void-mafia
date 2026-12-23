@@ -787,7 +787,13 @@ html.large-text .text-3xl { font-size: 34px !important; }
   0%   { background-position: 130% 0; }
   100% { background-position: -30% 0; }
 }
+/* Senior moderators' names: black and white passing through each other, always moving (half the name is lit at any time). */
+@keyframes vmSrShine {
+  0%   { background-position: 200% 0; }
+  100% { background-position: 0% 0; }
+}
 @media (prefers-reduced-motion: reduce) {
+  [style*="vmSrShine"] { animation: none !important; background-position: 50% 0 !important; }
   [style*="vmNameShine"] { animation: none !important; background-position: 50% 0 !important; }
 }
 

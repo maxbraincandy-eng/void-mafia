@@ -1,3 +1,4 @@
+import { TableName } from '@/components/ui/tableUi';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useUnoStore } from '@/store/unoStore';
@@ -332,7 +333,7 @@ function WinScreen({
             style={{ background: p.userId === match.winnerId ? 'rgba(168,85,247,0.1)' : 'rgba(255,255,255,0.03)', border: `1px solid ${p.userId === match.winnerId ? 'rgba(168,85,247,0.3)' : 'rgba(255,255,255,0.07)'}` }}
           >
             <span className="w-5 flex justify-center" style={{ color: p.userId === match.winnerId ? '#fbbf24' : 'rgba(255,255,255,0.4)' }}><Icon name={p.userId === match.winnerId ? 'trophy' : 'user'} size={16} /></span>
-            <span className="font-mono text-sm text-white flex-1 text-left min-w-0 truncate">{p.nickname}</span>
+            <span className="font-mono text-sm text-white flex-1 text-left min-w-0 truncate"><TableName userId={p.userId} name={p.nickname} /></span>
             <span className="font-mono text-xs" style={{ color: p.userId === match.winnerId ? '#22c55e' : 'rgba(255,255,255,0.4)' }}>
               {p.userId === match.winnerId ? t.unoGame.zeroCards : t.unoGame.cardsCount.replace('{n}', String(p.cardCount))}
             </span>

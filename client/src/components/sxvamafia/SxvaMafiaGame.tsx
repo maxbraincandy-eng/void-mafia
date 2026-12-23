@@ -1,3 +1,4 @@
+import { TableName } from '@/components/ui/tableUi';
 import { useEffect, useRef, useState, memo, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -208,7 +209,7 @@ const SeatTile = memo(function SeatTile({ seat, isHostTile, fill, match, myId, s
       <div className="absolute bottom-0 left-0 right-0 px-2 pt-3 pb-1.5 flex items-center gap-1.5"
         style={{ background: 'linear-gradient(to top, rgba(0,0,0,0.85), transparent)' }}>
         {!conn && <span className="w-1.5 h-1.5 rounded-full bg-red-500 flex-shrink-0" style={{ boxShadow: '0 0 5px #ff0000' }} />}
-        <span className="font-mono text-[11px] text-white truncate flex-1" style={{ textShadow: '0 1px 3px rgba(0,0,0,0.8)' }}>{name}{isMe && ' (შენ)'}</span>
+        <span className="font-mono text-[11px] text-white truncate flex-1" style={{ textShadow: '0 1px 3px rgba(0,0,0,0.8)' }}><TableName userId={uid} name={name} />{isMe && ' (შენ)'}</span>
         {rm && <span className="text-[12px] flex-shrink-0" title={rm.label}>{rm.emoji}</span>}
       </div>
       {dead && (
@@ -551,7 +552,7 @@ export function SxvaMafiaGame() {
             className="flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full font-mono text-[12px] transition-all active:scale-95"
             style={{ background: on ? `${accent}2a` : 'rgba(255,255,255,0.05)', border: `1px solid ${on ? accent : 'rgba(255,255,255,0.14)'}`, color: '#fff' }}>
             <span className="rounded-full flex items-center justify-center font-black text-white flex-shrink-0" style={{ width: 20, height: 20, fontSize: 10, background: `linear-gradient(150deg, ${c}, #16111f)` }}>{(s.nickname || '?').trim().charAt(0).toUpperCase()}</span>
-            <span className="truncate" style={{ maxWidth: 120 }}>#{s.seat} {s.nickname}</span>
+            <span className="truncate" style={{ maxWidth: 120 }}>#{s.seat} <TableName userId={s.userId} name={s.nickname} /></span>
           </button>
         );
       })}
@@ -1292,7 +1293,7 @@ export function SxvaMafiaGame() {
                         )}
                         <div className="absolute inset-0 pointer-events-none" style={{ background: 'linear-gradient(180deg, rgba(255,255,255,0.07), transparent 22%)' }} />
                         <div className="absolute bottom-0 left-0 right-0 px-2 pt-3 pb-1.5" style={{ background: 'linear-gradient(to top, rgba(0,0,0,0.92), transparent)' }}>
-                          <p className="font-mono text-[11px] text-white truncate">#{s.seat} {s.nickname}{isMe && ' (შენ)'}</p>
+                          <p className="font-mono text-[11px] text-white truncate">#{s.seat} <TableName userId={s.userId} name={s.nickname} />{isMe && ' (შენ)'}</p>
                           <p className="font-mono text-[10px] font-bold" style={{ color: rm.color }}>{rm.emoji} {rm.label}</p>
                         </div>
                       </motion.div>
@@ -1603,7 +1604,7 @@ export function SxvaMafiaGame() {
                     <div className="space-y-1.5">
                       {match.seats.map(s => (
                         <div key={s.userId} className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg" style={{ background: 'rgba(255,255,255,0.03)' }}>
-                          <span className="font-mono text-[12px] text-white truncate flex-1">#{s.seat} {s.nickname}</span>
+                          <span className="font-mono text-[12px] text-white truncate flex-1">#{s.seat} <TableName userId={s.userId} name={s.nickname} /></span>
                           <button onClick={() => { SFX.click?.(); store.transferHost(s.userId); }} className="px-2 py-1 rounded-md font-mono text-[11px] flex-shrink-0" style={{ background: `${RED}22`, border: `1px solid ${RED}44`, color: '#ff8a92' }}>👑</button>
                           <button onClick={() => { SFX.click?.(); setConfirmKick(s.userId); }} className="px-2 py-1 rounded-md font-mono text-[11px] flex-shrink-0" style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.14)', color: 'rgba(255,255,255,0.6)' }} title="გარიცხვა">🚫</button>
                         </div>
@@ -2152,7 +2153,7 @@ function FinishedView({ match, onLeave, onRematch, isHost }: { match: XmSafeStat
           return (
             <div key={r.userId} className="flex items-center gap-3 px-3 py-2 rounded-xl" style={{ background: 'rgba(255,255,255,0.03)', border: `1px solid ${rm.team === 'mafia' ? RED + '33' : 'rgba(255,255,255,0.06)'}` }}>
               <span className="font-mono text-[12px] text-white/40 w-6">#{r.seat}</span>
-              <span className="flex-1 font-mono text-[13px] text-white truncate">{r.nickname}</span>
+              <span className="flex-1 font-mono text-[13px] text-white truncate"><TableName userId={r.userId} name={r.nickname} /></span>
               <span className="text-base">{rm.emoji}</span>
               <span className="font-mono text-[12px]" style={{ color: rm.color }}>{rm.label}</span>
             </div>
