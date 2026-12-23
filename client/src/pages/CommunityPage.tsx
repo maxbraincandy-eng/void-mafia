@@ -21,7 +21,6 @@ const CommunityProfilePage = lz(() => import('@/components/community/CommunityPr
 const ProfileModalV2 = lz(() => import('@/components/community/ProfileModalV2').then(m => m.ProfileModalV2));
 const CommunitySearchPanel = lz(() => import('@/components/community/CommunitySearchPanel').then(m => m.CommunitySearchPanel));
 const PostDetailModal = lz(() => import('@/components/community/PostDetailModal').then(m => m.PostDetailModal));
-import { useSocialStore } from '@/store/socialStore';
 import { isMafiaNewYear } from '@/lib/newYear';
 import { NewYearLayer } from '@/components/game/NewYearLayer';
 import { useGiftStore } from '@/store/giftStore';
@@ -56,7 +55,6 @@ export function CommunityPage() {
   const [viewPostId, setViewPostId] = useState<string | null>(null); // post detail modal
   const unreadCount = useCommunityStore(s => s.unreadCount);
   const fetchUnreadCount = useCommunityStore(s => s.fetchUnreadCount);
-  const { openDmList, unreadDmCount } = useSocialStore(s => ({ openDmList: s.openDmList, unreadDmCount: s.unreadDmCount }));
   const unreadGifts = useGiftStore(s => s.unread);
   const openGiftCenter = useGiftStore(s => s.openCenter);
 
@@ -133,10 +131,10 @@ export function CommunityPage() {
       <div className="absolute bottom-0 left-0 w-64 h-64 rounded-full blur-[100px] pointer-events-none" style={{ background: 'var(--vm-orb-2)' }} />
 
       <div className="relative z-10 vm-page px-4" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
-        {/* Header: one slim row. Name left; search, messages, notifications and a "more" menu right. */}
+        {/* Header: one slim row. Name left; search, gifts, notifications and a "more" menu right (messages are on the bottom bar). */}
         <div className="flex items-center justify-between gap-1 -mx-2" style={{ height: 52 }}>
           <h1 className="min-w-0 pl-2 flex items-center gap-1.5 font-display font-bold tracking-wide leading-none whitespace-nowrap" style={{ fontSize: 'clamp(16px, 5.4vw, 24px)' }}>
-            <span className="truncate" style={{ background: 'var(--vm-community-gradient)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>
+            <span style={{ background: 'var(--vm-community-gradient)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>
               {t.community.header}
             </span>
             {isMafiaNewYear() && <span aria-hidden className="hidden min-[360px]:inline flex-shrink-0" data-testid="ny-title" style={{ fontSize: 16, filter: 'drop-shadow(0 0 6px rgba(52,224,207,0.7))' }}>🎄</span>}
@@ -144,12 +142,6 @@ export function CommunityPage() {
           <div className="flex items-center gap-0.5 flex-shrink-0">
             <button onClick={() => setShowSearch(true)} aria-label="ძიება" className={ICON_BTN} style={ICON_STYLE}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-            </button>
-            <button onClick={openDmList} aria-label="მესიჯები" title="Direct Messages" className={`relative ${ICON_BTN}`} style={{ ...ICON_STYLE, color: unreadDmCount > 0 ? '#e6c8ff' : ICON_STYLE.color }}>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-              </svg>
-              <Badge n={unreadDmCount} />
             </button>
             <button onClick={() => openGiftCenter()} aria-label="საჩუქრები" title="საჩუქრები" data-testid="topbar-gifts" className={`relative ${ICON_BTN}`} style={{ ...ICON_STYLE, color: unreadGifts > 0 ? '#ffd873' : ICON_STYLE.color }}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
