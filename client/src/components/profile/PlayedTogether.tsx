@@ -5,14 +5,14 @@ import type { ProfileSummary } from './useProfileSummary';
 /** How often the viewer and this player have finished a game at the same table, from the server's records. */
 export function PlayedTogether({ together }: { together: ProfileSummary['together'] }) {
   const [open, setOpen] = useState(false);
-  if (!together) return null;
+  if (!together || together.total === 0) return null;
   return (
     <div data-testid="pf-together" className="pf-stat" style={{ padding: 0, textAlign: 'left' }}>
-      <button type="button" disabled={together.total === 0} aria-expanded={open} onClick={() => setOpen(o => !o)} style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', minHeight: 52, padding: '6px 12px' }}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(o => !o)} style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', minHeight: 52, padding: '6px 12px' }}>
         <span aria-hidden style={{ fontSize: 22, color: 'inherit' }}>🤝</span>
         <span className="pf-grow" style={{ textAlign: 'left' }}>
           <span style={{ color: 'var(--vm-text, #fff)', fontWeight: 800, fontSize: 14 }}>ერთად ნათამაშები</span>
-          <span>{together.total === 0 ? 'ერთად ჯერ არ გითამაშიათ' : together.games.slice(0, 2).map(g => `${gameMeta(g.game).name} ${g.count}`).join(' · ')}</span>
+          <span>{together.games.slice(0, 2).map(g => `${gameMeta(g.game).name} ${g.count}`).join(' · ')}</span>
         </span>
         <b style={{ display: 'block' }}>{fmt(together.total)}</b>
       </button>

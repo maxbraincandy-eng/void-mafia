@@ -20,6 +20,9 @@ export function clampMessage(raw: string, max = GIFT_MESSAGE_MAX): string {
 }
 
 export const ANON_NAME = 'ანონიმური';
+/** The catalogue's first five gifts were stored in English; an owner's own names are kept as written. */
+const GIFT_NAME_KA: Record<string, string> = { Skull: 'თავის ქალა', 'Red Rose': 'წითელი ვარდი', Dagger: 'ხანჯალი', Crown: 'გვირგვინი', 'Godfather Ring': 'ნათლიის ბეჭედი' };
+export const giftNameKa = (name: string): string => GIFT_NAME_KA[name] ?? name;
 /** What to print for "from": the name, or the mask when the server hid it. */
 export function senderLabel(g: Pick<UserGift, 'senderName' | 'senderId' | 'anonymous'>): string {
   return g.senderId == null && g.anonymous ? ANON_NAME : (g.senderName || '—');

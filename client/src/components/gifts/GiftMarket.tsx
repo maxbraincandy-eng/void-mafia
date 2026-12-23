@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { giftNameKa } from '@/lib/giftLogic';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { emitWithAck, socket } from '@/lib/socket';
@@ -137,7 +138,7 @@ export function GiftMarket({ target, onClose }: { target: GiftTarget; onClose: (
                     {g.isCurrentSeason && <span className="absolute top-1 left-1 text-[11px]" title="სეზონური">✨</span>}
                     {g.limitedEdition && <span className="absolute top-1 right-1 px-1 rounded font-mono text-[9px] font-bold" style={{ background: 'rgba(255,79,208,0.2)', color: '#ff9be6' }}>LTD</span>}
                     <GiftArt gift={{ giftIcon: g.icon, giftImageUrl: g.imageUrl, giftName: g.name, giftRarity: g.rarity }} size={54} glow={on} />
-                    <span className="font-display font-bold text-[12px] text-white/90 text-center leading-tight w-full truncate px-0.5">{g.name}</span>
+                    <span className="font-display font-bold text-[12px] text-white/90 text-center leading-tight w-full truncate px-0.5">{giftNameKa(g.name)}</span>
                     <span className="font-mono text-[12px] font-bold" style={{ color: poor ? '#ff8ca3' : '#ffd873' }}>🪙 {g.price}</span>
                   </button>
                 );
@@ -152,7 +153,7 @@ export function GiftMarket({ target, onClose }: { target: GiftTarget; onClose: (
                 <div className="flex items-center gap-2.5 mb-2.5">
                   <GiftArt gift={{ giftIcon: selected.icon, giftImageUrl: selected.imageUrl, giftName: selected.name, giftRarity: selected.rarity }} size={40} />
                   <div className="flex-1 min-w-0">
-                    <p className="font-display font-bold text-white text-[14px] truncate">{selected.name}</p>
+                    <p className="font-display font-bold text-white text-[14px] truncate">{giftNameKa(selected.name)}</p>
                     <p className="font-mono text-[11px] truncate" style={{ color: th!.main }}>{themeOf(selected.rarity).label}{selected.description ? ` · ${selected.description}` : ''}</p>
                   </div>
                 </div>

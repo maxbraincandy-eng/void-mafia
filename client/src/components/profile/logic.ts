@@ -96,7 +96,7 @@ export function medals(i: MedalInput): Medal[] {
     m('allround', '🧭', 'ოსტატი', '5 სხვადასხვა თამაში', '#4fd1a5', i.gameKinds, 5),
     m('thousand', '💎', 'ათასეული', '1000 ქულა სულ', '#38bdf8', i.kingPoints, 1000),
     m('level', '⚡', 'ათი დონე', 'მიაღწიე მე-10 ლეველს', '#cd7f32', i.level, 10),
-    m('friends', '🫂', 'მეგობრული', '10 მეგობარი', '#c084fc', i.friends, 10),
+    m('friends', '🫂', 'გულღია', '10 მეგობარი', '#c084fc', i.friends, 10),
     m('gifts', '🎁', 'საყვარელი', '10 მიღებული საჩუქარი', '#ff8fc7', i.gifts, 10),
   ];
   if (i.seasonRank != null && i.seasonRank <= 10) {

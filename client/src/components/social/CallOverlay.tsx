@@ -255,7 +255,7 @@ export function CallOverlay() {
     <AnimatePresence>
       <motion.div
         key="call"
-        className="fixed inset-0 z-[400] flex flex-col items-center justify-between"
+        className="fixed inset-0 z-[960] flex flex-col items-center justify-between"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}

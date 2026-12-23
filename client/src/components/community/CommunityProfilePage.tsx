@@ -1,4 +1,5 @@
 import { ProfileGifts, MyGifts } from '@/components/gifts/ProfileGifts';
+import { PlayerSheet } from '@/components/profile/player/PlayerSheet';
 import { levelInfo, RingAvatar } from '@/components/profile/LevelRing';
 import { LevelStrip } from '@/components/profile/LevelStrip';
 import { useProfileSummary } from '@/components/profile/useProfileSummary';
@@ -28,7 +29,7 @@ import { useVerifiedTier } from '@/store/verifiedStore';
 
 // ── Post fullscreen lightbox ────────────────────────────────────────────────
 
-function PostLightbox({
+export function PostLightbox({
   post: initialPost,
   onClose,
   isLoggedIn,
@@ -91,7 +92,7 @@ function PostLightbox({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[200] flex items-end justify-center"
+      className="fixed inset-0 z-[880] flex items-end justify-center"
       style={{ background: 'rgba(0,0,0,0.9)', backdropFilter: 'blur(6px)' }}
       onClick={onClose}
     >
@@ -285,7 +286,7 @@ const POST_TYPE_ICONS: Record<string, string> = {
   book_rec: '📚', music_rec: '🎵', philosophy: '💭',
 };
 
-function PostTextCard({ post: initialPost, readMoreLabel, onExpand }: {
+export function PostTextCard({ post: initialPost, readMoreLabel, onExpand }: {
   post: CommunityPostV2;
   readMoreLabel: string;
   onExpand: () => void;
@@ -521,7 +522,13 @@ interface Props {
   onNavigate?: (id: string) => void;
 }
 
-export function CommunityProfilePage({ profileId, onBack, onNavigate }: Props) {
+/** Your own Voidgram page is edited here; anybody else's profile is the shared sheet. */
+export function CommunityProfilePage(props: Props) {
+  const mine = useAuthStore(s => s.profile?.id) === props.profileId;
+  return mine ? <OwnCommunityPage {...props} /> : <PlayerSheet profileId={props.profileId} onClose={props.onBack} />;
+}
+
+function OwnCommunityPage({ profileId, onBack, onNavigate }: Props) {
   const { summary } = useProfileSummary(profileId);
   const t = useT();
   const currentUser = useAuthStore(s => s.profile);

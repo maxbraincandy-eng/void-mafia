@@ -15,9 +15,11 @@ interface OverlayProps {
   lead?: ReactNode; subtitle?: ReactNode;
   /** The one control at the head is a back arrow (it still calls onClose): a sheet showing a step of a flow. */
   backArrow?: boolean; size?: 'sm' | 'md' | 'lg';
+  /** z-index, when it has to open above another full-screen layer (the player profile). */
+  layer?: number;
 }
 
-function Overlay({ kind, open, onClose, title, accent, footer, children, dismissible = true, testId, hideClose, lead, subtitle, size, backArrow }: OverlayProps & { kind: 'sheet' | 'modal' }) {
+function Overlay({ kind, open, onClose, title, accent, footer, children, dismissible = true, testId, hideClose, lead, subtitle, size, backArrow, layer }: OverlayProps & { kind: 'sheet' | 'modal' }) {
   const { mounted, closing } = usePresence(open);
   const ref = useOverlay(mounted && !closing, onClose);
   const vh = useVisualViewportHeight(mounted);
@@ -25,7 +27,7 @@ function Overlay({ kind, open, onClose, title, accent, footer, children, dismiss
   if (!mounted) return null;
   const scrim: CSSProperties = vh ? ({ '--ui-vh': `${vh}px`, height: vh } as CSSProperties) : {};
   return createPortal(
-    <div className="vmk vmk-scrim" data-kind={kind} data-closing={closing ? 'true' : undefined} style={accentVars(accent, scrim)}
+    <div className="vmk vmk-scrim" data-kind={kind} data-closing={closing ? 'true' : undefined} style={accentVars(accent, layer ? { ...scrim, zIndex: layer } : scrim)}
       onMouseDown={e => { if (dismissible && e.target === e.currentTarget) onClose(); }}
       /* React bubbles events through portals: keep a sheet's touches away from the swipe-between-tabs handlers behind it. */
       onTouchStart={e => e.stopPropagation()} onTouchEnd={e => e.stopPropagation()}>

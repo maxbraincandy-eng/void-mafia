@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { haptic } from '@/lib/haptics';
-import { collectionStats, giftDate, isAnonymousToOthers, MAX_PINNED, senderLabel, showcaseOrder } from '@/lib/giftLogic';
+import { collectionStats, giftDate, giftNameKa, isAnonymousToOthers, MAX_PINNED, senderLabel, showcaseOrder } from '@/lib/giftLogic';
 import { useGiftStore } from '@/store/giftStore';
 import type { UserGift } from '@/types/index';
 import { GiftArt, MiniAvatar } from './GiftArt';
@@ -64,7 +64,7 @@ export function GiftCollection({ compact = false }: { compact?: boolean }) {
                 <GiftArt gift={g} size={52} glow={!g.hidden} />
                 <ShowToggle gift={g} onToggle={() => void setHidden(g.id, !g.hidden)} />
               </div>
-              <p className="font-display font-bold text-white text-[13px] leading-tight truncate">{g.giftName}</p>
+              <p className="font-display font-bold text-white text-[13px] leading-tight truncate">{giftNameKa(g.giftName)}</p>
               <div className="flex items-center gap-1.5 min-w-0">
                 <MiniAvatar avatar={g.senderAvatar} avatarUrl={g.senderAvatarUrl} size={18} />
                 <span className="font-mono text-[11px] text-white/60 truncate">{senderLabel(g)}</span>

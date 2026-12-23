@@ -1,5 +1,5 @@
 import { GiftArt } from '@/components/gifts/GiftArt';
-import { senderLabel } from '@/lib/giftLogic';
+import { giftNameKa, senderLabel } from '@/lib/giftLogic';
 import type { UserGift } from '@/types/index';
 
 /** The up-to-three gifts somebody chose to show at the top of their profile. */
@@ -15,7 +15,7 @@ export function Favorites({ gifts, onPick }: { gifts: UserGift[]; onPick?: () =>
           </>
         );
         const style = { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, minWidth: 0 } as const;
-        const title = `${g.giftName} — ${senderLabel(g)}`;
+        const title = `${giftNameKa(g.giftName)} — ${senderLabel(g)}`;
         return onPick
           ? <button key={g.id} type="button" className="pf-press" onClick={onPick} title={title} aria-label={title} style={style}>{body}</button>
           : <div key={g.id} title={title} style={style}>{body}</div>;

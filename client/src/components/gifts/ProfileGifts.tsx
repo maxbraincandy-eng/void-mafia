@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { emitWithAck } from '@/lib/socket';
-import { badgeText, giftDate, publicDisplay, senderLabel, showcaseOrder } from '@/lib/giftLogic';
+import { badgeText, giftDate, giftNameKa, publicDisplay, senderLabel, showcaseOrder } from '@/lib/giftLogic';
 import { useGiftStore, type GiftTarget } from '@/store/giftStore';
 import { useAuthStore } from '@/store/authStore';
 import type { Res, UserGift } from '@/types/index';
@@ -39,7 +39,7 @@ function PublicGiftCard({ gift, layout }: { gift: UserGift; layout: 'row' | 'til
         <GiftArt gift={gift} size={42} />
         <div className="flex-1 min-w-0">
           <div className="flex items-baseline gap-2">
-            <p className="flex-1 min-w-0 font-display font-bold text-white text-[13px] leading-tight truncate">{gift.giftName}</p>
+            <p className="flex-1 min-w-0 font-display font-bold text-white text-[13px] leading-tight truncate">{giftNameKa(gift.giftName)}</p>
             <span className="font-mono text-[10px] text-white/30 flex-shrink-0">{giftDate(gift.openedAt ?? gift.createdAt)}</span>
           </div>
           <div className="flex items-center gap-1.5 min-w-0 mt-0.5"><span className="font-mono text-[10.5px] text-white/35 flex-shrink-0">ვისგან:</span>{from}</div>
@@ -53,7 +53,7 @@ function PublicGiftCard({ gift, layout }: { gift: UserGift; layout: 'row' | 'til
       style={{ background: `linear-gradient(160deg, ${th.soft}, rgba(255,255,255,0.025))`, border: `1px solid ${th.border}` }}>
       <div className="flex items-center gap-2">
         <GiftArt gift={gift} size={46} />
-        <p className="flex-1 min-w-0 font-display font-bold text-white text-[13px] leading-tight line-clamp-2">{gift.giftName}</p>
+        <p className="flex-1 min-w-0 font-display font-bold text-white text-[13px] leading-tight line-clamp-2">{giftNameKa(gift.giftName)}</p>
       </div>
       {from}
       {gift.message && <p className={`text-[11.5px] text-white/65 italic leading-snug break-words ${open ? '' : 'line-clamp-1'}`}>„{gift.message}“</p>}

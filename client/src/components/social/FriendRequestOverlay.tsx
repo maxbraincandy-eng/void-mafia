@@ -32,7 +32,7 @@ export function FriendRequestOverlay() {
         await emitWithAck<{ fromProfileId: string }, Res<null>>('friend:decline', { fromProfileId: req.fromId });
       }
     } catch (e: any) {
-      addToast(e?.message ?? 'Failed', 'error');
+      addToast('ვერ მოხერხდა — სცადე თავიდან.', 'error');
     } finally {
       dismiss(req.fromId);
       setBusy(null);
@@ -58,22 +58,22 @@ export function FriendRequestOverlay() {
               ? <img src={req.fromAvatarUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
               : <span>{req.fromAvatar || req.fromUsername[0]?.toUpperCase()}</span>}
           </div>
-          <p style={{ fontFamily: 'monospace', fontSize: 11, color: 'rgba(255,255,255,0.4)', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 4 }}>👥 Friend Request</p>
+          <p style={{ fontFamily: 'monospace', fontSize: 11, color: 'rgba(255,255,255,0.4)', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 4 }}>👥 მეგობრობის მოთხოვნა</p>
           <p style={{ fontFamily: '"Space Grotesk",sans-serif', fontWeight: 700, fontSize: 17, color: 'white', lineHeight: 1.3, marginBottom: 2 }}>{req.fromUsername}</p>
-          <p style={{ fontFamily: 'monospace', fontSize: 12, color: 'rgba(255,255,255,0.5)', marginBottom: 20 }}>sent you a friend request</p>
+          <p style={{ fontFamily: 'monospace', fontSize: 12, color: 'rgba(255,255,255,0.5)', marginBottom: 20 }}>გთხოვს მეგობრობას</p>
 
           <div style={{ display: 'flex', gap: 10 }}>
             <button disabled={!!busy} onClick={() => respond(false)}
               style={{ flex: 1, padding: '13px', borderRadius: 14, fontFamily: 'monospace', fontSize: 14, background: 'rgba(255,45,85,0.12)', border: '1px solid rgba(255,45,85,0.4)', color: '#ff2d55', cursor: 'pointer', opacity: busy === 'yes' ? 0.4 : 1 }}>
-              {busy === 'no' ? '…' : 'No'}
+              {busy === 'no' ? '…' : 'არა'}
             </button>
             <button disabled={!!busy} onClick={() => respond(true)}
               style={{ flex: 1, padding: '13px', borderRadius: 14, fontFamily: 'monospace', fontSize: 14, fontWeight: 700, background: 'rgba(0,255,136,0.16)', border: '1px solid rgba(0,255,136,0.45)', color: '#00ff88', cursor: 'pointer', opacity: busy === 'no' ? 0.4 : 1 }}>
-              {busy === 'yes' ? '…' : 'Yes'}
+              {busy === 'yes' ? '…' : 'კი'}
             </button>
           </div>
           {requests.length > 1 && (
-            <p style={{ fontFamily: 'monospace', fontSize: 10, color: 'rgba(255,255,255,0.3)', marginTop: 12 }}>+{requests.length - 1} more waiting</p>
+            <p style={{ fontFamily: 'monospace', fontSize: 10, color: 'rgba(255,255,255,0.3)', marginTop: 12 }}>კიდევ {requests.length - 1} მოთხოვნა</p>
           )}
         </motion.div>
       </motion.div>
