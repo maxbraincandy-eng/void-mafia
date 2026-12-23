@@ -1,4 +1,15 @@
 import { create } from 'zustand';
+import type { SanctionAction } from '@/components/mod/modShared';
+
+/** A question the admin tools ask before doing something: a sanction form, or a plain confirmation (with or without a text). */
+export type ModAsk =
+  | { kind: 'sanction'; action: SanctionAction; targetId: string; name: string }
+  | {
+    kind: 'confirm'; title: string; text?: string; confirm: string; danger?: boolean;
+    input?: { label: string; placeholder?: string; required?: boolean; initial?: string; templates?: readonly string[]; max?: number };
+    /** Does the thing; the returned words are shown as done. Throwing keeps the question open and shows why. */
+    run: (value: string) => Promise<string | void>;
+  };
 
 export type ModQuickTab = 'reports' | 'susp' | 'restr' | 'live' | 'recent' | 'search' | 'room';
 export interface ModQuickCounts { openReports: number; unassigned: number; suspiciousOnline: number }
@@ -19,8 +30,20 @@ interface ModQuickStore {
   /** The floating shield is hidden by the moderator; the top-bar button and More-menu entry stay. */
   hidden: boolean;
   counts: ModQuickCounts | null;
-  /** The full dashboard (ModPanel), lifted above games. */
+  /** The full panel (components/mod/ModConsole), above every game screen. */
   full: boolean;
+  /** The player card, above whichever panel opened it. */
+  card: { id: string; name: string } | null;
+  openCard: (id: string, name: string) => void;
+  closeCard: () => void;
+  ask: ModAsk | null;
+  setAsk: (a: ModAsk | null) => void;
+  /** Short result line shown over the panels. */
+  flash: { text: string; bad: boolean; n: number } | null;
+  say: (text: string, bad?: boolean) => void;
+  /** Bumped after every action so that open lists load again. */
+  rev: number;
+  bump: () => void;
   setFull: (v: boolean) => void;
   openPanel: (tab?: ModQuickTab) => void;
   close: () => void;
@@ -35,7 +58,17 @@ export const useModQuickStore = create<ModQuickStore>((set) => ({
   hidden: readHidden(),
   counts: null,
   full: false,
-  setFull: (full) => set({ full }),
+  // The quick sheet gives way to the full panel; closing the full panel closes what it had opened.
+  setFull: (full) => set(full ? { full, open: false } : { full, card: null, ask: null }),
+  card: null,
+  openCard: (id, name) => set({ card: { id, name } }),
+  closeCard: () => set({ card: null }),
+  ask: null,
+  setAsk: (ask) => set({ ask }),
+  flash: null,
+  say: (text, bad = false) => set(s => ({ flash: { text, bad, n: (s.flash?.n ?? 0) + 1 } })),
+  rev: 0,
+  bump: () => set(s => ({ rev: s.rev + 1 })),
   openPanel: (tab) => set(s => ({ open: true, tab: tab ?? s.tab })),
   close: () => set({ open: false }),
   setTab: (tab) => set({ tab }),

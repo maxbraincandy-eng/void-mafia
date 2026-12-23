@@ -40,6 +40,8 @@ import './player.css';
 
 /** Windows opened from the sheet sit just above it. */
 const LAYER = 870;
+/** Above the profile itself; higher when the profile was opened over the moderator panels. */
+const layerNow = () => (document.body.dataset.mxOpen ? 8600 : LAYER);
 
 export interface PlayerSheetProps {
   profileId: string;
@@ -286,7 +288,7 @@ function View({ id, depth, onBack, onClose, onOpen, onOpenOwnPage, setLayered }:
 
       {full && profile && (
         <>
-          <BottomSheet open={more} onClose={() => setMore(false)} title={profile.username} testId="pl-more-sheet" layer={LAYER}>
+          <BottomSheet open={more} onClose={() => setMore(false)} title={profile.username} testId="pl-more-sheet" layer={layerNow()}>
             <div className="pf pl-font" style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingBottom: 6 }}>
               {v2 && <button type="button" className="pl-btn" disabled={followBusy} onClick={toggleFollow}>{v2.isFollowedByMe ? 'გამოწერის გაუქმება' : 'გამოწერა'}</button>}
               {!atTable && (
@@ -305,8 +307,8 @@ function View({ id, depth, onBack, onClose, onOpen, onOpenOwnPage, setLayered }:
               {(myRank >= 0 || clanPower) && <ModTools playerId={id} targetLevel={profile.moderatorLevel} onDone={removed => { setMore(false); if (removed) onClose(); }} />}
             </div>
           </BottomSheet>
-          <MafiaPopup open={mafia} onClose={() => setMafia(false)} data={full} layer={LAYER} />
-          <FollowList profileId={id} mode={follows} onClose={() => setFollows(null)} onPick={next => { setFollows(null); onOpen(next); }} layer={LAYER} />
+          <MafiaPopup open={mafia} onClose={() => setMafia(false)} data={full} layer={layerNow()} />
+          <FollowList profileId={id} mode={follows} onClose={() => setFollows(null)} onPick={next => { setFollows(null); onOpen(next); }} layer={layerNow()} />
           <PostViewer post={post} onClose={() => setPost(null)} />
           {report && <ReportModal targetProfileId={id} targetName={profile.username} roomId={room?.id ?? null} onClose={() => setReport(false)} onSuccess={msg => addToast(msg, 'success')} />}
           {share && <ShareCardModal open data={{ profile, clan: full.clan, achievements: full.achievements } satisfies ProfileCardData} onClose={() => setShare(false)} />}

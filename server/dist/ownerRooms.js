@@ -92,10 +92,11 @@ function row(game, m) {
         players: seated.length, status: String(m.status ?? m.phase ?? ''), watchable: !NO_WATCH.has(game),
     };
 }
-export function privateRooms(io) {
-    const out = new Map();
-    const add = (game, m) => { if (m && isPrivateTable(m))
-        out.set(`${game}:${m.id}`, row(game, m)); };
+/** Every private table that somebody is at, with the socket room that led to it (null: classic mafia). */
+function privateTables(io) {
+    const out = [];
+    const add = (game, m, room) => { if (m && isPrivateTable(m))
+        out.push({ game, m, room }); };
     const socketRooms = [...io.sockets.adapter.rooms.keys()];
     const bases = [...privacyGames()].map(([game, g]) => [game, g.room('')]);
     // ვოროვსკოი ალიასი's rooms are alias tables under a second name; Joker and poker answer for themselves.
@@ -103,12 +104,22 @@ export function privateRooms(io) {
     for (const name of socketRooms) {
         for (const [game, base] of bases) {
             if (name.startsWith(base) && name.length > base.length)
-                add(game, lookup(game)?.(name.slice(base.length)));
+                add(game, lookup(game)?.(name.slice(base.length)), name);
         }
     }
     for (const r of getAllRooms())
-        add('mafia', r);
+        add('mafia', r, null);
+    return out;
+}
+export function privateRooms(io) {
+    const out = new Map();
+    for (const t of privateTables(io))
+        out.set(`${t.game}:${t.m.id}`, row(t.game, t.m));
     return [...out.values()].sort((a, b) => a.title.localeCompare(b.title));
+}
+/** The socket room names of the private tables (the moderators' live board shows nobody at them). */
+export function privateSocketRooms(io) {
+    return new Set(privateTables(io).flatMap(t => (t.room ? [t.room] : [])));
 }
 // ── Sockets ─────────────────────────────────────────────────────────────────
 /** Install once per connection, before the games register (the gate must see events first). */

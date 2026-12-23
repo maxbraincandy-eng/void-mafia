@@ -60,6 +60,7 @@ export type ReportReason =
   | 'inappropriate_chat'
   | 'toxic_behavior';
 export type ModActionType =
+  | 'role_change'
   | 'kick'
   | 'ban'
   | 'unban'

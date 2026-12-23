@@ -6,6 +6,7 @@ import clsx from 'clsx';
 import { useAuthStore } from '@/store/authStore';
 import { useNameColorStore } from '@/store/nameColorStore';
 import { useSocialStore } from '@/store/socialStore';
+import { useModQuickStore } from '@/store/modQuickStore';
 import { useHermesStore } from '@/store/hermesStore';
 import { DmPopup } from '@/components/social/DmPopup';
 import { LoginPage } from '@/pages/LoginPage';
@@ -116,7 +117,6 @@ const RoomsPage = lz(() => import('@/pages/RoomsPage').then(m => m.RoomsPage));
 const ProfilePage = lz(() => import('@/pages/ProfilePage').then(m => m.ProfilePage));
 const ClansPage = lz(() => import('@/pages/ClansPage').then(m => m.ClansPage));
 const LeaderboardPage = lz(() => import('@/pages/LeaderboardPage').then(m => m.LeaderboardPage));
-const ModPanel = lz(() => import('@/pages/ModDashboardPage').then(m => m.ModPanel));
 const EconomyAdminPage = lz(() => import('@/pages/EconomyAdminPage').then(m => m.EconomyAdminPage));
 const ReplaysPage = lz(() => import('@/pages/ReplaysPage').then(m => m.ReplaysPage));
 const PublicProfilePage = lz(() => import('@/pages/PublicProfilePage').then(m => m.PublicProfilePage));
@@ -433,7 +433,6 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
   const [premiumWorldId, setPremiumWorldId] = useState<string | null>(null);
   const [worldInvite, setWorldInvite] = useState<{ worldId: string; fromName: string } | null>(null);
   const [spaceInvite, setSpaceInvite] = useState<{ spaceId: string; code: string; name: string; icon: string; fromName: string } | null>(null);
-  const [modOpen, setModOpen] = useState(false);
 
   // Push notifications are ON by default — mounting the hook app-wide runs its
   // auto-subscribe (silent when already granted, one-shot gesture prompt otherwise).
@@ -695,9 +694,8 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
         onClansClick={() => navigate('clans')}
         onLeaderboardClick={() => navigate('leaderboard')}
         onMessagesClick={openDmList}
-        onModClick={() => setModOpen(true)}
+        onModClick={() => useModQuickStore.getState().setFull(true)}
       />
-      {isMod && <ModPanel open={modOpen} onClose={() => setModOpen(false)} />}
       <YourTurnToast />
     </div>
   );

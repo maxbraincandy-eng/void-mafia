@@ -5,7 +5,7 @@ export type TieRule = 'no_elimination' | 'random' | 'double_vote';
 export type ChatChannel = 'room' | 'mafia' | 'yakuza' | 'dead' | 'spectator';
 export type ModeratorLevel = 'moderator' | 'senior_moderator' | 'admin' | 'owner';
 export type ReportReason = 'cheating' | 'offensive_language' | 'voice_abuse' | 'spamming' | 'inappropriate_nickname' | 'harassment' | 'game_sabotage' | 'bug_abuse' | 'other' | 'hate_speech' | 'inappropriate_chat' | 'toxic_behavior';
-export type ModActionType = 'kick' | 'ban' | 'unban' | 'mute' | 'unmute' | 'warn' | 'report_resolve' | 'report_reject' | 'freeze' | 'unfreeze' | 'rename' | 'note_add' | 'force_phase' | 'pause_timer' | 'resume_timer' | 'system_message' | 'broadcast' | 'terminate_game';
+export type ModActionType = 'role_change' | 'kick' | 'ban' | 'unban' | 'mute' | 'unmute' | 'warn' | 'report_resolve' | 'report_reject' | 'freeze' | 'unfreeze' | 'rename' | 'note_add' | 'force_phase' | 'pause_timer' | 'resume_timer' | 'system_message' | 'broadcast' | 'terminate_game';
 export interface Role {
     key: RoleKey;
     name: string;

@@ -166,12 +166,13 @@ export async function decideAppeal(modId, modName, appealId, grant, decision) {
  * bans later lifted on appeal — the only honest signal for whether a moderator
  * is being too quick, and the reason appeals are worth having at all.
  */
-export async function getModeratorStats() {
+export async function getModeratorStats(viewerIsOwner = false) {
     const rows = await sql `
     SELECT moderator_id, moderator_name,
            COUNT(*) AS actions,
            COUNT(*) FILTER (WHERE action_type = 'ban') AS bans
     FROM mod_logs
+    WHERE ${logVisibility(viewerIsOwner)}
     GROUP BY moderator_id, moderator_name
     ORDER BY actions DESC
     LIMIT 50
@@ -223,8 +224,17 @@ export async function resolveReport(moderatorId, reportId, status, notes) {
     const actionType = status === 'resolved' ? 'report_resolve' : 'report_reject';
     await addLog({ actionType, moderatorId, moderatorName: mod?.username ?? 'Unknown', targetPlayerId: row.reported_id, targetName: row.reported_name, roomId: row.room_id ?? null, reason: notes, duration: null });
 }
-export async function getLogs() {
-    const rows = await sql `SELECT * FROM mod_logs ORDER BY created_at DESC LIMIT 500`;
+/**
+ * Which mod_logs rows the activity feed may show. The owner's presence switches (Invisible / Ghost / Offline) are not
+ * moderation actions and are no longer recorded; this also hides the rows written before that. The owner sitting down
+ * in a private room would give his hidden presence away, so only the owner sees that row.
+ */
+export function logVisibility(viewerIsOwner) {
+    return sql `NOT (action_type = 'broadcast' AND target_player_id = 'system' AND reason ~ '^(Invisible Mode|Ghost Mode|Offline status): (ON|OFF)$')
+    ${viewerIsOwner ? sql `` : sql `AND NOT (action_type = 'broadcast' AND reason LIKE 'Entered a private room to watch%')`}`;
+}
+export async function getLogs(viewerIsOwner = false) {
+    const rows = await sql `SELECT * FROM mod_logs WHERE ${logVisibility(viewerIsOwner)} ORDER BY created_at DESC LIMIT 500`;
     return rows.map((r) => ({
         id: r.id, actionType: r.action_type,
         moderatorId: r.moderator_id, moderatorName: r.moderator_name,

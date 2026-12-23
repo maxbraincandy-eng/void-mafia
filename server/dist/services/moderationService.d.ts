@@ -36,7 +36,7 @@ export declare function decideAppeal(modId: string, modName: string, appealId: s
  * bans later lifted on appeal — the only honest signal for whether a moderator
  * is being too quick, and the reason appeals are worth having at all.
  */
-export declare function getModeratorStats(): Promise<Array<{
+export declare function getModeratorStats(viewerIsOwner?: boolean): Promise<Array<{
     moderatorId: string;
     moderatorName: string;
     actions: number;
@@ -45,7 +45,13 @@ export declare function getModeratorStats(): Promise<Array<{
 }>>;
 export declare function getReports(): Promise<Report[]>;
 export declare function resolveReport(moderatorId: string, reportId: string, status: 'resolved' | 'rejected', notes: string): Promise<void>;
-export declare function getLogs(): Promise<ModLog[]>;
+/**
+ * Which mod_logs rows the activity feed may show. The owner's presence switches (Invisible / Ghost / Offline) are not
+ * moderation actions and are no longer recorded; this also hides the rows written before that. The owner sitting down
+ * in a private room would give his hidden presence away, so only the owner sees that row.
+ */
+export declare function logVisibility(viewerIsOwner: boolean): import("postgres").PendingQuery<import("postgres").Row[]>;
+export declare function getLogs(viewerIsOwner?: boolean): Promise<ModLog[]>;
 export declare function getModPlayers(): Promise<import("../types/index.js").PlayerProfilePublic[]>;
 export declare function getBannedPlayers(): Promise<BannedPlayerEntry[]>;
 export declare function logKick(modProfileId: string, modName: string, targetId: string, targetName: string, roomId: string | null, reason: string): Promise<void>;

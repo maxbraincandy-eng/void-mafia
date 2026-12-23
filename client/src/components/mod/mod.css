@@ -1,0 +1,99 @@
+/* The admin tools: the quick panel, the full panel and what they open. Built on the UI kit (styles/kit.css). */
+.mx, .mx-root { --ui-accent: #ff5c7a; --ui-grad: linear-gradient(135deg, #ff5c7a, #b4367f); --ui-accent-soft: rgba(255,92,122,.16); --ui-accent-line: rgba(255,92,122,.5);
+  --mx-line: rgba(255,255,255,.085); --mx-card: rgba(255,255,255,.04); --mx-dim: #a6afc6; --mx-danger: #ff5c7a; --mx-warn: #ffc15a; --mx-good: #3ddc97; --mx-info: #6cc8ff;
+  color: #fff; font-family: var(--ui-font-body, system-ui, sans-serif); }
+/* Layers: every game screen stays under these. */
+.mx-root { position: fixed; inset: 0; z-index: 8000; display: flex; flex-direction: column; background: radial-gradient(120% 60% at 50% 0%, #1a1029 0%, #0a0814 60%); animation: mx-in 220ms cubic-bezier(.2,.8,.2,1); }
+@keyframes mx-in { from { opacity: 0; transform: translateY(16px); } }
+.mx-col { width: 100%; max-width: 640px; margin: 0 auto; }
+.mx-top { flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 8px 14px; border-bottom: 1px solid var(--mx-line); }
+.mx-top h1 { margin: 0; font-family: var(--ui-font-display, inherit); font-size: 18px; font-weight: 800; line-height: 1.25; }
+.mx-emblem { width: 40px; height: 40px; border-radius: 13px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 20px; background: var(--ui-accent-soft); border: 1px solid var(--ui-accent-line); }
+.mx-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.mx-pane { display: flex; flex-direction: column; gap: 12px; padding: 12px 12px 28px; }
+.mx-nav { flex-shrink: 0; border-top: 1px solid var(--mx-line); background: rgba(10,8,20,.96); padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px)); }
+.mx-nav > div { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
+.mx-nav button, .mx-qtabs button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; padding: 4px 1px; border-radius: 12px; border: 1px solid transparent; background: transparent; color: var(--mx-dim); font-size: 10.5px; font-weight: 700; line-height: 1.2; cursor: pointer; white-space: nowrap; }
+.mx-nav button[aria-current="page"], .mx-qtabs button[aria-selected="true"] { color: #fff; background: var(--ui-accent-soft); border-color: var(--ui-accent-line); }
+.mx-nav .mx-count, .mx-qtabs .mx-count { position: absolute; top: 3px; left: calc(50% + 6px); }
+.mx-count { min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--mx-danger); color: #fff; font-size: 10px; font-weight: 800; line-height: 17px; text-align: center; }
+.mx-qtabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; position: sticky; top: -4px; z-index: 2; padding: 4px 0 8px; background: #0f0d1c; margin-top: -4px; }
+.mx-qtabs button { background: var(--mx-card); border-color: var(--mx-line); }
+
+.mx-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; margin-top: 4px; }
+.mx-head h3 { margin: 0; font-size: 12px; font-weight: 800; letter-spacing: .06em; color: var(--mx-dim); }
+.mx-card { background: var(--mx-card); border: 1px solid var(--mx-line); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.mx-card[data-tone="danger"] { border-color: rgba(255,92,122,.4); }
+.mx-card[data-tone="warn"] { border-color: rgba(255,193,90,.4); }
+.mx-list { display: flex; flex-direction: column; gap: 8px; }
+.mx-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 8px 12px 8px 10px; text-align: left; border-radius: 14px; background: var(--mx-card); border: 1px solid var(--mx-line); color: #fff; }
+button.mx-row { cursor: pointer; }
+button.mx-row:active { background: rgba(255,255,255,.09); }
+.mx-grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mx-name { display: block; font-size: 14.5px; font-weight: 700; overflow-wrap: anywhere; line-height: 1.3; }
+.mx-sub { display: block; font-size: 12px; line-height: 1.4; color: var(--mx-dim); overflow-wrap: anywhere; }
+.mx-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.mx-text { font-size: 13.5px; line-height: 1.5; margin: 0; overflow-wrap: anywhere; }
+.mx-time { font-size: 11px; color: var(--mx-dim); opacity: .75; }
+.mx-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.mx-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; line-height: 17px; padding: 1px 8px; border-radius: 999px; background: rgba(255,255,255,.08); color: var(--mx-dim); white-space: nowrap; }
+.mx-tag[data-tone="danger"] { background: rgba(255,92,122,.16); color: #ff8ca1; }
+.mx-tag[data-tone="warn"] { background: rgba(255,193,90,.14); color: var(--mx-warn); }
+.mx-tag[data-tone="good"] { background: rgba(61,220,151,.14); color: var(--mx-good); }
+.mx-tag[data-tone="info"] { background: rgba(108,200,255,.14); color: var(--mx-info); }
+.mx-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.mx-actions > .vmk-btn { flex: 1 1 auto; }
+.mx-actions .vmk-btn { min-height: 44px; padding: 0 12px; font-size: 13px; }
+.mx-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mx-chips .vmk-chip { min-height: 44px; padding: 0 12px; font-size: 13px; }
+.mx-link { background: none; border: 0; padding: 0; color: var(--mx-info); font: inherit; font-weight: 700; cursor: pointer; position: relative; overflow-wrap: anywhere; text-align: left; }
+.mx-link::after { content: ''; position: absolute; inset: -12px -6px; }
+
+.mx-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mx-tile { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; min-height: 68px; padding: 8px 10px; border-radius: 14px; background: var(--mx-card); border: 1px solid var(--mx-line); color: #fff; text-align: left; min-width: 0; }
+button.mx-tile { cursor: pointer; }
+.mx-tile b { font-family: var(--ui-font-display, inherit); font-size: 22px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.mx-tile span { font-size: 11px; line-height: 1.3; color: var(--mx-dim); }
+.mx-tile[data-tone="danger"] b { color: var(--mx-danger); }
+.mx-tile[data-tone="good"] b { color: var(--mx-good); }
+
+.mx-log { display: flex; gap: 10px; padding: 10px; border-radius: 14px; background: var(--mx-card); border: 1px solid var(--mx-line); }
+.mx-ico { width: 34px; height: 34px; border-radius: 11px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: rgba(255,255,255,.07); font-size: 17px; }
+.mx-ico[data-tone="danger"] { background: rgba(255,92,122,.16); color: #ff8ca1; }
+.mx-ico[data-tone="warn"] { background: rgba(255,193,90,.14); color: var(--mx-warn); }
+.mx-ico[data-tone="good"] { background: rgba(61,220,151,.14); color: var(--mx-good); }
+.mx-ico[data-tone="info"] { background: rgba(108,200,255,.14); color: var(--mx-info); }
+.mx-logline { font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.mx-logline > span { color: var(--mx-dim); }
+
+.mx-input, .mx-area { width: 100%; box-sizing: border-box; border-radius: 14px; border: 1px solid rgba(255,255,255,.16); background: rgba(0,0,0,.32); color: #fff; font-size: 16px; padding: 0 14px; min-height: 48px; outline: none; }
+.mx-area { padding: 12px 14px; min-height: 84px; resize: vertical; font-family: inherit; line-height: 1.45; }
+.mx-input:focus, .mx-area:focus { border-color: var(--ui-accent-line); }
+.mx-evidence { max-height: 220px; overflow-y: auto; background: rgba(0,0,0,.35); border: 1px solid var(--mx-line); border-radius: 12px; padding: 8px 10px; font-size: 12.5px; line-height: 1.55; overflow-wrap: anywhere; color: var(--mx-dim); }
+.mx-evidence p { margin: 0; }
+.mx-evidence p[data-target] { color: #ff9db0; }
+.mx-summary { display: flex; align-items: center; min-height: 44px; font-size: 13px; font-weight: 700; color: var(--mx-info); cursor: pointer; }
+.mx-note { font-size: 12px; line-height: 1.5; color: var(--mx-dim); margin: 0; }
+.mx-banner { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 14px; font-size: 13px; font-weight: 700; background: rgba(255,193,90,.12); border: 1px solid rgba(255,193,90,.4); color: var(--mx-warn); }
+.mx-term { height: 46dvh; overflow-y: auto; border-radius: 14px; background: #04070a; border: 1px solid var(--mx-line); padding: 10px; font: 12px/1.6 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; color: #9fe8c0; }
+.mx-inline { display: flex; gap: 8px; align-items: stretch; }
+.mx-inline > .mx-input { flex: 1; min-width: 0; }
+
+.mx-flash { position: fixed; z-index: 8400; left: 12px; right: 12px; margin: 0 auto; max-width: 440px; top: calc(env(safe-area-inset-top, 0px) + 62px); display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-radius: 14px; font-size: 13.5px; font-weight: 700; color: #7ff0bd; background: #06281d; border: 1px solid rgba(61,220,151,.55); box-shadow: 0 10px 30px rgba(0,0,0,.55); pointer-events: none; }
+.mx-flash[data-bad] { color: #ffc0cc; background: #3a0b18; border-color: rgba(255,92,122,.6); }
+
+/* The public profile opened from the player card goes above it (its own sheets: PlayerSheet's layerNow). */
+body[data-mx-open] .pl-root { z-index: 8600; }
+
+/* Sheets (kit BottomSheet) opened by the panels */
+.mx-sheet-body { display: flex; flex-direction: column; gap: 10px; padding-bottom: 8px; }
+[data-testid="modq-sheet"] { height: min(88dvh, 780px); }
+[data-testid="modq-sheet"] .vmk-ovfoot > *, [data-testid="mx-ask"] .vmk-ovfoot > * { min-width: 0; padding-left: 10px; padding-right: 10px; }
+[data-testid="modq-sheet"] .vmk-ovbody, [data-testid="mx-card"] .vmk-ovbody, [data-testid="mx-ask"] .vmk-ovbody { padding-left: 12px; padding-right: 12px; }
+[data-testid="mx-card"] { height: min(92dvh, 860px); }
+
+@media (max-width: 350px) {
+  .mx-tile b { font-size: 19px; }
+  .mx-nav button, .mx-qtabs button { font-size: 9.5px; }
+}
+@media (prefers-reduced-motion: reduce) { .mx-root { animation: none; } }

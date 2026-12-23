@@ -30,6 +30,8 @@ export interface PrivateRoomRow {
     watchable: boolean;
 }
 export declare function privateRooms(io: AnyServer): PrivateRoomRow[];
+/** The socket room names of the private tables (the moderators' live board shows nobody at them). */
+export declare function privateSocketRooms(io: AnyServer): Set<string>;
 /** Install once per connection, before the games register (the gate must see events first). */
 export declare function registerOwnerRooms(io: AnyServer, socket: AnySocket): void;
 export {};

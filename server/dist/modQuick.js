@@ -12,12 +12,15 @@
  */
 import { sql } from './db.js';
 import { getPlayer } from './services/playerService.js';
-import { warnPlayer, mutePlayer, unmutePlayer, banPlayer, unbanPlayer, unfreezeAccount, resolveReport, assignReport, canDo, addModNote, getModNotes, } from './services/moderationService.js';
+import { warnPlayer, mutePlayer, unmutePlayer, banPlayer, unbanPlayer, unfreezeAccount, resolveReport, assignReport, canDo, addModNote, getModNotes, logVisibility, } from './services/moderationService.js';
+import { hiddenOnlineFrom, hiddenAtTableFrom } from './lib/stealth.js';
+import { liveBoard, playerCard } from './modConsole.js';
 import { getOnlineProfileIds, isOnlineRaw } from './services/friendService.js';
 import { checkQuickAct, rankOf, suspicionScore, likeEscape, cleanText, NOTE_MAX, } from './services/modQuickCore.js';
 import { getLiveCounts, liveRows } from './gamesLive.js';
 import { collectRoomPeople } from './modQuickRoom.js';
 const DAY = 86400000;
+const WARN_CATEGORIES = ['offensive_language', 'voice_abuse', 'spam', 'game_sabotage', 'harassment', 'inappropriate_avatar_name', 'bug_abuse', 'other'];
 const ACTIVE_REPORT = `('open','reviewing')`;
 /** Report / warning signals per player. `ids` null = everyone who has any (used to find candidates). */
 async function loadSignals(ids) {
@@ -72,7 +75,7 @@ async function describePeople(ids, viewerRank, viewerId) {
         out.set(id, {
             id, username: String(r.username), publicId: r.public_id != null ? Number(r.public_id) : null,
             avatar: String(r.avatar ?? ''), avatarUrl: r.avatar_url ?? null, level: Number(r.level ?? 1),
-            modLevel: r.moderator_level ?? null, online: isOnlineRaw(id),
+            modLevel: r.moderator_level ?? null, online: isOnlineRaw(id) && !hiddenOnlineFrom(id, viewerId),
             muted: muted.has(id), frozen: Number(r.account_frozen ?? 0) === 1, banned: banned.has(id),
             openReports24h: s?.n24 ?? 0, totalReports: s?.total ?? 0, warnMute7d: s?.wm7 ?? 0, notes: noteCount.get(id) ?? 0,
             actable: id !== viewerId && rankOf(r.moderator_level) < viewerRank,
@@ -199,7 +202,7 @@ export function registerModQuickHandlers(io, socket, deps) {
             ORDER BY r.created_at DESC LIMIT 20`,
                 suspiciousCandidates(),
                 sql `SELECT id, action_type, moderator_name, target_player_id, target_name, reason, duration, created_at
-            FROM mod_logs ORDER BY created_at DESC LIMIT 25`,
+            FROM mod_logs WHERE ${logVisibility(me.moderatorLevel === 'owner')} ORDER BY created_at DESC LIMIT 25`,
             ]);
             const top = susp.slice(0, 10);
             const ids = [...new Set([...top.map(t => t.id), ...reportRows.map(r => String(r.reported_id))])];
@@ -216,7 +219,7 @@ export function registerModQuickHandlers(io, socket, deps) {
                         createdAt: Number(r.created_at), status: String(r.status),
                         assignedToId: r.assigned_mod_id ?? null, assignedToName: r.assigned_name ?? null,
                         inRoom: !!r.room_id, autoFlag: r.auto_flag ?? null,
-                        targetOnline: isOnlineRaw(String(r.reported_id)),
+                        targetOnline: isOnlineRaw(String(r.reported_id)) && !hiddenOnlineFrom(String(r.reported_id), me.id),
                         targetActable: t ? t.actable : false,
                         targetModLevel: t?.modLevel ?? null,
                         targetMuted: t?.muted ?? false, targetBanned: t?.banned ?? false,
@@ -252,6 +255,7 @@ export function registerModQuickHandlers(io, socket, deps) {
             const rows = await sql `
         SELECT id FROM players
         WHERE LOWER(username) LIKE ${pat} ESCAPE '\\' ${num != null ? sql `OR public_id = ${num}` : sql ``}
+          OR LOWER(friend_code) = ${low.startsWith('vm-') ? low : 'vm-' + low}
         ORDER BY (LOWER(username) = ${low}) DESC, last_seen_at DESC LIMIT 8`;
             const ids = rows.map(r => String(r.id));
             const people = await describePeople(ids, rankOf(me.moderatorLevel), me.id);
@@ -271,7 +275,7 @@ export function registerModQuickHandlers(io, socket, deps) {
             const found = collectRoomPeople(io, socket);
             if (!found)
                 return cb(ok({ room: null, people: [] }));
-            const ids = found.profileIds.filter(i => i !== me.id).slice(0, 60);
+            const ids = found.profileIds.filter(i => i !== me.id && !hiddenAtTableFrom(i, me.id)).slice(0, 60);
             const people = await describePeople(ids, rankOf(me.moderatorLevel), me.id);
             cb(ok({
                 room: { kind: found.kind, label: found.label },
@@ -296,6 +300,35 @@ export function registerModQuickHandlers(io, socket, deps) {
         try {
             const rows = liveRows(getLiveCounts(io));
             cb(ok({ games: rows, people: rows.reduce((n, r) => n + r.people, 0), tables: rows.reduce((n, r) => n + r.tables, 0) }));
+        }
+        catch (e) {
+            cb(err(e.message ?? 'შეცდომა'));
+        }
+    });
+    /** Everyone online (by name) and every running table of every game: the full panel's live board. */
+    socket.on('modq:tables', async (_d, cb) => {
+        if (typeof _d === 'function')
+            cb = _d;
+        const me = await gate(cb, 'tables', 4);
+        if (!me)
+            return;
+        try {
+            cb(ok(await liveBoard(io, me)));
+        }
+        catch (e) {
+            cb(err(e.message ?? 'შეცდომა'));
+        }
+    });
+    /** What the player card shows beside mod:get_player_detail: where they are, reports about them, their history. */
+    socket.on('modq:card', async (d, cb) => {
+        const me = await gate(cb, 'card', 6);
+        if (!me)
+            return;
+        try {
+            const targetId = cleanText(d?.targetId, 80);
+            if (!targetId)
+                throw new Error('მოთამაშე არ არის მითითებული.');
+            cb(ok(await playerCard(io, me, targetId)));
         }
         catch (e) {
             cb(err(e.message ?? 'შეცდომა'));
@@ -407,10 +440,11 @@ export function registerModQuickHandlers(io, socket, deps) {
             const why = reason || 'მოდერატორის გადაწყვეტილება';
             switch (action) {
                 case 'warn': {
-                    await warnPlayer(me.id, me.username, target.id, why, 'other');
+                    const category = WARN_CATEGORIES.find(c => c === d?.category) ?? 'other';
+                    await warnPlayer(me.id, me.username, target.id, why, category);
                     const sock = findSock(io, target.id);
                     if (sock)
-                        sock.emit('warning:received', { reason: why, category: 'other', moderatorName: me.username });
+                        sock.emit('warning:received', { reason: why, category, moderatorName: me.username });
                     deps.notifyMods('mod_warn', `${me.username} warned ${target.username}`, target.username).catch(() => { });
                     break;
                 }

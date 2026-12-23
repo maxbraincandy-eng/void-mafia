@@ -48,7 +48,7 @@ import { DynamicEventBanner } from '@/components/game/DynamicEventBanner';
 import { useT } from '@/store/langStore';
 import { useSocialStore } from '@/store/socialStore';
 import { useAuthStore } from '@/store/authStore';
-import { ModPanel } from '@/pages/ModDashboardPage';
+import { useModQuickStore } from '@/store/modQuickStore';
 import { PlanningNightPanel } from '@/components/game/PlanningNightPanel';
 import { DonCheckPanel } from '@/components/game/DonCheckPanel';
 import { SheriffCheckPanel } from '@/components/game/SheriffCheckPanel';
@@ -147,7 +147,6 @@ function desktopGridColumns(count: number): number {
 export function GamePage() {
   const [reportProfileId, setReportProfileId] = useState<string | null>(null);
   const [showPlayersPanel, setShowPlayersPanel] = useState(false);
-  const [showModPanel, setShowModPanel] = useState(false);
   const [playerActionTarget, setPlayerActionTarget] = useState<PlayerPublic | null>(null);
   const isMod = useAuthStore(s => s.profile?.isModerator ?? false);
   const myRoleSkin = useAuthStore(s => s.profile?.cosmetics?.equippedRoleSkin ?? null);
@@ -1742,7 +1741,7 @@ export function GamePage() {
 
               {isMod && (
                 <button
-                  onClick={() => setShowModPanel(true)}
+                  onClick={() => useModQuickStore.getState().setFull(true)}
                   className="px-2 py-1 rounded-lg text-[11px] font-mono transition-all"
                   style={{ border: '1px solid rgba(0,229,255,0.3)', color: 'rgba(0,229,255,0.8)', background: 'rgba(0,229,255,0.06)' }}
                   title="Mod Panel"
@@ -2325,7 +2324,6 @@ export function GamePage() {
       <TutorialOverlay />
 
       {/* Mod panel overlay */}
-      <ModPanel open={showModPanel} onClose={() => setShowModPanel(false)} />
 
       {/* Player action menu */}
       <AnimatePresence>

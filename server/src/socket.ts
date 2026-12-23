@@ -43,7 +43,8 @@ import { registerBxHandlers, handleBxDisconnect } from './bx.js';
 import { registerGalHandlers, handleGalDisconnect } from './gal.js';
 import { registerTelHandlers, handleTelDisconnect } from './tel.js';
 import { registerAucHandlers, handleAucDisconnect } from './auc.js';
-import { setWatchHidden, isUnseen, hasWatchPass } from './lib/stealth.js';
+import { setWatchHidden, isUnseen, hasWatchPass, hiddenOnlineFrom, hiddenAtTableFrom } from './lib/stealth.js';
+import { rankOf } from './services/modQuickCore.js';
 import { coalesceEmit, isListEvent } from './lib/emitCoalesce.js';
 import { registerGamesLive, noteList } from './gamesLive.js';
 import { registerTrustHandlers, handleTrustDisconnect } from './trust.js';
@@ -96,7 +97,7 @@ import {
   markOnline, markOffline, sendFriendRequest, acceptFriend, declineFriend,
   removeFriend, getFriends, getInvitablePeople, getPendingRequests, getOnlineCount, getFriendshipStatus, isOnline, getSpectatingCount,
   setLoungePresence, clearLoungePresence, getFriendIds, getPlayerStatus,
-  setInvisible, isInvisible, setGhost, isGhost, appearsOffline, isOffline, saveAppearOffline, getPeakOnline, getOnlineCountRaw,
+  setInvisible, isInvisible, setGhost, isGhost, appearsOffline, isOffline, saveAppearOffline, getPeakOnline, isOnlineRaw,
   getFriendSuggestions, getPeopleToInvite,
 } from './services/friendService.js';
 import {
@@ -2002,6 +2003,20 @@ async function kickProfileFromAnyRoom(io: AppServer, mod: import('./types/index.
 
   await logKick(modProfileId, mod.username, foundTarget.profileId ?? targetProfileId, foundTarget.name, foundRoom.id, reason);
   notifyMods(io, 'mod_kick', `${mod.username} kicked ${foundTarget.name} from room`, foundTarget.name).catch(() => {});
+}
+
+/** Nobody acts on a moderator of equal or higher level (acting on one's own account stays allowed). */
+async function assertOutranks(mod: import('./types/index.js').PlayerProfile, targetProfileId: string): Promise<void> {
+  const target = await getPlayer(targetProfileId);
+  if (target?.moderatorLevel && target.id !== mod.id && rankOf(target.moderatorLevel) >= rankOf(mod.moderatorLevel)) {
+    throw new Error('Cannot act on a moderator of equal or higher rank.');
+  }
+}
+
+/** A staff level given or taken away (owner only) is a moderation action: it belongs in the log. */
+async function logRoleChange(ownerId: string, ownerName: string, target: { id: string; username: string; moderatorLevel?: string | null }, level: string | null): Promise<void> {
+  if ((target.moderatorLevel ?? null) === level) return;
+  await addModLog('role_change', ownerId, ownerName, target.id, target.username, null, `${target.moderatorLevel ?? 'none'} -> ${level ?? 'none'}`).catch(() => {});
 }
 
 async function notifyMods(io: AppServer, type: string, message: string, targetName?: string): Promise<void> {
@@ -4143,6 +4158,7 @@ export function attachSocketHandlers(io: AppServer): void {
         const mod = await getPlayer(modProfileId);
         if (!mod || !canDo(mod, 'mute')) throw new Error('Insufficient permissions.');
 
+        await assertOutranks(mod, targetProfileId);
         const mute = await mutePlayer(modProfileId, mod.username, targetProfileId, reason, duration);
 
         const targetSock = findSocketByProfile(io as any, targetProfileId);
@@ -4221,7 +4237,10 @@ export function attachSocketHandlers(io: AppServer): void {
         const modProfileId = socket.data.profileId;
         const mod = modProfileId ? await getPlayer(modProfileId) : null;
         if (!mod || !canDo(mod, 'view_reports')) throw new Error('Insufficient permissions.');
-        cb(ok(await getModPlayers()));
+        // A hidden owner reads as offline to every other member of staff.
+        cb(ok((await getModPlayers()).map(p => hiddenOnlineFrom(p.id, mod.id)
+          ? { ...p, isOnline: false, playerStatus: 'offline' as const, lastSeenAt: 0 }
+          : p.playerStatus === 'spectating' && hiddenAtTableFrom(p.id, mod.id) ? { ...p, playerStatus: 'online' as const } : p)));
       } catch (e: any) { cb(err(e.message)); }
     });
 
@@ -4239,7 +4258,7 @@ export function attachSocketHandlers(io: AppServer): void {
         const modProfileId = socket.data.profileId;
         const mod = modProfileId ? await getPlayer(modProfileId) : null;
         if (!mod || !canDo(mod, 'view_logs')) throw new Error('Insufficient permissions.');
-        cb(ok(await getLogs()));
+        cb(ok(await getLogs(mod.moderatorLevel === 'owner')));
       } catch (e: any) { cb(err(e.message)); }
     });
 
@@ -4355,9 +4374,12 @@ export function attachSocketHandlers(io: AppServer): void {
         const rooms = getAllRooms();
         const hosted = listMatchesForMod();
         let voiceUsers = 0;
-        for (const [, voices] of _spaceVoice) voiceUsers += voices.size;
+        for (const [, voices] of _spaceVoice) {
+          for (const sid of voices.keys()) if (!hiddenAtTableFrom(io.sockets.sockets.get(sid)?.data.profileId, mod.id)) voiceUsers++;
+        }
         cb(ok({
-          onlinePlayers: getOnlineCountRaw(), // mod dashboard shows true online (incl. invisible owners)
+          // Hidden people are not counted for anybody else; a hidden viewer still counts themselves.
+          onlinePlayers: getOnlineCount() + (appearsOffline(mod.id) && isOnlineRaw(mod.id) ? 1 : 0),
           spectatingPlayers: getSpectatingCount(),
           activeRooms: rooms.length + hosted.length,
           openReports,
@@ -4377,10 +4399,11 @@ export function attachSocketHandlers(io: AppServer): void {
         const mod = modProfileId ? await getPlayer(modProfileId) : null;
         if (!mod || !canDo(mod, 'view_reports')) throw new Error('Insufficient permissions.');
         const rooms = getAllRooms();
+        const unseen = (pid: string | null | undefined) => !!pid && hiddenAtTableFrom(pid, mod.id);
         const result: LiveRoomInfo[] = rooms.map(room => {
           const hostPlayer = getHostPlayer(room);
           const players: LiveRoomPlayer[] = Array.from(room.players.values())
-            .filter(p => !p.isSpectator)
+            .filter(p => !p.isSpectator && !unseen(p.profileId))
             .map(p => ({
               id: p.id,
               name: p.name,
@@ -4398,7 +4421,7 @@ export function attachSocketHandlers(io: AppServer): void {
             timer: room.timer,
             maxTimer: room.maxTimer,
             playerCount: players.length,
-            hostName: hostPlayer?.name ?? '?',
+            hostName: unseen(hostPlayer?.profileId) ? '—' : hostPlayer?.name ?? '?',
             isPrivate: room.settings.isPrivate,
             isPaused: room.isPaused,
             players,
@@ -4423,11 +4446,11 @@ export function attachSocketHandlers(io: AppServer): void {
             day: h.round,
             timer: 0,
             maxTimer: 0,
-            playerCount: h.playerCount,
-            hostName: h.hostName,
+            playerCount: h.players.filter(p => !unseen(p.profileId)).length,
+            hostName: h.players.some(p => p.name === h.hostName && unseen(p.profileId)) ? '—' : h.hostName,
             isPrivate: false,
             isPaused: false,
-            players: h.players.map((p: { id: string; name: string; seat: number; isAlive: boolean; isConnected: boolean; profileId: string | null }) => ({
+            players: h.players.filter(p => !unseen(p.profileId)).map((p: { id: string; name: string; seat: number; isAlive: boolean; isConnected: boolean; profileId: string | null }) => ({
               id: p.id, name: p.name, seat: p.seat,
               isAlive: p.isAlive, isConnected: p.isConnected, profileId: p.profileId,
             })),
@@ -4585,7 +4608,6 @@ export function attachSocketHandlers(io: AppServer): void {
         setInvisible(pid!, !!enabled);
         refreshP2PHidden(io, pid!); refreshCfHidden(io, pid!);
         broadcastOnlineCount(io); // others' online count drops/rises accordingly
-        await addModLog('broadcast', pid!, mod.username, 'system', 'system', null, `Invisible Mode: ${enabled ? 'ON' : 'OFF'}`);
         cb(ok({ enabled: !!enabled }));
       } catch (e: any) { cb(err(e.message)); }
     });
@@ -4607,7 +4629,6 @@ export function attachSocketHandlers(io: AppServer): void {
         if (!mod || mod.moderatorLevel !== 'owner') throw new Error('Owner only.');
         await saveAppearOffline(pid!, !!enabled);
         broadcastOnlineCount(io);
-        await addModLog('broadcast', pid!, mod.username, 'system', 'system', null, `Offline status: ${enabled ? 'ON' : 'OFF'}`);
         cb?.(ok({ enabled: isOffline(pid!) }));
       } catch (e: any) { cb?.(err(e.message)); }
     });
@@ -4630,7 +4651,6 @@ export function attachSocketHandlers(io: AppServer): void {
         setGhost(pid!, !!enabled);            // enabling also forces invisible on
         refreshP2PHidden(io, pid!); refreshCfHidden(io, pid!);
         broadcastOnlineCount(io);
-        await addModLog('broadcast', pid!, mod.username, 'system', 'system', null, `Ghost Mode: ${enabled ? 'ON' : 'OFF'}`);
         cb(ok({ ghost: isGhost(pid!), invisible: isInvisible(pid!) }));
       } catch (e: any) { cb(err(e.message)); }
     });
@@ -4687,6 +4707,7 @@ export function attachSocketHandlers(io: AppServer): void {
         const modProfileId = socket.data.profileId;
         const mod = modProfileId ? await getPlayer(modProfileId) : null;
         if (!mod || !canDo(mod, 'ban_short')) throw new Error('Insufficient permissions.');
+        await assertOutranks(mod, targetProfileId);
         await freezeAccount(modProfileId!, mod.username, targetProfileId, reason);
         await notifyMods(io, 'mod_freeze', `${mod.username} froze account of ${targetProfileId}`, targetProfileId);
         cb(ok(null));
@@ -4709,6 +4730,7 @@ export function attachSocketHandlers(io: AppServer): void {
         const modProfileId = socket.data.profileId;
         const mod = modProfileId ? await getPlayer(modProfileId) : null;
         if (!mod || !canDo(mod, 'ban_short')) throw new Error('Insufficient permissions.');
+        await assertOutranks(mod, targetProfileId);
         await renamePlayer(modProfileId!, mod.username, targetProfileId, newName, reason);
         await notifyMods(io, 'mod_rename', `${mod.username} renamed player`, targetProfileId);
         cb(ok(null));
@@ -5960,6 +5982,7 @@ export function attachSocketHandlers(io: AppServer): void {
         if (!updated) throw new Error('Player not found after update.');
         const targetSock = findSocketByProfile(io as any, target.id);
         if (targetSock) targetSock.emit('player:profile', toPublicProfile(updated));
+        await logRoleChange(profileId, mod.username, target, level as string | null);
         cb(ok({ username: target.username, newLevel: level }));
         notifyMods(io, 'mod_grant', `${mod.username} set ${target.username} → ${level ?? 'none'}`, target.username).catch(() => {});
       } catch (e: any) { cb(err(e.message)); }
@@ -5980,6 +6003,7 @@ export function attachSocketHandlers(io: AppServer): void {
         if (!updated) throw new Error('Player not found after update.');
         const targetSock = findSocketByProfile(io as any, target.id);
         if (targetSock) targetSock.emit('player:profile', toPublicProfile(updated));
+        await logRoleChange(profileId, mod.username, target, level as string | null);
         cb(ok({ username: target.username, newLevel: level }));
       } catch (e: any) { cb(err(e.message)); }
     });
@@ -6457,7 +6481,7 @@ export function attachSocketHandlers(io: AppServer): void {
       try {
         const me = socket.data.profileId ? await getPlayer(socket.data.profileId) : null;
         if (!me?.isModerator) throw new Error('Moderators only.');
-        cb(ok(await getModeratorStats()));
+        cb(ok(await getModeratorStats(me.moderatorLevel === 'owner')));
       } catch (e: any) { cb(err(e.message)); }
     });
 

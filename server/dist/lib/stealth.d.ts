@@ -34,6 +34,10 @@ export declare function isPrivateWatching(profileId: string | null | undefined):
 export declare const isUnseen: (profileId: string | null | undefined) => boolean;
 /** May not do anything the players would see or hear: chat, reactions, wake-ups, the microphone. */
 export declare const isSilenced: (profileId: string | null | undefined) => boolean;
+/** Not to appear online to this member of staff (oneself is always shown to oneself). */
+export declare const hiddenOnlineFrom: (profileId: string | null | undefined, viewerId: string) => boolean;
+/** Not to appear at a table in what this member of staff is shown. */
+export declare const hiddenAtTableFrom: (profileId: string | null | undefined, viewerId: string) => boolean;
 export declare function setWatchHidden(profileId: string, on: boolean): void;
 export declare function isWatchHidden(profileId: string | null | undefined): boolean;
 export declare function setInvisible(profileId: string, on: boolean): void;

@@ -111,20 +111,32 @@ function row(game: string, m: any): PrivateRoomRow {
   };
 }
 
-export function privateRooms(io: AnyServer): PrivateRoomRow[] {
-  const out = new Map<string, PrivateRoomRow>();
-  const add = (game: string, m: any) => { if (m && isPrivateTable(m)) out.set(`${game}:${m.id}`, row(game, m)); };
+/** Every private table that somebody is at, with the socket room that led to it (null: classic mafia). */
+function privateTables(io: AnyServer): Array<{ game: string; m: any; room: string | null }> {
+  const out: Array<{ game: string; m: any; room: string | null }> = [];
+  const add = (game: string, m: any, room: string | null) => { if (m && isPrivateTable(m)) out.push({ game, m, room }); };
   const socketRooms = [...io.sockets.adapter.rooms.keys()];
   const bases: Array<[string, string]> = [...privacyGames()].map(([game, g]) => [game, g.room('')]);
   // ვოროვსკოი ალიასი's rooms are alias tables under a second name; Joker and poker answer for themselves.
   bases.push(['alias', 'vor:'], ['joker', 'jk:'], ['poker', 'poker:']);
   for (const name of socketRooms) {
     for (const [game, base] of bases) {
-      if (name.startsWith(base) && name.length > base.length) add(game, lookup(game)?.(name.slice(base.length)));
+      if (name.startsWith(base) && name.length > base.length) add(game, lookup(game)?.(name.slice(base.length)), name);
     }
   }
-  for (const r of getAllRooms()) add('mafia', r);
+  for (const r of getAllRooms()) add('mafia', r, null);
+  return out;
+}
+
+export function privateRooms(io: AnyServer): PrivateRoomRow[] {
+  const out = new Map<string, PrivateRoomRow>();
+  for (const t of privateTables(io)) out.set(`${t.game}:${t.m.id}`, row(t.game, t.m));
   return [...out.values()].sort((a, b) => a.title.localeCompare(b.title));
+}
+
+/** The socket room names of the private tables (the moderators' live board shows nobody at them). */
+export function privateSocketRooms(io: AnyServer): Set<string> {
+  return new Set(privateTables(io).flatMap(t => (t.room ? [t.room] : [])));
 }
 
 // ── Sockets ─────────────────────────────────────────────────────────────────

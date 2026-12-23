@@ -196,7 +196,7 @@ export async function decideAppeal(
  * bans later lifted on appeal — the only honest signal for whether a moderator
  * is being too quick, and the reason appeals are worth having at all.
  */
-export async function getModeratorStats(): Promise<Array<{
+export async function getModeratorStats(viewerIsOwner = false): Promise<Array<{
   moderatorId: string; moderatorName: string; actions: number; bans: number; overturned: number;
 }>> {
   const rows = await sql`
@@ -204,6 +204,7 @@ export async function getModeratorStats(): Promise<Array<{
            COUNT(*) AS actions,
            COUNT(*) FILTER (WHERE action_type = 'ban') AS bans
     FROM mod_logs
+    WHERE ${logVisibility(viewerIsOwner)}
     GROUP BY moderator_id, moderator_name
     ORDER BY actions DESC
     LIMIT 50
@@ -254,8 +255,18 @@ export async function resolveReport(
   await addLog({ actionType, moderatorId, moderatorName: mod?.username ?? 'Unknown', targetPlayerId: row.reported_id, targetName: row.reported_name, roomId: row.room_id ?? null, reason: notes, duration: null });
 }
 
-export async function getLogs(): Promise<ModLog[]> {
-  const rows = await sql`SELECT * FROM mod_logs ORDER BY created_at DESC LIMIT 500` as any[];
+/**
+ * Which mod_logs rows the activity feed may show. The owner's presence switches (Invisible / Ghost / Offline) are not
+ * moderation actions and are no longer recorded; this also hides the rows written before that. The owner sitting down
+ * in a private room would give his hidden presence away, so only the owner sees that row.
+ */
+export function logVisibility(viewerIsOwner: boolean) {
+  return sql`NOT (action_type = 'broadcast' AND target_player_id = 'system' AND reason ~ '^(Invisible Mode|Ghost Mode|Offline status): (ON|OFF)$')
+    ${viewerIsOwner ? sql`` : sql`AND NOT (action_type = 'broadcast' AND reason LIKE 'Entered a private room to watch%')`}`;
+}
+
+export async function getLogs(viewerIsOwner = false): Promise<ModLog[]> {
+  const rows = await sql`SELECT * FROM mod_logs WHERE ${logVisibility(viewerIsOwner)} ORDER BY created_at DESC LIMIT 500` as any[];
   return rows.map((r: any) => ({
     id: r.id, actionType: r.action_type,
     moderatorId: r.moderator_id, moderatorName: r.moderator_name,

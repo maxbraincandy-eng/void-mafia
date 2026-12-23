@@ -59,6 +59,12 @@ export function isPrivateWatching(profileId) {
 export const isUnseen = (profileId) => isInvisible(profileId) || isWatchHidden(profileId) || isPrivateWatching(profileId);
 /** May not do anything the players would see or hear: chat, reactions, wake-ups, the microphone. */
 export const isSilenced = (profileId) => isInvisible(profileId) || isPrivateWatching(profileId);
+// ── What staff lists may show ─────────────────────────────────────────────────────────────────────────────────
+// Moderators are "others" too: a hidden person is left out of every online list and table list they are shown.
+/** Not to appear online to this member of staff (oneself is always shown to oneself). */
+export const hiddenOnlineFrom = (profileId, viewerId) => profileId !== viewerId && appearsOffline(profileId);
+/** Not to appear at a table in what this member of staff is shown. */
+export const hiddenAtTableFrom = (profileId, viewerId) => profileId !== viewerId && (appearsOffline(profileId) || isUnseen(profileId));
 export function setWatchHidden(profileId, on) {
     if (on)
         watchHidden.add(profileId);

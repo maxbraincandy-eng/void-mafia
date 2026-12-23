@@ -19,7 +19,7 @@ import { RoomMoreMenu } from '@/components/ui/RoomMoreMenu';
 import { PlayerActionMenu } from '@/components/ui/PlayerActionMenu';
 import { socket } from '@/lib/socket';
 import type { PlayerPublic } from '@/types/index';
-import { ModPanel } from '@/pages/ModDashboardPage';
+import { useModQuickStore } from '@/store/modQuickStore';
 import { useVoiceChat, registerVoiceGestureRetry } from '@/hooks/useVoiceChat';
 import { useLivekitRoomVoice, useLiveKitGate } from '@/hooks/useLivekitVoice';
 import { LiveKitVoiceBarView } from '@/components/game/LiveKitVoiceBar';
@@ -96,7 +96,6 @@ export function LobbyPage() {
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showRoleGuide, setShowRoleGuide] = useState(false);
-  const [showModPanel, setShowModPanel] = useState(false);
   const [copied, setCopied] = useState(false);
   const [shared, setShared] = useState(false);
   const [confirmTransferId, setConfirmTransferId] = useState<string | null>(null);
@@ -283,7 +282,7 @@ export function LobbyPage() {
               {/* Mod panel */}
               {isMod && (
                 <button
-                  onClick={() => setShowModPanel(true)}
+                  onClick={() => useModQuickStore.getState().setFull(true)}
                   className="p-2 rounded-xl transition-colors"
                   style={{ border: '1px solid rgba(0,229,255,0.25)', color: 'rgba(0,229,255,0.7)', background: 'rgba(0,229,255,0.06)' }}
                   title="Mod Panel"
@@ -1340,7 +1339,6 @@ export function LobbyPage() {
       />
 
       {/* Mod panel overlay */}
-      <ModPanel open={showModPanel} onClose={() => setShowModPanel(false)} />
 
       {/* Leave / switch confirm — centered modal */}
       {createPortal(
