@@ -157,6 +157,31 @@ export async function deductCoins(
   return { newBalance: balanceAfter };
 }
 
+/**
+ * A lord's seal in «არისტოკრატები და გლეხები»: one new coin for the peasant. `ref` (game + lord) is the ledger row's own id, so
+ * however often it is asked for, it is written once.
+ */
+export async function mintSealCoin(playerId: string, ref: string, description: string): Promise<{ minted: boolean; balance: number }> {
+  return sql.begin(async tx => {
+    const [player] = await tx`SELECT coins, public_id FROM players WHERE id = ${playerId} FOR UPDATE` as any[];
+    if (!player) throw new Error('Player not found.');
+    const before = Number(player.coins ?? 0);
+    const claimed = await tx`
+      INSERT INTO coin_transactions
+        (id, player_id, public_id, type, amount, balance_before, balance_after,
+         related_user_id, related_gift_id, description, granted_by, created_at)
+      VALUES
+        (${`ag_seal_${ref}`}, ${playerId}, ${player.public_id ?? null}, 'grant', 1, ${before}, ${before + 1},
+         NULL, NULL, ${description}, NULL, ${Date.now()})
+      ON CONFLICT (id) DO NOTHING
+      RETURNING id
+    ` as any[];
+    if (claimed.length === 0) return { minted: false, balance: before };
+    await tx`UPDATE players SET coins = coins + 1 WHERE id = ${playerId}`;
+    return { minted: true, balance: before + 1 };
+  });
+}
+
 // ── Cosmetic Item Purchases ──────────────────────────────────────────
 
 // Background items and their prices (keep in sync with client/src/constants/cosmetics.ts)

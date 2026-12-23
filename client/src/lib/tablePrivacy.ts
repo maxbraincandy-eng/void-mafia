@@ -9,7 +9,7 @@ import { create } from 'zustand';
 
 /** The games whose server answers private rooms (every table game on the shared kit, and the few with a table of their own). */
 export const PRIVATE_PREFIXES: ReadonlySet<string> = new Set([
-  'alias', 'auc', 'blackout', 'bnk', 'bx', 'cn', 'court', 'deathrun', 'draw', 'gal', 'gsp', 'guess', 'ice', 'lies', 'lk', 'mfn', 'one',
+  'ag', 'alias', 'auc', 'blackout', 'bnk', 'bx', 'cn', 'court', 'deathrun', 'draw', 'gal', 'gsp', 'guess', 'ice', 'lies', 'lk', 'mfn', 'one',
   'sensei', 'spy', 'tel', 'toko', 'trust', 'uno', 'wp', 'ws', 'www', 'xm', 'yavela',
 ]);
 

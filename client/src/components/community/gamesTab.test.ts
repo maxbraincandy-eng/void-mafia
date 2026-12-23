@@ -77,20 +77,21 @@ test('no section lists a game twice', () => {
 test('the games added most recently are reachable', () => {
   // Named rather than left to the sweep above, because these are the ones that
   // shipped invisible and the regression would otherwise be a silent one.
-  for (const id of ['word', 'whosaid', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk', 'one', 'bnk', 'gsp', 'mfn', 'court']) {
+  for (const id of ['word', 'whosaid', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk', 'one', 'bnk', 'gsp', 'mfn', 'court', 'ag']) {
     assert.ok(CATALOGUE.includes(id), `${id} is not in the catalogue`);
     assert.ok(SECTION.includes(id), `${id} is in the catalogue but in no section`);
   }
 });
 
-test('სასამართლო is the first tile of the hub; მაფიის ღამე and ვოროვსკოი ალიასი follow, then ბუნკერი and აზაზელი', () => {
-  assert.deepEqual(SECTION.slice(0, 5), ['court', 'mfn', 'vor', 'bnk', 'one']);
+test('არისტოკრატები და გლეხები is the first tile of the hub, სასამართლო beside it; მაფიის ღამე, ვოროვსკოი ალიასი, ბუნკერი and აზაზელი follow', () => {
+  assert.deepEqual(SECTION.slice(0, 6), ['ag', 'court', 'mfn', 'vor', 'bnk', 'one']);
+  assert.ok(/logo: 'ag'/.test(src) && /case 'ag':/.test(src), 'it has its own art');
   assert.ok(CATALOGUE.includes('court'));
   assert.ok(/d\.id === 'mfn' \?/.test(src) && !/d\.id === 'court'/.test(src), 'court is an ordinary half-width tile');
   assert.ok(CATALOGUE.includes('mfn'));
   assert.ok(CATALOGUE.includes('bnk'));
   const newGames = /const NEW_GAMES = new Set\(\[([^\]]*)\]/.exec(src)?.[1] ?? '';
-  assert.ok(/^\s*'court',\s*'mfn',\s*'vor',\s*'bnk'/.test(newGames), 'it leads the NEW rail');
+  assert.ok(/^\s*'ag',\s*'court',\s*'mfn',\s*'vor',\s*'bnk'/.test(newGames), 'it leads the NEW rail');
   assert.ok(/'one'/.test(newGames));
 });
 
@@ -108,18 +109,18 @@ test('ჭორიანი სოფელი sits right after ლუდო, in
 });
 
 test('დაასწარი სკიტლსებს follows them, and the other games keep their order', () => {
-  assert.equal(SECTION[5], 'skittles');
+  assert.equal(SECTION[6], 'skittles');
   assert.ok(SECTION.indexOf('skittles') < SECTION.indexOf('checkers'));
 });
 
 test('ყაველას თავგადასავალი sits right beside it, fourth in the hub', () => {
-  assert.equal(SECTION[6], 'yavela');
+  assert.equal(SECTION[7], 'yavela');
   assert.ok(SECTION.indexOf('yavela') < SECTION.indexOf('checkers'));
 });
 
 test('სენსეის კუჭები comes fifth, right after the other two', () => {
   // Asked for in this order: დაასწარი სკიტლსებს, then ყაველას თავგადასავალი, and then this one.
-  assert.equal(SECTION[7], 'sensei');
+  assert.equal(SECTION[8], 'sensei');
   assert.ok(SECTION.indexOf('sensei') < SECTION.indexOf('checkers'));
 });
 
@@ -152,15 +153,15 @@ test('მაფიის აუქციონი is right after გატეხ
   assert.ok(CATALOGUE.includes('guess'));
 });
 
-test('ვოროვსკოი ალიასი is the first of the pairs (after the full-width სასამართლო and მაფიის ღამე), NEW, and leaves no lone tile in the middle of the grid', () => {
-  assert.equal(SECTION.indexOf('vor'), 2);
+test('ვოროვსკოი ალიასი comes right after the first row and მაფიის ღამე, NEW, and leaves no lone tile in the middle of the grid', () => {
+  assert.equal(SECTION.indexOf('vor'), 3);
   assert.equal(SECTION.filter(x => x === 'vor').length, 1);
   assert.ok(CATALOGUE.includes('vor'));
   const newGames = /const NEW_GAMES = new Set\(\[([^\]]*)\]/.exec(src)?.[1] ?? '';
   assert.ok(/'vor'/.test(newGames), 'it carries the NEW badge');
   // Two to a row: out of season (no October tile) the games section is an even number, so only the very last tile
   // could ever stand alone; ბუნკერი is vor's row-mate.
-  const fun = SECTION.slice(0, SECTION.indexOf('word')).filter(id => id !== 'trickortreat' && id !== 'mfn' && id !== 'court');
+  const fun = SECTION.slice(0, SECTION.indexOf('word')).filter(id => id !== 'trickortreat' && id !== 'mfn');
   assert.equal(fun.length % 2, 0, `the games section has ${fun.length} tiles: one would stand alone`);
 });
 

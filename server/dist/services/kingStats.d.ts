@@ -125,7 +125,7 @@ export declare function awardKingMatch(game: string, seats: Seat[], opts?: {
  * The one line each game calls from its match recorder: `void kingRecord('lk', rec)`.
  * Mirrors each game's own `countable` (the caller already checked it inside recordMatch, so this repeats the rule).
  */
-export declare function kingRecord(game: 'lk' | 'trust' | 'one' | 'gsp' | 'mfn' | 'bnk' | 'auc' | 'gal' | 'tel' | 'guess' | 'bx' | 'vor' | 'court', rec: any): Promise<void>;
+export declare function kingRecord(game: 'lk' | 'trust' | 'one' | 'gsp' | 'mfn' | 'bnk' | 'auc' | 'gal' | 'tel' | 'guess' | 'bx' | 'vor' | 'court' | 'ag', rec: any): Promise<void>;
 export interface KingRow {
     rank: number;
     userId: string;

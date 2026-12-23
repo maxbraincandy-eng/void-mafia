@@ -15,6 +15,7 @@ export const GAME_META: Record<string, { name: string; emoji: string; color: str
   bx:    { name: 'ბალისტიქსი',       emoji: '⚽', color: '#34d399' },
   vor:   { name: 'ვოროვსკოი',        emoji: '🃏', color: '#e879f9' },
   court: { name: 'სასამართლო',       emoji: '⚖️', color: '#d4b06a' },
+  ag:    { name: 'არისტოკრატები',     emoji: '🌾', color: '#f2c96d' },
   uno:       { name: 'UNO',              emoji: '🃠', color: '#e3243b' },
   alias:     { name: 'ალიასი',           emoji: '🗣', color: '#4d9fff' },
   lies:      { name: 'ტყუილები',         emoji: '🎭', color: '#a855f7' },

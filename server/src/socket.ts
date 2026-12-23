@@ -52,6 +52,7 @@ import { registerTrustHandlers, handleTrustDisconnect } from './trust.js';
 import { registerOneHandlers, handleOneDisconnect } from './one.js';
 import { registerGspHandlers, handleGspDisconnect } from './gsp.js';
 import { registerCourtHandlers, handleCourtDisconnect } from './court.js';
+import { registerAgHandlers, handleAgDisconnect } from './ag.js';
 import { registerMfnHandlers, handleMfnDisconnect } from './mfn.js';
 import { registerBnkHandlers, handleBnkDisconnect } from './bnk.js';
 import { registerLkHandlers, handleLkDisconnect } from './lk.js';
@@ -1406,6 +1407,7 @@ const INVITABLE_GAMES: Record<string, { name: string; emoji: string }> = {
   one:       { name: 'აზაზელი',                  emoji: '😈' },
   gsp:       { name: 'ჭორიანი სოფელი',           emoji: '🗣️' },
   court:     { name: 'სასამართლო',               emoji: '⚖️' },
+  ag:        { name: 'არისტოკრატები და გლეხები', emoji: '🌾' },
   mfn:       { name: 'მაფიის ღამე',              emoji: '🌙' },
   guess:     { name: 'გამოიცანი მოთამაშე',       emoji: '🕵️' },
 };
@@ -2252,7 +2254,7 @@ export function attachSocketHandlers(io: AppServer): void {
       // check than this blanket 16 KB. Leaving it off this list is what made
       // "the image won't upload" — ANY real photo blew the 16 KB ceiling here
       // and was rejected before its handler ever ran.
-      const largePayloadEvents = new Set(['player:update_avatar', 'community:post_create_v2', 'community:profile_update', 'clan:update_image', 'community:story_create', 'dm:voice', 'dm:image', 'owner:gift_create', 'owner:gift_update', 'mars:upload', 'mars:memorial_save', 'mars:memory_add', 'mars:media_add']);
+      const largePayloadEvents = new Set(['player:update_avatar', 'community:post_create_v2', 'community:profile_update', 'clan:update_image', 'community:story_create', 'dm:voice', 'dm:image', 'owner:gift_create', 'owner:gift_update', 'mars:upload', 'mars:memorial_save', 'mars:memory_add', 'mars:media_add', 'ag:voice_save']);
       // 4. Payload size limit — reject anything over 16 KB
       const payload = args[0];
       if (!largePayloadEvents.has(event) && payload !== null && payload !== undefined && typeof payload === 'object') {
@@ -9001,6 +9003,7 @@ export function attachSocketHandlers(io: AppServer): void {
     registerOneHandlers(io, socket);
     registerGspHandlers(io, socket);
     registerCourtHandlers(io, socket);
+    registerAgHandlers(io, socket);
     registerMfnHandlers(io, socket);
     registerBnkHandlers(io, socket);
     registerGamesLive(io, socket);
@@ -10334,6 +10337,7 @@ export function attachSocketHandlers(io: AppServer): void {
       handleOneDisconnect(io, socket.id);
       handleGspDisconnect(io, socket.id);
       handleCourtDisconnect(io, socket.id);
+      handleAgDisconnect(io, socket.id);
       handleMfnDisconnect(io, socket.id);
       handleBnkDisconnect(io, socket.id);
       handleLkDisconnect(io, socket.id);

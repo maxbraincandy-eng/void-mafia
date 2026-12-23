@@ -34,6 +34,7 @@ import { createHermesRouter } from './routes/hermes.js';
 import { createLiveKitRouter } from './routes/livekitRoutes.js';
 import { createAvatarRouter } from './routes/avatarRoutes.js';
 import { createMediaRouter } from './routes/mediaRoutes.js';
+import { createAgVoiceRouter } from './routes/agVoiceRoutes.js';
 import { createGifRouter } from './routes/gifRoutes.js';
 import { createOEmbedRouter } from './routes/oembedRoutes.js';
 // ── Stripe setup ──────────────────────────────────────────────────────
@@ -141,6 +142,8 @@ app.use('/api/gif', createGifRouter());
 app.use('/api/avatar', createAvatarRouter());
 // A post's picture or recording, and a story's picture, as the thing itself (not inside the feed's answer).
 app.use('/api/media', createMediaRouter());
+// The owner's recorded phrases of არისტოკრატები და გლეხები.
+app.use('/api/ag-voice', createAgVoiceRouter());
 app.use('/api/oembed', createOEmbedRouter());
 // ── Lightweight health endpoint (no DB dependency) ────────────────────
 // Railway healthcheck hits this — must always respond 200 instantly.

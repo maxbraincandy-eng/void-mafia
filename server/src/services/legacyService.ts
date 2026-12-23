@@ -83,6 +83,7 @@ export const SOURCES: readonly LegacySource[] = [
   { id: 'guess',     label: 'გამოიცანი მოთამაშე', emoji: '🕵️', color: '#a78bfa', kind: 'game' },
   { id: 'bx',        label: 'ბალისტიქსი',    emoji: '⚽', color: '#34d399', kind: 'game' },
   { id: 'court',     label: 'სასამართლო',    emoji: '⚖️', color: '#d4b06a', kind: 'game' },
+  { id: 'ag',        label: 'არისტოკრატები', emoji: '🌾', color: '#f2c96d', kind: 'game' },
   { id: 'www',       label: 'რა? სად? როდის?', emoji: '🦉', color: '#f59e0b', kind: 'game' },
   { id: 'ice',       label: 'ყინულის ბიძგი',  emoji: '🧊', color: '#7dd3fc', kind: 'game' },
   { id: 'toko',      label: 'თოკო და ქაშაყუნები', emoji: '🎣', color: '#2dd4bf', kind: 'game' },

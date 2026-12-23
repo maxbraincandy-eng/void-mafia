@@ -50,6 +50,14 @@ export declare function grantCoins(ownerId: string, targetId: string, amount: nu
 export declare function deductCoins(ownerId: string, targetId: string, amount: number, description: string): Promise<{
     newBalance: number;
 }>;
+/**
+ * A lord's seal in «არისტოკრატები და გლეხები»: one new coin for the peasant. `ref` (game + lord) is the ledger row's own id, so
+ * however often it is asked for, it is written once.
+ */
+export declare function mintSealCoin(playerId: string, ref: string, description: string): Promise<{
+    minted: boolean;
+    balance: number;
+}>;
 export declare function purchaseCosmeticItem(playerId: string, itemId: string): Promise<{
     newBalance: number;
     cosmetics: any;

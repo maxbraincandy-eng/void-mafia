@@ -282,6 +282,15 @@ export async function kingRecord(game, rec) {
             if (ps.length >= 4 && ps.some(p => p.score > 0))
                 await awardKingMatch(game, byScore(ps), { at });
         }
+        // Estates are teams; with one estate everybody wins or loses together, so the places come from each one's own harvest.
+        else if (game === 'ag') {
+            if (ps.length >= 4 && ps.some(p => p.score > 0)) {
+                if (Number(rec.teams) >= 2)
+                    await awardKingMatch(game, ps.map(p => ({ userId: p.userId, won: p.won })), { at, team: true });
+                else
+                    await awardKingMatch(game, byScore(ps), { at });
+            }
+        }
         else if (game === 'gal') {
             if (ps.length >= 2)
                 await awardKingMatch(game, byScore(ps), { at });
