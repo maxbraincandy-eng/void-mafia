@@ -99,6 +99,7 @@ export declare function roomMode(room: string, o?: {
     create?: boolean;
     now?: number;
 }): RoomModeInfo;
+export declare function registerDemoteGuard(fn: (room: string, members: number) => boolean): void;
 /** Move the whole room to phone-to-phone: sticky until the room has been empty for a minute. True when this call did it (false: already so). */
 export declare function demoteRoom(io: AnyServer, room: string, reason: string, now?: number): boolean;
 /**

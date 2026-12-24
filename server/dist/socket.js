@@ -157,7 +157,7 @@ import { applyReferral, getReferralCount } from './services/referralService.js';
 import { updateRatingsAfterGame, getPlayerRating, getRankedLeaderboard, getRankTier } from './services/ratingService.js';
 import { getActiveSeason, getSeasonLeaderboard, getMySeasonHistory } from './services/seasonService.js';
 import { startReplay, recordEvent, finishReplay, listReplays, getReplay, getMyReplays, } from './services/replayService.js';
-import { listNews, createNews, deleteNews, listRecommends, createRecommend, deleteRecommend, listThoughts, createThought, deleteThought, listFeed, createPost, deletePost, toggleLike, getComments, addComment, deleteComment, reportPost, toggleCommentLike, toggleCommentReaction, editPost, notifyMentions, searchMentionable, listCommunityReports, resolveCommunityReport, follow, unfollow, listEvents, createEvent, joinEvent, leaveEvent, createNotification, notifyAllPlayers, listNotifications, getUnreadNotificationCount, markNotificationsRead, listLoungeRows, getLoungeRow, rowToLounge, createLounge, deleteLounge, setLoungeLive, communityBanPlayer, communityUnbanPlayer, getActiveCommunityBan, updateCommunityProfile, getCommunityProfileV2, assignBadge, revokeBadge, setShowcaseAchievement, clearShowcaseSlot, getPrivacySettings, setPrivacySettings, createPostV2, listFeedV2, getUserPosts, votePoll, togglePostSave, getSavedPosts, boostPost, createStory, listActiveStories, deleteStory, recordStoryView, getStoryViewers, toggleStoryReaction, getStoryReactions, getUnreadStoryReactionCount, markStoryReactionNotificationsRead, pinPost, featurePost, hidePost, logCommunityModAction, getCommunityModLogs, listPeopleDirectory, getFollowersList, getFollowingList, searchCommunity, upsertOnlineSeen, getOnlineMembers, generateAnonymousName, togglePostReaction, getWeeklyLeaderboard, getPostById, } from './services/communityService.js';
+import { listNews, createNews, deleteNews, listRecommends, createRecommend, deleteRecommend, listThoughts, createThought, deleteThought, listFeed, createPost, deletePost, toggleLike, getComments, addComment, deleteComment, reportPost, toggleCommentLike, toggleCommentReaction, editPost, notifyMentions, searchMentionable, listCommunityReports, resolveCommunityReport, follow, unfollow, getFollowerIds, createNotification, notifyAllPlayers, listNotifications, getUnreadNotificationCount, markNotificationsRead, listLoungeRows, getLoungeRow, rowToLounge, createLounge, deleteLounge, setLoungeLive, communityBanPlayer, communityUnbanPlayer, getActiveCommunityBan, updateCommunityProfile, getCommunityProfileV2, assignBadge, revokeBadge, setShowcaseAchievement, clearShowcaseSlot, getPrivacySettings, setPrivacySettings, createPostV2, listFeedV2, getUserPosts, votePoll, togglePostSave, getSavedPosts, boostPost, createStory, listActiveStories, deleteStory, recordStoryView, getStoryViewers, toggleStoryReaction, getStoryReactions, getUnreadStoryReactionCount, markStoryReactionNotificationsRead, pinPost, featurePost, hidePost, logCommunityModAction, getCommunityModLogs, listPeopleDirectory, getFollowersList, getFollowingList, searchCommunity, upsertOnlineSeen, getOnlineMembers, generateAnonymousName, togglePostReaction, getWeeklyLeaderboard, getPostById, } from './services/communityService.js';
 import { listDebates, getDebateFull, createDebate, joinDebate, postArgument, voteDebate, closeDebate, startDebate, advancePhase as advanceDebatePhase, skipPhase, raiseHand, lowerHand, getRaisedHands, promoteSpeaker, PHASE_DURATION_SECONDS, } from './services/debateService.js';
 import { voiceJoin as debateVoiceJoin, voiceLeave as debateVoiceLeave } from './services/debateVoiceService.js';
 import { recordActivity, getFriendActivityFeed } from './services/activityService.js';
@@ -173,6 +173,14 @@ import { listMatchesForMod, isHostedMatch, dissolveMatch as dissolveHostedMatch 
 import { broadcastHostedState, broadcastHostedList } from './sxvaMafia.js';
 import { forgetViewer, roomFor, } from './services/liveService.js';
 import { registerLiveHandlers } from './liveSocket.js';
+import { registerEventHandlers, startEventScheduler } from './eventSocket.js';
+import { p2pEvict } from './p2pVoice.js';
+import { cfEvict } from './cfSfuVoice.js';
+import { removeLiveKitParticipant } from './services/livekitService.js';
+import { roomMode } from './voiceRoomMode.js';
+import { voiceMode as voiceTransportMode } from './services/voiceModeConfig.js';
+import { eventVoiceRights } from './services/eventRoom.js';
+import { inspectMessage as inspectEventText } from './services/autoModService.js';
 import { buildIceConfig } from './lib/iceConfig.js';
 // ── Rate limiting ─────────────────────────────────────────────────────
 const rateLimits = new Map();
@@ -2238,6 +2246,39 @@ const DM_STICKER_KEYS = new Set([
 ]);
 const DM_REACTION_EMOJIS = new Set(['❤️', '🔥', '😂', '👍', '😮', '😢']);
 // ── Main ──────────────────────────────────────────────────────────────
+/** What the meetups need from the rest of the app (eventSocket.ts). */
+function eventDeps(io) {
+    return {
+        ok, err,
+        notify: async (userId, type, title, body, link) => {
+            const notif = await createNotification(userId, type, title, body, link);
+            findSocketByProfile(io, userId)?.emit('community:notification', notif);
+            await sendPushToUser(userId, { title, body, tag: link });
+        },
+        followerIds: getFollowerIds,
+        silencedBecause: async (userId) => {
+            if (await getActiveCommunityBan(userId))
+                return 'ვოიდგრამზე შეზღუდული გაქვს წვდომა.';
+            return (await getActiveMute(userId)) ? 'დადუმებული ხარ.' : null;
+        },
+        blockedText: (userId, text) => inspectEventText(userId, text).block,
+        report: async (r) => {
+            const [reporter, reported] = await Promise.all([getPlayer(r.reporterId), getPlayer(r.reportedId)]);
+            if (!reporter || !reported)
+                throw new Error('Player not found.');
+            await createReport(r.reporterId, reporter.username, r.reportedId, reported.username, null, r.reason, r.details, r.evidence);
+            await notifyMods(io, 'new_report', `New report: ${reported.username} — ${r.reason}`, reported.username);
+            pushModBadge(io);
+        },
+        evictVoice: (room, identity) => { p2pEvict(io, room, identity); cfEvict(io, room, identity); if (voiceTransportMode() === 'livekit')
+            void removeLiveKitParticipant(room, identity); },
+        videoMode: () => (voiceTransportMode() === 'cfsfu' ? 'sfu' : 'p2p'),
+        voiceP2P: room => roomMode(room).mode === 'p2p',
+        unseen: userId => isUnseen(userId),
+    };
+}
+/** Reminders and the end of abandoned lectures (index.ts, once the database is ready). */
+export function startEvents(io) { return startEventScheduler(io, eventDeps(io)); }
 export function attachSocketHandlers(io) {
     // Lists and the online count go to everybody: merge the ones that come in a burst (see lib/emitCoalesce.ts).
     const coalesced = coalesceEmit(io.emit.bind(io), isListEvent, 600);
@@ -2255,7 +2296,7 @@ export function attachSocketHandlers(io) {
             // check than this blanket 16 KB. Leaving it off this list is what made
             // "the image won't upload" — ANY real photo blew the 16 KB ceiling here
             // and was rejected before its handler ever ran.
-            const largePayloadEvents = new Set(['player:update_avatar', 'community:post_create_v2', 'community:profile_update', 'clan:update_image', 'community:story_create', 'dm:voice', 'dm:image', 'owner:gift_create', 'owner:gift_update', 'mars:upload', 'mars:memorial_save', 'mars:memory_add', 'mars:media_add', 'ag:voice_save']);
+            const largePayloadEvents = new Set(['player:update_avatar', 'community:post_create_v2', 'community:profile_update', 'clan:update_image', 'community:story_create', 'dm:voice', 'dm:image', 'owner:gift_create', 'owner:gift_update', 'mars:upload', 'mars:memorial_save', 'mars:memory_add', 'mars:media_add', 'ag:voice_save', 'ev:create', 'ev:update', 'ev:slide_add', 'ev:cam_push', 'ev:cam_answer', 'community:event_create']);
             // 4. Payload size limit — reject anything over 16 KB
             const payload = args[0];
             if (!largePayloadEvents.has(event) && payload !== null && payload !== undefined && typeof payload === 'object') {
@@ -2284,6 +2325,12 @@ export function attachSocketHandlers(io) {
                 if (!rateOk(`${socket.id}:cf`, 120))
                     return;
                 next();
+                return;
+            }
+            // a meetup's camera handshake (network candidates come in a burst)
+            if (event === 'ev:cam_signal') {
+                if (rateOk(`${socket.id}:evcam`, 200))
+                    next();
                 return;
             }
             if (event === 'p2p:audio' || event === 'p2p:signal') {
@@ -6072,6 +6119,16 @@ export function attachSocketHandlers(io) {
             try {
                 if (!isLiveKitEnabled())
                     return reply(err('Voice is off.'));
+                // a meetup: the token carries what the account may do there now
+                const asked = String(_data?.room ?? '');
+                if (asked.startsWith('evt_')) {
+                    const who = socket.data.profileId;
+                    const rights = who ? eventVoiceRights(asked, who) : null;
+                    if (!who || !rights?.canListen)
+                        return reply(err('This channel is closed to you.'));
+                    const t = await createAccessToken(who, asked, { subscribeOnly: !rights.canPublish, ttlSeconds: 4 * 3600 });
+                    return reply(ok({ token: t.token, url: t.url, room: asked }));
+                }
                 const room = getRoomFromSocket(socket);
                 const playerId = socket.data.playerId;
                 const faction = playerId ? factionVoiceRoom(room, playerId) : null;
@@ -8502,50 +8559,8 @@ export function attachSocketHandlers(io) {
                 cb(err(e.message));
             }
         });
-        // ── Community Events ──────────────────────────────────────────
-        socket.on('community:event_list', async (cb) => {
-            try {
-                cb(ok(await listEvents(socket.data.profileId)));
-            }
-            catch (e) {
-                cb(err(e.message));
-            }
-        });
-        socket.on('community:event_create', async ({ title, description, category, eventAt }, cb) => {
-            try {
-                const profileId = socket.data.profileId;
-                if (!profileId)
-                    throw new Error('Not authenticated.');
-                cb(ok(await createEvent(profileId, title, description, category, eventAt)));
-            }
-            catch (e) {
-                cb(err(e.message));
-            }
-        });
-        socket.on('community:event_join', async ({ eventId }, cb) => {
-            try {
-                const profileId = socket.data.profileId;
-                if (!profileId)
-                    throw new Error('Not authenticated.');
-                await joinEvent(eventId, profileId);
-                cb(ok(null));
-            }
-            catch (e) {
-                cb(err(e.message));
-            }
-        });
-        socket.on('community:event_leave', async ({ eventId }, cb) => {
-            try {
-                const profileId = socket.data.profileId;
-                if (!profileId)
-                    throw new Error('Not authenticated.');
-                await leaveEvent(eventId, profileId);
-                cb(ok(null));
-            }
-            catch (e) {
-                cb(err(e.message));
-            }
-        });
+        // ── Community Events: live meetups (eventSocket.ts) ────────────
+        registerEventHandlers(io, socket, eventDeps(io));
         // ── Notifications ─────────────────────────────────────────────
         socket.on('community:notifications', async (cb) => {
             try {

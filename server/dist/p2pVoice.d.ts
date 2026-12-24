@@ -37,6 +37,8 @@ export interface P2POptions {
     privateRoomFor?: (socket: AnySocket) => string | null;
 }
 export declare function registerP2PVoice(io: AnyServer, socket: AnySocket, opts?: P2POptions): void;
+/** Take an account out of a room (its rights there changed); its phone joins again with what it may do now. */
+export declare function p2pEvict(io: AnyServer, room: string, identity: string): void;
 /** For tests. */
 export declare function _p2pRooms(): Map<string, Map<string, Member>>;
 export {};

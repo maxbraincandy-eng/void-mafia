@@ -34,4 +34,6 @@ export declare function createAccessToken(identity: string, room: string, opts?:
     token: string;
     url: string;
 }>;
+/** Take somebody out of a room (a meetup's speaker sent back to the audience, or removed): best effort. */
+export declare function removeLiveKitParticipant(room: string, identity: string): Promise<void>;
 //# sourceMappingURL=livekitService.d.ts.map

@@ -1,4 +1,4 @@
-import { CommunityLounge, VoidNewsPost, MaxRecommendation, RecommendCategory, DailyThought, CommunityPost, CommunityComment, CommunityEvent, CommunityEventCategory, CommunityNotification, CommunityProfile, CommunityPostV2, CommunityProfileV2, CommunityBadge, CommunitySearchResult, PollResult, PostType, FeedCategory } from '../types/index.js';
+import { CommunityLounge, VoidNewsPost, MaxRecommendation, RecommendCategory, DailyThought, CommunityPost, CommunityComment, CommunityNotification, CommunityProfile, CommunityPostV2, CommunityProfileV2, CommunityBadge, CommunitySearchResult, PollResult, PostType, FeedCategory } from '../types/index.js';
 export declare function listNews(): Promise<VoidNewsPost[]>;
 export declare function createNews(authorId: string, title: string, content: string, pinned: boolean): Promise<VoidNewsPost>;
 export declare function deleteNews(id: string): Promise<void>;
@@ -57,10 +57,6 @@ export declare function unfollow(followerId: string, targetId: string): Promise<
 export declare function isFollowing(followerId: string, targetId: string): Promise<boolean>;
 export declare function getFollowerIds(targetId: string): Promise<string[]>;
 export declare function getCommunityProfile(targetId: string, viewerId: string | null): Promise<CommunityProfile>;
-export declare function listEvents(viewerId: string | null): Promise<CommunityEvent[]>;
-export declare function createEvent(createdBy: string, title: string, description: string, category: CommunityEventCategory, eventAt: number): Promise<CommunityEvent>;
-export declare function joinEvent(eventId: string, playerId: string): Promise<void>;
-export declare function leaveEvent(eventId: string, playerId: string): Promise<void>;
 export declare function createNotification(playerId: string, type: string, title: string, body: string, link: string | null, extra?: {
     actorId?: string;
     actorAvatarUrl?: string | null;

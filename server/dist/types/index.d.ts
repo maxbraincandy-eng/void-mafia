@@ -2670,6 +2670,23 @@ export interface CommunityEvent {
     participantCount: number;
     joinedByMe: boolean;
     createdAt: number;
+    createdByAvatar: string;
+    createdByAvatarUrl: string | null;
+    field: string;
+    speakerTitle: string;
+    durationMin: number;
+    /** '' | 'p:<preset>' | the address of the uploaded picture */
+    cover: string;
+    capacity: number;
+    status: 'scheduled' | 'live' | 'ended' | 'cancelled';
+    phase: 'live' | 'upcoming' | 'past';
+    startedAt: number | null;
+    endedAt: number | null;
+    attendance: number;
+    attended: boolean;
+    ratingCount: number;
+    ratingAvg: number;
+    myRating: number;
 }
 export interface CommunityNotification {
     id: string;

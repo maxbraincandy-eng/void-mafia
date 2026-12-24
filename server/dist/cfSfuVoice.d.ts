@@ -77,6 +77,8 @@ export interface CfOptions {
     privateRoomFor?: (socket: AnySocket) => string | null;
 }
 export declare function registerCfSfuVoice(io: AnyServer, socket: AnySocket, opts?: CfOptions): void;
+/** Take an account out of a room (its rights there changed); its phone joins again with what it may do now. */
+export declare function cfEvict(io: AnyServer, room: string, identity: string): void;
 /** For tests. */
 export declare function _cfRooms(): Map<string, Map<string, Member>>;
 export {};

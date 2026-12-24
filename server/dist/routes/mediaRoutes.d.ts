@@ -12,6 +12,8 @@ export interface MediaSource {
         image_url: string | null;
         expires_at: number;
     } | null>;
+    /** an event's cover ('cover') or one of its slides */
+    event?(id: string, slot: string): Promise<string | null>;
 }
 export declare function createMediaRouter(source?: MediaSource): Router;
 //# sourceMappingURL=mediaRoutes.d.ts.map

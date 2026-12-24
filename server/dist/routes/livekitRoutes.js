@@ -34,6 +34,7 @@ import { mfnVoiceRights } from '../services/mfnService.js';
 import { bnkVoiceRights } from '../services/bnkService.js';
 import { lkVoiceRights } from '../services/lkService.js';
 import { guessVoiceRights } from '../services/guessService.js';
+import { eventVoiceRights } from '../services/eventRoom.js';
 import { isUnseen, isSilenced } from '../lib/stealth.js';
 import { getRoom } from '../services/roomService.js';
 /**
@@ -45,7 +46,7 @@ export function gameVoiceRights(room, identity) {
     return aliasVoiceRights(room, identity) ?? senseiVoiceRights(room, identity) ?? yavelaVoiceRights(room, identity)
         ?? liesVoiceRights(room, identity) ?? drawVoiceRights(room, identity) ?? codenamesVoiceRights(room, identity)
         ?? spyfallVoiceRights(room, identity) ?? wwwVoiceRights(room, identity) ?? tokoVoiceRights(room, identity) ?? iceVoiceRights(room, identity)
-        ?? bxVoiceRights(room, identity) ?? galVoiceRights(room, identity) ?? telVoiceRights(room, identity) ?? aucVoiceRights(room, identity) ?? trustVoiceRights(room, identity) ?? oneVoiceRights(room, identity) ?? gspVoiceRights(room, identity) ?? courtVoiceRights(room, identity) ?? agVoiceRights(room, identity) ?? mfnVoiceRights(room, identity) ?? bnkVoiceRights(room, identity) ?? lkVoiceRights(room, identity) ?? guessVoiceRights(room, identity);
+        ?? bxVoiceRights(room, identity) ?? galVoiceRights(room, identity) ?? telVoiceRights(room, identity) ?? aucVoiceRights(room, identity) ?? trustVoiceRights(room, identity) ?? oneVoiceRights(room, identity) ?? gspVoiceRights(room, identity) ?? courtVoiceRights(room, identity) ?? agVoiceRights(room, identity) ?? mfnVoiceRights(room, identity) ?? bnkVoiceRights(room, identity) ?? lkVoiceRights(room, identity) ?? guessVoiceRights(room, identity) ?? eventVoiceRights(room, identity);
 }
 /**
  * How the voice travels. LiveKit only when it is asked for (VOICE_MODE=livekit) and configured; otherwise the phones
@@ -180,7 +181,8 @@ export function createLiveKitRouter() {
          * Tokens for those come from the socket, which already knows who is asking
          * and what role they hold. See `xm:voice_token` in sxvaMafia.ts.
          */
-        if (isPrivateRoom(room)) {
+        // a meetup's stage is a person's right, and this route cannot tell who is asking: its token comes from the socket (voice:livekit_token)
+        if (isPrivateRoom(room) || room.startsWith('evt_')) {
             res.status(403).json({ ok: false, error: 'This room is not open.' });
             return;
         }

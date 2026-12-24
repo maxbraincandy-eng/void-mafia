@@ -15,7 +15,7 @@ import session from 'express-session';
 import passport from 'passport';
 import Stripe from 'stripe';
 import { genitive } from './services/georgian.js';
-import { attachSocketHandlers, setDbReady } from './socket.js';
+import { attachSocketHandlers, startEvents, setDbReady } from './socket.js';
 import { getAllRooms, toRoomListItem, deleteRoom } from './services/roomService.js';
 import { buildIceConfig } from './lib/iceConfig.js';
 import { timerService } from './services/timerService.js';
@@ -737,6 +737,7 @@ async function tryInitDb(attempt = 1) {
             console.log(`[VOID IQ] reconciled ${n} attempt(s) → verified`); })
             .catch(e => console.warn('[VOID IQ] reconcile failed:', e.message));
         initPushService().catch(e => console.warn('[Push] init failed:', e.message));
+        startEvents(io);
         // Keep the synchronous VIP snapshot warm — the mafia phase machine and the
         // spectator queue read it from places that cannot await. See vipService.
         import('./services/vipService.js')

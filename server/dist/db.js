@@ -1154,6 +1154,77 @@ export async function initializeDatabase() {
       PRIMARY KEY (event_id, player_id)
     )
   `;
+    // Live meetups (lectures): the events above grew a stage. Everything is added with IF NOT EXISTS / a default, so the events made
+    // before this keep their rows and read as 'scheduled'.
+    await sql `ALTER TABLE community_events ADD COLUMN IF NOT EXISTS field TEXT NOT NULL DEFAULT ''`;
+    await sql `ALTER TABLE community_events ADD COLUMN IF NOT EXISTS speaker_title TEXT NOT NULL DEFAULT ''`;
+    await sql `ALTER TABLE community_events ADD COLUMN IF NOT EXISTS duration_min INTEGER NOT NULL DEFAULT 60`;
+    await sql `ALTER TABLE community_events ADD COLUMN IF NOT EXISTS cover TEXT NOT NULL DEFAULT ''`;
+    await sql `ALTER TABLE community_events ADD COLUMN IF NOT EXISTS capacity INTEGER NOT NULL DEFAULT 0`;
+    await sql `ALTER TABLE community_events ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'scheduled'`;
+    await sql `ALTER TABLE community_events ADD COLUMN IF NOT EXISTS started_at BIGINT`;
+    await sql `ALTER TABLE community_events ADD COLUMN IF NOT EXISTS ended_at BIGINT`;
+    await sql `ALTER TABLE community_events ADD COLUMN IF NOT EXISTS cohost_id TEXT`;
+    await sql `ALTER TABLE community_events ADD COLUMN IF NOT EXISTS pinned TEXT NOT NULL DEFAULT ''`;
+    await sql `ALTER TABLE community_events ADD COLUMN IF NOT EXISTS slide_index INTEGER NOT NULL DEFAULT 0`;
+    // Claimed before a reminder is sent (UPDATE … WHERE … IS NULL), so it goes out once, also across restarts.
+    await sql `ALTER TABLE community_events ADD COLUMN IF NOT EXISTS remind_soon_at BIGINT`;
+    await sql `ALTER TABLE community_events ADD COLUMN IF NOT EXISTS remind_start_at BIGINT`;
+    await sql `CREATE INDEX IF NOT EXISTS idx_events_status_at ON community_events(status, event_at)`;
+    await sql `
+    CREATE TABLE IF NOT EXISTS community_event_attendance (
+      event_id  TEXT NOT NULL,
+      player_id TEXT NOT NULL,
+      first_at  BIGINT NOT NULL,
+      PRIMARY KEY (event_id, player_id)
+    )
+  `;
+    await sql `
+    CREATE TABLE IF NOT EXISTS community_event_ratings (
+      event_id   TEXT NOT NULL,
+      player_id  TEXT NOT NULL,
+      stars      INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
+      comment    TEXT NOT NULL DEFAULT '',
+      created_at BIGINT NOT NULL,
+      PRIMARY KEY (event_id, player_id)
+    )
+  `;
+    await sql `
+    CREATE TABLE IF NOT EXISTS community_event_bans (
+      event_id   TEXT NOT NULL,
+      player_id  TEXT NOT NULL,
+      banned_by  TEXT NOT NULL,
+      created_at BIGINT NOT NULL,
+      PRIMARY KEY (event_id, player_id)
+    )
+  `;
+    await sql `
+    CREATE TABLE IF NOT EXISTS community_event_questions (
+      id          TEXT PRIMARY KEY,
+      event_id    TEXT NOT NULL,
+      author_id   TEXT NOT NULL,
+      text        TEXT NOT NULL,
+      created_at  BIGINT NOT NULL,
+      answered_at BIGINT
+    )
+  `;
+    await sql `CREATE INDEX IF NOT EXISTS idx_event_questions ON community_event_questions(event_id, created_at)`;
+    await sql `
+    CREATE TABLE IF NOT EXISTS community_event_question_votes (
+      question_id TEXT NOT NULL,
+      player_id   TEXT NOT NULL,
+      PRIMARY KEY (question_id, player_id)
+    )
+  `;
+    await sql `
+    CREATE TABLE IF NOT EXISTS community_event_slides (
+      id         TEXT PRIMARY KEY,
+      event_id   TEXT NOT NULL,
+      position   BIGINT NOT NULL,
+      data       TEXT NOT NULL
+    )
+  `;
+    await sql `CREATE INDEX IF NOT EXISTS idx_event_slides ON community_event_slides(event_id, position)`;
     await sql `
     CREATE TABLE IF NOT EXISTS community_notifications (
       id         TEXT PRIMARY KEY,

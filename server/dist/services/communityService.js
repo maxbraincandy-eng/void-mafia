@@ -441,61 +441,6 @@ export async function getCommunityProfile(targetId, viewerId) {
         joinedAt: base.joinedAt, isFollowedByMe: followedByMe,
     };
 }
-// ── Community Events ─────────────────────────────────────────────────────
-async function rowToEvent(r, viewerId) {
-    const [[count], joined] = await Promise.all([
-        sql `SELECT COUNT(*) as c FROM community_event_participants WHERE event_id = ${r.id}`,
-        viewerId
-            ? sql `SELECT 1 FROM community_event_participants WHERE event_id = ${r.id} AND player_id = ${viewerId}`
-            : Promise.resolve([]),
-    ]);
-    return {
-        id: r.id, title: r.title, description: r.description, category: r.category,
-        eventAt: Number(r.event_at), createdBy: r.created_by, createdByName: r.created_by_name ?? 'Unknown',
-        participantCount: Number(count.c), joinedByMe: Array.isArray(joined) && joined.length > 0,
-        createdAt: Number(r.created_at),
-    };
-}
-export async function listEvents(viewerId) {
-    const rows = await sql `
-    SELECT e.*, p.username as created_by_name FROM community_events e
-    JOIN players p ON p.id = e.created_by
-    WHERE e.event_at > ${Date.now() - 24 * 60 * 60 * 1000}
-    ORDER BY e.event_at ASC LIMIT 100
-  `;
-    return Promise.all(rows.map(r => rowToEvent(r, viewerId)));
-}
-export async function createEvent(createdBy, title, description, category, eventAt) {
-    const cleanTitle = title.trim().slice(0, 120);
-    if (!cleanTitle)
-        throw new Error('Title is required.');
-    const id = generateId();
-    const now = Date.now();
-    await sql `
-    INSERT INTO community_events (id, title, description, category, event_at, created_by, created_at)
-    VALUES (${id}, ${cleanTitle}, ${description.trim().slice(0, 1000)}, ${category}, ${eventAt}, ${createdBy}, ${now})
-  `;
-    await sql `
-    INSERT INTO community_event_participants (event_id, player_id, joined_at) VALUES (${id}, ${createdBy}, ${now})
-    ON CONFLICT DO NOTHING
-  `;
-    const [row] = await sql `
-    SELECT e.*, p.username as created_by_name FROM community_events e JOIN players p ON p.id = e.created_by WHERE e.id = ${id}
-  `;
-    return rowToEvent(row, createdBy);
-}
-export async function joinEvent(eventId, playerId) {
-    const [event] = await sql `SELECT id FROM community_events WHERE id = ${eventId}`;
-    if (!event)
-        throw new Error('Event not found.');
-    await sql `
-    INSERT INTO community_event_participants (event_id, player_id, joined_at) VALUES (${eventId}, ${playerId}, ${Date.now()})
-    ON CONFLICT DO NOTHING
-  `;
-}
-export async function leaveEvent(eventId, playerId) {
-    await sql `DELETE FROM community_event_participants WHERE event_id = ${eventId} AND player_id = ${playerId}`;
-}
 // ── Notifications ─────────────────────────────────────────────────────────
 function rowToNotification(r) {
     return {

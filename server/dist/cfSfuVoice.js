@@ -8,6 +8,9 @@ const rooms = new Map();
 const roomOf = new Map();
 const SAFE = /^[A-Za-z0-9_.:\-]{1,128}$/;
 const MAX_IN_ROOM = 30;
+/** a meetup: a few speakers and many listeners, who only pull the speakers' tracks (services/eventRoom.EVENT_LIMITS.sfuAudience + the stage) */
+const MAX_IN_EVENT = 170;
+const capOf = (room) => (room.startsWith('evt_') ? MAX_IN_EVENT : MAX_IN_ROOM);
 const TRACK = 'mic';
 const MAX_SDP = 40000;
 const ANNOUNCE_AFTER_MS = 6000;
@@ -125,6 +128,9 @@ export function registerCfSfuVoice(io, socket, opts = { privateRoomFor: factionR
             return reply({ ok: false, error: 'bad room' });
         let publish = data?.publish !== false;
         const cid = typeof data?.cid === 'string' && SAFE.test(data.cid) ? String(data.cid) : undefined;
+        // a meetup's voice rights belong to the account: nobody joins under another's name
+        if (room.startsWith('evt_') && identity !== socket.data?.profileId)
+            return reply({ ok: false, error: 'This room is not open.' });
         if (isPrivateRoom(room)) {
             if (opts.privateRoomFor?.(socket) !== room)
                 return reply({ ok: false, error: 'This room is not open.' });
@@ -147,7 +153,7 @@ export function registerCfSfuVoice(io, socket, opts = { privateRoomFor: factionR
             return reply({ ok: false, error: 'room-p2p', fallback: true, mode: rm.mode, epoch: rm.epoch });
         if (cid)
             evictSameClient(io, cid, socket.id);
-        if ((rooms.get(room)?.size ?? 0) >= MAX_IN_ROOM)
+        if ((rooms.get(room)?.size ?? 0) >= capOf(room))
             return reply({ ok: false, error: 'ხმოვანი ოთახი სავსეა.' });
         let pullSession;
         try {
@@ -164,7 +170,7 @@ export function registerCfSfuVoice(io, socket, opts = { privateRoomFor: factionR
         if (rm2.mode !== 'cfsfu')
             return reply({ ok: false, error: 'room-p2p', fallback: true, mode: rm2.mode, epoch: rm2.epoch });
         const members = rooms.get(room) ?? new Map();
-        if (members.size >= MAX_IN_ROOM)
+        if (members.size >= capOf(room))
             return reply({ ok: false, error: 'ხმოვანი ოთახი სავსეა.' });
         leave(io, socket.id); // a second join racing this one
         if (cid)
@@ -417,6 +423,12 @@ export function registerCfSfuVoice(io, socket, opts = { privateRoomFor: factionR
     });
     socket.on('cf:leave', () => leave(io, socket.id));
     socket.on('disconnect', () => leave(io, socket.id));
+}
+/** Take an account out of a room (its rights there changed); its phone joins again with what it may do now. */
+export function cfEvict(io, room, identity) {
+    for (const [sid, m] of [...(rooms.get(room) ?? [])])
+        if (m.identity === identity)
+            leave(io, sid);
 }
 /** For tests. */
 export function _cfRooms() { return rooms; }
