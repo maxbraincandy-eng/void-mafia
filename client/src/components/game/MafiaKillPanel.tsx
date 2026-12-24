@@ -65,15 +65,17 @@ export function MafiaKillPanel() {
             ))}
           </div>
 
+          <div className="sticky bottom-0 z-10 pt-2 pb-1 pr-16 md:pr-0" style={{ background: 'linear-gradient(180deg,rgba(7,4,18,0),rgba(7,4,18,.96) 30%)', boxShadow: '0 84px 0 rgba(7,4,18,.96)' }}>
           <button
             data-testid="night-skip"
             onClick={() => void skipNight()}
             disabled={isLoading}
             className="w-full min-h-[52px] px-4 py-2.5 rounded-xl text-base font-mono transition-all disabled:opacity-40"
-            style={{ background: 'rgba(155,0,255,0.2)', border: '1px solid rgba(155,0,255,0.35)', color: 'rgba(200,130,255,0.9)' }}
+            style={{ background: '#2a0f55', border: '1px solid rgba(155,0,255,0.6)', color: '#d9b3ff' }}
           >
             ⏭ {tn.skip}
           </button>
+          </div>
         </div>
       )}
 

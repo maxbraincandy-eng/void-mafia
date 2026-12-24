@@ -131,16 +131,18 @@ export function NightPanel() {
   );
 
   const skipButton = (
+    <div className="sticky bottom-0 z-10 pt-2 pb-1 pr-16 md:pr-0" style={{ background: 'linear-gradient(180deg,rgba(7,4,18,0),rgba(7,4,18,.96) 30%)', boxShadow: '0 84px 0 rgba(7,4,18,.96)' }}>
     <button
       type="button"
       data-testid="night-skip"
       disabled={isLoading}
       onClick={() => send(skipNight)}
-      className="w-full min-h-[52px] py-2.5 rounded-xl border border-white/25 bg-white/5 text-white/85 text-base font-mono hover:bg-white/10 active:scale-[.98] transition"
+      className="w-full min-h-[52px] py-2.5 rounded-xl border border-white/30 bg-[#1f1840] text-white/90 text-base font-mono hover:bg-[#2a2154] active:scale-[.98] transition"
     >
       ⏭ {tn.skip}
       {changeable && targetName && <span className="block text-[12px] text-white/45">{tn.lockHint}</span>}
     </button>
+    </div>
   );
 
   // ── Veteran: single "Go on Alert" button, self-targets ───────────
