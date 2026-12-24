@@ -1,12 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
 import { useGameStore } from '@/store/gameStore';
 import { useSocialStore } from '@/store/socialStore';
 import { useAuthStore } from '@/store/authStore';
 import { useT } from '@/store/langStore';
-import { Button } from '@/components/ui/Button';
+import { BottomSheet, Button, Icon, IconButton, Input, Modal, Toggle } from '@/components/ui/kit';
+import '@/components/mafia/mafia.css';
 import { Avatar } from '@/components/ui/Avatar';
 import { ChatPanel } from '@/components/chat/ChatPanel';
 import { VoiceControls } from '@/components/game/VoiceControls';
@@ -32,9 +32,6 @@ import { RoomFxLayer } from '@/components/game/RoomFxLayer';
 import { AdminsHere } from '@/components/ui/tableUi';
 import { InvitePeoplePicker, type InviteDelivery } from '@/components/social/InvitePeoplePicker';
 import { roomSkinStyle } from '@/constants/perks';
-
-const SURFACE = 'rounded-2xl border border-white/[0.06]';
-const SURFACE_BG = { background: 'rgba(10, 6, 28, 0.92)' } as const;
 
 export function LobbyPage() {
   const {
@@ -227,9 +224,13 @@ export function LobbyPage() {
   // skin can make the lobby unreadable.
   const skin = roomSkinStyle(room.skin);
 
+  const lastMsg = [...room.chat].reverse().find(m => !m.isSystem) ?? null;
+  const needMore = t.mafia.needMore.replace('{n}', String(minPlayers - playerCount));
+  const roleNames = t.game.roles as Record<string, string>;
+
   return (
     <div
-      className="min-h-screen relative overflow-hidden pb-20"
+      className="min-h-screen relative overflow-hidden"
       style={{ background: skin.page, transition: 'background 0.4s ease' }}
     >
       {/* Ambient — single top glow only */}
@@ -242,413 +243,185 @@ export function LobbyPage() {
           the same thing at the same moment). */}
       <RoomFxLayer />
 
-      <div className="relative z-10 max-w-5xl mx-auto px-4 py-3">
+      <div className="relative z-10 max-w-5xl mx-auto px-3 pt-3 vmk vmf-lobby vmf-pad">
 
         {/* ── Header ──────────────────────────────────────────── */}
-        <motion.div
-          initial={{ opacity: 0, y: -8 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-2.5"
-        >
-          {/* Row 1 — toolbar (left) + room code (right) */}
-          <div className="flex items-center justify-between gap-3">
-            {/* Left toolbar — leave / more / mod / messages */}
-            <div className="flex items-center gap-1.5 shrink-0">
-              {/* Leave room */}
-              <button
-                onClick={() => setShowLeaveConfirm(true)}
-                disabled={isLoading}
-                title={playerCount > 1 ? 'Leave room' : 'Close room'}
-                className="p-2 rounded-xl transition-all active:scale-90 disabled:opacity-30"
-                style={{ border: '1px solid rgba(255,60,60,0.20)', color: 'rgba(255,80,80,0.60)', background: 'rgba(255,40,40,0.05)' }}
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                  <polyline points="16 17 21 12 16 7" />
-                  <line x1="21" y1="12" x2="9" y2="12" />
-                </svg>
-              </button>
-              {/* More menu */}
-              <button
-                onClick={() => setShowMoreMenu(true)}
-                className="p-2 rounded-xl transition-all hover:bg-white/5 active:scale-95"
-                style={{ border: '1px solid rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.4)' }}
-                title="More options"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="12" cy="5" r="1" fill="currentColor" /><circle cx="12" cy="12" r="1" fill="currentColor" /><circle cx="12" cy="19" r="1" fill="currentColor" />
-                </svg>
-              </button>
-              {/* Mod panel */}
-              {isMod && (
-                <button
-                  onClick={() => useModQuickStore.getState().setFull(true)}
-                  className="p-2 rounded-xl transition-colors"
-                  style={{ border: '1px solid rgba(0,229,255,0.25)', color: 'rgba(0,229,255,0.7)', background: 'rgba(0,229,255,0.06)' }}
-                  title="Mod Panel"
-                >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-                  </svg>
-                </button>
-              )}
-              {/* Messages */}
-              <button
-                onClick={openDmList}
-                className="relative p-2 rounded-xl transition-colors"
-                style={{ border: '1px solid rgba(255,255,255,0.07)', color: 'rgba(255,255,255,0.28)' }}
-                title="Messages"
-              >
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                </svg>
-                {unreadDmCount > 0 && (
-                  <span
-                    className="absolute -top-1 -right-1 text-void text-[7px] font-bold rounded-full min-w-[13px] h-3.5 flex items-center justify-center px-0.5 leading-none"
-                    style={{ background: '#ff0080' }}
-                  >
-                    {unreadDmCount > 9 ? '9+' : unreadDmCount}
-                  </span>
-                )}
-              </button>
-            </div>
+        <div className="vmf-bar">
+          <button type="button" className="vmf-sq is-danger" onClick={() => setShowLeaveConfirm(true)} disabled={isLoading}
+            aria-label={playerCount > 1 ? t.mafia.leaveRoom : t.mafia.closeRoom} title={playerCount > 1 ? t.mafia.leaveRoom : t.mafia.closeRoom} data-testid="lobby-leave">
+            <Icon name="logout" size={20} />
+          </button>
+          <div className="grow" />
+          {isMod && (
+            <button type="button" className="vmf-sq" style={{ color: '#22d3ee' }} onClick={() => useModQuickStore.getState().setFull(true)} aria-label={t.mafia.modPanel} title={t.mafia.modPanel}>
+              <Icon name="shield" size={20} />
+            </button>
+          )}
+          <button type="button" className="vmf-sq" onClick={openDmList} aria-label={t.mafia.dms} title={t.mafia.dms} data-testid="lobby-dms">
+            <Icon name="send" size={20} />
+            {unreadDmCount > 0 && <em>{unreadDmCount > 9 ? '9+' : unreadDmCount}</em>}
+          </button>
+          <button type="button" className="vmf-sq" onClick={() => setShowMoreMenu(true)} aria-label={t.mafia.more} title={t.mafia.more} data-testid="lobby-more">
+            <Icon name="menu" size={20} />
+          </button>
+        </div>
 
-            {/* Room code (right) */}
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className="font-mono text-sm font-bold text-neon-cyan/80 tracking-[0.12em] truncate">
-                {room.code}
-              </span>
-              <button onClick={handleCopy} className={clsx(
-                'text-[11px] px-1.5 py-0.5 rounded border font-mono transition-all shrink-0',
-                copied
-                  ? 'border-neon-green/35 bg-neon-green/[0.07] text-neon-green/80'
-                  : 'border-white/[0.08] text-white/22 hover:border-white/18 hover:text-white/45',
-              )}>
-                {copied ? '✓' : 'Copy'}
-              </button>
-              <button onClick={handleShare} className={clsx(
-                'text-[11px] px-1.5 py-0.5 rounded border font-mono transition-all shrink-0',
-                shared
-                  ? 'border-neon-cyan/35 bg-neon-cyan/[0.07] text-neon-cyan/80'
-                  : 'border-white/[0.08] text-white/22 hover:border-white/18 hover:text-white/45',
-              )}>
-                {shared ? '✓' : 'Share'}
-              </button>
-            </div>
+        {/* ── Room code: how people get in ────────────────────── */}
+        <div className="vmf-card vmf-code">
+          <div className="t">
+            <small>{room.name || t.mafia.roomCode}</small>
+            <strong data-testid="lobby-code">{room.code}</strong>
+            {(room.settings.isPrivate || room.settings.ranked) && (
+              <div className="vmf-tags">
+                {room.settings.isPrivate && <span className="vmf-tag" style={{ '--c': '#fbbf24' } as React.CSSProperties}>🔒 {t.rooms.privateRoom}</span>}
+                {room.settings.ranked && <span className="vmf-tag" style={{ '--c': '#a855f7' } as React.CSSProperties}>⚔️ {t.mafia.ranked}</span>}
+              </div>
+            )}
           </div>
-
-          {/* Row 2 — status (left) + room name / ranked (right) */}
-          <div className="flex items-center justify-between gap-3 mt-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className={clsx(
-                'w-1.5 h-1.5 rounded-full shrink-0 transition-colors',
-                allReady && canStart ? 'bg-neon-green animate-pulse' : 'bg-white/[0.18]',
-              )} />
-              <span className="text-[11px] font-mono text-white/35 whitespace-nowrap">
-                {allReady && canStart
-                  ? t.lobby.allReady
-                  : t.lobby.joinedOf.replace('{n}', String(playerCount)).replace('{m}', String(minPlayers))}
-              </span>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              {room.name && (
-                <p className="text-[11px] font-display font-bold text-white/45 truncate max-w-[110px]">{room.name}</p>
-              )}
-              {room.settings.isPrivate && (
-                <p className="text-[11px] text-white/22 font-mono">Private</p>
-              )}
-              {room.settings.ranked && (
-                <span
-                  className="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded-md"
-                  style={{ color: '#9b00ff', background: 'rgba(155,0,255,0.12)', border: '1px solid rgba(155,0,255,0.25)' }}
-                >
-                  ⚔️ Ranked
-                </span>
-              )}
-            </div>
+          <div className="acts">
+            <Button variant="secondary" icon={copied ? 'check' : 'copy'} onClick={handleCopy} data-testid="lobby-copy">{copied ? t.mafia.copied : t.mafia.copy}</Button>
+            <Button variant="secondary" icon={shared ? 'check' : 'share'} onClick={handleShare} data-testid="lobby-share">{t.mafia.share}</Button>
           </div>
-        </motion.div>
+        </div>
 
         {/* ── Items (perks) ────────────────────────────────────── */}
         {/* Top of the lobby on purpose: this is where invisibility and the
-            anonymous mask actually take effect, so it's where you should be
-            able to buy them and flip them on. */}
-        <LobbyItemsBar isSpectator={amSpectator} liveInvisible={!!myPlayer?.invisibleSpectator} isHost={amHost} />
+            anonymous mask actually take effect. */}
+        <div className="mt-2.5"><LobbyItemsBar isSpectator={amSpectator} liveInvisible={!!myPlayer?.invisibleSpectator} isHost={amHost} /></div>
 
         {/* ── Incognito (verified) ─────────────────────────────── */}
-        {/* Beside the perk strip rather than inside it: the perks are bought
-            with coins and this one comes with the badge, and putting them in
-            one row would imply the wrong thing about both. */}
         <div className="flex flex-col items-start"><IncognitoPanel /></div>
 
         {/* ── Main grid ────────────────────────────────────────── */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-2.5">
 
           {/* Left column — players + actions */}
-          <div className="lg:col-span-2 space-y-3">
+          <div className="lg:col-span-2 space-y-3 min-w-0">
 
             {/* ── Player list ─────────────────────────────────── */}
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.04 }}
-              className={SURFACE}
-              style={SURFACE_BG}
-            >
-              {/* Card header */}
-              <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.04]">
-                <span className="text-[11px] font-mono text-white/35">
-                  {t.lobby.players}
-                  <span className="ml-2 text-white/50">{playerCount}</span>
-                </span>
-                <div className="flex items-center gap-3">
-                  {/* Any player, not only the host: whoever knows someone with
-                      a free evening is the one who can fill the room. */}
-                  {!myPlayer?.isSpectator && (
-                    <button
-                      onClick={() => setShowInvite(true)}
-                      className="flex items-center gap-1 text-[11px] font-mono transition-colors text-yellow-400/55 hover:text-yellow-400/90"
-                    >
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
-                        <circle cx="9" cy="7" r="4"/>
-                        <line x1="19" y1="8" x2="19" y2="14"/>
-                        <line x1="22" y1="11" x2="16" y2="11"/>
-                      </svg>
-                      <span>Invite</span>
-                    </button>
-                  )}
-                  <AdminsHere ids={room.players.filter(p => !(p.id === myPlayer?.id && p.invisibleSpectator)).map(p => p.profileId)} />
-                  {spectators.length > 0 && (
-                    <button
-                      onClick={() => setShowSpectators(s => !s)}
-                      className="flex items-center gap-1 text-[12px] font-mono text-white/30 hover:text-white/55 transition-colors"
-                      title={myPlayer?.invisibleSpectator
-                        ? `${visibleSpectatorCount} spectator(s) — you are invisible and not counted for anyone else`
-                        : 'Spectators'}
-                    >
-                      <span>{myPlayer?.invisibleSpectator ? '🕵️' : '👁'}</span>
-                      {/* Your own invisible row inflates this number by one, and
-                          only in your copy. Show what everyone else sees, with
-                          your hidden self split out. */}
-                      <span>{myPlayer?.invisibleSpectator
-                        ? `${visibleSpectatorCount} +შენ`
-                        : spectators.length}</span>
-                    </button>
-                  )}
-                {nonHostCount > 0 && (
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-[12px] font-mono text-white/22">
-                      {readyCount}/{nonHostCount} ready
-                    </span>
-                    <div className="w-16 h-0.5 bg-white/[0.07] rounded-full overflow-hidden">
-                      <motion.div
-                        className={clsx('h-full rounded-full', allReady ? 'bg-neon-green' : 'bg-neon-cyan/50')}
-                        animate={{ width: `${readyPct}%` }}
-                        transition={{ duration: 0.5 }}
-                      />
-                    </div>
-                  </div>
+            <div className="vmf-card">
+              <div className="vmf-phead">
+                <h2>{t.lobby.players}<em data-testid="lobby-count">{playerCount}</em></h2>
+                <AdminsHere ids={room.players.filter(p => !(p.id === myPlayer?.id && p.invisibleSpectator)).map(p => p.profileId)} />
+                {spectators.length > 0 && (
+                  <Button variant="ghost" icon="eye" onClick={() => setShowSpectators(v => !v)} aria-expanded={showSpectators} aria-label={t.mafia.watching} data-testid="lobby-spectators">
+                    {/* Your own invisible row inflates this number by one, and
+                        only in your copy. Show what everyone else sees. */}
+                    {myPlayer?.invisibleSpectator ? `${visibleSpectatorCount} +${t.mafia.you}` : spectators.length}
+                  </Button>
                 )}
-                </div>
+                {/* Any player, not only the host: whoever knows someone with
+                    a free evening is the one who can fill the room. */}
+                {!myPlayer?.isSpectator && (
+                  <Button variant="tonal" icon="userPlus" accent="#f59e0b" onClick={() => setShowInvite(true)} data-testid="lobby-invite">{t.mafia.invite}</Button>
+                )}
               </div>
 
+              {nonHostCount > 0 && (
+                <div className="vmf-ready">
+                  <span>{t.mafia.readyCount.replace('{a}', String(readyCount)).replace('{b}', String(nonHostCount))}</span>
+                  <i><b style={{ width: `${readyPct}%` }} /></i>
+                </div>
+              )}
+
               {/* Rows */}
-              <div className="px-2 py-2">
+              <ul className="vmf-list">
                 {activePlayers.map((player, i) => {
                   const isMe = player.id === myPlayer?.id;
-                  const num = i + 1;
+                  const past = player.profileId ? playerRoles[player.profileId] : undefined;
                   return (
-                    <motion.div
+                    <li
                       key={player.id}
-                      initial={{ opacity: 0, x: -6 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: 0.06 + i * 0.03 }}
+                      className="vmf-p"
+                      data-me={isMe ? 'true' : undefined}
+                      data-testid="lobby-player"
                       onClick={() => {
                         if (!player.profileId) return;
                         if (isMe) { openProfile(player.profileId); }
                         else { setLobbyActionTarget(player as PlayerPublic); }
                       }}
-                      className={clsx(
-                        'flex items-center gap-2.5 px-3 py-2.5 rounded-xl transition-colors cursor-pointer',
-                        isMe
-                          ? 'bg-white/[0.03] hover:bg-white/[0.05]'
-                          : 'hover:bg-white/[0.025]',
-                      )}
                     >
-                      {/* Sequential number */}
-                      <span
-                        className="flex-shrink-0 w-5 text-center font-mono text-[12px] font-bold select-none"
-                        style={{ color: num === 1 ? 'rgba(255,180,0,0.55)' : 'rgba(255,255,255,0.18)' }}
-                      >
-                        {num}
-                      </span>
-                      <Avatar name={player.name} isHost={player.isHost} size="sm" src={player.avatarUrl ?? undefined} />
+                      <span className="n">{i + 1}</span>
+                      <Avatar name={player.name} isHost={player.isHost} size="md" src={player.avatarUrl ?? undefined} />
 
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className={clsx(
-                            'text-sm font-medium truncate',
-                            player.isModerator ? 'text-neon-green/75'
-                            : player.isHost ? 'text-yellow-400/75'
-                            : isMe ? 'text-white/90'
-                            : 'text-white/60',
-                          )}>
-                            {/* Your own row shows the ALIAS while you are
-                                masked. Showing your real name here was correct
-                                and useless: the one thing you need to see is
-                                what the table sees, and a list that looks
-                                unchanged reads as a mask that is not working. */}
+                      <div className="who">
+                        <div className="name" style={{ color: player.isModerator ? '#6ee7a8' : undefined }}>
+                          <span>
+                            {/* Your own row shows the ALIAS while you are masked: what you need to see is what the table sees. */}
                             {player.incognito && player.myAlias
                               ? <span style={{ color: '#c4b5fd' }}>🕶 {player.myAlias}</span>
                               : <PlayerName profileId={player.profileId} name={player.name} />}
                           </span>
-                          {isMe && (
-                            <span className="text-[12px] font-mono text-white/18 border border-white/[0.08] rounded px-1 py-px">
-                              you
-                            </span>
-                          )}
-                          {player.incognito && (
-                            <span className="text-[12px] font-mono rounded px-1 py-px"
-                              style={{ color: '#c4b5fd', border: '1px solid rgba(167,139,250,0.28)' }}>
-                              {player.name}
-                            </span>
-                          )}
-                          {/* You are a moderator, so you are seeing a name the
-                              rest of the table cannot. Without this the feature
-                              looks broken to exactly the people who cannot use
-                              it — which is how it was reported. */}
+                          {isMe && <span className="vmf-tag" style={{ '--c': '#8b5cf6' } as React.CSSProperties}>{t.mafia.you}</span>}
+                          {player.incognito && <span className="vmf-tag" style={{ '--c': '#a78bfa' } as React.CSSProperties}>{player.name}</span>}
+                          {/* You are a moderator, so you are seeing a name the rest of the table cannot. */}
                           {player.maskedToOthers && (
-                            <span className="text-[12px] font-mono rounded px-1 py-px"
-                              style={{ color: '#c4b5fd', border: '1px solid rgba(167,139,250,0.28)' }}
-                              title="მოდერატორის ხედი — სხვები ხედავენ ფსევდონიმს">
-                              🕶 {player.aliasShown}
-                            </span>
+                            <span className="vmf-tag" style={{ '--c': '#a78bfa' } as React.CSSProperties} title="მოდერატორის ხედი — სხვები ხედავენ ფსევდონიმს">🕶 {player.aliasShown}</span>
                           )}
-                          {player.isModerator && (
-                            <span className="text-[12px] font-mono text-neon-green/50 border border-neon-green/15 rounded px-1 py-px">
-                              mod
-                            </span>
-                          )}
-                          {!player.isConnected && (
-                            <span className="text-[12px] font-mono text-white/18 border border-white/[0.07] rounded px-1 py-px">
-                              reconnecting
-                            </span>
-                          )}
+                          {player.isModerator && <span className="vmf-tag" style={{ '--c': '#34d399' } as React.CSSProperties}>{t.mafia.mod}</span>}
                         </div>
-                        {player.profileId && playerRoles[player.profileId] && (
-                          <p className="text-[11px] font-mono mt-0.5" style={{ color: roleColor(playerRoles[player.profileId]!.team) }}>
-                            was {playerRoles[player.profileId]!.role}
-                          </p>
-                        )}
-                      </div>
-
-                      {/* Status */}
-                      <div className="shrink-0 text-right">
-                        {player.isHost ? (
-                          <span className="text-[12px] font-mono text-yellow-400/50">Host</span>
-                        ) : player.isReady ? (
-                          <span className="flex items-center gap-1.5 text-[12px] font-mono text-neon-green/60">
-                            <span className="w-1 h-1 rounded-full bg-neon-green/60" />
-                            Ready
-                          </span>
-                        ) : (
-                          <span className="text-[12px] font-mono text-white/18">—</span>
-                        )}
+                        <div className="sub">
+                          {player.isHost ? <span className="st" data-host="true"><Icon name="crown" size={13} />{t.rooms.host}</span>
+                            : <span className="st" data-on={player.isReady ? 'true' : undefined}><Icon name={player.isReady ? 'check' : 'clock'} size={13} />{player.isReady ? t.mafia.isReady : t.mafia.waiting}</span>}
+                          {!player.isConnected && <span style={{ color: '#fbbf24' }}>{t.mafia.reconnecting}</span>}
+                          {past && <span style={{ color: roleColor(past.team) }}>{t.mafia.lastRole.replace('{r}', roleNames[past.role] ?? past.role)}</span>}
+                        </div>
                       </div>
 
                       {/* Host controls */}
                       {amHost && !isMe && (
-                        <div className="flex items-center gap-1 ml-0.5 shrink-0" onClick={e => e.stopPropagation()}>
+                        <div className="flex items-center gap-1.5 shrink-0" onClick={e => e.stopPropagation()}>
                           {confirmTransferId === player.id ? (
-                            <div className="flex items-center gap-1">
-                              <span className="text-[12px] text-white/22 font-mono">make host?</span>
-                              <button
-                                onClick={() => { transferHost(player.id); setConfirmTransferId(null); }}
-                                disabled={isLoading}
-                                className="text-[12px] px-1.5 py-0.5 rounded border border-yellow-400/25 text-yellow-400/60 hover:bg-yellow-400/8 transition-colors"
-                              >✓</button>
-                              <button
-                                onClick={() => setConfirmTransferId(null)}
-                                className="text-[12px] px-1 text-white/18 hover:text-white/45 transition-colors"
-                              >✕</button>
-                            </div>
+                            <>
+                              <span className="text-[12px] font-bold text-yellow-300">{t.mafia.makeHost}</span>
+                              <button type="button" className="hbtn" style={{ '--c': '#fbbf24' } as React.CSSProperties} aria-label={t.mafia.makeHost}
+                                onClick={() => { transferHost(player.id); setConfirmTransferId(null); }} disabled={isLoading}><Icon name="check" size={18} /></button>
+                              <button type="button" className="hbtn" aria-label={t.lobbyPage.cancel} onClick={() => setConfirmTransferId(null)}><Icon name="close" size={18} /></button>
+                            </>
                           ) : (
                             <>
-                              <button
-                                onClick={() => setConfirmTransferId(player.id)}
-                                title="Transfer host"
-                                className="flex flex-col items-center gap-0.5 rounded px-1.5 py-0.5 text-yellow-400/50 hover:text-yellow-400 hover:bg-yellow-400/10 transition-colors group"
-                              >
-                                <span className="text-[16px] leading-none">♛</span>
-                                <span className="text-[8px] font-mono uppercase tracking-wide opacity-70 group-hover:opacity-100">Host</span>
-                              </button>
-                              <button
-                                onClick={() => kickPlayer(player.id)}
-                                className="w-6 h-6 flex items-center justify-center rounded text-white/10 hover:text-neon-red/60 transition-colors text-xs font-mono font-bold"
-                                title="Kick"
-                              >
-                                ✕
-                              </button>
+                              <button type="button" className="hbtn" style={{ '--c': '#fbbf24' } as React.CSSProperties} aria-label={t.mafia.transferHost} title={t.mafia.transferHost}
+                                data-testid="lobby-transfer" onClick={() => setConfirmTransferId(player.id)}><Icon name="crown" size={18} /></button>
+                              <button type="button" className="hbtn" style={{ '--c': '#ff8093' } as React.CSSProperties} aria-label={t.mafia.kick} title={t.mafia.kick}
+                                data-testid="lobby-kick" onClick={() => kickPlayer(player.id)}><Icon name="close" size={18} /></button>
                             </>
                           )}
                         </div>
                       )}
-                    </motion.div>
+                    </li>
                   );
                 })}
-              </div>
+                {playerCount < minPlayers && Array.from({ length: Math.min(3, minPlayers - playerCount) }, (_, i) => (
+                  <li key={`slot-${i}`} className="vmf-slot" aria-hidden={i > 0}><i />{i === 0 ? needMore : ''}</li>
+                ))}
+              </ul>
 
               {/* Spectator list (collapsible) */}
               {showSpectators && spectators.length > 0 && (
-                <div className="px-4 pb-3 border-t border-white/[0.04]">
-                  <p className="text-[12px] font-mono text-white/20 uppercase tracking-[0.2em] pt-2 mb-1.5">Watching</p>
+                <div className="px-4 pb-3 border-t border-white/[0.08]">
+                  <p className="text-[13px] font-bold text-white/60 pt-2 mb-1.5">{t.mafia.watching}</p>
                   <div className="space-y-0.5">
                     {spectators.map(s => {
-                      // The server sends an invisible spectator's row to that
-                      // spectator ONLY — everyone else's list has no such row.
-                      // Without saying so, seeing your own name here reads as
-                      // "the perk isn't working".
+                      // The server sends an invisible spectator's row to that spectator ONLY.
                       const hiddenSelf = s.id === myPlayer?.id && !!s.invisibleSpectator;
                       return (
-                        <div key={s.id} className="flex items-center gap-2 px-1 py-1 rounded-md"
-                          style={hiddenSelf ? { border: '1px dashed rgba(155,0,255,0.35)', background: 'rgba(155,0,255,0.07)' } : undefined}>
-                          <span className="text-[12px] text-white/25">{hiddenSelf ? '🕵️' : '👁'}</span>
-                          <span className="text-[11px] font-mono" style={{ color: hiddenSelf ? '#d9b8ff' : 'rgba(255,255,255,0.4)' }}>{s.name}</span>
-                          {hiddenSelf && (
-                            <span className="text-[10px] font-mono ml-auto" style={{ color: 'rgba(217,184,255,0.65)' }}>
-                              უჩინარი · მხოლოდ შენ ხედავ
-                            </span>
-                          )}
+                        <div key={s.id} className="flex items-center gap-2 px-2 py-1.5 rounded-lg"
+                          style={hiddenSelf ? { border: '1px dashed rgba(155,0,255,0.45)', background: 'rgba(155,0,255,0.08)' } : undefined}>
+                          <span className="text-[13px]">{hiddenSelf ? '🕵️' : '👁'}</span>
+                          <span className="text-[13px]" style={{ color: hiddenSelf ? '#d9b8ff' : 'rgba(255,255,255,0.7)' }}>{s.name}</span>
+                          {hiddenSelf && <span className="text-[11px] ml-auto" style={{ color: 'rgba(217,184,255,0.8)' }}>უჩინარი · მხოლოდ შენ ხედავ</span>}
                         </div>
                       );
                     })}
                   </div>
                   {myPlayer?.invisibleSpectator && (
-                    <p className="text-[10px] font-mono text-white/25 leading-snug pt-1.5">
+                    <p className="text-[11px] text-white/45 leading-snug pt-1.5">
                       სხვა მოთამაშეების სიაში ეს ჩანაწერი საერთოდ არ არსებობს — არც სახელი, არც დამკვირვებლების რიცხვში.
                     </p>
                   )}
                 </div>
               )}
-
-              {/* Need more players */}
-              {playerCount < minPlayers && (
-                <div className="mx-4 mb-3 pt-2.5 border-t border-white/[0.04] flex items-center gap-2.5">
-                  <div className="flex gap-0.5">
-                    {Array.from({ length: minPlayers }).map((_, i) => (
-                      <div key={i} className={clsx(
-                        'w-1 h-1 rounded-full transition-colors',
-                        i < playerCount ? 'bg-neon-cyan/40' : 'bg-white/[0.07]',
-                      )} />
-                    ))}
-                  </div>
-                  <span className="text-[12px] font-mono text-white/22">
-                    {minPlayers - playerCount} more player{minPlayers - playerCount !== 1 ? 's' : ''} needed
-                  </span>
-                </div>
-              )}
-            </motion.div>
+            </div>
 
             {/* ── Don Mode lobby section ─────────────────────── */}
             {room.settings.donMode && (() => {
@@ -708,343 +481,119 @@ export function LobbyPage() {
               );
             })()}
 
-            {/* ── Action bar ─────────────────────────────────── */}
-            <motion.div
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.08 }}
-              className="space-y-2"
-            >
-              {/* Row 1: main action */}
-              {!amHost && !amSpectator && (
-                <Button
-                  fullWidth
-                  variant={myPlayer?.isReady ? 'neon-green' : 'neon-cyan'}
-                  loading={isLoading}
-                  onClick={() => {
-                    toggleReady();
-                    if (!livekitEnabled && !voice.channel) voice.joinVoice('room').catch(() => {});
-                  }}
-                >
-                  {myPlayer?.isReady ? '✓ Ready' : t.lobby.ready}
-                </Button>
-              )}
+            {/* ── Action dock: ready / start, settings, leave, chat ── */}
+            <div className="vmf-dock vmf-actions">
+              <AnimatePresence>
+                {autoStartCountdown !== null && (
+                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="vmf-count" role="status">
+                    <Icon name="clock" size={18} />{t.mafia.startsIn.replace('{n}', String(autoStartCountdown))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
-              {amSpectator && (
-                <div className="space-y-2">
-                  <Button
-                    fullWidth
-                    variant="primary"
-                    loading={isLoading}
-                    onClick={() => toPlayer().catch(() => {})}
-                  >
-                    {t.lobbyPage.joinGameCta}
-                  </Button>
-                  <div className="flex items-center justify-center gap-2 py-1.5 text-white/28 text-[11px] font-mono">
-                    👁 {t.lobby.watchingSpectator}
-                  </div>
-                </div>
-              )}
-
-              {amHost && (
-                <div className="flex gap-2">
-                  <Button
-                    fullWidth
-                    variant="primary"
-                    loading={isLoading}
-                    disabled={!canStart}
-                    onClick={() => startGame()}
-                  >
-                    {canStart ? t.lobby.startGame : `Need ${minPlayers - playerCount} more`}
-                  </Button>
-                  <button
-                    onClick={() => setShowSettings(s => !s)}
-                    className={clsx(
-                      'px-3 py-2 rounded-xl border text-[11px] font-mono whitespace-nowrap transition-all shrink-0',
-                      showSettings
-                        ? 'border-white/18 bg-white/[0.04] text-white/55'
-                        : 'border-white/[0.07] bg-white/[0.02] text-white/28 hover:border-white/14 hover:text-white/50',
-                    )}
-                  >
-                    Settings
-                  </button>
-                  <button
-                    onClick={() => amHost ? setShowLeaveConfirm(true) : handleLeave()}
-                    disabled={isLoading}
-                    className="p-2 rounded-xl border border-white/[0.06] text-white/20 hover:text-neon-red/55 hover:border-neon-red/20 transition-colors disabled:opacity-30 shrink-0"
-                    title={playerCount > 1 ? 'Leave' : 'Close room'}
-                  >
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
-                      <polyline points="16 17 21 12 16 7"/>
-                      <line x1="21" y1="12" x2="9" y2="12"/>
-                    </svg>
-                  </button>
-                </div>
-              )}
-
-              {/* Non-host: view settings + leave */}
-              {!amHost && (
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setShowSettings(true)}
-                    className="flex-1 py-2 rounded-xl border border-white/[0.08] bg-white/[0.02] text-[11px] font-mono text-white/45 hover:text-white/70 hover:border-white/16 transition-all"
-                  >
-                    👁 Settings
-                  </button>
-                  <button
-                    onClick={() => setShowLeaveConfirm(true)}
-                    disabled={isLoading}
-                    className="px-4 py-2 rounded-xl border border-white/[0.06] text-[11px] font-mono text-white/18 hover:text-neon-red/50 hover:border-neon-red/20 transition-colors disabled:opacity-30"
-                  >
-                    Leave
-                  </button>
-                </div>
-              )}
-
-              {/* Owner bot tools — row 2 */}
               {amHost && isOwner && (
-                <div className="flex gap-2">
+                <div className="row">
                   {[10, 12].map(target => {
                     const need = target - playerCount;
                     if (need <= 0) return null;
                     return (
-                      <button
-                        key={target}
-                        onClick={() => fillBots(need)}
-                        disabled={isLoading}
-                        className="flex-1 px-3 py-1.5 rounded-xl border border-neon-purple/30 text-neon-purple/60 text-[11px] font-mono hover:border-neon-purple/60 hover:text-neon-purple/90 transition-all disabled:opacity-40"
-                      >
-                        🤖 +{need} → {target}p
-                      </button>
+                      <Button key={target} className="main" variant="ghost" icon="bot" onClick={() => fillBots(need)} disabled={isLoading}>
+                        +{need} → {target}
+                      </Button>
                     );
                   })}
                   {[...room.players.values()].some(p => p.isBot) && (
-                    <button
-                      onClick={() => clearBots()}
-                      disabled={isLoading}
-                      className="px-3 py-1.5 rounded-xl border border-red-500/30 text-red-400/50 text-[11px] font-mono hover:border-red-500/60 hover:text-red-400/80 transition-all disabled:opacity-40"
-                    >
-                      ✕ bots
-                    </button>
+                    <Button variant="danger" icon="close" onClick={() => clearBots()} disabled={isLoading}>{t.mafia.bots}</Button>
                   )}
                 </div>
               )}
 
-            </motion.div>
-
-            {/* ── Auto-start countdown ────────────────────────── */}
-            <AnimatePresence>
-              {autoStartCountdown !== null && (
-                <motion.div
-                  initial={{ opacity: 0, y: -4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -4 }}
-                  className="flex items-center justify-center gap-3 px-4 py-2.5 rounded-xl border border-neon-green/18 bg-neon-green/[0.035]"
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-neon-green/80 animate-ping" />
-                  <span className="font-mono text-sm text-neon-green/75">
-                    Starting in <span className="font-bold text-neon-green">{autoStartCountdown}s</span>
-                  </span>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {/* ── Settings overlay (pop-up; everyone can view, host edits) ── */}
-            {createPortal(
-            <AnimatePresence>
-              {showSettings && (
-                <motion.div
-                  key="settings-overlay"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  onClick={() => setShowSettings(false)}
-                  className="fixed inset-0 z-[1300] flex items-stretch justify-center sm:items-center sm:p-4"
-                  style={{ background: 'rgba(2,1,10,0.72)', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)' }}
-                >
-                  <motion.div
-                    initial={{ opacity: 0, y: 28, scale: 0.98 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 28, scale: 0.98 }}
-                    transition={{ type: 'spring', stiffness: 320, damping: 32 }}
-                    onClick={e => e.stopPropagation()}
-                    className="relative w-full h-full sm:h-auto sm:max-w-lg sm:max-h-[88vh] flex flex-col overflow-hidden rounded-none sm:rounded-2xl border border-white/10"
-                    style={{ background: 'rgba(8,5,22,0.98)', boxShadow: '0 20px 80px rgba(0,0,0,0.6)' }}
+              <div className="row">
+                {!amHost && !amSpectator && (
+                  <Button
+                    className="main" size="lg" icon={myPlayer?.isReady ? 'check' : undefined}
+                    accent={myPlayer?.isReady ? '#16a34a' : '#8b5cf6'}
+                    loading={isLoading}
+                    data-testid="lobby-ready"
+                    aria-pressed={!!myPlayer?.isReady}
+                    onClick={() => {
+                      toggleReady();
+                      if (!livekitEnabled && !voice.channel) voice.joinVoice('room').catch(() => {});
+                    }}
                   >
-                    {/* Header with X (top-right) */}
-                    <div className="flex items-center justify-between gap-3 px-4 py-3 flex-shrink-0 border-b border-white/8" style={{ background: 'rgba(12,7,30,0.92)' }}>
-                      <div className="min-w-0">
-                        <h3 className="font-display font-bold text-sm tracking-[0.2em] uppercase text-white/85">{t.lobbyPage.settingsTitle}</h3>
-                        <p className="text-[11px] font-mono text-white/30 truncate">
-                          {amHost ? t.lobbyPage.settingsAutoSave : t.lobbyPage.settingsViewMode}
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => setShowSettings(false)}
-                        className="flex-shrink-0 w-9 h-9 rounded-xl flex items-center justify-center text-white/50 hover:text-white hover:bg-white/8 transition-all active:scale-90"
-                        title={t.lobbyPage.close}
-                      >
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-                          <line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" />
-                        </svg>
-                      </button>
-                    </div>
+                    {myPlayer?.isReady ? t.mafia.readyDone : t.mafia.iAmReady}
+                  </Button>
+                )}
+                {amSpectator && (
+                  <Button className="main" size="lg" accent="#8b5cf6" loading={isLoading} onClick={() => toPlayer().catch(() => {})} data-testid="lobby-take-seat">
+                    {t.lobbyPage.joinGameCta}
+                  </Button>
+                )}
+                {amHost && !amSpectator && (
+                  <Button className="main" size="lg" accent="#8b5cf6" loading={isLoading} disabled={!canStart} onClick={() => startGame()} data-testid="lobby-start">
+                    {canStart ? t.lobby.startGame : needMore}
+                  </Button>
+                )}
+                <button type="button" className="vmf-sq" onClick={() => setShowSettings(v => !v)} aria-label={t.mafia.settings} title={t.mafia.settings} data-testid="lobby-settings">
+                  <Icon name="settings" size={22} />
+                </button>
+              </div>
+              {amSpectator && <p className="text-center text-[12px] font-bold text-white/60">👁 {t.lobby.watchingSpectator}</p>}
 
-                    {/* Read-only banner for non-hosts */}
-                    {!amHost && (
-                      <div className="flex items-center gap-2 px-4 py-2 flex-shrink-0" style={{ background: 'rgba(155,0,255,0.08)', borderBottom: '1px solid rgba(155,0,255,0.15)' }}>
-                        <span className="text-sm">🔒</span>
-                        <span className="text-[11px] font-mono text-neon-purple/80">{t.lobbyPage.onlyHostCanEdit}</span>
-                      </div>
-                    )}
+              <button type="button" className="vmf-chatline" data-unread={unreadChat > 0 ? 'true' : undefined} data-testid="lobby-chat-open"
+                onClick={() => { setShowChat(true); setUnreadChat(0); }}>
+                <Icon name="chat" size={18} />
+                <span>{lastMsg ? `${lastMsg.senderName}: ${lastMsg.text}` : t.lobbyPage.lobbyChat}</span>
+                {unreadChat > 0 && <b>{unreadChat > 9 ? '9+' : unreadChat}</b>}
+              </button>
+            </div>
 
-                    {/* Scrollable body */}
-                    <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3" style={{ WebkitOverflowScrolling: 'touch' }}>
-                    <div className={`${SURFACE} p-4`} style={SURFACE_BG}>
-                      <label className="block text-[12px] font-mono text-white/28 uppercase tracking-widest mb-2.5">
-                        {t.lobby.passwordSection}
-                      </label>
-                      {amHost ? (
-                        <input
-                          type="text"
-                          maxLength={64}
-                          placeholder={t.lobby.passwordOpen}
-                          value={room.settings.password ?? ''}
-                          onChange={e => updateSettings({ password: e.target.value })}
-                          className="w-full bg-white/[0.03] border border-white/[0.07] rounded-lg px-3 py-2 text-sm font-mono text-white/65 placeholder-white/15 focus:outline-none focus:border-neon-cyan/28 transition-colors"
-                        />
-                      ) : (
-                        <p className="text-sm font-mono text-white/45">{room.settings.password ? t.lobbyPage.protectedRoom : t.lobby.passwordOpen}</p>
-                      )}
-                      {room.settings.password && amHost && (
-                        <p className="text-[12px] font-mono text-white/28 mt-2">
-                          {t.lobby.passwordHint}
-                        </p>
-                      )}
-                    </div>
+            {/* ── Settings sheet (everyone can view, host edits) ── */}
+            <BottomSheet open={showSettings} onClose={() => setShowSettings(false)} title={t.lobbyPage.settingsTitle} subtitle={amHost ? t.lobbyPage.settingsAutoSave : t.lobbyPage.settingsViewMode} testId="lobby-settings-sheet">
+              <div className="vmf-set">
+                {!amHost && <p style={{ color: '#c4a5ff' }}>🔒 {t.lobbyPage.onlyHostCanEdit}</p>}
+                <section className="vmf-card">
+                  <h3>{t.lobby.passwordSection}</h3>
+                  {amHost ? (
+                    <Input type="text" maxLength={64} placeholder={t.lobby.passwordOpen} aria-label={t.lobby.passwordSection}
+                      value={room.settings.password ?? ''} onChange={e => updateSettings({ password: e.target.value })} />
+                  ) : (
+                    <p>{room.settings.password ? t.lobbyPage.protectedRoom : t.lobby.passwordOpen}</p>
+                  )}
+                  {room.settings.password && amHost && <p>{t.lobby.passwordHint}</p>}
+                </section>
 
-                    {/* ── Host Privileges ─────────────────────────── */}
-                    <div className={`${SURFACE} p-4`} style={SURFACE_BG}>
-                      <p className="text-[12px] font-mono text-white/28 uppercase tracking-widest mb-3">
-                        Host Privileges
-                      </p>
-                      {!amHost ? (
-                        <div className="w-full flex items-center justify-between gap-3 py-1 opacity-70">
-                          <p className="text-[13px] font-mono text-white/55">⏭ Skip speech turns</p>
-                          <div className={clsx('relative rounded-full flex-shrink-0', room.settings.hostSkipPrivilege ? 'bg-neon-cyan/50' : 'bg-white/10')} style={{ height: '22px', minWidth: '40px' }}>
-                            <span className="absolute top-0.5 rounded-full bg-white/70" style={{ width: '18px', height: '18px', left: room.settings.hostSkipPrivilege ? '20px' : '2px' }} />
-                          </div>
-                        </div>
-                      ) : myLevel < 13 ? (
-                        <div className="py-1 opacity-60">
-                          <div className="w-full flex items-center justify-between gap-3">
-                            <div className="text-left">
-                              <p className="text-[13px] font-mono text-white/40">🔒 ⏭ Skip speech turns</p>
-                              <p className="text-[12px] font-mono text-white/25 mt-0.5">
-                                {t.lobbyPage.requiresLvl13.replace('{n}', String(13 - myLevel))}
-                              </p>
-                            </div>
-                            <div className="relative rounded-full flex-shrink-0 bg-white/10"
-                              style={{ height: '22px', minWidth: '40px' }}>
-                              <span className="absolute top-0.5 left-0.5 rounded-full bg-white/40"
-                                style={{ width: '18px', height: '18px' }} />
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <button
-                          onClick={() => updateSettings({ hostSkipPrivilege: !room.settings.hostSkipPrivilege })}
-                          className="w-full flex items-center justify-between gap-3 py-1"
-                        >
-                          <div className="text-left">
-                            <p className="text-[13px] font-mono text-white/70">⏭ Skip speech turns</p>
-                            <p className="text-[12px] font-mono text-white/30 mt-0.5">
-                              {room.settings.hostSkipPrivilege
-                                ? 'Host can skip any player\'s speech minute'
-                                : 'Only the speaker can pass their own turn'}
-                            </p>
-                          </div>
-                          <div className={clsx(
-                            'relative w-10 h-5.5 rounded-full flex-shrink-0 transition-colors duration-200',
-                            room.settings.hostSkipPrivilege ? 'bg-neon-cyan/70' : 'bg-white/10',
-                          )}
-                            style={{ height: '22px', minWidth: '40px' }}
-                          >
-                            <span className={clsx(
-                              'absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all duration-200',
-                              room.settings.hostSkipPrivilege ? 'left-5' : 'left-0.5',
-                            )} style={{ width: '18px', height: '18px' }} />
-                          </div>
-                        </button>
-                      )}
-                    </div>
+                <section className="vmf-card">
+                  <h3>{t.mafia.hostPrivileges}</h3>
+                  <Toggle
+                    checked={!!room.settings.hostSkipPrivilege}
+                    disabled={!amHost || myLevel < 13}
+                    onChange={v => updateSettings({ hostSkipPrivilege: v })}
+                    label={`⏭ ${t.mafia.skipSpeech}`}
+                    hint={amHost && myLevel < 13 ? t.lobbyPage.requiresLvl13.replace('{n}', String(13 - myLevel)) : room.settings.hostSkipPrivilege ? t.mafia.skipOn : t.mafia.skipOff}
+                  />
+                </section>
 
-                    {/* ── Ranked Mode ─────────────────────────────── */}
-                    <div className={`${SURFACE} p-4`} style={SURFACE_BG}>
-                      <p className="text-[12px] font-mono text-white/28 uppercase tracking-widest mb-3">
-                        Ranked Mode
-                      </p>
-                      {!amHost ? (
-                        <div className="w-full flex items-center justify-between gap-3 py-1 opacity-70">
-                          <p className="text-[13px] font-mono text-white/55">⚔️ Ranked Match</p>
-                          <div className={clsx('relative rounded-full flex-shrink-0', room.settings.ranked ? 'bg-neon-purple/50' : 'bg-white/10')} style={{ height: '22px', minWidth: '40px' }}>
-                            <span className="absolute top-0.5 rounded-full bg-white/70" style={{ width: '18px', height: '18px', left: room.settings.ranked ? '20px' : '2px' }} />
-                          </div>
-                        </div>
-                      ) : (
-                        <button
-                          onClick={() => updateSettings({ ranked: !room.settings.ranked })}
-                          className="w-full flex items-center justify-between gap-3 py-1"
-                        >
-                          <div className="text-left">
-                            <p className="text-[13px] font-mono text-white/70">⚔️ Ranked Match</p>
-                            <p className="text-[12px] font-mono text-white/30 mt-0.5">
-                              {room.settings.ranked
-                                ? 'ELO rating will be updated for all players'
-                                : 'Enable to affect ELO ratings'}
-                            </p>
-                          </div>
-                          <div className={clsx(
-                            'relative w-10 h-5.5 rounded-full flex-shrink-0 transition-colors duration-200',
-                            room.settings.ranked ? 'bg-neon-purple/70' : 'bg-white/10',
-                          )}
-                            style={{ height: '22px', minWidth: '40px' }}
-                          >
-                            <span className={clsx(
-                              'absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all duration-200',
-                              room.settings.ranked ? 'left-5' : 'left-0.5',
-                            )} style={{ width: '18px', height: '18px' }} />
-                          </div>
-                        </button>
-                      )}
-                    </div>
+                <section className="vmf-card">
+                  <h3>{t.mafia.rankedMode}</h3>
+                  <Toggle
+                    checked={!!room.settings.ranked}
+                    disabled={!amHost}
+                    onChange={v => updateSettings({ ranked: v })}
+                    accent="#a855f7"
+                    label={`⚔️ ${t.mafia.rankedMatch}`}
+                    hint={room.settings.ranked ? t.mafia.rankedOn : t.mafia.rankedOff}
+                  />
+                </section>
 
-                    {/* ── Night Music ──────────────────────────────── */}
-                    <div className={`${SURFACE} p-4`} style={SURFACE_BG}>
-                      <div className="flex items-center justify-between gap-3 mb-2">
-                        <div>
-                          <p className="text-[12px] font-mono text-white/28 uppercase tracking-widest">{t.lobbyPage.nightMusicTitle}</p>
-                          <p className="text-[11px] font-mono text-white/30 mt-1">
-                            {t.lobbyPage.nightMusicHint}
-                          </p>
-                        </div>
-                        {/* Enable toggle (host only, needs a link) */}
-                        <button
-                          onClick={() => amHost && nmVideoId && updateSettings({ nightMusicEnabled: !room.settings.nightMusicEnabled })}
-                          disabled={!amHost || !nmVideoId || isLoading}
-                          className="disabled:opacity-50 flex-shrink-0"
-                        >
-                          <div className={clsx(
-                            'relative rounded-full transition-colors duration-200',
-                            room.settings.nightMusicEnabled && nmVideoId ? 'bg-neon-cyan/70' : 'bg-white/10',
-                          )} style={{ height: '22px', minWidth: '40px' }}>
-                            <span className="absolute top-0.5 rounded-full bg-white transition-all duration-200"
-                              style={{ width: '18px', height: '18px', left: room.settings.nightMusicEnabled && nmVideoId ? '20px' : '2px' }} />
-                          </div>
-                        </button>
-                      </div>
-
+                <section className="vmf-card">
+                  <Toggle
+                    checked={!!(room.settings.nightMusicEnabled && nmVideoId)}
+                    disabled={!amHost || !nmVideoId || isLoading}
+                    onChange={() => updateSettings({ nightMusicEnabled: !room.settings.nightMusicEnabled })}
+                    label={t.lobbyPage.nightMusicTitle}
+                    hint={t.lobbyPage.nightMusicHint}
+                  />
                       {amHost && (
                         <input
                           type="text"
@@ -1081,7 +630,7 @@ export function LobbyPage() {
                           )}
                         </div>
                       )}
-                    </div>
+                </section>
 
                     {room.settings.donMode ? (
                       /* ── Don Mode settings — fixed deck, only the წამყვანი choice ── */
@@ -1135,12 +684,8 @@ export function LobbyPage() {
                         readOnly={!amHost}
                       />
                     )}
-                    </div>
-                  </motion.div>
-                </motion.div>
-              )}
-            </AnimatePresence>,
-            document.body)}
+              </div>
+            </BottomSheet>
 
             <RolesStrip counts={room.activeRoleCounts} />
 
@@ -1185,108 +730,22 @@ export function LobbyPage() {
           </div>
 
           {/* ── Chat column (desktop) ───────────────────────────── */}
-          <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className={`hidden lg:flex lg:col-span-1 ${SURFACE} p-0 min-h-[360px] flex-col overflow-hidden`}
-            style={SURFACE_BG}
-          >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.04] flex-shrink-0">
-              <span className="text-[11px] font-mono text-white/35">Chat</span>
-              <span className="text-[12px] font-mono text-white/15">lobby</span>
-            </div>
-            <div className="flex-1 min-h-0 p-3">
-              <ChatPanel />
-            </div>
-          </motion.div>
+          <div className="hidden lg:flex lg:col-span-1 vmf-card min-h-[360px] flex-col overflow-hidden">
+            <p className="px-4 py-3 text-[14px] font-bold border-b border-white/[0.08]">{t.mafia.chat}</p>
+            <div className="flex-1 min-h-0 p-3"><ChatPanel /></div>
+          </div>
         </div>
       </div>
-
-      {/* ── Mobile chat preview strip (sticky bottom bar) ──────── */}
-      {!showChat && (() => {
-        const filtered = room.chat.filter(m => !m.isSystem);
-        const recentMsg = filtered.length > 0 ? filtered[filtered.length - 1] : null;
-        const hasUnread = unreadChat > 0;
-        return (
-          <motion.button
-            animate={hasUnread ? { borderColor: ['rgba(255,45,85,0.35)', 'rgba(255,45,85,0.75)', 'rgba(255,45,85,0.35)'] } : {}}
-            transition={hasUnread ? { repeat: Infinity, duration: 1.2 } : {}}
-            onClick={() => { setShowChat(true); setUnreadChat(0); }}
-            className="lg:hidden fixed bottom-0 left-0 right-0 z-30 flex items-center gap-3 px-4 active:opacity-80 transition-opacity"
-            style={{
-              paddingTop: '10px',
-              paddingBottom: 'max(10px, env(safe-area-inset-bottom, 10px))',
-              background: hasUnread ? 'rgba(20,4,10,0.97)' : 'rgba(6,2,20,0.95)',
-              borderTop: hasUnread ? '1px solid rgba(255,45,85,0.45)' : '1px solid rgba(0,229,255,0.12)',
-              boxShadow: hasUnread ? '0 -6px 24px rgba(255,45,85,0.18)' : '0 -4px 20px rgba(0,0,0,0.45)',
-            }}
-            aria-label="Open chat"
-          >
-            {/* Icon + badge */}
-            <div className="relative shrink-0">
-              <svg
-                width="18" height="18" viewBox="0 0 22 22" fill="none"
-                stroke={hasUnread ? 'rgba(255,45,85,0.9)' : 'rgba(0,229,255,0.55)'}
-                strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
-              >
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-              </svg>
-              {hasUnread && (
-                <span className="absolute -top-1.5 -right-1.5 min-w-[14px] h-3.5 rounded-full bg-neon-red text-[8px] font-bold text-white flex items-center justify-center px-0.5 leading-none">
-                  {unreadChat > 9 ? '9+' : unreadChat}
-                </span>
-              )}
-            </div>
-
-            {/* Last message preview */}
-            <div className="flex-1 min-w-0 text-left">
-              {recentMsg ? (
-                <p className="text-[12px] font-mono truncate leading-snug">
-                  <span className={hasUnread ? 'text-neon-red/80 font-semibold' : 'text-white/35'}>
-                    {recentMsg.senderName}:{' '}
-                  </span>
-                  <span className={hasUnread ? 'text-white/70' : 'text-white/40'}>
-                    {recentMsg.text}
-                  </span>
-                </p>
-              ) : (
-                <p className="text-[12px] font-mono text-white/20">{t.lobbyPage.lobbyChat}</p>
-              )}
-            </div>
-
-            {/* Tap hint */}
-            <span className="text-[10px] font-mono shrink-0" style={{ color: hasUnread ? 'rgba(255,45,85,0.5)' : 'rgba(255,255,255,0.15)' }}>
-              {t.lobbyPage.openChat}
-            </span>
-          </motion.button>
-        );
-      })()}
 
       {/* Mobile chat overlay panel */}
       <AnimatePresence>
         {showChat && (
-          <motion.div
-            key="lobby-chat-overlay"
-            initial={{ opacity: 0, y: 40 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 40 }}
-            transition={{ duration: 0.25 }}
-            className="lg:hidden fixed inset-0 z-50 flex flex-col"
-            style={{ background: 'rgba(4,2,16,0.97)' }}
-          >
-            <div
-              className="flex items-center justify-between px-4 py-3 border-b flex-shrink-0"
-              style={{ borderColor: 'rgba(255,255,255,0.08)', paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
-            >
-              <span className="text-sm font-display uppercase tracking-widest text-white/60">Chat</span>
-              <button
-                onClick={() => setShowChat(false)}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-white/40 hover:text-white/80 hover:bg-white/8 transition-all"
-              >
-                ✕
-              </button>
-            </div>
+          <motion.div key="lobby-chat-overlay" initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 40 }} transition={{ duration: 0.25 }}
+            className="lg:hidden vmk vmf-chatfull" data-testid="lobby-chat">
+            <header>
+              <h3>{t.mafia.chat}</h3>
+              <IconButton icon="close" label={t.mafia.close} variant="soft" onClick={() => setShowChat(false)} />
+            </header>
             <div className="flex-1 min-h-0 p-3">
               <ChatPanel />
             </div>
@@ -1340,109 +799,35 @@ export function LobbyPage() {
 
       {/* Mod panel overlay */}
 
-      {/* Leave / switch confirm — centered modal */}
-      {createPortal(
-        <AnimatePresence>
-          {showLeaveConfirm && (
-            <motion.div
-              className="fixed inset-0 z-[200] flex items-center justify-center p-6"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowLeaveConfirm(false)}
-            >
-              <div className="absolute inset-0" style={{ background: 'rgba(0,0,0,0.62)', backdropFilter: 'blur(4px)' }} />
-              <motion.div
-                className="relative w-full max-w-[300px] rounded-2xl overflow-hidden"
-                style={{ background: 'rgba(8,3,20,0.98)', border: '1px solid rgba(155,0,255,0.18)', boxShadow: '0 20px 60px rgba(0,0,0,0.7)' }}
-                initial={{ scale: 0.85, opacity: 0, y: 14 }}
-                animate={{ scale: 1, opacity: 1, y: 0 }}
-                exit={{ scale: 0.85, opacity: 0, y: 14 }}
-                transition={{ type: 'spring', stiffness: 360, damping: 26 }}
-                onClick={e => e.stopPropagation()}
-              >
-                <div className="px-5 pt-5 pb-3 text-center">
-                  <p className="font-display font-bold text-white/90 text-[16px]">
-                    {playerCount > 1 ? t.lobbyPage.leaveDialogTitle : 'Close this room?'}
-                  </p>
-                </div>
-                <div className="px-4 pb-4 space-y-2">
-                  {/* Leave the room — red */}
-                  <button
-                    onClick={() => { setShowLeaveConfirm(false); handleLeave(); }}
-                    disabled={isLoading}
-                    className="w-full py-3 rounded-xl font-mono font-bold text-sm transition-all active:scale-[0.97] disabled:opacity-40"
-                    style={{ background: 'rgba(255,40,60,0.14)', border: '1px solid rgba(255,60,80,0.42)', color: 'rgba(255,120,130,0.96)' }}
-                  >
-                    🚪 {t.lobbyPage.leaveRoomCta}
-                  </button>
-                  {/* Switch to spectators — blue */}
-                  {!amSpectator && (
-                    <button
-                      onClick={() => { setShowLeaveConfirm(false); toSpectator().catch(() => {}); }}
-                      disabled={isLoading}
-                      className="w-full py-3 rounded-xl font-mono font-bold text-sm transition-all active:scale-[0.97] disabled:opacity-40"
-                      style={{ background: 'rgba(0,150,255,0.12)', border: '1px solid rgba(0,180,255,0.42)', color: 'rgba(90,200,255,0.96)' }}
-                    >
-                      👁 {t.lobbyPage.switchToSpectatorsCta}
-                    </button>
-                  )}
-                  {/* Cancel */}
-                  <button
-                    onClick={() => setShowLeaveConfirm(false)}
-                    className="w-full py-2.5 rounded-xl font-mono text-[13px] text-white/40 border border-white/10 hover:text-white/70 hover:border-white/20 transition-all"
-                  >
-                    {t.lobbyPage.cancel}
-                  </button>
-                </div>
-              </motion.div>
-            </motion.div>
+      {/* Leave / switch confirm */}
+      <Modal open={showLeaveConfirm} onClose={() => setShowLeaveConfirm(false)} testId="lobby-leave-confirm"
+        title={playerCount > 1 ? t.lobbyPage.leaveDialogTitle : t.mafia.closeRoomQ}>
+        <div className="flex flex-col gap-2.5">
+          <Button block variant="danger" icon="logout" disabled={isLoading} data-testid="lobby-leave-yes" onClick={() => { setShowLeaveConfirm(false); handleLeave(); }}>
+            {t.lobbyPage.leaveRoomCta}
+          </Button>
+          {!amSpectator && (
+            <Button block variant="secondary" icon="eye" disabled={isLoading} onClick={() => { setShowLeaveConfirm(false); toSpectator().catch(() => {}); }}>
+              {t.lobbyPage.switchToSpectatorsCta}
+            </Button>
           )}
-        </AnimatePresence>,
-        document.body,
-      )}
+          <Button block variant="ghost" onClick={() => setShowLeaveConfirm(false)}>{t.lobbyPage.cancel}</Button>
+        </div>
+      </Modal>
 
-      {/* Invite modal — anyone, not only friends */}
-      <AnimatePresence>
-        {showInvite && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[180] flex items-end justify-center pb-6 px-4"
-            style={{ background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(6px)' }}
-            onClick={() => setShowInvite(false)}
-          >
-            <motion.div
-              initial={{ y: 40, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: 40, opacity: 0 }}
-              transition={{ type: 'spring', stiffness: 340, damping: 30 }}
-              onClick={e => e.stopPropagation()}
-              className="w-full max-w-sm rounded-2xl overflow-hidden"
-              style={{ background: 'rgba(8,4,22,0.98)', border: '1px solid rgba(250,204,21,0.2)' }}
-            >
-              <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.06]">
-                <span className="text-sm font-display font-bold text-white/80">მოწვევა</span>
-                <button onClick={() => setShowInvite(false)} className="text-white/30 hover:text-white/60 text-lg leading-none">✕</button>
-              </div>
-              {/* The same picker the party games use: everyone online, plus a
-                  search over every account. A mafia room needs seven people and
-                  a friends-only list is empty exactly when they are needed. */}
-              <div className="px-4 py-3 max-h-[60vh] flex flex-col">
-                <InvitePeoplePicker
-                  invite={p => new Promise<InviteDelivery>((resolve, reject) => {
-                    socket.emit('room:invite' as any, { friendProfileId: p.profileId }, (res: any) => {
-                      if (res?.ok) resolve(res.data?.delivered === 'push' ? 'push' : 'live');
-                      else reject(new Error(res?.error ?? 'ვერ გაიგზავნა'));
-                    });
-                  })}
-                />
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Invite — anyone, not only friends. The same picker the party games use. */}
+      <BottomSheet open={showInvite} onClose={() => setShowInvite(false)} title={t.mafia.invite} accent="#f59e0b" testId="lobby-invite-sheet">
+        <div className="max-h-[60vh] flex flex-col">
+          <InvitePeoplePicker
+            invite={p => new Promise<InviteDelivery>((resolve, reject) => {
+              socket.emit('room:invite' as any, { friendProfileId: p.profileId }, (res: any) => {
+                if (res?.ok) resolve(res.data?.delivered === 'push' ? 'push' : 'live');
+                else reject(new Error(res?.error ?? 'ვერ გაიგზავნა'));
+              });
+            })}
+          />
+        </div>
+      </BottomSheet>
 
       {/* Player action menu (lobby) */}
       <AnimatePresence>

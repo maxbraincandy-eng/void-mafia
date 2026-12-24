@@ -455,6 +455,8 @@ export interface GameOverResult {
   winner: Team | 'draw';
   /** Set when only some of a team won (solo killer, jester). */
   winnerIds?: string[] | null;
+  /** 'quiet': a draw called after three full day-night cycles with no death. */
+  reason?: 'quiet';
   allRoles: Record<string, { name: string; role: RoleKey; team: Team }>;
   timeline: TimelineEvent[];
 }
@@ -507,7 +509,6 @@ export interface AchievementEarned {
 // ── Night Summary ─────────────────────────────────────────────────────
 export interface NightSummary {
   day: number;
-  totalTargeted: number;
   saved: boolean;
   eliminated: Array<{ name: string; role: RoleKey | null }>;
 }

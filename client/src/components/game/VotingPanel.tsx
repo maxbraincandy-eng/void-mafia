@@ -72,7 +72,7 @@ export function VotingPanel() {
       {/* Tribunal info banner */}
       {tribunalCandidates.length > 0 && (
         <div className="px-3 py-2 rounded-xl border border-neon-red/30 bg-neon-red/8 text-[12px] font-mono text-neon-red/70 text-center">
-          ⚖️ Tribunal — only nominated players can be voted out
+          ⚖️ {t.mafia.tribunal}
         </div>
       )}
 
@@ -122,9 +122,9 @@ export function VotingPanel() {
                 ⚖️
               </motion.span>
               <div className="flex-1 min-w-0">
-                <p className="text-[12px] font-mono uppercase tracking-[0.2em] text-neon-red/70">Majority Reached</p>
+                <p className="text-[12px] font-mono uppercase tracking-[0.2em] text-neon-red/70">{t.mafia.majority}</p>
                 <p className="text-sm font-display font-bold text-white truncate">
-                  {room.players.find(p => p.id === condemnedId)?.name} — Condemned
+                  {room.players.find(p => p.id === condemnedId)?.name} — {t.mafia.condemned}
                 </p>
               </div>
               <span
@@ -172,6 +172,7 @@ export function VotingPanel() {
       )}
 
       <PlayerList
+        large
         players={tribunalCandidates.length > 0
           ? room.players.filter(p => tribunalCandidates.includes(p.id))
           : room.players}
@@ -221,7 +222,8 @@ export function VotingPanel() {
           <button
             onClick={() => { submitVote(null); }}
             disabled={isLoading}
-            className="text-xs text-white/30 font-mono hover:text-white/60 transition-colors disabled:opacity-40"
+            data-testid="vote-abstain"
+            className="min-h-[44px] px-5 text-[13px] text-white/70 font-bold rounded-xl border border-white/15 transition-colors disabled:opacity-40"
           >
             {myPlayer.voteTarget ? t.game.voting.clearVote : t.game.voting.abstain}
           </button>

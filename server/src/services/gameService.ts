@@ -5,7 +5,7 @@ import { isFullMoon } from './halloween.js';
 import { santaState, hasDoubleVote } from './newYear.js';
 export { isWinner } from './winner.js';
 import { buildRoleDeck, buildAutoRoleDeck, buildDonModeRoleDeck, validateRoleDistribution, getTeam, isSuspiciousToSheriff, getRole } from './roleService.js';
-import { getAlivePlayers, resetGameState } from './roomService.js';
+import { getAlivePlayers, resetGameState, markEjected } from './roomService.js';
 import { canRetarget, lockedTonight, isNightDone, hasNightMove, blockedTonight, toldTonight } from './nightState.js';
 export { canRetarget, lockedTonight };
 import { classicTies, classicTie, classicTiePending, doubleElimView } from './classicTie.js';
@@ -97,6 +97,9 @@ export function startGame(room: Room): void {
 const MORNING_DURATION = 30;
 
 // ── Set Phase ─────────────────────────────────────────────────────────
+/** The Don-mode Sheriff's step has one length, whatever happens inside it. */
+export const SHERIFF_STEP_SECONDS = 20;
+
 export function setPhase(room: Room, phase: Phase): void {
   // No common debate: the day opens straight with the speech circle.
   if (phase === 'day' && room.settings.skipDebate && !room.settings.donMode) phase = 'speech';
@@ -237,8 +240,8 @@ export function setPhase(room: Room, phase: Phase): void {
         room.donModeState.sheriffCheckResult = null;
         room.donModeState.sheriffCheckDone = false;
       }
-      room.timer = 30;
-      room.maxTimer = 30;
+      room.timer = SHERIFF_STEP_SECONDS;
+      room.maxTimer = SHERIFF_STEP_SECONDS;
       break;
     }
     case 'tie_defense': {
@@ -268,6 +271,92 @@ export function setPhase(room: Room, phase: Phase): void {
 
 // ── Advance Phase ─────────────────────────────────────────────────────
 export function advancePhase(room: Room): Phase {
+  const from = room.phase;
+  const to = advanceOnce(room);
+  const nightBegan = to === 'night'
+    || ((to === 'don_check' || to === 'mafia_kill') && !['don_check', 'mafia_kill', 'sheriff_check'].includes(from));
+  if (nightBegan && quietLimitReached(room)) {
+    room.winner = 'draw';
+    room.winnerIds = null;
+    room.drawReason = 'quiet';
+    setPhase(room, 'game_over');
+    return 'game_over';
+  }
+  return to;
+}
+
+/** A draw is called after this many full night-and-day cycles in a row with nobody lost. */
+export const QUIET_CYCLES_DRAW = 3;
+
+/** Called as each night begins: was anybody lost since the last one (by night, vote, foul or removal)? */
+function quietLimitReached(room: Room): boolean {
+  const dead = [...room.players.values()].filter(p => !p.isSpectator && p.role && !p.isAlive).length;
+  const quiet = room.quietMark && room.quietMark.dead === dead ? room.quietMark.quiet + 1 : 0;
+  room.quietMark = { dead, quiet };
+  return quiet >= QUIET_CYCLES_DRAW;
+}
+
+/**
+ * A moderator removes a player from the running game: they are out, nothing of
+ * theirs stays pending and the winner is judged again. `advance`: the phase was
+ * waiting for them, the caller must end it.
+ */
+export function ejectPlayer(room: Room, playerId: string): 'game_over' | 'advance' | 'stay' {
+  const p = room.players.get(playerId);
+  if (!p) return 'stay';
+  markEjected(room, p);
+  if (p.isAlive) p.deathType = 'foul';
+  p.isAlive = false;
+  p.isConnected = false;
+  p.isReady = false;
+  p.socketId = '';
+  p.voteTarget = null;
+
+  room.votes.delete(playerId);
+  for (const [voterId, targetId] of room.votes) {
+    if (targetId !== playerId) continue;
+    room.votes.delete(voterId);
+    const voter = room.players.get(voterId);
+    if (voter) voter.voteTarget = null;
+  }
+  room.nominations.delete(playerId);
+  for (const [by, nominee] of room.nominations) if (nominee === playerId) room.nominations.delete(by);
+  room.tribunalCandidates = room.tribunalCandidates.filter(id => id !== playerId);
+  room.nightActions.delete(playerId);
+  room.dousedPlayers.delete(playerId);
+  room.daySkipVotes = (room.daySkipVotes ?? []).filter(id => id !== playerId);
+  if (room.donModeState) delete room.donModeState.mafiaKillVotes[playerId];
+  const tie = classicTies.get(room);
+  if (tie) tie.queue = tie.queue.filter(id => id !== playerId);
+  if (room.donModeState?.executeQueue) room.donModeState.executeQueue = room.donModeState.executeQueue.filter(id => id !== playerId);
+
+  // A death still waiting for its last words has, for the judging, already happened.
+  const pendingId = room.deathSpeakerId && room.deathSpeakerId !== playerId ? room.deathSpeakerId : null;
+  const pending = pendingId ? room.players.get(pendingId) : undefined;
+  if (!(pending?.role === 'jester' && room.finalWordsReason === 'vote_elimination')) {
+    const wasAlive = pending?.isAlive ?? false;
+    if (pending) pending.isAlive = false;
+    const over = checkWin(room);
+    if (pending && !over) pending.isAlive = wasAlive;
+    if (over) {
+      if (pending) pending.deathType = room.finalWordsReason === 'night_kill' ? 'night' : 'vote';
+      room.deathSpeakerId = null;
+      room.finalWordsReason = null;
+      return 'game_over';
+    }
+  }
+
+  const trial = room.trialDefenseState;
+  const waitingOnThem =
+    (room.phase === 'final_words' && room.deathSpeakerId === playerId)
+    || (room.phase === 'speech' && room.speechOrder[room.currentSpeakerIdx] === playerId)
+    || (room.phase === 'trial_defense' && trial?.candidateIds[trial.currentCandidateIdx] === playerId)
+    || (room.phase === 'tie_defense' && room.donModeState?.defenseQueue[room.donModeState.currentDefenseIdx] === playerId)
+    || (room.phase === 'don_check' && p.role === 'don');
+  return waitingOnThem ? 'advance' : 'stay';
+}
+
+function advanceOnce(room: Room): Phase {
   if (room.winner) {
     setPhase(room, 'game_over');
     return 'game_over';
@@ -758,14 +847,12 @@ function enterDonNight(room: Room): Phase {
   return 'mafia_kill';
 }
 
-/** After the mafia kill selection, the Sheriff investigates — unless there is no
- *  living Sheriff, in which case the night is resolved immediately. */
+/** After the mafia kill selection comes the Sheriff's step. It runs, for its full
+ *  time, whether or not there is a living Sheriff: its absence or its length
+ *  would tell the table that the Sheriff is gone. */
 function enterSheriffCheck(room: Room): Phase {
-  const sheriffAlive = [...room.players.values()].some(
-    p => p.isAlive && !p.isSpectator && p.role === 'sheriff',
-  );
-  if (sheriffAlive) { setPhase(room, 'sheriff_check'); return 'sheriff_check'; }
-  return resolveDonNight(room);
+  setPhase(room, 'sheriff_check');
+  return 'sheriff_check';
 }
 
 /** Resolve the Don-mode night: apply the (unanimous) mafia kill, check for a win,
@@ -955,8 +1042,8 @@ export function resolveNight(room: Room): void {
 
 // ── Night skip ────────────────────────────────────────────────────────
 /**
- * «გასქიფვა». For mafia, don, doctor and maniac it locks the chosen target (or
- * passes, with none chosen). For the other roles it passes the night. Either way
+ * «გასქიფვა». For the roles that may change their mind (see canRetarget) it locks
+ * the chosen target (or passes, with none chosen). For the other roles it passes the night. Either way
  * nothing can be changed afterwards.
  */
 export function skipNight(room: Room, actor: Player): void {
@@ -1375,6 +1462,7 @@ export function buildGameOverResult(room: Room): GameOverResult {
   return {
     winner: room.winner ?? 'town',
     winnerIds: room.winnerIds ?? null,
+    reason: room.drawReason,
     allRoles,
     timeline: [...(room.gameTimeline ?? [])],
   };

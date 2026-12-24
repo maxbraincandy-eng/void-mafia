@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { NightResult } from '@/types/index';
 import { Button } from '@/components/ui/Button';
@@ -10,6 +11,12 @@ interface Props {
 
 export function NightResultOverlay({ result, onDismiss }: Props) {
   const t = useT();
+  // Closes by itself (longer when there is a last will to read).
+  useEffect(() => {
+    if (!result) return;
+    const id = setTimeout(onDismiss, result.killed.some(k => k.lastWill) ? 12000 : 7000);
+    return () => clearTimeout(id);
+  }, [result, onDismiss]);
   if (!result) return null;
 
   const noDeaths = result.killed.length === 0;
@@ -21,6 +28,7 @@ export function NightResultOverlay({ result, onDismiss }: Props) {
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.3 }}
+        data-testid="night-result-overlay"
         className="fixed inset-0 z-40 flex items-end sm:items-center justify-center p-4 sm:p-6"
         style={{ background: 'rgba(0,0,8,0.88)', backdropFilter: 'blur(6px)' }}
         onClick={onDismiss}
@@ -160,7 +168,7 @@ export function NightResultOverlay({ result, onDismiss }: Props) {
                         </p>
                         {k.lastWill && (
                           <div className="mt-2 px-2 py-1.5 bg-white/4 border border-white/8 rounded-lg">
-                            <p className="text-[12px] font-mono uppercase tracking-widest text-white/25 mb-0.5">📜 Last Will</p>
+                            <p className="text-[12px] font-mono uppercase tracking-widest text-white/25 mb-0.5">📜 {t.mafia.lastWill}</p>
                             <p className="text-xs text-white/60 italic leading-snug">"{k.lastWill}"</p>
                           </div>
                         )}

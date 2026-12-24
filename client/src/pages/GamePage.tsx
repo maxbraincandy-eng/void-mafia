@@ -59,6 +59,8 @@ import { DoubleEliminationPanel } from '@/components/game/DoubleEliminationPanel
 import { PlayerActionMenu } from '@/components/ui/PlayerActionMenu';
 import { AdminsHere } from '@/components/ui/tableUi';
 import { RolesPill } from '@/components/game/RolesStrip';
+import { Icon } from '@/components/ui/kit';
+import '@/components/mafia/mafia.css';
 
 type RightTab = 'events' | 'chat' | 'spectator';
 
@@ -259,9 +261,9 @@ export function GamePage() {
     : isYakuzaPlayer && room?.phase === 'night' ? 'yakuza'
     : 'room';
   const voiceChannelLabel =
-    voiceChannel === 'mafia'  ? '◉ Mafia Voice'
-    : voiceChannel === 'yakuza' ? '⚔️ Yakuza Voice'
-    : '◎ Room Voice';
+    voiceChannel === 'mafia'  ? `◉ ${t.mafia.voiceMafia}`
+    : voiceChannel === 'yakuza' ? `⚔️ ${t.mafia.voiceYakuza}`
+    : `◎ ${t.mafia.voiceRoom}`;
 
   // Speech phase voice enforcement is handled server-side via voice:force-mute / voice:force-unmute.
   // Auto-join Mafia voice when night starts; rejoin room channel when night ends.
@@ -422,6 +424,18 @@ export function GamePage() {
       setMobileVoiceOpen(false); // collapse voice panel on phase change
     }
     prevPhaseForTransition.current = cur;
+  }, [room?.phase]);
+
+  // A result left on screen must never cover the next thing to do: entering a night (or a vote) puts them away.
+  useEffect(() => {
+    const p = room?.phase;
+    if (!p) return;
+    const night = p === 'night' || p === 'planning_night' || p === 'don_check' || p === 'mafia_kill' || p === 'sheriff_check';
+    if (!night && p !== 'voting' && p !== 'revote') return;
+    dismissNightResult();
+    dismissNightSummary();
+    if (night) { dismissVoteBreakdown(); dismissVoteElimination(); }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room?.phase]);
 
   if (!room) return null;
@@ -683,21 +697,21 @@ export function GamePage() {
     <div className="py-8 space-y-4">
       <div className="flex items-center gap-3">
         <div className="w-1.5 h-1.5 rounded-full bg-white/40 animate-pulse" />
-        <span className="font-mono text-[12px] tracking-[0.25em] uppercase text-white/40">Waiting for Next Round</span>
+        <span className="font-mono text-[12px] tracking-[0.25em] uppercase text-white/40">{t.mafia.nextRound}</span>
         <div className="h-px flex-1" style={{ background: 'linear-gradient(90deg, rgba(255,255,255,0.08), transparent)' }} />
       </div>
       <p className="text-white/35 text-sm font-mono leading-relaxed">
         The current round is still in progress. You'll be assigned a role and seat when the next round begins.
       </p>
       <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
-        <p className="text-[12px] font-mono tracking-widest uppercase text-white/25 mb-2">Players In This Round</p>
+        <p className="text-[12px] font-mono tracking-widest uppercase text-white/25 mb-2">{t.mafia.inRound}</p>
         <p className="font-mono text-white/50 text-lg font-bold">
           {room.players.filter(p => !p.isSpectator && !p.isQueuedNextRound).length}
         </p>
       </div>
       {(room.nextRoundQueue ?? []).length > 1 && (
         <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
-          <p className="text-[12px] font-mono tracking-widest uppercase text-white/25 mb-2">Also Waiting</p>
+          <p className="text-[12px] font-mono tracking-widest uppercase text-white/25 mb-2">{t.mafia.alsoWaiting}</p>
           <div className="flex flex-wrap gap-2">
             {(room.nextRoundQueue ?? []).filter(p => p.id !== myPlayer?.id).map(p => (
               <span key={p.id} className="text-xs font-mono text-white/40 px-2 py-0.5 rounded border border-white/[0.07]">
@@ -802,7 +816,7 @@ export function GamePage() {
                     peerCount={voice.peers.length}
                     error={voice.error}
                     defaultChannel="mafia"
-                    channelLabel="◉ Mafia Radio"
+                    channelLabel={`◉ ${t.game.mafiaRadio}`}
                     ptt={true}
                     isRefreshing={voice.isRefreshing}
                     onJoin={(ch, wc) => voice.joinVoice(ch, wc, false, true)}
@@ -1547,7 +1561,7 @@ export function GamePage() {
       {/* Halloween: decoration and the night-falls swarm, in season only. */}
       {isMafiaHalloween() && <HalloweenLayer phase={phase} fullMoon={isFullMoon(room.day)} />}
       {/* New Year: lights, snow, the tree and Santa's sleigh at nightfall, in season only. */}
-      {isMafiaNewYear() && <NewYearLayer phase={phase} />}
+      {isMafiaNewYear() && <NewYearLayer phase={phase} overNav />}
 
       {/* Night music — YouTube audio for idle citizens/dead/spectators */}
       <NightMusic
@@ -1560,10 +1574,10 @@ export function GamePage() {
       />
 
       {/* ── Main layout ─────────────────────────────────────────────── */}
-      <div className="relative z-10 h-[100dvh] flex flex-col">
+      <div className="relative z-10 h-[100dvh] flex flex-col vmk vmf-game">
 
-        {/* Top bar */}
-        <header className="flex-shrink-0 glass-panel border-b border-white/6">
+        {/* Top bar: what is happening and for how long, then the table's tools. */}
+        <header className="vmf-top" data-ny={isMafiaNewYear() ? 'true' : undefined}>
           {/* Phase color strip */}
           <div
             className="h-[3px] w-full transition-all duration-700"
@@ -1572,190 +1586,82 @@ export function GamePage() {
               boxShadow: `0 0 12px ${PHASE_STRIP[phase]}60`,
             }}
           />
-          <div className="px-2 py-1 md:px-4 md:py-3">
-          <div className="max-w-7xl mx-auto flex items-center gap-1.5 md:gap-4 flex-nowrap overflow-x-auto scrollbar-none">
-            {/* More menu button — far-left first control */}
-            <button
-              onClick={() => setShowMoreMenu(true)}
-              className="flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center text-white/40 hover:text-white/80 hover:bg-white/8 transition-all active:scale-90"
-              title="More options"
-            >
-              <span className="text-lg leading-none">⋯</span>
+          <div className="vmf-top1">
+            <button type="button" className="vmf-ib" onClick={() => setShowMoreMenu(true)} aria-label={t.mafia.menu} title={t.mafia.menu} data-testid="game-menu">
+              <Icon name="menu" size={22} />
             </button>
-
-            {/* Phase */}
-            <div className="min-w-0">
-              <p className="text-[12px] font-mono text-white/30 uppercase tracking-widest hidden sm:block">{t.game.header.phase}</p>
-              <h1
-                className={clsx('font-display text-sm md:text-xl font-bold tracking-widest uppercase truncate transition-all duration-700', PHASE_COLORS[phase])}
-                style={{ textShadow: PHASE_GLOW[phase] }}
-              >
+            <div className="vmf-phasebox">
+              <h1 className={clsx('transition-colors duration-700', PHASE_COLORS[phase])} style={{ textShadow: PHASE_GLOW[phase] }} data-testid="game-phase">
                 {t.game.phaseLabels[phase as keyof typeof t.game.phaseLabels]}
-                {phase !== 'role_reveal' && phase !== 'game_over' && (
-                  <span className="text-white/40 text-sm"> · D{room.day}</span>
-                )}
               </h1>
-              <p className="text-[12px] font-mono text-white/35 truncate hidden sm:block leading-tight mt-0.5">
-                {getPhaseSubtitle(phase, room.day, t, room.players.find(p => p.id === room.currentSpeakerId)?.name, amAlive, amSpectator)}
+              <p>
+                {room.isPaused ? <span style={{ color: '#fde047' }}>{t.game.header.paused}</span>
+                  : phase !== 'role_reveal' && phase !== 'game_over' ? t.mafia.dayN.replace('{n}', String(room.day)) : null}
+                {!room.isPaused && getPhaseSubtitle(phase, room.day, t, room.players.find(p => p.id === room.currentSpeakerId)?.name, amAlive, amSpectator)
+                  ? ` · ${getPhaseSubtitle(phase, room.day, t, room.players.find(p => p.id === room.currentSpeakerId)?.name, amAlive, amSpectator)}` : ''}
               </p>
             </div>
-
-            {/* Timer */}
+            <div className="hidden sm:block text-right">
+              {room.name && <p className="text-[12px] font-bold text-white/70 truncate max-w-[140px]">{room.name}</p>}
+              <p className="text-sm text-neon-cyan/80 font-bold">{room.code}</p>
+            </div>
             {room.maxTimer > 0 && (
-              <div className="ml-1 md:ml-4 flex-shrink-0">
+              <div className="flex-shrink-0" data-testid="game-timer">
                 <Timer seconds={room.timer} max={room.maxTimer} size="sm" />
               </div>
             )}
+          </div>
 
-            {/* Alive count pill */}
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-neon-green/20 bg-neon-green/5">
-              <div className="w-1.5 h-1.5 rounded-full bg-neon-green animate-pulse" />
-              <span className="text-xs font-mono text-neon-green/80 font-bold">{alivePlayers}</span>
-              <span className="text-[12px] font-mono text-white/30">{t.game.alive}</span>
-            </div>
+          <div className="vmf-top2">
+            <span className="vmf-chip" style={{ '--c': '#34d399' } as React.CSSProperties}>
+              <Icon name="users" size={14} />{alivePlayers}<span className="max-[429px]:hidden">{t.game.alive}</span>
+            </span>
+
+            {/* Role badge — tap to open role card */}
+            {myRole && !amSpectator && phase !== 'lobby' && phase !== 'game_over' && (
+              <button type="button" onClick={() => setShowRoleCard(true)} className="vmf-ib md:!hidden" data-testid="role-badge"
+                style={{ background: `${myRole.glowColor}22`, border: `1px solid ${myRole.glowColor}66`, color: myRole.glowColor }}>
+                {(t.game.roles as Record<string, string>)[myRole.key] ?? myRole.name}
+              </button>
+            )}
+            {amSpectator && !amQueuedNextRound && <span className="vmf-chip" style={{ '--c': '#a855f7' } as React.CSSProperties}>{t.game.spectatorBadge}</span>}
+            {amQueuedNextRound && <span className="vmf-chip" style={{ '--c': '#22d3ee' } as React.CSSProperties}>{t.mafia.queue.replace('{n}', String(queuePosition))}</span>}
 
             <RolesPill counts={room.activeRoleCounts} />
+            <AdminsHere ids={room.players.filter(p => !(p.id === myPlayer?.id && p.invisibleSpectator)).map(p => p.profileId)} />
+            {(room.spectatorCount ?? 0) > 0 && (
+              <span className="vmf-chip max-sm:!hidden" style={{ '--c': '#a855f7' } as React.CSSProperties}><Icon name="eye" size={14} />{room.spectatorCount}</span>
+            )}
+            {(room.nextRoundQueue?.length ?? 0) > 0 && (
+              <span className="vmf-chip max-sm:!hidden" style={{ '--c': '#94a3b8' } as React.CSSProperties}><Icon name="clock" size={14} />{room.nextRoundQueue!.length}</span>
+            )}
 
-            <div className="ml-auto flex items-center gap-1.5 md:gap-3 flex-shrink-0">
-              {/* Room code */}
-              <div className="hidden sm:block text-right">
-                {room.name && (
-                  <p className="text-[12px] font-display font-bold text-white/50 truncate max-w-[140px]">{room.name}</p>
-                )}
-                <p className="text-[12px] text-white/30 font-mono">{t.game.header.room}</p>
-                <p className="font-mono text-xs md:text-sm text-neon-cyan/70 font-bold tracking-widest">{room.code}</p>
-              </div>
+            <span className="sp" />
 
-              {/* Spectator badge */}
-              {amSpectator && !amQueuedNextRound && (
-                <div className="px-2 py-1 rounded-lg border border-neon-purple/40 bg-neon-purple/10 text-[12px] font-mono tracking-widest uppercase text-neon-purple/80">
-                  {t.game.spectatorBadge}
-                </div>
-              )}
-              {/* Queue badge */}
-              {amQueuedNextRound && (
-                <div className="px-2 py-1 rounded-lg border border-neon-cyan/40 bg-neon-cyan/10 text-[12px] font-mono tracking-widest uppercase text-neon-cyan/80">
-                  QUEUE #{queuePosition}
-                </div>
-              )}
-
-              {/* Role badge — tap to open role card */}
-              {myRole && !amSpectator && phase !== 'lobby' && phase !== 'game_over' && (
-                <button
-                  onClick={() => setShowRoleCard(true)}
-                  className="flex-shrink-0 px-2.5 py-1 rounded-lg flex items-center gap-1.5 transition-all active:scale-90 md:hidden"
-                  style={{
-                    background: `${myRole.glowColor}18`,
-                    border: `1px solid ${myRole.glowColor}40`,
-                  }}
-                >
-                  <span className="text-[11px] font-display font-bold tracking-widest uppercase" style={{ color: myRole.glowColor }}>
-                    {myRole.name}
-                  </span>
-                </button>
-              )}
-
-              <AdminsHere ids={room.players.filter(p => !(p.id === myPlayer?.id && p.invisibleSpectator)).map(p => p.profileId)} />
-
-              {/* Spectator count eye icon */}
-              {(room.spectatorCount ?? 0) > 0 && (
-                <div
-                  className="hidden sm:flex items-center gap-1 px-2 py-1 rounded-lg border border-neon-purple/20 bg-neon-purple/5 text-neon-purple/70 text-xs font-mono cursor-default"
-                  title={`${room.spectatorCount} spectator${room.spectatorCount !== 1 ? 's' : ''} watching`}
-                >
-                  <span>👁</span>
-                  <span className="font-bold">{room.spectatorCount}</span>
-                </div>
-              )}
-
-              {/* Waiting-next-round count */}
-              {(room.nextRoundQueue?.length ?? 0) > 0 && (
-                <div
-                  className="hidden sm:flex items-center gap-1 px-2 py-1 rounded-lg border border-white/10 bg-white/[0.03] text-white/40 text-xs font-mono cursor-default"
-                  title={`${room.nextRoundQueue!.length} player${room.nextRoundQueue!.length !== 1 ? 's' : ''} waiting for next round`}
-                >
-                  <span>⏳</span>
-                  <span className="font-bold">{room.nextRoundQueue!.length}</span>
-                </div>
-              )}
-
-              {/* Players list button — between role badge and Guide */}
-              <button
-                onClick={() => setShowPlayersPanel(true)}
-                className="flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center text-white/40 hover:text-white/80 hover:bg-white/8 transition-all active:scale-90"
-                title="Players"
-              >
-                <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-                  <line x1="3" y1="5" x2="15" y2="5" />
-                  <line x1="3" y1="9" x2="15" y2="9" />
-                  <line x1="3" y1="13" x2="15" y2="13" />
-                </svg>
-              </button>
-
-
-              {/* Game journal button */}
-              <button
-                onClick={() => setShowJournal(true)}
-                className="flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center text-white/40 hover:text-white/80 hover:bg-white/8 transition-all active:scale-90"
-                title={(t.gamePanels as unknown as Record<string, string>).journal ?? 'Journal'}
-              >
-                📜
-              </button>
-
-              {/* Leaderboard button */}
-              <button
-                onClick={() => setShowLeaderboard(true)}
-                className="hidden sm:flex px-2.5 py-1 rounded-lg text-[12px] font-mono tracking-widest uppercase text-white/30 hover:text-white/70 hover:bg-white/5 transition-all"
-                title={t.game.header.leaderboard}
-              >
-                {t.game.ranks}
-              </button>
-
-              {/* Pause button (host only, when hostSkipPrivilege enabled) */}
-              {(amHost && (room.settings.hostSkipPrivilege || room.settings.donMode) || amDonModerator) && phase !== 'role_reveal' && phase !== 'game_over' && phase !== 'lobby' && (
-                <button
-                  onClick={() => pauseTimer()}
-                  disabled={isLoading}
-                  title={room.isPaused ? t.game.header.resume : t.game.header.pause}
-                  className={clsx(
-                    'px-2 py-1 rounded-lg text-sm transition-all',
-                    room.isPaused
-                      ? 'text-yellow-400 border border-yellow-400/40 bg-yellow-400/10 animate-pulse'
-                      : 'text-white/30 hover:text-white/70',
-                  )}
-                >
+            {(amHost && (room.settings.hostSkipPrivilege || room.settings.donMode) || amDonModerator) && phase !== 'role_reveal' && phase !== 'game_over' && phase !== 'lobby' && (
+              <>
+                <button type="button" className="vmf-ib" onClick={() => pauseTimer()} disabled={isLoading} data-on={room.isPaused ? 'true' : undefined}
+                  aria-label={room.isPaused ? t.game.header.resume : t.game.header.pause} title={room.isPaused ? t.game.header.resume : t.game.header.pause}>
                   {room.isPaused ? '▶' : '⏸'}
                 </button>
-              )}
-
-              {/* PAUSED indicator for all players */}
-              {room.isPaused && (
-                <span className="text-xs font-display font-bold text-yellow-400 tracking-widest uppercase animate-pulse">
-                  {t.game.header.paused}
-                </span>
-              )}
-
-              {(amHost && (room.settings.hostSkipPrivilege || room.settings.donMode) || amDonModerator) && phase !== 'role_reveal' && phase !== 'game_over' && phase !== 'lobby' && (
-                <Button size="sm" variant="ghost" loading={isLoading} onClick={skipPhase}>
-                  <span className="hidden sm:inline">{t.game.header.skip} </span>⏭
-                </Button>
-              )}
-
-              {isMod && (
-                <button
-                  onClick={() => useModQuickStore.getState().setFull(true)}
-                  className="px-2 py-1 rounded-lg text-[11px] font-mono transition-all"
-                  style={{ border: '1px solid rgba(0,229,255,0.3)', color: 'rgba(0,229,255,0.8)', background: 'rgba(0,229,255,0.06)' }}
-                  title="Mod Panel"
-                >
-                  ⚡
-                </button>
-              )}
-              <Button size="sm" variant="ghost" onClick={() => setShowMoreMenu(true)}>
-                {t.game.header.leave}
-              </Button>
-            </div>
-          </div>
+                <button type="button" className="vmf-ib" onClick={skipPhase} disabled={isLoading} aria-label={t.game.header.skip} title={t.game.header.skip} data-testid="game-skip">⏭</button>
+              </>
+            )}
+            {isMod && (
+              <button type="button" className="vmf-ib" style={{ color: '#22d3ee' }} onClick={() => useModQuickStore.getState().setFull(true)} aria-label={t.mafia.modPanel} title={t.mafia.modPanel}>
+                <Icon name="shield" size={18} />
+              </button>
+            )}
+            <button type="button" className="vmf-ib" onClick={() => setShowPlayersPanel(true)} aria-label={t.lobby.players} title={t.lobby.players} data-testid="game-players">
+              <Icon name="users" size={20} />
+            </button>
+            <button type="button" className="vmf-ib" onClick={() => setShowJournal(true)} data-testid="game-journal"
+              aria-label={(t.gamePanels as unknown as Record<string, string>).journal ?? t.mafia.journal} title={(t.gamePanels as unknown as Record<string, string>).journal ?? t.mafia.journal}>
+              📜
+            </button>
+            <button type="button" className="vmf-ib max-sm:!hidden" onClick={() => setShowLeaderboard(true)} title={t.game.header.leaderboard}>
+              {t.game.ranks}
+            </button>
           </div>
         </header>
 
@@ -1777,17 +1683,16 @@ export function GamePage() {
               {showDaySkip && (
                 <button
                   onClick={() => { daySkipVote(); navigator.vibrate?.(50); }}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-mono font-medium text-white/75 border border-white/15 active:scale-95 transition-all"
+                  className="flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl text-[13px] font-bold text-white border border-white/20 active:scale-95 transition-all"
                   style={{ background: 'rgba(255,255,255,0.07)' }}
                 >
-                  <span>⏭</span>
                   <span>{t.game.day.skipDiscussion.replace('{voted}', String(alreadyVoted)).replace('{needed}', String(skipNeeded))}</span>
                 </button>
               )}
               {showSkipTime && (
                 <button
                   onClick={() => { if ((amHost || amDonModerator) && !isCurrentSpeaker) skipPhase(); else speechPass(); navigator.vibrate?.(50); }}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-mono font-medium text-white/75 border border-white/15 active:scale-95 transition-all"
+                  className="flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl text-[13px] font-bold text-white border border-white/20 active:scale-95 transition-all"
                   style={{ background: 'rgba(255,255,255,0.07)' }}
                 >
                   <span>⏭</span>
@@ -1798,7 +1703,7 @@ export function GamePage() {
                 <button
                   onClick={() => { issueFoul(); navigator.vibrate?.(80); }}
                   disabled={foulActive}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-mono font-medium border border-white/15 disabled:opacity-40 active:scale-95 transition-all"
+                  className="flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl text-[13px] font-bold border border-white/20 disabled:opacity-40 active:scale-95 transition-all"
                   style={{ background: foulActive ? 'rgba(239,68,68,0.12)' : 'rgba(239,68,68,0.2)', color: '#fca5a5' }}
                 >
                   <span>🚫</span>
@@ -2062,7 +1967,6 @@ export function GamePage() {
                     {t.game.voting.title}
                   </span>
                   <div className="h-px flex-1" style={{ background: 'linear-gradient(90deg, rgba(255,45,85,0.35), transparent)' }} />
-                  <Timer seconds={room.timer ?? 0} max={room.maxTimer ?? 60} />
                 </div>
                 {/* VotingPanel — contains its own player list for selection + tally + confirm */}
                 {!amSpectator && <VotingPanel />}
@@ -2074,8 +1978,7 @@ export function GamePage() {
                   const dyingPlayer = room.players.find(p => p.id === room.deathSpeakerId);
                   const reason = room.finalWordsReason;
                   const badge =
-                    reason === 'night_kill'       ? 'KILLED' :
-                    reason === 'vote_elimination' ? 'ELIMINATED' : 'ELIMINATED';
+                    reason === 'night_kill' ? t.mafia.killed : t.mafia.votedOut;
                   return (
                     <>
                       <div className="text-center space-y-2">
@@ -2197,7 +2100,8 @@ export function GamePage() {
                 boxShadow: '0 0 20px rgba(0,229,255,0.15), 0 4px 16px rgba(0,0,0,0.5)',
               }),
             }}
-            aria-label={amSpectator ? 'Open spectator theater' : 'Open chat'}
+            aria-label={amSpectator ? t.mafia.theater : t.mafia.chat}
+            data-testid="game-chat-open"
           >
             {amSpectator ? (
               <span className="text-2xl" style={{ filter: unreadChat > 0 ? 'drop-shadow(0 0 6px rgba(255,45,85,0.9))' : 'drop-shadow(0 0 6px rgba(155,0,255,0.9))' }}>👁</span>
@@ -2222,7 +2126,7 @@ export function GamePage() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 40 }}
                 transition={{ duration: 0.25 }}
-                className="fixed inset-0 z-50 flex flex-col"
+                className="fixed inset-0 z-50 flex flex-col vmf-game"
                 style={{ background: 'rgba(4,2,16,0.97)' }}
               >
                 <div
@@ -2233,13 +2137,14 @@ export function GamePage() {
                     'text-sm font-display uppercase tracking-widest',
                     amSpectator ? 'text-neon-purple/70' : 'text-white/60',
                   )}>
-                    {amSpectator ? '👁 Spectator Theater' : 'Chat'}
+                    {amSpectator ? `👁 ${t.mafia.theater}` : t.mafia.chat}
                   </span>
                   <button
                     onClick={() => setShowChat(false)}
-                    className="w-8 h-8 rounded-lg flex items-center justify-center text-white/40 hover:text-white/80 hover:bg-white/8 transition-all"
+                    aria-label={t.mafia.close}
+                    className="vmf-ib"
                   >
-                    ✕
+                    <Icon name="close" size={20} />
                   </button>
                 </div>
                 <div className="flex-1 min-h-0 p-3 overflow-y-auto space-y-4">

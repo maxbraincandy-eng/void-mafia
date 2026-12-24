@@ -7,11 +7,11 @@
 import { test } from 'node:test';
 import { strict as assert } from 'assert';
 
-import { createRoom, addPlayer, toPublicRoom, rematchRoom } from './roomService.js';
+import { createRoom, addPlayer, toPublicRoom, rematchRoom, isEjected } from './roomService.js';
 import {
   startGame, setPhase, advancePhase, checkWin, isWinner, resolveNight, submitNightAction, skipNight, submitVote,
   resolveVotes, allNightActionsSubmitted, nightCanEndEarly, takeInvestigations, getTrackResult, buildGameOverResult,
-  submitMafiaKillVote, allMafiaKillVotesSubmitted, submitDonCheck,
+  submitMafiaKillVote, allMafiaKillVotesSubmitted, submitDonCheck, ejectPlayer, SHERIFF_STEP_SECONDS,
 } from './gameService.js';
 import { getTeam } from './roleService.js';
 import { classicTies } from './classicTie.js';
@@ -169,23 +169,24 @@ test('punish both: both fall before the winner is judged', () => {
 
 // ── Night: changing, locking, finishing ─────────────────────────────────────
 
-test('the doctor, mafia, don and maniac change until they lock; the lock is final', () => {
-  const { room, p } = table(['mafia', 'don', 'doctor', 'maniac', 'citizen', 'citizen']);
-  for (const actor of [p[0]!, p[1]!, p[2]!, p[3]!]) {
-    submitNightAction(room, actor, p[4]!.id);
-    submitNightAction(room, actor, p[5]!.id);
-    submitNightAction(room, actor, p[4]!.id);
+test('the doctor and every killer change until they lock; the lock is final', () => {
+  // Day 4: the full moon, so the werewolf is awake.
+  const { room, p } = table(['mafia', 'don', 'doctor', 'maniac', 'arsonist', 'vampire', 'werewolf', 'yakuza', 'citizen', 'citizen'], 4);
+  for (const actor of p.slice(0, 8)) {
+    submitNightAction(room, actor, p[8]!.id);
+    submitNightAction(room, actor, p[9]!.id);
+    submitNightAction(room, actor, p[8]!.id);
     assert.equal(actor.hasActedThisPhase, false);
     skipNight(room, actor);
     assert.equal(actor.hasActedThisPhase, true);
-    assert.throws(() => submitNightAction(room, actor, p[5]!.id), /დაფიქსირებულია/);
+    assert.throws(() => submitNightAction(room, actor, p[9]!.id), /დაფიქსირებულია/);
     assert.throws(() => skipNight(room, actor));
-    assert.equal(room.nightActions.get(actor.id)!.targetId, p[4]!.id);
+    assert.equal(room.nightActions.get(actor.id)!.targetId, p[8]!.id);
   }
 });
 
 test('every other role acts with one tap, finally', () => {
-  const roles: RoleKey[] = ['sheriff', 'bodyguard', 'vigilante', 'escort', 'tracker', 'veteran', 'arsonist', 'cult_leader', 'yakuza', 'vampire', 'santa'];
+  const roles: RoleKey[] = ['sheriff', 'bodyguard', 'vigilante', 'escort', 'tracker', 'veteran', 'cult_leader', 'santa'];
   const { room, p } = table([...roles, 'citizen', 'citizen']);
   const other = p[roles.length]!, third = p[roles.length + 1]!;
   roles.forEach((role, i) => {
@@ -395,4 +396,75 @@ test('night secrets go only to their owner; anonymous names stay anonymous', () 
   assert.equal(toPublicRoom(room, p[0]!.id).mafiaVotes![p[0]!.id]!.targetName, 'ნიღაბი');
   resolveNight(room);
   assert.equal(room.killedLastNight[0]!.name, 'ნიღაბი');
+});
+
+// ── Quiet draw, removal by a moderator, the Sheriff's step ──────────────────
+
+/** A whole day in which nobody is nominated, from a night that begins now. */
+function quietCycle(room: Room): void {
+  let guard = 0;
+  do { advancePhase(room); } while (!['night', 'game_over'].includes(room.phase) && ++guard < 40);
+}
+
+test('three full cycles with no death at all is a draw; a death starts the count again', () => {
+  const { room, p } = table(['mafia', 'sheriff', 'doctor', 'citizen', 'citizen', 'citizen']);
+  room.phase = 'role_reveal'; room.settings.startWithNight = true;
+  advancePhase(room);
+  assert.equal(room.phase, 'night');
+  quietCycle(room); quietCycle(room);
+  assert.equal(room.winner, null, 'two quiet cycles are not yet a draw');
+  p[5]!.isAlive = false;
+  quietCycle(room);
+  assert.equal(room.quietMark!.quiet, 0);
+  quietCycle(room); quietCycle(room);
+  assert.equal(room.winner, null);
+  quietCycle(room);
+  assert.equal(room.phase, 'game_over');
+  assert.equal(room.winner, 'draw');
+  assert.equal(buildGameOverResult(room).reason, 'quiet');
+  rematchRoom(room);
+  assert.equal(room.quietMark, undefined);
+  assert.equal(room.drawReason, undefined);
+});
+
+test('a removed player is out, their ballots go with them, and the winner is judged again', () => {
+  const { room, p } = table(['mafia', 'sheriff', 'citizen', 'citizen', 'citizen']);
+  setPhase(room, 'voting');
+  submitVote(room, p[1]!, p[2]!.id);
+  submitVote(room, p[2]!, p[3]!.id);
+  assert.equal(ejectPlayer(room, p[2]!.id), 'stay');
+  assert.equal(p[2]!.isAlive, false);
+  assert.equal(room.votes.size, 0);
+  assert.equal(p[1]!.voteTarget, null);
+  assert.equal(isEjected(room, null, 'P2'), true);
+  assert.equal(ejectPlayer(room, p[0]!.id), 'game_over');
+  assert.equal(room.winner, 'town');
+  rematchRoom(room);
+  assert.equal(room.players.has(p[2]!.id), false, 'their row leaves with the game');
+  assert.equal(isEjected(room, null, 'P2'), false);
+});
+
+test('removing the speaker, or the one giving last words, ends that turn', () => {
+  const { room, p } = table(['mafia', 'sheriff', 'citizen', 'citizen', 'citizen', 'citizen']);
+  setPhase(room, 'speech');
+  room.speechOrder = [p[2]!.id, p[3]!.id]; room.currentSpeakerIdx = 0;
+  assert.equal(ejectPlayer(room, p[2]!.id), 'advance');
+  const t = table(['mafia', 'sheriff', 'citizen', 'citizen', 'citizen']);
+  t.room.deathSpeakerId = t.p[2]!.id; t.room.finalWordsReason = 'vote_elimination'; t.room.phase = 'final_words';
+  assert.equal(ejectPlayer(t.room, t.p[2]!.id), 'advance');
+  advancePhase(t.room);
+  assert.equal(t.room.phase, 'night');
+});
+
+test('don mode: the Sheriff step runs with the same length when the Sheriff is dead', () => {
+  const lengths = [true, false].map(alive => {
+    const { room, p } = table(['don', 'sheriff', 'citizen', 'citizen']);
+    room.settings.donMode = true;
+    room.donModeState = { mafiaKillVotes: {}, tieCandidates: [], defenseQueue: [] } as any;
+    p[1]!.isAlive = alive;
+    setPhase(room, 'mafia_kill');
+    assert.equal(advancePhase(room), 'sheriff_check');
+    return room.timer;
+  });
+  assert.deepEqual(lengths, [SHERIFF_STEP_SECONDS, SHERIFF_STEP_SECONDS]);
 });

@@ -12,13 +12,13 @@ import {
 import {
   createRoom, getRoom, getRoomByCode, deleteRoom, addPlayer, addSpectatorPlayer, removePlayer, reseatForDonModerator,
   getPlayerBySocket, toPublicRoom, getAlivePlayers, getHostPlayer,
-  toRoomListItem, getAllRooms, getPlayerByProfile, transferHost, rematchRoom, resetGameState,
+  toRoomListItem, getAllRooms, getPlayerByProfile, transferHost, rematchRoom, resetGameState, isEjected, isEjectedId,
   setPlayerAvatarUrl, enqueueForNextRound, dequeueFromNextRound, promoteQueuedPlayers,
   becomeSpectator, becomePlayer,
 } from './services/roomService.js';
 import {
   startGame, setPhase, advancePhase, submitNightAction, submitVote, submitNomination,
-  checkWin, isWinner, buildGameOverResult, nightCanEndEarly, takeInvestigations, voteWeight, skipNight, doubleElimView, classicTie, getInvestigationResult,
+  checkWin, ejectPlayer, QUIET_CYCLES_DRAW, isWinner, buildGameOverResult, nightCanEndEarly, takeInvestigations, voteWeight, skipNight, doubleElimView, classicTie, getInvestigationResult,
   getTrackResult, resolveVotes,
   submitDonCheck, submitSheriffCheck, submitMafiaKillVote, submitDoubleEliminationVote,
   allMafiaKillVotesSubmitted, allDoubleElimVotesSubmitted,
@@ -1661,6 +1661,12 @@ async function finishPhase(io: AppServer, room: Room): Promise<void> {
       sendPushToUser(speaker.profileId, { title: '🎙️ Your Turn to Speak', body: 'Come back — it is your turn!' }).catch(() => {});
     }
   }
+  if (from === 'sheriff_check') broadcastSystemMsg(io, room, '🔎 შერიფის ჯერი დასრულდა.');
+  if (nextPhase === 'game_over' && room.drawReason === 'quiet') {
+    broadcastSystemMsg(io, room, '🤝 ფრე: სამი დღე-ღამე ზედიზედ არავინ დაღუპულა. თამაში დასრულდა.');
+  } else if (room.quietMark?.quiet === QUIET_CYCLES_DRAW - 1 && (nextPhase === 'night' || nextPhase === 'don_check' || (nextPhase === 'mafia_kill' && from !== 'don_check'))) {
+    broadcastSystemMsg(io, room, '⚠️ ორი დღე-ღამე არავინ დაღუპულა. კიდევ ერთი ასეთი და თამაში ფრედ დასრულდება.');
+  }
   announceActiveEvent(io, room);
   if (nextPhase === 'game_over') await emitGameOver(io, room);
   broadcastRoom(io, room);
@@ -2093,7 +2099,9 @@ async function kickProfileFromAnyRoom(io: AppServer, mod: import('./types/index.
   }
   if (!foundRoom || !foundTarget) throw new Error('Player is not currently in any room.');
 
-  if (foundTarget.socketId) {
+  if (await modEject(io, foundRoom, foundTarget.id, { reason: `Removed by moderator. Reason: ${reason}` })) {
+    // out of the running game
+  } else if (foundTarget.socketId) {
     const targetSock = io.sockets.sockets.get(foundTarget.socketId);
     if (targetSock) {
       targetSock.emit('kicked', { reason: `Removed by moderator. Reason: ${reason}` });
@@ -2172,7 +2180,6 @@ function announceNightResult(io: AppServer, room: Room): void {
   // Night summary card (aggregate stats for all players)
   const summary: NightSummary = {
     day: room.day,
-    totalTargeted: room.nightActions.size,
     saved: room.savedLastNight,
     eliminated: room.killedLastNight.map(k => {
       const p = room.players.get(k.id);
@@ -2851,6 +2858,10 @@ export function attachSocketHandlers(io: AppServer): void {
           }
         }
 
+        if (room.phase !== 'lobby' && isEjected(room, profileId, parsed.name)) {
+          throw new Error('მოდერატორმა ამ თამაშიდან გაგაძევა.');
+        }
+
         // Check if this is a re-join attempt (existing player reconnecting)
         const isRejoinActive = profileId
           ? [...room.players.values()].some(p => p.profileId === profileId)
@@ -3102,15 +3113,17 @@ export function attachSocketHandlers(io: AppServer): void {
         const targetSock = target.socketId ? io.sockets.sockets.get(target.socketId) : null;
         targetSock?.emit('kicked', { reason: `You were removed by ${label}.` });
 
-        if (room.phase !== 'lobby' && targetSock) {
-          // Mid-game: route through the same safe teardown mods already use.
-          handleVoiceLeave(io, target.socketId);
-          handlePlayerLeave(io, targetSock as any, room.id, target.id);
-        } else {
-          removePlayer(room, playerId);
+        if (!(isMod && await modEject(io, room, target.id, null))) {
+          if (room.phase !== 'lobby' && targetSock) {
+            // Mid-game: route through the same safe teardown mods already use.
+            handleVoiceLeave(io, target.socketId);
+            handlePlayerLeave(io, targetSock as any, room.id, target.id);
+          } else {
+            removePlayer(room, playerId);
+          }
+          broadcastSystemMsg(io, room, `${shown(target)} was removed by ${label}.`);
+          broadcastRoom(io, room);
         }
-        broadcastSystemMsg(io, room, `${shown(target)} was removed by ${label}.`);
-        broadcastRoom(io, room);
         if (byMod && modProfile) {
           logKick(pid!, modProfile.username, target.profileId ?? '', target.name, room.id, 'In-game moderator kick').catch(() => {});
         }
@@ -3472,14 +3485,10 @@ export function attachSocketHandlers(io: AppServer): void {
           const t = room.players.get(targetId);
           const targetName = t ? shown(t) : '?';
           io.to(socket.id).emit('game:sheriff_check_result', { targetId, targetName, suspicious });
-          broadcastSystemMsg(io, room, '🔎 შერიფმა შეამოწმა მოთამაშე.');
-        } else {
-          broadcastSystemMsg(io, room, '🔎 შერიფმა გამოტოვა შემოწმება.');
         }
 
-        // Sheriff acted — resolve the night now.
+        // The step runs its full time (SHERIFF_STEP_SECONDS): ending it on the tap would set a living Sheriff apart from a dead one.
         cb(ok(null));
-        await finishPhase(io, room);
       } catch (e: any) { cb(err(e.message)); }
     });
 
@@ -3956,7 +3965,9 @@ export function attachSocketHandlers(io: AppServer): void {
         const target = getPlayerByProfile(room, targetProfileId);
         if (!target) throw new Error('Player not found in room.');
 
-        if (target.socketId) {
+        if (await modEject(io, room, target.id, { reason: `Removed by moderator. Reason: ${reason}` })) {
+          // out of the running game
+        } else if (target.socketId) {
           const targetSock = io.sockets.sockets.get(target.socketId);
           if (targetSock) {
             targetSock.emit('kicked', { reason: `Removed by moderator. Reason: ${reason}` });
@@ -4038,7 +4049,8 @@ export function attachSocketHandlers(io: AppServer): void {
           targetSock.emit('ban:received', { reason, expiresAt: ban.expiresAt });
           const { roomId: targetRoomId, playerId: targetPlayerId } = targetSock.data as SocketData;
           if (targetRoomId && targetPlayerId) {
-            handlePlayerLeave(io, targetSock as any, targetRoomId, targetPlayerId);
+            const banned = getRoom(targetRoomId);
+            if (!(banned && await modEject(io, banned, targetPlayerId, null))) handlePlayerLeave(io, targetSock as any, targetRoomId, targetPlayerId);
           }
           targetSock.disconnect(true);
         }
@@ -5658,7 +5670,7 @@ export function attachSocketHandlers(io: AppServer): void {
         await addClanModLog(room.clanId, profileId, actorName, targetPlayerId, targetPlayer.name, 'clan_kick', reason.slice(0, 300), room.id);
 
         // Remove player from room
-        removePlayer(room, targetPlayer.id);
+        if (!(await modEject(io, room, targetPlayer.id, null))) removePlayer(room, targetPlayer.id);
         socket.to(roomId).emit('room:update', toPublicRoom(room, targetPlayer.id));
         cb(ok(null));
       } catch (e: any) { cb(err(e.message)); }
@@ -8974,7 +8986,10 @@ export function attachSocketHandlers(io: AppServer): void {
       dropFromRoom: (socketId) => {
         const sock = io.sockets.sockets.get(socketId);
         const { roomId, playerId } = (sock?.data ?? {}) as SocketData;
-        if (sock && roomId && playerId) handlePlayerLeave(io, sock as any, roomId, playerId);
+        if (!sock || !roomId || !playerId) return;
+        const room = getRoom(roomId);
+        void (room ? modEject(io, room, playerId, null) : Promise.resolve(false))
+          .then(done => { if (!done) handlePlayerLeave(io, sock as any, roomId, playerId); });
       },
     });
 
@@ -10298,19 +10313,86 @@ function startHostGrace(io: AppServer, room: Room, hostName: string, profileId: 
   const existing = hostGraceTimers.get(roomId);
   if (existing) clearTimeout(existing.timer);
 
-  broadcastSystemMsg(io, room, `${hostName} (host) disconnected. Room closes in 20s if they don't return.`);
+  broadcastSystemMsg(io, room, room.phase === 'lobby'
+    ? `${hostName} (host) disconnected. Room closes in 30s if they don't return.`
+    : `${hostName} (host) disconnected. The host role passes on in 30s if they don't return.`);
   broadcastRoom(io, room);
 
   const timer = setTimeout(() => {
     hostGraceTimers.delete(roomId);
     const currentRoom = getRoom(roomId);
-    if (currentRoom) {
+    if (!currentRoom || currentRoom.players.get(currentRoom.hostId)?.isConnected) return;
+    if (currentRoom.phase === 'lobby') {
       closeRoom(io, currentRoom, `${hostName} (host) did not return. Room closed.`);
       spectateQueues.delete(roomId);
+    } else {
+      void passHost(io, currentRoom);
     }
   }, HOST_GRACE_MS);
 
   hostGraceTimers.set(roomId, { timer, profileId, hostName });
+}
+
+/**
+ * A running (or just finished) game does not end with its host: the role goes to
+ * another player who is here, the living first, the longest at the table first.
+ * With nobody left, the room closes.
+ */
+async function passHost(io: AppServer, room: Room): Promise<void> {
+  const old = room.players.get(room.hostId);
+  const next = [...room.players.values()]
+    .filter(p => p.id !== room.hostId && p.isConnected && !p.isSpectator && !p.isBot && !isEjectedId(room, p.id))
+    .sort((a, b) => Number(b.isAlive) - Number(a.isAlive) || a.joinedAt - b.joinedAt)[0];
+  if (!next) {
+    closeRoom(io, room, 'Nobody is left at the table. Room closed.');
+    spectateQueues.delete(room.id);
+    return;
+  }
+  transferHost(room, next.id);
+  broadcastSystemMsg(io, room, old ? `👑 ${shown(old)} გავიდა. ახალი ჰოსტია ${shown(next)}.` : `👑 ახალი ჰოსტია ${shown(next)}.`);
+  broadcastRoom(io, room);
+  try { room.skin = await resolveRoomSkin(next.profileId ?? null); broadcastRoom(io, room); } catch { /* non-fatal */ }
+}
+
+/**
+ * A moderator takes a player out of the game in progress. False when there is no
+ * game to take them out of (lobby, finished, or they only watch): the caller then
+ * removes them the ordinary way.
+ */
+async function modEject(io: AppServer, room: Room, targetId: string, notice: { reason: string } | null): Promise<boolean> {
+  const target = room.players.get(targetId);
+  if (!target || target.isSpectator || room.phase === 'lobby' || room.phase === 'game_over') return false;
+  const sock = target.socketId ? io.sockets.sockets.get(target.socketId) : undefined;
+  if (sock) {
+    if (notice) sock.emit('kicked', notice);
+    handleVoiceLeave(io, sock.id);
+    sock.leave(room.id);
+    sock.leave(`spec:${room.id}`);
+    sock.data.playerId = null;
+    sock.data.roomId = null;
+  }
+  const wasHost = target.isHost;
+  const outcome = ejectPlayer(room, targetId);
+  broadcastSystemMsg(io, room, `⛔ ${shown(target)} მოდერატორმა თამაშიდან გააძევა.`);
+  if (wasHost) {
+    const grace = hostGraceTimers.get(room.id);
+    if (grace) { clearTimeout(grace.timer); hostGraceTimers.delete(room.id); }
+    await passHost(io, room);
+    if (getRoom(room.id) !== room) return true;
+  }
+  if (outcome === 'game_over') {
+    timerService.stop(room.id);
+    cancelNightEnd(room.id);
+    setPhase(room, 'game_over');
+    await emitGameOver(io, room);
+  } else if (outcome === 'advance' || (!room.isPaused && allVotesIn(room))) {
+    await finishPhase(io, room);
+    return true;
+  }
+  broadcastRoom(io, room);
+  enforceVoicePhaseRules(io, room);
+  considerNightEnd(io, room);
+  return true;
 }
 
 function closeRoom(io: AppServer, room: Room, reason: string): void {
@@ -10421,19 +10503,18 @@ function handlePlayerLeave(io: AppServer, socket: AppSocket, roomId: string, pla
     }
   } else {
     if (wasHost) {
+      // During a game — keep the player's slot; the room lives on and the role passes to someone else.
+      player.isConnected = false;
+      player.socketId = '';
+      spectateQueues.delete(roomId);
       if (explicit) {
         const grace = hostGraceTimers.get(roomId);
         if (grace) { clearTimeout(grace.timer); hostGraceTimers.delete(roomId); }
-        closeRoom(io, room, `${shown(player)} (host) left. The room has been closed.`);
-        spectateQueues.delete(roomId);
+        void passHost(io, room);
       } else {
-        // During active game — keep player slot, start grace
-        player.isConnected = false;
-        player.socketId = '';
         startHostGrace(io, room, shown(player), profileId);
-        spectateQueues.delete(roomId);
-        considerNightEnd(io, room, NIGHT_END_DISCONNECT_MS);
       }
+      considerNightEnd(io, room, NIGHT_END_DISCONNECT_MS);
       return;
     }
 

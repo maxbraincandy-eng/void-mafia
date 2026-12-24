@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { NightSummary } from '@/types/index';
+import { useT } from '@/store/langStore';
 
 interface Props {
   summary: NightSummary | null;
@@ -14,6 +15,7 @@ const RARITY_COLORS: Record<string, string> = {
 };
 
 export function NightSummaryOverlay({ summary, onDismiss }: Props) {
+  const t = useT();
   useEffect(() => {
     if (!summary) return;
     const id = setTimeout(onDismiss, 5000);
@@ -29,7 +31,8 @@ export function NightSummaryOverlay({ summary, onDismiss }: Props) {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -20, scale: 0.95 }}
           transition={{ duration: 0.35, ease: [0.4, 0, 0.2, 1] }}
-          className="fixed top-20 left-1/2 -translate-x-1/2 z-[55] w-full max-w-sm px-4 cursor-pointer"
+          data-testid="night-summary"
+          className="fixed top-20 left-0 right-0 mx-auto z-[55] w-full max-w-sm px-4 cursor-pointer"
           onClick={onDismiss}
         >
           <div
@@ -40,20 +43,16 @@ export function NightSummaryOverlay({ summary, onDismiss }: Props) {
             <div className="flex items-center gap-2 mb-3">
               <span className="text-lg">🌅</span>
               <p className="font-mono text-[12px] uppercase tracking-[0.25em] text-white/40">
-                Night {summary.day} Report
+                {t.mafia.nightReport.replace('{n}', String(summary.day))}
               </p>
             </div>
 
             {/* Stats row */}
             <div className="flex gap-3 mb-3">
-              <div className="flex-1 rounded-xl border border-white/8 bg-white/4 px-3 py-2 text-center">
-                <p className="font-display text-lg font-bold text-white">{summary.totalTargeted}</p>
-                <p className="font-mono text-[12px] text-white/35 uppercase tracking-wider mt-0.5">targeted</p>
-              </div>
               {summary.saved && (
                 <div className="flex-1 rounded-xl border border-neon-cyan/30 bg-neon-cyan/5 px-3 py-2 text-center">
                   <p className="font-display text-lg font-bold text-neon-cyan">1</p>
-                  <p className="font-mono text-[12px] text-neon-cyan/60 uppercase tracking-wider mt-0.5">saved</p>
+                  <p className="font-mono text-[12px] text-neon-cyan/60 uppercase tracking-wider mt-0.5">{t.mafia.saved}</p>
                 </div>
               )}
               <div
@@ -72,7 +71,7 @@ export function NightSummaryOverlay({ summary, onDismiss }: Props) {
                 <p className="font-mono text-[12px] uppercase tracking-wider mt-0.5"
                   style={{ color: summary.eliminated.length > 0 ? 'rgba(255,60,80,0.5)' : 'rgba(255,255,255,0.25)' }}
                 >
-                  eliminated
+                  {t.mafia.died}
                 </p>
               </div>
             </div>
@@ -91,11 +90,11 @@ export function NightSummaryOverlay({ summary, onDismiss }: Props) {
 
             {summary.eliminated.length === 0 && (
               <p className="font-mono text-[11px] text-white/30 text-center py-1">
-                {summary.saved ? 'A protected soul survived.' : 'The night passed quietly.'}
+                {summary.saved ? t.mafia.someoneSaved : t.mafia.quietNight}
               </p>
             )}
 
-            <p className="font-mono text-[12px] text-white/15 text-center mt-2">tap to dismiss</p>
+            <p className="font-mono text-[12px] text-white/15 text-center mt-2">{t.mafia.tapContinue}</p>
           </div>
         </motion.div>
       )}

@@ -4,6 +4,7 @@ import { PlayerPublic, Phase, RoleKey } from '@/types/index';
 import { Avatar } from '@/components/ui/Avatar';
 import { ModBadge } from '@/components/ui/ModBadge';
 import { useGameStore } from '@/store/gameStore';
+import { useT } from '@/store/langStore';
 import { PlayerName } from '@/components/ui/PlayerName';
 
 interface Props {
@@ -17,15 +18,6 @@ interface Props {
   /** Tall rows, for lists where a tap acts at once. */
   large?: boolean;
 }
-
-const ROLE_LABELS: Record<RoleKey, string> = {
-  mafia: 'Mafia', citizen: 'Citizen', sheriff: 'Sheriff', doctor: 'Doctor',
-  don: 'Don', maniac: 'Maniac', jester: 'Jester', bodyguard: 'Bodyguard',
-  spy: 'Fortune Teller', escort: 'Escort', vigilante: 'Vigilante',
-  cult_leader: 'Cult Leader', cultist: 'Cultist',
-  veteran: 'Veteran', tracker: 'Tracker', arsonist: 'Arsonist', mayor: 'Mayor',
-  yakuza: 'Yakuza', shogun: 'Shogun', vampire: 'Vampire', werewolf: 'Werewolf', santa: 'Santa',
-};
 
 const ROLE_COLORS: Record<RoleKey, string> = {
   mafia: 'text-neon-pink', don: 'text-neon-pink',
@@ -42,6 +34,8 @@ const ROLE_COLORS: Record<RoleKey, string> = {
 export function PlayerList({ players, phase, onSelectTarget, selectableIds, selectedId, showVotes, currentSpeakerId, large }: Props) {
   const myPlayerId = useGameStore(s => s.myPlayerId);
   const isNight = phase === 'night';
+  const t = useT();
+  const roleNames = t.game.roles as Record<string, string>;
 
   return (
     <div className={clsx(
@@ -110,14 +104,14 @@ export function PlayerList({ players, phase, onSelectTarget, selectableIds, sele
                     !player.isAlive ? 'line-through text-white/40' : 'text-white',
                   )}>
                     {!player.isAlive && !player.isSpectator && '💀 '}<PlayerName profileId={player.profileId} name={player.name} />
-                    {isMe && <span className="text-neon-purple text-[12px] ml-0.5">(you)</span>}
+                    {isMe && <span className="text-neon-purple text-[12px] ml-0.5">({t.mafia.you})</span>}
                   </span>
                   {player.isModerator && player.moderatorLevel && (
                     <ModBadge level={player.moderatorLevel} size="xs" />
                   )}
                   {isSpeaking && (
                     <span className="text-[12px] font-mono font-bold text-neon-green bg-neon-green/10 px-1 rounded flex-shrink-0">
-                      🎤 SPEAKING
+                      🎤
                     </span>
                   )}
                 </div>
@@ -125,18 +119,14 @@ export function PlayerList({ players, phase, onSelectTarget, selectableIds, sele
                 <div className="flex items-center gap-1 mt-0.5 flex-wrap">
                   {player.role && (
                     <span className={clsx('text-[12px] font-mono', ROLE_COLORS[player.role])}>
-                      {ROLE_LABELS[player.role]}
+                      {roleNames[player.role] ?? player.role}
                     </span>
                   )}
                   {!player.isConnected && (
-                    <span className="text-[12px] text-white/30">dc</span>
+                    <span className="text-[12px] text-white/30">{t.mafia.reconnecting}</span>
                   )}
-                  {phase === 'night' && player.isAlive && (
-                    isMe
-                      ? (player.hasActed
-                        ? <span className="text-[12px] text-neon-green font-bold bg-neon-green/10 px-1 rounded">✓ done</span>
-                        : <span className="text-[12px] text-neon-purple/50 animate-pulse">…</span>)
-                      : <span className="text-[12px] text-neon-purple/50 animate-pulse">…</span>
+                  {phase === 'night' && player.isAlive && isMe && player.hasActed && (
+                    <span className="text-[12px] text-neon-green font-bold bg-neon-green/10 px-1 rounded">✓ {t.mafia.acted}</span>
                   )}
                 </div>
               </div>

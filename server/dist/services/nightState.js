@@ -1,7 +1,8 @@
 import { getRole } from './roleService.js';
 import { isFullMoon } from './halloween.js';
 import { santaState } from './newYear.js';
-export const canRetarget = (role) => role === 'mafia' || role === 'don' || role === 'doctor' || role === 'maniac';
+const RETARGET = new Set(['mafia', 'don', 'doctor', 'maniac', 'arsonist', 'vampire', 'werewolf', 'yakuza']);
+export const canRetarget = (role) => !!role && RETARGET.has(role);
 const locks = new WeakMap();
 /** Skip presses of this night. Tied to the night's own action store, so none carries over. */
 export function lockedTonight(room) {

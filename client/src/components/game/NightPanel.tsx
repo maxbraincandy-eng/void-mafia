@@ -89,7 +89,7 @@ export function NightPanel() {
   const roleDesc = nightRoleDesc[role ?? ''] ?? t.game.night.actionDefault;
 
   const mine = room.myNight ?? null;
-  const changeable = mine?.changeable ?? (role === 'mafia' || role === 'don' || role === 'doctor' || role === 'maniac');
+  const changeable = mine?.changeable ?? ['mafia', 'don', 'doctor', 'maniac', 'arsonist', 'vampire', 'werewolf', 'yakuza'].includes(role ?? '');
   const done = mine?.done ?? hasActed;
   const targetId = mine?.targetId ?? null;
   const targetName = targetId === myPlayer.id && role === 'veteran' ? tn.alerted
@@ -209,7 +209,7 @@ export function NightPanel() {
       {(role === 'mafia' || role === 'don') && allMafiaTeammates.length > 0 && (
         <div className="p-3 rounded-xl border border-pink-500/30 bg-pink-950/20 space-y-1.5">
           <p className="text-[12px] font-mono text-pink-400/60 uppercase tracking-widest">
-            Team Kill — {allVotesSame && mafiaVoteTargets.length > 0 ? '✓ Agreed' : mafiaVoteTargets.length > 0 ? '⚠ Disagreement' : 'Waiting…'}
+            {t.mafia.teamPick} — {allVotesSame && mafiaVoteTargets.length > 0 ? `✓ ${t.mafia.agreed}` : mafiaVoteTargets.length > 0 ? `⚠ ${t.mafia.disagree}` : t.mafia.waiting}
           </p>
           {allMafiaTeammates.map(tm => {
             const vote = room.mafiaVotes?.[tm.id];
@@ -224,7 +224,7 @@ export function NightPanel() {
           })}
           {myMafiaVote?.targetName && (
             <div className="flex items-center justify-between text-xs font-mono border-t border-pink-500/20 pt-1.5 mt-1">
-              <span className="text-pink-300/60">You</span>
+              <span className="text-pink-300/60">{t.mafia.you}</span>
               <span className="text-white/70">→ {myMafiaVote.targetName}{myMafiaVote.locked ? ' 🔒' : ''}</span>
             </div>
           )}
@@ -233,8 +233,8 @@ export function NightPanel() {
 
       {yakuzaShogunInfo && (
         <div className="p-3 rounded-xl border border-red-500/30 bg-red-950/20">
-          <p className="text-[12px] font-mono text-red-400/60 uppercase tracking-widest mb-0.5">Your Ally</p>
-          <p className="text-sm font-bold text-red-400">⚔️ Shogun: {yakuzaShogunInfo.name}</p>
+          <p className="text-[12px] font-mono text-red-400/60 uppercase tracking-widest mb-0.5">{t.mafia.yourAlly}</p>
+          <p className="text-sm font-bold text-red-400">⚔️ {(t.game.roles as Record<string, string>).shogun}: {yakuzaShogunInfo.name}</p>
         </div>
       )}
 

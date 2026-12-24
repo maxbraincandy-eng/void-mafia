@@ -1,3 +1,4 @@
+import { useT } from '@/store/langStore';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
@@ -93,7 +94,7 @@ const TEAM_ROLE_COLOR: Record<string, { bg: string; border: string; text: string
 function RoleChip({ role, team }: { role: RoleKey; team: string | null }) {
   const c = TEAM_ROLE_COLOR[team ?? ''] ?? TEAM_ROLE_COLOR.town;
   const icon = ROLE_ICONS[role];
-  const label = role.replace(/_/g, ' ').toUpperCase();
+  const label = (useT().game.roles as Record<string, string>)[role] ?? role.replace(/_/g, ' ');
   return (
     <div
       className="flex items-center gap-1 px-2 py-1 rounded-lg font-mono font-bold text-[12px] tracking-widest uppercase"
@@ -119,7 +120,7 @@ function RoleChip({ role, team }: { role: RoleKey; team: string | null }) {
 function OwnRoleChip({ role, team }: { role: RoleKey; team: string | null }) {
   const c = TEAM_ROLE_COLOR[team ?? ''] ?? TEAM_ROLE_COLOR.town;
   const icon = ROLE_ICONS[role];
-  const label = role.replace(/_/g, ' ').toUpperCase();
+  const label = (useT().game.roles as Record<string, string>)[role] ?? role.replace(/_/g, ' ');
   const imgSrc = ROLE_CARD_IMAGES[role];
   return (
     <div
@@ -254,6 +255,7 @@ function SpeakerHero({ player, isMe, isAlly, speakerIndex, totalSpeakers, voice 
   totalSpeakers: number;
   voice?: TileVoice;
 }) {
+  const t = useT();
   const initials = initialsOf(player.name);
   const isSpeaking = isMe
     ? (voice?.isLocalSpeaking && !voice?.isMuted)
@@ -441,7 +443,7 @@ function SpeakerHero({ player, isMe, isAlly, speakerIndex, totalSpeakers, voice 
               >
                 <span>{hasRemoteVideo ? '📹' : '📷'}</span>
                 <span style={{ color: hasRemoteVideo ? '#00e5ff' : 'rgba(255,255,255,0.3)' }}>
-                  {hasRemoteVideo ? 'cam on' : 'cam off'}
+                  {hasRemoteVideo ? t.mafia.camOn : t.mafia.camOff}
                 </span>
               </div>
               {isSpeaking && (
@@ -460,7 +462,7 @@ function SpeakerHero({ player, isMe, isAlly, speakerIndex, totalSpeakers, voice 
       {/* Label below card */}
       <div className="text-center space-y-0.5">
         <p className="text-xs font-mono uppercase tracking-widest" style={{ color: isMe ? '#a78bfa' : '#00e5ff', opacity: 0.75 }}>
-          {isMe ? '🎤 your turn to speak' : '🎤 speaking now'}
+          {isMe ? `🎤 ${t.mafia.yourTurnSpeak}` : `🎤 ${t.mafia.speakingNow}`}
         </p>
         <p className="text-[12px] font-mono text-white/25">{speakerIndex + 1} / {totalSpeakers}</p>
       </div>
@@ -499,6 +501,7 @@ function PlayerCard({
   isOnTrial?: boolean;
   onClick: () => void;
 }) {
+  const t = useT();
   const dead = !player.isAlive && !player.isSpectator;
   const isDisconnected = !dead && player.isConnected === false;
   const isVoting = phase === 'voting';
@@ -722,7 +725,7 @@ function PlayerCard({
                   : voice.isMuted
                     ? { background: 'rgba(255,45,85,0.2)', border: '1px solid rgba(255,45,85,0.55)', color: '#ff6677' }
                     : { background: 'rgba(0,255,136,0.15)', border: '1px solid rgba(0,255,136,0.45)', color: '#00ff88' }}
-                title={voice.micLocked ? 'Mic locked' : voice.isMuted ? 'Unmute' : 'Mute'}
+                title={voice.micLocked ? t.mafia.micLocked : voice.isMuted ? t.mafia.unmute : t.mafia.mute}
               >
                 {voice.micLocked ? '🔒' : voice.isMuted ? '🔇' : '🎙'}
               </button>
@@ -732,7 +735,7 @@ function PlayerCard({
                 style={voice.cameraOn
                   ? { background: 'rgba(0,229,255,0.15)', border: '1px solid rgba(0,229,255,0.45)', color: '#00e5ff' }
                   : { background: 'rgba(0,0,0,0.5)', border: '1px solid rgba(255,255,255,0.2)', color: 'rgba(255,255,255,0.55)' }}
-                title={voice.cameraOn ? 'Camera off' : 'Camera on'}
+                title={voice.cameraOn ? t.mafia.camOff : t.mafia.camOn}
               >
                 {voice.cameraOn ? '📹' : '📷'}
               </button>

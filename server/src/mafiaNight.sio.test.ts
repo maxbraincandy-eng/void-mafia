@@ -18,6 +18,7 @@ const skip = url ? false : 'set LIVE_TEST_DATABASE_URL to run the mafia night te
 if (url) process.env.DATABASE_URL = url;
 
 let http: HttpServer;
+let server: Server;
 let port: number;
 let rooms: typeof import('./services/roomService.js');
 let roles: typeof import('./services/roleService.js');
@@ -31,7 +32,8 @@ before(async () => {
   await db.initializeDatabase();
   setDbReady(true);
   http = createServer();
-  attachSocketHandlers(new Server(http) as any);
+  server = new Server(http);
+  attachSocketHandlers(server as any);
   await new Promise<void>(r => http.listen(0, () => r()));
   port = (http.address() as { port: number }).port;
 });
@@ -229,6 +231,99 @@ test('paused: the night does not close until the game resumes', { skip, timeout:
   assert.equal(room.phase, 'night');
   await ok(seats[0]!, 'game:pause');
   await until('closes after resume', () => room.phase !== 'night', 5000);
+  close(seats);
+});
+
+test('the dawn summary does not count night actions', { skip, timeout: 40_000 }, async () => {
+  const { room, seats } = await game(['mafia', 'sheriff', 'citizen', 'citizen', 'citizen']);
+  await ok(seats[0]!, 'game:night_skip', {});
+  await ok(seats[1]!, 'game:action', { targetId: seats[0]!.p.id });
+  await until('dawn', () => room.phase !== 'night', 5000);
+  await until('summary', () => !!seats[2]!.got['game:night_summary']);
+  assert.deepEqual(Object.keys(seats[2]!.got['game:night_summary']![0]).sort(), ['day', 'eliminated', 'saved']);
+  close(seats);
+});
+
+test('a moderator removes a player mid-game: out, no way back, winner judged again', { skip, timeout: 60_000 }, async () => {
+  const { sql } = await import('./db.js');
+  const modId = `mn${Date.now().toString(36)}`;
+  await sql`INSERT INTO players (id, username, avatar, joined_at, last_seen_at, is_moderator, moderator_level, public_id)
+    VALUES (${modId}, ${modId}, 'x', ${Date.now()}, ${Date.now()}, 1, 'moderator', ${1_900_000_000 + Math.floor(Math.random() * 90_000_000)})`;
+  const { room, seats } = await game(['mafia', 'sheriff', 'citizen', 'citizen', 'citizen', 'mafia']);
+  const [host, sheriff, c1, , , m2] = seats as [Seat, Seat, Seat, Seat, Seat, Seat];
+  server.sockets.sockets.get(sheriff.s.id!)!.data.profileId = modId;
+
+  await ok(sheriff, 'room:kick', { playerId: c1.p.id });
+  assert.equal(c1.p.isAlive, false);
+  assert.ok(c1.got['kicked']);
+  const back = await socketFor();
+  const r = await send(back.s, 'room:join', { code: room.code, name: c1.name });
+  assert.equal(r.ok, false);
+  assert.match(r.error!, /გაგაძევა/);
+  assert.equal((await send(back.s, 'room:join', { code: room.code, name: c1.name, joinMode: 'spectator' })).ok, false);
+
+  // The host is removed: the role passes on, the game goes on.
+  await ok(sheriff, 'room:kick', { playerId: host.p.id });
+  assert.notEqual(room.hostId, host.p.id);
+  assert.equal(room.players.get(room.hostId)!.isHost, true);
+  assert.equal(room.phase, 'night');
+
+  // The last mafia member is removed: the town has won.
+  await ok(sheriff, 'room:kick', { playerId: m2.p.id });
+  await until('over', () => !!sheriff.got['game:over']);
+  assert.equal(sheriff.got['game:over']![0].winner, 'town');
+  back.s.disconnect();
+  close(seats);
+});
+
+test('the host leaving a running game hands the role on; the room closes only when nobody is left', { skip, timeout: 90_000 }, async () => {
+  const { room, seats } = await game(['mafia', 'sheriff', 'citizen', 'citizen', 'citizen']);
+  const [host, b, c, d, e] = seats as [Seat, Seat, Seat, Seat, Seat];
+  await ok(host, 'room:leave');
+  await until('passed on', () => room.hostId === b.p.id);
+  assert.equal(rooms.getRoom(room.id), room);
+
+  // A dropped host keeps the role through the grace, then loses it.
+  b.s.disconnect();
+  await sleep(5000);
+  assert.equal(room.hostId, b.p.id, 'still inside the grace');
+  await until('passed on after the grace', () => room.hostId !== b.p.id, 32_000);
+  assert.equal(room.hostId, c.p.id);
+
+  d.s.disconnect(); e.s.disconnect();
+  await ok(c, 'room:leave');
+  await until('closed', () => !rooms.getRoom(room.id), 5000);
+  close(seats);
+});
+
+test('three quiet cycles end in a draw that everyone is told about', { skip, timeout: 60_000 }, async () => {
+  const { room, seats } = await game(['mafia', 'sheriff', 'citizen', 'citizen']);
+  const host = seats[0]!;
+  for (let cycle = 0; cycle < 3; cycle++) {
+    assert.equal(room.phase, 'night');
+    for (let i = 0; i < 30 && (room.phase as string) !== 'night'; i++) await ok(host, 'game:skip');
+    await ok(host, 'game:skip');                       // night → day
+    for (let i = 0; i < 30 && !['night', 'game_over'].includes(room.phase); i++) await ok(host, 'game:skip');
+  }
+  assert.equal(room.phase, 'game_over');
+  await until('over', () => !!host.got['game:over']);
+  assert.equal(host.got['game:over']![0].winner, 'draw');
+  assert.equal(host.got['game:over']![0].reason, 'quiet');
+  assert.ok((host.got['chat:new'] ?? []).some(m => String(m.text).includes('ფრე')));
+  close(seats);
+});
+
+test('don mode: the Sheriff checking does not cut the step short', { skip, timeout: 40_000 }, async () => {
+  const { room, seats } = await game(['don', 'sheriff', 'citizen', 'citizen']);
+  const sheriff = seats[1]!;
+  room.settings.donMode = true;
+  room.donModeState = { mafiaKillVotes: {}, tieCandidates: [], defenseQueue: [] } as any;
+  const { setPhase } = await import('./services/gameService.js');
+  setPhase(room, 'sheriff_check');
+  await ok(sheriff, 'game:sheriff_check', { targetId: seats[0]!.p.id });
+  await until('answer', () => !!sheriff.got['game:sheriff_check_result']);
+  await sleep(1500);
+  assert.equal(room.phase, 'sheriff_check');
   close(seats);
 });
 

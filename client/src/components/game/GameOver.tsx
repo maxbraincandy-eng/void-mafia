@@ -4,6 +4,8 @@ import { GameOverResult, RoleKey, Team } from '@/types/index';
 import { Button } from '@/components/ui/Button';
 import { useGameStore } from '@/store/gameStore';
 import { useT } from '@/store/langStore';
+import type { T } from '@/i18n/translations';
+import '@/components/mafia/mafia.css';
 import { ConfettiEffect } from './ConfettiEffect';
 import { XPToast } from '@/components/ui/XPToast';
 import { LevelMilestoneOverlay } from '@/components/ui/LevelMilestoneOverlay';
@@ -71,12 +73,12 @@ const ROLE_COLORS: Record<RoleKey, string> = {
   yakuza: 'text-red-400', shogun: 'text-red-300',
 };
 
-const TEAM_CONFIG: Record<Team, { label: string; color: string; border: string; bg: string; glow: string }> = {
-  mafia:   { label: 'MAFIA',   color: 'text-neon-pink',    border: 'border-neon-pink/20',    bg: 'bg-neon-pink/5',    glow: '#ff00cc' },
-  town:    { label: 'TOWN',    color: 'text-neon-cyan',    border: 'border-neon-cyan/20',    bg: 'bg-neon-cyan/5',    glow: '#00f5ff' },
-  neutral: { label: 'NEUTRAL', color: 'text-neon-purple',  border: 'border-neon-purple/20',  bg: 'bg-neon-purple/5',  glow: '#9b00ff' },
-  cult:    { label: 'CULT',    color: 'text-fuchsia-400',  border: 'border-fuchsia-400/20',  bg: 'bg-fuchsia-400/5',  glow: '#c026d3' },
-  yakuza:  { label: 'YAKUZA',  color: 'text-red-400',      border: 'border-red-500/20',      bg: 'bg-red-950/10',     glow: '#ef4444' },
+const TEAM_CONFIG: Record<Team, { color: string; border: string; bg: string; glow: string }> = {
+  mafia:   { color: 'text-neon-pink',    border: 'border-neon-pink/20',    bg: 'bg-neon-pink/5',    glow: '#ff00cc' },
+  town:    { color: 'text-neon-cyan',    border: 'border-neon-cyan/20',    bg: 'bg-neon-cyan/5',    glow: '#00f5ff' },
+  neutral: { color: 'text-neon-purple',  border: 'border-neon-purple/20',  bg: 'bg-neon-purple/5',  glow: '#9b00ff' },
+  cult:    { color: 'text-fuchsia-400',  border: 'border-fuchsia-400/20',  bg: 'bg-fuchsia-400/5',  glow: '#c026d3' },
+  yakuza:  { color: 'text-red-400',      border: 'border-red-500/20',      bg: 'bg-red-950/10',     glow: '#ef4444' },
 };
 
 interface MVPBadge {
@@ -89,22 +91,22 @@ interface MVPBadge {
 
 type PlayerEntry = { id: string; name: string; role: RoleKey; team: Team; survived: boolean };
 
-function computeMVPBadges(players: PlayerEntry[], result: GameOverResult): MVPBadge[] {
+function computeMVPBadges(players: PlayerEntry[], result: GameOverResult, tm: T['mafia']): MVPBadge[] {
   const badges: MVPBadge[] = [];
   const mafiaTeam = players.filter(p => p.team === 'mafia');
   const survivingMafia = mafiaTeam.filter(p => p.survived);
 
   if (survivingMafia.length === 1 && mafiaTeam.length > 1) {
     badges.push({
-      icon: '◆', title: 'Last Standing',
-      description: 'Final mafia member alive',
+      icon: '◆', title: tm.mvpLast,
+      description: tm.mvpLastD,
       playerName: survivingMafia[0].name, color: 'text-neon-pink',
     });
   }
   if (result.winner === 'town' && survivingMafia.length === 0) {
     badges.push({
-      icon: '✦', title: 'Perfect Sweep',
-      description: 'Town eliminated every mafia', color: 'text-neon-cyan',
+      icon: '✦', title: tm.mvpSweep,
+      description: tm.mvpSweepD, color: 'text-neon-cyan',
     });
   }
   const townHero = players.find(
@@ -112,8 +114,8 @@ function computeMVPBadges(players: PlayerEntry[], result: GameOverResult): MVPBa
   );
   if (townHero) {
     badges.push({
-      icon: '★', title: 'Town Hero',
-      description: 'Led town to victory',
+      icon: '★', title: tm.mvpHero,
+      description: tm.mvpHeroD,
       playerName: townHero.name, color: 'text-blue-400',
     });
   }
@@ -123,16 +125,16 @@ function computeMVPBadges(players: PlayerEntry[], result: GameOverResult): MVPBa
     const wolf = neutralSurvivor.role === 'werewolf';
     badges.push({
       icon: vamp ? '🧛' : wolf ? '🐺' : '∞',
-      title: vamp ? 'Creature of the Night' : 'Lone Wolf',
-      description: vamp ? 'Outlived the town' : wolf ? 'Outlasted every full moon' : 'Survived as a neutral',
+      title: vamp ? tm.mvpNight : tm.mvpWolf,
+      description: vamp ? tm.mvpNightD : wolf ? tm.mvpWolfD : tm.mvpSoloD,
       playerName: neutralSurvivor.name, color: vamp ? 'text-red-400' : wolf ? 'text-amber-300' : 'text-neon-purple',
     });
   }
   const cultLeader = players.find(p => p.role === 'cult_leader' && p.survived);
   if (cultLeader && result.winner === 'cult') {
     badges.push({
-      icon: '⛤', title: 'Cult Rises',
-      description: 'Spread the cult to victory',
+      icon: '⛤', title: tm.mvpCult,
+      description: tm.mvpCultD,
       playerName: cultLeader.name, color: 'text-fuchsia-400',
     });
   }
@@ -236,7 +238,7 @@ export function GameOver({ result }: Props) {
     mafia:   { label: t.game.gameOver.mafiaWins, color: 'text-neon-pink',   glowColor: '#ff00cc', symbol: '◆' },
     neutral: { label: t.game.gameOver.soloWin,   color: 'text-neon-purple', glowColor: '#9b00ff', symbol: '∞' },
     cult:    { label: t.game.gameOver.cultWins,  color: 'text-fuchsia-400', glowColor: '#c026d3', symbol: '⛤' },
-    yakuza:  { label: 'Yakuza Wins',             color: 'text-red-400',     glowColor: '#ef4444', symbol: '龍' },
+    yakuza:  { label: t.mafia.yakuzaWins,           color: 'text-red-400',     glowColor: '#ef4444', symbol: '龍' },
   };
 
   const cfg = WINNER_CONFIG[result.winner];
@@ -269,18 +271,21 @@ export function GameOver({ result }: Props) {
     const alive = players.filter(p => result.winnerIds ? result.winnerIds.includes(p.id) : p.survived);
     const v = alive.some(p => p.role === 'vampire');
     const w = alive.some(p => p.role === 'werewolf');
+    if (alive.length && alive.every(p => p.role === 'maniac')) return { label: t.mafia.maniacWins, color: 'text-neon-purple', glowColor: '#9b00ff', symbol: '∞' };
     if (v && w) return { label: 'მონსტრების გამარჯვება', color: 'text-orange-400', glowColor: '#ff6a1f', symbol: '🎃' };
     if (v) return { label: 'ვამპირის გამარჯვება', color: 'text-red-400', glowColor: '#ff2d55', symbol: '🧛' };
     if (w) return { label: 'მაქციას გამარჯვება', color: 'text-amber-300', glowColor: '#ffb347', symbol: '🐺' };
     return cfg;
-  }, [result.winner, result.winnerIds, players, cfg]);
+  }, [result.winner, result.winnerIds, players, cfg, t]);
 
   const myData = myPlayerId ? result.allRoles[myPlayerId] : null;
   // A solo ending names its winners; a faction wins as a team.
   const iWon = result.winnerIds
     ? !!myPlayerId && result.winnerIds.includes(myPlayerId)
     : myData?.team === result.winner;
-  const mvpBadges = useMemo(() => computeMVPBadges(players, result), [players, result]);
+  const mvpBadges = useMemo(() => computeMVPBadges(players, result, t.mafia), [players, result, t]);
+
+  const teamLabel: Record<Team, string> = { mafia: t.mafia.teamMafia, town: t.mafia.teamTown, neutral: t.mafia.teamNeutral, cult: t.mafia.teamCult, yakuza: t.mafia.teamYakuza };
 
   const roleLabel = (role: RoleKey) =>
     (t.game.roles as Record<string, string>)[role] ?? role;
@@ -289,7 +294,8 @@ export function GameOver({ result }: Props) {
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      className="fixed inset-0 z-50 overflow-hidden"
+      className="fixed inset-0 z-50 overflow-hidden vmf-game"
+      data-testid="game-over"
     >
       <div className="absolute inset-0 bg-black" />
 
@@ -311,17 +317,17 @@ export function GameOver({ result }: Props) {
               transition={{ delay: 0.3 }}
               className="font-mono text-xs text-white/35 uppercase tracking-widest mb-2"
             >
-              The mafia was...
+              {t.mafia.mafiaWas}
             </motion.p>
 
             <motion.h1
               initial={{ opacity: 0, scale: 0.85 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ delay: 0.5, type: 'spring', stiffness: 180, damping: 16 }}
-              className="font-display text-5xl font-bold text-neon-pink tracking-widest mb-8"
-              style={{ textShadow: '0 0 40px #ff00cc, 0 0 80px #ff00cc40' }}
+              className="font-display font-bold text-neon-pink mb-8 text-center max-w-full"
+              style={{ fontSize: 'clamp(28px, 10vw, 44px)', textShadow: '0 0 40px #ff00cc, 0 0 80px #ff00cc40' }}
             >
-              {mafiaPlayers.length === 0 ? 'NOBODY' : 'UNMASKED'}
+              {mafiaPlayers.length === 0 ? t.mafia.nobody : t.mafia.unmasked}
             </motion.h1>
 
             <div className="w-full max-w-xs space-y-3">
@@ -373,7 +379,7 @@ export function GameOver({ result }: Props) {
                 transition={{ delay: 0.15 }}
                 className="font-display text-2xl font-bold text-white/80 tracking-widest uppercase text-center mt-8 mb-1"
               >
-                Role Reveal
+                {t.mafia.rolesTitle}
               </motion.h1>
               <motion.p
                 initial={{ opacity: 0 }}
@@ -381,7 +387,7 @@ export function GameOver({ result }: Props) {
                 transition={{ delay: 0.25 }}
                 className="text-white/25 font-mono text-xs uppercase tracking-widest text-center mb-6"
               >
-                Every secret exposed
+                {t.mafia.rolesSub}
               </motion.p>
 
               <div className="grid grid-cols-3 gap-2">
@@ -440,7 +446,8 @@ export function GameOver({ result }: Props) {
                 {/* Long Georgian titles ran off both edges at text-4xl with the
                     widest tracking; they get a size that fits the screen. */}
                 <h1
-                  className={`font-display font-bold uppercase px-3 ${shown.label.length > 14 ? 'tracking-wide' : 'text-4xl tracking-widest'} ${shown.color}`}
+                  data-testid="game-over-winner"
+                  className={`font-display font-bold px-3 ${shown.label.length > 14 ? 'tracking-wide' : 'text-4xl tracking-widest'} ${shown.color}`}
                   style={{
                     textShadow: `0 0 24px ${shown.glowColor}`,
                     ...(shown.label.length > 14 ? { fontSize: 'clamp(22px, 7.5vw, 34px)', lineHeight: 1.15 } : {}),
@@ -448,8 +455,8 @@ export function GameOver({ result }: Props) {
                 >
                   {shown.label}
                 </h1>
-                <p className="text-white/30 font-mono text-[11px] mt-1 uppercase tracking-widest">
-                  {t.game.gameOver.gameIsOver}
+                <p className="text-white/70 text-[13px] font-bold mt-1">
+                  {result.reason === 'quiet' ? t.mafia.drawQuiet : t.game.gameOver.gameIsOver}
                 </p>
               </motion.div>
 
@@ -541,12 +548,12 @@ export function GameOver({ result }: Props) {
                     <div key={team}>
                       <div className="flex items-center gap-2 mb-2">
                         <span className={`text-[12px] font-display font-bold tracking-widest uppercase ${tc.color}`}>
-                          {tc.label}
+                          {teamLabel[team]}
                         </span>
                         <div className="flex-1 h-px bg-white/6" />
                         <span className="text-[12px] font-mono text-white/25">{aliveCount}/{group.length}</span>
                       </div>
-                      <div className="grid grid-cols-2 gap-1.5">
+                      <div className="grid grid-cols-2 max-[359px]:grid-cols-1 gap-1.5">
                         {group.map((p, i) => (
                           <motion.div
                             key={p.id}
@@ -570,7 +577,7 @@ export function GameOver({ result }: Props) {
                               <p className="text-[11px] font-semibold text-white truncate leading-tight">
                                 {p.name}
                                 {p.id === myPlayerId && (
-                                  <span className="text-[12px] text-white/30 font-mono ml-1">you</span>
+                                  <span className="text-[12px] text-white/30 font-mono ml-1">{t.mafia.you}</span>
                                 )}
                               </p>
                               <p className={`text-[12px] font-mono ${ROLE_COLORS[p.role]}`}>{roleLabel(p.role)}</p>
@@ -593,10 +600,10 @@ export function GameOver({ result }: Props) {
                   animate={{ opacity: 1 }}
                   transition={{ delay: 0.42 }}
                   onClick={() => setPhase('timeline')}
-                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-white/8 bg-white/3 hover:bg-white/6 hover:border-white/15 transition-colors font-mono text-[11px] text-white/35 hover:text-white/55 uppercase tracking-widest"
+                  className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-xl border border-white/8 bg-white/3 hover:bg-white/6 hover:border-white/15 transition-colors font-mono text-[11px] text-white/35 hover:text-white/55 uppercase tracking-widest"
                 >
                   <span className="font-mono">◈</span>
-                  <span>View Game Timeline</span>
+                  <span>{t.mafia.timeline}</span>
                 </motion.button>
               )}
 
@@ -608,7 +615,7 @@ export function GameOver({ result }: Props) {
                 className="space-y-2"
               >
                 {amHost ? (
-                  <Button variant="primary" fullWidth loading={isLoading} onClick={() => restartGame()}>
+                  <Button variant="primary" fullWidth loading={isLoading} data-testid="game-over-again" onClick={() => restartGame()}>
                     {t.game.gameOver.backToLobby}
                   </Button>
                 ) : (
@@ -629,7 +636,8 @@ export function GameOver({ result }: Props) {
                     <button
                       disabled={isLoading}
                       onClick={() => leaveRoom()}
-                      className="w-full text-[12px] font-mono text-white/18 hover:text-neon-red/55 py-1.5 transition-colors disabled:opacity-30"
+                      data-testid="game-over-leave"
+                      className="w-full min-h-[44px] text-[13px] font-bold text-white/60 hover:text-neon-red/80 transition-colors disabled:opacity-30"
                     >
                       {t.game.gameOver.leaveRoom}
                     </button>
@@ -654,13 +662,13 @@ export function GameOver({ result }: Props) {
               <div className="flex items-center gap-3 mb-6">
                 <button
                   onClick={() => setPhase('highlights')}
-                  className="flex items-center gap-1.5 text-white/30 hover:text-white/60 font-mono text-xs transition-colors"
+                  className="min-h-[44px] pr-3 flex items-center gap-1.5 text-white/60 hover:text-white/80 font-mono text-[13px] transition-colors"
                 >
-                  ← Back
+                  ← {t.mafia.back}
                 </button>
                 <div className="flex-1" />
                 <h1 className="font-display text-xl font-bold text-white/70 tracking-widest uppercase">
-                  Game Timeline
+                  {t.mafia.timeline}
                 </h1>
                 <div className="flex-1" />
               </div>
@@ -670,7 +678,7 @@ export function GameOver({ result }: Props) {
                 if (timeline.length === 0) {
                   return (
                     <p className="text-center text-white/25 font-mono text-sm py-8">
-                      No timeline data available.
+                      {t.mafia.noTimeline}
                     </p>
                   );
                 }
@@ -693,7 +701,7 @@ export function GameOver({ result }: Props) {
                       >
                         <div className="flex items-center gap-2 mb-3">
                           <span className="text-[12px] font-display font-bold tracking-widest uppercase text-white/30">
-                            Day {day}
+                            {t.mafia.dayN.replace('{n}', String(day))}
                           </span>
                           <div className="flex-1 h-px bg-white/8" />
                         </div>
@@ -724,15 +732,15 @@ export function GameOver({ result }: Props) {
                                         )}
                                       </div>
                                       <p className="text-[12px] font-mono text-white/35 mt-0.5">
-                                        Killed at night
+                                        {t.mafia.killedNight}
                                         {ev.killerRole && (
-                                          <span> by {killerIcon} {roleLabel(ev.killerRole)}</span>
+                                          <span> · {killerIcon} {roleLabel(ev.killerRole)}</span>
                                         )}
                                       </p>
                                     </div>
                                     {ev.victimTeam && (
                                       <span className={`text-[12px] font-mono shrink-0 ${TEAM_CONFIG[ev.victimTeam]?.color ?? 'text-white/30'}`}>
-                                        {TEAM_CONFIG[ev.victimTeam]?.label}
+                                        {teamLabel[ev.victimTeam]}
                                       </span>
                                     )}
                                   </div>
@@ -753,8 +761,8 @@ export function GameOver({ result }: Props) {
                                     <span className="text-base font-mono text-white/30 shrink-0">◑</span>
                                     <p className="text-sm font-mono text-white/45">
                                       {ev.doctorSaved
-                                        ? 'Someone was saved by the doctor'
-                                        : 'Night passed peacefully'}
+                                        ? t.mafia.someoneSaved
+                                        : t.mafia.quietNight}
                                     </p>
                                   </div>
                                 </motion.div>
@@ -784,12 +792,12 @@ export function GameOver({ result }: Props) {
                                         )}
                                       </div>
                                       <p className="text-[12px] font-mono text-white/35 mt-0.5">
-                                        Eliminated by vote
+                                        {t.mafia.votedOut}
                                       </p>
                                     </div>
                                     {ev.victimTeam && (
                                       <span className={`text-[12px] font-mono shrink-0 ${TEAM_CONFIG[ev.victimTeam]?.color ?? 'text-white/30'}`}>
-                                        {TEAM_CONFIG[ev.victimTeam]?.label}
+                                        {teamLabel[ev.victimTeam]}
                                       </span>
                                     )}
                                   </div>
@@ -818,7 +826,7 @@ export function GameOver({ result }: Props) {
                                   <div className="flex items-center gap-3">
                                     <span className="text-base font-mono text-white/30 shrink-0">⚖</span>
                                     <p className="text-sm font-mono text-white/45">
-                                      Vote ended in a tie — no elimination
+                                      {t.mafia.tie}
                                     </p>
                                   </div>
                                 </motion.div>
@@ -842,9 +850,9 @@ export function GameOver({ result }: Props) {
               >
                 <button
                   onClick={() => setPhase('highlights')}
-                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-white/10 bg-white/4 hover:bg-white/8 hover:border-white/20 transition-colors font-mono text-xs text-white/40 hover:text-white/60 uppercase tracking-widest"
+                  className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-xl border border-white/10 bg-white/4 hover:bg-white/8 hover:border-white/20 transition-colors font-mono text-xs text-white/40 hover:text-white/60 uppercase tracking-widest"
                 >
-                  ← Back to Results
+                  ← {t.mafia.backResults}
                 </button>
               </motion.div>
             </div>

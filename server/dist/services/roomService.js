@@ -733,6 +733,32 @@ export function setPlayerAvatarUrl(room, profileId, avatarUrl) {
  * terminate) and the next start go through here: a leftover death speaker or
  * ballot would otherwise act in the next game.
  */
+/* Players a moderator removed from the running game. They keep their row (the roles are shown at the end) and cannot come back to it. */
+const ejected = new WeakMap();
+export function markEjected(room, p) {
+    let map = ejected.get(room);
+    if (!map) {
+        map = new Map();
+        ejected.set(room, map);
+    }
+    map.set(p.id, { profileId: p.profileId ?? null, name: p.name });
+}
+export function isEjected(room, profileId, name = '') {
+    return [...(ejected.get(room)?.values() ?? [])].some(e => (profileId ? e.profileId === profileId : !e.profileId && e.name === name.trim()));
+}
+export function isEjectedId(room, playerId) {
+    return ejected.get(room)?.has(playerId) ?? false;
+}
+/** The game they were removed from is over: their rows go with it. */
+function dropEjected(room) {
+    const map = ejected.get(room);
+    if (!map)
+        return;
+    for (const id of map.keys())
+        room.players.delete(id);
+    ejected.delete(room);
+    reassignSeats(room);
+}
 export function resetGameState(room) {
     room.winner = null;
     room.winnerIds = null;
@@ -763,6 +789,9 @@ export function resetGameState(room) {
     room.lastDoctorTarget = null;
     room.donModeState = null;
     room.gameTimeline = [];
+    room.quietMark = undefined;
+    room.drawReason = undefined;
+    dropEjected(room);
     resetSanta(room);
     classicTies.delete(room);
     for (const p of room.players.values()) {

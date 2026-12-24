@@ -429,6 +429,12 @@ export interface Room {
     winner: Team | 'draw' | null;
     /** Set when only some of a team won (a solo killer, the voted-out jester): exactly who. */
     winnerIds?: string[] | null;
+    /** Nobody lost since the last night began, this many nights running (see QUIET_CYCLES_DRAW). */
+    quietMark?: {
+        dead: number;
+        quiet: number;
+    };
+    drawReason?: 'quiet';
     /** The deck as dealt, for the public «roles in play» strip: a mid-game conversion must not show there. */
     dealtRoles?: Record<string, number> | null;
     winnerNames?: string[];
@@ -637,6 +643,7 @@ export interface TimelineEvent {
 export interface GameOverResult {
     winner: Team | 'draw';
     winnerIds?: string[] | null;
+    reason?: 'quiet';
     allRoles: Record<string, {
         name: string;
         role: RoleKey;
@@ -681,7 +688,6 @@ export interface VoteBreakdownEntry {
 }
 export interface NightSummary {
     day: number;
-    totalTargeted: number;
     saved: boolean;
     eliminated: Array<{
         name: string;

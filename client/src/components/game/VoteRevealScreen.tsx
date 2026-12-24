@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { VoteBreakdownEntry } from '@/types/index';
+import { useT } from '@/store/langStore';
 
 interface Props {
   breakdown: VoteBreakdownEntry[] | null;
@@ -10,6 +11,7 @@ interface Props {
 type Phase = 'intro' | 'votes' | 'final';
 
 export function VoteRevealScreen({ breakdown, onDismiss }: Props) {
+  const t = useT();
   const [phase, setPhase] = useState<Phase>('intro');
   const [visibleCount, setVisibleCount] = useState(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -63,12 +65,20 @@ export function VoteRevealScreen({ breakdown, onDismiss }: Props) {
     return () => { if (timerRef.current) clearTimeout(timerRef.current); };
   }, [phase, visibleCount, allVotes.length]);
 
+  // It never waits for a tap: a screen left up here covered the next night's action.
+  useEffect(() => {
+    if (!breakdown || phase !== 'final') return;
+    const id = setTimeout(onDismiss, 4500);
+    return () => clearTimeout(id);
+  }, [breakdown, phase, onDismiss]);
+
   if (!breakdown) return null;
 
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
+      data-testid="vote-reveal"
       className="fixed inset-0 z-50 bg-black/95 backdrop-blur-sm flex flex-col items-center justify-center p-4"
       onClick={phase === 'final' ? onDismiss : undefined}
     >
@@ -95,7 +105,7 @@ export function VoteRevealScreen({ breakdown, onDismiss }: Props) {
               className="font-display text-4xl font-bold text-neon-red tracking-widest uppercase"
               style={{ textShadow: '0 0 30px #ff0040, 0 0 60px #ff004050' }}
             >
-              THE VOTES
+              {t.mafia.theVotes}
             </h1>
             <motion.p
               initial={{ opacity: 0 }}
@@ -103,7 +113,7 @@ export function VoteRevealScreen({ breakdown, onDismiss }: Props) {
               transition={{ delay: 0.4 }}
               className="text-white/30 font-mono text-sm mt-2 tracking-widest uppercase"
             >
-              are in
+              {t.mafia.votesIn}
             </motion.p>
           </motion.div>
         )}
@@ -118,7 +128,7 @@ export function VoteRevealScreen({ breakdown, onDismiss }: Props) {
             className="w-full max-w-sm"
           >
             <h2 className="font-display text-[12px] text-neon-red/50 tracking-widest text-center mb-4 uppercase">
-              Vote Reveal
+              {t.mafia.voteReveal}
             </h2>
 
             {/* Vote cards */}
@@ -155,7 +165,7 @@ export function VoteRevealScreen({ breakdown, onDismiss }: Props) {
                   className="glass-panel border border-white/8 rounded-xl p-3"
                 >
                   <p className="text-[12px] font-mono text-white/25 uppercase tracking-widest mb-2">
-                    Running Tally
+                    {t.mafia.tally}
                   </p>
                   {tallyEntries.map((entry, i) => (
                     <motion.div
@@ -195,7 +205,7 @@ export function VoteRevealScreen({ breakdown, onDismiss }: Props) {
                   transition={{ delay: 0.2 }}
                   className="text-white/40 font-mono text-sm uppercase tracking-widest mb-8"
                 >
-                  And the eliminated player is...
+                  {t.mafia.leaving}
                 </motion.p>
 
                 <motion.div
@@ -205,13 +215,13 @@ export function VoteRevealScreen({ breakdown, onDismiss }: Props) {
                 >
                   <div className="text-5xl mb-3">☠️</div>
                   <h1
-                    className="font-display text-5xl font-bold text-neon-red tracking-widest uppercase"
+                    className="font-display text-4xl font-bold text-neon-red break-words"
                     style={{ textShadow: '0 0 40px #ff0040, 0 0 80px #ff004060' }}
                   >
                     {eliminated.name}
                   </h1>
                   <p className="text-white/30 font-mono text-sm mt-3">
-                    {eliminated.votes} {eliminated.votes === 1 ? 'vote' : 'votes'}
+                    {t.mafia.votesN.replace('{n}', String(eliminated.votes))}
                   </p>
                 </motion.div>
 
@@ -221,23 +231,23 @@ export function VoteRevealScreen({ breakdown, onDismiss }: Props) {
                   transition={{ delay: 2.5 }}
                   className="text-white font-mono text-xs mt-10"
                 >
-                  tap to continue
+                  {t.mafia.tapContinue}
                 </motion.p>
               </>
             ) : (
               <>
                 <div className="text-5xl mb-4">🤷</div>
                 <h1 className="font-display text-3xl font-bold text-white/60 tracking-widest">
-                  NO VOTES CAST
+                  {t.mafia.noVotes}
                 </h1>
-                <p className="text-white/30 font-mono text-xs mt-3">Nobody was eliminated today.</p>
+                <p className="text-white/30 font-mono text-xs mt-3">{t.mafia.noVotesSub}</p>
                 <motion.p
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 0.3 }}
                   transition={{ delay: 1 }}
                   className="text-white font-mono text-xs mt-8"
                 >
-                  tap to continue
+                  {t.mafia.tapContinue}
                 </motion.p>
               </>
             )}
@@ -252,9 +262,9 @@ export function VoteRevealScreen({ breakdown, onDismiss }: Props) {
           animate={{ opacity: 1 }}
           transition={{ delay: 1.5 }}
           onClick={onDismiss}
-          className="absolute bottom-8 right-8 text-white/20 hover:text-white/50 font-mono text-xs transition-colors"
+          className="absolute bottom-8 right-8 min-h-[44px] px-4 text-white/55 hover:text-white/80 font-mono text-sm transition-colors"
         >
-          SKIP
+          {t.mafia.skip}
         </motion.button>
       )}
     </motion.div>

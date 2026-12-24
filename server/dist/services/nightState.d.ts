@@ -1,9 +1,10 @@
 /**
  * Who has finished tonight, and what each player may see of their own move.
  *
- * Mafia, the don, the doctor and the maniac may pick again and again until they
- * press skip, which locks the choice (or passes, with nobody picked). Everyone
- * else acts once, with one tap. Kept apart from gameService so the public room
+ * Mafia, the don, the doctor and the solo or faction killers (maniac, arsonist,
+ * vampire, werewolf, yakuza) may pick again and again until they press skip,
+ * which locks the choice (or passes, with nobody picked). Everyone else acts
+ * once, with one tap. Kept apart from gameService so the public room
  * view (roomService) can read it without importing the engine.
  */
 import type { Room, Player, RoleKey, MyNight } from '../types/index.js';

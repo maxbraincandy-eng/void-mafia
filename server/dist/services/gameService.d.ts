@@ -5,14 +5,24 @@ export { canRetarget, lockedTonight };
 import { classicTie, classicTiePending, doubleElimView } from './classicTie.js';
 export { classicTie, classicTiePending, doubleElimView };
 export declare function startGame(room: Room): void;
+/** The Don-mode Sheriff's step has one length, whatever happens inside it. */
+export declare const SHERIFF_STEP_SECONDS = 20;
 export declare function setPhase(room: Room, phase: Phase): void;
 export declare function advancePhase(room: Room): Phase;
+/** A draw is called after this many full night-and-day cycles in a row with nobody lost. */
+export declare const QUIET_CYCLES_DRAW = 3;
+/**
+ * A moderator removes a player from the running game: they are out, nothing of
+ * theirs stays pending and the winner is judged again. `advance`: the phase was
+ * waiting for them, the caller must end it.
+ */
+export declare function ejectPlayer(room: Room, playerId: string): 'game_over' | 'advance' | 'stay';
 /** How much a vote counts: the mayor's is double, and so is the one of whoever got Santa's gift (not both: the bigger one). */
 export declare function voteWeight(room: Room, voter: Player | undefined): number;
 export declare function resolveNight(room: Room): void;
 /**
- * «გასქიფვა». For mafia, don, doctor and maniac it locks the chosen target (or
- * passes, with none chosen). For the other roles it passes the night. Either way
+ * «გასქიფვა». For the roles that may change their mind (see canRetarget) it locks
+ * the chosen target (or passes, with none chosen). For the other roles it passes the night. Either way
  * nothing can be changed afterwards.
  */
 export declare function skipNight(room: Room, actor: Player): void;
