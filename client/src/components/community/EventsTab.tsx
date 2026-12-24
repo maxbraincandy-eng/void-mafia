@@ -1,5 +1,6 @@
 /** Voidgram «ივენთები»: live lectures and meetups — on now, coming, and past. */
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
+import { useRefreshOnReturn } from '@/components/community/paneActive';
 import { Button, EmptyState, SkeletonRow } from '@/components/ui/kit';
 import { useLangStore } from '@/store/langStore';
 import { useAuthStore } from '@/store/authStore';
@@ -58,7 +59,7 @@ function Card({ e, lang, now, onOpen }: { e: CommunityEvent; lang: EvLang; now: 
   );
 }
 
-export function EventsTab(): JSX.Element {
+export const EventsTab = memo(function EventsTab(): JSX.Element {
   const t = useEventText();
   const lang = useLangStore(s => s.lang);
   const events = useEventStore(s => s.events);
@@ -76,6 +77,8 @@ export function EventsTab(): JSX.Element {
     const id = setInterval(() => setNow(Date.now()), 30_000);
     return () => { window.removeEventListener('vm:auth-ready', onAuth); clearInterval(id); };
   }, []);
+
+  useRefreshOnReturn(() => { setNow(Date.now()); void useEventStore.getState().refresh(); });
 
   const live = events.filter(e => e.phase === 'live');
   const upcoming = events.filter(e => e.phase === 'upcoming');
@@ -121,4 +124,4 @@ export function EventsTab(): JSX.Element {
       {creating && <EventForm onClose={() => setCreating(false)} onDone={e => { setCreating(false); open(e.id); }} />}
     </div>
   );
-}
+});

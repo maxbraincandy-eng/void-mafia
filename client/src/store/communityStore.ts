@@ -103,6 +103,17 @@ interface CommunityStore {
   fetchLeaderboard: () => Promise<void>;
 }
 
+/** The last first page of each filter, for showing it the moment the filter is picked again. */
+const feedSeen = new Map<string, CommunityPostV2[]>();
+if (typeof window !== 'undefined') window.addEventListener?.('vm:auth-ready', () => feedSeen.clear());
+
+/** A fresh answer, keeping the rows that did not change as the same objects (their cards then do not redraw). */
+export function keepSame<T extends { id: string }>(old: T[], next: T[]): T[] {
+  const was = new Map(old.map(x => [x.id, x]));
+  const out = next.map(x => { const o = was.get(x.id); return o && JSON.stringify(o) === JSON.stringify(x) ? o : x; });
+  return out.length === old.length && out.every((x, i) => x === old[i]) ? old : out;
+}
+
 export const useCommunityStore = create<CommunityStore>((set, get) => {
   socket.on('community:lounge_update', (lounge: CommunityLounge) => {
     set(s => {
@@ -377,8 +388,11 @@ export const useCommunityStore = create<CommunityStore>((set, get) => {
     // never re-ran. Tapping the chip you were already on wiped the page until
     // you navigated away and back. A no-op change stays a no-op.
     setFeedCategory: (cat) => {
-      if (get().feedCategory === cat) return;
-      set({ feedCategory: cat, feedV2Posts: [], feedV2HasMore: true });
+      const { feedCategory, activeHashtag, feedV2Posts } = get();
+      if (feedCategory === cat) return;
+      // A filter seen before is shown as it was, at once, while it is asked for again.
+      if (!activeHashtag) feedSeen.set(feedCategory, feedV2Posts.slice(0, 20));
+      set({ feedCategory: cat, feedV2Posts: (!activeHashtag && feedSeen.get(cat)) || [], feedV2HasMore: true });
     },
     fetchFeedV2: async (refresh = false) => {
       const { feedV2Posts, feedCategory, activeHashtag } = get();
@@ -402,7 +416,7 @@ export const useCommunityStore = create<CommunityStore>((set, get) => {
       const posts = unwrap(await emitWithAck<any, Res<CommunityPostV2[]>>('community:feed_v2', { before, category: feedCategory, hashtag: activeHashtag }, 7000));
       set(s => {
         if (s.feedCategory !== askedCategory || s.activeHashtag !== askedHashtag) return {};
-        if (refresh) return { feedV2Posts: posts, feedV2HasMore: posts.length >= 20 };
+        if (refresh) return { feedV2Posts: keepSame(s.feedV2Posts, posts), feedV2HasMore: posts.length >= 20 };
         // Dedupe against what we already have; stop paging once nothing new comes
         // back so infinite scroll terminates cleanly instead of looping.
         const seen = new Set(s.feedV2Posts.map(p => p.id));
@@ -430,11 +444,15 @@ export const useCommunityStore = create<CommunityStore>((set, get) => {
       return results;
     },
     toggleSave: async (postId) => {
-      // Server acks { saved } (community:post_save handler).
-      const { saved } = unwrap(await emitWithAck<any, Res<{ saved: boolean }>>('community:post_save', { postId }));
-      set(s => ({
+      const mark = (saved: boolean) => set(s => ({
         feedV2Posts: s.feedV2Posts.map(p => p.id === postId ? { ...p, savedByMe: saved } : p),
       }));
+      const was = Boolean(get().feedV2Posts.find(p => p.id === postId)?.savedByMe);
+      mark(!was); // at once; the server's answer has the last word
+      try {
+        // Server acks { saved } (community:post_save handler).
+        mark(unwrap(await emitWithAck<any, Res<{ saved: boolean }>>('community:post_save', { postId })).saved);
+      } catch { mark(was); }
     },
     fetchSavedPosts: async () => {
       const posts = unwrap(await emitWithAck<any, Res<CommunityPostV2[]>>('community:post_saves', {}));
@@ -469,8 +487,8 @@ export const useCommunityStore = create<CommunityStore>((set, get) => {
     fetchPeopleList: async () => {
       try {
         const list = unwrap(await emitWithAck<any, Res<CommunityProfileV2[]>>('community:people_list', {}));
-        set({ peopleList: list });
-      } catch { set({ peopleList: [] }); }
+        set(s => ({ peopleList: keepSame(s.peopleList, list) }));
+      } catch { /* what is on screen stays */ }
     },
     updateMyProfile: async (data) => {
       const profile = unwrap(await emitWithAck<any, Res<CommunityProfileV2>>('community:update_profile', data));

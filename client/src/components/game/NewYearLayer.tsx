@@ -103,15 +103,15 @@ function Garland({ still }: { still: boolean }) {
       <svg className="absolute inset-0 w-full h-full" viewBox="0 0 100 30" preserveAspectRatio="none" style={{ opacity: 0.7 }}>
         <path d="M0 3 Q2.8 13 5.6 5 T11.1 5 T16.7 5 T22.2 5 T27.8 5 T33.3 5 T38.9 5 T44.4 5 T50 5 T55.6 5 T61.1 5 T66.7 5 T72.2 5 T77.8 5 T83.3 5 T88.9 5 T94.4 5 T100 3" fill="none" stroke="#2f6b43" strokeWidth="0.8" vectorEffect="non-scaling-stroke" />
       </svg>
-      {bulbs.map(i => {
-        const c = LIGHTS[i % LIGHTS.length]!;
-        return (
-          <span key={i} className="absolute rounded-full" style={{
-            left: `${(i + 0.5) * (100 / bulbs.length)}%`, top: i % 2 ? 11 : 6, width: 6, height: 6, background: c, boxShadow: `0 0 8px 2px ${c}88`,
-            animation: still ? undefined : `nyBlink ${1.6 + (i % 4) * 0.4}s ${(i % 5) * 0.25}s ease-in-out infinite`,
-          }} />
-        );
-      })}
+      {/* The bulbs blink in four groups, not one by one: four animations for the browser to run instead of thirty-six. */}
+      {[0, 1, 2, 3].map(group => (
+        <div key={group} className="absolute inset-0" style={{ animation: still ? undefined : `nyBlink ${1.6 + group * 0.4}s ${group * 0.3}s ease-in-out infinite` }}>
+          {bulbs.filter(i => i % 4 === group).map(i => {
+            const c = LIGHTS[i % LIGHTS.length]!;
+            return <span key={i} className="absolute rounded-full" style={{ left: `${(i + 0.5) * (100 / bulbs.length)}%`, top: i % 2 ? 11 : 6, width: 6, height: 6, background: c, boxShadow: `0 0 8px 2px ${c}88` }} />;
+          })}
+        </div>
+      ))}
     </div>
   );
 }

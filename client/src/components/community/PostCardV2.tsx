@@ -525,7 +525,8 @@ export const PostCardV2 = memo(function PostCardV2({
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 8 }}
+      // only the cards in sight make an entrance: twenty at once was work nobody saw
+      initial={lazy ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       className="vg-card vg-noselect"
       style={{ ...(isOfficial ? { borderColor: cardBorder, background: cardBg, ...OFFICIAL_CARD } : { borderColor: cardBorder, background: cardBg }), ...(lazy && !showModMenu ? { contentVisibility: 'auto', containIntrinsicSize: 'auto 320px' } : null) }}

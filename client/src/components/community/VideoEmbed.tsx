@@ -28,6 +28,7 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { usePaneActive } from '@/components/community/paneActive';
 import { parseVideoLink, embedSrc, type VideoLink } from '@/lib/videoLink';
 import { registerAutoplay, claimPlayback } from '@/lib/videoAutoplay';
 
@@ -160,6 +161,10 @@ export function VideoEmbed({ source, link: given, maxPortraitHeight = 560, autop
     }
     command(active ? 'play' : 'pause');
   }, [active, mounted, command]);
+
+  // A player in a tab that is put away stops, also one started by hand.
+  const inSight = usePaneActive();
+  useEffect(() => { if (!inSight) setActive(false); }, [inSight]);
 
   // Sound follows the button, on both kinds of player.
   useEffect(() => {

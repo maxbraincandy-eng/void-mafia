@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion, useReducedMotion, useIsPresent } from 'framer-motion';
 import { BottomSheet, Icon, useOverlay, type IconName } from '@/components/ui/kit';
 import { ModBadge } from '@/components/ui/ModBadge';
 import { PlayerName } from '@/components/ui/PlayerName';
@@ -297,14 +297,15 @@ export function PlayerSheet({ profileId, onClose, onOpenOwnPage }: PlayerSheetPr
   const setLayered = useRef((v: boolean) => { layered.current = v; }).current;
   const ref = useOverlay(true, () => { if (!layered.current) onClose(); });
   const still = useReducedMotion();
+  const present = useIsPresent(); // closing: the page underneath already takes the taps
   const id = stack[stack.length - 1]!;
   return createPortal(
-    <motion.div className="pl-root" data-testid="player-modal" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}
+    <motion.div className="pl-root" style={{ pointerEvents: present ? undefined : 'none' }} data-testid="player-modal" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}
       onClick={e => { e.stopPropagation(); if (e.target === e.currentTarget) onClose(); }}
       // React bubbles through portals: the table's own tap and swipe handlers must not hear the sheet.
       onMouseDown={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()} onTouchStart={e => e.stopPropagation()} onTouchEnd={e => e.stopPropagation()}>
       <motion.div ref={ref} className="pl-panel pf" role="dialog" aria-modal="true" aria-label="მოთამაშის პროფილი" tabIndex={-1}
-        initial={still ? false : { y: 48 }} animate={{ y: 0 }} exit={still ? undefined : { y: 48 }} transition={{ type: 'spring', stiffness: 340, damping: 34 }}>
+        initial={still ? false : { y: 48 }} animate={{ y: 0 }} exit={still ? undefined : { y: 48, transition: { duration: 0.16, ease: 'easeIn' } }} transition={{ type: 'spring', stiffness: 340, damping: 34 }}>
         <View key={id} id={id} depth={stack.length} onBack={() => setStack(s => s.slice(0, -1))} onClose={onClose}
           onOpen={next => setStack(s => (s[s.length - 1] === next ? s : [...s, next]))} onOpenOwnPage={onOpenOwnPage} setLayered={setLayered} />
       </motion.div>

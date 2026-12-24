@@ -7,6 +7,13 @@
 .vg-noselect img { -webkit-user-drag: none; }
 .vg-noselect input, .vg-noselect textarea, .vg-noselect [contenteditable="true"] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 
+/* ── A section coming into sight: a short rise that starts already readable, so the tap shows at once. ── */
+.vg-pane { animation: vg-pane-in .14s ease-out; }
+.vg-pane[data-from="side"] { animation-name: vg-pane-side; }
+@keyframes vg-pane-in { from { opacity: .4; transform: translateY(5px); } }
+@keyframes vg-pane-side { from { opacity: .4; transform: translateX(18px); } }
+@media (prefers-reduced-motion: reduce) { .vg-pane { animation: none; } }
+
 /* ── Page tabs: three clear ones and «more» ── */
 .vg-tabs { display: flex; padding: 3px; gap: 2px; border-radius: 14px; background: rgba(255,255,255,.045); border: 1px solid var(--vm-hairline, rgba(255,255,255,.09)); }
 .vg-tab { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; height: 36px; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 6px; border-radius: 11px; color: var(--vm-text-3, #9aa3bd); font-family: Rajdhani, "Noto Sans Georgian", sans-serif; font-weight: 700; font-size: 13px; white-space: nowrap; transition: background .18s ease, color .18s ease, transform .12s ease; }

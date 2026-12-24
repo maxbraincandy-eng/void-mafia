@@ -1,4 +1,6 @@
-import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, memo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import { useRefreshOnReturn } from '@/components/community/paneActive';
 import { AnimatePresence } from 'framer-motion';
 import { useT } from '@/store/langStore';
 import { useCommunityStore } from '@/store/communityStore';
@@ -6,8 +8,8 @@ import { useAuthStore } from '@/store/authStore';
 import type { FeedCategory } from '@/types/index';
 import { Spinner, EmptyState } from '@/components/community/shared';
 import { PostCardV2 } from '@/components/community/PostCardV2';
-import { lz } from '@/lib/lz';
-const PostComposerV2 = lz(() => import('@/components/community/PostComposerV2').then(m => m.PostComposerV2));
+import { lz, lzp } from '@/lib/lz';
+const PostComposerV2 = lzp(() => import('@/components/community/PostComposerV2').then(m => m.PostComposerV2));
 const GoLive = lz(() => import('@/components/live/GoLive').then(m => m.GoLive));
 import { LiveStrip, LiveDot } from '@/components/live/LiveStrip';
 import { AvatarStatusStyles } from '@/components/community/shared';
@@ -17,9 +19,13 @@ import { SkeletonPost } from '@/components/ui/Skeleton';
 import { NewsStrip } from '@/components/community/OfficialPost';
 import './voidgram.css';
 
-export function FeedTabV2({ onOpenProfile }: { onOpenProfile: (playerId: string) => void; onOpenMyProfile?: () => void }) {
+export const FeedTabV2 = memo(function FeedTabV2({ onOpenProfile }: { onOpenProfile: (playerId: string) => void }) {
   const t = useT();
-    const { feedV2Posts, feedV2HasMore, feedCategory, activeHashtag, setFeedCategory, fetchFeedV2, setActiveHashtag } = useCommunityStore();
+  const { feedV2Posts, feedV2HasMore, feedCategory, activeHashtag, setFeedCategory, fetchFeedV2, setActiveHashtag } = useCommunityStore(useShallow(s => ({
+    feedV2Posts: s.feedV2Posts, feedV2HasMore: s.feedV2HasMore, feedCategory: s.feedCategory, activeHashtag: s.activeHashtag,
+    setFeedCategory: s.setFeedCategory, fetchFeedV2: s.fetchFeedV2, setActiveHashtag: s.setActiveHashtag,
+  })));
+  useEffect(() => { const id = setTimeout(() => PostComposerV2.preload(), 2000); return () => clearTimeout(id); }, []);
 
   // Start loading only if there's no cached data to show — avoids skeleton flash on re-navigation
   const [loading, setLoading] = useState(feedV2Posts.length === 0);
@@ -66,8 +72,7 @@ export function FeedTabV2({ onOpenProfile }: { onOpenProfile: (playerId: string)
 
   const doLoad = useCallback(async () => {
     const token = ++loadTokenRef.current;
-    const hasCache = cachedLenRef.current > 0;
-    if (!hasCache) setLoading(true);
+    setLoading(cachedLenRef.current === 0);
     setLoadError(null);
     try {
       try {
@@ -99,6 +104,9 @@ export function FeedTabV2({ onOpenProfile }: { onOpenProfile: (playerId: string)
   useEffect(() => {
     doLoad();
   }, [doLoad]);
+
+  // Back on this tab: what was here stays on screen while the first page is asked for again (a longer list is left as it is).
+  useRefreshOnReturn(() => { if (cachedLenRef.current <= 20) void doLoadRef.current?.(); });
 
   /*
    * Last resort: an empty feed that nobody is loading is always wrong.
@@ -302,4 +310,4 @@ export function FeedTabV2({ onOpenProfile }: { onOpenProfile: (playerId: string)
       </AnimatePresence>
     </div>
   );
-}
+});

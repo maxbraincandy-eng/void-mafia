@@ -36,7 +36,9 @@ export function EventForm({ edit, onClose, onDone }: { edit?: CommunityEvent | n
   const at = fromParts(day, hour, minute);
   const past = at < Date.now() - 60_000 && at !== edit?.eventAt;
   const minutes = [...new Set([0, 15, 30, 45, minute])].sort((a, b) => a - b);
-  const ready = !!title.trim() && !!field && !!desc.trim() && !past && !busy;
+  // what stands between the person and the button, said above it
+  const missing = [!title.trim() && t.fTitle, !field && t.field, !desc.trim() && t.desc, past && t.time].filter(Boolean) as string[];
+  const ready = !missing.length && !busy;
   const picture = !!cover && !cover.startsWith('p:');
 
   const upload = async (f: File | undefined) => {
@@ -60,7 +62,10 @@ export function EventForm({ edit, onClose, onDone }: { edit?: CommunityEvent | n
 
   return (
     <BottomSheet open onClose={onClose} title={edit ? t.editTitle : t.newTitle} subtitle={t.youSpeak} size="lg" testId="ev-form" dismissible={false}
-      footer={<Button block size="lg" disabled={!ready} loading={busy} onClick={submit} data-testid="ev-submit">{edit ? t.save : t.publish}</Button>}>
+      footer={<div className="ev-submit">
+        {missing.length > 0 && <p className="ev-missing" id="ev-missing" data-testid="ev-missing">{t.fillIn}: {missing.join(', ')}</p>}
+        <Button block size="lg" disabled={!ready} loading={busy} onClick={submit} aria-describedby={missing.length ? 'ev-missing' : undefined} data-testid="ev-submit">{edit ? t.save : t.publish}</Button>
+      </div>}>
       <div className="ev ev-form">
         {error && <p className="ev-err" role="alert">{error}</p>}
         <div>

@@ -1,4 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, memo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import { useRefreshOnReturn } from '@/components/community/paneActive';
 import { useT } from '@/store/langStore';
 import { useAuthStore } from '@/store/authStore';
 import { useCommunityStore } from '@/store/communityStore';
@@ -11,12 +13,14 @@ import { VerifiedBadge } from '@/components/ui/VerifiedBadge';
 import { useVerifiedTier } from '@/store/verifiedStore';
 import './voidgram.css';
 
-function PersonCard({ person, onOpenProfile }: { person: CommunityProfileV2; onOpenProfile: (id: string) => void }) {
+const PersonCard = memo(function PersonCard({ person, onOpenProfile }: { person: CommunityProfileV2; onOpenProfile: (id: string) => void }) {
   const t = useT();
   const currentUser = useAuthStore(s => s.profile);
-  const { followUser, unfollowUser } = useCommunityStore();
+  const followUser = useCommunityStore(s => s.followUser);
+  const unfollowUser = useCommunityStore(s => s.unfollowUser);
   const [followBusy, setFollowBusy] = useState(false);
   const [following, setFollowing] = useState(person.isFollowedByMe);
+  useEffect(() => setFollowing(person.isFollowedByMe), [person.isFollowedByMe]);
   const isSelf = currentUser?.id === person.id;
   const isMrMax = person.badges?.includes('owner');
   const personTier = useVerifiedTier(person.id);
@@ -24,10 +28,11 @@ function PersonCard({ person, onOpenProfile }: { person: CommunityProfileV2; onO
   async function handleFollow() {
     if (followBusy) return;
     setFollowBusy(true);
-    try {
-      if (following) { await unfollowUser(person.id); setFollowing(false); }
-      else { await followUser(person.id); setFollowing(true); }
-    } finally { setFollowBusy(false); }
+    const was = following;
+    setFollowing(!was); // shown at once; put back if the server says no
+    try { await (was ? unfollowUser(person.id) : followUser(person.id)); }
+    catch { setFollowing(was); }
+    finally { setFollowBusy(false); }
   }
 
   return (
@@ -67,11 +72,15 @@ function PersonCard({ person, onOpenProfile }: { person: CommunityProfileV2; onO
       )}
     </div>
   );
-}
+});
 
-export function PeopleTab({ onOpenProfile }: { onOpenProfile: (playerId: string) => void }) {
+export const PeopleTab = memo(function PeopleTab({ onOpenProfile }: { onOpenProfile: (playerId: string) => void }) {
   const t = useT();
-  const { peopleList, onlineMembers, onlineMemberCount, fetchPeopleList, fetchOnlineMembers } = useCommunityStore();
+  const { peopleList, onlineMembers, onlineMemberCount, fetchPeopleList, fetchOnlineMembers } = useCommunityStore(useShallow(s => ({
+    peopleList: s.peopleList, onlineMembers: s.onlineMembers, onlineMemberCount: s.onlineMemberCount,
+    fetchPeopleList: s.fetchPeopleList, fetchOnlineMembers: s.fetchOnlineMembers,
+  })));
+  useRefreshOnReturn(() => { void Promise.allSettled([fetchPeopleList(), fetchOnlineMembers()]); });
   const [loading, setLoading] = useState(peopleList.length === 0);
 
   useEffect(() => {
@@ -136,4 +145,4 @@ export function PeopleTab({ onOpenProfile }: { onOpenProfile: (playerId: string)
       </div>
     </div>
   );
-}
+});

@@ -1,5 +1,6 @@
 import { isGifCdnUrl } from '../lib/gifCdn.js';
 import { lightPostMedia, lightStoryImage } from '../lib/mediaUrl.js';
+import { lightAvatar } from '../lib/avatarUrl.js';
 import { appearsOffline } from '../lib/stealth.js';
 import { extractMentionIds, extractLegacyNames, mentionsToPlain, MAX_MENTIONS } from './mentionCore.js';
 import { likeEscape } from './modQuickCore.js';
@@ -138,7 +139,7 @@ async function rowToPost(r: any, viewerId: string | null): Promise<CommunityPost
   }
   return {
     id: r.id, authorId: r.author_id, authorName: r.author_name ?? 'Unknown',
-    authorAvatar: r.author_avatar ?? '🙂', authorAvatarUrl: r.author_avatar_url ?? null,
+    authorAvatar: r.author_avatar ?? '🙂', authorAvatarUrl: lightAvatar(r.author_id, r.author_avatar_url),
     content: r.content, imageUrl: r.image_url ?? null,
     likesCount: Number(r.likes_count), commentsCount: Number(r.comments_count),
     likedByMe, createdAt: Number(r.created_at),
@@ -201,7 +202,7 @@ export async function toggleLike(postId: string, playerId: string): Promise<{ li
 function rowToComment(r: any, reactions?: Record<string, number>, myReaction?: string | null): CommunityComment {
   return {
     id: r.id, postId: r.post_id, authorId: r.author_id, authorName: r.author_name ?? 'Unknown',
-    authorAvatar: r.author_avatar ?? '🙂', authorAvatarUrl: r.author_avatar_url ?? null,
+    authorAvatar: r.author_avatar ?? '🙂', authorAvatarUrl: lightAvatar(r.author_id, r.author_avatar_url),
     authorPublicId: r.author_public_id != null ? Number(r.author_public_id) : null,
     content: r.content, createdAt: Number(r.created_at),
     parentId: r.parent_id ?? null,
@@ -461,7 +462,7 @@ function rowToNotification(r: any): CommunityNotification {
     // A gift announcement never says which gift (older rows carried its name: not shown any more).
     body: r.type === 'gift' ? '' : r.body, link: r.link ?? null,
     read: !!r.read, createdAt: Number(r.created_at),
-    actorId: r.actor_id ?? null, actorAvatarUrl: r.actor_avatar_url ?? null, postId: r.post_id ?? null,
+    actorId: r.actor_id ?? null, actorAvatarUrl: r.actor_id ? lightAvatar(r.actor_id, r.actor_avatar_url) : (r.actor_avatar_url ?? null), postId: r.post_id ?? null,
   };
 }
 
@@ -863,7 +864,7 @@ export async function buildPostV2(row: any, viewerId: string, ex?: PostExtras): 
     authorId: isAnon ? '' : row.author_id,
     authorName: isAnon ? generateAnonymousName(row.author_id) : (row.author_name ?? ''),
     authorAvatar: isAnon ? '' : (row.author_avatar ?? ''),
-    authorAvatarUrl: isAnon ? null : (row.author_avatar_url ?? null),
+    authorAvatarUrl: isAnon ? null : lightAvatar(row.author_id, row.author_avatar_url),
     authorLevel: isAnon ? 1 : Number(row.author_level ?? 1),
     content: row.content ?? '',
     // Pictures and recordings go as short addresses the page fetches itself (lib/mediaUrl.ts), not inside the answer.
@@ -889,7 +890,7 @@ export async function buildPostV2(row: any, viewerId: string, ex?: PostExtras): 
     poll,
     authorBadges,
     authorBio: isAnon ? '' : (row.author_bio ?? ''),
-    authorCoverUrl: isAnon ? null : (row.author_cover_url ?? null),
+    authorCoverUrl: null,   // no screen reads it, and it was up to hundreds of KB on every post
     audioUrl: lightPostMedia(row.id, 'a', row.audio_url, mediaServable(row)),
     audioFx: row.audio_fx ?? null,
     reactions,
@@ -1036,7 +1037,7 @@ export async function createPostV2(authorId: string, data: {
   await ensureNewsSchema();
   await applyNewsKind(id, authorId, (data as any).newsKind).catch(() => {});
   const rows = await sql<any[]>`
-    SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio, pl.community_cover_url AS author_cover_url
+    SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio
     FROM community_posts p JOIN players pl ON pl.id = p.author_id
     WHERE p.id = ${id} LIMIT 1
   `;
@@ -1062,7 +1063,7 @@ export async function editPost(postId: string, requesterId: string, newContent: 
   }
 
   const rows = await sql<any[]>`
-    SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio, pl.community_cover_url AS author_cover_url
+    SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio
     FROM community_posts p JOIN players pl ON pl.id = p.author_id
     WHERE p.id = ${postId} LIMIT 1
   `;
@@ -1103,7 +1104,7 @@ export async function listFeedV2(viewerId: string, options: { category: FeedCate
 
   if (hashtag) {
     rows = await sql<any[]>`
-      SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio, pl.community_cover_url AS author_cover_url
+      SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio
       FROM community_posts p
       JOIN players pl ON pl.id = p.author_id
       JOIN community_post_hashtags ht ON ht.post_id = p.id AND ht.hashtag = ${hashtag.toLowerCase()}
@@ -1112,7 +1113,7 @@ export async function listFeedV2(viewerId: string, options: { category: FeedCate
     `;
   } else if (category === 'following') {
     rows = await sql<any[]>`
-      SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio, pl.community_cover_url AS author_cover_url
+      SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio
       FROM community_posts p
       JOIN players pl ON pl.id = p.author_id
       JOIN follows f ON f.following_id = p.author_id AND f.follower_id = ${viewerId}
@@ -1121,7 +1122,7 @@ export async function listFeedV2(viewerId: string, options: { category: FeedCate
     `;
   } else if (category === 'friends') {
     rows = await sql<any[]>`
-      SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio, pl.community_cover_url AS author_cover_url
+      SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio
       FROM community_posts p
       JOIN players pl ON pl.id = p.author_id
       WHERE p.hidden = false AND p.deleted_at IS NULL AND p.created_at < ${before}
@@ -1134,7 +1135,7 @@ export async function listFeedV2(viewerId: string, options: { category: FeedCate
   } else if (category === 'void_news') {
     await ensureNewsSchema();
     rows = await sql<any[]>`
-      SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio, pl.community_cover_url AS author_cover_url
+      SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio
       FROM community_posts p
       JOIN players pl ON pl.id = p.author_id
       WHERE p.hidden = false AND p.deleted_at IS NULL AND p.created_at < ${before} AND (pl.moderator_level = 'owner' OR p.news_kind IS NOT NULL OR p.author_id IN (SELECT player_id FROM official_accounts))
@@ -1142,7 +1143,7 @@ export async function listFeedV2(viewerId: string, options: { category: FeedCate
     `;
   } else if (category === 'mr_max') {
     rows = await sql<any[]>`
-      SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio, pl.community_cover_url AS author_cover_url
+      SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio
       FROM community_posts p
       JOIN players pl ON pl.id = p.author_id
       JOIN community_badges b ON b.player_id = p.author_id AND b.badge = 'owner'
@@ -1151,7 +1152,7 @@ export async function listFeedV2(viewerId: string, options: { category: FeedCate
     `;
   } else if (category === 'clans') {
     rows = await sql<any[]>`
-      SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio, pl.community_cover_url AS author_cover_url
+      SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio
       FROM community_posts p
       JOIN players pl ON pl.id = p.author_id
       WHERE p.hidden = false AND p.deleted_at IS NULL AND p.created_at < ${before}
@@ -1163,7 +1164,7 @@ export async function listFeedV2(viewerId: string, options: { category: FeedCate
     `;
   } else if (category === 'trending') {
     rows = await sql<any[]>`
-      SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio, pl.community_cover_url AS author_cover_url
+      SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio
       FROM community_posts p
       JOIN players pl ON pl.id = p.author_id
       JOIN community_trending_posts tr ON tr.post_id = p.id
@@ -1172,7 +1173,7 @@ export async function listFeedV2(viewerId: string, options: { category: FeedCate
     `;
   } else {
     rows = await sql<any[]>`
-      SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio, pl.community_cover_url AS author_cover_url
+      SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio
       FROM community_posts p
       JOIN players pl ON pl.id = p.author_id
       WHERE p.hidden = false AND p.deleted_at IS NULL AND p.created_at < ${before}
@@ -1236,7 +1237,7 @@ export async function listActiveStories(viewerId?: string): Promise<StoryGroup[]
   for (const r of rows) {
     let g = map.get(r.author_id);
     if (!g) {
-      g = { authorId: r.author_id, username: r.username, avatar: r.avatar, avatarUrl: r.avatar_url ?? null,
+      g = { authorId: r.author_id, username: r.username, avatar: r.avatar, avatarUrl: lightAvatar(r.author_id, r.avatar_url),
             publicId: r.public_id != null ? Number(r.public_id) : null, stories: [] };
       map.set(r.author_id, g);
     }
@@ -1277,7 +1278,7 @@ export async function getStoryViewers(storyId: string, requesterId: string): Pro
     ORDER BY (rx.reaction IS NOT NULL) DESC, v.viewed_at DESC
   ` as any[];
   return rows.map((r: any) => ({
-    id: r.id, username: r.username, avatar: r.avatar, avatarUrl: r.avatar_url ?? null,
+    id: r.id, username: r.username, avatar: r.avatar, avatarUrl: lightAvatar(r.id, r.avatar_url),
     publicId: r.public_id != null ? Number(r.public_id) : null, viewedAt: Number(r.viewed_at),
     reaction: r.reaction ?? null,
   }));
@@ -1369,7 +1370,7 @@ export async function getStoryReactions(storyId: string, viewerId?: string): Pro
 export async function getPostById(postId: string, viewerId: string): Promise<CommunityPostV2 | null> {
   const rows = await sql<any[]>`
     SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url,
-           pl.level AS author_level, pl.community_bio AS author_bio, pl.community_cover_url AS author_cover_url
+           pl.level AS author_level, pl.community_bio AS author_bio
     FROM community_posts p
     JOIN players pl ON pl.id = p.author_id
     WHERE p.id = ${postId} AND p.hidden = false
@@ -1389,7 +1390,7 @@ export async function getUserPosts(
   const before = options.before ?? Date.now() + 1;
   const rows = await sql<any[]>`
     SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url,
-           pl.level AS author_level, pl.community_bio AS author_bio, pl.community_cover_url AS author_cover_url
+           pl.level AS author_level, pl.community_bio AS author_bio
     FROM community_posts p
     JOIN players pl ON pl.id = p.author_id
     WHERE p.author_id = ${authorId}
@@ -1438,7 +1439,7 @@ export async function togglePostSave(postId: string, playerId: string): Promise<
 export async function getSavedPosts(playerId: string, before?: number): Promise<CommunityPostV2[]> {
   const beforeVal = before ?? Date.now() + 1;
   const rows = await sql<any[]>`
-    SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio, pl.community_cover_url AS author_cover_url
+    SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio
     FROM community_post_saves s
     JOIN community_posts p ON p.id = s.post_id
     JOIN players pl ON pl.id = p.author_id
@@ -1511,7 +1512,7 @@ export async function listPeopleDirectory(viewerId: string): Promise<CommunityPr
     id: r.id,
     username: r.username,
     avatar: r.avatar,
-    avatarUrl: r.avatar_url ?? null,
+    avatarUrl: lightAvatar(r.id, r.avatar_url),
     publicId: r.public_id != null ? Number(r.public_id) : null,
     level: Number(r.level),
     clanTag: null,
@@ -1522,7 +1523,7 @@ export async function listPeopleDirectory(viewerId: string): Promise<CommunityPr
     joinedAt: Number(r.joined_at),
     isFollowedByMe: Boolean(r.is_followed),
     bio: r.community_bio ?? '',
-    coverUrl: r.community_cover_url ?? null,
+    coverUrl: null,   // the list shows no covers; fifty of them were megabytes
     favoriteRole: r.community_favorite_role ?? null,
     badges: badgeMap.get(r.id) ?? [],
     reputation: Number(r.community_reputation),
@@ -1550,7 +1551,7 @@ export async function getFollowingList(playerId: string, viewerId: string): Prom
 export async function searchCommunity(query: string, viewerId: string): Promise<CommunitySearchResult> {
   const q = `%${query.slice(0, 100)}%`;
   const [postRows, peopleRows, hashtagRows, loungeRows, clanRows] = await Promise.all([
-    sql<any[]>`SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio, pl.community_cover_url AS author_cover_url FROM community_posts p JOIN players pl ON pl.id = p.author_id WHERE p.hidden = false AND p.content ILIKE ${q} ORDER BY p.created_at DESC LIMIT 20`,
+    sql<any[]>`SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio FROM community_posts p JOIN players pl ON pl.id = p.author_id WHERE p.hidden = false AND p.content ILIKE ${q} ORDER BY p.created_at DESC LIMIT 20`,
     sql<{ id: string }[]>`SELECT id FROM players WHERE username ILIKE ${q} LIMIT 20`,
     sql<{ hashtag: string; count: number }[]>`SELECT hashtag, COUNT(*) AS count FROM community_post_hashtags WHERE hashtag ILIKE ${q} GROUP BY hashtag ORDER BY count DESC LIMIT 20`,
     sql<any[]>`SELECT * FROM community_lounges WHERE name ILIKE ${q} LIMIT 10`,
@@ -1586,7 +1587,7 @@ export async function getOnlineMembers(): Promise<Array<{ playerId: string; user
     ORDER BY ol.last_seen DESC
     LIMIT 100
   `;
-  return rows.filter(r => !appearsOffline(r.player_id)).map(r => ({ playerId: r.player_id, username: r.username, avatar: r.avatar, avatarUrl: r.avatar_url ?? null }));
+  return rows.filter(r => !appearsOffline(r.player_id)).map(r => ({ playerId: r.player_id, username: r.username, avatar: r.avatar, avatarUrl: lightAvatar(r.player_id, r.avatar_url) }));
 }
 
 // Trending computation
@@ -1742,7 +1743,7 @@ export async function getWeeklyLeaderboard(startMs?: number, endMs?: number): Pr
   return rows.map((r: any, i: number) => ({
     playerId: r.player_id,
     username: r.username,
-    avatarUrl: r.avatar_url ?? null,
+    avatarUrl: lightAvatar(r.player_id, r.avatar_url),
     score: Number(r.score),
     rank: i + 1,
   }));

@@ -7,7 +7,7 @@ import { useMentions, MentionPicker } from '@/components/community/MentionPicker
 import { useLiveStore } from '@/store/liveStore';
 import { createPortal } from 'react-dom';
 import { SkeletonRow, EmptyState as KitEmptyState } from '@/components/ui/kit';
-import { motion } from 'framer-motion';
+import { motion, useIsPresent } from 'framer-motion';
 import { agoLong } from '@/components/social/dmText';
 import { useLangStore } from '@/store/langStore';
 
@@ -80,11 +80,14 @@ export function ModalShell({
   maxWidthClass?: string;
 }) {
   const c = ACCENT_COLORS[accent];
+  const present = useIsPresent(); // closing: the page underneath already takes the taps
   return createPortal(
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
+      transition={{ duration: 0.14 }}
+      style={{ pointerEvents: present ? undefined : 'none' }}
       className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-sm px-4"
       onClick={onClose}
     >
@@ -92,6 +95,7 @@ export function ModalShell({
         initial={{ scale: 0.92, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.92, opacity: 0 }}
+        transition={{ duration: 0.14 }}
         onClick={e => e.stopPropagation()}
         className={`w-full ${maxWidthClass} rounded-3xl border bg-black/95 backdrop-blur-2xl p-6 max-h-[85vh] overflow-y-auto`}
         style={{ borderColor: c.border, boxShadow: c.shadow }}

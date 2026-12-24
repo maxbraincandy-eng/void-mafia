@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { usePaneActive } from '@/components/community/paneActive';
 import { emitWithAck } from '@/lib/socket';
 import { useAuthStore } from '@/store/authStore';
 import { useGameStore } from '@/store/gameStore';
@@ -15,11 +16,13 @@ export function useOnlineFriends(): Friend[] {
       .then(res => { if (res.ok) setFriends((res.data ?? []).filter(f => f.isOnline || ONLINE.includes(f.playerStatus ?? ''))); })
       .catch(() => {});
   }, []);
+  const active = usePaneActive(); // no polling behind a hidden tab; asked again on the way back
   useEffect(() => {
+    if (!active) return;
     refresh();
     const timer = setInterval(refresh, 12000);
     return () => clearInterval(timer);
-  }, [refresh]);
+  }, [refresh, active]);
   return friends;
 }
 

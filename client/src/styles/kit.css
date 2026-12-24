@@ -105,7 +105,7 @@
 
 /* ── Overlay (Modal / BottomSheet) ── */
 .vmk-scrim { position: fixed; inset: 0; z-index: 800; background: rgba(0,0,0,.62); display: flex; animation: vmk-fade var(--ui-base) var(--ui-ease); }
-.vmk-scrim[data-closing="true"] { animation: vmk-fade-out 160ms ease forwards; }
+.vmk-scrim[data-closing="true"] { animation: vmk-fade-out 160ms ease forwards; pointer-events: none; } /* a closing layer never eats the next tap */
 .vmk-scrim[data-kind="sheet"] { align-items: flex-end; justify-content: center; }
 .vmk-scrim[data-kind="modal"] { align-items: center; justify-content: center; padding: 20px 16px; }
 .vmk-sheet { width: 100%; max-width: 520px; max-height: calc(var(--ui-vh, 100dvh) - 12px - var(--ui-sat)); display: flex; flex-direction: column; background: var(--ui-panel); color: var(--vm-text, #fff); border: 1px solid var(--vm-hairline-strong, rgba(255,255,255,.14)); border-bottom: 0; border-radius: 22px 22px 0 0; box-shadow: var(--vm-shadow-raised); padding-bottom: max(12px, var(--ui-sab)); animation: vmk-rise 320ms var(--ui-ease); }

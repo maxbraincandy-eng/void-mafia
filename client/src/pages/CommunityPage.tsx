@@ -1,5 +1,5 @@
 import { useModQuickStore } from '@/store/modQuickStore';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useT } from '@/store/langStore';
@@ -8,20 +8,21 @@ import { useCommunityStore } from '@/store/communityStore';
 import { useEventStore } from '@/store/eventStore';
 import { EventBanner } from '@/components/events/EventBanner';
 import { FeedTabV2 } from '@/components/community/FeedTabV2';
-import { lz } from '@/lib/lz';
-// Only the feed is in the entry bundle; every other tab, panel and modal loads when first opened.
+import { lz, lzp } from '@/lib/lz';
+import { PaneActive } from '@/components/community/paneActive';
+// Only the feed is in the entry bundle; every other tab, panel and modal loads when first opened (the ones a tap away, a moment after the page).
 const LoungesTab = lz(() => import('@/components/community/LoungesTab').then(m => m.LoungesTab));
-const PeopleTab = lz(() => import('@/components/community/PeopleTab').then(m => m.PeopleTab));
+const PeopleTab = lzp(() => import('@/components/community/PeopleTab').then(m => m.PeopleTab));
 const DebatesTab = lz(() => import('@/components/community/DebatesTab').then(m => m.DebatesTab));
 const ActivityTab = lz(() => import('@/components/community/ActivityTab').then(m => m.ActivityTab));
-const EventsTab = lz(() => import('@/components/community/EventsTab').then(m => m.EventsTab));
+const EventsTab = lzp(() => import('@/components/community/EventsTab').then(m => m.EventsTab));
 const CommunityLeaderboard = lz(() => import('@/components/community/CommunityLeaderboard').then(m => m.CommunityLeaderboard));
-const NotificationPanel = lz(() => import('@/components/community/NotificationPanel').then(m => m.NotificationPanel));
+const NotificationPanel = lzp(() => import('@/components/community/NotificationPanel').then(m => m.NotificationPanel));
 const ModerationPanel = lz(() => import('@/components/community/ModerationPanel').then(m => m.ModerationPanel));
 const AdminPanel = lz(() => import('@/components/community/AdminPanel').then(m => m.default));
 const CommunityProfilePage = lz(() => import('@/components/community/CommunityProfilePage').then(m => m.CommunityProfilePage));
 const ProfileModalV2 = lz(() => import('@/components/community/ProfileModalV2').then(m => m.ProfileModalV2));
-const CommunitySearchPanel = lz(() => import('@/components/community/CommunitySearchPanel').then(m => m.CommunitySearchPanel));
+const CommunitySearchPanel = lzp(() => import('@/components/community/CommunitySearchPanel').then(m => m.CommunitySearchPanel));
 const PostDetailModal = lz(() => import('@/components/community/PostDetailModal').then(m => m.PostDetailModal));
 import { isMafiaNewYear } from '@/lib/newYear';
 import { NewYearLayer } from '@/components/game/NewYearLayer';
@@ -30,6 +31,17 @@ import '@/components/community/voidgram.css';
 import { BottomSheet, Icon, type IconName } from '@/components/ui/kit';
 
 type CommunityTab = 'feed' | 'voice' | 'people' | 'games' | 'debates' | 'activity' | 'events' | 'leaderboard';
+/** These stay mounted once opened; the rest (some hold a voice connection) are made anew each time. */
+const KEPT: CommunityTab[] = ['feed', 'people', 'events'];
+
+const openEvent = (id: string) => window.dispatchEvent(new CustomEvent('vm:open-event', { detail: { id } }));
+
+/** One section of the page. Hidden rather than removed, and silent while hidden. */
+function Pane({ shown, children }: { shown: boolean; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { if (!shown) ref.current?.querySelectorAll<HTMLMediaElement>('audio,video').forEach(m => m.pause()); }, [shown]);
+  return <PaneActive.Provider value={shown}><div ref={ref} className="vg-pane" hidden={!shown}>{children}</div></PaneActive.Provider>;
+}
 
 const ICON_BTN = 'w-9 min-[360px]:w-10 min-[420px]:w-11 h-11 rounded-full flex items-center justify-center transition-all active:scale-90';
 const ICON_STYLE: React.CSSProperties = { color: 'rgba(225,205,255,0.85)' };
@@ -69,7 +81,7 @@ export function CommunityPage() {
   // Meetups: the tab's red badge and the banner; a notification, a shared link or the banner opens one.
   const eventCount = useEventStore(s => (s.summary ? s.summary.live.length + s.summary.soon : 0));
   useEffect(() => {
-    const open = (id: string) => { setShowNotifications(false); setFullProfileId(null); setTab('events'); useEventStore.getState().focus(id); };
+    const open = (id: string) => { leftAt.current = 0; setShowNotifications(false); setFullProfileId(null); setTab('events'); useEventStore.getState().focus(id); };
     const onOpen = (e: Event) => open((e as CustomEvent<{ id: string }>).detail.id);
     window.addEventListener('vm:open-event', onOpen);
     const link = new URLSearchParams(window.location.search).get('event');
@@ -97,11 +109,32 @@ export function CommunityPage() {
     return () => io.disconnect();
   }, []);
 
-  const scrollTop = () => {
+  // The tabs that have been opened stay (hidden), so returning to one is immediate.
+  const opened = useRef(new Set<CommunityTab>());
+  if (!fullProfileId) opened.current.add(tab);
+
+  useEffect(() => {
+    const id = setTimeout(() => { PeopleTab.preload(); EventsTab.preload(); NotificationPanel.preload(); CommunitySearchPanel.preload(); }, 1500);
+    return () => clearTimeout(id);
+  }, []);
+
+  // A profile opens at its top; «back» returns to the place it was opened from. The place is read at the tap: once the page
+  // under the profile is hidden it is already lost.
+  const leftAt = useRef(0);
+  const openFullProfile = (id: string) => { if (!fullProfileId) leftAt.current = document.getElementById('root')?.scrollTop ?? 0; setFullProfileId(id); };
+  const wasProfile = useRef(false);
+  useLayoutEffect(() => {
     const root = document.getElementById('root');
-    (root ?? window).scrollTo({ top: 0, behavior: 'smooth' });
+    if (root && (fullProfileId || wasProfile.current)) root.scrollTop = fullProfileId ? 0 : leftAt.current;
+    wasProfile.current = Boolean(fullProfileId);
+  }, [fullProfileId]);
+
+  const scrollTop = (behavior: ScrollBehavior = 'smooth') => {
+    const root = document.getElementById('root');
+    (root ?? window).scrollTo({ top: 0, behavior });
   };
-  const selectTab = (id: CommunityTab) => { setTab(id); scrollTop(); };
+  // Another section starts at its top at once (a glide over new content reads as lag); a tap on the open one glides up.
+  const selectTab = (id: CommunityTab) => { setTab(id); leftAt.current = 0; scrollTop(id === tab ? 'smooth' : 'instant'); };
 
   // Three tabs are always in sight; the rest of the sections, and everything about me and staff, is behind «მეტი».
   const TABS: { id: CommunityTab; label: string }[] = [
@@ -118,7 +151,7 @@ export function CommunityPage() {
   const elsewhere = MORE_TABS.find(tb => tb.id === tab);
 
   const moreItems: { icon: IconName; label: string; badge?: string; run: () => void }[] = [
-    ...(profile ? [{ icon: 'user' as const, label: t.commB.myProfile, run: () => setFullProfileId(profile.id) }] : []),
+    ...(profile ? [{ icon: 'user' as const, label: t.commB.myProfile, run: () => openFullProfile(profile.id) }] : []),
     ...(isAdminOrAbove ? [{ icon: 'settings' as const, label: 'პარამეტრები', run: () => setShowAdminPanel(true) }] : []),
     ...(isMod ? [
       { icon: 'shield' as const, label: 'მოდ. პანელი', badge: openReports > 0 ? (openReports > 99 ? '99+' : String(openReports)) : undefined, run: () => useModQuickStore.getState().openPanel() },
@@ -187,42 +220,28 @@ export function CommunityPage() {
         {/* Sentinel: when it scrolls out of view, the floating nav appears. */}
         <div ref={sentinelRef} style={{ height: 1 }} />
 
-        <AnimatePresence mode="wait">
-          {fullProfileId ? (
-            <motion.div
-              key={`profile-${fullProfileId}`}
-              initial={{ opacity: 0, x: 24 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 24 }}
-              transition={{ duration: 0.18 }}
-            >
-              <CommunityProfilePage
-                profileId={fullProfileId}
-                onBack={() => setFullProfileId(null)}
-                onNavigate={id => setFullProfileId(id)}
-              />
-            </motion.div>
-          ) : (
-            <motion.div
-              key={tab}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.15 }}
-            >
-              {/* The feed is prose, so it keeps a reading measure while the rest
-                  of the page uses the full desktop width. A 960px-wide post is
-                  harder to read than a 512px one, not easier. */}
-              {tab === 'feed'     && <div className="vm-read"><EventBanner onOpen={id => window.dispatchEvent(new CustomEvent('vm:open-event', { detail: { id } }))} /><FeedTabV2 onOpenProfile={setViewProfileId} onOpenMyProfile={() => profile && setFullProfileId(profile.id)} /></div>}
-              {tab === 'voice'    && <LoungesTab onOpenProfile={setViewProfileId} />}
-              {tab === 'people'   && <PeopleTab onOpenProfile={setViewProfileId} />}
-              {tab === 'debates'  && <DebatesTab />}
-              {tab === 'activity' && <ActivityTab onOpenProfile={setViewProfileId} />}
-              {tab === 'events' && <EventsTab />}
-              {tab === 'leaderboard' && <CommunityLeaderboard />}
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {/* The feed is prose, so it keeps a reading measure while the rest of the page uses the full desktop width. A 960px-wide
+            post is harder to read than a 512px one, not easier. */}
+        {KEPT.filter(id => opened.current.has(id)).map(id => (
+          <Pane key={id} shown={tab === id && !fullProfileId}>
+            {id === 'feed'   && <div className="vm-read"><EventBanner onOpen={openEvent} /><FeedTabV2 onOpenProfile={setViewProfileId} /></div>}
+            {id === 'people' && <PeopleTab onOpenProfile={setViewProfileId} />}
+            {id === 'events' && <EventsTab />}
+          </Pane>
+        ))}
+        {!fullProfileId && !KEPT.includes(tab) && (
+          <div className="vg-pane" key={tab}>
+            {tab === 'voice'    && <LoungesTab onOpenProfile={setViewProfileId} />}
+            {tab === 'debates'  && <DebatesTab />}
+            {tab === 'activity' && <ActivityTab onOpenProfile={setViewProfileId} />}
+            {tab === 'leaderboard' && <CommunityLeaderboard />}
+          </div>
+        )}
+        {fullProfileId && (
+          <div className="vg-pane" data-from="side" key={`profile-${fullProfileId}`}>
+            <CommunityProfilePage profileId={fullProfileId} onBack={() => setFullProfileId(null)} onNavigate={openFullProfile} />
+          </div>
+        )}
       </div>
 
       {/* Floating compact nav — slides in when the header scrolls away so the
@@ -241,7 +260,7 @@ export function CommunityPage() {
             >
               <div className="vg-noselect vm-page px-2 flex items-center gap-1.5" style={{ height: 52 }}>
                 <button
-                  onClick={() => profile && setFullProfileId(profile.id)}
+                  onClick={() => profile && openFullProfile(profile.id)}
                   className="flex-shrink-0 active:scale-90 transition-transform"
                   title={t.community.tabs.feed}
                 >
@@ -251,7 +270,7 @@ export function CommunityPage() {
                 </button>
                 {renderTabs(true)}
                 <button
-                  onClick={scrollTop}
+                  onClick={() => scrollTop()}
                   className="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-all"
                   style={{ background: 'var(--vm-btn-icon-bg)', border: '1px solid var(--vm-btn-icon-border)', color: 'rgba(255,255,255,0.6)' }}
                   title="Up"
@@ -324,7 +343,7 @@ export function CommunityPage() {
             onOpenFullProfile={() => {
               const id = viewProfileId;
               setViewProfileId(null);
-              setFullProfileId(id);
+              openFullProfile(id);
             }}
           />
         )}

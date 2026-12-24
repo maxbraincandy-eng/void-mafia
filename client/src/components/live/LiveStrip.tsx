@@ -20,6 +20,7 @@
  * one thing a host most needs to know.
  */
 
+import { usePaneActive } from '@/components/community/paneActive';
 import { useEffect, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { socket } from '@/lib/socket';
@@ -49,7 +50,9 @@ export function LiveStrip({ onWatch, onResume }: {
     });
   }, [setLive]);
 
+  const active = usePaneActive(); // behind a hidden Voidgram tab there is nobody to poll for
   useEffect(() => {
+    if (!active) return;
     load();
     /*
      * Sockets carry the changes; this is the floor under them.
@@ -68,7 +71,7 @@ export function LiveStrip({ onWatch, onResume }: {
       socket.off('live:started' as any, onChange);
       socket.off('live:stopped' as any, onChange);
     };
-  }, [load]);
+  }, [load, active]);
 
   if (sessions.length === 0) return null;
 

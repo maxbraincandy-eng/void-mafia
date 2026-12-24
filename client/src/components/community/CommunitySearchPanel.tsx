@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { mentionsToPlain } from '@/utils/mentions';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useIsPresent } from 'framer-motion';
 import { useT } from '@/store/langStore';
 import { useCommunityStore } from '@/store/communityStore';
 import { Avatar, BadgeRow, Spinner } from '@/components/community/shared';
@@ -46,19 +46,21 @@ export function CommunitySearchPanel({ onClose, onOpenProfile }: Props) {
   const showHashtags = activeTab === 'all' || activeTab === 'hashtags';
   const showClans = activeTab === 'all' || activeTab === 'clans';
 
+  const present = useIsPresent(); // closing: the page underneath already takes the taps
   return createPortal(
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
+      transition={{ duration: 0.16 }}
       className="fixed inset-0 z-[200] flex flex-col"
-      style={{ background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)' }}
+      style={{ pointerEvents: present ? undefined : 'none', background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)' }}
       onClick={onClose}
     >
       <motion.div
         initial={{ y: '100%' }}
         animate={{ y: 0 }}
-        exit={{ y: '100%' }}
+        exit={{ y: '100%', transition: { duration: 0.16, ease: 'easeIn' } }}
         transition={{ type: 'spring', stiffness: 340, damping: 32 }}
         className="absolute bottom-0 left-0 right-0 flex flex-col rounded-t-2xl overflow-hidden"
         style={{

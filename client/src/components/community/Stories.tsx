@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useIsPresent } from 'framer-motion';
+import { useRefreshOnReturn } from '@/components/community/paneActive';
 import { createPortal } from 'react-dom';
 import { emitWithAck, socket } from '@/lib/socket';
 import { useAuthStore } from '@/store/authStore';
@@ -189,6 +190,7 @@ function StoryViewer({ groups, startIndex, onClose, onOpenProfile, myId, onDelet
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const suppressClick = useRef(false); // swallow the tap that ends a hold
 
+  const present = useIsPresent(); // false while fading out: the page underneath already takes the taps
   const group = groups[gi];
   const story = group?.stories[si];
   const isMine = group?.authorId === myId;
@@ -359,8 +361,8 @@ function StoryViewer({ groups, startIndex, onClose, onOpenProfile, myId, onDelet
   };
 
   return createPortal(
-    <motion.div className="vg-noselect" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-      style={{ position: 'fixed', inset: 0, zIndex: 1400, background: '#000', display: 'flex', flexDirection: 'column' }}>
+    <motion.div className="vg-noselect" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }}
+      style={{ position: 'fixed', inset: 0, zIndex: 1400, background: '#000', display: 'flex', flexDirection: 'column', pointerEvents: present ? undefined : 'none' }}>
       {/* Progress bars */}
       <div style={{ display: 'flex', gap: 4, padding: '10px 12px 6px' }}>
         {group.stories.map((s, idx) => {
@@ -818,6 +820,7 @@ export function StoriesStrip({ onOpenProfile }: { onOpenProfile: (id: string) =>
     window.addEventListener('vm:auth-ready', onReady);
     return () => window.removeEventListener('vm:auth-ready', onReady);
   }, [fetchStories]);
+  useRefreshOnReturn(fetchStories);
 
   // Red-dot state: unread story-reaction notifications for my own story.
   useEffect(() => {
