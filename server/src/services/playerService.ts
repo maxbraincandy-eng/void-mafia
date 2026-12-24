@@ -721,13 +721,29 @@ export function shapeStaffFlag(level: unknown): 'admin' | 'owner' | 'sr' | null 
  * Batch name styling: equipped colour ids plus the admin/owner flag, in one
  * query. `staff` only lists admins and owners.
  */
+export const OWNER_SHINES = ['blue', 'gold'] as const;
+export type OwnerShine = typeof OWNER_SHINES[number];
+/** Only an owner's name moves, and only in one of the two offered colours. */
+export function shapeShine(level: unknown, shine: unknown): OwnerShine | null {
+  return level === 'owner' && (OWNER_SHINES as readonly unknown[]).includes(shine) ? shine as OwnerShine : null;
+}
+
+/** An owner picks their own name's look (null: back to green). Refused for everyone else by the row itself. */
+export async function setOwnerShine(profileId: string, shine: unknown): Promise<OwnerShine | null> {
+  const value = shine === null ? null : shapeShine('owner', shine);
+  if (shine !== null && !value) throw new Error('Unknown name style.');
+  const rows = await sql`UPDATE players SET name_shine = ${value} WHERE id = ${profileId} AND moderator_level = 'owner' RETURNING id` as any[];
+  if (rows.length === 0) throw new Error('Owners only.');
+  return value;
+}
+
 export async function getNameStyles(profileIds: string[]): Promise<{
-  colors: Record<string, string>; staff: Record<string, 'admin' | 'owner' | 'sr'>;
+  colors: Record<string, string>; staff: Record<string, 'admin' | 'owner' | 'sr'>; shine: Record<string, OwnerShine>;
 }> {
   const ids = Array.from(new Set(profileIds.filter(Boolean))).slice(0, 200);
-  const out = { colors: {} as Record<string, string>, staff: {} as Record<string, 'admin' | 'owner' | 'sr'> };
+  const out = { colors: {} as Record<string, string>, staff: {} as Record<string, 'admin' | 'owner' | 'sr'>, shine: {} as Record<string, OwnerShine> };
   if (ids.length === 0) return out;
-  const rows = await sql`SELECT id, cosmetics, moderator_level FROM players WHERE id = ANY(${ids})` as any[];
+  const rows = await sql`SELECT id, cosmetics, moderator_level, name_shine FROM players WHERE id = ANY(${ids})` as any[];
   for (const row of rows) {
     try {
       const c = JSON.parse(row?.cosmetics ?? '{}');
@@ -735,6 +751,8 @@ export async function getNameStyles(profileIds: string[]): Promise<{
     } catch { /* ignore malformed cosmetics */ }
     const f = shapeStaffFlag(row.moderator_level);
     if (f) out.staff[row.id] = f;
+    const shine = shapeShine(row.moderator_level, row.name_shine);
+    if (shine) out.shine[row.id] = shine;
   }
   return out;
 }

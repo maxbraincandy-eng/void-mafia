@@ -2007,6 +2007,8 @@ export async function initializeDatabase() {
     await sql `ALTER TABLE live_sessions ADD COLUMN IF NOT EXISTS gift_coins INTEGER NOT NULL DEFAULT 0`;
     await sql `ALTER TABLE live_sessions ADD COLUMN IF NOT EXISTS gift_count INTEGER NOT NULL DEFAULT 0`;
     await sql `ALTER TABLE live_sessions ADD COLUMN IF NOT EXISTS gifts_paid_at BIGINT`;
+    // The moving name an owner picked for themselves ('blue' | 'gold'); NULL = the usual staff green.
+    await sql `ALTER TABLE players ADD COLUMN IF NOT EXISTS name_shine TEXT`;
     /*
      * Where every point of XP came from.
      *

@@ -79,9 +79,16 @@ export declare function shapeStaffFlag(level: unknown): 'admin' | 'owner' | 'sr'
  * Batch name styling: equipped colour ids plus the admin/owner flag, in one
  * query. `staff` only lists admins and owners.
  */
+export declare const OWNER_SHINES: readonly ["blue", "gold"];
+export type OwnerShine = typeof OWNER_SHINES[number];
+/** Only an owner's name moves, and only in one of the two offered colours. */
+export declare function shapeShine(level: unknown, shine: unknown): OwnerShine | null;
+/** An owner picks their own name's look (null: back to green). Refused for everyone else by the row itself. */
+export declare function setOwnerShine(profileId: string, shine: unknown): Promise<OwnerShine | null>;
 export declare function getNameStyles(profileIds: string[]): Promise<{
     colors: Record<string, string>;
     staff: Record<string, 'admin' | 'owner' | 'sr'>;
+    shine: Record<string, OwnerShine>;
 }>;
 export declare function equipCosmetic(profileId: string, type: 'name_color' | 'frame' | 'title' | 'role_skin' | 'wallpaper' | 'border', itemId: string | null): Promise<PlayerCosmetics>;
 export declare function grantStarterCosmetics(profileId: string): Promise<void>;

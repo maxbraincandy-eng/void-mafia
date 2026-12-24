@@ -14,6 +14,7 @@ import { levelInfo } from '@/components/profile/LevelRing';
 import { MafiaSections } from '@/components/profile/MafiaSections';
 import { Medals } from '@/components/profile/Medals';
 import { ProfileHero } from '@/components/profile/ProfileHero';
+import { OwnerNameColor } from '@/components/profile/OwnerNameColor';
 import { useProfileSummary } from '@/components/profile/useProfileSummary';
 import { Wardrobe } from '@/components/profile/Wardrobe';
 import { getBackgroundById } from '@/constants/cosmetics';
@@ -75,6 +76,7 @@ export function ProfilePage({ onViewReplay, onOpenShop }: { onViewReplay?: (game
         </header>
 
         <ProfileHero profile={profile} summary={summary} clan={clan} onEdit={() => setEditing(true)} />
+        {profile.moderatorLevel === 'owner' && <OwnerNameColor profileId={profile.id} name={profile.username} />}
         <GiftsCard />
         <Coins daily={summary?.daily ?? null} onClaimed={reload} onOpenShop={onOpenShop} />
         <FriendsCard onCount={setFriendCount} />

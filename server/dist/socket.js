@@ -66,7 +66,7 @@ import { isGatedEvent, UPDATE_BLOCK_MSG } from './services/opsCore.js';
 import { addCrown as ganabAddCrown, listCrowned as ganabListCrowned } from './services/ganabService.js';
 import { timerService } from './services/timerService.js';
 import { getRole } from './services/roleService.js';
-import { getOrCreatePlayer, getPlayer, toPublicProfile, addGameResult, getActiveBan, getActiveMute, findSocketByProfile, registerWithEmail, authenticateWithEmail, getCosmetics, equipCosmetic, getNameColors, getNameStyles, grantStarterCosmetics, incrementSpaceKnockouts, getKnockoutLeaderboard, getWinsLeaderboard, getLevelLeaderboard, getLeaderboard, getPlayerByFriendCode, setGrantedModLevel, updateAvatarUrl, updateUsername, } from './services/playerService.js';
+import { getOrCreatePlayer, getPlayer, toPublicProfile, addGameResult, getActiveBan, getActiveMute, findSocketByProfile, registerWithEmail, authenticateWithEmail, getCosmetics, equipCosmetic, getNameColors, setOwnerShine, getNameStyles, grantStarterCosmetics, incrementSpaceKnockouts, getKnockoutLeaderboard, getWinsLeaderboard, getLevelLeaderboard, getLeaderboard, getPlayerByFriendCode, setGrantedModLevel, updateAvatarUrl, updateUsername, } from './services/playerService.js';
 import { markOnline, markOffline, sendFriendRequest, acceptFriend, declineFriend, removeFriend, getFriends, getInvitablePeople, getPendingRequests, getOnlineCount, getFriendshipStatus, isOnline, getSpectatingCount, setLoungePresence, clearLoungePresence, getFriendIds, getPlayerStatus, setInvisible, isInvisible, setGhost, isGhost, appearsOffline, isOffline, saveAppearOffline, getPeakOnline, isOnlineRaw, getFriendSuggestions, getPeopleToInvite, } from './services/friendService.js';
 import { checkAndAwardChallenges, getDailyQuestsForPlayer, } from './services/challengeService.js';
 import { checkAchievements, getPlayerAchievements } from './services/achievementService.js';
@@ -6632,6 +6632,17 @@ export function attachSocketHandlers(io) {
             try {
                 await requireOwner();
                 cb(ok(await listVerified()));
+            }
+            catch (e) {
+                cb(err(e.message));
+            }
+        });
+        socket.on('owner:name_shine', async (data, cb) => {
+            try {
+                const me = socket.data.profileId;
+                if (!me)
+                    throw new Error('Not authenticated.');
+                cb(ok({ shine: await setOwnerShine(me, data?.shine ?? null) }));
             }
             catch (e) {
                 cb(err(e.message));

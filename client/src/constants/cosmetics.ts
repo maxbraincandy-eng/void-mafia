@@ -250,5 +250,17 @@ export const SR_MOD_SHINE = {
   textShadow: 'none',
   animation: 'vmSrShine 2.8s linear infinite',
 } as const;
+/** An owner's own choice: the same moving name as a senior moderator's, black with deep blue or Van Gogh yellow. */
+const shine = (deep: string, light: string, edge: string) => ({
+  ...SR_MOD_SHINE,
+  backgroundImage: `linear-gradient(90deg, #08080a 0%, #08080a 12%, ${deep} 36%, ${light} 50%, ${deep} 64%, #08080a 88%, #08080a 100%)`,
+  // a thin edge of the colour, so the black half still reads on a dark screen
+  filter: `drop-shadow(0 0 1px ${edge}) drop-shadow(0 0 2px ${edge})`,
+} as const);
+export const OWNER_SHINE = {
+  blue: shine('#1212e6', '#5a66ff', 'rgba(120,135,255,1)'),
+  gold: shine('#f2b500', '#ffdf3d', 'rgba(255,200,40,.9)'),
+} as const;
+export type OwnerShine = keyof typeof OWNER_SHINE;
 export const STAFF_GREEN = '#4dffa0';
 export const STAFF_GREEN_GLOW = '0 0 6px rgba(77,255,160,0.55)';

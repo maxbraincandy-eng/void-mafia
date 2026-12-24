@@ -2,7 +2,8 @@ import { ModBadge } from '@/components/ui/ModBadge';
 import { VerifiedBadge } from '@/components/ui/VerifiedBadge';
 import { useVerifiedTier } from '@/store/verifiedStore';
 import { useAuthStore } from '@/store/authStore';
-import { getBorderById, getFrameById, getNameColorById, getTitleById, nameColorGlow } from '@/constants/cosmetics';
+import { getBorderById, getFrameById, getNameColorById, getTitleById, nameColorGlow, OWNER_SHINE } from '@/constants/cosmetics';
+import { useOwnerShine } from '@/store/nameColorStore';
 import type { ClanMembership, PlayerProfilePublic } from '@/types/index';
 import { pinnedOf } from '@/lib/giftLogic';
 import { useGiftStore } from '@/store/giftStore';
@@ -25,6 +26,7 @@ export function ProfileHero({ profile, summary, clan, onEdit }: {
   const frame = getFrameById(profile.cosmetics?.equippedFrame ?? null);
   const border = getBorderById(profile.cosmetics?.equippedBorder ?? null);
   const title = getTitleById(profile.cosmetics?.equippedTitle ?? null);
+  const shine = useOwnerShine(profile.id);
   const nameColor = getNameColorById(profile.cosmetics?.equippedNameColor ?? null);
   return (
     <section className="pf-card" data-testid="pf-hero" style={{ textAlign: 'center', paddingTop: 20, background: `radial-gradient(120% 70% at 50% 0%, ${info.color}26, transparent 70%), var(--vm-surface-1, rgba(10,6,28,.92))`, borderColor: `${info.color}40` }}>
@@ -37,8 +39,8 @@ export function ProfileHero({ profile, summary, clan, onEdit }: {
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 8 }}>
         <span style={{ width: 44, flexShrink: 0 }} aria-hidden />
-        <h2 data-testid="pf-name" style={{ margin: 0, minWidth: 0, fontSize: 23, fontWeight: 800, lineHeight: 1.2, overflowWrap: 'anywhere', color: nameColor ?? (profile.isModerator ? 'var(--vm-success, #34e0a1)' : undefined), textShadow: nameColorGlow(nameColor) }}>
-          {profile.username}
+        <h2 data-testid="pf-name" style={{ margin: 0, minWidth: 0, fontSize: 23, fontWeight: 800, lineHeight: 1.2, overflowWrap: 'anywhere', color: nameColor ?? (profile.isModerator ? 'var(--vm-success, #34e0a1)' : undefined), textShadow: shine ? 'none' : nameColorGlow(nameColor) }}>
+          {shine ? <span style={OWNER_SHINE[shine]}>{profile.username}</span> : profile.username}
           {tier && <span style={{ display: 'inline-block', marginLeft: 6, verticalAlign: 'middle' }}><VerifiedBadge size={18} tone={tier === 'owner' ? 'owner' : 'staff'} /></span>}
         </h2>
         <button type="button" className="pf-ibtn" onClick={onEdit} aria-label="სახელის შეცვლა" style={{ background: 'transparent', borderColor: 'transparent' }}>

@@ -89,7 +89,7 @@ import {
   getOrCreatePlayer, getPlayer, getAllPlayers, toPublicProfile, addGameResult,
   getActiveBan, getActiveMute, findSocketByProfile,
   registerWithEmail, authenticateWithEmail,
-  getCosmetics, equipCosmetic, getNameColors, getNameStyles, grantStarterCosmetics,
+  getCosmetics, equipCosmetic, getNameColors, setOwnerShine, getNameStyles, grantStarterCosmetics,
   incrementSpaceKnockouts, getKnockoutLeaderboard, getWinsLeaderboard, getLevelLeaderboard,
   getLeaderboard, getPlayersFast,
   getPlayerByFriendCode, setGrantedModLevel,
@@ -6195,6 +6195,14 @@ export function attachSocketHandlers(io: AppServer): void {
 
     socket.on('verify:list' as any, async (cb: any) => {
       try { await requireOwner(); cb(ok(await listVerified())); } catch (e: any) { cb(err(e.message)); }
+    });
+
+    socket.on('owner:name_shine' as any, async (data: { shine?: unknown }, cb: any) => {
+      try {
+        const me = socket.data.profileId;
+        if (!me) throw new Error('Not authenticated.');
+        cb(ok({ shine: await setOwnerShine(me, data?.shine ?? null) }));
+      } catch (e: any) { cb(err(e.message)); }
     });
 
     socket.on('verify:set' as any, async (data: { targetProfileId: string; tier: 'vip' | null }, cb: any) => {

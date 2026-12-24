@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { useEffect } from 'react';
 import { emitWithAck } from '@/lib/socket';
-import { getNameColorById } from '@/constants/cosmetics';
+import { getNameColorById, type OwnerShine } from '@/constants/cosmetics';
 import type { Res } from '@/types/index';
 
 export type StaffLevel = 'admin' | 'owner' | 'sr';
@@ -19,6 +19,9 @@ interface NameColorState {
   // profileId -> 'admin'|'owner' for staff only; resolved-with-none = null. `at` drives the TTL.
   staff: Record<string, StaffLevel | null>;
   staffAt: Record<string, number>;
+  // owners who chose a moving name
+  shine: Record<string, OwnerShine | null>;
+  setShine: (profileId: string, shine: OwnerShine | null) => void;
   request: (profileId: string) => void;
   // Set immediately (e.g. when the current user equips a color)
   setLocal: (profileId: string, colorId: string | null) => void;
@@ -31,6 +34,8 @@ export const useNameColorStore = create<NameColorState>((set, get) => ({
   colors: {},
   staff: {},
   staffAt: {},
+  shine: {},
+  setShine: (profileId, shine) => set(s => ({ shine: { ...s.shine, [profileId]: shine } })),
 
   request: (profileId: string) => {
     if (!profileId) return;
@@ -45,21 +50,24 @@ export const useNameColorStore = create<NameColorState>((set, get) => ({
       const ids = Array.from(pending);
       pending.clear();
       if (ids.length === 0) return;
-      emitWithAck<{ profileIds: string[] }, Res<{ colors: Record<string, string>; staff: Record<string, StaffLevel> }>>('cosmetics:name_styles', { profileIds: ids })
+      emitWithAck<{ profileIds: string[] }, Res<{ colors: Record<string, string>; staff: Record<string, StaffLevel>; shine?: Record<string, OwnerShine> }>>('cosmetics:name_styles', { profileIds: ids })
         .then(res => {
           const map = res.ok ? res.data.colors : {};
           const staffMap = res.ok ? res.data.staff : {};
+          const shineMap = res.ok ? res.data.shine ?? {} : {};
           const now = Date.now();
           set(s => {
             const next = { ...s.colors };
             const nextStaff = { ...s.staff };
             const nextAt = { ...s.staffAt };
+            const nextShine = { ...s.shine };
             for (const id of ids) {
+              nextShine[id] = shineMap[id] ?? null;
               next[id] = map[id] ?? null; // cache misses as null
               nextStaff[id] = staffMap[id] ?? null;
               nextAt[id] = now;
             }
-            return { colors: next, staff: nextStaff, staffAt: nextAt };
+            return { colors: next, staff: nextStaff, staffAt: nextAt, shine: nextShine };
           });
         })
         .catch(() => {
@@ -103,4 +111,13 @@ export function useStaffLevel(profileId?: string | null): StaffLevel | null {
     if (profileId) useNameColorStore.getState().request(profileId);
   }, [profileId]);
   return level ?? null;
+}
+
+/** The moving colour an owner picked, or null. Comes with the same batched fetch as the staff flag. */
+export function useOwnerShine(profileId?: string | null): OwnerShine | null {
+  const shine = useNameColorStore(s => (profileId ? s.shine[profileId] : undefined));
+  useEffect(() => {
+    if (profileId) useNameColorStore.getState().request(profileId);
+  }, [profileId]);
+  return shine ?? null;
 }

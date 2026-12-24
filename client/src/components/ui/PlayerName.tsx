@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { useNameColor, useStaffLevel } from '@/store/nameColorStore';
+import { useNameColor, useStaffLevel, useOwnerShine } from '@/store/nameColorStore';
 import { useVerifiedTier } from '@/store/verifiedStore';
-import { nameColorGlow, STAFF_GREEN, STAFF_GREEN_GLOW, SR_MOD_SHINE } from '@/constants/cosmetics';
+import { nameColorGlow, STAFF_GREEN, STAFF_GREEN_GLOW, SR_MOD_SHINE, OWNER_SHINE } from '@/constants/cosmetics';
 import { VerifiedBadge } from './VerifiedBadge';
 
 /**
@@ -36,6 +36,7 @@ export function PlayerName({
   const color = staff ? STAFF_GREEN : ownColor;
   const glow = enabled && color ? (staff ? STAFF_GREEN_GLOW : nameColorGlow(color)) : undefined;
   const tier = useVerifiedTier(verified ? profileId : null);
+  const ownerShine = useOwnerShine(enabled ? profileId : null);
 
   // `vm-select` because a name is very often the thing someone wants to copy —
   // to search for it, to paste it into a message — and names are drawn inside
@@ -45,7 +46,8 @@ export function PlayerName({
   // rather than replacing it — someone who bought a name colour and then bought
   // a badge should end up with both, not with the second overwriting the first.
   // Falls back to the badge's own palette when no colour is equipped.
-  const shimmer = staff === 'sr' ? (SR_MOD_SHINE as CSSProperties)
+  const shimmer = ownerShine ? (OWNER_SHINE[ownerShine] as CSSProperties)
+    : staff === 'sr' ? (SR_MOD_SHINE as CSSProperties)
     : tier
     ? (() => {
         const base = (enabled && color) || (tier === 'owner' ? '#f5c451' : '#a78bfa');

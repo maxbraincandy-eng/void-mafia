@@ -4,9 +4,9 @@ import { createPortal } from 'react-dom';
 import { useSecondsLeft } from '@/hooks/useSecondsLeft';
 import { EyeIcon } from '@/components/alias/EyeIcon';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
-import { useStaffLevel, useNameColorStore } from '@/store/nameColorStore';
+import { useStaffLevel, useNameColorStore, useOwnerShine } from '@/store/nameColorStore';
 import { countAdmins } from '@/lib/countAdmins';
-import { STAFF_GREEN, STAFF_GREEN_GLOW, SR_MOD_SHINE } from '@/constants/cosmetics';
+import { STAFF_GREEN, STAFF_GREEN_GLOW, SR_MOD_SHINE, OWNER_SHINE } from '@/constants/cosmetics';
 import type { Nudge, TableNotice as Notice } from '@/store/tableExtras';
 import { isBotId } from '@/store/tableExtras';
 import type { SeatOffer } from '@/lib/tableSeat';
@@ -77,8 +77,9 @@ export function TableName({ userId, name, className, style, children }: {
   userId?: string | null; name?: string | null; className?: string; style?: CSSProperties; children?: ReactNode;
 }) {
   const staff = useStaffLevel(userId);
+  const shine = useOwnerShine(userId);
   return (
-    <span className={className} style={staff === 'sr' ? { ...style, ...SR_MOD_SHINE } : staff ? { ...style, color: STAFF_GREEN, textShadow: STAFF_GREEN_GLOW } : style}>
+    <span className={className} style={shine ? { ...style, ...OWNER_SHINE[shine] } : staff === 'sr' ? { ...style, ...SR_MOD_SHINE } : staff ? { ...style, color: STAFF_GREEN, textShadow: STAFF_GREEN_GLOW } : style}>
       {children ?? name}
     </span>
   );
