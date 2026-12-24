@@ -1,1 +1,1 @@
-export const CLIENT_VERSION = '2026-12-24-v852';
+export const CLIENT_VERSION = '2026-12-25-v853';
