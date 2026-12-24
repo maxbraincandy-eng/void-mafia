@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { socket, emitWithAck } from '@/lib/socket';
 import type {
   CommunityLounge, CommunityLoungeMember, VoidNewsPost, MaxRecommendation, RecommendCategory,
-  DailyThought, CommunityPost, CommunityComment, CommunityEvent, CommunityEventCategory,
+  DailyThought, CommunityPost, CommunityComment, 
   CommunityNotification, CommunityProfile, CommunityReport, Res,
   CommunityPostV2, CommunityProfileV2, CommunitySearchResult, FeedCategory, PollResult,
   CommunityLeaderboardEntry,
@@ -20,7 +20,6 @@ interface CommunityStore {
   thoughts: DailyThought[];
   feedPosts: CommunityPost[];
   feedHasMore: boolean;
-  events: CommunityEvent[];
   notifications: CommunityNotification[];
   unreadCount: number;
   reports: CommunityReport[];
@@ -63,10 +62,6 @@ interface CommunityStore {
   unfollowUser: (targetId: string) => Promise<void>;
   fetchProfile: (profileId: string) => Promise<CommunityProfile>;
 
-  fetchEvents: () => Promise<void>;
-  createEvent: (title: string, description: string, category: CommunityEventCategory, eventAt: number) => Promise<void>;
-  joinEvent: (eventId: string) => Promise<void>;
-  leaveEvent: (eventId: string) => Promise<void>;
 
   fetchNotifications: () => Promise<void>;
   fetchUnreadCount: () => Promise<void>;
@@ -176,7 +171,6 @@ export const useCommunityStore = create<CommunityStore>((set, get) => {
     thoughts: [],
     feedPosts: [],
     feedHasMore: true,
-    events: [],
     notifications: [],
     unreadCount: 0,
     reports: [],
@@ -347,27 +341,6 @@ export const useCommunityStore = create<CommunityStore>((set, get) => {
     },
     fetchProfile: async (profileId) => {
       return unwrap(await emitWithAck<any, Res<CommunityProfile>>('community:profile', { profileId }));
-    },
-
-    fetchEvents: async () => {
-      const events = unwrap(await emitWithAck<undefined, Res<CommunityEvent[]>>('community:event_list'));
-      set({ events });
-    },
-    createEvent: async (title, description, category, eventAt) => {
-      const event = unwrap(await emitWithAck<any, Res<CommunityEvent>>('community:event_create', { title, description, category, eventAt }));
-      set(s => ({ events: [...s.events, event].sort((a, b) => a.eventAt - b.eventAt) }));
-    },
-    joinEvent: async (eventId) => {
-      unwrap(await emitWithAck<any, Res<null>>('community:event_join', { eventId }));
-      set(s => ({
-        events: s.events.map(e => e.id === eventId ? { ...e, joinedByMe: true, participantCount: e.participantCount + 1 } : e),
-      }));
-    },
-    leaveEvent: async (eventId) => {
-      unwrap(await emitWithAck<any, Res<null>>('community:event_leave', { eventId }));
-      set(s => ({
-        events: s.events.map(e => e.id === eventId ? { ...e, joinedByMe: false, participantCount: Math.max(0, e.participantCount - 1) } : e),
-      }));
     },
 
     fetchNotifications: async () => {

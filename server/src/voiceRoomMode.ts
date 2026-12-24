@@ -132,11 +132,16 @@ export function roomMode(room: string, o: { create?: boolean; now?: number } = {
   return { mode: s.mode, epoch: 1, since: now, reason: s.reason };
 }
 
+/** A room that cannot go phone to phone (too many people in it) says so here: it stays on the SFU and keeps retrying. */
+const demoteGuards: Array<(room: string, members: number) => boolean> = [];
+export function registerDemoteGuard(fn: (room: string, members: number) => boolean): void { demoteGuards.push(fn); }
+
 /** Move the whole room to phone-to-phone: sticky until the room has been empty for a minute. True when this call did it (false: already so). */
 export function demoteRoom(io: AnyServer, room: string, reason: string, now: number = Date.now()): boolean {
   if (voiceMode() !== 'cfsfu') return false;
   const e = ensureEntry(room, now);
   if (!e || e.mode === 'p2p') return false;
+  if (demoteGuards.some(g => !g(room, roomMembers(room).length))) return false;
   e.mode = 'p2p'; e.epoch++; e.since = now; e.reason = cleanReason(reason);
   demotions.push({ at: now, room: room.slice(0, 40), reason: e.reason });
   if (demotions.length > 500) demotions.shift();

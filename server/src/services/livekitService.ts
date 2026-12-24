@@ -9,7 +9,7 @@
  *   LIVEKIT_API_SECRET  — LiveKit API secret
  *   LIVEKIT_URL         — wss URL of the LiveKit server (returned to clients)
  */
-import { AccessToken } from 'livekit-server-sdk';
+import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
 
 export interface LiveKitConfig {
   apiKey: string;
@@ -89,4 +89,12 @@ export async function createAccessToken(
   // livekit-server-sdk v2: toJwt() is async.
   const token = await at.toJwt();
   return { token, url: cfg.url };
+}
+
+/** Take somebody out of a room (a meetup's speaker sent back to the audience, or removed): best effort. */
+export async function removeLiveKitParticipant(room: string, identity: string): Promise<void> {
+  const cfg = getLiveKitConfig();
+  if (!cfg) return;
+  try { await new RoomServiceClient(cfg.url.replace(/^ws/, 'http'), cfg.apiKey, cfg.apiSecret).removeParticipant(room, identity); }
+  catch { /* not there any more */ }
 }

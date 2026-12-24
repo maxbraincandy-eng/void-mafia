@@ -25,6 +25,7 @@ import { GlobalMicTapPrompt } from '@/components/game/MicTapButton';
 import { FriendActiveToast } from '@/components/social/FriendActiveToast';
 import { ConnectionBar } from '@/components/ui/ConnectionBar';
 import { LiveOverlay } from '@/components/live/LiveOverlay';
+import { EventHost } from '@/components/events/EventHost';
 import { GiftHost } from '@/components/gifts/GiftHost';
 import { ModAlertPanel } from '@/components/ui/ModAlertPanel';
 import { useBlackoutStore } from '@/store/blackoutStore';
@@ -1044,6 +1045,8 @@ export default function App() {
       {/* The LIVE ring is on avatars everywhere; the screen that answers a tap
           on one was mounted inside the feed, so anywhere else it did nothing. */}
       <LiveOverlay />
+      {/* The meetup the phone is in: its sound stays while the person looks elsewhere. */}
+      <EventHost />
       <ModAlertPanel />
       {profile?.isModerator && <ModQuickPanel />}
       <GiftHost />

@@ -430,9 +430,10 @@ async function fetchToken(identity: string, roomId: string, canPublish: boolean)
   // A faction's night room (`id::mafia`, `id::yakuza`) is refused by the open
   // route — anyone could name it there. The game socket issues it instead,
   // after checking this player's team, life and phase on the server.
-  if (roomId.includes(':')) {
+  // A meetup's room too: what somebody may do there is their account's, which the open route cannot know.
+  if (roomId.includes(':') || roomId.startsWith('evt_')) {
     const res = await emitWithAck<unknown, { ok: boolean; data?: { token: string; url: string; room: string }; error?: string }>(
-      'voice:livekit_token', {},
+      'voice:livekit_token', { room: roomId },
     );
     if (!res?.ok || !res.data?.token || !res.data.url) throw new Error(res?.error || 'Failed to get voice token.');
     if (res.data.room !== roomId) throw new Error('Voice room changed; retrying.');

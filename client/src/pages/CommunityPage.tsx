@@ -5,6 +5,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useT } from '@/store/langStore';
 import { useAuthStore } from '@/store/authStore';
 import { useCommunityStore } from '@/store/communityStore';
+import { useEventStore } from '@/store/eventStore';
+import { EventBanner } from '@/components/events/EventBanner';
 import { FeedTabV2 } from '@/components/community/FeedTabV2';
 import { lz } from '@/lib/lz';
 // Only the feed is in the entry bundle; every other tab, panel and modal loads when first opened.
@@ -64,6 +66,23 @@ export function CommunityPage() {
     if (profile) fetchUnreadCount();
   }, [profile, fetchUnreadCount]);
 
+  // Meetups: the tab's red badge and the banner; a notification, a shared link or the banner opens one.
+  const eventCount = useEventStore(s => (s.summary ? s.summary.live.length + s.summary.soon : 0));
+  useEffect(() => {
+    const open = (id: string) => { setShowNotifications(false); setFullProfileId(null); setTab('events'); useEventStore.getState().focus(id); };
+    const onOpen = (e: Event) => open((e as CustomEvent<{ id: string }>).detail.id);
+    window.addEventListener('vm:open-event', onOpen);
+    const link = new URLSearchParams(window.location.search).get('event');
+    if (link) {
+      window.history.replaceState(null, '', window.location.pathname);
+      open(link);
+    }
+    void useEventStore.getState().refreshSummary();
+    // a countdown that nobody announces («within a day») is looked at again now and then
+    const id = setInterval(() => { if (!document.hidden) void useEventStore.getState().refreshSummary(); }, 5 * 60_000);
+    return () => { window.removeEventListener('vm:open-event', onOpen); clearInterval(id); };
+  }, []);
+
   // Reveal a compact floating nav once the header/tabs scroll out of view, so
   // profile + tabs stay reachable without scrolling all the way back up.
   // The scroll container is #root (html/body are locked for iOS bounce), so an
@@ -113,6 +132,7 @@ export function CommunityPage() {
         <button key={tb.id} type="button" onClick={() => { setFullProfileId(null); selectTab(tb.id); }} className="vg-tab"
           aria-current={tab === tb.id && !fullProfileId ? 'page' : undefined}>
           {tb.label}
+          {tb.id === 'events' && eventCount > 0 && <span className="ev-tabbadge" data-testid="ev-tabbadge">{eventCount > 9 ? '9+' : eventCount}</span>}
         </button>
       ))}
       {/* Inside one of the other sections this tab carries its name. */}
@@ -193,7 +213,7 @@ export function CommunityPage() {
               {/* The feed is prose, so it keeps a reading measure while the rest
                   of the page uses the full desktop width. A 960px-wide post is
                   harder to read than a 512px one, not easier. */}
-              {tab === 'feed'     && <div className="vm-read"><FeedTabV2 onOpenProfile={setViewProfileId} onOpenMyProfile={() => profile && setFullProfileId(profile.id)} /></div>}
+              {tab === 'feed'     && <div className="vm-read"><EventBanner onOpen={id => window.dispatchEvent(new CustomEvent('vm:open-event', { detail: { id } }))} /><FeedTabV2 onOpenProfile={setViewProfileId} onOpenMyProfile={() => profile && setFullProfileId(profile.id)} /></div>}
               {tab === 'voice'    && <LoungesTab onOpenProfile={setViewProfileId} />}
               {tab === 'people'   && <PeopleTab onOpenProfile={setViewProfileId} />}
               {tab === 'debates'  && <DebatesTab />}

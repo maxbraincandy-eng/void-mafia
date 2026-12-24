@@ -31,6 +31,7 @@ interface GroupedNotif {
   latestAt: number;
   actors: { id?: string | null; avatarUrl?: string | null }[];
   postId?: string | null;
+  link?: string | null;
   read: boolean;
   title: string;
   body: string;
@@ -83,6 +84,7 @@ function groupNotifications(notifications: CommunityNotification[]): GroupedNoti
       latestAt: items[0].createdAt,
       actors,
       postId: items[0].postId,
+    link: items[0].link,
       read: items.every(i => i.read),
       title: groupTitle(items[0].type, items.length, items[0].title),
       body: items.length > 1 ? items.slice(0, 3).map(i => i.title).join(', ') : items[0].body,
@@ -103,6 +105,10 @@ function getNotifIcon(type: string): string {
     case 'new_follower': return '👤';
     case 'leaderboard_reward': return '🏆';
     case 'gift': return '🎁';
+    case 'event_live': return '🔴';
+    case 'event_reminder': return '⏰';
+    case 'event_new':
+    case 'event_cancelled': return '🗓';
     default: return '🔔';
   }
 }
@@ -186,7 +192,10 @@ function GroupedNotifRow({
   const hasBoth = hasPost && hasProfile;
 
   const isGift = g.type === 'gift';
+  // a meetup's notification opens it (CommunityPage listens)
+  const eventId = g.type.startsWith('event_') && g.link?.startsWith('event:') ? g.link.slice(6) : null;
   const handleTap = () => {
+    if (eventId) { window.dispatchEvent(new CustomEvent('vm:open-event', { detail: { id: eventId } })); return; }
     if (isGift) { onTapGift?.(); return; }
     if (hasBoth) return;
     if (hasPost) onTapPost!(g.postId!);
@@ -195,12 +204,12 @@ function GroupedNotifRow({
 
   return (
     <div
-      onClick={!hasBoth || isGift ? handleTap : undefined}
+      onClick={!hasBoth || isGift || eventId ? handleTap : undefined}
       className="w-full flex items-start gap-3 px-4 py-3 text-left transition-all"
       style={{
         borderBottom: '1px solid rgba(255,255,255,0.04)',
         background: g.read ? 'transparent' : getNotifAccent(g.type),
-        cursor: ((hasPost || hasProfile) && !hasBoth) || isGift ? 'pointer' : 'default',
+        cursor: ((hasPost || hasProfile) && !hasBoth) || isGift || eventId ? 'pointer' : 'default',
       }}
     >
       <div className="flex-shrink-0 mt-0.5">

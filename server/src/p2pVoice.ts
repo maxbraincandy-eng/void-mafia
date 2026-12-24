@@ -19,6 +19,7 @@ import { getRoom } from './services/roomService.js';
 import { factionVoiceRoom } from './services/voiceService.js';
 import { isUnseen, isSilenced } from './lib/stealth.js';
 import { voiceMode } from './services/voiceModeConfig.js';
+import { EVENT_LIMITS } from './services/eventRoom.js';
 import { roomMode, demoteRoom, noteJoinAttempt, registerVoiceMemberSource } from './voiceRoomMode.js';
 
 type AnySocket = Socket<any, any, any, any>;
@@ -92,6 +93,9 @@ export function registerP2PVoice(io: AnyServer, socket: AnySocket, opts: P2POpti
     const identity = String(data?.identity ?? '');
     if (!SAFE.test(room) || !SAFE.test(identity)) return reply({ ok: false, error: 'bad room' });
     let publish = data?.publish !== false;
+    const meetup = room.startsWith('evt_');
+    // a meetup's voice rights belong to the account: nobody joins under another's name
+    if (meetup && identity !== socket.data?.profileId) return reply({ ok: false, error: 'This room is not open.' });
     if (isPrivateRoom(room)) {
       if (opts.privateRoomFor?.(socket) !== room) return reply({ ok: false, error: 'This room is not open.' });
     } else {
@@ -113,14 +117,15 @@ export function registerP2PVoice(io: AnyServer, socket: AnySocket, opts: P2POpti
     }
     leave(io, socket.id);
     const members = rooms.get(room) ?? new Map<string, Member>();
-    if (members.size >= MAX_IN_ROOM) return reply({ ok: false, error: 'ხმოვანი ოთახი სავსეა.' });
-    const peers = [...members.entries()].map(([sid, m]) => ({ sid, identity: m.identity, publish: m.publish, hidden: !!m.hidden }));
+    if (members.size >= (meetup ? EVENT_LIMITS.p2pTotal : MAX_IN_ROOM)) return reply({ ok: false, error: 'ხმოვანი ოთახი სავსეა.' });
+    // A meetup is a star, not a mesh: a listener connects only to those who speak (two listeners have nothing to send each other).
+    const peers = [...members.entries()].filter(([, m]) => !meetup || publish || m.publish).map(([sid, m]) => ({ sid, identity: m.identity, publish: m.publish, hidden: !!m.hidden }));
     const pid = typeof socket.data?.profileId === 'string' ? socket.data.profileId as string : undefined;
     const hidden = isHiddenWatcher(pid ?? identity, publish);
     members.set(socket.id, { identity, publish, hidden, pid: pid ?? identity });
     rooms.set(room, members);
     roomOf.set(socket.id, room);
-    for (const other of members.keys()) if (other !== socket.id) io.to(other).emit('p2p:peer', { room, sid: socket.id, identity, publish, hidden, joined: true });
+    for (const [other, m] of members) if (other !== socket.id && (!meetup || publish || m.publish)) io.to(other).emit('p2p:peer', { room, sid: socket.id, identity, publish, hidden, joined: true });
     reply({ ok: true, sid: socket.id, publish, hidden, peers, ...(voiceMode() === 'cfsfu' ? { mode: 'p2p', epoch: roomMode(room).epoch } : {}) });
   });
 
@@ -168,6 +173,11 @@ export function registerP2PVoice(io: AnyServer, socket: AnySocket, opts: P2POpti
 
   socket.on('p2p:leave', () => leave(io, socket.id));
   socket.on('disconnect', () => leave(io, socket.id));
+}
+
+/** Take an account out of a room (its rights there changed); its phone joins again with what it may do now. */
+export function p2pEvict(io: AnyServer, room: string, identity: string): void {
+  for (const [sid, m] of [...(rooms.get(room) ?? [])]) if (m.identity === identity) leave(io, sid);
 }
 
 /** For tests. */

@@ -32,9 +32,12 @@ function cacheSet(k: string, v: { type: string; bytes: Buffer }) {
 export interface MediaSource {
   post(id: string): Promise<{ image_url: string | null; image_urls: string | null; audio_url: string | null; visibility: string | null; hidden: boolean; deleted_at: number | null } | null>;
   story(id: string): Promise<{ image_url: string | null; expires_at: number } | null>;
+  /** an event's cover ('cover') or one of its slides */
+  event?(id: string, slot: string): Promise<string | null>;
 }
 const db: MediaSource = {
   async post(id) { const [r] = await sql`SELECT image_url, image_urls, audio_url, visibility, hidden, deleted_at FROM community_posts WHERE id = ${id}` as any[]; return r ?? null; },
+  async event(id, slot) { const { eventMedia } = await import('../services/eventService.js'); return eventMedia(id, slot); },
   async story(id) { const [r] = await sql`SELECT image_url, expires_at FROM community_stories WHERE id = ${id}` as any[]; return r ? { image_url: r.image_url, expires_at: Number(r.expires_at) } : null; },
 };
 
@@ -94,6 +97,12 @@ export function createMediaRouter(source: MediaSource = db): Router {
       const s = await source.story(id);
       return s && s.expires_at > Date.now() ? s.image_url : null;
     });
+  });
+
+  router.get('/event/:id/:slot', async (req, res) => {
+    const id = String(req.params.id ?? ''), slot = String(req.params.slot ?? '');
+    if (!id || id.length > 80 || !/^[A-Za-z0-9-]{1,80}$/.test(slot)) { res.status(404).end(); return; }
+    await serve(req, res, `e:${id}:${slot}`, async () => (await source.event?.(id, slot)) ?? null);
   });
 
   return router;

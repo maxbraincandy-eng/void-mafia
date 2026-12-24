@@ -1,186 +1,124 @@
-import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { useT, useLangStore } from '@/store/langStore';
-import { dateTime } from '@/components/social/dmText';
-import { useCommunityStore } from '@/store/communityStore';
-import type { CommunityEvent, CommunityEventCategory } from '@/types/index';
-import {
-  Spinner, EmptyState, SectionHeader, PillButton, ModalShell, TextInput, TextArea,
-} from '@/components/community/shared';
+/** Voidgram «ივენთები»: live lectures and meetups — on now, coming, and past. */
+import { useEffect, useState } from 'react';
+import { Button, EmptyState, SkeletonRow } from '@/components/ui/kit';
+import { useLangStore } from '@/store/langStore';
+import { useAuthStore } from '@/store/authStore';
+import { useEventStore, evAsk } from '@/store/eventStore';
+import type { CommunityEvent } from '@/types/index';
+import { useEventText } from '@/components/events/strings';
+import { isSoon, until, whenShort, type EvLang } from '@/components/events/format';
+import { Cover, Face } from '@/components/events/parts';
+import { EventForm } from '@/components/events/EventForm';
+import { warmMic } from '@/components/events/EventHost';
 
-const CATEGORIES: CommunityEventCategory[] = ['movie_night', 'philosophy_night', 'void_radio', 'live_discussion', 'other'];
-
-function EventCard({ event, onJoin, onLeave }: {
-  event: CommunityEvent;
-  onJoin: (id: string) => void;
-  onLeave: (id: string) => void;
-}) {
-  const t = useT();
-  const lang = useLangStore(s => s.lang);
+function Card({ e, lang, now, onOpen }: { e: CommunityEvent; lang: EvLang; now: number; onOpen: () => void }) {
+  const t = useEventText();
+  const myId = useAuthStore(s => s.profile?.id);
+  const [busy, setBusy] = useState(false);
+  const live = e.phase === 'live';
+  const soon = e.phase === 'upcoming' && isSoon(e.eventAt, now);
+  const mine = e.createdBy === myId;
+  const full = !e.joinedByMe && e.capacity > 0 && e.participantCount >= e.capacity;
+  const act = async () => {
+    if (live) { void warmMic(mine); if (!(await useEventStore.getState().enter(e.id))) onOpen(); return; }
+    if (mine) return onOpen();
+    setBusy(true);
+    try { await evAsk('ev:rsvp', { id: e.id, going: !e.joinedByMe }); await useEventStore.getState().refresh(); }
+    catch (err: any) { useEventStore.getState().say(err.message); }
+    finally { setBusy(false); }
+  };
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="rounded-2xl border px-4 py-3.5 space-y-2.5"
-      style={{
-        borderColor: event.joinedByMe ? 'rgba(0,245,255,0.35)' : 'rgba(155,0,255,0.25)',
-        background: event.joinedByMe ? 'rgba(0,245,255,0.06)' : 'rgba(255,255,255,0.02)',
-      }}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <h3 className="font-display font-bold text-white text-base leading-snug">{event.title}</h3>
-          <p className="font-mono text-[12px] text-white/35 mt-0.5">{dateTime(event.eventAt, lang)}</p>
-        </div>
-        <span
-          className="font-mono text-[12px] uppercase tracking-wider px-2 py-0.5 rounded-full border flex-shrink-0"
-          style={{ color: 'rgba(180,80,255,0.95)', borderColor: 'rgba(155,0,255,0.4)', background: 'rgba(155,0,255,0.12)' }}
-        >
-          {t.community.events.categories[event.category]}
-        </span>
-      </div>
-
-      <p className="font-mono text-xs text-white/60 whitespace-pre-wrap leading-relaxed">{event.description}</p>
-
-      <div className="flex items-center justify-between pt-1">
-        <p className="font-mono text-[12px] text-white/35">
-          {event.participantCount} {t.community.events.participants}
-        </p>
-        {event.joinedByMe ? (
-          <PillButton onClick={() => onLeave(event.id)} accent="cyan">
-            {t.community.events.joined} · {t.community.events.leave}
-          </PillButton>
-        ) : (
-          <PillButton onClick={() => onJoin(event.id)} accent="purple">
-            {t.community.events.join}
-          </PillButton>
-        )}
-      </div>
-    </motion.div>
-  );
-}
-
-function CreateEventModal({ onClose }: { onClose: () => void }) {
-  const t = useT();
-  const createEvent = useCommunityStore(s => s.createEvent);
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [category, setCategory] = useState<CommunityEventCategory>('other');
-  const [dateValue, setDateValue] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
-
-  async function handleSubmit() {
-    if (!title.trim() || !description.trim() || !dateValue || submitting) return;
-    const eventAt = new Date(dateValue).getTime();
-    if (Number.isNaN(eventAt)) return;
-    setSubmitting(true);
-    setError('');
-    try {
-      await createEvent(title.trim(), description.trim(), category, eventAt);
-      onClose();
-    } catch (e: any) {
-      setError(e?.message ?? 'ივენთი ვერ შეიქმნა.');
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  return (
-    <ModalShell onClose={onClose} accent="purple">
-      <h3 className="font-display font-bold text-white text-xl mb-4">{t.community.events.create}</h3>
-      {error && <p className="mb-3 text-xs text-red-400/80 font-mono">{error}</p>}
-      <div className="space-y-3">
-        <div>
-          <label className="font-mono text-[12px] uppercase tracking-wider text-white/40 block mb-1">{t.community.events.titleLabel}</label>
-          <TextInput value={title} onChange={setTitle} placeholder={t.community.events.titlePh} maxLength={120} accent="purple" />
-        </div>
-        <div>
-          <label className="font-mono text-[12px] uppercase tracking-wider text-white/40 block mb-1">{t.community.events.descLabel}</label>
-          <TextArea value={description} onChange={setDescription} placeholder={t.community.events.descPh} maxLength={2000} rows={4} accent="purple" />
-        </div>
-        <div>
-          <label className="font-mono text-[12px] uppercase tracking-wider text-white/40 block mb-1">{t.community.events.category}</label>
-          <div className="flex flex-wrap gap-2">
-            {CATEGORIES.map(cat => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setCategory(cat)}
-                className="font-mono text-[12px] uppercase tracking-wider px-2.5 py-1.5 rounded-full border transition-all active:scale-95"
-                style={category === cat
-                  ? { color: 'rgba(180,80,255,0.95)', borderColor: 'rgba(155,0,255,0.5)', background: 'rgba(155,0,255,0.18)' }
-                  : { color: 'rgba(255,255,255,0.4)', borderColor: 'rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.03)' }}
-              >
-                {t.community.events.categories[cat]}
-              </button>
-            ))}
+    <article className="ev-card" data-hot={live || soon || undefined} data-testid="ev-card">
+      <button type="button" className="ev-open" onClick={onOpen} data-testid="ev-open">
+        <Cover cover={e.cover} field={e.field}>
+          <div className="ev-chips">
+            {live && <span className="ev-chip" data-red><span className="ev-dot" />{t.live}</span>}
+            <span className="ev-chip">{t.fields[e.field] ?? t.fields.other}</span>
+          </div>
+        </Cover>
+        <div className="ev-body">
+          <h3 className="ev-clamp">{e.title}</h3>
+          <div className="ev-who">
+            <Face name={e.createdByName} avatar={e.createdByAvatar} avatarUrl={e.createdByAvatarUrl} size={34} />
+            <div><b className="ev-one">{e.createdByName}</b><small className="ev-one">{e.speakerTitle || t.speaker}</small></div>
+          </div>
+          <div className="ev-when" data-hot={live || soon || undefined}>
+            <span>{whenShort(e.eventAt, lang, now)}</span>
+            <span>· {live ? t.liveNow : until(e.eventAt, lang, now) || t.minutes(e.durationMin)}</span>
           </div>
         </div>
-        <div>
-          <label className="font-mono text-[12px] uppercase tracking-wider text-white/40 block mb-1">{t.community.events.dateLabel}</label>
-          <input
-            type="datetime-local"
-            value={dateValue}
-            onChange={e => setDateValue(e.target.value)}
-            className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 font-mono text-sm text-white outline-none transition-colors"
-          />
-        </div>
-        <button
-          onClick={handleSubmit}
-          disabled={!title.trim() || !description.trim() || !dateValue || submitting}
-          className="w-full py-3 rounded-xl font-display font-semibold text-sm uppercase tracking-wider transition-all active:scale-[0.98] disabled:opacity-40"
-          style={{ background: 'linear-gradient(135deg, rgba(155,0,255,0.4), rgba(0,245,255,0.25))', border: '1px solid rgba(155,0,255,0.4)', color: '#fff' }}
-        >
-          {submitting ? '…' : t.community.events.create}
-        </button>
+      </button>
+      <div className="ev-foot">
+        <span className="ev-one">{e.capacity ? t.seats(e.participantCount, e.capacity) : t.goingCount(e.participantCount)}</span>
+        <Button size="sm" variant={live ? 'primary' : e.joinedByMe || mine ? 'secondary' : 'tonal'} accent={live ? '#ff2d55' : undefined} loading={busy} disabled={!live && !mine && full} onClick={act} data-testid="ev-card-act">
+          {live ? t.enter : mine ? t.start : e.joinedByMe ? t.goingDone : full ? t.full : t.going}
+        </Button>
       </div>
-    </ModalShell>
+    </article>
   );
 }
 
 export function EventsTab(): JSX.Element {
-  const t = useT();
-  const { events, fetchEvents, joinEvent, leaveEvent } = useCommunityStore();
-  const [loading, setLoading] = useState(true);
-  const [showCreate, setShowCreate] = useState(false);
+  const t = useEventText();
+  const lang = useLangStore(s => s.lang);
+  const events = useEventStore(s => s.events);
+  const loaded = useEventStore(s => s.loaded);
+  const profile = useAuthStore(s => s.profile);
+  const [creating, setCreating] = useState(false);
+  const [morePast, setMorePast] = useState(false);
+  const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
-    (async () => {
-      setLoading(true);
-      await fetchEvents();
-      setLoading(false);
-    })();
-  }, [fetchEvents]);
+    void useEventStore.getState().refresh();
+    const onAuth = () => void useEventStore.getState().refresh();
+    window.addEventListener('vm:auth-ready', onAuth);
+    // the countdowns: a still text, rewritten twice a minute
+    const id = setInterval(() => setNow(Date.now()), 30_000);
+    return () => { window.removeEventListener('vm:auth-ready', onAuth); clearInterval(id); };
+  }, []);
 
-  const sorted = [...events].sort((a, b) => a.eventAt - b.eventAt);
+  const live = events.filter(e => e.phase === 'live');
+  const upcoming = events.filter(e => e.phase === 'upcoming');
+  const past = events.filter(e => e.phase === 'past');
+  const open = (id: string) => useEventStore.getState().focus(id);
+  const card = (e: CommunityEvent) => <Card key={e.id} e={e} lang={lang} now={now} onOpen={() => open(e.id)} />;
 
   return (
-    <div>
-      <SectionHeader
-        label={t.community.events.title}
-        action={
-          <PillButton onClick={() => setShowCreate(true)} accent="purple">
-            <span className="text-base leading-none">+</span> {t.community.events.create}
-          </PillButton>
-        }
-      />
+    <div className="ev vg-noselect" data-testid="ev-tab">
+      <div className="ev-head">
+        <div style={{ minWidth: 0 }}><h2 className="ev-one">{t.title}</h2><small>{t.sub}</small></div>
+        {profile && <Button icon="plus" onClick={() => setCreating(true)} data-testid="ev-create">{t.createShort}</Button>}
+      </div>
 
-      {loading ? (
-        <Spinner color="#9b00ff" />
-      ) : sorted.length === 0 ? (
-        <EmptyState text={t.community.events.empty} />
+      {!loaded ? <SkeletonRow count={3} /> : !live.length && !upcoming.length && !past.length ? (
+        <EmptyState icon="mic" title={t.emptyTitle} text={t.emptyText} />
       ) : (
-        <div className="space-y-3">
-          {sorted.map(event => (
-            <EventCard key={event.id} event={event} onJoin={joinEvent} onLeave={leaveEvent} />
-          ))}
-        </div>
+        <>
+          {live.length > 0 && <><div className="ev-sec" data-live><span className="ev-dot" />{t.liveNow}</div><div className="ev-list">{live.map(card)}</div></>}
+          {upcoming.length > 0 && <><div className="ev-sec">{t.upcoming}</div><div className="ev-list">{upcoming.map(card)}</div></>}
+          {!live.length && !upcoming.length && <EmptyState icon="mic" title={t.emptyTitle} text={t.emptyText} />}
+          {past.length > 0 && (
+            <>
+              <div className="ev-sec">{t.past}</div>
+              <div className="ev-list" style={{ gap: 8 }}>
+                {(morePast ? past : past.slice(0, 5)).map(e => (
+                  <button key={e.id} type="button" className="ev-past" onClick={() => open(e.id)} data-testid="ev-past">
+                    <Cover cover={e.cover} field={e.field} />
+                    <div>
+                      <b className="ev-one">{e.title}</b>
+                      <small className="ev-one">{e.createdByName} · {whenShort(e.eventAt, lang, now)}</small>
+                      <small className="ev-one">{e.status === 'ended' ? `${t.attended(e.attendance)}${e.ratingCount ? ` · ★ ${e.ratingAvg}` : ''}` : t.notStarted}</small>
+                    </div>
+                  </button>
+                ))}
+              </div>
+              {!morePast && past.length > 5 && <Button variant="ghost" block onClick={() => setMorePast(true)}>{t.more(past.length - 5)}</Button>}
+            </>
+          )}
+        </>
       )}
 
-      <AnimatePresence>
-        {showCreate && <CreateEventModal onClose={() => setShowCreate(false)} />}
-      </AnimatePresence>
+      {creating && <EventForm onClose={() => setCreating(false)} onDone={e => { setCreating(false); open(e.id); }} />}
     </div>
   );
 }
