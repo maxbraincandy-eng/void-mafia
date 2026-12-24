@@ -94,7 +94,8 @@ export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only
           ? <span title={STATUS_LABEL[voice.status]} aria-label={`${STATUS_LABEL[voice.status] ?? voice.status} · ${voice.participants}`}>🎧 {voice.participants}</span> /* the green dot says the rest */
           : <>🎧 {linkLabel ?? STATUS_LABEL[voice.status] ?? voice.status}{voice.connected && link !== 'failed' && ` · ${voice.participants}`}</>}
       </span>
-      {link !== 'failed' && voice.status !== 'disconnected' && <VoiceReconnectButton retry={voice.retry} compact={compact} />}
+      {/* always with its word: a bare 🔄 gets tapped to see what it does, and that restarts the voice */}
+      {link !== 'failed' && voice.status !== 'disconnected' && <VoiceReconnectButton retry={voice.retry} />}
       {link === 'failed' && voice.retry && (
         <button
           onClick={voice.retry}

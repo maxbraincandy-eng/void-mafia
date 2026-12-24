@@ -35,8 +35,8 @@ export function NewYearLayer({ phase, overNav = false }: { phase: Phase; overNav
   return createPortal(
     <>
       {/* ── Ambient: behind the table ─────────────────────────────────── */}
-      <div className="fixed inset-0 pointer-events-none overflow-hidden" style={{ zIndex: 0 }} aria-hidden data-testid="newyear-layer">
-        <style>{`@keyframes nyFall{0%{transform:translate3d(0,-8vh,0)}100%{transform:translate3d(var(--dx),108vh,0)}}@keyframes nyBlink{0%,100%{opacity:1}50%{opacity:.25}}`}</style>
+      <div className="ny-decor fixed inset-0 pointer-events-none overflow-hidden" style={{ zIndex: 0 }} aria-hidden data-testid="newyear-layer">
+        <style>{`@keyframes nyFall{0%{transform:translate3d(0,-8vh,0)}100%{transform:translate3d(var(--dx),108vh,0)}}@keyframes nyBlink{0%,100%{opacity:1}50%{opacity:.25}}:root[data-covered] .ny-decor{display:none}`}</style>
         {!still && <Snow count={night ? 22 : 14} />}
         {/* a tree and a gift in each lower corner — the right ones stay in view when a side menu covers the left */}
         <span className={`absolute bottom-3 left-2 text-[28px] select-none${corner}`} style={{ filter: 'drop-shadow(0 0 10px rgba(52,224,207,0.45))', opacity: 0.8 }}>🎄</span>
@@ -61,7 +61,7 @@ export function NewYearLayer({ phase, overNav = false }: { phase: Phase; overNav
       </div>
 
       {/* The lights get a strip of their own above sticky headers (a header would hide them), 30 px high and never in the way. */}
-      <div className="fixed top-0 left-0 w-full pointer-events-none" style={{ zIndex: 40 }} aria-hidden><Garland still={still} /></div>
+      <div className="ny-decor fixed top-0 left-0 w-full pointer-events-none" style={{ zIndex: 40 }} aria-hidden><Garland still={still} /></div>
 
       {/* ── Night falls: a sleigh and a handful of flakes, above everything, for a couple of seconds ── */}
       <AnimatePresence>

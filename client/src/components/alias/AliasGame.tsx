@@ -57,7 +57,11 @@ const wordSize = (word: string | null): string => {
   return `min(${Math.min(36, Math.floor(292 / (longest * 0.8)))}px, calc((100vw - 56px) / ${(longest * 0.8).toFixed(1)}))`;
 };
 
-/** The countdown of a turn, as a ring that runs out. It ticks by itself. */
+/**
+ * The countdown of a turn, as a ring that runs out. It ticks by itself. The ring moves in one step a second: a CSS transition
+ * on an SVG stroke is repainted by the main thread on every frame (60–120 a second) for the whole turn, on every phone at the
+ * table, while the voice is running.
+ */
 const TurnClock = memo(function TurnClock({ endsAt, total }: { endsAt: number; total: number }) {
   const secs = useSecondsLeft(endsAt);
   const low = secs <= 10;
@@ -67,7 +71,7 @@ const TurnClock = memo(function TurnClock({ endsAt, total }: { endsAt: number; t
       <svg width="62" height="62" viewBox="0 0 62 62" aria-hidden className="absolute inset-0" style={{ transform: 'rotate(-90deg)' }}>
         <circle cx="31" cy="31" r="27" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="5" />
         <circle cx="31" cy="31" r="27" fill="none" stroke={low ? '#ff5d6c' : '#fff'} strokeWidth="5" strokeLinecap="round" strokeDasharray={len}
-          strokeDashoffset={len * (1 - Math.max(0, Math.min(1, secs / Math.max(1, total))))} className="motion-safe:transition-[stroke-dashoffset] motion-safe:duration-1000 motion-safe:ease-linear" />
+          strokeDashoffset={len * (1 - Math.max(0, Math.min(1, secs / Math.max(1, total))))} />
       </svg>
       <span className="font-display font-black tabular-nums" style={{ fontSize: 22, lineHeight: 1, color: low ? '#ff5d6c' : '#fff' }}>{secs}</span>
     </div>

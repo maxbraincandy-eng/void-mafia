@@ -426,6 +426,10 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
     else if (lkRoomId && !prev.lk) useGameDock.getState().show('lk');
   }, [senseiRoomId, yavelaRoomId, tokoRoomId, iceRoomId, bxRoomId, galRoomId, telRoomId, aucRoomId, trustRoomId, oneRoomId, gspRoomId, mfnRoomId, bnkRoomId, guessRoomId, lkRoomId, courtRoomId, agRoomId]);
   const inGame = !!(checkersMatch || ludoMatch || jokerMatch || (wwwMatch && !wwwMinimized) || unoMatch || blackoutMatch || (aliasMatch && !aliasMinimized) || (spyfallMatch && !spyfallMinimized) || (liesMatch && !liesMinimized) || xmMatch || (drawMatch && !drawMinimized) || (cnMatch && !cnMinimized) || pokerTable);
+  // A full-screen game hides the pages: their moving decoration (snow, lights) stops while it does, so it does not take
+  // processor time from the game and its voice (NewYearLayer reads the mark).
+  const covered = inGame || (!!dockOpen && !dockAside);
+  useEffect(() => { document.documentElement.toggleAttribute('data-covered', covered); }, [covered]);
   // A table that is held while the app is used leaves a strip at the top: content starts below it rather than under it.
   const tablePill = !!((aliasMatch && aliasMinimized) || (liesMatch && liesMinimized) || (drawMatch && drawMinimized) || (cnMatch && cnMinimized) || (spyfallMatch && spyfallMinimized) || (wwwMatch && wwwMinimized));
   const [spaceOpen, setSpaceOpen] = useState(false);
