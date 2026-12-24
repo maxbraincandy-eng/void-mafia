@@ -7,6 +7,8 @@ import {
   ServerToClientEvents, ClientToServerEvents, InterServerEvents, SocketData, ok, err,
 } from './types/index.js';
 import * as G from './services/agService.js';
+import { botsAct } from './services/agBots.js';
+import { recordAgStats, agRankings } from './services/agStats.js';
 import { CLIP_GROUPS, clipVersions, saveClip, deleteClip, ClipError } from './services/agClips.js';
 import { mintSealCoin } from './services/coinService.js';
 import { getPlayer } from './services/playerService.js';
@@ -23,7 +25,10 @@ const NOT_OWNER = 'ამას მხოლოდ მფლობელი ა�
 const ROOM = (id: string) => `ag:${id}`;
 const userId = (s: AppSocket): string => s.data.profileId ?? s.id;
 
-G.setMatchRecorder(r => { void kingRecord('ag', r); });
+G.setMatchRecorder(r => {
+  void kingRecord('ag', r);
+  void recordAgStats(r).catch(e => console.warn('[ag] rankings not kept:', (e as Error)?.message ?? e));
+});
 
 let mint: typeof mintSealCoin = mintSealCoin;
 export function _setMint(fn: typeof mintSealCoin | null): void { mint = fn ?? mintSealCoin; }
@@ -48,7 +53,7 @@ function tick(io: AppServer): void {
   const now = Date.now();
   for (const m of G.activeMatches()) {
     let out = false;
-    try { out = G.advance(m, now); } catch (e) { console.warn('[ag] a room could not be moved on:', (e as Error)?.message ?? e); continue; }
+    try { const b = botsAct(m, now); out = G.advance(m, now) || b; } catch (e) { console.warn('[ag] a room could not be moved on:', (e as Error)?.message ?? e); continue; }
     if (!out && !(m.dirty && now - (lastSent.get(m) ?? 0) >= TAP_BEAT_MS)) continue;
     broadcastState(io, m.id);
     if (m.status !== 'play') broadcastList(io);
@@ -169,6 +174,7 @@ export function registerAgHandlers(io: AppServer, socket: AppSocket): void {
   act('stage_vote', (id, d) => G.stageVote(id, uid(), d.choice));
   act('speak_done', id => G.speakDone(id, uid()));
   act('thanks_done', id => G.thanksDone(id, uid()));
+  act('thank', id => G.thank(id, uid()));
   act('skip', (id, d) => G.skip(id, uid(), d.step));
   on('rematch', (d, ack) => { const r = G.rematch(String(d.matchId ?? ''), uid()); if (!r.ok) return ack(err(r.error)); settle(io, r.match.id, r.match); ack(ok(null)); });
   on('again', (d, ack) => { const r = G.again(String(d.matchId ?? ''), uid()); if (!r.ok) return ack(err(r.error)); ensureLoop(io); settle(io, r.match.id, r.match); ack(ok(null)); });
@@ -179,6 +185,12 @@ export function registerAgHandlers(io: AppServer, socket: AppSocket): void {
     ack(r.ok ? ok(r.work) : err(r.error));
   });
   on('shoo', (d, ack) => { const r = G.shoo(String(d.matchId ?? ''), uid()); ack(r.ok ? ok(G.stateFor(r.match, uid()).me.work) : err(r.error)); });
+
+  on('event_tap', (d, ack) => {
+    const r = G.eventTap(String(d.matchId ?? ''), uid(), d);
+    ack(r.ok ? ok({ mine: r.mine, flash: r.flash }) : err(r.error));
+  });
+  on('rankings', async (_d, ack) => ack(ok(await agRankings())));
 
   // 🔏 One real coin, from the lord's seal. The room remembers it first (no double tap), the ledger's row id makes it once for ever.
   on('seal', async (d, ack) => {
@@ -219,6 +231,18 @@ export function registerAgHandlers(io: AppServer, socket: AppSocket): void {
     if (!id || p?.moderatorLevel !== 'owner') throw new Error(NOT_OWNER);
     return id;
   };
+  // ── 🤖 Bots, for the owner to try the game alone: his alone as well ──
+  const botAct = (event: string, fn: (id: string, d: any) => G.Done) => on(event, async (d, ack) => {
+    try { await owner(); } catch (e) { return ack(err((e as Error).message === NOT_OWNER ? NOT_OWNER : 'ვერ შესრულდა.')); }
+    const id = String(d.matchId ?? '');
+    const r = fn(id, d);
+    if (!r.ok) return ack(err(r.error));
+    settle(io, id, G.getMatch(id));
+    ack(ok(null));
+  });
+  botAct('bot_add', id => G.addBot(id, uid()));
+  botAct('bot_remove', (id, d) => G.removeBot(id, uid(), String(d.botId ?? '')));
+  botAct('test_role', (id, d) => G.setTestRole(id, uid(), d.role));
   const clipError = (ack: Ack) => (e: unknown) => ack(err(e instanceof ClipError || (e as Error)?.message === NOT_OWNER ? (e as Error).message : 'ვერ შესრულდა.'));
   on('voice_admin', async (_d, ack) => {
     try {

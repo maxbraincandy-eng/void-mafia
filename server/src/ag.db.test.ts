@@ -33,6 +33,8 @@ async function clean() {
   await db.sql`DELETE FROM coin_transactions WHERE player_id LIKE ${like}`;
   await db.sql`DELETE FROM players WHERE id LIKE ${like}`;
   await db.sql`DELETE FROM ag_voice_clips`;
+  const stats = await import('./services/agStats.js'); await stats.ensureAgStats();
+  await db.sql`DELETE FROM ag_stats WHERE player_id LIKE ${like}`;
 }
 /** A phone signed in as `n` (null: not signed in at all). */
 function phone(n: string | null): ClientSocket {
@@ -52,7 +54,7 @@ before(async () => {
   H = await import('./ag.js');
   const { createAgVoiceRouter } = await import('./routes/agVoiceRoutes.js');
   await clean();
-  S._setTiming({ roles: 500, assign: 500, ready: 100, work: 1200, share: 500, report: 500, penalty: 500, intro: 100, speak: 500, vote: 500, verdict: 100, season: 500, seal: 20_000, thanks: 500, hold: 50, gone: 100 });
+  S._setTiming({ botPace: 0.05, event: 800, aftermath: 100, bid: 400, pitch: 100, sold: 100, thanks: 500, roles: 500, assign: 500, ready: 100, work: 1200, share: 500, report: 500, penalty: 500, intro: 100, speak: 500, vote: 500, verdict: 100, season: 500, seal: 20_000, hold: 50, gone: 100 });
   const app = express();
   app.use('/api/ag-voice', createAgVoiceRouter());
   http = createServer(app);
@@ -153,4 +155,57 @@ test('recordings: only the owner, only real audio, served to everybody in pieces
   assert.equal((await part.arrayBuffer()).byteLength, 2);
   assert.equal((await ask(owner, 'ag:voice_delete', { id: 'shout_rooster' })).ok, true);
   assert.equal((await fetch(`${base}/api/ag-voice/shout_rooster`)).status, 404);
+});
+
+test('bots: the owner’s alone, asked of the database; a game with one gives no coin, XP, points or rank', { skip }, async () => {
+  await player('boss', 'owner'); await player('mod', 'admin'); await player('joe');
+  for (const who of ['joe', 'mod', null]) {
+    const s = phone(who);
+    const made = await ask(s, 'ag:create', { nickname: 'x' });
+    for (const ev of ['ag:bot_add', 'ag:bot_remove', 'ag:test_role']) {
+      const r = await ask(s, ev, { matchId: made.data.id, role: 'lord', botId: 'bot:ag:1' });
+      assert.equal(r.ok, false, `${who} ${ev}`);
+      assert.match(r.error, /მფლობელი/);
+    }
+    assert.equal(S.getMatch(made.data.id)!.players.length, 1);
+    await ask(s, 'ag:leave', { matchId: made.data.id });
+  }
+  const boss = phone('boss');
+  let st: any;
+  boss.on('ag:state', (s: any) => {
+    st = s;
+    if (s.phase === 'seal' && s.me.sealChoices.length && s.me.sealed === null) boss.emit('ag:seal', { matchId: s.id, peasant: s.me.sealChoices[0].id }, () => {});
+  });
+  const before = await db.sql`SELECT (SELECT count(*) FROM coin_transactions) AS tx, (SELECT coalesce(sum(coins),0) FROM players WHERE id LIKE ${P + '%'}) AS coins, (SELECT xp FROM players WHERE id = ${P + 'boss'}) AS xp`;
+  const created = await ask(boss, 'ag:create', { nickname: 'boss' });
+  const id = created.data.id;
+  for (let i = 0; i < 3; i++) assert.equal((await ask(boss, 'ag:bot_add', { matchId: id })).ok, true);
+  assert.equal((await ask(boss, 'ag:test_role', { matchId: id, role: 'lord' })).ok, true);
+  await ask(boss, 'ag:settings', { matchId: id, settings: { seasons: 1, events: true } });
+  assert.equal((await ask(boss, 'ag:start', { matchId: id })).ok, true);
+  assert.ok(await until(() => st?.status === 'results', 40_000), `stuck in ${st?.phase}`);
+  assert.equal(st.final.sealNote, 'სატესტო — ქოინი არ ირიცხება');
+  assert.ok(Object.values(st.seals).some(Boolean));
+  await new Promise(r => setTimeout(r, 400));
+  const after = await db.sql`SELECT (SELECT count(*) FROM coin_transactions) AS tx, (SELECT coalesce(sum(coins),0) FROM players WHERE id LIKE ${P + '%'}) AS coins, (SELECT xp FROM players WHERE id = ${P + 'boss'}) AS xp`;
+  assert.deepEqual({ ...after[0] }, { ...before[0] });
+  for (const q of [db.sql`SELECT 1 FROM ag_stats WHERE player_id = ${P + 'boss'}`, db.sql`SELECT 1 FROM king_points WHERE player_id = ${P + 'boss'}`, db.sql`SELECT 1 FROM play_match_players WHERE player_id = ${P + 'boss'}`]) assert.equal((await q).length, 0);
+});
+
+test('rankings: kept from the finished game of real accounts, and served to anybody', { skip }, async () => {
+  // The five of the sealed game above.
+  assert.ok(await until(() => true, 10));
+  const rows = await db.sql`SELECT player_id, games, lord_games FROM ag_stats WHERE player_id LIKE ${P + '%'}`;
+  assert.equal(rows.length, 5);
+  assert.equal(rows.reduce((n, r) => n + Number(r.lord_games), 0), 1);
+  const { recordAgStats } = await import('./services/agStats.js');
+  const one = { userId: P + 'a', nickname: 'a', score: 1, won: true, account: true, lord: true, stolen: 12, sly: true, dozes: 3 };
+  await recordAgStats({ at: Date.now(), bots: false, full: true, teams: 1, players: [one, { ...one, userId: P + 'b', account: false, stolen: 99 }] });
+  await recordAgStats({ at: Date.now(), bots: true, full: true, teams: 1, players: [{ ...one, stolen: 500 }] });
+  const r = await ask(phone(null), 'ag:rankings', {});
+  assert.ok(r.ok);
+  const a = r.data.sly.find((x: any) => x.userId === P + 'a');
+  assert.ok(a.value >= 12 && a.value < 500);
+  assert.ok(r.data.lords.some((x: any) => x.userId === P + 'a'));
+  assert.ok(r.data.sleepy.some((x: any) => x.userId === P + 'a'));
 });

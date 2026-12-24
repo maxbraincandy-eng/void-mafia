@@ -8,6 +8,7 @@ import { VgShell as Shell } from '@/components/voicegames/vgUi';
 import { OnlineHome } from './agEntry';
 import { RoomScreen } from './AgRoom';
 import { AgRecorder } from './AgRecorder';
+import { AgRanks } from './AgRanks';
 import { S, GUIDE } from './agStrings';
 import { AgIcon, Village } from './agArt';
 import { unlockAudio, loadClips } from './agAudio';
@@ -20,7 +21,7 @@ export function AgGame({ onClose }: { onClose: () => void }) {
   const hidden = minimized && !!room;
   useFullscreenOverlay(!hidden);
   const owner = useAuthStore(s => s.profile?.moderatorLevel === 'owner');
-  const [screen, setScreen] = useState<'home' | 'rooms' | 'how' | 'record'>('home');
+  const [screen, setScreen] = useState<'home' | 'rooms' | 'how' | 'record' | 'ranks'>('home');
   useEffect(() => { if (!room && minimized) useGameDock.getState().setMinimized(false); }, [room, minimized]);
   useEffect(() => { void loadClips(); }, []);
   const alive = useRef(true);
@@ -32,6 +33,7 @@ export function AgGame({ onClose }: { onClose: () => void }) {
 
   const body = room ? <RoomScreen hidden={hidden} onLeft={toHome} />
     : screen === 'rooms' ? <OnlineHome onBack={toHome} />
+      : screen === 'ranks' ? <AgRanks onBack={toHome} />
       : screen === 'record' && owner ? <AgRecorder onBack={toHome} />
         : screen === 'how' ? (
           <Shell title={GUIDE.title} sub={S.how} onClose={toHome} back>
@@ -50,6 +52,7 @@ export function AgGame({ onClose }: { onClose: () => void }) {
                 <p className="font-display font-black" style={{ fontSize: 26, lineHeight: 1.25, margin: 0, color: C.gold }}>{S.title}</p>
                 <p style={{ fontSize: 13.5, lineHeight: 1.65, color: C.ink, margin: '0 0 4px' }}>{S.tagline}</p>
                 <Btn tone="gold" testId="ag-play-online" onClick={() => setScreen('rooms')} style={{ width: '100%', minHeight: 58, fontSize: 17 }}>{S.play}</Btn>
+                <Btn testId="ag-ranks" onClick={() => setScreen('ranks')} style={{ width: '100%' }}>🏆 სოფლის რეიტინგი</Btn>
                 <Btn onClick={() => setScreen('how')} style={{ width: '100%' }}>{S.how}</Btn>
                 {owner && <Btn testId="ag-record" onClick={() => setScreen('record')} style={{ width: '100%' }}>{S.record}</Btn>}
               </div>

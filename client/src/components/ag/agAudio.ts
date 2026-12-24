@@ -44,6 +44,12 @@ function synth(id: string): Float32Array {
   if (id === 'sfx_cow') return voice(1.2, t => [t < 0.25 ? 105 + t * 180 : 150 - (t - 0.25) * 55, 0.6 + 0.25 * Math.sin(t * 7)], [0.6, 0.7, 0.55, 0.45, 0.3, 0.15]);
   if (id === 'sfx_goat') return voice(0.9, t => [430 - t * 60 + 25 * Math.sin(t * 2 * Math.PI * 9), 0.35 + 0.4 * Math.abs(Math.sin(t * Math.PI * 9))], [0.7, 0.5, 0.4, 0.25]);
   if (id === 'sfx_wasps') return voice(1.3, t => [205 + 30 * Math.sin(t * 11) + 14 * Math.sin(t * 47), 0.3 + 0.25 * Math.abs(Math.sin(t * 23))], [0.5, 0.45, 0.4, 0.35, 0.3, 0.25]);
+  if (id === 'sfx_fox') return voice(1.1, t => [620 + 260 * Math.abs(Math.sin(t * 17)), Math.abs(Math.sin(t * Math.PI * 6)) * 0.6], [0.8, 0.35, 0.2]);
+  if (id === 'sfx_king') return voice(1.3, t => [t < 0.22 ? 392 : t < 0.44 ? 392 : t < 0.66 ? 523 : 659, t > 0.18 && t < 0.24 ? 0 : 0.6], [0.8, 0.6, 0.45, 0.3]);
+  if (id === 'sfx_alarm') return voice(1.2, t => [t % 0.3 < 0.15 ? 880 : 660, 0.7 * (1 - (t % 0.15) * 4)], [0.8, 0.2, 0.3]);
+  // A thud on the wax, then three notes of triumph.
+  if (id === 'sfx_seal') return voice(1.5, t => (t < 0.2 ? [95 - t * 200, 1.2] : t < 0.28 ? [0, 0] : [t < 0.5 ? 523 : t < 0.72 ? 659 : 784, 0.65]), [0.9, 0.45, 0.25]);
+  if (id === 'sfx_thanks') return voice(0.9, t => [t < 0.25 ? 392 : t < 0.5 ? 523 : 440 + 8 * Math.sin(t * 34), 0.55], [0.8, 0.35, 0.2]);
   const n = hash(id) % 5;
   if (id.startsWith('reply_')) return voice(0.5, t => [[330, 415, 520][Math.min(2, Math.floor(t / 0.16))]! + n * 22, 0.55 * (1 - (t % 0.16) * 4)]);
   // A shout: two calls, the second higher — "hey-YAA".

@@ -1,12 +1,12 @@
 /** Every phase of a game in play. What is secret arrives only for its owner; this screen shows what it was sent. */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { TableName } from '@/components/ui/tableUi';
 import { BottomSheet } from '@/components/ui/kit';
 import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { useAgStore } from '@/store/agStore';
 import type { AgState, AgEstate, AgTrick } from '@/types/ag';
-import { S, WORK, STAGE, seasonName } from './agStrings';
-import { Peasant, Aristocrat, Dozer, Sack, SealRing, Village, Cow, Hoe, GrapeBunch } from './agArt';
+import { S, WORK, STAGE, EVENT, seasonName } from './agStrings';
+import { Peasant, Aristocrat, Dozer, Sack, SealRing, Village, Cow, Hoe, GrapeBunch, FieldScene, King, Fox, Weather, SealStamp, Confetti } from './agArt';
 import { WorkGame, useWork } from './AgWork';
 import { C, Panel, Btn, Mute, Head, useLeft } from './agUi';
 
@@ -286,16 +286,105 @@ function LordField({ room }: { room: AgState }) {
   );
 }
 
+/** Everybody of these estates at work (the sleepers asleep). */
+function Field({ room, ids }: { room: AgState; ids: string[] }) {
+  const people = ids.map(id => room.players.find(p => p.userId === id)).filter(p => !!p && !p.left).map(p => ({ id: p!.userId, name: p!.nickname, dozing: p!.dozing }));
+  return people.length ? <FieldScene work={room.work!} people={people} /> : null;
+}
+
 function Work({ room }: { room: AgState }) {
   if (room.me.role === 'peasant') return <><WorkGame room={room} /><Ranking room={room} limit={3} /></>;
-  if (room.me.role === 'lord') return <><LordField room={room} /><Ranking room={room} /></>;
-  const sleepers = room.players.filter(p => p.dozing);
+  if (room.me.role === 'lord') return <><Field room={room} ids={myEstate(room)!.peasants} /><LordField room={room} /><Ranking room={room} /></>;
   return (
     <>
-      <Village />
-      {sleepers.map(p => <Row key={p.userId} room={room} id={p.userId} tone="red" icon={<Dozer size={40} />} sub="სძინავს!" />)}
+      {room.estates.map(e => <Field key={e.id} room={room} ids={e.peasants} />)}
       <Ranking room={room} />
     </>
+  );
+}
+
+/** The fox's hole at a moment: the same sum as the server's (agService.foxAt). */
+const FOX_MS = 1100;
+const foxAt = (seed: number, t: number): number => { const k = Math.floor(Math.max(0, t) / FOX_MS); return (seed + k * 5 + Math.floor(k / 3)) % 6; };
+
+/** The whole village at once: the king, hail, the fox, a fire. */
+function Happening({ room }: { room: AgState }) {
+  const ev = room.event!;
+  const meta = EVENT[ev.kind];
+  const stateAt = useAgStore.getState().stateAt;
+  const anchor = useRef<{ step: number; at: number } | null>(null);
+  if (!anchor.current || anchor.current.step !== room.step) anchor.current = { step: room.step, at: stateAt - ev.elapsed };
+  const start = anchor.current.at;
+  const [t, setT] = useState(() => Date.now() - start);
+  const [flash, setFlash] = useState<string | null>(null);
+  const over = room.phase === 'aftermath';
+  useEffect(() => { if (over) return; const i = window.setInterval(() => setT(Date.now() - start), 100); return () => window.clearInterval(i); }, [start, over]);
+  const tap = (cell?: number) => {
+    try { navigator.vibrate?.(10); } catch { /* an iPhone */ }
+    void useAgStore.getState().eventTap(Math.round(Date.now() - start), cell).then(f => setFlash(f));
+  };
+  const kingHere = ev.kind === 'king' && t >= ev.arriveAt;
+  const kingGone = ev.kind === 'king' && t > ev.arriveAt + ev.window;
+  const playingNow = room.me.playing && !over;
+  return (
+    <>
+      <Panel tone="parch" testId="ag-event" style={{ textAlign: 'center' }}>
+        <p className="ag-pop font-display font-black" style={{ margin: 0, fontSize: 22 }}>{meta.icon} {meta.title}</p>
+        <p style={{ margin: '4px 0 0', fontSize: 14, fontWeight: 700 }}>{over ? (ev.result?.every(r => r.ok) ? 'ყველამ გაართვა თავი!' : ev.result?.some(r => r.ok) ? 'ზოგმა შეძლო, ზოგმა ვერა…' : 'ვერავინ მოასწრო…') : meta.ask}</p>
+      </Panel>
+      {!over && (ev.kind === 'hail' || ev.kind === 'fire') && <Weather kind={ev.kind} />}
+      {!over && ev.kind === 'king' && (
+        <div data-testid="ag-king" data-here={kingHere ? '1' : '0'} className="flex flex-col items-center justify-center" style={{ minHeight: 150, borderRadius: 16, background: kingHere ? 'radial-gradient(circle,#7a5a1f,#2b2113)' : '#2b2113', border: `1px solid ${C.line}` }}>
+          {kingHere && !kingGone ? <span className="ag-pop"><King /></span> : <Mute style={{ fontSize: 15 }}>{kingGone ? 'მეფე ჩაიარა' : '🥁 მოლოდინი…'}</Mute>}
+        </div>
+      )}
+      {!over && ev.kind === 'fox' && (
+        <div className="grid" data-testid="ag-holes" style={{ gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 8 }}>
+          {[0, 1, 2, 3, 4, 5].map(i => {
+            const here = foxAt(ev.seed, t) === i;
+            return (
+              <button key={i} type="button" data-testid={`ag-hole-${i}`} data-fox={here ? '1' : '0'} aria-label={here ? 'მელა' : 'ცარიელი ხვრელი'} disabled={!playingNow} onPointerDown={e => { e.preventDefault(); tap(i); }}
+                className="flex items-end justify-center" style={{ minHeight: 88, borderRadius: 14, background: 'radial-gradient(60% 40% at 50% 80%,#120b05 60%,transparent 62%),#4a3419', border: `1px solid ${C.line}` }}>
+                {here && <span className="ag-pop" style={{ marginBottom: 10 }}><Fox size={62} /></span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {playingNow && ev.kind !== 'fox' && (
+        <Btn tone="gold" testId="ag-event-btn" disabled={ev.kind === 'king' && ev.bowed} onClick={() => tap()} style={{ minHeight: 84, fontSize: 22 }}>{meta.button}</Btn>
+      )}
+      {playingNow && <p role="status" style={{ margin: 0, minHeight: 20, textAlign: 'center', fontSize: 14, fontWeight: 800, color: C.gold }}>{ev.kind === 'king' && ev.bowed ? (ev.mine > 0 ? '✓ დროულად დაიხარე' : flash === 'early' ? '😳 ნაადრევად დაიხარე!' : 'დაიხარე…') : ev.mine > 0 ? `შენი წვლილი: ${ev.mine}` : ''}</p>}
+      <Panel testId="ag-event-teams" style={{ padding: '8px 12px' }}>
+        {ev.teams.map(team => {
+          const e = room.estates[team.estate]!, res = ev.result?.find(r => r.estate === team.estate);
+          return (
+            <div key={team.estate} style={{ margin: '4px 0' }}>
+              <div className="flex justify-between" style={{ gap: 8, fontSize: 13, fontWeight: 800 }}>
+                <span className="truncate">🎩 {nameOf(room, e.lord)}</span>
+                <span style={{ flexShrink: 0, color: res ? (res.ok ? C.green : C.redInk) : C.ink }}>{res ? (res.ok ? `✓ +${res.points} 🌾` : `✗ ${res.points} 🌾`) : `${Math.min(team.count, team.goal)}/${team.goal}`}</span>
+              </div>
+              <div style={{ height: 10, borderRadius: 9, background: '#3b2d1c', overflow: 'hidden' }}><div style={{ height: '100%', width: `${Math.min(100, team.count / team.goal * 100)}%`, background: res && !res.ok ? C.red : 'linear-gradient(90deg,#f2c96d,#fff0c4)' }} /></div>
+            </div>
+          );
+        })}
+      </Panel>
+    </>
+  );
+}
+
+/** A bot has no voice: what it says stands in a bubble. */
+function Bubble({ room }: { room: AgState }) {
+  const say = room.say;
+  if (!say) return null;
+  return (
+    <div key={say.n} data-testid="ag-bubble" className="ag-pop flex items-start" style={{ gap: 8 }}>
+      <Face room={room} id={say.who} size={40} />
+      <div style={{ flex: 1, minWidth: 0, padding: '8px 12px', borderRadius: '4px 16px 16px 16px', background: C.parch, color: C.parchInk }}>
+        <p style={{ margin: 0, fontSize: 11.5, fontWeight: 800, color: '#8a5a1f' }}>{nameOf(room, say.who)}</p>
+        <p style={{ margin: 0, fontSize: 15, fontWeight: 800, lineHeight: 1.45, whiteSpace: 'pre-line' }}>{say.text}</p>
+      </div>
+    </div>
   );
 }
 
@@ -542,11 +631,11 @@ function SealPhase({ room }: { room: AgState }) {
   if (room.me.role !== 'lord') {
     return (
       <>
-        <Panel tone="gold" style={{ textAlign: 'center' }}><div className="flex justify-center ag-pop"><SealRing size={110} /></div><Head>თავადები ფიქრობენ…</Head><Mute>ვის დაუსვამენ ბეჭედს? ერთ გლეხს — ერთი ნამდვილი ქოინი.</Mute></Panel>
+        <Panel tone="gold" style={{ textAlign: 'center' }}><div className="flex justify-center ag-pop"><SealRing size={110} /></div><Head>თავადები ფიქრობენ…</Head><Mute>{room.test ? '🧪 სატესტო — ქოინი არ ირიცხება' : 'ვის დაუსვამენ ბეჭედს? ერთ გლეხს — ერთი ნამდვილი ქოინი.'}</Mute></Panel>
       </>
     );
   }
-  if (done) return <Waiting art={<SealRing />} text={room.me.sealed ? `ბეჭედი დასმულია: ${nameOf(room, room.me.sealed)} (+1 ქოინი)` : 'ამჯერად არავინ დაგიჯილდოებია.'} />;
+  if (done) return <Waiting art={<SealRing />} text={room.me.sealed ? `ბეჭედი დასმულია: ${nameOf(room, room.me.sealed)}${room.test ? '' : ' (+1 ქოინი)'}` : 'ამჯერად არავინ დაგიჯილდოებია.'} />;
   const picked = room.me.sealChoices.find(c => c.id === sel);
   return (
     <>
@@ -557,7 +646,8 @@ function SealPhase({ room }: { room: AgState }) {
           sub={`🌾 ${c.produced} · 🎒 ${c.sack}${c.caught ? ` · 🚨 ${c.caught}` : ''}${c.dozes ? ` · 💤 ${c.dozes}` : ''}`} right={<span style={{ fontSize: 24 }}>{sel === c.id ? '🔏' : '○'}</span>} />
       ))}
       {!room.me.sealChoices.length && <Waiting text="შენს მამულში ბეჭდის მიმღები (რეალური ანგარიში) არ არის." />}
-      <Btn tone="gold" testId="ag-seal" disabled={!picked} onClick={() => act('seal', { peasant: sel })}>{picked ? `🔏 ${nameOf(room, picked.id)}-ის ბეჭედი — +1 ქოინი` : 'აირჩიე გლეხი'}</Btn>
+      {room.test && <Mute style={{ textAlign: 'center' }}>🧪 სატესტო — ქოინი არ ირიცხება</Mute>}
+      <Btn tone="gold" testId="ag-seal" disabled={!picked} onClick={() => act('seal', { peasant: sel })}>{picked ? `🔏 ${nameOf(room, picked.id)}-ის ბეჭედი${room.test ? '' : ' — +1 ქოინი'}` : 'აირჩიე გლეხი'}</Btn>
       <Btn testId="ag-seal-none" onClick={() => act('seal', { peasant: null })}>არავინ იმსახურებს</Btn>
     </>
   );
@@ -567,17 +657,19 @@ function Thanks({ room }: { room: AgState }) {
   const who = room.thanks?.who;
   if (!who) return null;
   const me = who === room.myUserId;
+  const said = room.say?.who === who;
   return (
     <>
+      <Confetti key={who} />
       <Panel tone="gold" testId="ag-thanks" style={{ textAlign: 'center' }}>
-        <div className="flex justify-center ag-pop"><SealRing size={96} /></div>
-        <div className="flex justify-center" style={{ marginTop: 6 }}><Face room={room} id={who} size={80} /></div>
+        <SealStamp key={who} />
+        <div className="flex justify-center" style={{ marginTop: 6 }}><span className="ag-pop" style={{ display: 'flex', borderRadius: 99, animationDelay: '.6s' }}><Face room={room} id={who} size={72} /></span></div>
         <Head style={{ fontSize: 22 }}><Who room={room} id={who} /></Head>
-        <p style={{ margin: '6px 0 0', fontSize: 16, fontWeight: 900 }}>🪙 +1 ნამდვილი ქოინი</p>
+        <p data-testid="ag-coin" style={{ margin: '6px 0 0', fontSize: 15, fontWeight: 900 }}>{room.test ? '🧪 სატესტო — ქოინი არ ირიცხება' : '🪙 +1 ნამდვილი ქოინი'}</p>
         <Mute>ბეჭედი: {room.thanks!.lords.map(id => `თავადი ${nameOf(room, id)}`).join(', ')}</Mute>
       </Panel>
-      <Panel tone="parch" style={{ textAlign: 'center' }}><p style={{ margin: 0, fontSize: 18, fontWeight: 900 }}>{me ? '🎙 სიტყვა შენია: მადლობა გადაუხადე ბატონს!' : '👂 მადლობის სიტყვას ვუსმენთ'}</p></Panel>
-      {me && <Btn tone="gold" testId="ag-thanks-done" onClick={() => act('thanks_done')}>დავასრულე ✓</Btn>}
+      {me && !said && <Btn tone="gold" testId="ag-thank" onClick={() => act('thank')} style={{ minHeight: 60, fontSize: 18 }}>🙇 „მადლობა, ბატონო!“</Btn>}
+      {me && said && <Btn testId="ag-thanks-done" onClick={() => act('thanks_done')}>დავასრულე ✓</Btn>}
     </>
   );
 }
@@ -597,6 +689,7 @@ function Body({ room }: { room: AgState }) {
     case 'season': return <Season room={room} />;
     case 'seal': return <SealPhase room={room} />;
     case 'thanks': return <Thanks room={room} />;
+    case 'event': case 'aftermath': return room.event ? <Happening room={room} /> : null;
     default: return null;
   }
 }
@@ -606,7 +699,7 @@ function Ticker({ room }: { room: AgState }) {
   const last = room.feed[room.feed.length - 1];
   const [gone, setGone] = useState(0);
   useEffect(() => { if (!last) return; const t = window.setTimeout(() => setGone(last.n), 6000); return () => window.clearTimeout(t); }, [last?.n]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!last || gone === last.n) return null;
+  if (!last || gone === last.n || last.kind === 'say') return null;
   return <p key={last.n} data-testid="ag-feed" role="status" className="ag-in" style={{ margin: 0, padding: '5px 10px', borderRadius: 12, fontSize: 12.5, lineHeight: 1.4, background: 'rgba(0,0,0,.45)', border: `1px solid ${C.line}` }}>{last.text}</p>;
 }
 
@@ -615,7 +708,7 @@ export function AgPlay({ room }: { room: AgState }) {
     <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '0 12px 20px', gap: 8 }}>
       <Estates room={room} />
       <Ticker room={room} />
-      <div key={`${room.step}`} className="ag-in flex flex-col" style={{ gap: 8 }}><Body room={room} /></div>
+      <div key={`${room.step}`} className="ag-in flex flex-col" style={{ gap: 8 }}><Bubble room={room} /><Body room={room} /></div>
     </div>
   );
 }
@@ -632,13 +725,14 @@ export function Toolbar({ room, isHost }: { room: AgState; isHost: boolean }) {
   const open = (s: typeof sheet) => { setSuspect(null); setSheet(s); };
   const others = room.players.filter(p => !p.left && p.userId !== room.myUserId);
   const peasants = room.estates.flatMap(e => e.peasants).filter(id => id !== room.myUserId && room.players.some(p => p.userId === id && !p.left));
-  const small = { flex: 1, minWidth: 0, minHeight: 46, padding: '4px 4px', fontSize: 12.5 } as const;
+  // Icon over word: four of them share a narrow phone without breaking a word.
+  const small = { flex: 1, minWidth: 0, minHeight: 50, padding: '3px 2px', fontSize: 11, lineHeight: 1.25, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', whiteSpace: 'nowrap' } as const;
   if (!room.me.playing && !isHost) return null;
   return (
     <div className="flex flex-shrink-0 mx-auto w-full" data-testid="ag-toolbar" style={{ maxWidth: 460, gap: 6, padding: '6px 12px calc(env(safe-area-inset-bottom, 0px) + 8px)' }}>
-      {room.me.task && <Btn testId="ag-tool-task" onClick={() => open('task')} style={small}>🤫 დავალება</Btn>}
-      {room.catching && <Btn testId="ag-tool-catch" tone="red" onClick={() => open('catch')} style={small}>🕵️ {S.catch}</Btn>}
-      {lord && <Btn testId="ag-tool-whim" onClick={() => open('whim')} style={small}>☝️ ახირება</Btn>}
+      {room.me.task && <Btn testId="ag-tool-task" onClick={() => open('task')} style={small}><span style={{ fontSize: 16 }}>🤫</span>დავალება</Btn>}
+      {room.catching && <Btn testId="ag-tool-catch" tone="red" onClick={() => open('catch')} style={small}><span style={{ fontSize: 16 }}>🕵️</span>{S.catch}</Btn>}
+      {lord && <Btn testId="ag-tool-whim" onClick={() => open('whim')} style={small}><span style={{ fontSize: 16 }}>☝️</span>ახირება</Btn>}
       {isHost && <Btn testId="ag-skip" label={S.skip} onClick={() => act('skip', { step: room.step })} style={{ ...small, flex: '0 0 52px', fontSize: 16 }}>⏭</Btn>}
 
       <BottomSheet open={sheet === 'task'} onClose={() => setSheet(null)} accent={C.gold} title="შენი დავალება" testId="ag-sheet-task"><TaskCard room={room} /></BottomSheet>

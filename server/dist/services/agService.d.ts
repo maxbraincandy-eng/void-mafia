@@ -23,6 +23,46 @@ export declare const SEAL_ACCOUNTS = 4;
 export declare const IDLE_CLOSE_MS = 60000;
 export declare const RESULTS_MS = 180000;
 export declare const BEAT_MS = 900;
+declare const DEFAULT_TIMING: {
+    roles: number;
+    pitch: number;
+    bid: number;
+    bidTail: number;
+    sold: number;
+    assign: number;
+    ready: number;
+    work: number;
+    share: number;
+    report: number;
+    penalty: number;
+    autopick: number;
+    revolt: number;
+    swap: number;
+    intro: number;
+    speak: number;
+    vote: number;
+    verdict: number;
+    season: number;
+    seal: number;
+    thanks: number;
+    hold: number;
+    gone: number;
+    doze: number;
+    boost: number;
+    wasps: number;
+    goat: number;
+    fog: number;
+    trickCool: number;
+    shoutCool: number;
+    catchCool: number;
+    whimCool: number;
+    replyFor: number;
+    event: number;
+    aftermath: number;
+    kingWindow: number;
+    /** A multiplier on the bots' pauses (tests make them quick). */
+    botPace: number;
+};
 declare const timing: {
     roles: number;
     pitch: number;
@@ -57,20 +97,37 @@ declare const timing: {
     catchCool: number;
     whimCool: number;
     replyFor: number;
+    event: number;
+    aftermath: number;
+    kingWindow: number;
+    /** A multiplier on the bots' pauses (tests make them quick). */
+    botPace: number;
 };
+export declare const timingOf: () => Readonly<typeof DEFAULT_TIMING>;
 export declare function _setTiming(t: Partial<typeof timing> | null): void;
 export declare function _setRng(fn: (() => number) | null): void;
 export type AgStatus = 'lobby' | 'play' | 'results';
-export type AgPhase = 'roles' | 'pitch' | 'bid' | 'sold' | 'assign' | 'ready' | 'work' | 'share' | 'report' | 'penalty' | 'revolt' | 'swap' | 'intro' | 'speak' | 'vote' | 'verdict' | 'season' | 'seal' | 'thanks' | 'results';
+export type AgPhase = 'roles' | 'pitch' | 'bid' | 'sold' | 'assign' | 'ready' | 'work' | 'share' | 'report' | 'penalty' | 'revolt' | 'swap' | 'intro' | 'speak' | 'vote' | 'verdict' | 'season' | 'seal' | 'thanks' | 'results' | 'event' | 'aftermath';
+/** What may happen to the whole village at once (host's switch, at most one a season). */
+export declare const EVENTS: readonly ["king", "hail", "fox", "fire"];
+export type EventKind = typeof EVENTS[number];
+/** Where the fox is at a moment of the event: the same hole on every phone. */
+export declare const FOX_MS = 1100;
+export declare const foxAt: (seed: number, t: number) => number;
+export declare const EVENT_WIN = 10;
+export declare const EVENT_LOSS = 8;
 export type WorkKind = 'milk' | 'hoe' | 'grape';
 export declare const WORKS: readonly WorkKind[];
 export type TrickKind = 'wasps' | 'goat' | 'fog';
+export type TestRole = 'any' | 'lord' | 'peasant';
 export interface AgSettings {
     seasons: number;
     theft: boolean;
     challenges: ChallengeType[];
     rebellion: boolean;
     estates: 2 | 3;
+    events: boolean; /** the owner trying the game with bots: which side he takes */
+    testRole: TestRole;
 }
 export declare const DEFAULT_SETTINGS: AgSettings;
 export interface AgPlayer extends Seat {
@@ -188,7 +245,36 @@ interface Stage {
         }>;
     };
 }
+export interface Happening {
+    kind: EventKind;
+    seed: number;
+    startAt: number; /** when the king steps in (ms from the start) */
+    arriveAt: number;
+    /** per estate: what was done and what is needed */
+    count: Record<number, number>;
+    goal: Record<number, number>;
+    /** per person: how much he did, and what his last tap was for (the fox's hole, the king's bow) */
+    mine: Record<string, number>;
+    last: Record<string, number>;
+    result: null | Array<{
+        estate: number;
+        ok: boolean;
+        points: number;
+    }>;
+}
 interface Game {
+    /** A bot sat at this table: nothing of it is paid, counted or ranked. */
+    bots: boolean;
+    event: Happening | null;
+    eventsUsed: Set<EventKind>;
+    /** What a bot (who has no voice) is saying. */
+    say: null | {
+        n: number;
+        who: string;
+        text: string;
+    };
+    botAt: Map<string, number>;
+    botDone: Set<string>;
     uid: string;
     no: number;
     season: number;
@@ -280,11 +366,18 @@ export interface AgRecord {
     at: number;
     bots: boolean;
     teams: number;
+    /** Every season's work was really done (not skipped through). */
+    full: boolean;
     players: Array<{
         userId: string;
         nickname: string;
         score: number;
         won: boolean;
+        account: boolean;
+        lord: boolean;
+        stolen: number;
+        sly: boolean;
+        dozes: number;
     }>;
 }
 export declare function setMatchRecorder(fn: ((r: AgRecord) => void) | null): void;
@@ -321,6 +414,7 @@ export interface AgListItem {
     code: string;
     hostName: string;
     playerCount: number;
+    bots: number;
     maxPlayers: number;
     status: AgStatus;
     seasons: number;
@@ -332,6 +426,7 @@ export declare const listWatchable: () => {
     code: string;
     hostName: string;
     playerCount: number;
+    bots: number;
     maxPlayers: number;
     status: AgStatus;
     seasons: number;
@@ -367,9 +462,14 @@ export declare const E: {
     full: string;
     sealAccounts: string;
     closed: string;
+    test: string;
 };
 export declare function startBlock(m: AgMatch): string | null;
 export declare function setSettings(matchId: string, byUserId: string, input: unknown): Done;
+/** 🤖 For the owner trying the game: ag.ts asks the database who he is before calling these three. */
+export declare function addBot(matchId: string, byUserId: string): Done;
+export declare function removeBot(matchId: string, byUserId: string, botId: string): Done;
+export declare function setTestRole(matchId: string, byUserId: string, role: unknown): Done;
 export declare const estateCount: (players: number, wanted: 2 | 3) => number;
 export declare const estateOf: (g: Game, id: string) => Estate | undefined;
 export declare function startMatch(matchId: string, byUserId: string, now?: number): Done;
@@ -411,6 +511,23 @@ export declare function tap(matchId: string, userId: string, data: {
     ok: false;
     error: string;
 };
+export declare const EVENT_CALL: Record<EventKind, string>;
+/** One act in the event: a bow, a cover over the harvest, a shout at the fox's hole, a bucket of water. */
+export declare function eventTap(matchId: string, userId: string, data: {
+    t?: unknown;
+    cell?: unknown;
+}, now?: number): {
+    ok: true;
+    mine: number;
+    flash: 'hit' | 'early' | 'miss';
+} | {
+    ok: false;
+    error: string;
+};
+/** A bot's labour, counted the way a person's taps are: nothing while he sleeps, is stunned or has the goat. */
+export declare function botWork(m: AgMatch, id: string, units: number, now: number): void;
+/** A bot has no voice: his words appear in a bubble. */
+export declare function botSay(m: AgMatch, id: string, text: string, clip?: string): void;
 export declare const SHARES: readonly [0, 0.25, 0.5];
 export declare function share(matchId: string, userId: string, choice: unknown): Done;
 export declare function search(matchId: string, userId: string, peasant: unknown): Done;
@@ -441,6 +558,8 @@ export declare const sealable: (m: AgMatch, lord: string) => string[];
 export declare function seal(matchId: string, userId: string, peasant: unknown, now?: number): Done;
 /** The coin could not be written: the lord may try again. */
 export declare function unseal(matchId: string, lord: string): void;
+/** «მადლობა, ბატონო!»: said over the whole table. */
+export declare function thank(matchId: string, userId: string): Done;
 export declare function thanksDone(matchId: string, userId: string, now?: number): Done;
 /** Moves a room on. True when something changed and the screens must hear of it. */
 export declare function advance(m: AgMatch, now?: number): boolean;
@@ -465,6 +584,8 @@ export declare function stateFor(m: AgMatch, viewerUserId: string, now?: number)
         theft: boolean;
         rebellion: boolean;
         estates: 2 | 3;
+        events: boolean; /** the owner trying the game with bots: which side he takes */
+        testRole: TestRole;
     };
     phase: AgPhase;
     left: number;
@@ -497,6 +618,7 @@ export declare function stateFor(m: AgMatch, viewerUserId: string, now?: number)
         frame: string | null;
         userId: string;
         nickname: string;
+        bot: boolean;
         connected: boolean;
         left: boolean;
         account: boolean;
@@ -527,6 +649,32 @@ export declare function stateFor(m: AgMatch, viewerUserId: string, now?: number)
         clip?: string;
         to?: string;
     }[];
+    /** A bot at the table (in the lobby already): nothing of this game is paid or counted. */
+    test: boolean;
+    say: {
+        n: number;
+        who: string;
+        text: string;
+    } | null;
+    event: {
+        kind: "king" | "hail" | "fox" | "fire";
+        seed: number;
+        elapsed: number;
+        arriveAt: number;
+        window: number;
+        teams: {
+            estate: number;
+            count: number;
+            goal: number;
+        }[];
+        mine: number;
+        bowed: boolean;
+        result: {
+            estate: number;
+            ok: boolean;
+            points: number;
+        }[] | null;
+    } | null;
     penalty: {
         kind: "search" | "revolt";
         lord: string;
@@ -591,7 +739,7 @@ export declare function stateFor(m: AgMatch, viewerUserId: string, now?: number)
     } | null;
     me: {
         playing: boolean;
-        role: "peasant" | "lord" | null;
+        role: "lord" | "peasant" | null;
         estate: number | null;
         trait: {
             name: string;

@@ -41,6 +41,8 @@ interface AgStore {
   setSettings: (s: Partial<AgSettings>) => Promise<boolean>;
   tap: (t: number, cell?: number) => void;
   shoo: () => void;
+  /** One act in the village's shared event; the answer says whether it counted. */
+  eventTap: (t: number, cell?: number) => Promise<'hit' | 'early' | 'miss' | null>;
   clearClosed: () => void;
   clearError: () => void;
   clearNotice: TableStore['clearNotice'];
@@ -98,6 +100,11 @@ export const useAgStore = create<AgStore>((set, get) => {
     setSettings: settings => get().act('settings', { settings }),
     tap: (t, cell) => quick('ag:tap', { t, cell }),
     shoo: () => quick('ag:shoo', {}),
+    eventTap: (t, cell) => new Promise(resolve => {
+      const { room } = get();
+      if (!room) return resolve(null);
+      (socket as any).emit('ag:event_tap', { matchId: room.id, t, cell }, (r: any) => resolve(r?.ok ? r.data.flash : null));
+    }),
   };
 });
 

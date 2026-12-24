@@ -1,5 +1,7 @@
 import { ok, err, } from './types/index.js';
 import * as G from './services/agService.js';
+import { botsAct } from './services/agBots.js';
+import { recordAgStats, agRankings } from './services/agStats.js';
 import { CLIP_GROUPS, clipVersions, saveClip, deleteClip, ClipError } from './services/agClips.js';
 import { mintSealCoin } from './services/coinService.js';
 import { getPlayer } from './services/playerService.js';
@@ -10,7 +12,10 @@ export const SEAL_DESCRIPTION = 'არისტოკრატის ბეჭ�
 const NOT_OWNER = 'ამას მხოლოდ მფლობელი აკეთებს.';
 const ROOM = (id) => `ag:${id}`;
 const userId = (s) => s.data.profileId ?? s.id;
-G.setMatchRecorder(r => { void kingRecord('ag', r); });
+G.setMatchRecorder(r => {
+    void kingRecord('ag', r);
+    void recordAgStats(r).catch(e => console.warn('[ag] rankings not kept:', e?.message ?? e));
+});
 let mint = mintSealCoin;
 export function _setMint(fn) { mint = fn ?? mintSealCoin; }
 function broadcastState(io, matchId) {
@@ -33,7 +38,8 @@ function tick(io) {
     for (const m of G.activeMatches()) {
         let out = false;
         try {
-            out = G.advance(m, now);
+            const b = botsAct(m, now);
+            out = G.advance(m, now) || b;
         }
         catch (e) {
             console.warn('[ag] a room could not be moved on:', e?.message ?? e);
@@ -174,6 +180,7 @@ export function registerAgHandlers(io, socket) {
     act('stage_vote', (id, d) => G.stageVote(id, uid(), d.choice));
     act('speak_done', id => G.speakDone(id, uid()));
     act('thanks_done', id => G.thanksDone(id, uid()));
+    act('thank', id => G.thank(id, uid()));
     act('skip', (id, d) => G.skip(id, uid(), d.step));
     on('rematch', (d, ack) => { const r = G.rematch(String(d.matchId ?? ''), uid()); if (!r.ok)
         return ack(err(r.error)); settle(io, r.match.id, r.match); ack(ok(null)); });
@@ -185,6 +192,11 @@ export function registerAgHandlers(io, socket) {
         ack(r.ok ? ok(r.work) : err(r.error));
     });
     on('shoo', (d, ack) => { const r = G.shoo(String(d.matchId ?? ''), uid()); ack(r.ok ? ok(G.stateFor(r.match, uid()).me.work) : err(r.error)); });
+    on('event_tap', (d, ack) => {
+        const r = G.eventTap(String(d.matchId ?? ''), uid(), d);
+        ack(r.ok ? ok({ mine: r.mine, flash: r.flash }) : err(r.error));
+    });
+    on('rankings', async (_d, ack) => ack(ok(await agRankings())));
     // 🔏 One real coin, from the lord's seal. The room remembers it first (no double tap), the ledger's row id makes it once for ever.
     on('seal', async (d, ack) => {
         const id = String(d.matchId ?? '');
@@ -228,6 +240,24 @@ export function registerAgHandlers(io, socket) {
             throw new Error(NOT_OWNER);
         return id;
     };
+    // ── 🤖 Bots, for the owner to try the game alone: his alone as well ──
+    const botAct = (event, fn) => on(event, async (d, ack) => {
+        try {
+            await owner();
+        }
+        catch (e) {
+            return ack(err(e.message === NOT_OWNER ? NOT_OWNER : 'ვერ შესრულდა.'));
+        }
+        const id = String(d.matchId ?? '');
+        const r = fn(id, d);
+        if (!r.ok)
+            return ack(err(r.error));
+        settle(io, id, G.getMatch(id));
+        ack(ok(null));
+    });
+    botAct('bot_add', id => G.addBot(id, uid()));
+    botAct('bot_remove', (id, d) => G.removeBot(id, uid(), String(d.botId ?? '')));
+    botAct('test_role', (id, d) => G.setTestRole(id, uid(), d.role));
     const clipError = (ack) => (e) => ack(err(e instanceof ClipError || e?.message === NOT_OWNER ? e.message : 'ვერ შესრულდა.'));
     on('voice_admin', async (_d, ack) => {
         try {

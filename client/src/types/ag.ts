@@ -1,14 +1,20 @@
 export type AgStatus = 'lobby' | 'play' | 'results';
 export type AgPhase = 'roles' | 'pitch' | 'bid' | 'sold' | 'assign' | 'ready' | 'work' | 'share' | 'report' | 'penalty' | 'revolt' | 'swap'
-  | 'intro' | 'speak' | 'vote' | 'verdict' | 'season' | 'seal' | 'thanks' | 'results';
+  | 'intro' | 'speak' | 'vote' | 'verdict' | 'season' | 'seal' | 'thanks' | 'results' | 'event' | 'aftermath';
+export type AgEventKind = 'king' | 'hail' | 'fox' | 'fire';
+export interface AgHappening {
+  kind: AgEventKind; seed: number; elapsed: number; arriveAt: number; window: number;
+  teams: Array<{ estate: number; count: number; goal: number }>; mine: number; bowed: boolean;
+  result: null | Array<{ estate: number; ok: boolean; points: number }>;
+}
 export type AgWorkKind = 'milk' | 'hoe' | 'grape';
 export type AgTrick = 'wasps' | 'goat' | 'fog';
 export type AgChallengeType = 'shairoba' | 'toast' | 'excuse' | 'animal';
-export interface AgSettings { seasons: number; theft: boolean; challenges: AgChallengeType[]; rebellion: boolean; estates: 2 | 3 }
+export interface AgSettings { seasons: number; theft: boolean; challenges: AgChallengeType[]; rebellion: boolean; estates: 2 | 3; events: boolean; testRole: 'any' | 'lord' | 'peasant' }
 export interface AgPhrase { id: string; text: string }
 
 export interface AgPlayer {
-  userId: string; nickname: string; connected: boolean; left: boolean; account: boolean; avatar: string; avatarUrl: string | null; frame: string | null;
+  userId: string; nickname: string; bot: boolean; connected: boolean; left: boolean; account: boolean; avatar: string; avatarUrl: string | null; frame: string | null;
   dozing: boolean; marked: boolean; trick: AgTrick | null; ready: boolean;
 }
 export interface AgEstate {
@@ -28,6 +34,10 @@ export interface AgState {
   stones: number[];
   whim: string | null;
   feed: Array<{ n: number; kind: string; text: string; clip?: string; to?: string }>;
+  /** A bot at the table: a test game, nothing paid or counted. */
+  test: boolean;
+  say: null | { n: number; who: string; text: string };
+  event: AgHappening | null;
   penalty: null | { kind: 'search' | 'revolt'; lord: string; peasant: string | null; estate: number; options: Array<{ i: number; text: string }>; chosen: string | null };
   stage: null | {
     type: AgChallengeType; speakers: string[]; speaker: string | null; words: string[]; theme: string | null; hint: string | null; animal: string | null; options: string[];
@@ -61,5 +71,7 @@ export interface AgState {
   startBlock: string | null; seatsFree: number; serverNow: number; engine: number;
   amSpectator: boolean; amWaiting?: boolean; canModerate: boolean; myUserId: string;
 }
-export interface AgListItem { id: string; code: string; hostName: string; playerCount: number; maxPlayers: number; status: AgStatus; seasons: number }
+export interface AgListItem { id: string; code: string; hostName: string; playerCount: number; bots?: number; maxPlayers: number; status: AgStatus; seasons: number }
 export interface AgWatchItem extends AgListItem { spectatorCount: number }
+export interface AgRank { userId: string; name: string; avatar: string; avatarUrl: string | null; value: number; of: number }
+export interface AgRankings { lords: AgRank[]; sly: AgRank[]; sleepy: AgRank[] }

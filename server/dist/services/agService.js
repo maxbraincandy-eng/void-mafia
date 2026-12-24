@@ -11,6 +11,7 @@
 import { randomBytes } from 'crypto';
 import { SHOUTS, REPLIES, CHALLENGES, TASKS, WHIMS, TOAST_WORDS, SHAIRI_THEMES, ANIMALS, EXCUSE_HINTS, TRAITS, } from './agPhrases.js';
 import { isListed, bornPrivate } from './tablePrivacy.js';
+import { addBotSeat, removeBotSeat, isTableBot, peopleIn } from './tableBots.js';
 import { visibleWatchers } from '../lib/stealth.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, waitAtTable, seatWaiting, canWait, freeSeats, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, } from './tableKit.js';
 export const ENGINE = 1;
@@ -42,8 +43,12 @@ const DEFAULT_TIMING = {
     report: 45000, penalty: 25000, autopick: 8000, revolt: 15000, swap: 60000, intro: 8000, speak: 20000, vote: 15000, verdict: 8000,
     season: 15000, seal: 45000, thanks: 15000, hold: 2500, gone: 5000, doze: 8000, boost: 5000,
     wasps: 5000, goat: 6000, fog: 4500, trickCool: 8000, shoutCool: 6000, catchCool: 20000, whimCool: 8000, replyFor: 12000,
+    event: 18000, aftermath: 6000, kingWindow: 4000,
+    /** A multiplier on the bots' pauses (tests make them quick). */
+    botPace: 1,
 };
 const timing = { ...DEFAULT_TIMING };
+export const timingOf = () => timing;
 export function _setTiming(t) { Object.assign(timing, DEFAULT_TIMING, t ?? {}); }
 /** For browser play-throughs: the long waits are short, the game itself the same. */
 if (process.env.AG_TEST_FAST === '1')
@@ -56,9 +61,16 @@ const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) {
 } return a; };
 const some = (a, n) => shuffle([...a]).slice(0, n);
 const one = (a) => a[Math.floor(rng() * a.length)];
+/** What may happen to the whole village at once (host's switch, at most one a season). */
+export const EVENTS = ['king', 'hail', 'fox', 'fire'];
+/** Where the fox is at a moment of the event: the same hole on every phone. */
+export const FOX_MS = 1100;
+export const foxAt = (seed, t) => { const k = Math.floor(Math.max(0, t) / FOX_MS); return (seed + k * 5 + Math.floor(k / 3)) % 6; };
+export const EVENT_WIN = 10;
+export const EVENT_LOSS = 8;
 export const WORKS = ['milk', 'hoe', 'grape'];
 const TRICKS = ['wasps', 'goat', 'fog'];
-export const DEFAULT_SETTINGS = { seasons: 3, theft: true, challenges: [...CHALLENGE_TYPES], rebellion: false, estates: 2 };
+export const DEFAULT_SETTINGS = { seasons: 3, theft: true, challenges: [...CHALLENGE_TYPES], rebellion: false, estates: 2, events: false, testRole: 'any' };
 let recorder = null;
 export function setMatchRecorder(fn) { recorder = fn; }
 const matches = new Map();
@@ -71,7 +83,10 @@ const code6 = () => {
             return c;
     }
 };
+/** Still at the table, bots included. */
 const humans = (m) => m.players.filter(p => !p.left);
+/** The people: a room with only bots in it is empty. */
+const real = (m) => peopleIn(m);
 export const isAccount = (userId, profileId) => !!profileId && profileId === userId && !userId.startsWith('guest_');
 const seatOf = (userId, socketId, nickname, who, account) => ({ userId, socketId, nickname: nickname.trim().slice(0, 24) || 'Player', connected: true, ...person(who), left: false, account, droppedAt: 0 });
 // ── Rooms ───────────────────────────────────────────────────────────────────────
@@ -142,7 +157,7 @@ export function joinMatch(matchId, userId, socketId, nickname, who, account = fa
 }
 export function spectateMatch(matchId, userId, socketId, nickname, who, account = false) {
     const m = matches.get(matchId);
-    if (!m || !hasSomeoneIn(humans(m)))
+    if (!m || !hasSomeoneIn(real(m)))
         return null;
     const r = addWatcher(m, userId, socketId, nickname, who);
     if (!r)
@@ -159,7 +174,7 @@ export function leaveSpectator(matchId, userId) {
     dropWatcher(m, userId);
     if (playerMatch.get(userId) === matchId)
         playerMatch.delete(userId);
-    if (humans(m).length === 0 && m.spectators.length === 0) {
+    if (real(m).length === 0 && m.spectators.length === 0) {
         closeMatch(m);
         return null;
     }
@@ -176,12 +191,12 @@ function removePlayer(m, userId) {
         p.left = true;
     else
         m.players = m.players.filter(x => x.userId !== userId);
-    if (humans(m).length === 0) {
+    if (real(m).length === 0) {
         closeMatch(m);
         return null;
     }
     if (m.hostId === userId)
-        m.hostId = nextHost(humans(m)) ?? m.hostId;
+        m.hostId = nextHost(real(m)) ?? m.hostId;
     if (m.status === 'play')
         heir(m, userId);
     return m;
@@ -213,14 +228,15 @@ export function kickFromTable(matchId, byUserId, targetUserId) {
     if (!m)
         return null;
     const target = kickTarget(m, byUserId, targetUserId);
-    if (!target)
+    // A bot leaves only by the owner's own button (removeBot).
+    if (!target || target.bot)
         return null;
     const wasPlayer = m.players.some(p => p.userId === targetUserId);
     return { match: wasPlayer ? removePlayer(m, targetUserId) : leaveSpectator(matchId, targetUserId), target };
 }
 export function transferHost(matchId, byUserId, targetUserId) {
     const m = matches.get(matchId);
-    return m && handOver(m, byUserId, targetUserId) ? m : null;
+    return m && !m.players.some(p => p.bot && p.userId === targetUserId) && handOver(m, byUserId, targetUserId) ? m : null;
 }
 export function nudge(matchId, byUserId, targetUserId, now = Date.now()) {
     const m = matches.get(matchId);
@@ -257,7 +273,7 @@ export function disconnectSocket(socketId, now = Date.now()) {
         if (m.status !== 'lobby') {
             p.connected = false;
             p.droppedAt = now;
-            if (!humans(m).some(h => h.connected))
+            if (!real(m).some(h => h.connected))
                 m.idleSince = m.idleSince ?? now;
             return m.id;
         }
@@ -271,7 +287,7 @@ export function sweepIdle(now = Date.now()) {
     for (const m of [...matches.values()]) {
         if (m.status === 'lobby')
             continue;
-        if (humans(m).some(h => h.connected)) {
+        if (real(m).some(h => h.connected)) {
             m.idleSince = null;
             continue;
         }
@@ -285,10 +301,10 @@ export function sweepIdle(now = Date.now()) {
 }
 const listItem = (m) => ({
     id: m.id, code: m.code, hostName: m.players.find(p => p.userId === m.hostId)?.nickname ?? '?',
-    playerCount: humans(m).length, maxPlayers: m.maxPlayers, status: m.status, seasons: m.settings.seasons,
+    playerCount: humans(m).length, bots: m.players.filter(p => p.bot).length, maxPlayers: m.maxPlayers, status: m.status, seasons: m.settings.seasons,
 });
-export const listMatches = () => [...matches.values()].filter(m => isListed(m) && hasSomeoneIn(humans(m)) && (m.status === 'lobby' ? m.players.length < m.maxPlayers : canWait(m, m.maxPlayers))).map(listItem);
-export const listWatchable = () => [...matches.values()].filter(m => isListed(m) && hasSomeoneIn(humans(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
+export const listMatches = () => [...matches.values()].filter(m => isListed(m) && hasSomeoneIn(real(m)) && (m.status === 'lobby' ? m.players.length < m.maxPlayers : canWait(m, m.maxPlayers))).map(listItem);
+export const listWatchable = () => [...matches.values()].filter(m => isListed(m) && hasSomeoneIn(real(m))).map(m => ({ ...listItem(m), spectatorCount: watcherCount(m) }));
 export const activeMatches = () => [...matches.values()].filter(m => m.status === 'play');
 export const allMatches = () => [...matches.values()];
 const no = (error) => ({ ok: false, error });
@@ -297,7 +313,7 @@ export const E = {
     hostOnly: 'ამას მხოლოდ ჰოსტი აკეთებს.', started: 'თამაში უკვე დაიწყო.', notNow: 'ახლა ამის დრო არ არის.', notYou: 'ეს შენი საქმე არ არის.',
     minPlayers: `საჭიროა მინიმუმ ${MIN_PLAYERS} მოთამაშე.`, offline: 'ვიღაც კავშირს აღადგენს — დაელოდე.', badChoice: 'ასე არ შეიძლება.',
     cool: 'ცოტა მოიცადე.', gold: 'ამდენი ოქრო არ გაქვს.', low: 'ფასი უფრო მაღალი უნდა იყოს.', full: 'შენი მამული სავსეა.',
-    sealAccounts: `ბეჭედს ${SEAL_ACCOUNTS} რეალური ანგარიში სჭირდება.`, closed: 'ოთახი დაიხურა.',
+    sealAccounts: `ბეჭედს ${SEAL_ACCOUNTS} რეალური ანგარიში სჭირდება.`, closed: 'ოთახი დაიხურა.', test: 'სატესტო — ქოინი არ ირიცხება',
 };
 export function startBlock(m) {
     const ps = humans(m);
@@ -330,6 +346,11 @@ export function setSettings(matchId, byUserId, input) {
             return no(E.badChoice);
         next.rebellion = s.rebellion;
     }
+    if (s.events !== undefined) {
+        if (typeof s.events !== 'boolean')
+            return no(E.badChoice);
+        next.events = s.events;
+    }
     if (s.estates !== undefined) {
         if (s.estates !== 2 && s.estates !== 3)
             return no(E.badChoice);
@@ -344,6 +365,27 @@ export function setSettings(matchId, byUserId, input) {
         next.challenges = list;
     }
     m.settings = next;
+    return { ok: true, match: m };
+}
+/** 🤖 For the owner trying the game: ag.ts asks the database who he is before calling these three. */
+export function addBot(matchId, byUserId) {
+    const m = matches.get(matchId);
+    if (!m)
+        return no(E.noRoom);
+    const r = addBotSeat(m, 'lobby', 'ag', byUserId, b => ({ ...b, left: false, account: false, droppedAt: 0 }), rng);
+    return typeof r === 'string' ? no(r) : { ok: true, match: m };
+}
+export function removeBot(matchId, byUserId, botId) {
+    const m = matches.get(matchId);
+    return m && removeBotSeat(m, 'lobby', byUserId, botId) ? { ok: true, match: m } : no(E.notNow);
+}
+export function setTestRole(matchId, byUserId, role) {
+    const m = matches.get(matchId);
+    if (!m || m.hostId !== byUserId)
+        return no(E.hostOnly);
+    if (m.status !== 'lobby' || (role !== 'any' && role !== 'lord' && role !== 'peasant'))
+        return no(E.badChoice);
+    m.settings = { ...m.settings, testRole: role };
     return { ok: true, match: m };
 }
 export const estateCount = (players, wanted) => (players < DUO_MIN ? 1 : players >= TRIO_MIN ? wanted : 2);
@@ -375,6 +417,9 @@ function enter(m, phase, ms, now) {
     g.stepNo++;
     g.phaseAt = now;
     g.cont.clear();
+    g.say = null;
+    g.botAt = new Map();
+    g.botDone = new Set();
 }
 const newPerson = () => ({ trait: null, sack: 0, earned: 0, produced: 0, marked: false, caught: 0, dozes: 0, spoke: 0, work: null, share: null, prize: 0, shout: null, task: null, catchUntil: 0, whimHits: 0 });
 export function startMatch(matchId, byUserId, now = Date.now()) {
@@ -390,6 +435,15 @@ export function startMatch(matchId, byUserId, now = Date.now()) {
     const count = estateCount(order.length, m.settings.estates);
     // Those who have not been a lord at this table yet go first.
     const ranked = [...order].sort((a, b) => Number(m.lords.has(a)) - Number(m.lords.has(b)));
+    const bots = order.some(isTableBot);
+    // Trying it with bots: the owner takes the side he asked for.
+    if (bots && m.settings.testRole !== 'any') {
+        ranked.splice(ranked.indexOf(byUserId), 1);
+        if (m.settings.testRole === 'lord')
+            ranked.unshift(byUserId);
+        else
+            ranked.push(byUserId);
+    }
     const lords = ranked.slice(0, count);
     for (const l of lords)
         m.lords.add(l);
@@ -407,6 +461,7 @@ export function startMatch(matchId, byUserId, now = Date.now()) {
         foreman: null, assigned: false, shoutUntil: 0, trickUntil: 0, whimUntil: 0, offer: some(SHOUTS.map(x => x.id), 3), search: null, trusted: false, bribes: {}, seasonBarn: 0, swapped: false,
     }));
     m.game = {
+        bots, event: null, eventsUsed: new Set(), say: null, botAt: new Map(), botDone: new Set(),
         uid: randomBytes(8).toString('hex'), no: m.gameNo, season: 0, seasons: m.settings.seasons, seasonsPlayed: 0,
         names: Object.fromEntries(humans(m).map(p => [p.userId, p.nickname])), order, people, estates,
         auction: count === 1 ? null : { queue: shuffle([...peasants]), at: 0, bid: 0, bidder: null, passed: new Set(), total: peasants.length, last: null },
@@ -562,6 +617,7 @@ function startSeason(m, now) {
     g.swapDone = new Set();
     g.stage = null;
     g.summary = null;
+    g.event = null;
     dealTasks(m);
     enter(m, 'assign', timing.assign, now);
 }
@@ -773,6 +829,12 @@ function endWork(m, now) {
         g.seasonsPlayed++;
     for (const id of workers)
         g.people[id].produced += Math.round(g.people[id].work.units);
+    if (m.settings.events)
+        return startEvent(m, now);
+    afterWork(m, now);
+}
+function afterWork(m, now) {
+    const g = m.game;
     if (!m.settings.theft) {
         for (const e of g.estates) {
             for (const id of e.peasants) {
@@ -785,6 +847,98 @@ function endWork(m, now) {
         return afterReport(m, now);
     }
     enter(m, 'share', timing.share, now);
+}
+// ── Things that happen to everybody ─────────────────────────────────────────────
+const membersOf = (m, e) => [e.lord, ...e.peasants].filter(id => online(m, id));
+function startEvent(m, now) {
+    const g = m.game;
+    let free = EVENTS.filter(k => !g.eventsUsed.has(k));
+    if (!free.length) {
+        g.eventsUsed.clear();
+        free = [...EVENTS];
+    }
+    const kind = one(free);
+    g.eventsUsed.add(kind);
+    const goal = {}, count = {};
+    for (const e of g.estates) {
+        const n = Math.max(1, membersOf(m, e).length);
+        count[e.id] = 0;
+        goal[e.id] = kind === 'king' ? Math.ceil(n * 2 / 3) : kind === 'fox' ? n * 6 : n * 22;
+    }
+    g.event = { kind, seed: Math.floor(rng() * 6), startAt: now, arriveAt: Math.floor(timing.event * (0.25 + rng() * 0.3)), count, goal, mine: {}, last: {}, result: null };
+    enter(m, 'event', timing.event, now);
+    say(g, 'event', EVENT_CALL[kind], { clip: kind === 'fox' ? 'sfx_fox' : kind === 'king' ? 'sfx_king' : 'sfx_alarm' });
+}
+export const EVENT_CALL = { king: '👑 მეფე მობრძანდება!', hail: '🌨 სეტყვა მოდის!', fox: '🦊 მელა საქათმეში!', fire: '🔥 ძნას ცეცხლი მოეკიდა!' };
+/** One act in the event: a bow, a cover over the harvest, a shout at the fox's hole, a bucket of water. */
+export function eventTap(matchId, userId, data, now = Date.now()) {
+    const x = playing(matchId, userId);
+    const ev = x?.g.event, e = x ? estateOf(x.g, userId) : undefined;
+    if (!x || !ev || !e || x.m.phase !== 'event')
+        return { ok: false, error: E.notNow };
+    const elapsed = now - ev.startAt;
+    const claimed = typeof data.t === 'number' && Number.isFinite(data.t) ? data.t : elapsed;
+    const t = Math.abs(claimed - elapsed) <= 1500 ? claimed : elapsed;
+    const done = (flash) => ({ ok: true, mine: ev.mine[userId] ?? 0, flash });
+    const add = () => { ev.mine[userId] = (ev.mine[userId] ?? 0) + 1; ev.count[e.id] = (ev.count[e.id] ?? 0) + 1; x.m.dirty = true; return done('hit'); };
+    if (ev.kind === 'king') {
+        // One bow, and only once he is in; an early one is lost.
+        if (ev.last[userId] !== undefined)
+            return done('miss');
+        ev.last[userId] = t;
+        if (t < ev.arriveAt)
+            return done('early');
+        return t <= ev.arriveAt + timing.kingWindow ? add() : done('miss');
+    }
+    if (ev.kind === 'fox') {
+        const turn = Math.floor(Math.max(0, t) / FOX_MS);
+        if (ev.last[userId] === turn || data.cell !== foxAt(ev.seed, t))
+            return done('miss');
+        ev.last[userId] = turn;
+        return add();
+    }
+    if (now - (ev.last[userId] ?? 0) < 120)
+        return done('miss');
+    ev.last[userId] = now;
+    return add();
+}
+function endEvent(m, now) {
+    const g = m.game, ev = g.event;
+    ev.result = g.estates.map(e => {
+        const ok = (ev.count[e.id] ?? 0) >= (ev.goal[e.id] ?? 1);
+        const points = ok ? EVENT_WIN : -Math.min(EVENT_LOSS, e.harvest);
+        e.harvest += points;
+        return { estate: e.id, ok, points };
+    });
+    enter(m, 'aftermath', timing.aftermath, now);
+}
+// ── What a bot does that no button does ─────────────────────────────────────────
+/** A bot's labour, counted the way a person's taps are: nothing while he sleeps, is stunned or has the goat. */
+export function botWork(m, id, units, now) {
+    const g = m.game, d = g?.people[id], w = d?.work;
+    if (!g || !d || !w || m.phase !== 'work' || w.dozing !== null || now < w.stunUntil || (w.trick?.kind === 'goat' && w.trick.until > now))
+        return;
+    let gain = units;
+    const e = estateOf(g, id);
+    if (d.trait === 'strong')
+        gain *= 1.2;
+    if (e?.foreman === id)
+        gain *= 1.25;
+    if (now < w.boostUntil)
+        gain *= 1.5;
+    if (w.trick && w.trick.until > now)
+        gain *= w.trick.kind === 'wasps' ? 0.5 : 0.8;
+    w.units += gain;
+    w.taps++;
+    m.dirty = true;
+}
+/** A bot has no voice: his words appear in a bubble. */
+export function botSay(m, id, text, clip) {
+    const g = m.game;
+    if (!g)
+        return;
+    g.say = { n: g.feedN + 1, who: id, text };
+    say(g, 'say', `💬 ${nameOf(g, id)}: ${text}`, clip ? { clip } : {});
 }
 export const SHARES = [0, 0.25, 0.5];
 export function share(matchId, userId, choice) {
@@ -984,7 +1138,7 @@ function endRevolt(m, now) {
 }
 // ── Shouts, replies, the whim and secret tasks ──────────────────────────────────
 const SHOUT_PHASES = new Set(['assign', 'ready', 'work', 'share', 'report']);
-const TALK_PHASES = new Set(['assign', 'ready', 'work', 'share', 'report', 'penalty', 'revolt', 'swap', 'intro', 'speak', 'vote', 'verdict', 'season']);
+const TALK_PHASES = new Set(['assign', 'ready', 'work', 'share', 'report', 'penalty', 'revolt', 'swap', 'intro', 'speak', 'vote', 'verdict', 'season', 'event', 'aftermath']);
 /** A lord shouts at his own peasant (in a rebellion's swap: the peasants at their lord). */
 export function shout(matchId, userId, target, phrase, now = Date.now()) {
     const x = playing(matchId, userId);
@@ -1272,6 +1426,11 @@ function finale(m, now) {
     }
     const sly = peasantsHere(m).filter(id => g.people[id].sack > 0).sort((a, b) => g.people[b].sack - g.people[a].sack);
     g.cunning = sly[0] ?? null;
+    // With bots the ceremony is shown for the trying of it; no coin is behind it.
+    if (g.bots) {
+        g.sealNote = E.test;
+        return enter(m, 'seal', timing.seal, now);
+    }
     if (g.seasonsPlayed < g.seasons)
         g.sealNote = 'ბეჭედი გაიცემა მხოლოდ მაშინ, როცა ყველა სეზონი ბოლომდე ითამაშეს.';
     else if (accountsIn(m, now).length < SEAL_ACCOUNTS)
@@ -1285,7 +1444,7 @@ export const sealable = (m, lord) => {
     const g = m.game, e = lordOf(g, lord);
     if (!e)
         return [];
-    return e.peasants.filter(id => { const p = seatIn(m, id); return !!p && !p.left && p.account && id !== lord; });
+    return e.peasants.filter(id => { const p = seatIn(m, id); return !!p && !p.left && (p.account || g.bots) && id !== lord; });
 };
 export function seal(matchId, userId, peasant, now = Date.now()) {
     const x = playing(matchId, userId);
@@ -1297,7 +1456,7 @@ export function seal(matchId, userId, peasant, now = Date.now()) {
         return { ok: true, match: m, mint: null };
     if (m.phase !== 'seal')
         return no(E.notNow);
-    if (!e || !seatIn(m, userId).account)
+    if (!e || !(seatIn(m, userId).account || g.bots))
         return no(E.notYou);
     if (peasant === null) {
         g.seals[userId] = '';
@@ -1305,10 +1464,11 @@ export function seal(matchId, userId, peasant, now = Date.now()) {
     }
     if (typeof peasant !== 'string' || !sealable(m, userId).includes(peasant))
         return no(E.badChoice);
-    if (accountsIn(m, now).length < SEAL_ACCOUNTS)
+    if (!g.bots && accountsIn(m, now).length < SEAL_ACCOUNTS)
         return no(E.sealAccounts);
     g.seals[userId] = peasant;
-    return { ok: true, match: m, mint: { userId: peasant, ref: `${g.uid}_${userId}`, lord: userId } };
+    // A game that had a bot never makes money, whoever sealed whom.
+    return { ok: true, match: m, mint: g.bots ? null : { userId: peasant, ref: `${g.uid}_${userId}`, lord: userId } };
 }
 /** The coin could not be written: the lord may try again. */
 export function unseal(matchId, lord) { const g = matches.get(matchId)?.game; if (g)
@@ -1320,6 +1480,7 @@ function startThanks(m, now) {
     if (!g.thanks.length)
         return finish(m, now);
     enter(m, 'thanks', timing.thanks, now);
+    say(g, 'seal', `🔏 ბეჭედი დაესვა: ${nameOf(g, g.thanks[0])}`, { clip: 'sfx_seal' });
 }
 function nextThanks(m, now) {
     const g = m.game;
@@ -1329,6 +1490,16 @@ function nextThanks(m, now) {
     if (g.thanksAt >= g.thanks.length)
         return finish(m, now);
     enter(m, 'thanks', timing.thanks, now);
+    say(g, 'seal', `🔏 ბეჭედი დაესვა: ${nameOf(g, g.thanks[g.thanksAt])}`, { clip: 'sfx_seal' });
+}
+/** «მადლობა, ბატონო!»: said over the whole table. */
+export function thank(matchId, userId) {
+    const x = playing(matchId, userId);
+    if (!x || x.m.phase !== 'thanks' || x.g.thanks[x.g.thanksAt] !== userId || x.g.say)
+        return no(E.notNow);
+    x.g.say = { n: x.g.feedN + 1, who: userId, text: 'მადლობა, ბატონო!' };
+    say(x.g, 'say', `🙇 ${nameOf(x.g, userId)}: მადლობა, ბატონო!`, { clip: 'sfx_thanks' });
+    return { ok: true, match: x.m };
 }
 export function thanksDone(matchId, userId, now = Date.now()) {
     const x = playing(matchId, userId);
@@ -1344,13 +1515,17 @@ function finish(m, now) {
     m.deadline = now + RESULTS_MS;
     m.total = RESULTS_MS;
     g.stepNo++;
-    if (recorder && !g.aborted && g.season > 0) {
+    // Nothing of a game with a bot is counted: no XP, no King points, no play log, no ranking.
+    if (recorder && !g.bots && !g.aborted && g.season > 0) {
         try {
             recorder({
-                at: now, bots: false, teams: g.estates.length,
+                at: now, bots: false, teams: g.estates.length, full: g.seasonsPlayed >= g.seasons,
                 players: g.order.map(id => {
-                    const e = estateOf(g, id);
-                    return { userId: id, nickname: g.names[id], score: g.people[id].produced + g.people[id].earned, won: !!e && g.winners.includes(e.id) };
+                    const e = estateOf(g, id), d = g.people[id];
+                    return {
+                        userId: id, nickname: g.names[id], score: d.produced + d.earned, won: !!e && g.winners.includes(e.id),
+                        account: !!seatIn(m, id)?.account, lord: e?.lord === id, stolen: d.sack, sly: g.cunning === id, dozes: d.dozes,
+                    };
                 }),
             });
         }
@@ -1378,6 +1553,8 @@ function timeUp(m, now) {
         case 'assign': return enter(m, 'ready', timing.ready, now);
         case 'ready': return startWork(m, now);
         case 'work': return endWork(m, now);
+        case 'event': return endEvent(m, now);
+        case 'aftermath': return afterWork(m, now);
         case 'share': return endShare(m, now);
         case 'report': return nextPenalty(m, now);
         case 'penalty':
@@ -1412,6 +1589,7 @@ function early(m, now) {
         case 'revolt': return held && angry(m).flatMap(e => e.peasants).filter(id => online(m, id)).every(id => g.revolt[id] !== undefined);
         case 'swap': return g.estates.filter(e => e.swapped).every(e => g.swapDone.has(e.id));
         case 'vote': return held && all(voters(m), id => g.stage.votes[id] !== undefined);
+        case 'event': return held && g.estates.every(e => (g.event.count[e.id] ?? 0) >= (g.event.goal[e.id] ?? 1));
         case 'seal': return held && g.estates.every(e => !online(m, e.lord) || g.seals[e.lord] !== undefined || !sealable(m, e.lord).length);
         default: return false;
     }
@@ -1492,12 +1670,12 @@ export function rematch(matchId, byUserId) {
         if (playerMatch.get(p.userId) === m.id)
             playerMatch.delete(p.userId);
     m.players = m.players.filter(p => p.connected && !p.left);
-    if (humans(m).length === 0) {
+    if (real(m).length === 0) {
         closeMatch(m);
         return no(E.closed);
     }
     if (!m.players.some(p => p.userId === m.hostId))
-        m.hostId = nextHost(humans(m));
+        m.hostId = nextHost(real(m));
     seatWaiting(m, m.maxPlayers, w => seatOf(w.userId, w.socketId, w.nickname, w, accounts.has(w.userId)));
     m.status = 'lobby';
     m.phase = 'roles';
@@ -1537,7 +1715,7 @@ export function stateFor(m, viewerUserId, now = Date.now()) {
         })) : [],
         quota: g ? quotaOf(g) : null,
         players: m.players.filter(p => !(p.left && m.status !== 'play')).map(p => ({
-            userId: p.userId, nickname: p.nickname, connected: p.connected, left: p.left, account: p.account, ...lookOf(p),
+            userId: p.userId, nickname: p.nickname, bot: !!p.bot, connected: p.connected, left: p.left, account: p.account, ...lookOf(p),
             dozing: !!g && m.phase === 'work' && (g.people[p.userId]?.work?.dozing ?? null) !== null,
             marked: !!g && !!g.people[p.userId]?.marked,
             trick: g && m.phase === 'work' ? g.people[p.userId]?.work?.trick?.kind ?? null : null,
@@ -1551,6 +1729,15 @@ export function stateFor(m, viewerUserId, now = Date.now()) {
         stones: g && (m.phase === 'ready' || m.phase === 'work') ? [...g.stones] : [],
         whim: g && g.whim >= 0 && TALK_PHASES.has(m.phase) ? WHIMS[g.whim] : null,
         feed: g ? [...g.feed] : [],
+        /** A bot at the table (in the lobby already): nothing of this game is paid or counted. */
+        test: g ? g.bots : m.players.some(p => p.bot),
+        say: g?.say ? { ...g.say } : null,
+        event: g?.event && (m.phase === 'event' || m.phase === 'aftermath') ? {
+            kind: g.event.kind, seed: g.event.seed, elapsed: Math.max(0, now - g.event.startAt), arriveAt: g.event.arriveAt, window: timing.kingWindow,
+            teams: g.estates.map(e => ({ estate: e.id, count: g.event.count[e.id] ?? 0, goal: g.event.goal[e.id] ?? 1 })),
+            mine: g.event.mine[viewerUserId] ?? 0, bowed: g.event.kind === 'king' && g.event.last[viewerUserId] !== undefined,
+            result: m.phase === 'aftermath' ? g.event.result : null,
+        } : null,
         penalty: penalty ? {
             kind: penalty.kind, lord: penalty.lord, peasant: penalty.peasant, estate: penalty.estate,
             options: penalty.options.map(i => ({ i, text: CHALLENGES[i] })), chosen: penalty.chosen === null ? null : CHALLENGES[penalty.chosen],
@@ -1591,7 +1778,7 @@ export function stateFor(m, viewerUserId, now = Date.now()) {
             bribes: mine && role === 'lord' ? Object.entries(mine.bribes).filter(([, b]) => b.status !== 'no').map(([id, b]) => ({ peasant: id, ...b })) : [],
             bribe: mine && role === 'peasant' ? mine.bribes[viewerUserId] ?? null : null,
             revolt: playingNow && m.phase === 'revolt' && role === 'peasant' && angry(m).some(e => e === mine) ? { vote: g.revolt[viewerUserId] ?? null } : null,
-            sealChoices: playingNow && m.phase === 'seal' && role === 'lord' && seatIn(m, viewerUserId).account
+            sealChoices: playingNow && m.phase === 'seal' && role === 'lord' && (seatIn(m, viewerUserId).account || g.bots)
                 ? sealable(m, viewerUserId).map(id => ({ id, produced: g.people[id].produced, sack: g.people[id].sack, caught: g.people[id].caught, dozes: g.people[id].dozes })) : [],
             sealed: g?.seals[viewerUserId] ?? null,
         },

@@ -25,4 +25,11 @@ export declare const TRAITS: Record<TraitId, {
 }>;
 /** Effects the owner may also record over. */
 export declare const SFX: readonly Phrase[];
+export declare const BOT_PITCH: string[];
+export declare const BOT_EXCUSE: string[];
+export declare const BOT_SHAIRI: string[];
+export declare const BOT_TOAST: (words: readonly string[]) => string;
+export declare const BOT_SOUND: Record<string, string>;
+export declare const BOT_CHALLENGE: string[];
+export declare const BOT_REPORT: (n: number) => string;
 //# sourceMappingURL=agPhrases.d.ts.map

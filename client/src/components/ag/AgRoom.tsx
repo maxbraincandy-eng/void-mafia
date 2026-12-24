@@ -15,7 +15,8 @@ import { VgSeatBar, VgWaiting } from '@/components/voicegames/vgEntry';
 import { toLobbyTable, loadTableChat } from '@/store/tableChat';
 import { VgShell as Shell } from '@/components/voicegames/vgUi';
 import type { AgState, AgChallengeType, AgSettings } from '@/types/ag';
-import { S, PHASE, STAGE, seasonName } from './agStrings';
+import { S, PHASE, STAGE, HOWTO, TEST_NOTE, seasonName } from './agStrings';
+import { nowLine } from './agNow';
 import { C, ACCENT, PAGE_BG, KEYFRAMES, Panel, Btn, Mute, TimeBar, fmtSecs, useLeft } from './agUi';
 import { AgPlay, Toolbar } from './AgPlay';
 import { VoiceStrip } from './AgVoice';
@@ -37,6 +38,21 @@ const SettingRow = ({ label, note, children }: { label: string; note?: string; c
     {note && <Mute style={{ fontSize: 12, marginTop: 4 }}>{note}</Mute>}
   </div>
 );
+
+/** The first time one is a peasant, a lord or a watcher: four lines, skippable, and back again from ❓. */
+function HowTo({ who, onClose }: { who: keyof typeof HOWTO; onClose: () => void }) {
+  const h = HOWTO[who];
+  return (
+    <div role="dialog" aria-label={h.title} data-testid="ag-howto-card" data-role={who} className="absolute inset-0 flex items-center justify-center" style={{ zIndex: 45, padding: 16, background: 'rgba(12,8,4,.88)', overflowY: 'auto' }}>
+      <Panel tone="gold" style={{ width: '100%', maxWidth: 420, margin: 'auto' }}>
+        <p className="font-display font-black text-center" style={{ margin: '0 0 8px', fontSize: 20, color: C.gold }}>{h.title}</p>
+        {h.lines.map(l => <p key={l} style={{ margin: '0 0 8px', fontSize: 14.5, lineHeight: 1.55 }}>{l}</p>)}
+        <Btn tone="gold" testId="ag-howto-ok" onClick={onClose} style={{ width: '100%' }}>გასაგებია ✓</Btn>
+      </Panel>
+    </div>
+  );
+}
+const seenHow = (k: string): boolean => { try { return localStorage.getItem(`ag:howto:${k}`) === '1'; } catch { return false; } };
 
 function Settings({ room, canEdit }: { room: AgState; canEdit: boolean }) {
   const s = room.settings;
@@ -62,6 +78,10 @@ function Settings({ room, canEdit }: { room: AgState; canEdit: boolean }) {
         <Chip testId="ag-rebel-off" on={!s.rebellion} disabled={!canEdit} onClick={() => set({ rebellion: false })}>გამორთული</Chip>
         <Chip testId="ag-rebel-on" on={s.rebellion} disabled={!canEdit} onClick={() => set({ rebellion: true })}>🔥 ჩართული</Chip>
       </SettingRow>
+      <SettingRow label="სოფლის ამბები (მეფე, სეტყვა, მელა, ხანძარი)" note={s.events ? 'სეზონში ერთხელ ყველა ერთად მოქმედებს ~18 წამი: ჯილდო +10 🌾, ჩავარდნა −8 🌾.' : undefined}>
+        <Chip testId="ag-events-off" on={!s.events} disabled={!canEdit} onClick={() => set({ events: false })}>გამორთული</Chip>
+        <Chip testId="ag-events-on" on={s.events} disabled={!canEdit} onClick={() => set({ events: true })}>⚡ ჩართული</Chip>
+      </SettingRow>
       {n >= 9 ? (
         <SettingRow label="მამულები">
           {([2, 3] as const).map(v => <Chip key={v} testId={`ag-estates-${v}`} on={s.estates === v} disabled={!canEdit} onClick={() => set({ estates: v })}>{v}</Chip>)}
@@ -73,13 +93,24 @@ function Settings({ room, canEdit }: { room: AgState; canEdit: boolean }) {
 
 function Lobby({ room, isHost, amSpectator, onPick }: { room: AgState; isHost: boolean; amSpectator: boolean; onPick: (p: AgState['players'][number]) => void }) {
   const error = useAgStore(s => s.error);
+  // 🤖 is the owner's own tool (the server asks the database again).
+  const owner = useAuthStore(s => s.profile?.moderatorLevel === 'owner') && isHost && !amSpectator;
   const { act, clearError } = useAgStore.getState();
   const s = room.settings;
   return (
     <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '2px 16px 96px', gap: 12 }}>
-      <VgWaiting prefix="ag" accent={ACCENT} accent2="#8a5a1f" room={room} players={room.players} minPlayers={4} onPick={onPick} onStart={() => { void act('start'); }} error={error} clearError={clearError}
+      {room.test && <p data-testid="ag-test-note" style={{ margin: 0, padding: '8px 12px', borderRadius: 12, textAlign: 'center', fontSize: 13, fontWeight: 800, background: 'rgba(143,194,240,.16)', border: '1px solid #8fc2f0' }}>🤖 {TEST_NOTE}</p>}
+      {owner && room.test && (
+        <Panel testId="ag-test-role">
+          <SettingRow label="შენ ვინ იყო ამ ტესტში?">
+            {([['any', 'შემთხვევით'], ['lord', '🎩 თავადი'], ['peasant', '🧑‍🌾 გლეხი']] as const).map(([v, label]) => <Chip key={v} testId={`ag-role-${v}`} on={s.testRole === v} disabled={false} onClick={() => { void act('test_role', { role: v }); }}>{label}</Chip>)}
+          </SettingRow>
+        </Panel>
+      )}
+      <VgWaiting prefix="ag" accent={ACCENT} accent2="#8a5a1f" room={room} players={room.players} minPlayers={4} onPick={p => { if (!p.bot) onPick(p); }} onStart={() => { void act('start'); }} error={error} clearError={clearError}
+        bots={owner ? { add: () => act('bot_add'), remove: id => act('bot_remove', { botId: id }) } : undefined}
         startLabel={S.startBtn}
-        chips={[{ icon: 'clock', label: `სეზონები: ${s.seasons}` }, { icon: 'eye', label: s.theft ? 'ქურდობა ✓' : 'ქურდობის გარეშე' }, ...(s.rebellion ? [{ icon: 'users' as const, label: 'აჯანყება ✓' }] : [])]}
+        chips={[{ icon: 'clock', label: `სეზონები: ${s.seasons}` }, ...(s.events ? [{ icon: 'clock' as const, label: 'ამბები ✓' }] : []), { icon: 'eye', label: s.theft ? 'ქურდობა ✓' : 'ქურდობის გარეშე' }, ...(s.rebellion ? [{ icon: 'users' as const, label: 'აჯანყება ✓' }] : [])]}
         settings={<Settings room={room} canEdit={isHost && !amSpectator} />} />
     </div>
   );
@@ -112,7 +143,7 @@ function Results({ room, meId, isHost, spectator, onExit }: { room: AgState; meI
       <GameResults title={S.title} accent={ACCENT} rows={rows} mine={meId} isHost={isHost} spectator={spectator} onRematch={() => { void useAgStore.getState().act('again'); }} onLobby={() => { void toLobbyTable('ag', room.id); }} onExit={onExit} rematchLabel={S.again} shareTitle={S.shareTitle} returnSecs={180} more={null}>
         <Panel testId="ag-awards">
           {fin.cunning && <p style={{ margin: '0 0 6px', fontSize: 14 }}>🦊 <b>ყველაზე ცბიერი:</b> <TableName userId={fin.cunning} name={nm(fin.cunning)} /> — ტომარაში {fin.people.find(p => p.id === fin.cunning)?.sack}</p>}
-          {seals.map(([lord, peasant]) => <p key={lord} style={{ margin: '0 0 6px', fontSize: 14 }}>🔏 თავად {nm(lord)}-ს ბეჭედი: <TableName userId={peasant} name={nm(peasant)} /> (+1 🪙)</p>)}
+          {seals.map(([lord, peasant]) => <p key={lord} style={{ margin: '0 0 6px', fontSize: 14 }}>🔏 თავად {nm(lord)}-ს ბეჭედი: <TableName userId={peasant} name={nm(peasant)} />{room.test ? '' : ' (+1 🪙)'}</p>)}
           {fin.sealNote && <Mute>{fin.sealNote}</Mute>}
           {fin.people.some(p => p.trait) && <Mute style={{ fontSize: 12.5 }}>ფარული ხასიათები: {fin.people.filter(p => p.trait).map(p => `${p.name} — ${p.trait}`).join(', ')}</Mute>}
         </Panel>
@@ -192,6 +223,11 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   const [menuFor, setMenuFor] = useState<MenuTarget | null>(null);
   const [profileId, setProfileId] = useState<string | null>(null);
   const [sound, setSoundState] = useState(soundOn);
+  // Which how-to this person needs now; it opens by itself the first time, and again from ❓.
+  const who: keyof typeof HOWTO | null = !room || room.status !== 'play' ? null : amSpectator ? 'watcher' : room.me.role;
+  const [how, setHow] = useState(false);
+  useEffect(() => { if (who && !seenHow(who)) setHow(true); }, [who]);
+  const closeHow = () => { if (who) { try { localStorage.setItem(`ag:howto:${who}`, '1'); } catch { /* shown again next time */ } } setHow(false); };
 
   const { enabled: voiceOn } = useLiveKitGate();
   const lk = useLivekitState();
@@ -258,6 +294,11 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     <div className="flex flex-col h-full min-h-0" data-testid="ag-play" data-phase={room.phase} data-season={room.season}>
       <Header room={room} onMenu={() => setExit(true)} eye={eye} />
       {voiceBar}
+      <div className="flex items-center flex-shrink-0 mx-auto w-full" style={{ maxWidth: 460, gap: 6, padding: '0 12px 6px' }}>
+        <p data-testid="ag-now" role="status" className="font-display font-black" style={{ flex: 1, minWidth: 0, margin: 0, minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '5px 10px', borderRadius: 14, fontSize: 15, lineHeight: 1.35, color: '#2a1a05', background: 'linear-gradient(180deg,#ffd879,#e0a83a)' }}>{nowLine(room)}</p>
+        <button type="button" data-testid="ag-how" aria-label="როგორ ვთამაშობ" onClick={() => setHow(true)} style={{ width: 44, height: 44, flexShrink: 0, borderRadius: 14, border: `1px solid ${C.line}`, background: 'rgba(0,0,0,.35)', color: C.gold, fontWeight: 900, fontSize: 18 }}>?</button>
+      </div>
+      {room.test && <p data-testid="ag-test-badge" className="flex-shrink-0 text-center" style={{ margin: '0 12px 4px', fontSize: 11.5, fontWeight: 800, color: '#8fc2f0' }}>🤖 სატესტო — არაფერი ირიცხება</p>}
       {toasts}
       <VgSeatBar store={useAgStore} accent={ACCENT} room={room} />
       {error && <p role="alert" onClick={clearError} className="text-center flex-shrink-0" style={{ fontSize: 12, color: '#fff', margin: '0 12px 4px', padding: '4px 10px', borderRadius: 10, background: C.red }}>{error}</p>}
@@ -266,6 +307,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
       </div>
       <Toolbar room={room} isHost={isHost && !amSpectator} />
       <ShoutOverlay room={room} />
+      {how && who && <HowTo who={who} onClose={closeHow} />}
     </div>,
   );
 }

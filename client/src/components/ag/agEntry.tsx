@@ -7,7 +7,7 @@ import { ACCENT } from './agUi';
 
 export const agAdapter = vgAdapter<AgListItem, AgWatchItem>({
   prefix: 'ag', name: S.title, accent: ACCENT, accent2: '#8a5a1f', store: useAgStore,
-  roomChips: r => [{ icon: 'clock', label: `სეზონები: ${r.seasons}` }],
+  roomChips: r => [{ icon: 'clock', label: `სეზონები: ${r.seasons}` }, ...((r.bots ?? 0) > 0 ? [{ icon: 'users' as const, label: `ბოტი: ${r.bots}` }] : [])],
 });
 
 export function OnlineHome({ onBack }: { onBack: () => void }) {

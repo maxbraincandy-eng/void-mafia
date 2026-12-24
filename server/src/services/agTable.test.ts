@@ -5,6 +5,7 @@
 import { test, beforeEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import * as G from './agService.js';
+import { botsAct, _setBotRng } from './agBots.js';
 import { SHOUTS, REPLIES, CHALLENGES, TASKS } from './agPhrases.js';
 
 let T = 1_000_000;
@@ -50,7 +51,7 @@ test('the lobby: four at least, settings are the host’s and checked', () => {
   const m = G.createMatch('u0', 's0', 'P0', {}, true, T);
   G.joinMatch(m.id, 'u1', 's1', 'P1'); G.joinMatch(m.id, 'u2', 's2', 'P2');
   assert.equal(G.startMatch(m.id, 'u0', T).ok, false);
-  assert.deepEqual(m.settings, { seasons: 3, theft: true, challenges: ['shairoba', 'toast', 'excuse', 'animal'], rebellion: false, estates: 2 });
+  assert.deepEqual(m.settings, { seasons: 3, theft: true, challenges: ['shairoba', 'toast', 'excuse', 'animal'], rebellion: false, estates: 2, events: false, testRole: 'any' });
   assert.equal(G.setSettings(m.id, 'u1', { seasons: 1 }).ok, false);
   for (const bad of [{ seasons: 4 }, { estates: 4 }, { theft: 'yes' }, { challenges: [] }, { challenges: ['nope'] }]) assert.equal(G.setSettings(m.id, 'u0', bad).ok, false, JSON.stringify(bad));
   assert.equal(G.setSettings(m.id, 'u0', { seasons: 2, theft: false, challenges: ['toast'], rebellion: true, estates: 3 }).ok, true);
@@ -468,10 +469,10 @@ test('nobody does anything: every phase times out and the game still ends', () =
 });
 
 test('leaving or losing signal at any phase never stalls the table', () => {
-  const phases: G.AgPhase[] = ['roles', 'pitch', 'bid', 'sold', 'assign', 'ready', 'work', 'share', 'report', 'penalty', 'revolt', 'swap', 'intro', 'speak', 'vote', 'verdict', 'season'];
+  const phases: G.AgPhase[] = ['roles', 'pitch', 'bid', 'sold', 'assign', 'ready', 'work', 'event', 'aftermath', 'share', 'report', 'penalty', 'revolt', 'swap', 'intro', 'speak', 'vote', 'verdict', 'season'];
   for (const phase of phases) for (const how of ['leave', 'drop'] as const) {
     G._reset();
-    const m = table(8, { rebellion: true });
+    const m = table(8, { rebellion: true, events: true });
     for (let i = 0; i < 200 && m.phase !== phase; i++) {
       if (m.phase === 'report') { const e = g(m).estates[0]!; G.search(m.id, e.lord, e.peasants[0]!); e.discontent = 100; }
       if (m.phase === 'revolt') for (const p of g(m).estates[0]!.peasants) G.revoltVote(m.id, p, true);
@@ -626,4 +627,143 @@ test('the voice: players are heard, watchers only listen', () => {
   assert.deepEqual(G.agVoiceRights(`ag_${m.id}`, 'u1'), { canPublish: true });
   assert.deepEqual(G.agVoiceRights(`ag_${m.id}`, 'w'), { canPublish: false });
   assert.equal(G.agVoiceRights('court_x', 'u1'), null);
+});
+
+test('events: off by default; on, one a season, never the same twice, with a visible consequence', () => {
+  let m = table(5);
+  to(m, 'work'); skip(m);
+  assert.equal(m.phase, 'share');
+
+  G._reset();
+  m = table(8, { events: true });
+  const kinds = new Set<string>();
+  for (let s = 0; s < 3; s++) {
+    to(m, 'work'); calm(m);
+    for (const id of peasants(m)) labour(m, id, 5);
+    skip(m);
+    assert.equal(m.phase, 'event');
+    const ev = g(m).event!;
+    kinds.add(ev.kind);
+    const [e0, e1] = g(m).estates as [G.Estate, G.Estate];
+    e0.harvest = 20; e1.harvest = 20;
+    // The first estate does it, the second does nothing.
+    const mine = [e0.lord, ...e0.peasants];
+    for (let t = 0; t < 17_000; t += 130) {
+      T = ev.startAt + t;
+      for (const id of mine) G.eventTap(m.id, id, { t, cell: G.foxAt(ev.seed, t) }, T);
+      if (ev.kind === 'king' && t < ev.arriveAt) { for (const id of mine) delete ev.last[id]; }
+    }
+    assert.equal(view(m, e0.lord).event!.kind, ev.kind);
+    skip(m);
+    assert.equal(m.phase, 'aftermath');
+    assert.equal(e0.harvest, 20 + G.EVENT_WIN, ev.kind);
+    assert.equal(e1.harvest, 20 - G.EVENT_LOSS, ev.kind);
+    assert.deepEqual(view(m, e1.lord).event!.result!.map(r => r.ok), [true, false]);
+    skip(m);
+    assert.equal(m.phase, 'share');
+    to(m, 'season');
+  }
+  assert.equal(kinds.size, 3);
+});
+
+test('events: an early bow is lost, the fox must be where you tap, a flood counts once, watchers do nothing', () => {
+  const m = table(5, { events: true });
+  to(m, 'work'); skip(m);
+  const ev = g(m).event!, id = peasants(m)[0]!;
+  G.spectateMatch(m.id, 'w', 'sw', 'W');
+  assert.equal(G.eventTap(m.id, 'w', { t: 0 }, T).ok, false);
+  ev.kind = 'king'; T = ev.startAt + 100;
+  const early = G.eventTap(m.id, id, { t: 100 }, T);
+  assert.ok(early.ok && early.flash === 'early');
+  T = ev.startAt + ev.arriveAt + 500;
+  const late = G.eventTap(m.id, id, { t: ev.arriveAt + 500 }, T);
+  assert.ok(late.ok && late.mine === 0, 'one bow only');
+  ev.kind = 'hail'; ev.last = {};
+  for (let i = 0; i < 50; i++) G.eventTap(m.id, id, {}, T);
+  assert.equal(ev.mine[id], 1);
+  ev.kind = 'fox'; ev.last = {}; ev.mine = {};
+  const t = T - ev.startAt, at = G.foxAt(ev.seed, t);
+  G.eventTap(m.id, id, { t, cell: (at + 1) % 6 }, T);
+  assert.equal(ev.mine[id], undefined);
+  G.eventTap(m.id, id, { t, cell: at }, T); G.eventTap(m.id, id, { t, cell: at }, T);
+  assert.equal(ev.mine[id], 1, 'once a fox');
+});
+
+/** The owner alone with `bots` bots; `me` is what he himself does (nothing, by default). */
+function botTable(bots: number, settings: Partial<G.AgSettings> = {}, role: G.TestRole = 'any'): G.AgMatch {
+  const m = G.createMatch('u0', 's0', 'Owner', {}, true, T);
+  for (let i = 0; i < bots; i++) assert.equal(G.addBot(m.id, 'u0').ok, true);
+  assert.equal(G.setSettings(m.id, 'u0', settings).ok, true);
+  assert.equal(G.setTestRole(m.id, 'u0', role).ok, true);
+  assert.equal(G.startMatch(m.id, 'u0', T).ok, true);
+  return m;
+}
+test('bots: the host seats them in the lobby; they are labelled and leave only by their own button', () => {
+  const m = G.createMatch('u0', 's0', 'Owner', {}, true, T);
+  G.addBot(m.id, 'u0');
+  const bot = m.players[1]!;
+  assert.ok(bot.bot && bot.nickname.startsWith('🤖') && !bot.account);
+  assert.equal(view(m, 'u0').test, true);
+  assert.equal(G.kickFromTable(m.id, 'u0', bot.userId), null);
+  assert.equal(G.transferHost(m.id, 'u0', bot.userId), null);
+  assert.equal(G.startMatch(m.id, 'u0', T).ok, false, 'still four at least');
+  assert.equal(G.removeBot(m.id, 'u0', bot.userId).ok, true);
+  assert.equal(m.players.length, 1);
+  G.addBot(m.id, 'u0');
+  assert.equal(G.leaveMatch(m.id, 'u0'), null, 'a room of bots alone closes');
+});
+
+test('bots: the owner picks his side', () => {
+  for (let i = 0; i < 8; i++) {
+    G._reset();
+    assert.equal(lords(botTable(5, {}, 'lord')).includes('u0'), true);
+    G._reset();
+    assert.equal(lords(botTable(5, {}, 'peasant')).includes('u0'), false);
+  }
+});
+
+test('bots play every part to the end, whether the one person does anything or not, and nothing is paid or counted', () => {
+  const records: G.AgRecord[] = [];
+  G.setMatchRecorder(r => records.push(r));
+  _setBotRng(null);
+  for (const [bots, role, settings] of [[3, 'lord', {}], [3, 'peasant', { events: true, rebellion: true }], [7, 'lord', { events: true, rebellion: true }], [8, 'peasant', { estates: 3 }]] as const) {
+    G._reset(); G._setTiming({ hold: 0, botPace: 1 });
+    const m = botTable(bots, settings, role);
+    const seenSeal: unknown[] = [];
+    let i = 0;
+    const phases = new Set<string>(), kinds = new Set<string>();
+    for (; i < 8000 && m.status === 'play'; i++) {
+      T += 250; botsAct(m, T);
+      if (m.phase === 'seal' && lords(m).includes('u0')) {
+        const mine = G.sealable(m, 'u0')[0]!;
+        const r = G.seal(m.id, 'u0', mine, T);
+        if (r.ok) seenSeal.push(r.mint);
+      }
+      G.advance(m, T);
+      phases.add(m.phase);
+      for (const f of g(m).feed) kinds.add(f.kind);
+      G.stateFor(m, 'u0', T);
+    }
+    assert.equal(m.status, 'results', `${bots} ${role}: stuck in ${m.phase}`);
+    for (const p of ['assign', 'work', 'share', 'report', 'intro', 'speak', 'vote', 'season', 'seal', 'thanks']) assert.ok(phases.has(p), `${bots} ${role}: no ${p}`);
+    // With the owner as the only lord, the shouting is his to do.
+    const botLord = lords(m).some(id => id !== 'u0');
+    for (const k of botLord ? ['shout', 'reply', 'say'] : ['say']) assert.ok(kinds.has(k), `${bots} ${role}: no ${k}`);
+    assert.equal(view(m, 'u0').final!.sealNote, G.E.test);
+    assert.ok(Object.values(g(m).seals).some(Boolean), 'the ceremony happens');
+    assert.ok(seenSeal.every(x => x === null), 'and no coin is asked for');
+    assert.ok(peasants(m).filter(x => x !== 'u0').every(x => g(m).people[x]!.produced > 0), 'bots work');
+  }
+  assert.equal(records.length, 0, 'no XP, no King points, no ranking');
+});
+
+test('a real game tells the record who was lord, who stole and who slept', () => {
+  const records: G.AgRecord[] = [];
+  G.setMatchRecorder(r => records.push(r));
+  const m = table(5, { seasons: 1 });
+  toSeal(m); if (m.phase === 'seal') skip(m);
+  const p = records[0]!.players;
+  assert.equal(records[0]!.full, true);
+  assert.equal(p.filter(x => x.lord).length, 1);
+  assert.ok(p.every(x => x.account && typeof x.stolen === 'number' && typeof x.dozes === 'number'));
 });
