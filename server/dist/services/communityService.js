@@ -1,9 +1,9 @@
 import { isGifCdnUrl } from '../lib/gifCdn.js';
 import { lightPostMedia, lightStoryImage } from '../lib/mediaUrl.js';
+import { findPlayers, pickable } from './playerSearch.js';
 import { lightAvatar } from '../lib/avatarUrl.js';
 import { appearsOffline } from '../lib/stealth.js';
 import { extractMentionIds, extractLegacyNames, mentionsToPlain, MAX_MENTIONS } from './mentionCore.js';
-import { likeEscape } from './modQuickCore.js';
 import { sql } from '../db.js';
 import { generateId } from '../utils/helpers.js';
 import { getClanMembershipByPlayer } from './clanService.js';
@@ -352,18 +352,12 @@ export async function notifyMentions(text, actorId, actorName, context, opts) {
     }
     return notified;
 }
-/** Light autocomplete search for the @ picker (prefix matches first, then substring). */
+/** The @ picker (and the gift picker): every player, by any form of the name. */
 export async function searchMentionable(viewerId, q) {
-    const like = likeEscape(q.trim().slice(0, 40).toLowerCase());
-    if (!like)
+    if (!String(q ?? '').trim())
         return [];
-    const rows = await sql `
-    SELECT id, username, avatar, avatar_url FROM players
-    WHERE id <> ${viewerId} AND LOWER(username) LIKE ${'%' + like + '%'}
-    ORDER BY (LOWER(username) LIKE ${like + '%'}) DESC, username ASC
-    LIMIT 8
-  `;
-    return rows.map(r => ({ id: r.id, username: r.username, avatar: r.avatar, avatarUrl: r.avatar_url ?? null }));
+    const { people } = await findPlayers(viewerId, q, { limit: 20 });
+    return people.map(p => ({ id: p.id, username: p.username, avatar: p.avatar, avatarUrl: p.avatarUrl }));
 }
 export async function deleteComment(commentId, requesterId) {
     const [row] = await sql `SELECT author_id, post_id FROM community_post_comments WHERE id = ${commentId}`;
@@ -1140,6 +1134,18 @@ export async function listFeedV2(viewerId, options) {
 }
 // ── Ephemeral 24h Stories ─────────────────────────────────────────────
 const STORY_TTL_MS = 24 * 60 * 60 * 1000;
+export const STORY_MAX_TAGS = 10;
+/** Who may be tagged: real players (yourself included), each once, under the name the database has — never the sender's. */
+async function storyTags(tags) {
+    if (!Array.isArray(tags))
+        return [];
+    const ids = [...new Set(tags.map((t) => String(t?.id ?? '')).filter(id => id && id.length <= 64))].slice(0, STORY_MAX_TAGS);
+    if (!ids.length)
+        return [];
+    const rows = await sql `SELECT p.id, p.username FROM players p WHERE p.id IN ${sql(ids)} AND ${pickable('p')}`;
+    const names = new Map(rows.map((r) => [r.id, r.username]));
+    return ids.filter(id => names.has(id)).map(id => ({ id, username: names.get(id) }));
+}
 export async function createStory(authorId, imageUrl, caption, tags, musicVideoId, musicTitle) {
     if (!imageUrl || !imageUrl.startsWith('data:image/'))
         throw new Error('Invalid image.');
@@ -1148,7 +1154,7 @@ export async function createStory(authorId, imageUrl, caption, tags, musicVideoI
     const id = `story_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const now = Date.now();
     const cap = (caption ?? '').slice(0, 200);
-    const safeTags = (tags ?? []).slice(0, 10).map(t => ({ id: String(t.id), username: String(t.username).slice(0, 30) }));
+    const safeTags = await storyTags(tags);
     const mvid = (musicVideoId ?? '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 20);
     const mtitle = (musicTitle ?? '').slice(0, 120);
     await sql `
@@ -1191,9 +1197,20 @@ export async function listActiveStories(viewerId) {
             tags = typeof r.tags === 'string' ? JSON.parse(r.tags) : (r.tags ?? []);
         }
         catch { /* */ }
+        if (!Array.isArray(tags))
+            tags = [];
         const musicVideoId = r.music_video_id || undefined;
         const musicTitle = r.music_title || undefined;
         g.stories.push({ id: r.id, imageUrl: lightStoryImage(r.id, r.image_url) ?? r.image_url, caption: r.caption ?? '', createdAt: Number(r.created_at), viewCount, tags, musicVideoId, musicTitle });
+    }
+    // Tags carry the name the player has now; a deleted account's tag goes.
+    const stories = [...map.values()].flatMap(g => g.stories);
+    const tagged = [...new Set(stories.flatMap(s => (s.tags ?? []).map(t => t.id)))];
+    if (tagged.length) {
+        const rows = await sql `SELECT id, username FROM players WHERE id IN ${sql(tagged)}`;
+        const names = new Map(rows.map((r) => [r.id, r.username]));
+        for (const s of stories)
+            s.tags = (s.tags ?? []).filter(t => names.has(t.id)).map(t => ({ id: t.id, username: names.get(t.id) }));
     }
     // Order authors by their most-recent story (Instagram-style): whoever posted
     // the newest story appears far-left; older storytellers follow to the right.
@@ -1470,7 +1487,7 @@ export async function searchCommunity(query, viewerId) {
     const q = `%${query.slice(0, 100)}%`;
     const [postRows, peopleRows, hashtagRows, loungeRows, clanRows] = await Promise.all([
         sql `SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio FROM community_posts p JOIN players pl ON pl.id = p.author_id WHERE p.hidden = false AND p.content ILIKE ${q} ORDER BY p.created_at DESC LIMIT 20`,
-        sql `SELECT id FROM players WHERE username ILIKE ${q} LIMIT 20`,
+        findPlayers(viewerId, query, { limit: 20 }).then(r => r.people),
         sql `SELECT hashtag, COUNT(*) AS count FROM community_post_hashtags WHERE hashtag ILIKE ${q} GROUP BY hashtag ORDER BY count DESC LIMIT 20`,
         sql `SELECT * FROM community_lounges WHERE name ILIKE ${q} LIMIT 10`,
         sql `SELECT c.*, (SELECT COUNT(*) FROM clan_members WHERE clan_id = c.id) AS member_count FROM clans c WHERE c.name ILIKE ${q} OR c.tag ILIKE ${q} LIMIT 10`,

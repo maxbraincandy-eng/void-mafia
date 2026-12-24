@@ -41,7 +41,7 @@ export declare function notifyMentions(text: string, actorId: string, actorName:
     actorAvatarUrl?: string | null;
     push?: (targetId: string, n: CommunityNotification) => void;
 }): Promise<string[]>;
-/** Light autocomplete search for the @ picker (prefix matches first, then substring). */
+/** The @ picker (and the gift picker): every player, by any form of the name. */
 export declare function searchMentionable(viewerId: string, q: string): Promise<Array<{
     id: string;
     username: string;
@@ -206,6 +206,7 @@ export interface StoryViewer {
     viewedAt: number;
     reaction: string | null;
 }
+export declare const STORY_MAX_TAGS = 10;
 export declare function createStory(authorId: string, imageUrl: string, caption: string, tags?: {
     id: string;
     username: string;

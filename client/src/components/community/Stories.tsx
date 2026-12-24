@@ -9,6 +9,10 @@ import type { Res, Friend } from '@/types/index';
 import { storyRow } from '@/components/community/storyRow';
 import { useOnlineFriends, joinFriend, statusColor } from '@/components/community/useOnlineFriends';
 import './voidgram.css';
+import './stories.css';
+import { StoryComposer } from '@/components/community/StoryComposer';
+import { useVisualViewportHeight } from '@/components/ui/kit/hooks';
+import { Icon } from '@/components/ui/kit/icons';
 import { timeAgo } from '@/components/community/shared';
 
 export interface StoryItem { id: string; imageUrl: string; caption: string; createdAt: number; viewCount?: number; tags?: { id: string; username: string }[]; musicVideoId?: string; musicTitle?: string; }
@@ -31,35 +35,6 @@ function loadSeen(): Set<string> {
 }
 function saveSeen(s: Set<string>) {
   try { localStorage.setItem(SEEN_KEY, JSON.stringify([...s].slice(-500))); } catch { /* ignore */ }
-}
-
-// Resize an image file to a story-sized JPEG data URL, guaranteed under the
-// server's ~680KB cap (steps quality down for busy photos).
-function resizeStoryImage(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      try {
-        const maxDim = 720;
-        let w = img.width, h = img.height;
-        if (!w || !h) { reject(new Error('Invalid image.')); return; }
-        if (w > h) { if (w > maxDim) { h = Math.round(h * maxDim / w); w = maxDim; } }
-        else { if (h > maxDim) { w = Math.round(w * maxDim / h); h = maxDim; } }
-        const c = document.createElement('canvas');
-        c.width = w; c.height = h;
-        c.getContext('2d')!.drawImage(img, 0, 0, w, h);
-        let q = 0.8;
-        let data = c.toDataURL('image/jpeg', q);
-        while (data.length > 600_000 && q > 0.4) { q -= 0.1; data = c.toDataURL('image/jpeg', q); }
-        if (!data || data.length < 200) { reject(new Error('Cannot process image.')); return; }
-        resolve(data);
-      } catch { reject(new Error('Cannot process image.')); }
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Cannot read image.')); };
-    img.src = url;
-  });
 }
 
 function createStoryThumb(imageUrl: string): Promise<string> {
@@ -191,6 +166,7 @@ function StoryViewer({ groups, startIndex, onClose, onOpenProfile, myId, onDelet
   const suppressClick = useRef(false); // swallow the tap that ends a hold
 
   const present = useIsPresent(); // false while fading out: the page underneath already takes the taps
+  const visible = useVisualViewportHeight(inputFocused); // the reply box stays above the keyboard
   const group = groups[gi];
   const story = group?.stories[si];
   const isMine = group?.authorId === myId;
@@ -361,10 +337,10 @@ function StoryViewer({ groups, startIndex, onClose, onOpenProfile, myId, onDelet
   };
 
   return createPortal(
-    <motion.div className="vg-noselect" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }}
-      style={{ position: 'fixed', inset: 0, zIndex: 1400, background: '#000', display: 'flex', flexDirection: 'column', pointerEvents: present ? undefined : 'none' }}>
+    <motion.div className="vg-noselect st-view" data-testid="story-viewer" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }}
+      style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: visible ? undefined : 0, height: visible ?? undefined, zIndex: 1400, background: '#000', display: 'flex', flexDirection: 'column', pointerEvents: present ? undefined : 'none' }}>
       {/* Progress bars */}
-      <div style={{ display: 'flex', gap: 4, padding: '10px 12px 6px' }}>
+      <div style={{ display: 'flex', gap: 4, padding: 'max(10px, env(safe-area-inset-top)) 12px 6px' }}>
         {group.stories.map((s, idx) => {
           const active = idx === si && !sheetOpen;
           return (
@@ -380,11 +356,11 @@ function StoryViewer({ groups, startIndex, onClose, onOpenProfile, myId, onDelet
         })}
       </div>
       {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '4px 14px 10px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0 6px 4px 14px' }}>
         {sheetOpen ? (
-          <button onClick={closeSheet} style={{ fontSize: 20, color: '#fff', lineHeight: 1 }} aria-label={t.stories.back}>‹ {t.stories.back}</button>
+          <button onClick={closeSheet} style={{ fontSize: 20, color: '#fff', lineHeight: 1, minHeight: 44 }} aria-label={t.stories.back}>‹ {t.stories.back}</button>
         ) : (
-          <button onClick={() => { onOpenProfile(group.authorId); onClose(); }} className="flex items-center gap-2">
+          <button onClick={() => { onOpenProfile(group.authorId); onClose(); }} className="flex items-center gap-2 min-w-0" style={{ minHeight: 44 }}>
             <Avatar avatar={group.avatar} avatarUrl={group.avatarUrl} size={32} />
             <span style={{ fontFamily: 'monospace', fontSize: 13, color: '#fff', fontWeight: 600 }}>{group.username}</span>
           </button>
@@ -392,9 +368,9 @@ function StoryViewer({ groups, startIndex, onClose, onOpenProfile, myId, onDelet
         {!sheetOpen && <span style={{ fontFamily: 'monospace', fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>{timeAgo(story.createdAt)}</span>}
         <div style={{ flex: 1 }} />
         {isMine && !sheetOpen && (
-          <button onClick={() => setConfirmDelete(true)} style={{ fontSize: 16, color: 'rgba(255,255,255,0.7)' }} title={t.stories.delete}>🗑</button>
+          <button onClick={() => setConfirmDelete(true)} style={{ width: 44, height: 44, display: 'grid', placeItems: 'center', color: 'rgba(255,255,255,0.75)' }} title={t.stories.delete} aria-label={t.stories.delete} data-testid="story-delete"><Icon name="trash" size={19} /></button>
         )}
-        <button onClick={onClose} style={{ fontSize: 20, color: 'rgba(255,255,255,0.85)', lineHeight: 1 }}>✕</button>
+        <button onClick={onClose} style={{ width: 44, height: 44, display: 'grid', placeItems: 'center', color: 'rgba(255,255,255,0.9)' }} aria-label={t.stories.close} data-testid="story-viewer-close"><Icon name="close" size={22} /></button>
       </div>
       {/* Music indicator */}
       {story?.musicTitle && !sheetOpen && (
@@ -402,7 +378,7 @@ function StoryViewer({ groups, startIndex, onClose, onOpenProfile, myId, onDelet
           display: 'flex', alignItems: 'center', gap: 6, padding: '0 14px 6px',
           overflow: 'hidden',
         }}>
-          <span style={{ fontSize: 13, flexShrink: 0, animation: 'vm-music-spin 2s linear infinite' }}>🎵</span>
+          <span style={{ fontSize: 13, flexShrink: 0 }} aria-hidden>🎵</span>
           <span style={{
             fontFamily: 'monospace', fontSize: 11, color: 'rgba(255,255,255,0.7)',
             whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
@@ -411,26 +387,26 @@ function StoryViewer({ groups, startIndex, onClose, onOpenProfile, myId, onDelet
       )}
       {/* Image + tap zones (image half-collapses when the viewers sheet is open) */}
       <div onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}
-        style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', transition: 'flex-basis .25s ease, height .25s ease', flex: sheetOpen ? '0 0 42%' : 1 }}>
-        <img key={story.id} src={story.imageUrl} alt="" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
+        style={{ position: 'relative', minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', transition: 'flex-basis .25s ease, height .25s ease', flex: sheetOpen ? '0 0 42%' : 1 }}>
+        <img key={story.id} src={story.imageUrl} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }} />
         {!sheetOpen && <button onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } back(); }} style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '32%', background: 'transparent', border: 'none' }} aria-label="prev" />}
         {!sheetOpen && <button onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } advance(); }} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: '40%', background: 'transparent', border: 'none' }} aria-label="next" />}
-        {(story.caption || (story.tags && story.tags.length > 0)) && !sheetOpen && (
-          <div style={{ position: 'absolute', left: 16, right: 16, bottom: 24, textAlign: 'center', fontFamily: 'monospace', fontSize: 14, color: '#fff', textShadow: '0 1px 6px rgba(0,0,0,0.9)', background: 'rgba(0,0,0,0.35)', padding: '8px 12px', borderRadius: 12, backdropFilter: 'blur(4px)' }}>
-            {story.caption && <p style={{ margin: 0 }}>{story.caption}</p>}
-            {story.tags && story.tags.length > 0 && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 4, marginTop: story.caption ? 6 : 0 }}>
-                {story.tags.map(t => (
-                  <span key={t.id} onClick={(e) => { e.stopPropagation(); onOpenProfile(t.id); onClose(); }} style={{ fontSize: 11, color: '#c084fc', cursor: 'pointer' }}>@{t.username}</span>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
       </div>
+      {(story.caption || (story.tags && story.tags.length > 0)) && !sheetOpen && !visible && (
+        <div className="st-words" data-testid="story-words">
+          {story.caption && <p>{story.caption}</p>}
+          {story.tags && story.tags.length > 0 && (
+            <div className="st-tags">
+              {story.tags.map(tag => (
+                <button type="button" key={tag.id} className="st-tag" data-testid="story-tag" onClick={() => { onOpenProfile(tag.id); onClose(); }}><span>@{tag.username}</span></button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {/* Footer: viewers eye (own stories) — tap or swipe up to expand */}
       {isMine && !sheetOpen && (
-        <button onClick={openSheet} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '12px 14px 16px', color: 'rgba(255,255,255,0.85)', background: 'transparent', border: 'none' }}>
+        <button onClick={openSheet} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '12px 14px max(16px, env(safe-area-inset-bottom))', color: 'rgba(255,255,255,0.85)', background: 'transparent', border: 'none' }}>
           <span style={{ fontSize: 16 }}>👁</span>
           <span style={{ fontFamily: 'monospace', fontSize: 13 }}>{story.viewCount ?? 0}</span>
           <span style={{ fontFamily: 'monospace', fontSize: 11, color: 'rgba(255,255,255,0.45)' }}>▲ {t.stories.whoViewed}</span>
@@ -456,7 +432,7 @@ function StoryViewer({ groups, startIndex, onClose, onOpenProfile, myId, onDelet
               disabled={replySending}
               style={{
                 flex: 1, background: 'transparent', border: 'none', outline: 'none',
-                fontFamily: 'monospace', fontSize: 13, color: '#fff',
+                fontFamily: 'monospace', fontSize: 16, color: '#fff', minWidth: 0,
                 padding: '4px 0',
               }}
             />
@@ -466,7 +442,7 @@ function StoryViewer({ groups, startIndex, onClose, onOpenProfile, myId, onDelet
                 disabled={replySending}
                 style={{
                   background: 'rgba(155,0,255,0.7)', border: 'none', borderRadius: '50%',
-                  width: 28, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center',
                   cursor: 'pointer', flexShrink: 0, transition: 'all .15s',
                   opacity: replySending ? 0.5 : 1,
                 }}
@@ -481,7 +457,7 @@ function StoryViewer({ groups, startIndex, onClose, onOpenProfile, myId, onDelet
             onClick={() => setPickerOpen(true)}
             style={{
               background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)',
-              borderRadius: '50%', width: 40, height: 40, flexShrink: 0,
+              borderRadius: '50%', width: 44, height: 44, flexShrink: 0,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               fontSize: 20, cursor: 'pointer',
             }}
@@ -614,183 +590,13 @@ function StoryViewer({ groups, startIndex, onClose, onOpenProfile, myId, onDelet
   );
 }
 
-// ── Composer ──────────────────────────────────────────────────────────
-// `image` is already selected+resized by the strip (file picking happens in
-// the strip's direct tap so iOS reliably opens the picker). The composer just
-// previews, captions, and posts — with a "change photo" picker as a fallback.
-function StoryComposer({ image, onClose, onPosted }: { image: string; onClose: () => void; onPosted: () => void }) {
-  const t = useT();
-  const [img, setImg] = useState<string | null>(image);
-  const [caption, setCaption] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [tags, setTags] = useState<{ id: string; username: string }[]>([]);
-  const [tagOpen, setTagOpen] = useState(false);
-  const [tagPeople, setTagPeople] = useState<{ profileId: string; username: string; avatarUrl: string | null }[] | null>(null);
-  const [tagFilter, setTagFilter] = useState('');
-  const [music, setMusic] = useState<{ videoId: string; title: string } | null>(null);
-  const [musicOpen, setMusicOpen] = useState(false);
-  const [musicQuery, setMusicQuery] = useState('');
-  const [musicResults, setMusicResults] = useState<{ videoId: string; title: string; author: string; duration: number }[]>([]);
-  const [musicSearching, setMusicSearching] = useState(false);
-
-  const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    setErr('');
-    try { setImg(await resizeStoryImage(f)); } catch { setErr(t.stories.imageLoadError); }
-  };
-
-  const openTagPicker = () => {
-    setTagOpen(true);
-    if (!tagPeople) {
-      emitWithAck<void, Res<any[]>>('friend:invitable_list').then(res => {
-        if (res.ok && res.data) setTagPeople(res.data.map((p: any) => ({ profileId: p.profileId, username: p.username, avatarUrl: p.avatarUrl ?? null })));
-        else setTagPeople([]);
-      }).catch(() => setTagPeople([]));
-    }
-  };
-
-  const toggleTag = (p: { profileId: string; username: string }) => {
-    setTags(prev => prev.some(t => t.id === p.profileId) ? prev.filter(t => t.id !== p.profileId) : prev.length < 10 ? [...prev, { id: p.profileId, username: p.username }] : prev);
-  };
-
-  const searchMusic = () => {
-    if (!musicQuery.trim() || musicSearching) return;
-    setMusicSearching(true);
-    emitWithAck<{ query: string }, { ok: boolean; data?: any }>('space:yt-search', { query: musicQuery.trim() }).then(res => {
-      setMusicSearching(false);
-      if (res.ok && Array.isArray(res.data)) setMusicResults(res.data);
-      else setMusicResults([]);
-    }).catch(() => { setMusicSearching(false); setMusicResults([]); });
-  };
-
-  const post = async () => {
-    if (!img || busy) return;
-    setBusy(true); setErr('');
-    try {
-      const payload: any = { imageUrl: img, caption, tags };
-      if (music) { payload.musicVideoId = music.videoId; payload.musicTitle = music.title; }
-      const res = await emitWithAck<any, Res<StoryItem>>('community:story_create', payload);
-      if ((res as any).ok) { onPosted(); onClose(); }
-      else setErr((res as any).error ?? t.stories.shareError);
-    } catch { setErr(t.stories.connectionError); }
-    finally { setBusy(false); }
-  };
-
-  const filtered = (tagPeople ?? []).filter(p => !tagFilter || p.username.toLowerCase().includes(tagFilter.toLowerCase()));
-
-  return createPortal(
-    <div onClick={() => !busy && onClose()} style={{ position: 'fixed', inset: 0, zIndex: 1400, background: 'rgba(0,0,0,.85)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-      <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFile} />
-      <div onClick={e => e.stopPropagation()} style={{ width: 'min(380px,100%)', maxHeight: '90vh', overflowY: 'auto', background: 'rgba(8,4,22,.99)', border: '1px solid rgba(155,0,255,.3)', borderRadius: 20, padding: 16 }}>
-        <p style={{ fontFamily: '"Space Grotesk",sans-serif', fontWeight: 700, fontSize: 15, color: '#fff', marginBottom: 10, textAlign: 'center' }}>📖 {t.stories.newStory}</p>
-        {img ? (
-          <img src={img} alt="" style={{ width: '100%', maxHeight: 300, objectFit: 'contain', borderRadius: 12, background: '#000' }} />
-        ) : (
-          <button onClick={() => fileRef.current?.click()} style={{ width: '100%', padding: '40px', borderRadius: 12, border: '1px dashed rgba(255,255,255,.2)', color: 'rgba(255,255,255,.5)', fontFamily: 'monospace', fontSize: 13, background: 'rgba(255,255,255,.02)' }}>+ {t.stories.chooseImage}</button>
-        )}
-        {err && <p style={{ fontFamily: 'monospace', fontSize: 12, color: '#ff2d55', textAlign: 'center', marginTop: 8 }}>{err}</p>}
-        {img && (
-          <input value={caption} onChange={e => setCaption(e.target.value)} maxLength={200} placeholder={t.stories.captionPlaceholder}
-            style={{ width: '100%', marginTop: 10, padding: '10px 12px', borderRadius: 10, background: 'rgba(255,255,255,.04)', border: '1px solid rgba(255,255,255,.1)', color: '#fff', fontFamily: 'monospace', fontSize: 13, outline: 'none' }} />
-        )}
-        {img && (
-          <div style={{ marginTop: 10 }}>
-            <button onClick={openTagPicker} style={{ fontFamily: 'monospace', fontSize: 12, color: '#c084fc', background: 'rgba(155,0,255,.1)', border: '1px solid rgba(155,0,255,.3)', borderRadius: 10, padding: '7px 12px', cursor: 'pointer' }}>
-              👥 {tags.length > 0 ? `${tags.length} ${t.stories.tagged}` : t.stories.tagBtn}
-            </button>
-            {tags.length > 0 && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
-                {tags.map(t => (
-                  <span key={t.id} onClick={() => setTags(prev => prev.filter(x => x.id !== t.id))} style={{ fontFamily: 'monospace', fontSize: 11, color: '#c084fc', background: 'rgba(155,0,255,.15)', border: '1px solid rgba(155,0,255,.3)', borderRadius: 8, padding: '3px 8px', cursor: 'pointer' }}>
-                    @{t.username} ✕
-                  </span>
-                ))}
-              </div>
-            )}
-            {tagOpen && (
-              <div style={{ marginTop: 8, background: 'rgba(255,255,255,.03)', border: '1px solid rgba(255,255,255,.1)', borderRadius: 12, padding: 8 }}>
-                <input value={tagFilter} onChange={e => setTagFilter(e.target.value)} placeholder={t.stories.searchPlaceholder}
-                  style={{ width: '100%', padding: '7px 10px', borderRadius: 8, background: 'rgba(255,255,255,.04)', border: '1px solid rgba(255,255,255,.08)', color: '#fff', fontFamily: 'monospace', fontSize: 12, outline: 'none', marginBottom: 6 }} />
-                <div style={{ maxHeight: 160, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  {!tagPeople && <p style={{ fontFamily: 'monospace', fontSize: 11, color: 'rgba(255,255,255,.3)', textAlign: 'center', padding: 8 }}>…</p>}
-                  {tagPeople && filtered.length === 0 && <p style={{ fontFamily: 'monospace', fontSize: 11, color: 'rgba(255,255,255,.3)', textAlign: 'center', padding: 8 }}>{t.stories.notFound}</p>}
-                  {filtered.map(p => {
-                    const selected = tags.some(t => t.id === p.profileId);
-                    return (
-                      <button key={p.profileId} onClick={() => toggleTag(p)} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px', borderRadius: 8, background: selected ? 'rgba(155,0,255,.15)' : 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left' }}>
-                        <div style={{ width: 26, height: 26, borderRadius: '50%', background: 'rgba(155,0,255,.15)', border: '1px solid rgba(155,0,255,.25)', overflow: 'hidden', flexShrink: 0 }}>
-                          {p.avatarUrl && <img src={p.avatarUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
-                        </div>
-                        <span style={{ fontFamily: 'monospace', fontSize: 12, color: selected ? '#c084fc' : 'rgba(255,255,255,.7)', flex: 1 }}>{p.username}</span>
-                        {selected && <span style={{ fontSize: 12, color: '#c084fc' }}>✓</span>}
-                      </button>
-                    );
-                  })}
-                </div>
-                <button onClick={() => setTagOpen(false)} style={{ width: '100%', marginTop: 6, padding: '6px', borderRadius: 8, fontFamily: 'monospace', fontSize: 11, background: 'rgba(255,255,255,.04)', border: '1px solid rgba(255,255,255,.08)', color: 'rgba(255,255,255,.5)', cursor: 'pointer' }}>{t.stories.close}</button>
-              </div>
-            )}
-          </div>
-        )}
-        {img && (
-          <div style={{ marginTop: 10 }}>
-            {!music ? (
-              <button onClick={() => setMusicOpen(o => !o)} style={{ fontFamily: 'monospace', fontSize: 12, color: '#ff69b4', background: 'rgba(255,0,150,.08)', border: '1px solid rgba(255,0,150,.3)', borderRadius: 10, padding: '7px 12px', cursor: 'pointer' }}>
-                🎵 {t.stories.addMusic}
-              </button>
-            ) : (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 10px', borderRadius: 10, background: 'rgba(255,0,150,.1)', border: '1px solid rgba(255,0,150,.3)' }}>
-                <span style={{ fontSize: 14 }}>🎵</span>
-                <span style={{ fontFamily: 'monospace', fontSize: 11, color: '#ff69b4', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{music.title}</span>
-                <button onClick={() => { setMusic(null); setMusicOpen(false); }} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,.4)', fontSize: 14, cursor: 'pointer', padding: 0, lineHeight: 1 }}>✕</button>
-              </div>
-            )}
-            {musicOpen && !music && (
-              <div style={{ marginTop: 8, background: 'rgba(255,255,255,.03)', border: '1px solid rgba(255,255,255,.1)', borderRadius: 12, padding: 8 }}>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <input value={musicQuery} onChange={e => setMusicQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') searchMusic(); }} placeholder={t.stories.songNamePlaceholder}
-                    style={{ flex: 1, padding: '7px 10px', borderRadius: 8, background: 'rgba(255,255,255,.04)', border: '1px solid rgba(255,0,150,.2)', color: '#fff', fontFamily: 'monospace', fontSize: 12, outline: 'none' }} />
-                  <button onClick={searchMusic} disabled={!musicQuery.trim() || musicSearching} style={{ padding: '7px 12px', borderRadius: 8, fontFamily: 'monospace', fontSize: 11, background: 'rgba(255,0,150,.15)', border: '1px solid rgba(255,0,150,.4)', color: '#ff69b4', cursor: 'pointer', flexShrink: 0 }}>{musicSearching ? '…' : '🔍'}</button>
-                </div>
-                {musicResults.length > 0 && (
-                  <div style={{ maxHeight: 150, overflowY: 'auto', marginTop: 6, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                    {musicResults.map(r => (
-                      <button key={r.videoId} onClick={() => { setMusic({ videoId: r.videoId, title: r.title }); setMusicOpen(false); setMusicResults([]); }} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 8px', borderRadius: 8, background: 'rgba(255,0,150,.05)', border: 'none', cursor: 'pointer', textAlign: 'left' }}>
-                        <span style={{ fontSize: 12, flexShrink: 0 }}>▶</span>
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <p style={{ fontFamily: 'monospace', fontSize: 11, color: 'rgba(255,255,255,.85)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', margin: 0 }}>{r.title}</p>
-                          <p style={{ fontFamily: 'monospace', fontSize: 9, color: 'rgba(255,255,255,.35)', margin: 0 }}>{r.author}{r.duration > 0 ? ` · ${Math.floor(r.duration / 60)}:${String(r.duration % 60).padStart(2, '0')}` : ''}</p>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <button onClick={() => setMusicOpen(false)} style={{ width: '100%', marginTop: 6, padding: '6px', borderRadius: 8, fontFamily: 'monospace', fontSize: 11, background: 'rgba(255,255,255,.04)', border: '1px solid rgba(255,255,255,.08)', color: 'rgba(255,255,255,.5)', cursor: 'pointer' }}>{t.stories.close}</button>
-              </div>
-            )}
-          </div>
-        )}
-        <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-          <button onClick={onClose} disabled={busy} style={{ flex: 1, padding: '11px', borderRadius: 12, fontFamily: 'monospace', fontSize: 13, background: 'rgba(255,255,255,.05)', border: '1px solid rgba(255,255,255,.14)', color: 'rgba(255,255,255,.6)' }}>{t.stories.cancel}</button>
-          <button onClick={post} disabled={!img || busy} style={{ flex: 2, padding: '11px', borderRadius: 12, fontFamily: 'monospace', fontSize: 13, fontWeight: 700, background: 'rgba(155,0,255,.18)', border: '1px solid rgba(155,0,255,.45)', color: '#c084fc', opacity: img ? 1 : 0.4 }}>{busy ? '…' : `📢 ${t.stories.share}`}</button>
-        </div>
-      </div>
-    </div>,
-    document.body
-  );
-}
-
 // ── Strip ─────────────────────────────────────────────────────────────
 export function StoriesStrip({ onOpenProfile }: { onOpenProfile: (id: string) => void }) {
   const t = useT();
   const profile = useAuthStore(s => s.profile);
   const [groups, setGroups] = useState<StoryGroup[]>([]);
   const [viewer, setViewer] = useState<number | null>(null);
-  const [composerImg, setComposerImg] = useState<string | null>(null);
-  const [picking, setPicking] = useState(false);
+  const [draft, setDraft] = useState<File | null>(null);
   const [seen, setSeen] = useState<Set<string>>(() => loadSeen());
   const [storyNotif, setStoryNotif] = useState(false); // red dot: someone reacted to my story
   const fileRef = useRef<HTMLInputElement>(null);
@@ -798,14 +604,10 @@ export function StoriesStrip({ onOpenProfile }: { onOpenProfile: (id: string) =>
 
   // File picking happens here, inside the direct tap on "+ შენი Story", so iOS
   // Safari reliably opens the picker (a deferred .click() would be blocked).
-  const onPickFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const onPickFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = ''; // allow re-picking the same file
-    if (!f) return;
-    setPicking(true);
-    try { setComposerImg(await resizeStoryImage(f)); }
-    catch { /* ignore — bad image */ }
-    finally { setPicking(false); }
+    if (f) setDraft(f);
   };
 
   const fetchStories = useCallback(() => {
@@ -860,7 +662,7 @@ export function StoriesStrip({ onOpenProfile }: { onOpenProfile: (id: string) =>
   return (
     <div className="vg-row" data-testid="vg-story-row">
       {/* Add own story — file picker fires inside this direct tap */}
-      <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickFile} />
+      <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickFile} data-testid="story-file" />
 
       {/* My one tile: with a story it wears the ring and opens it, and the + adds another; without, any tap adds. */}
       <div className="vg-person" data-testid="vg-my-story">
@@ -869,7 +671,7 @@ export function StoriesStrip({ onOpenProfile }: { onOpenProfile: (id: string) =>
             <span className="vg-ring" data-ring={mine ? (groupSeen(mine.group) ? 'seen' : 'fresh') : 'add'}><span>{profile && <Avatar avatar={profile.avatar} avatarUrl={profile.avatarUrl ?? null} size={52} />}</span></span>
             {mine && storyNotif && <span className="vg-alert" />}
           </button>
-          <button type="button" className="vg-plus" onClick={pick} aria-label={t.stories.newStory}>{picking ? '…' : '+'}</button>
+          <button type="button" className="vg-plus" onClick={pick} aria-label={t.stories.newStory}>+</button>
         </div>
         <span className="vg-label">{t.stories.yourStory}</span>
       </div>
@@ -918,7 +720,7 @@ export function StoriesStrip({ onOpenProfile }: { onOpenProfile: (id: string) =>
           />
         )}
       </AnimatePresence>
-      {composerImg && <StoryComposer image={composerImg} onClose={() => setComposerImg(null)} onPosted={fetchStories} />}
+      {draft && <StoryComposer file={draft} onClose={() => setDraft(null)} onPosted={fetchStories} />}
     </div>
   );
 }

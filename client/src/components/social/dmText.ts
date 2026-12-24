@@ -3,6 +3,7 @@
  * Times are written by hand, not through Intl: the phone's locale is often English and «Dec 12 / 01:57 PM» leaked in.
  */
 
+import { nameKey } from '../../utils/nameKey.ts';
 import { isGifUrl } from '../../lib/gifUrl';
 export type DmLang = 'ka' | 'en' | 'ru';
 
@@ -162,9 +163,10 @@ export interface DmRowLike { otherUsername: string; lastMessage: string | null; 
 /** The list as shown: newest first, narrowed by the «unread» filter and by what is typed (name or last line). */
 export function filterConversations<C extends DmRowLike>(all: C[], query: string, unreadOnly: boolean, isUnread: (c: C) => boolean, lang: DmLang): C[] {
   const q = query.trim().toLocaleLowerCase();
+  const name = nameKey(query);
   return all
     .filter(c => !unreadOnly || isUnread(c))
-    .filter(c => !q || c.otherUsername.toLocaleLowerCase().includes(q)
+    .filter(c => !q || (!!name && nameKey(c.otherUsername).includes(name))
       || (!!c.lastMessage && classifyPreview(c.lastMessage, lang).text.toLocaleLowerCase().includes(q)))
     .sort((a, b) => (b.lastMessageAt ?? b.createdAt) - (a.lastMessageAt ?? a.createdAt));
 }

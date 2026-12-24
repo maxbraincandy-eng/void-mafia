@@ -1413,6 +1413,7 @@ export interface ClientToServerEvents {
   'community:followers_list': (data: { profileId: string }, cb: (r: Res<CommunityProfileV2[]>) => void) => void;
   'community:following_list': (data: { profileId: string }, cb: (r: Res<CommunityProfileV2[]>) => void) => void;
   'community:search': (data: { query: string }, cb: (r: Res<CommunitySearchResult>) => void) => void;
+  'community:player_search': (data: { q?: string; offset?: number }, cb: (r: Res<{ people: Array<{ id: string; username: string; avatar: string; avatarUrl: string | null; publicId: number | null; relation: string }>; hasMore: boolean }>) => void) => void;
   'community:mention_search': (data: { q: string }, cb: (r: Res<Array<{ id: string; username: string; avatar: string; avatarUrl: string | null }>>) => void) => void;
   'community:online_members': (cb: (r: Res<Array<{ playerId: string; username: string; avatar: string; avatarUrl: string | null }>>) => void) => void;
   'community:badge_assign': (data: { targetId: string; badge: CommunityBadge }, cb: (r: Res<void>) => void) => void;

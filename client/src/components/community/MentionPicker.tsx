@@ -68,7 +68,8 @@ export function useMentions(
         try { list = ((await emitWithAck<any, Res<MentionCandidate[]>>('community:mention_search', { q })) as any)?.data ?? []; } catch { list = []; }
       }
       if (my !== seq.current) return;
-      setItems(list.filter(c => c.id !== myId).slice(0, 6));
+      // Typing a name searches everyone, yourself too; the bare "@" list is who else is here.
+      setItems(q.trim() ? list.slice(0, 20) : list.filter(c => c.id !== myId).slice(0, 6));
       setActive(0);
     }, q.trim() ? 300 : 0);
     return () => clearTimeout(t);

@@ -1,4 +1,5 @@
 import { sql } from '../db.js';
+import { nameKey, nameMatches, pickable } from './playerSearch.js';
 import { generateId } from '../utils/helpers.js';
 import type { Friend, FriendRequest, PlayerStatus, PlayerPresence } from '../types/index.js';
 import { getAllRooms } from './roomService.js';
@@ -245,7 +246,7 @@ export async function getPeopleToInvite(playerId: string, q = '', limit = 40): P
       SELECT id, username, avatar, avatar_url, public_id, level
         FROM players
        WHERE id <> ${playerId}
-         AND (username ILIKE ${'%' + query + '%'} OR CAST(public_id AS TEXT) = ${query.replace(/^#/, '')})
+         AND ${nameMatches(query)} AND ${pickable('players')}
        ORDER BY LENGTH(username) ASC
        LIMIT 80
     ` as any[];
@@ -272,7 +273,9 @@ export async function getPeopleToInvite(playerId: string, q = '', limit = 40): P
     isKnown: known.has(r.id),
   }));
 
+  const exact = (p: InvitePerson) => Number(!!query && nameKey(p.username) === nameKey(query));
   people.sort((a, b) =>
+    exact(b) - exact(a) ||
     Number(b.isOnline) - Number(a.isOnline) ||
     Number(b.isKnown) - Number(a.isKnown) ||
     a.username.localeCompare(b.username));

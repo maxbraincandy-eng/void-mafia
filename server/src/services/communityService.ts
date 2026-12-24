@@ -1,9 +1,9 @@
 import { isGifCdnUrl } from '../lib/gifCdn.js';
 import { lightPostMedia, lightStoryImage } from '../lib/mediaUrl.js';
+import { findPlayers, pickable } from './playerSearch.js';
 import { lightAvatar } from '../lib/avatarUrl.js';
 import { appearsOffline } from '../lib/stealth.js';
 import { extractMentionIds, extractLegacyNames, mentionsToPlain, MAX_MENTIONS } from './mentionCore.js';
-import { likeEscape } from './modQuickCore.js';
 import { sql } from '../db.js';
 import { generateId } from '../utils/helpers.js';
 import {
@@ -362,17 +362,11 @@ export async function notifyMentions(
   return notified;
 }
 
-/** Light autocomplete search for the @ picker (prefix matches first, then substring). */
+/** The @ picker (and the gift picker): every player, by any form of the name. */
 export async function searchMentionable(viewerId: string, q: string): Promise<Array<{ id: string; username: string; avatar: string; avatarUrl: string | null }>> {
-  const like = likeEscape(q.trim().slice(0, 40).toLowerCase());
-  if (!like) return [];
-  const rows = await sql`
-    SELECT id, username, avatar, avatar_url FROM players
-    WHERE id <> ${viewerId} AND LOWER(username) LIKE ${'%' + like + '%'}
-    ORDER BY (LOWER(username) LIKE ${like + '%'}) DESC, username ASC
-    LIMIT 8
-  ` as any[];
-  return rows.map(r => ({ id: r.id, username: r.username, avatar: r.avatar, avatarUrl: r.avatar_url ?? null }));
+  if (!String(q ?? '').trim()) return [];
+  const { people } = await findPlayers(viewerId, q, { limit: 20 });
+  return people.map(p => ({ id: p.id, username: p.username, avatar: p.avatar, avatarUrl: p.avatarUrl }));
 }
 
 export async function deleteComment(commentId: string, requesterId: string): Promise<void> {
@@ -1200,13 +1194,25 @@ export interface StoryGroup {
 }
 export interface StoryViewer { id: string; username: string; avatar: string; avatarUrl: string | null; publicId: number | null; viewedAt: number; reaction: string | null; }
 
+export const STORY_MAX_TAGS = 10;
+
+/** Who may be tagged: real players (yourself included), each once, under the name the database has — never the sender's. */
+async function storyTags(tags: unknown): Promise<{ id: string; username: string }[]> {
+  if (!Array.isArray(tags)) return [];
+  const ids = [...new Set(tags.map((t: any) => String(t?.id ?? '')).filter(id => id && id.length <= 64))].slice(0, STORY_MAX_TAGS);
+  if (!ids.length) return [];
+  const rows = await sql`SELECT p.id, p.username FROM players p WHERE p.id IN ${sql(ids)} AND ${pickable('p')}` as any[];
+  const names = new Map(rows.map((r: any) => [r.id as string, r.username as string]));
+  return ids.filter(id => names.has(id)).map(id => ({ id, username: names.get(id)! }));
+}
+
 export async function createStory(authorId: string, imageUrl: string, caption: string, tags?: { id: string; username: string }[], musicVideoId?: string, musicTitle?: string): Promise<StoryItem> {
   if (!imageUrl || !imageUrl.startsWith('data:image/')) throw new Error('Invalid image.');
   if (imageUrl.length > 680_000) throw new Error('Image too large — please use a smaller image.');
   const id = `story_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const now = Date.now();
   const cap = (caption ?? '').slice(0, 200);
-  const safeTags = (tags ?? []).slice(0, 10).map(t => ({ id: String(t.id), username: String(t.username).slice(0, 30) }));
+  const safeTags = await storyTags(tags);
   const mvid = (musicVideoId ?? '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 20);
   const mtitle = (musicTitle ?? '').slice(0, 120);
   await sql`
@@ -1244,9 +1250,18 @@ export async function listActiveStories(viewerId?: string): Promise<StoryGroup[]
     const viewCount = viewerId && r.author_id === viewerId ? Number(r.view_count ?? 0) : undefined;
     let tags: { id: string; username: string }[] = [];
     try { tags = typeof r.tags === 'string' ? JSON.parse(r.tags) : (r.tags ?? []); } catch { /* */ }
+    if (!Array.isArray(tags)) tags = [];
     const musicVideoId = r.music_video_id || undefined;
     const musicTitle = r.music_title || undefined;
     g.stories.push({ id: r.id, imageUrl: lightStoryImage(r.id, r.image_url) ?? r.image_url, caption: r.caption ?? '', createdAt: Number(r.created_at), viewCount, tags, musicVideoId, musicTitle });
+  }
+  // Tags carry the name the player has now; a deleted account's tag goes.
+  const stories = [...map.values()].flatMap(g => g.stories);
+  const tagged = [...new Set(stories.flatMap(s => (s.tags ?? []).map(t => t.id)))];
+  if (tagged.length) {
+    const rows = await sql`SELECT id, username FROM players WHERE id IN ${sql(tagged)}` as any[];
+    const names = new Map(rows.map((r: any) => [r.id as string, r.username as string]));
+    for (const s of stories) s.tags = (s.tags ?? []).filter(t => names.has(t.id)).map(t => ({ id: t.id, username: names.get(t.id)! }));
   }
   // Order authors by their most-recent story (Instagram-style): whoever posted
   // the newest story appears far-left; older storytellers follow to the right.
@@ -1552,7 +1567,7 @@ export async function searchCommunity(query: string, viewerId: string): Promise<
   const q = `%${query.slice(0, 100)}%`;
   const [postRows, peopleRows, hashtagRows, loungeRows, clanRows] = await Promise.all([
     sql<any[]>`SELECT p.*, pl.username AS author_name, pl.avatar AS author_avatar, pl.avatar_url AS author_avatar_url, pl.level AS author_level, pl.community_bio AS author_bio FROM community_posts p JOIN players pl ON pl.id = p.author_id WHERE p.hidden = false AND p.content ILIKE ${q} ORDER BY p.created_at DESC LIMIT 20`,
-    sql<{ id: string }[]>`SELECT id FROM players WHERE username ILIKE ${q} LIMIT 20`,
+    findPlayers(viewerId, query, { limit: 20 }).then(r => r.people),
     sql<{ hashtag: string; count: number }[]>`SELECT hashtag, COUNT(*) AS count FROM community_post_hashtags WHERE hashtag ILIKE ${q} GROUP BY hashtag ORDER BY count DESC LIMIT 20`,
     sql<any[]>`SELECT * FROM community_lounges WHERE name ILIKE ${q} LIMIT 10`,
     sql<any[]>`SELECT c.*, (SELECT COUNT(*) FROM clan_members WHERE clan_id = c.id) AS member_count FROM clans c WHERE c.name ILIKE ${q} OR c.tag ILIKE ${q} LIMIT 10`,

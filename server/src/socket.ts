@@ -281,6 +281,7 @@ import {
   extractHashtags, generateAnonymousName,
   togglePostReaction, getPostReactions, getWeeklyLeaderboard, getPostById,
 } from './services/communityService.js';
+import { findPlayers, allowSearch } from './services/playerSearch.js';
 import {
   listDebates, getDebateFull, createDebate, joinDebate, postArgument, voteDebate, closeDebate,
   startDebate, advancePhase as advanceDebatePhase, skipPhase, raiseHand, lowerHand, getRaisedHands, promoteSpeaker,
@@ -7971,12 +7972,12 @@ export function attachSocketHandlers(io: AppServer): void {
         if (ban) throw new Error('You are banned.');
         const story = await createStory(profileId, imageUrl, caption ?? '', tags, musicVideoId, musicTitle);
         cb(ok(story));
-        if (tags && tags.length > 0) {
+        const tagged = (story.tags ?? []).filter(t => t.id !== profileId);
+        if (tagged.length > 0) {
           const me = await getPlayer(profileId);
           const myName = me?.username ?? 'ვიღაცამ';
-          for (const t of tags) {
-            if (t.id === profileId) continue;
-            createNotification(t.id, 'story_tag', '📸 სთორიზე დაგთეგეს', `${myName}-მა სთორიზე დაგთეგა`, null, { actorId: profileId, actorAvatarUrl: me?.avatarUrl ?? null }).then(notif => {
+          for (const t of tagged) {
+            createNotification(t.id, 'story_tag', '📸 სთორიზე დაგთეგეს', `${myName}-მა სთორიზე დაგთეგა`, `story:${story.id}`, { actorId: profileId, actorAvatarUrl: me?.avatarUrl ?? null }).then(notif => {
               const sock = findSocketByProfile(io as any, t.id);
               if (sock) sock.emit('community:notification', notif);
               sendPushToUser(t.id, { title: '📸 სთორიზე დაგთეგეს', body: `${myName}-მა სთორიზე დაგთეგა` }).catch(() => {});
@@ -8193,16 +8194,24 @@ export function attachSocketHandlers(io: AppServer): void {
       } catch (e: any) { cb(err(e.message)); }
     });
 
-    const mentionSearchAt = new Map<string, number>();
     socket.on('community:mention_search', async (data: any, cb: any) => {
       try {
         const profileId = socket.data.profileId;
         if (!profileId) { cb(err('Not authenticated.')); return; }
-        const now = Date.now();
-        if (now - (mentionSearchAt.get(profileId) ?? 0) < 150) { cb(ok([])); return; }
-        mentionSearchAt.set(profileId, now);
+        // An error, never an empty list: "nobody found" must only ever mean that.
+        if (!allowSearch(profileId)) { cb(err('Too many requests.')); return; }
         cb(ok(await searchMentionable(profileId, String(data?.q ?? ''))));
       } catch (e: any) { cb(err(e.message)); }
+    });
+
+    // The people picker: a list to browse (my people first, then everyone) and a search over every player, self included.
+    socket.on('community:player_search' as any, async (data: any, cb: any) => {
+      try {
+        const profileId = socket.data.profileId;
+        if (!profileId) throw new Error('Not authenticated.');
+        if (!allowSearch(profileId)) throw new Error('Too many requests.');
+        cb?.(ok(await findPlayers(profileId, data?.q, { offset: data?.offset })));
+      } catch (e: any) { cb?.(err(e.message)); }
     });
 
     socket.on('community:online_members', async (cb) => {

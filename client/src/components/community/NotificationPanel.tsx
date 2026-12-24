@@ -13,7 +13,7 @@ type Tab = 'all' | 'reactions' | 'comments' | 'follows' | 'system';
 const TAB_TYPES: Record<Tab, string[] | null> = {
   all: null,
   reactions: ['post_reaction', 'comment_reaction', 'story_reaction'],
-  comments: ['comment', 'comment_reply', 'mention'],
+  comments: ['comment', 'comment_reply', 'mention', 'story_tag'],
   follows: ['new_follower'],
   system: ['leaderboard_reward', 'system', 'broadcast', 'gift'],
 };
@@ -102,6 +102,7 @@ function getNotifIcon(type: string): string {
     case 'comment':
     case 'comment_reply': return '💬';
     case 'mention': return '@';
+    case 'story_tag': return '📸';
     case 'new_follower': return '👤';
     case 'leaderboard_reward': return '🏆';
     case 'gift': return '🎁';
@@ -120,7 +121,8 @@ function getNotifAccent(type: string): string {
     case 'story_reaction': return 'rgba(255,100,50,0.15)';
     case 'comment':
     case 'comment_reply': return 'rgba(0,200,255,0.12)';
-    case 'mention': return 'rgba(0,245,255,0.12)';
+    case 'mention':
+    case 'story_tag': return 'rgba(0,245,255,0.12)';
     case 'new_follower': return 'rgba(155,0,255,0.12)';
     case 'leaderboard_reward': return 'rgba(255,200,0,0.12)';
     case 'gift': return 'rgba(255,200,58,0.14)';
