@@ -10,6 +10,7 @@ const CHOICES: { id: OwnerShine | null; label: string }[] = [
   { id: 'gold', label: 'ვან გოგის ყვითელი' },
   { id: 'wine', label: 'ბურგუნდისფერი' },
   { id: 'lilac', label: 'იასამნისფერი' },
+  { id: 'plum', label: 'მუქი იასამნისფერი' },
 ];
 
 /** Owners only (the server refuses anyone else): the look of their own name everywhere, chosen with one tap. */

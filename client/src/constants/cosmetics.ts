@@ -259,6 +259,7 @@ export const OWNER_SHINE = {
   gold: shine('#ffc80a'),
   wine: shine('#a8123e'),
   lilac: shine('#c29bff'),
+  plum: shine('#8b46d6'),
 } as const;
 export type OwnerShine = keyof typeof OWNER_SHINE;
 export const STAFF_GREEN = '#4dffa0';

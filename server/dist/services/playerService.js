@@ -672,7 +672,7 @@ export function shapeStaffFlag(level) {
  * Batch name styling: equipped colour ids plus the admin/owner flag, in one
  * query. `staff` only lists admins and owners.
  */
-export const OWNER_SHINES = ['white', 'blue', 'gold', 'wine', 'lilac'];
+export const OWNER_SHINES = ['white', 'blue', 'gold', 'wine', 'lilac', 'plum'];
 /** Only an owner's name moves, and only in one of the offered colours. */
 export function shapeShine(level, shine) {
     return level === 'owner' && OWNER_SHINES.includes(shine) ? shine : null;
