@@ -1343,3 +1343,6 @@ export const mfnVoiceNow = (room: string, identity: string): { canPublish: boole
 export function _reset(): void { matches.clear(); playerMatch.clear(); }
 export const allMatches = () => [...matches.values()];
 void shuffle;
+
+/** The owner closed the table (liveTables.ts): it is gone and nobody is tied to it. */
+export function removeMatch(id: string): void { const m = matches.get(id); if (m) closeMatch(m); }

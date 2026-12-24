@@ -342,7 +342,7 @@ export function LobbyPage() {
                       }}
                     >
                       <span className="n">{i + 1}</span>
-                      <Avatar name={player.name} isHost={player.isHost} size="md" src={player.avatarUrl ?? undefined} />
+                      <Avatar pid={player.profileId} name={player.name} isHost={player.isHost} size="md" src={player.avatarUrl ?? undefined} />
 
                       <div className="who">
                         <div className="name" style={{ color: player.isModerator ? '#6ee7a8' : undefined }}>

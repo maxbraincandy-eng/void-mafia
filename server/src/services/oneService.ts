@@ -786,3 +786,6 @@ export const oneVoiceRights = (room: string, identity: string): { canPublish: bo
 };
 export function _reset(): void { matches.clear(); playerMatch.clear(); }
 export const allMatches = () => [...matches.values()];
+
+/** The owner closed the table (liveTables.ts): it is gone and nobody is tied to it. */
+export function removeMatch(id: string): void { const m = matches.get(id); if (m) closeMatch(m); }

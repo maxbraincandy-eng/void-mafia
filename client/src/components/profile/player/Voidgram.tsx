@@ -1,4 +1,5 @@
 /** Their Voidgram: followers, following, follow, and what they have posted. */
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Modal } from '@/components/ui/kit';
 import { VideoPoster } from '@/components/community/VideoEmbed';
@@ -32,7 +33,9 @@ export function FollowList({ profileId, mode, onClose, onPick, layer }: { profil
         {list?.length === 0 && <p className="pf-s" style={{ textAlign: 'center', padding: 16 }}>სია ცარიელია ან დამალულია.</p>}
         {list?.map(u => (
           <button key={u.id} type="button" onClick={() => onPick(u.id)} style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', minHeight: 52, textAlign: 'left' }}>
+            <OwnerRinged pid={u.id} src={u.avatarUrl}>
             <span className="pf-av" style={{ width: 40, height: 40, flexShrink: 0, fontSize: 19 }}>{u.avatarUrl ? <img src={u.avatarUrl} alt="" /> : u.avatar}</span>
+            </OwnerRinged>
             <span className="pf-grow"><span className="pf-t" style={{ fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.username}</span><span className="pf-s">ლეველი {u.level}{u.clanTag ? ` · [${u.clanTag}]` : ''}</span></span>
             <span className="pf-chev" aria-hidden>›</span>
           </button>

@@ -30,6 +30,7 @@
  * asks is whether there is already a stream to walk back into.
  */
 
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createPortal } from 'react-dom';
@@ -560,6 +561,7 @@ function ViewerSheet({ sessionId, onClose }: { sessionId: string; onClose: () =>
             )}
             {list?.map(v => (
               <div key={v.userId} className="flex items-center gap-3 py-2">
+                <OwnerRinged pid={v.userId} src={v.avatarUrl}>
                 <span style={{
                   width: 34, height: 34, borderRadius: '50%', overflow: 'hidden', flexShrink: 0,
                   display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17,
@@ -569,6 +571,7 @@ function ViewerSheet({ sessionId, onClose }: { sessionId: string; onClose: () =>
                     ? <img src={v.avatarUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                     : v.avatar}
                 </span>
+                </OwnerRinged>
                 <span className="font-mono text-[12.5px] text-white/85 truncate">{v.name}</span>
               </div>
             ))}

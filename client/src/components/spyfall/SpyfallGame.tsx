@@ -216,7 +216,7 @@ export function SpyfallGame() {
             }}>
             <button onClick={() => pickPlayer(p)} aria-label={`${p.nickname} — მენიუ`}
               className="relative flex items-center justify-center min-w-[44px] pl-1 pr-0.5 min-h-[44px] active:scale-90 transition-transform">
-              <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={22} dim={!p.connected} />
+              <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={22} dim={!p.connected} />
               {p.userId === match.hostId && <span className="absolute" style={{ top: -3, right: -2 }}><CrownIcon size={11} /></span>}
             </button>
             <button disabled={mode !== 'none' && !tappable}
@@ -257,7 +257,7 @@ export function SpyfallGame() {
         return (
           <button key={p.userId} onClick={() => pickPlayer(p)} className="w-full flex items-center justify-between px-1 min-h-[44px] rounded-lg active:scale-[0.98] transition-transform">
             <span className="flex items-center gap-2 font-mono text-[13px] min-w-0" style={{ color: isWinner ? '#ffd34d' : 'rgba(255,255,255,0.85)' }}>
-              <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={22} dim={!p.connected} />
+              <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={22} dim={!p.connected} />
               <span className="truncate">{isWinner ? '🏆 ' : ''}<TableName userId={p.userId} name={p.nickname} />{p.userId === myId ? ' ●' : ''}</span>
               {p.userId === match.hostId && <CrownIcon size={12} />}
             </span>

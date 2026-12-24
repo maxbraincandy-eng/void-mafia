@@ -153,7 +153,7 @@ function Stage({ queue, onEnd }: { queue: UserGift[]; onEnd: () => void }) {
             </p>
             <div className="gc-in flex items-center justify-center gap-2 mt-3" style={{ ['--delay' as any]: '.18s' }}>
               <span className="font-mono text-[12px] text-white/45">ვისგან:</span>
-              <MiniAvatar avatar={gift.senderAvatar} avatarUrl={gift.senderAvatarUrl} size={24} />
+              <MiniAvatar pid={gift.senderId} avatar={gift.senderAvatar} avatarUrl={gift.senderAvatarUrl} size={24} />
               <span className="font-display font-bold text-white text-[14px] truncate max-w-[170px]">{senderLabel(gift)}</span>
             </div>
             {anonNote && <p className="gc-in font-mono text-[11px] text-white/40 mt-1" style={{ ['--delay' as any]: '.22s' }}>🕶 სხვებისთვის ანონიმურია</p>}

@@ -30,6 +30,7 @@ import { GiftHost } from '@/components/gifts/GiftHost';
 import { ModAlertPanel } from '@/components/ui/ModAlertPanel';
 import { useBlackoutStore } from '@/store/blackoutStore';
 import { AliasNotice } from '@/components/alias/AliasNotice';
+import { TableClosedNotice } from '@/components/owner/TableClosedNotice';
 import { TableNotices } from '@/components/ui/TableNotices';
 import { useStealthRestore } from '@/hooks/useStealthRestore';
 import { WatchChoice } from '@/components/ui/WatchChoice';
@@ -598,6 +599,7 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
       <AnimatePresence>{blackoutMatch && <BlackoutGame />}</AnimatePresence>
       <AnimatePresence>{aliasMatch    && <AliasGame />}</AnimatePresence>
       <AliasNotice />
+      <TableClosedNotice />
       <TableNotices />
       <WatchChoice />
       {dockOpen && (

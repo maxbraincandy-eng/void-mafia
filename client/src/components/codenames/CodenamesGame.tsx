@@ -168,7 +168,7 @@ export function CodenamesGame() {
       {match.players.filter(p => p.team === t).map(p => (
         <button key={p.userId} onClick={() => pickPlayer(p)} aria-label={p.nickname} className="relative vmk-hit active:scale-90 transition-transform"
           style={{ borderRadius: '50%', outline: p.userId === myId ? '2px solid #00e5ff' : 'none' }}>
-          <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={28} dim={!p.connected} />
+          <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={28} dim={!p.connected} />
           {p.isSpymaster && <span className="absolute -bottom-1 -left-1" style={{ fontSize: 12, lineHeight: 1 }}>🕵️</span>}
           {p.userId === match.hostId && <span className="absolute -top-1 -right-1"><CrownIcon size={10} /></span>}
         </button>

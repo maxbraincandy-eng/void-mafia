@@ -216,4 +216,6 @@ export interface RoomView {
     serverNow: number;
 }
 export declare function publicView(r: Room, now?: number): RoomView;
+/** The owner closed the table (liveTables.ts): it is gone and nobody is tied to it. */
+export declare function removeMatch(id: string): void;
 //# sourceMappingURL=senseiCoopService.d.ts.map

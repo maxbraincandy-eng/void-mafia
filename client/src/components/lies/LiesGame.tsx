@@ -153,7 +153,7 @@ export function LiesGame() {
     <div className="flex flex-wrap justify-center mb-4" style={{ gap: 8 }}>
       {match.players.map(p => (
         <button key={p.userId} onClick={() => pickPlayer(p)} aria-label={p.nickname} className="relative vmk-hit active:scale-90 transition-transform">
-          <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={30} dim={!p.connected} />
+          <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={30} dim={!p.connected} />
           {p.userId === match.hostId && <span className="absolute" style={{ top: -4, right: -4 }}><CrownIcon size={11} /></span>}
           {p.done && <span className="absolute flex items-center justify-center rounded-full" style={{ bottom: -3, right: -3, width: 14, height: 14, fontSize: 10, background: '#22c55e', color: '#fff' }}>✓</span>}
         </button>
@@ -171,7 +171,7 @@ export function LiesGame() {
         opacity: opts.gone ? 0.45 : 1,
       }}>
       <span className="font-mono text-[12px] w-6" style={{ color: rank === '1' || rank === '🥇' ? ACCENT : 'rgba(255,255,255,0.6)' }}>{rank}</span>
-      <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={opts.big ? 26 : 22} dim={opts.gone} />
+      <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={opts.big ? 26 : 22} dim={opts.gone} />
       <span className={`flex-1 font-mono ${opts.big ? 'text-[13px]' : 'text-[12px]'} text-white truncate`}><TableName userId={p.userId} name={p.nickname} /></span>
       {!opts.gone && p.userId === match.hostId && <CrownIcon size={13} />}
       {opts.gone && <span className="font-mono text-[12px] text-white/60">გავიდა</span>}

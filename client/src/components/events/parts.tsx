@@ -1,4 +1,5 @@
 /** Small pieces the meetup screens share. */
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import type { ReactNode } from 'react';
 import './events.css';
 
@@ -18,11 +19,13 @@ export function Cover({ cover, field, className, children }: { cover: string; fi
   );
 }
 
-export function Face({ name, avatar, avatarUrl, size }: { name: string; avatar: string; avatarUrl: string | null; size: number }) {
+export function Face({ name, avatar, avatarUrl, size, pid }: { pid?: string | null; name: string; avatar: string; avatarUrl: string | null; size: number }) {
   return (
+    <OwnerRinged pid={pid} src={avatarUrl}>
     <span className="ev-ava" style={{ width: size, height: size, fontSize: size * 0.45 }}>
       {avatarUrl ? <img src={avatarUrl} alt="" loading="lazy" decoding="async" /> : (avatar || name.slice(0, 1))}
     </span>
+    </OwnerRinged>
   );
 }
 

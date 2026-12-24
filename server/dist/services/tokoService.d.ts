@@ -328,4 +328,6 @@ export declare function fishOf(tally: Tally): {
 export declare function _reset(): void;
 /** Every table, for the sweeper that brings finished games back to the lobby. */
 export declare const allMatches: () => TkMatch[];
+/** The owner closed the table (liveTables.ts): it is gone and nobody is tied to it. */
+export declare function removeMatch(id: string): void;
 //# sourceMappingURL=tokoService.d.ts.map

@@ -4,6 +4,7 @@
  *  - `owner:private_list` {}             → every private room of every game (to this socket only — never broadcast)
  *  - `owner:private_watch` {game, id}    → a watching pass for that room (audit-logged); the client then sits down
  *    to watch the usual way. No code is needed, no seat can be taken.
+ *  - `owner:table_watch` {prefix, id}   → the same unseen pass for any live table (liveTables.ts)
  *  - `owner:silenced` {silenced, watchOnly} → the owner's screens hide the 😊 / 💬 / mic (and take-a-seat) controls
  *
  * Every check is made here from the signed-in profile; nothing a client says about itself counts.
@@ -19,6 +20,7 @@ import { getMatch as getJokerMatch } from './services/jokerService.js';
 import { pokerService } from './poker/poker.js';
 import { privacyGames } from './lib/tablePrivacySockets.js';
 import { GAME_TITLES } from './gamesLive.js';
+import { TABLE_ADAPTERS } from './liveTables.js';
 import { hasWatchPass, isPrivateWatching, isSilenced, recordWatch } from './lib/stealth.js';
 
 type AnyServer = Server<any, any, any, any>;
@@ -55,7 +57,9 @@ function lookup(game: string): ((id: string) => any) | null {
   if (game === 'joker') return id => getJokerMatch(id) ?? null;
   if (game === 'poker') return id => pokerService()?.getTable(id) ?? null;
   const g = privacyGames().get(game);
-  return g ? id => g.getMatch(id) : null;
+  if (g) return id => g.getMatch(id);
+  const a = Object.values(TABLE_ADAPTERS).find(x => x.game === game);
+  return a ? id => a.get(id) : null;
 }
 function byCode(game: string, code: string): any {
   if (game === 'joker' || game === 'poker' || game === 'room') return null;
@@ -208,6 +212,19 @@ export function registerOwnerRooms(io: AnyServer, socket: AnySocket): void {
     const me = await getPlayer(pid);
     await addModLog('broadcast', pid, me!.username, id, `${game} private room`, null, `Entered a private room to watch (${game})`);
     return { game, id: m.id, code: String(m.code ?? '') };
+  });
+
+  // Watching any live table (the owner's «აქტიური მაგიდები», liveTables.ts): unseen and silent, private or not.
+  owner('owner:table_watch', async (pid, data) => {
+    const id = String(data?.id ?? '');
+    const a = TABLE_ADAPTERS[String(data?.prefix ?? '')];
+    const m = a?.get(id);
+    if (!a || !m || !a.watch) throw new Error('მაგიდა ვერ მოიძებნა');
+    record(io, a.game, id, pid, true);
+    follow();
+    const me = await getPlayer(pid);
+    await addModLog('broadcast', pid, me!.username, id, `${a.game} table`, null, `Entered a table to watch (${a.game})`);
+    return { game: a.game, id, code: String(m.code ?? '') };
   });
 
   // For the screens: may I speak? (asked after sign-in; told again whenever it changes)

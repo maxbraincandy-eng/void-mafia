@@ -55,7 +55,7 @@ function Faces({ room, emotes, meId, onPick }: { room: TrustState; emotes: Emote
         return (
           <button key={p.userId} onClick={() => onPick(p)} className="relative flex flex-col items-center" style={{ width: 52, opacity: p.connected ? 1 : 0.4 }}>
             <span className="relative">
-              <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
+              <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
               {done.has(p.userId) && room.phase !== 'reveal' && <span aria-hidden className="absolute" style={{ right: -6, top: -8, fontSize: 13 }}>✉️</span>}
               {room.rest === p.userId && <span aria-hidden className="absolute" style={{ right: -6, top: -8, fontSize: 13 }}>😴</span>}
             </span>

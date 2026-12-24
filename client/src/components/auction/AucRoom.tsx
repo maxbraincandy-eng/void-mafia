@@ -58,7 +58,7 @@ function Faces({ room, emotes, meId, onPick }: { room: AucState; emotes: EmoteEn
         return (
           <button key={p.userId} onClick={() => onPick(p)} className="relative flex flex-col items-center" data-testid={`auc-face-${p.nickname}`} style={{ width: 52, opacity: p.connected ? (passed ? 0.55 : 1) : 0.4 }}>
             <span className="relative" style={{ borderRadius: '50%', boxShadow: leads ? `0 0 0 3px ${C.gold}, 0 0 16px rgba(255,210,74,.7)` : undefined }}>
-              <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
+              <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
               {leads && <span aria-hidden className="absolute" style={{ right: -6, top: -8, fontSize: 14 }}>💰</span>}
               {passed && <span aria-hidden className="absolute" style={{ right: -6, top: -8, fontSize: 13 }}>✋</span>}
               {sealed && <span aria-hidden className="absolute" style={{ right: -6, top: -8, fontSize: 13 }}>✉️</span>}
@@ -484,7 +484,7 @@ function Vote({ room, stateAt, meId, isHost }: { room: AucState; stateAt: number
             className="text-left active:scale-[.98] transition-transform" style={{ borderRadius: 16, padding: 0, background: 'none', opacity: v.canVote ? 1 : 0.8 }}>
             <Card tone={mine ? 'gold' : t.captain === meId ? 'me' : undefined} style={{ padding: '8px 10px', border: mine ? `2px solid ${C.gold}` : undefined }}>
               <div className="flex items-center" style={{ gap: 8 }}>
-                {f && <PlayerAvatar name={f.nickname} avatar={f.avatar} avatarUrl={f.avatarUrl} frame={f.frame} size={32} />}
+                {f && <PlayerAvatar pid={f.userId} name={f.nickname} avatar={f.avatar} avatarUrl={f.avatarUrl} frame={f.frame} size={32} />}
                 <span className="font-display font-bold truncate" style={{ fontSize: 14.5 }}>👑 <TableName userId={t.captain} name={t.captainName} />{t.captain === meId ? ' · შენი გუნდი' : ''}</span>
                 <span className="flex-1" />
                 <span className="font-display font-black" style={{ fontSize: 13, color: mine ? C.gold : C.mute }}>{mine ? '✓ შენი ხმა' : 'ხმა'}</span>

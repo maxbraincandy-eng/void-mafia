@@ -18,7 +18,7 @@ const myEstate = (room: AgState): AgEstate | undefined => (room.me.estate === nu
 function Face({ room, id, size = 36 }: { room: AgState; id: string; size?: number }) {
   const p = room.players.find(x => x.userId === id);
   if (!p) return null;
-  return <span style={{ display: 'flex', flexShrink: 0, opacity: p.connected && !p.left ? 1 : 0.4 }}><PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={size} /></span>;
+  return <span style={{ display: 'flex', flexShrink: 0, opacity: p.connected && !p.left ? 1 : 0.4 }}><PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={size} /></span>;
 }
 /** «თავადი ნიკა» / «ხიხო მარი», staff names painted as everywhere. */
 function Who({ room, id, plain }: { room: AgState; id: string; plain?: boolean }) {

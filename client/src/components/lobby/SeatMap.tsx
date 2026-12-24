@@ -91,6 +91,7 @@ export function SeatMap({ players, myPlayerId, maxSeats = 16 }: Props) {
                     )}
                   >
                     <Avatar
+                      pid={player.profileId}
                       name={player.name}
                       size="md"
                       isAlive={player.isAlive}

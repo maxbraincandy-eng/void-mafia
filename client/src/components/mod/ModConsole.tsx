@@ -52,7 +52,7 @@ export default function ModConsole() {
       </header>
       <main className="mx-scroll" key={tab}>
         <div className="mx-pane mx-col">
-          {tab === 'home' && <OverviewTab go={setTab} />}
+          {tab === 'home' && <OverviewTab go={setTab} onLeave={close} />}
           {tab === 'tables' && <TablesTab />}
           {tab === 'people' && <PeopleTab />}
           {tab === 'reports' && <ReportsTab />}

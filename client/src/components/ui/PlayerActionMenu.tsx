@@ -1,3 +1,4 @@
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { socket } from '@/lib/socket';
@@ -66,6 +67,7 @@ export function PlayerActionMenu({ player, isHostOrMod, onClose, onOpenProfile }
           >
             {/* Player mini-header */}
             <div className="flex items-center gap-2.5 px-4 pt-3.5 pb-2.5 border-b border-white/[0.055]">
+              <OwnerRinged pid={player.profileId} src={player.avatarUrl}>
               <div
                 className="w-9 h-9 rounded-full flex-shrink-0 overflow-hidden flex items-center justify-center text-base"
                 style={{ background: 'linear-gradient(135deg, rgba(155,0,255,0.35), rgba(0,229,255,0.20))' }}
@@ -74,6 +76,7 @@ export function PlayerActionMenu({ player, isHostOrMod, onClose, onOpenProfile }
                   ? <img src={player.avatarUrl} alt="" className="w-full h-full object-cover" />
                   : <span>{player.avatar}</span>}
               </div>
+              </OwnerRinged>
               <div className="min-w-0">
                 <p className="font-display font-bold text-white/90 text-[13px] truncate">{player.name}</p>
                 {player.isHost && (

@@ -170,7 +170,7 @@ export function CommunitySearchPanel({ onClose, onOpenProfile }: Props) {
                         className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-all active:scale-[0.98] active:bg-white/5"
                         style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}
                       >
-                        <Avatar avatar={person.avatar} avatarUrl={person.avatarUrl} size={40} />
+                        <Avatar pid={person.id} avatar={person.avatar} avatarUrl={person.avatarUrl} size={40} />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1.5">
                             <span className="font-mono text-sm text-white/85 truncate">{person.username}</span>
@@ -204,7 +204,7 @@ export function CommunitySearchPanel({ onClose, onOpenProfile }: Props) {
                         style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}
                       >
                         <div className="flex items-center gap-2">
-                          <Avatar avatar={post.authorAvatar} avatarUrl={post.authorAvatarUrl} size={24} />
+                          <Avatar pid={post.authorId} avatar={post.authorAvatar} avatarUrl={post.authorAvatarUrl} size={24} />
                           <span className="font-mono text-[12px] text-white/50">{post.authorName}</span>
                         </div>
                         <p className="font-mono text-xs text-white/70 line-clamp-2">{mentionsToPlain(post.content)}</p>

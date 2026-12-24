@@ -12,6 +12,7 @@ import { isBotId } from '@/store/tableExtras';
 import type { SeatOffer } from '@/lib/tableSeat';
 import { Icon, Modal, Button, IconButton, Toast, RoomRow, StatusPill } from '@/components/ui/kit';
 import { WatchReg, DockSlot } from '@/components/ui/RoomDoor';
+import { tableJustClosed } from '@/lib/tableClosed';
 
 /**
  * The pieces of a table that are the same in every table game: the eye with how many are watching and the sheet
@@ -100,7 +101,7 @@ export function WatchersSheet({ watchers, myId, onPick, onClose, accent = '#4d9f
         {watchers.length === 0 && <p className="font-mono text-[13px] text-white/60 text-center py-3">ჯერ არავინ უყურებს</p>}
         {watchers.map(w => (
           <button key={w.userId} onClick={() => onPick(w)} className="w-full flex items-center gap-3 px-3 rounded-xl text-left active:scale-[0.98] transition-transform" style={{ minHeight: 52, background: 'rgba(255,255,255,0.05)' }}>
-            <PlayerAvatar name={w.nickname} avatar={w.avatar} avatarUrl={w.avatarUrl} frame={w.frame} size={32} />
+            <PlayerAvatar pid={w.userId} name={w.nickname} avatar={w.avatar} avatarUrl={w.avatarUrl} frame={w.frame} size={32} />
             <TableName userId={w.userId} name={w.nickname} className="font-display font-bold text-[15px] text-white truncate flex-1" />
             {w.userId === myId && <span className="font-mono text-[12px] text-neon-cyan">შენ</span>}
           </button>
@@ -234,7 +235,7 @@ export function TableNotice({ notice, clear }: { notice: Notice | null; clear: (
     const t = setTimeout(clear, 5000);
     return () => clearTimeout(t);
   }, [notice, clear]);
-  if (!notice) return null;
+  if (!notice || tableJustClosed()) return null;
   return createPortal(
     <div className="fixed left-1/2 -translate-x-1/2 z-[600]" onClick={clear} style={{ top: 'calc(env(safe-area-inset-top, 0px) + 14px)', width: 'max-content', maxWidth: '92vw' }}>
       <Toast inline tone="danger" icon="ban">{notice === 'kicked-staff' ? 'ადმინისტრატორმა გაგაგდო ოთახიდან' : 'ჰოსტმა გაგაგდო ოთახიდან'}</Toast>

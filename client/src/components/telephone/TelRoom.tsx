@@ -56,7 +56,7 @@ function Faces({ room, emotes, meId, onPick }: { room: TelState; emotes: EmoteEn
         return (
           <button key={p.userId} onClick={() => onPick(p)} className="relative flex flex-col items-center" data-testid={`tel-face-${p.nickname}`} style={{ width: 50, opacity: p.connected ? 1 : 0.45 }}>
             <span className="relative">
-              <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
+              <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
               {room.phase === 'act' && p.done && <span aria-label="მზადაა" className="absolute" style={{ right: -4, bottom: -4, fontSize: 12 }}>✅</span>}
             </span>
             <span className="font-mono truncate" style={{ fontSize: 11.5, maxWidth: 50, color: p.userId === meId ? C.gold : C.mute }}><TableName userId={p.userId} name={p.nickname} /></span>

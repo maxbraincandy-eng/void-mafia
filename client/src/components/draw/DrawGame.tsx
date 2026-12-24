@@ -297,7 +297,7 @@ export function DrawGame() {
             {ranked.map(p => (
               <button key={p.userId} onClick={() => pickPlayer(p)} className="flex-shrink-0 flex items-center gap-1.5 px-2 py-1 min-h-[44px] rounded-lg active:scale-95 transition-transform" style={{ background: p.userId === match.drawerId ? 'rgba(255,140,38,0.18)' : p.guessedThisTurn ? 'rgba(63,174,90,0.16)' : 'rgba(255,255,255,0.05)', border: p.userId === myId ? '1px solid rgba(0,229,255,0.4)' : '1px solid transparent' }}>
                 <span className="relative">
-                  <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={22} dim={!p.connected} />
+                  <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={22} dim={!p.connected} />
                   {p.userId === match.hostId && <span className="absolute -top-1 -right-1"><CrownIcon size={10} /></span>}
                 </span>
                 <span className="text-left">
@@ -404,7 +404,7 @@ export function DrawGame() {
                   className="w-full flex items-center gap-3 px-3 py-2 min-h-[48px] rounded-xl active:scale-[0.98] transition-transform"
                   style={{ background: i === 0 && !gone ? 'rgba(255,211,77,0.12)' : 'rgba(255,255,255,0.04)', opacity: gone ? 0.45 : 1 }}>
                   <span className="font-mono text-white/60 w-5 text-left">{i + 1}</span>
-                  <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={26} dim={gone} />
+                  <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={26} dim={gone} />
                   <span className="font-mono text-sm text-white/85 flex-1 text-left truncate"><TableName userId={p.userId} name={p.nickname} />{gone ? ' · წავიდა' : ''}</span>
                   {!gone && p.userId === match.hostId && <CrownIcon size={14} />}
                   <span className="font-display font-bold text-white">{p.score}</span>

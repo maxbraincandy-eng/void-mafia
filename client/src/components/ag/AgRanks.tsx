@@ -31,7 +31,7 @@ export function AgRanks({ onBack }: { onBack: () => void }) {
               {data[b.key].map((r, i) => (
                 <div key={r.userId} className="flex items-center" style={{ gap: 8, minHeight: 44, borderTop: i ? `1px solid ${C.line}` : undefined }}>
                   <span style={{ width: 24, textAlign: 'center', fontWeight: 900 }}>{['🥇', '🥈', '🥉'][i] ?? i + 1}</span>
-                  <PlayerAvatar name={r.name} avatar={r.avatar} avatarUrl={r.avatarUrl} frame={null} size={32} />
+                  <PlayerAvatar pid={r.userId} name={r.name} avatar={r.avatar} avatarUrl={r.avatarUrl} frame={null} size={32} />
                   <span className="truncate font-display font-bold" style={{ flex: 1, minWidth: 0, fontSize: 14 }}><TableName userId={r.userId} name={r.name} /></span>
                   <b style={{ fontSize: 14, color: C.gold, flexShrink: 0 }}>{b.value(r)}</b>
                 </div>

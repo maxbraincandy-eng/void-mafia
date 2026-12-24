@@ -1,3 +1,4 @@
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -685,6 +686,7 @@ function Seat({ seat, isYou, compact, maxSeats, tight, speaking, clock }: {
 
   const avatar = (
     <div className="relative">
+        <OwnerRinged pid={seat.playerId} src={seat.avatarUrl}>
         <div
           className="rounded-full grid place-items-center font-display font-bold text-white overflow-hidden"
           style={{
@@ -705,6 +707,7 @@ function Seat({ seat, isYou, compact, maxSeats, tight, speaking, clock }: {
             ? <img src={seat.avatarUrl} alt="" className="w-full h-full object-cover" />
             : (seat.avatar || initial(seat.name))}
         </div>
+        </OwnerRinged>
 
         {/* Action clock, drawn as a ring so it reads without a number. */}
         {clock !== null && (

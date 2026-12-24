@@ -180,7 +180,7 @@ function VerifyPage() {
           {all => {
             const found = all.filter(p => p.username.toLowerCase().includes(needle) && !list.data?.some(v => v.id === p.id)).slice(0, 12);
             return found.length === 0 ? <EmptyState icon="search" title="ვერ მოიძებნა" /> : (
-              <div className="mx-list">{found.map(p => <PersonRow key={p.id} name={p.username} src={p.avatarUrl} trail={<Button size="sm" variant="tonal" accent="#5ab0ff" onClick={() => set(p.id, p.username, 'vip')}>მინიჭება</Button>} />)}</div>
+              <div className="mx-list">{found.map(p => <PersonRow pid={p.id} key={p.id} name={p.username} src={p.avatarUrl} trail={<Button size="sm" variant="tonal" accent="#5ab0ff" onClick={() => set(p.id, p.username, 'vip')}>მინიჭება</Button>} />)}</div>
             );
           }}
         </Loaded>

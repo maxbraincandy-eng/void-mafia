@@ -367,4 +367,6 @@ export function recipients(m) {
 export function __reset() { matches.clear(); }
 /** Every table, for the sweeper that brings finished games back to the lobby. */
 export const allMatches = () => [...matches.values()];
+/** The owner closed the table (liveTables.ts): it is gone and nobody is tied to it. */
+export function removeMatch(id) { matches.delete(id); }
 //# sourceMappingURL=whoSaidService.js.map

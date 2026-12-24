@@ -215,7 +215,7 @@ function CommentsSection({ postId, onOpenProfile, myProfileId }: { postId: strin
   const renderComment = (c: CommunityComment, isReply: boolean) => (
     <div key={c.id} className="vg-comment" data-reply={isReply || undefined}>
       <button onClick={() => onOpenProfile(c.authorId)} className="active:scale-95 transition-transform">
-        <Avatar avatar={c.authorAvatar} avatarUrl={c.authorAvatarUrl} size={isReply ? 26 : 32} />
+        <Avatar pid={c.authorId} avatar={c.authorAvatar} avatarUrl={c.authorAvatarUrl} size={isReply ? 26 : 32} />
       </button>
       <div className="min-w-0 flex-1">
         <div className="vg-bubble">

@@ -57,7 +57,7 @@ export function WatchersChip({ room }: { room: CoopRoomView }) {
           <div style={{ fontSize: 11.5, color: C.mute, margin: '2px 4px 6px', lineHeight: 1.3 }}>{T.COOP.watchersHint}</div>
           {room.spectators.map(w => (
             <div key={w.userId} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 6px' }}>
-              <PlayerAvatar name={w.nickname} avatar={w.avatar} avatarUrl={w.avatarUrl} frame={w.frame} size={22} />
+              <PlayerAvatar pid={w.userId} name={w.nickname} avatar={w.avatar} avatarUrl={w.avatarUrl} frame={w.frame} size={22} />
               <span style={{ fontSize: 12.5, fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><TableName userId={w.userId} name={w.nickname} /></span>
             </div>
           ))}

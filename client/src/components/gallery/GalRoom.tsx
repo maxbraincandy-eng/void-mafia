@@ -59,7 +59,7 @@ function Faces({ room, emotes, meId, onPick }: { room: GalState; emotes: EmoteEn
         return (
           <button key={p.userId} onClick={() => onPick(p)} className="relative flex flex-col items-center" data-testid={`gal-face-${p.nickname}`} style={{ width: 52, opacity: p.connected ? 1 : 0.45 }}>
             <span className="relative">
-              <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={34} />
+              <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={34} />
               {room.phase !== 'reveal' && p.done && <span aria-label="მზადაა" className="absolute" style={{ right: -4, bottom: -4, fontSize: 13 }}>✅</span>}
             </span>
             <span className="font-mono truncate" style={{ fontSize: 11.5, maxWidth: 52, color: p.userId === meId ? C.gold : C.mute }}><TableName userId={p.userId} name={p.nickname} /></span>
@@ -218,7 +218,7 @@ function Reveal({ room, stateAt, meId }: { room: GalState; stateAt: number; meId
         {[...room.players].filter(p => !p.left).sort((a, b) => b.score - a.score).map((p, i) => (
           <div key={p.userId} className="flex items-center" style={{ gap: 8, padding: '4px 8px', borderRadius: 12, background: p.userId === meId ? 'rgba(255,138,92,.2)' : 'rgba(255,255,255,.07)' }}>
             <span className="font-display font-black" style={{ width: 20, textAlign: 'center', color: i === 0 ? C.gold : C.mute }}>{i + 1}</span>
-            <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={24} />
+            <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={24} />
             <span className="font-display font-bold truncate flex-1" style={{ fontSize: 13 }}><TableName userId={p.userId} name={p.nickname} /></span>
             <span className="font-display font-black" style={{ fontSize: 15, color: C.gold }}>{p.score}</span>
           </div>

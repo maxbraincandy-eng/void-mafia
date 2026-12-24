@@ -18,7 +18,7 @@ function Row({ r, me }: { r: GuessBoardRow; me: boolean }) {
     <Card tone={me ? 'me' : r.rank === 1 ? 'gold' : undefined} style={{ padding: '8px 10px' }}>
       <div className="flex items-center" style={{ gap: 10 }} data-testid={`guess-board-row-${r.rank}`}>
         <span className="font-display font-black" style={{ fontSize: r.rank <= 3 ? 20 : 14, width: 30, textAlign: 'center', color: C.gold }}>{MEDAL[r.rank - 1] ?? r.rank}</span>
-        <PlayerAvatar name={r.username} avatar={r.avatar} avatarUrl={r.avatarUrl} frame={null} size={34} />
+        <PlayerAvatar pid={r.userId} name={r.username} avatar={r.avatar} avatarUrl={r.avatarUrl} frame={null} size={34} />
         <div className="flex-1 min-w-0">
           <p className="font-display font-bold truncate" style={{ fontSize: 14, margin: 0 }}>{r.username}{me ? ' · შენ' : ''}</p>
           <p className="font-mono" style={{ fontSize: 12, margin: 0, color: C.mute }}>{r.matches} თამაში · 🎤 {r.described} · 🎯 {r.guessed} · 🕵️ {r.steals}</p>

@@ -40,7 +40,7 @@ function Tile({ p, room, meId, mode, picked, allowed, onTap, counts }: { p: BnkP
         border: `2px solid ${picked ? ACCENT : speaking ? GREEN : pick && allowed ? 'rgba(245,179,1,.45)' : 'rgba(255,255,255,.12)'}`,
         boxShadow: picked ? `0 0 18px ${ACCENT}77` : speaking ? `0 0 16px ${GREEN}55` : (pick && allowed) ? '0 0 10px rgba(245,179,1,.35)' : undefined, animation: pick && allowed && !picked ? 'bnkGlow 2.2s infinite' : undefined }}>
       <div className="relative">
-        <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={42} />
+        <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={42} />
         {out && <span className="absolute" style={{ right: -6, bottom: -4, fontSize: 16 }}>⛔</span>}
         {speaking && <span className="absolute" style={{ right: -6, bottom: -4, fontSize: 15 }}>{S.speaking}</span>}
       </div>
@@ -180,7 +180,7 @@ export function TurnPanel({ room, stateAt, meId, canPlay }: { room: BnkState; st
         <p className="font-display font-bold" style={{ fontSize: 12, margin: '4px 0 0', color: C.mute }}>{S.tieTitle} {S.tieSub(room.tie?.slots ?? 1)} {tied.map(id => nmOf(room)(id)).join(', ')}</p>
       )}
       <div className="flex flex-col items-center" style={{ gap: 6, margin: '10px 0 6px', animation: 'bnkPop .5s both' }} key={sp.id}>
-        <div style={{ borderRadius: '50%', boxShadow: `0 0 0 3px ${tone}, 0 0 26px ${tone}88`, animation: 'bnkGlow 1.6s infinite' }}><PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={74} /></div>
+        <div style={{ borderRadius: '50%', boxShadow: `0 0 0 3px ${tone}, 0 0 26px ${tone}88`, animation: 'bnkGlow 1.6s infinite' }}><PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={74} /></div>
         <p className="font-display font-black" style={{ fontSize: 19, margin: 0, color: '#fff' }}><TableName userId={p.userId} name={p.nickname} /></p>
         <div className="flex flex-wrap justify-center" style={{ gap: 4, maxWidth: 330 }}>{p.shown.map((c, i) => <CardChip key={i} cat={c.cat} text={c.text} full />)}</div>
       </div>
@@ -285,7 +285,7 @@ export function OutcomePanel({ room, stateAt, canPlay }: { room: BnkState; state
             return p ? (
               <div key={id} className="flex flex-col w-full" style={{ gap: 8, padding: '10px 12px', borderRadius: 16, background: 'rgba(255,107,94,.15)', border: '1.5px solid rgba(255,107,94,.6)', animation: 'bnkShake .7s .8s both' }} data-testid="bnk-out-row">
                 <div className="flex items-center" style={{ gap: 10 }}>
-                  <div style={{ animation: 'bnkOut 1.2s 1s both' }}><PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={48} /></div>
+                  <div style={{ animation: 'bnkOut 1.2s 1s both' }}><PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={48} /></div>
                   <div className="min-w-0"><p className="font-display font-black truncate" style={{ fontSize: 16, margin: 0, color: '#fff' }}><TableName userId={p.userId} name={nm(id)} /></p><p className="font-mono" style={{ fontSize: 12, margin: 0, color: RED }}>⛔ {S.outcomeLeaves}</p></div>
                 </div>
                 <div style={{ animation: 'bnkRise .6s 1.6s both' }}>
@@ -321,7 +321,7 @@ export function Ending({ room }: { room: BnkState }) {
       <p className="font-mono" style={{ fontSize: 12.5, margin: 0, color: C.mute, maxWidth: 300 }}>{S.endingSub}</p>
       <p className="font-display font-bold" style={{ fontSize: 13, margin: '6px 0 0', color: GREEN }}>{S.endingSurvivors}</p>
       <div className="flex flex-wrap justify-center" style={{ gap: 8 }}>
-        {(room.ending?.survivors ?? []).map((id, i) => { const p = playerOf(room, id); return p ? <span key={id} className="flex items-center font-display font-bold" style={{ gap: 6, padding: '4px 10px 4px 4px', borderRadius: 20, fontSize: 13, background: 'rgba(126,224,129,.15)', border: `1px solid ${GREEN}88`, animation: `bnkPop .5s ${i * 0.2}s both` }}><PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={26} />{nm(id)}</span> : null; })}
+        {(room.ending?.survivors ?? []).map((id, i) => { const p = playerOf(room, id); return p ? <span key={id} className="flex items-center font-display font-bold" style={{ gap: 6, padding: '4px 10px 4px 4px', borderRadius: 20, fontSize: 13, background: 'rgba(126,224,129,.15)', border: `1px solid ${GREEN}88`, animation: `bnkPop .5s ${i * 0.2}s both` }}><PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={26} />{nm(id)}</span> : null; })}
       </div>
     </div>
   );
@@ -363,7 +363,7 @@ export function PlayerSheet({ room, p, onMenu, onClose }: { room: BnkState; p: B
   return (
     <Sheet title={S.cardsOf(p.nickname)} onClose={onClose} testId="bnk-player-sheet">
       <div className="flex items-center" style={{ gap: 10, marginBottom: 10 }}>
-        <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={44} />
+        <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={44} />
         <div className="flex-1 min-w-0"><p className="font-display font-black truncate" style={{ fontSize: 15, margin: 0, color: '#fff' }}><TableName userId={p.userId} name={p.nickname} /></p>{!p.alive && <p className="font-mono" style={{ fontSize: 12, margin: 0, color: RED }}>{S.out} · {S.outRound(p.outRound ?? 0)}</p>}</div>
         {!p.bot && <button onClick={onMenu} className="font-display font-bold" style={{ height: 44, padding: '0 14px', borderRadius: 12, fontSize: 13, color: '#fff', background: 'rgba(255,255,255,.12)', border: `1px solid ${C.line}` }}>{S.menuBtn}</button>}
       </div>

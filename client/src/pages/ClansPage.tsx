@@ -1,3 +1,4 @@
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { ClanLeaguePanel } from '@/components/clans/ClanLeaguePanel';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -809,6 +810,7 @@ export function ClansPage({ onBack }: { onBack?: () => void } = {}) {
                       key={m.playerId}
                       className="flex items-center gap-3 px-3 py-2 rounded-xl bg-white/2 hover:bg-white/5 transition-colors"
                     >
+                      <OwnerRinged pid={m.playerId} src={m.avatarUrl}>
                       <div
                         className="w-7 h-7 rounded-full bg-gradient-to-br from-neon-pink to-neon-purple flex items-center justify-center text-xs font-bold text-white overflow-hidden cursor-pointer flex-shrink-0"
                         onClick={() => openProfile(m.playerId)}
@@ -818,6 +820,7 @@ export function ClansPage({ onBack }: { onBack?: () => void } = {}) {
                           : (m.avatar || m.username[0]?.toUpperCase())
                         }
                       </div>
+                      </OwnerRinged>
                       <span
                         className="flex-1 font-mono text-xs text-white/70 cursor-pointer truncate"
                         onClick={() => openProfile(m.playerId)}

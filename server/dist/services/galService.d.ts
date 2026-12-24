@@ -276,4 +276,6 @@ export declare const galVoiceRights: (room: string, identity: string) => {
 export declare function _reset(): void;
 /** Every table, for the sweeper that brings finished games back to the lobby. */
 export declare const allMatches: () => GalMatch[];
+/** The owner closed the table (liveTables.ts): it is gone and nobody is tied to it. */
+export declare function removeMatch(id: string): void;
 //# sourceMappingURL=galService.d.ts.map

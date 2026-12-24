@@ -28,7 +28,7 @@ function PublicGiftCard({ gift, layout }: { gift: UserGift; layout: 'row' | 'til
   const th = themeOf(gift.giftRarity);
   const from = (
     <div className="flex items-center gap-1.5 min-w-0">
-      <MiniAvatar avatar={gift.senderAvatar} avatarUrl={gift.senderAvatarUrl} size={layout === 'tile' ? 16 : 18} />
+      <MiniAvatar pid={gift.senderId} avatar={gift.senderAvatar} avatarUrl={gift.senderAvatarUrl} size={layout === 'tile' ? 16 : 18} />
       <span className={`font-mono text-white/65 truncate ${layout === 'tile' ? 'text-[10.5px]' : 'text-[11px]'}`}>{senderLabel(gift)}</span>
     </div>
   );

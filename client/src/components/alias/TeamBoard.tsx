@@ -56,7 +56,7 @@ export const RosterRow = memo(function RosterRow({ player: p, color, isHost, isM
       className="w-full flex items-center text-left rounded-xl motion-safe:active:scale-[0.97] motion-safe:transition-transform"
       style={{ minHeight: 46, gap: 7, padding: '4px 5px', background: turn ? `${color}2b` : 'rgba(255,255,255,0.045)', border: `1px ${turn === 'next' ? 'dashed' : 'solid'} ${turn ? color : 'transparent'}` }}>
       <span className="relative flex-shrink-0 flex">
-        <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={30} dim={!p.connected} />
+        <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={30} dim={!p.connected} />
         {isHost && <span aria-label="ჰოსტი" className="absolute flex" style={{ top: -5, right: -4 }}><CrownIcon size={13} /></span>}
       </span>
       <span className="min-w-0 flex-1">

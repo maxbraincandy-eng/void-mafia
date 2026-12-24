@@ -6,6 +6,7 @@ import { getMatch as getJokerMatch } from './services/jokerService.js';
 import { pokerService } from './poker/poker.js';
 import { privacyGames } from './lib/tablePrivacySockets.js';
 import { GAME_TITLES } from './gamesLive.js';
+import { TABLE_ADAPTERS } from './liveTables.js';
 import { hasWatchPass, isPrivateWatching, isSilenced, recordWatch } from './lib/stealth.js';
 export const E_SILENT = 'უხილავ რეჟიმში ვერ დაწერ და ვერ ისაუბრებ';
 export const E_WATCH_ONLY = 'პირად ოთახში მხოლოდ ყურება შეიძლება';
@@ -39,7 +40,10 @@ function lookup(game) {
     if (game === 'poker')
         return id => pokerService()?.getTable(id) ?? null;
     const g = privacyGames().get(game);
-    return g ? id => g.getMatch(id) : null;
+    if (g)
+        return id => g.getMatch(id);
+    const a = Object.values(TABLE_ADAPTERS).find(x => x.game === game);
+    return a ? id => a.get(id) : null;
 }
 function byCode(game, code) {
     if (game === 'joker' || game === 'poker' || game === 'room')
@@ -202,6 +206,19 @@ export function registerOwnerRooms(io, socket) {
         const me = await getPlayer(pid);
         await addModLog('broadcast', pid, me.username, id, `${game} private room`, null, `Entered a private room to watch (${game})`);
         return { game, id: m.id, code: String(m.code ?? '') };
+    });
+    // Watching any live table (the owner's «აქტიური მაგიდები», liveTables.ts): unseen and silent, private or not.
+    owner('owner:table_watch', async (pid, data) => {
+        const id = String(data?.id ?? '');
+        const a = TABLE_ADAPTERS[String(data?.prefix ?? '')];
+        const m = a?.get(id);
+        if (!a || !m || !a.watch)
+            throw new Error('მაგიდა ვერ მოიძებნა');
+        record(io, a.game, id, pid, true);
+        follow();
+        const me = await getPlayer(pid);
+        await addModLog('broadcast', pid, me.username, id, `${a.game} table`, null, `Entered a table to watch (${a.game})`);
+        return { game: a.game, id, code: String(m.code ?? '') };
     });
     // For the screens: may I speak? (asked after sign-in; told again whenever it changes)
     socket.on('owner:silenced_get', (cb) => { if (typeof cb === 'function') {

@@ -1,3 +1,4 @@
+import { Ring, useOwnerRing } from '@/components/ui/OwnerRing';
 import clsx from 'clsx';
 import { getFrameById } from '@/constants/cosmetics';
 
@@ -9,6 +10,7 @@ interface Props {
   src?: string;
   frame?: string | null;
   className?: string;
+  pid?: string | null;
 }
 
 const sizeMap = {
@@ -25,7 +27,8 @@ const framePadding = {
   xl: 'p-[3px]',
 };
 
-export function Avatar({ name, size = 'md', isAlive = true, isHost = false, src, frame, className }: Props) {
+export function Avatar({ name, size = 'md', isAlive = true, isHost = false, src, frame, className, pid }: Props) {
+  const ring = useOwnerRing(pid, src);
   const initials = name
     .trim()
     .split(/\s+/)
@@ -83,6 +86,7 @@ export function Avatar({ name, size = 'md', isAlive = true, isHost = false, src,
           }
         </div>
       )}
+      {ring && <Ring colour={ring} />}
       {isHost && (
         <span className="absolute -top-1 -right-1 text-xs">👑</span>
       )}

@@ -77,7 +77,7 @@ export function PlayerMenu({ target, viewer, actions, tone = 'rgba(77,159,255,0.
   return (
     <>
     <Modal open={!reporting} onClose={onClose} accent={tone} testId="player-menu"
-      lead={<PlayerAvatar name={target.nickname} avatar={target.avatar} avatarUrl={target.avatarUrl} frame={target.frame} size={46} />}
+      lead={<PlayerAvatar pid={target.userId} name={target.nickname} avatar={target.avatar} avatarUrl={target.avatarUrl} frame={target.frame} size={46} />}
       title={<span className="flex items-center gap-1.5"><TableName userId={target.userId} name={target.nickname} className="truncate" />{target.isHost && <CrownIcon size={16} />}</span>}
       subtitle={<span className="flex items-center gap-1">{isBot && <Icon name="bot" size={12} />}{role}</span>}>
       <div className="space-y-2">

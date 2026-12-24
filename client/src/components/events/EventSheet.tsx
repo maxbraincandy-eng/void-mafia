@@ -78,7 +78,7 @@ export function EventSheet({ id, onClose }: { id: string; onClose: () => void })
               <h3 className="ev-h">{e.title}</h3>
               <div className="ev-speaker">
                 <button type="button" onClick={() => openProfile(e.createdBy)}>
-                  <Face name={e.createdByName} avatar={e.createdByAvatar} avatarUrl={e.createdByAvatarUrl} size={44} />
+                  <Face pid={e.createdBy} name={e.createdByName} avatar={e.createdByAvatar} avatarUrl={e.createdByAvatarUrl} size={44} />
                   <span style={{ minWidth: 0 }}>
                     <b className="ev-one" style={{ display: 'block' }}>{e.createdByName}</b>
                     <small className="ev-clamp" style={{ color: 'var(--vm-text-3)' }}>{e.speakerTitle || t.speaker}</small>

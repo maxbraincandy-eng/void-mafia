@@ -27,7 +27,7 @@ export function Tile({ room, p, meId, pick, selected, badge, testId }: { room: M
   const inner = (
     <>
       <span className="font-mono font-bold flex-shrink-0 flex items-center justify-center" style={{ width: 24, height: 24, borderRadius: 12, fontSize: 12.5, color: dead ? C.mute : '#2a1a00', background: dead ? 'rgba(255,255,255,.1)' : C.gold }}>{p.no}</span>
-      <span style={{ filter: dead ? 'grayscale(1)' : undefined, display: 'flex', flexShrink: 0 }}><PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} /></span>
+      <span style={{ filter: dead ? 'grayscale(1)' : undefined, display: 'flex', flexShrink: 0 }}><PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} /></span>
       <span className="flex-1 min-w-0 text-left">
         <span className="font-display font-bold block truncate" style={{ fontSize: 13, color: dead ? C.mute : C.ink, textDecoration: dead ? 'line-through' : undefined, textDecorationColor: C.mute }}><TableName userId={p.userId} name={p.nickname} />{p.userId === meId ? '' : ''}</span>
         <span className="font-mono block truncate" style={{ fontSize: 10.5, display: 'block', color: dead ? C.red : speaking ? C.cyan : C.mute }}>
@@ -132,7 +132,7 @@ export function PlayersSheet({ room, meId, onPick, onClose }: { room: MfnState; 
           return (
             <button key={p.userId} onClick={() => { onClose(); if (!p.bot) onPick(p); }} data-testid={`mfn-person-${p.no}`} className="flex items-center text-left" style={{ gap: 10, padding: '6px 10px', borderRadius: 14, background: C.panel, opacity: p.connected && !p.left ? 1 : 0.55 }}>
               <span className="font-mono font-bold" style={{ width: 22, textAlign: 'center', color: p.alive ? C.gold : C.mute }}>{p.no}</span>
-              <span style={{ filter: p.alive ? undefined : 'grayscale(1)', display: 'flex' }}><PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} /></span>
+              <span style={{ filter: p.alive ? undefined : 'grayscale(1)', display: 'flex' }}><PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} /></span>
               <span className="flex-1 min-w-0">
                 <span className="font-display font-bold block truncate" style={{ fontSize: 14, color: p.alive ? C.ink : C.mute }}><TableName userId={p.userId} name={p.nickname} />{p.userId === room.hostId ? ' 👑' : ''}{p.userId === meId ? S.you : ''}</span>
                 <span className="font-mono block" style={{ fontSize: 11, color: p.alive ? C.green : C.red }}>{p.out ? causeText(p) : p.silenced ? `🤐 ${S.silencedMark}` : S.statusAlive}</span>
@@ -198,7 +198,7 @@ function Report({ room, onClose }: { room: MfnState; onClose: () => void }) {
     <Modal onClose={onClose} testId="mfn-report" z={820}>
       <p className="font-display font-black text-center" style={{ fontSize: 17, margin: '0 0 10px' }}>{don ? S.reportDonTitle : S.reportTitle}</p>
       <div className="flex flex-col items-center" style={{ gap: 8 }}>
-        {p && <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={56} />}
+        {p && <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={56} />}
         <p className="font-display font-bold" style={{ fontSize: 15, margin: 0 }}>({p?.no}) {p?.nickname}</p>
         <p className="font-display font-black" data-testid="mfn-report-result" style={{ fontSize: 22, margin: 0, color: bad ? C.red : C.green }}>{c.result === 'mafia' ? S.resMafia : c.result === 'clean' ? S.resClean : c.result === 'police' ? S.resPolice : S.resNotPolice}</p>
         <p className="font-mono text-center" style={{ fontSize: 11.5, lineHeight: 1.55, color: C.mute, margin: 0 }}>{don ? S.reportDonNote : S.reportNote}</p>
@@ -310,7 +310,7 @@ function SpeakerCard({ room, p, meId, mic, pill }: { room: MfnState; p: P | unde
     <GoldFrame testId="mfn-speaker-card" inner="transparent" style={{ boxShadow: '0 6px 22px rgba(0,0,0,.5)' }}>
       <div className="flex flex-col items-center w-full" style={{ gap: 8, padding: '14px 12px 12px', background: 'radial-gradient(120% 90% at 50% 0%, #20244a 0%, #0d0f1c 70%)' }}>
         <div style={{ padding: 4, borderRadius: '50%', border: `3px solid ${C.cyan}`, boxShadow: `0 0 0 5px ${C.cyan}22, 0 0 24px ${C.cyan}55`, animation: 'mfnPulse 1.6s infinite' }}>
-          {p && <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={92} />}
+          {p && <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={92} />}
         </div>
         <p className="font-display font-black" style={{ fontSize: 17, margin: 0 }}>({p?.no}) {p?.nickname}</p>
         <span className="font-mono" style={{ padding: '3px 12px', borderRadius: 14, fontSize: 12, color: C.cyan, background: `${C.cyan}1f`, border: `1px solid ${C.cyan}66` }}>🎙 {pill}</span>

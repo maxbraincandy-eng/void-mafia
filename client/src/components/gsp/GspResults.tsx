@@ -75,7 +75,7 @@ function RolesBoard({ room, fin, meId }: { room: GspState; fin: GspFinal; meId: 
         const won = fin.winners.includes(p.userId), o = fin.out.find(x => x.id === p.userId), r = fin.roles[p.userId]!, h = heard(p.userId);
         return (
           <div key={p.userId} className="flex items-center" style={{ gap: 10, padding: '8px 10px', borderRadius: 14, background: p.userId === meId ? '#fff0c2' : C.cream, color: C.ink, border: `2px solid ${won ? C.orange : 'rgba(43,29,14,.12)'}` }} data-testid={`gsp-final-${p.userId}`} data-role={r}>
-            <span style={{ display: 'flex', filter: o ? 'grayscale(.7)' : undefined }}><PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} /></span>
+            <span style={{ display: 'flex', filter: o ? 'grayscale(.7)' : undefined }}><PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} /></span>
             <span className="flex-1 min-w-0">
               <span className="font-display font-bold block truncate" style={{ fontSize: 13.5 }}>{o ? `${S.deadMark} ` : ''}<TableName userId={p.userId} name={p.nickname} />{won ? ` ${S.winMark}` : ''}</span>
               <span className="font-mono block" style={{ fontSize: 12, color: r === 'gossiper' ? C.red : C.green }}>{r === 'gossiper' ? `🗣 ${S.roleGossiper}` : `🏡 ${S.roleVillager}`}</span>

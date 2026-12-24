@@ -68,7 +68,7 @@ function Standings({ room, live, meId, emotes }: { room: TkState; live: TkLiveRo
             border: `1px solid ${r.p.userId === meId ? 'rgba(52,224,207,0.8)' : rank === 1 ? 'rgba(255,210,74,0.8)' : C.line}`, opacity: r.f ? 0.7 : 1,
           }}>
             <span className="font-display font-black" style={{ fontSize: 12, color: rank === 1 ? C.gold : C.mute, width: 11, textAlign: 'center', flexShrink: 0 }}>{rank}</span>
-            <PlayerAvatar name={r.p.nickname} avatar={r.p.avatar} avatarUrl={r.p.avatarUrl} frame={r.p.frame} size={22} />
+            <PlayerAvatar pid={r.p.userId} name={r.p.nickname} avatar={r.p.avatar} avatarUrl={r.p.avatarUrl} frame={r.p.frame} size={22} />
             <div className="min-w-0 flex-1" style={{ lineHeight: 1.1 }}>
               <p className="font-display font-bold truncate" style={{ fontSize: 12, margin: 0, color: C.ink }}><TableName userId={r.p.userId} name={r.p.nickname} /></p>
               <p className="font-display font-black" style={{ fontSize: 13, margin: 0, color: C.gold }}>{fmt(r.s)}{r.c >= 5 ? <span style={{ fontSize: 11.5, color: '#ffb02e' }}> 🔥{r.c}</span> : null}{r.f ? <span style={{ fontSize: 11.5, color: C.green }}> ✓</span> : null}</p>
@@ -144,7 +144,7 @@ function Podium({ results, meId, onPick }: { results: TkResult[]; meId: string; 
       {order.map((r, i) => r ? (
         <button key={r.userId} onClick={() => onPick(r)} className="flex flex-col items-center active:scale-95 transition-transform" style={{ width: 98, minWidth: 0 }}>
           <span style={{ fontSize: r.podium === 1 ? 30 : 24, lineHeight: 1, marginBottom: 2 }}>{r.podium === 1 ? '👑' : ''}</span>
-          <PlayerAvatar name={r.nickname} avatar={r.avatar} avatarUrl={r.avatarUrl} frame={r.frame} size={r.podium === 1 ? 54 : 44} />
+          <PlayerAvatar pid={r.userId} name={r.nickname} avatar={r.avatar} avatarUrl={r.avatarUrl} frame={r.frame} size={r.podium === 1 ? 54 : 44} />
           <span className="font-display font-bold truncate" style={{ fontSize: 12.5, maxWidth: 96, marginTop: 3, color: r.userId === meId ? C.aqua : C.ink }}><TableName userId={r.userId} name={r.nickname} /></span>
           <span className="font-display font-black" style={{ fontSize: r.podium === 1 ? 19 : 16, color: C.gold, lineHeight: 1.1 }}>{fmt(r.score)}</span>
           <div className="w-full flex items-start justify-center" style={{ height: heights[r.podium as 1 | 2 | 3], marginTop: 4, borderRadius: '12px 12px 0 0', background: r.podium === 1 ? 'linear-gradient(180deg,#ffd24a,#ff9f1c)' : r.podium === 2 ? 'linear-gradient(180deg,#e6edf5,#aab8c8)' : 'linear-gradient(180deg,#e0a070,#a8693a)', border: '2px solid #1f2a3a', borderBottom: 0 }}>
@@ -200,7 +200,7 @@ function WatchStrip({ room, live, target, onPick }: { room: TkState; live: TkLiv
             gap: 5, padding: '4px 10px 4px 4px', borderRadius: 999, background: on ? 'rgba(52,224,207,0.28)' : 'rgba(255,255,255,0.12)',
             border: `1px solid ${on ? 'rgba(52,224,207,0.85)' : C.line}`, opacity: l?.f ? 0.65 : 1,
           }}>
-            <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={24} />
+            <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={24} />
             <span className="font-display font-bold" style={{ fontSize: 12, maxWidth: 70, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: C.ink }}><TableName userId={p.userId} name={p.nickname} /></span>
             <span className="font-display font-black" style={{ fontSize: 13, color: C.gold }}>{fmt(l?.s ?? 0)}</span>
             {(l?.c ?? 0) >= 5 && <span style={{ fontSize: 11.5, color: '#ffb02e' }}>🔥{l?.c}</span>}
@@ -448,7 +448,7 @@ export function RoomScreen({ onLeft, hidden, sound }: { onLeft: () => void; hidd
               <Card key={p.userId} tone={p.userId === meId ? 'me' : undefined} style={{ padding: '7px 10px' }}>
                 <div className="flex items-center" style={{ gap: 8 }}>
                   <span className="font-mono" style={{ fontSize: 12, color: C.mute, width: 14 }}>{i + 1}</span>
-                  <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={26} />
+                  <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={26} />
                   <span className="flex-1 truncate font-display font-bold" style={{ fontSize: 13 }}><TableName userId={p.userId} name={p.nickname} /></span>
                   <span className="font-mono" style={{ fontSize: 11.5, color: l?.f ? C.mute : C.green }}>{l?.f ? 'დასრულდა' : 'თამაშობს'}</span>
                   <span className="font-display font-black" style={{ fontSize: 15, color: C.gold, minWidth: 40, textAlign: 'right' }}>{fmt(l?.s ?? 0)}</span>

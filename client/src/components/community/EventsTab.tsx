@@ -40,7 +40,7 @@ function Card({ e, lang, now, onOpen }: { e: CommunityEvent; lang: EvLang; now: 
         <div className="ev-body">
           <h3 className="ev-clamp">{e.title}</h3>
           <div className="ev-who">
-            <Face name={e.createdByName} avatar={e.createdByAvatar} avatarUrl={e.createdByAvatarUrl} size={34} />
+            <Face pid={e.createdBy} name={e.createdByName} avatar={e.createdByAvatar} avatarUrl={e.createdByAvatarUrl} size={34} />
             <div><b className="ev-one">{e.createdByName}</b><small className="ev-one">{e.speakerTitle || t.speaker}</small></div>
           </div>
           <div className="ev-when" data-hot={live || soon || undefined}>

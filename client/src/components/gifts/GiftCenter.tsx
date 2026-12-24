@@ -20,7 +20,7 @@ function SealedCard({ gift, onOpen }: { gift: UserGift; onOpen: () => void }) {
       <div className="flex-1 min-w-0">
         <p className="font-display font-bold text-white text-[14px]">დალუქული საჩუქარი</p>
         <div className="flex items-center gap-1.5 mt-1 min-w-0">
-          <MiniAvatar avatar={gift.senderAvatar} avatarUrl={gift.senderAvatarUrl} size={18} />
+          <MiniAvatar pid={gift.senderId} avatar={gift.senderAvatar} avatarUrl={gift.senderAvatarUrl} size={18} />
           <span className="font-mono text-[12px] text-white/70 truncate">{senderLabel(gift)}</span>
           {isAnonymousToOthers(gift) && <span className="text-[11px]" title="სხვებისთვის ანონიმური">🕶</span>}
         </div>

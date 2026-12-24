@@ -850,5 +850,7 @@ export declare const agVoiceRights: (room: string, identity: string) => {
     canPublish: boolean;
 } | null;
 export declare function _reset(): void;
+/** The owner closed the table (liveTables.ts): it is gone and nobody is tied to it. */
+export declare function removeMatch(id: string): void;
 export {};
 //# sourceMappingURL=agService.d.ts.map

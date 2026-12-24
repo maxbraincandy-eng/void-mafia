@@ -349,4 +349,6 @@ export declare const gspVoiceRights: (room: string, identity: string) => {
 } | null;
 export declare function _reset(): void;
 export declare const allMatches: () => GspMatch[];
+/** The owner closed the table (liveTables.ts): it is gone and nobody is tied to it. */
+export declare function removeMatch(id: string): void;
 //# sourceMappingURL=gspService.d.ts.map

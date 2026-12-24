@@ -503,4 +503,14 @@ export const drawVoiceRoom = (matchId) => `draw_${matchId}`;
 export const drawVoiceRights = voiceRights('draw', getMatch);
 /** Every table, for the sweeper that brings finished games back to the lobby. */
 export const allMatches = () => [...matches.values()];
+/** The owner closed the table (liveTables.ts): it is gone and nobody is tied to it. */
+export function removeMatch(id) {
+    const m = matches.get(id);
+    if (!m)
+        return;
+    matches.delete(id);
+    for (const p of [...m.players, ...m.spectators])
+        if (playerMatch.get(p.userId) === id)
+            playerMatch.delete(p.userId);
+}
 //# sourceMappingURL=drawService.js.map

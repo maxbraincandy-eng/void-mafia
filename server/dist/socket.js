@@ -1,5 +1,6 @@
 import { isGifCdnUrl } from './lib/gifCdn.js';
 import { registerOwnerRooms } from './ownerRooms.js';
+import { registerLiveTables } from './liveTables.js';
 import { mentionsToPlain } from './services/mentionCore.js';
 import { z } from 'zod';
 import { randomUUID } from 'crypto';
@@ -2360,6 +2361,11 @@ export function attachSocketHandlers(io) {
         });
         // The owner's private-room watching, and the silence that goes with being unseen (ownerRooms.ts).
         registerOwnerRooms(io, socket);
+        // «აქტიური მაგიდები»: every live table of every game, for the owner (liveTables.ts).
+        registerLiveTables(io, socket, {
+            closeClassic: (id, reason) => { const r = getRoom(id); if (r)
+                closeRoom(io, r, reason); },
+        });
         // ── Auth ─────────────────────────────────────────────────────────
         socket.on('player:auth', async (data, cb) => {
             // A restart: give the database a few seconds instead of bouncing the player back to the login screen.

@@ -1,3 +1,4 @@
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
 import { PlayerPublic, Phase, RoleKey } from '@/types/index';
@@ -73,12 +74,15 @@ export function PlayerList({ players, phase, onSelectTarget, selectableIds, sele
               )}
             >
               {player.avatarUrl ? (
+                <OwnerRinged pid={player.profileId} src={player.avatarUrl}>
                 <div className="w-8 h-8 rounded-full overflow-hidden flex-shrink-0"
                   style={{ border: '1px solid rgba(138,43,226,0.3)' }}>
                   <img src={player.avatarUrl} alt={player.name} className="w-full h-full object-cover" />
                 </div>
+                </OwnerRinged>
               ) : (
                 <Avatar
+                  pid={player.profileId}
                   name={player.name}
                   isAlive={player.isAlive}
                   isHost={player.isHost}

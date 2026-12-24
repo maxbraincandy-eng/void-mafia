@@ -289,4 +289,6 @@ export declare function soloFinish(userId: string, runId: string, raw: unknown, 
 } | null;
 /** For tests: forget everything. */
 export declare function _reset(): void;
+/** The owner closed the table (liveTables.ts): it is gone and nobody is tied to it. */
+export declare function removeMatch(id: string): void;
 //# sourceMappingURL=yavelaService.d.ts.map

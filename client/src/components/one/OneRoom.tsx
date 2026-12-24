@@ -83,7 +83,7 @@ function PeopleSheet({ room, onPick, onClose }: { room: OneState; onPick: (p: On
         <div className="flex flex-col" style={{ gap: 6 }}>
           {room.players.map(p => (
             <button key={p.userId} onClick={() => { onClose(); if (!p.bot) onPick(p); }} data-testid={`one-person-${p.nickname}`} className="flex items-center text-left" style={{ gap: 10, padding: '6px 10px', borderRadius: 14, background: 'rgba(234,223,206,.05)', opacity: p.connected && !p.left ? 1 : 0.5 }}>
-              <span style={{ filter: p.alive ? undefined : 'grayscale(1)', display: 'flex' }}><PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} /></span>
+              <span style={{ filter: p.alive ? undefined : 'grayscale(1)', display: 'flex' }}><PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} /></span>
               <span className="font-display font-bold flex-1 truncate" style={{ fontSize: 14, color: p.alive ? '#fff' : C.mute }}><TableName userId={p.userId} name={p.nickname} />{p.userId === room.hostId ? ' 👑' : ''}{p.userId === room.myUserId ? S.you : ''}{p.alive ? '' : p.out?.possessed ? ' 😈' : ' 👻'}</span>
             </button>
           ))}

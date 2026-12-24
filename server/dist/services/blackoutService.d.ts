@@ -204,4 +204,6 @@ export declare function sendChat(matchId: string, userId: string, nickname: stri
 export declare function getSafeState(m: BlackoutMatch, viewerUserId: string): BlackoutPublicState;
 /** Every table, for the sweeper that brings finished games back to the lobby. */
 export declare const allMatches: () => BlackoutMatch[];
+/** The owner closed the table (liveTables.ts): it is gone and nobody is tied to it. */
+export declare function removeMatch(id: string): void;
 //# sourceMappingURL=blackoutService.d.ts.map

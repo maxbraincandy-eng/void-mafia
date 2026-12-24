@@ -1,4 +1,5 @@
 /** Who is in the story: a list to browse (my people first, then everyone) and a search over every player. */
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { emitWithAck } from '@/lib/socket';
 import { useT } from '@/store/langStore';
@@ -67,7 +68,9 @@ export function StoryTagSheet({ tags, onToggle, onClose }: { tags: TagPerson[]; 
           return (
             <button type="button" key={p.id} className="st-person" data-testid="story-tag-row" aria-pressed={on} disabled={!on && full}
               onClick={() => onToggle({ id: p.id, username: p.username })}>
+              <OwnerRinged pid={p.id} src={p.avatarUrl}>
               <span className="st-face">{p.avatarUrl ? <img src={p.avatarUrl} alt="" loading="lazy" decoding="async" /> : p.avatar}</span>
+              </OwnerRinged>
               <span className="st-who">
                 <b>{p.username}</b>
                 <small>{[note(p), p.publicId != null ? `#${p.publicId}` : ''].filter(Boolean).join(' · ')}</small>

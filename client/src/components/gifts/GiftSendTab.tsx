@@ -14,7 +14,7 @@ function PersonRow({ c, onPick }: { c: Contact; onPick: (c: Contact) => void }) 
     <button onClick={() => onPick(c)} data-testid="gift-person"
       className="w-full flex items-center gap-3 px-3 h-[58px] rounded-2xl text-left active:scale-[0.985] transition-transform"
       style={{ background: 'rgba(255,255,255,0.035)', border: '1px solid rgba(255,255,255,0.07)' }}>
-      <MiniAvatar avatar={c.avatar} avatarUrl={c.avatarUrl} size={40} />
+      <MiniAvatar pid={c.id} avatar={c.avatar} avatarUrl={c.avatarUrl} size={40} />
       <span className="flex-1 min-w-0 font-display font-bold text-[14.5px] text-white truncate">{c.username}</span>
       <span className="flex items-center gap-1 px-2.5 h-8 rounded-full font-display font-bold text-[12px] flex-shrink-0"
         style={{ background: 'linear-gradient(135deg, rgba(255,79,208,0.22), rgba(255,154,60,0.22))', border: '1px solid rgba(255,120,180,0.4)', color: '#ffb3dc' }}>

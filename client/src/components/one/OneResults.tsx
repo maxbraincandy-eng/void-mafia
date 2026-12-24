@@ -72,7 +72,7 @@ function Journey({ room, fin }: { room: OneState; fin: OneFinal }) {
           const pos = ringPos(i, n, 36), gone = outAt(p.userId), isProt = prot === p.userId;
           return (
             <div key={p.userId} className="absolute flex flex-col items-center" style={{ left: `${pos.x}%`, top: `${pos.y}%`, transform: 'translate(-50%,-50%)', width: 52, transition: 'opacity .5s, filter .5s', opacity: gone ? 0.4 : 1, filter: gone ? 'grayscale(1)' : undefined }} data-testid={`one-j-${p.userId}`}>
-              <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
+              <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
               <span className="font-mono truncate w-full text-center" style={{ fontSize: 12, color: gone ? C.mute : BONE }}><TableName userId={p.userId} name={p.nickname} /></span>
               {isProt && <span className="absolute" style={{ right: -2, top: -8 }}><Candle size={14} /></span>}
               {gone && <span className="absolute" style={{ left: -2, top: -4, fontSize: 13 }}>{fin.out.find(o => o.id === p.userId)?.possessed ? '😈' : '👻'}</span>}
@@ -109,7 +109,7 @@ function RolesBoard({ room, fin, meId }: { room: OneState; fin: OneFinal; meId: 
         const won = fin.winners.includes(p.userId), o = fin.out.find(x => x.id === p.userId), h = hosted(p.userId), r = fin.roles[p.userId]!;
         return (
           <div key={p.userId} className="flex items-center" style={{ gap: 10, padding: '8px 10px', borderRadius: 14, background: p.userId === meId ? 'rgba(217,43,67,.16)' : 'rgba(234,223,206,.05)', border: `1px solid ${won ? EMBER : 'rgba(234,223,206,.1)'}` }} data-testid="one-final-row" data-won={won ? '1' : '0'}>
-            <span style={{ display: 'flex', filter: o ? 'grayscale(.8)' : undefined }}><PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} /></span>
+            <span style={{ display: 'flex', filter: o ? 'grayscale(.8)' : undefined }}><PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} /></span>
             <span className="flex-1 min-w-0">
               <span className="font-display font-bold block truncate" style={{ fontSize: 13.5, color: BONE }}>{o ? `${S.deadMark} ` : ''}<TableName userId={p.userId} name={p.nickname} />{won ? ` ${S.winMark}` : ''}</span>
               <span className="font-mono block" style={{ fontSize: 12, color: r === 'exorcist' ? EMBER : C.mute }}>{r === 'exorcist' ? <><Flame size={11} /> {S.roleExorcist}</> : `🏠 ${S.roleCitizen}`}</span>

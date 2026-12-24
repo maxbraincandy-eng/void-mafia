@@ -475,4 +475,7 @@ export function soloFinish(userId, runId, raw, now = Date.now()) {
 }
 /** For tests: forget everything. */
 export function _reset() { matches.clear(); playerMatch.clear(); solo.clear(); }
+/** The owner closed the table (liveTables.ts): it is gone and nobody is tied to it. */
+export function removeMatch(id) { const m = matches.get(id); if (m)
+    closeMatch(m); }
 //# sourceMappingURL=yavelaService.js.map

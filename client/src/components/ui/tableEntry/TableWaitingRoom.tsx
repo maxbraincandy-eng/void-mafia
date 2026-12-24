@@ -79,7 +79,7 @@ function Room<P extends WaitPlayer>(p: TableWaitingRoomProps<P>) {
     <div key={pl.userId} className="flex items-center gap-2">
       <button onClick={() => p.onPick(pl)} className="flex-1 min-w-0 flex items-center gap-2 px-1 min-h-[44px] rounded-xl text-left active:scale-[0.98] transition-transform" style={pl.userId === p.myUserId ? { background: 'rgba(255,255,255,0.07)' } : undefined}>
         {p.layout === 'seats' && <span className="font-mono text-[12px] text-white/60 w-4 text-center flex-shrink-0">{(pl.seat ?? 0) + 1}</span>}
-        <PlayerAvatar name={pl.nickname} avatar={pl.avatar} avatarUrl={pl.avatarUrl} frame={pl.frame} size={28} dim={!pl.connected} />
+        <PlayerAvatar pid={pl.userId} name={pl.nickname} avatar={pl.avatar} avatarUrl={pl.avatarUrl} frame={pl.frame} size={28} dim={!pl.connected} />
         <span className="flex-1 min-w-0">
           <span className="flex items-center gap-1.5 min-w-0">
             <span className="font-mono text-[12.5px] text-white/90 truncate"><TableName userId={pl.userId} name={pl.nickname} /></span>

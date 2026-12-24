@@ -74,7 +74,7 @@ export function PlayerMenu({ target, viewer, onClose, onProfile }: {
     <div className="absolute inset-0 z-30 flex items-center justify-center p-6" style={{ background: 'rgba(5,4,10,0.8)' }} onClick={onClose}>
       <div className="w-full max-w-xs rounded-2xl p-5 overflow-y-auto" style={{ maxHeight: '100%', background: 'rgba(14,12,26,0.98)', border: '1px solid rgba(77,159,255,0.35)' }} onClick={e => e.stopPropagation()}>
         <div className="flex items-center gap-3 mb-4">
-          <PlayerAvatar name={target.nickname} avatar={target.avatar} avatarUrl={target.avatarUrl} frame={target.frame} size={46} />
+          <PlayerAvatar pid={target.userId} name={target.nickname} avatar={target.avatar} avatarUrl={target.avatarUrl} frame={target.frame} size={46} />
           <div className="flex-1 min-w-0">
             <p className="flex items-center gap-1.5 font-display font-bold text-white text-base">
               <TableName userId={target.userId} name={target.nickname} className="truncate" />

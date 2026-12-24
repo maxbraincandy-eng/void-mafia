@@ -1,3 +1,4 @@
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { useState, useEffect, useMemo } from 'react';
 import { mentionsToPlain } from '@/utils/mentions';
 import { createPortal } from 'react-dom';
@@ -145,11 +146,13 @@ function StackedAvatars({ actors, icon }: { actors: GroupedNotif['actors']; icon
   }
   if (show.length === 1) {
     return (
+      <OwnerRinged pid={show[0].id} src={show[0].avatarUrl}>
       <div className="w-10 h-10 rounded-full overflow-hidden" style={{ border: '2px solid rgba(155,0,255,0.3)' }}>
         {show[0].avatarUrl
           ? <img src={show[0].avatarUrl} alt="" className="w-full h-full object-cover" />
           : <div className="w-full h-full flex items-center justify-center" style={{ background: 'rgba(155,0,255,0.15)', fontSize: 18 }}>{icon}</div>}
       </div>
+      </OwnerRinged>
     );
   }
   return (

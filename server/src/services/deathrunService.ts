@@ -389,3 +389,11 @@ export function getState(m: DrMatch) {
   };
 }
 export type DrState = ReturnType<typeof getState>;
+
+/** The owner closed the table (liveTables.ts): it is gone and nobody is tied to it. */
+export function removeMatch(id: string): void {
+  const m = matches.get(id);
+  if (!m) return;
+  matches.delete(id);
+  for (const p of m.players) if (playerMatch.get(p.userId) === id) playerMatch.delete(p.userId);
+}

@@ -1,3 +1,4 @@
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
 import { PlayerPublic, Phase } from '@/types/index';
@@ -179,6 +180,7 @@ function PlayerRow({
     >
       {/* Avatar */}
       <div className="relative flex-shrink-0">
+        <OwnerRinged pid={player.profileId} src={player.avatarUrl}>
         <div
           className={clsx(
             'w-12 h-12 rounded-full overflow-hidden flex items-center justify-center font-display font-bold text-base',
@@ -201,6 +203,7 @@ function PlayerRow({
             : <span style={{ color: isMe ? '#c084fc' : '#00e5ff' }}>{player.avatar || initials}</span>
           }
         </div>
+        </OwnerRinged>
 
         {/* Speaking pulse ring */}
         {isSpeaking && !dead && (

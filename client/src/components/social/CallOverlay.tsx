@@ -1,3 +1,4 @@
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -277,6 +278,7 @@ export function CallOverlay() {
         {/* Peer identity */}
         <div className="relative flex flex-col items-center gap-4 pt-[calc(env(safe-area-inset-top,0px)+60px)]">
           {!showRemoteVideo && (
+            <OwnerRinged pid={peer.profileId} src={peer.avatarUrl}>
             <div
               className="w-28 h-28 rounded-full overflow-hidden flex items-center justify-center text-5xl shadow-2xl"
               style={{ background: 'linear-gradient(135deg, #ff0080, #8a2be2)', boxShadow: '0 0 60px rgba(155,0,255,0.4)' }}
@@ -285,6 +287,7 @@ export function CallOverlay() {
                 ? <img src={peer.avatarUrl} alt={peer.username} className="w-full h-full object-cover" />
                 : <span>{peer.avatar}</span>}
             </div>
+            </OwnerRinged>
           )}
           <div className="text-center">
             <p className="font-display font-bold text-2xl text-white tracking-wide drop-shadow-lg">{peer.username}</p>

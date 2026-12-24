@@ -20,6 +20,7 @@
  * one thing a host most needs to know.
  */
 
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { usePaneActive } from '@/components/community/paneActive';
 import { useEffect, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -110,6 +111,7 @@ export function LiveStrip({ onWatch, onResume }: {
                   animation: 'liveRingPulse 1.8s ease-in-out infinite',
                 }}>
                   <span style={{ borderRadius: '50%', padding: 1.5, background: '#0d0a1a', display: 'inline-flex' }}>
+                    <OwnerRinged pid={s.hostId} src={s.hostAvatarUrl}>
                     <span style={{
                       width: 54, height: 54, borderRadius: '50%', overflow: 'hidden',
                       display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24,
@@ -119,6 +121,7 @@ export function LiveStrip({ onWatch, onResume }: {
                         ? <img src={s.hostAvatarUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                         : s.hostAvatar}
                     </span>
+                    </OwnerRinged>
                   </span>
                   <span style={{
                     position: 'absolute', bottom: -4, left: '50%', transform: 'translateX(-50%)',

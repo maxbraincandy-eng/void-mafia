@@ -1,3 +1,4 @@
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { useModQuickStore } from '@/store/modQuickStore';
 import { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -264,9 +265,11 @@ export function CommunityPage() {
                   className="flex-shrink-0 active:scale-90 transition-transform"
                   title={t.community.tabs.feed}
                 >
-                  {profile?.avatarUrl
-                    ? <img src={profile.avatarUrl} alt="" style={{ width: 30, height: 30, borderRadius: '50%', objectFit: 'cover', border: '1px solid rgba(255,255,255,0.15)' }} />
-                    : <div style={{ width: 30, height: 30, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, background: 'linear-gradient(135deg,rgba(255,0,128,.5),rgba(138,43,226,.5))' }}>{profile?.avatar ?? '👤'}</div>}
+                  <OwnerRinged pid={profile?.id} src={profile?.avatarUrl}>
+                    <span style={{ display: 'inline-flex' }}>{profile?.avatarUrl
+                      ? <img src={profile.avatarUrl} alt="" style={{ width: 30, height: 30, borderRadius: '50%', objectFit: 'cover', border: '1px solid rgba(255,255,255,0.15)' }} />
+                      : <div style={{ width: 30, height: 30, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, background: 'linear-gradient(135deg,rgba(255,0,128,.5),rgba(138,43,226,.5))' }}>{profile?.avatar ?? '👤'}</div>}</span>
+                  </OwnerRinged>
                 </button>
                 {renderTabs(true)}
                 <button

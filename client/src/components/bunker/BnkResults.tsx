@@ -16,7 +16,7 @@ function Person({ p, fin, open, onToggle, mine }: { p: BnkPlayer; fin: NonNullab
   return (
     <div style={{ borderRadius: 16, background: mine ? 'rgba(245,179,1,.12)' : 'rgba(255,255,255,.06)', border: `1.5px solid ${tone}66`, opacity: survived ? 1 : 0.9 }} data-testid="bnk-final-row" data-survived={survived ? '1' : '0'}>
       <button onClick={onToggle} className="flex items-center w-full text-left" style={{ gap: 10, padding: '8px 10px' }} aria-expanded={open}>
-        <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={36} />
+        <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={36} />
         <div className="flex-1 min-w-0">
           <p className="font-display font-bold truncate" style={{ fontSize: 14, margin: 0, color: '#fff' }}><TableName userId={p.userId} name={p.nickname} /> <span style={{ color: tone }}>{survived ? '🚪' : '⛔'}</span></p>
           <p className="font-mono truncate" style={{ fontSize: 12, margin: 0, color: C.mute }}>{cards[0]?.text.split(' · ')[0]}{out ? ` · ${S.outRound(out.round)}` : ''}</p>

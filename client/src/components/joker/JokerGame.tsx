@@ -1,3 +1,4 @@
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useT } from '@/store/langStore';
@@ -750,6 +751,7 @@ function Avatar({ player, size, onOpen }: {
 }) {
   const ring = player.isBot ? 'rgba(255,255,255,0.16)' : 'rgba(155,0,255,0.45)';
   return (
+    <OwnerRinged pid={player.profileId} src={player.avatarUrl}>
     <button
       onClick={onOpen}
       disabled={!onOpen}
@@ -766,6 +768,7 @@ function Avatar({ player, size, onOpen }: {
         ? <img src={player.avatarUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
         : <span>{player.isBot ? '🤖' : (player.avatar || '🃏')}</span>}
     </button>
+    </OwnerRinged>
   );
 }
 

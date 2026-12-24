@@ -1,3 +1,4 @@
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { socket, emitWithAck } from '@/lib/socket';
@@ -11,7 +12,7 @@ type ClanMsg = {
   level: number; nameColor: string | null; createdAt: number;
 };
 
-function AvatarBubble({ avatar, avatarUrl, size = 30 }: { avatar: string; avatarUrl?: string | null; size?: number }) {
+function AvatarPicture({ avatar, avatarUrl, size = 30 }: { avatar: string; avatarUrl?: string | null; size?: number }) {
   if (avatarUrl) {
     return <img src={avatarUrl} alt="" style={{ width: size, height: size, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />;
   }
@@ -21,6 +22,10 @@ function AvatarBubble({ avatar, avatarUrl, size = 30 }: { avatar: string; avatar
       {avatar}
     </div>
   );
+}
+
+function AvatarBubble({ pid, ...props }: { pid?: string | null; avatar: string; avatarUrl?: string | null; size?: number }) {
+  return <OwnerRinged pid={pid} src={props.avatarUrl}><span style={{ display: 'inline-flex', flexShrink: 0 }}><AvatarPicture {...props} /></span></OwnerRinged>;
 }
 
 export function ClanChatPanel({ open, onClose, clanName, isLeader }: {
@@ -126,7 +131,7 @@ export function ClanChatPanel({ open, onClose, clanName, isLeader }: {
                 const canDelete = isMe || isLeader || isMod;
                 return (
                   <div key={msg.id} className={`flex items-start gap-2.5 group ${isMe ? 'flex-row-reverse' : ''}`}>
-                    <AvatarBubble avatar={msg.avatar} avatarUrl={msg.avatarUrl} size={30} />
+                    <AvatarBubble pid={msg.profileId} avatar={msg.avatar} avatarUrl={msg.avatarUrl} size={30} />
                     <div className={`max-w-[72%] flex flex-col gap-0.5 ${isMe ? 'items-end' : 'items-start'}`}>
                       <div className={`flex items-center gap-1.5 ${isMe ? 'flex-row-reverse' : ''}`}>
                         <span className="text-[12px] font-mono font-semibold" style={{ color: getNameColorById(msg.nameColor ?? null) ?? 'rgba(255,255,255,0.4)' }}>{msg.username}</span>

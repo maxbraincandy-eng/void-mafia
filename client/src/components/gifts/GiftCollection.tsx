@@ -66,7 +66,7 @@ export function GiftCollection({ compact = false }: { compact?: boolean }) {
               </div>
               <p className="font-display font-bold text-white text-[13px] leading-tight truncate">{giftNameKa(g.giftName)}</p>
               <div className="flex items-center gap-1.5 min-w-0">
-                <MiniAvatar avatar={g.senderAvatar} avatarUrl={g.senderAvatarUrl} size={18} />
+                <MiniAvatar pid={g.senderId} avatar={g.senderAvatar} avatarUrl={g.senderAvatarUrl} size={18} />
                 <span className="font-mono text-[11px] text-white/60 truncate">{senderLabel(g)}</span>
                 {isAnonymousToOthers(g) && <span title="სხვებისთვის ანონიმური" className="text-[11px]">🕶</span>}
               </div>

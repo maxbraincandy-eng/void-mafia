@@ -260,7 +260,7 @@ export function Lobby({ room, meId, isHost, amSpectator, onPick, onExit, right, 
                   <div className="flex items-center" style={{ gap: 10 }}>
                     <span className="font-mono font-bold" style={{ width: 22, textAlign: 'center', fontSize: 14, color: C.gold }}>{p.no}</span>
                     <div role="button" onClick={() => { if (!p.bot) onPick(p); }} data-testid={`mfn-seat-${p.nickname}`} className="flex items-center flex-1 min-w-0" style={{ gap: 10, cursor: p.bot ? 'default' : 'pointer', minHeight: 42 }}>
-                      <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={34} />
+                      <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={34} />
                       <div className="flex-1 min-w-0">
                         <p className="font-display font-bold truncate" style={{ fontSize: 14.5, margin: 0 }}><TableName userId={p.userId} name={p.nickname} />{p.userId === room.hostId ? ' 👑' : ''}{p.userId === meId ? <span className="font-mono" style={{ fontSize: 11, color: C.mute }}>{S.you}</span> : ''}</p>
                         <p className="font-mono" style={{ fontSize: 11, margin: 0, color: p.bot ? C.mute : p.connected ? C.green : C.amber }}>{p.bot ? `🤖 ${S.readyBot}` : `● ${p.userId === meId ? S.youConnected : p.connected ? S.connected : S.offline}`}{p.lastRole && <span data-testid={`mfn-lastrole-${p.no}`} style={{ marginLeft: 8, padding: '1px 7px', borderRadius: 9, color: ROLE[p.lastRole].color, background: `${ROLE[p.lastRole].color}22`, border: `1px solid ${ROLE[p.lastRole].color}55` }}>{S.lastRoleChip(ROLE[p.lastRole].name)}</span>}</p>

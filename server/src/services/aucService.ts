@@ -923,3 +923,6 @@ export function emote(matchId: string, userId: string, e: unknown, now: number =
 export const aucVoiceRoom = (matchId: string): string => `auc_${matchId}`;
 export const aucVoiceRights = voiceRights('auc', id => matches.get(id) ?? null);
 export function _reset(): void { matches.clear(); playerMatch.clear(); }
+
+/** The owner closed the table (liveTables.ts): it is gone and nobody is tied to it. */
+export function removeMatch(id: string): void { const m = matches.get(id); if (m) closeMatch(m); }

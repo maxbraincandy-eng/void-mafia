@@ -31,7 +31,7 @@ export function ProfileHero({ profile, summary, clan, onEdit }: {
   return (
     <section className="pf-card" data-testid="pf-hero" style={{ textAlign: 'center', paddingTop: 20, background: `radial-gradient(120% 70% at 50% 0%, ${info.color}26, transparent 70%), var(--vm-surface-1, rgba(10,6,28,.92))`, borderColor: `${info.color}40` }}>
       <button type="button" onClick={onEdit} aria-label="ფოტოს შეცვლა" className="pf-press" style={{ display: 'block', margin: '0 auto' }}>
-        <RingAvatar info={info} avatar={profile.avatar} avatarUrl={localAvatar} name={profile.username} size={124} badge={border ? undefined : frame?.badge} frame={border ?? frame}
+        <RingAvatar pid={profile.id} info={info} avatar={profile.avatar} avatarUrl={localAvatar} name={profile.username} size={124} badge={border ? undefined : frame?.badge} frame={border ?? frame}
           corner={<span className="pf-ibtn" aria-hidden style={{ background: 'var(--vm-bg-page, #0a0520)' }}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
           </span>} />

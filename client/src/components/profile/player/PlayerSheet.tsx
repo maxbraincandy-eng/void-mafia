@@ -190,7 +190,7 @@ function View({ id, depth, onBack, onClose, onOpen, onOpenOwnPage, setLayered }:
             <div className="pl-who">
               <span className="pl-halo" aria-hidden />
               <div style={{ position: 'relative' }}>
-                <RingAvatar info={info} avatar={profile.avatar} avatarUrl={profile.avatarUrl} name={profile.username} size={132} online={!!here?.online} badge={border ? undefined : frame?.badge} frame={border ?? frame} />
+                <RingAvatar pid={profile.id} info={info} avatar={profile.avatar} avatarUrl={profile.avatarUrl} name={profile.username} size={132} online={!!here?.online} badge={border ? undefined : frame?.badge} frame={border ?? frame} />
               </div>
               <h2 className="pl-name" data-testid="pl-name" style={{ color: profile.isModerator ? 'var(--vm-success, #34e0a1)' : '#fff' }}>
                 <PlayerName profileId={id} name={profile.username} badgeSize={20} />

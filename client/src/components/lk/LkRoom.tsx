@@ -59,7 +59,7 @@ function Face({ seat, size }: { seat: LkSeatView; size: number }) {
     const p = PALETTE[seat.color]!;
     return <span style={{ width: size, height: size, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size * 0.55, background: `linear-gradient(135deg,${p.light},${p.dark})`, border: '2px solid rgba(255,255,255,.5)' }}>🤖</span>;
   }
-  return <PlayerAvatar name={seat.nickname} avatar={seat.avatar} avatarUrl={seat.avatarUrl} frame={seat.frame} size={size} dim={!seat.connected && !seat.left} />;
+  return <PlayerAvatar pid={seat.userId} name={seat.nickname} avatar={seat.avatar} avatarUrl={seat.avatarUrl} frame={seat.frame} size={size} dim={!seat.connected && !seat.left} />;
 }
 
 /** A face with its ring: coloured always, running down the clock for whoever's turn it is. */

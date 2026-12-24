@@ -352,4 +352,7 @@ export function publicView(r, now = Date.now()) {
         spectators: visibleWatchers(r.spectators).map(w => ({ userId: w.userId, nickname: w.nickname, avatar: w.avatar, avatarUrl: w.avatarUrl, frame: w.frame })),
     };
 }
+/** The owner closed the table (liveTables.ts): it is gone and nobody is tied to it. */
+export function removeMatch(id) { const r = rooms.get(id); if (r)
+    closeRoom(r); }
 //# sourceMappingURL=senseiCoopService.js.map

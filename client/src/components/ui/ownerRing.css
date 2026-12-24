@@ -1,0 +1,9 @@
+/* An owner's picture: black, with their name colour travelling round it at the name's own pace (2.8s). */
+.own-wrap{position:relative;display:inline-flex;flex:none;border-radius:50%;line-height:normal}
+.own-ring{display:block;text-decoration:none;position:absolute;inset:-3px;border-radius:50%;overflow:hidden;pointer-events:none;z-index:1;
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2.5px));
+  mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2.5px))}
+.own-ring>i{position:absolute;inset:0;border-radius:50%;background:conic-gradient(#08080a 0 10%,var(--own-c) 50%,#08080a 90% 100%);animation:own-ring-turn 2.8s linear infinite}
+@keyframes own-ring-turn{to{transform:rotate(1turn)}}
+.own-ring[data-still]>i{animation:none}
+@media (prefers-reduced-motion:reduce){.own-ring>i{animation:none}}

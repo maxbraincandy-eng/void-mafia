@@ -310,7 +310,7 @@ export function BoardScreen({ onBack, onGhost, onDuel }: { onBack: () => void; o
               <Card key={`${r.userId}-${r.rank}`} tone={mine ? 'me' : r.rank === 1 ? 'gold' : undefined} style={{ padding: '8px 10px', marginTop: board?.me && r === board.me ? 10 : 0 }}>
                 <div className="flex items-center" style={{ gap: 9 }}>
                   <span className="font-display font-black" style={{ fontSize: r.rank <= 3 ? 20 : 15, width: 26, textAlign: 'center', color: r.rank === 1 ? C.gold : C.mute }}>{r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : r.rank === 3 ? '🥉' : r.rank}</span>
-                  <button onClick={() => setProfileId(r.userId)} aria-label={r.username} className="flex-shrink-0"><PlayerAvatar name={r.username} avatar={r.avatar} avatarUrl={r.avatarUrl} frame={null} size={34} /></button>
+                  <button onClick={() => setProfileId(r.userId)} aria-label={r.username} className="flex-shrink-0"><PlayerAvatar pid={r.userId} name={r.username} avatar={r.avatar} avatarUrl={r.avatarUrl} frame={null} size={34} /></button>
                   <div className="flex-1 min-w-0">
                     <p className="font-display font-bold truncate" style={{ fontSize: 14, margin: 0, color: mine ? C.aqua : C.ink }}>{r.username}{mine ? ' · შენ' : ''}</p>
                     <p className="font-mono truncate" style={{ fontSize: 11.5, margin: 0, color: C.mute }}>
@@ -334,7 +334,7 @@ export function BoardScreen({ onBack, onGhost, onDuel }: { onBack: () => void; o
         <div className="absolute inset-0 z-20 flex items-end justify-center" style={{ background: 'rgba(3,14,40,0.8)' }} onClick={() => setPick(null)}>
           <div className="w-full flex flex-col" style={{ maxWidth: 460, gap: 10, background: '#0a2a58', borderTop: `1px solid ${C.line}`, borderRadius: '22px 22px 0 0', padding: '16px 16px calc(env(safe-area-inset-bottom, 0px) + 16px)' }} onClick={e => e.stopPropagation()}>
             <div className="flex items-center" style={{ gap: 10 }}>
-              <PlayerAvatar name={pick.username} avatar={pick.avatar} avatarUrl={pick.avatarUrl} frame={null} size={44} />
+              <PlayerAvatar pid={pick.userId} name={pick.username} avatar={pick.avatar} avatarUrl={pick.avatarUrl} frame={null} size={44} />
               <div className="flex-1 min-w-0">
                 <p className="font-display font-black truncate" style={{ fontSize: 17, margin: 0 }}>⚔️ {pick.username}</p>
                 <p className="font-mono" style={{ fontSize: 12, margin: 0, color: C.mute }}>{fmt(pick.score)} ქულა</p>

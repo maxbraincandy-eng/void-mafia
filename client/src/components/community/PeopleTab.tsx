@@ -38,7 +38,7 @@ const PersonCard = memo(function PersonCard({ person, onOpenProfile }: { person:
   return (
     <div className="vg-prow" data-gold={isMrMax || undefined}>
       <button onClick={() => onOpenProfile(person.id)} className="flex min-h-[48px] min-w-0 flex-1 items-center gap-2.5 text-left active:opacity-70">
-        <Avatar avatar={person.avatar} avatarUrl={person.avatarUrl} size={44} />
+        <Avatar pid={person.id} avatar={person.avatar} avatarUrl={person.avatarUrl} size={44} />
         <span className="vg-who">
           <span className="vg-nameline">
             <span className="vg-name">
@@ -115,7 +115,7 @@ export const PeopleTab = memo(function PeopleTab({ onOpenProfile }: { onOpenProf
                 className="flex flex-col items-center gap-1 flex-shrink-0 active:scale-90 transition-transform"
               >
                 <div className="relative">
-                  <Avatar avatar={m.avatar} avatarUrl={m.avatarUrl} size={40} />
+                  <Avatar pid={m.playerId} avatar={m.avatar} avatarUrl={m.avatarUrl} size={40} />
                   <div
                     className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-black"
                     style={{ background: '#00ff88' }}

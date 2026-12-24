@@ -18,7 +18,7 @@ function Row({ r, me, badge }: { r: TrustBoardRow; me: boolean; badge?: string }
     <Card tone={me ? 'me' : !badge && r.rank === 1 ? 'gold' : undefined} style={{ padding: '8px 10px' }}>
       <div className="flex items-center" style={{ gap: 10 }} data-testid={`trust-board-row-${r.rank}`}>
         <span className="font-display font-black" style={{ fontSize: 18, width: 30, textAlign: 'center', color: C.gold }}>{badge ?? MEDAL[r.rank - 1] ?? r.rank}</span>
-        <PlayerAvatar name={r.username} avatar={r.avatar} avatarUrl={r.avatarUrl} frame={null} size={34} />
+        <PlayerAvatar pid={r.userId} name={r.username} avatar={r.avatar} avatarUrl={r.avatarUrl} frame={null} size={34} />
         <div className="flex-1 min-w-0">
           <p className="font-display font-bold truncate" style={{ fontSize: 14, margin: 0 }}>{r.username}{me ? ' · შენ' : ''}</p>
           <p className="font-mono" style={{ fontSize: 12, margin: 0, color: C.mute }}>{r.matches} თამაში · ქულა {r.points} · <span style={{ color: (r.trust ?? 50) >= 60 ? ACCENT : (r.trust ?? 50) <= 40 ? RED : C.gold }}>🤝 {r.trust === null ? '—' : `${r.trust}%`}</span></p>

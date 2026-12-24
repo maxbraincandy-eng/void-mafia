@@ -249,4 +249,6 @@ export declare const telVoiceRights: (room: string, identity: string) => {
 export declare function _reset(): void;
 /** Every table, for the sweeper that brings finished games back to the lobby. */
 export declare const allMatches: () => TelMatch[];
+/** The owner closed the table (liveTables.ts): it is gone and nobody is tied to it. */
+export declare function removeMatch(id: string): void;
 //# sourceMappingURL=telService.d.ts.map

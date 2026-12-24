@@ -4,6 +4,7 @@
  *  - `owner:private_list` {}             → every private room of every game (to this socket only — never broadcast)
  *  - `owner:private_watch` {game, id}    → a watching pass for that room (audit-logged); the client then sits down
  *    to watch the usual way. No code is needed, no seat can be taken.
+ *  - `owner:table_watch` {prefix, id}   → the same unseen pass for any live table (liveTables.ts)
  *  - `owner:silenced` {silenced, watchOnly} → the owner's screens hide the 😊 / 💬 / mic (and take-a-seat) controls
  *
  * Every check is made here from the signed-in profile; nothing a client says about itself counts.

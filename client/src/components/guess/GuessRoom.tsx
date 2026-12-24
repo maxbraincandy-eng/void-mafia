@@ -58,7 +58,7 @@ function Teams({ room, emotes, meId, onPick }: { room: GuessState; emotes: Emote
             return (
               <button key={p.id} onClick={() => onPick(p.id)} className="relative flex flex-col items-center" style={{ width: 46, opacity: p.left ? 0.3 : p.connected ? 1 : 0.5 }}>
                 <span className="relative" style={{ borderRadius: '50%', boxShadow: `0 0 0 2px ${TEAM[t].color}` }}>
-                  <PlayerAvatar name={p.name} avatar={l?.avatar ?? ''} avatarUrl={l?.avatarUrl ?? null} frame={l?.frame ?? null} size={28} />
+                  <PlayerAvatar pid={l?.userId} name={p.name} avatar={l?.avatar ?? ''} avatarUrl={l?.avatarUrl ?? null} frame={l?.frame ?? null} size={28} />
                   {room.describer === p.id && room.status === 'play' && <span aria-hidden className="absolute" style={{ right: -7, top: -9, fontSize: 13 }}>🎤</span>}
                 </span>
                 <span className="font-mono truncate" style={{ fontSize: 12, maxWidth: 46, color: p.id === meId ? ACCENT : C.mute }}><TableName userId={p.id} name={p.name} /></span>

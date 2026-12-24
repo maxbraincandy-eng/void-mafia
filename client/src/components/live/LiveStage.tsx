@@ -3,6 +3,7 @@
  * viewer's, because they are the same screen with different controls.
  */
 
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { useEffect, useRef, useState, useCallback, type MutableRefObject } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { LiveComment } from '@/types/live';
@@ -97,6 +98,7 @@ export function LiveComments({ comments }: { comments: LiveComment[] }) {
  */
 function CommentFace({ comment: c }: { comment: LiveComment }) {
   return (
+    <OwnerRinged pid={c.userId} src={c.avatarUrl}>
     <span style={{
       width: 20, height: 20, borderRadius: '50%', flexShrink: 0, marginTop: 2, overflow: 'hidden',
       display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11,
@@ -107,6 +109,7 @@ function CommentFace({ comment: c }: { comment: LiveComment }) {
         ? <img src={c.avatarUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
         : (c.avatar || c.name.slice(0, 1))}
     </span>
+    </OwnerRinged>
   );
 }
 

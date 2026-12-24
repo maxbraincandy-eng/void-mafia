@@ -62,7 +62,7 @@ function MemberRow({
         style={isSpeaking ? { boxShadow: `0 0 0 2px ${c.solid}, 0 0 16px ${c.solid}` } : undefined}
         onClick={() => onOpenProfile(member.playerId)}
       >
-        <Avatar avatar={member.avatar} avatarUrl={member.avatarUrl} size={36} />
+        <Avatar pid={member.playerId} avatar={member.avatar} avatarUrl={member.avatarUrl} size={36} />
       </div>
       <div className="flex-1 min-w-0 cursor-pointer" onClick={() => onOpenProfile(member.playerId)}>
         <p className="font-mono text-xs text-white/80 truncate">

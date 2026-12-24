@@ -1,4 +1,5 @@
 /** Live view: the numbers, who is online and where, and every running table with what may be done to it. */
+import { OwnerLiveTables } from '@/components/owner/LiveTables';
 import { useState } from 'react';
 import { Button, EmptyState, Icon } from '@/components/ui/kit';
 import { useModQuickStore } from '@/store/modQuickStore';
@@ -9,7 +10,7 @@ import type { ConsoleTab } from './ModConsole';
 
 const useBoard = () => useLoad(() => call<Board>('modq:tables'), 'board', 12_000);
 
-export function OverviewTab({ go }: { go: (t: ConsoleTab) => void }) {
+export function OverviewTab({ go, onLeave }: { go: (t: ConsoleTab) => void; onLeave: () => void }) {
   const openCard = useModQuickStore(s => s.openCard);
   const stats = useLoad(() => call<DashboardStats>('mod:get_dashboard'), 'dashboard', 20_000);
   const board = useBoard();
@@ -21,6 +22,7 @@ export function OverviewTab({ go }: { go: (t: ConsoleTab) => void }) {
   };
   return (
     <>
+      <OwnerLiveTables onEntered={onLeave} />
       <Loaded data={d} error={stats.error} retry={stats.reload}>
         {d => (
           <div className="mx-tiles" data-testid="mx-stats">
@@ -42,7 +44,7 @@ export function OverviewTab({ go }: { go: (t: ConsoleTab) => void }) {
         {b => (
           <div className="mx-list" data-testid="mx-online">
             {(all ? b.online : b.online.slice(0, 12)).map(p => (
-              <PersonRow key={p.id} name={p.username} src={p.avatarUrl} presence="online" sub={p.where ?? 'მენიუში'}
+              <PersonRow pid={p.id} key={p.id} name={p.username} src={p.avatarUrl} presence="online" sub={p.where ?? 'მენიუში'}
                 tags={p.modLevel ? <LevelTag level={p.modLevel} /> : undefined} onClick={() => openCard(p.id, p.username)} />
             ))}
             {!all && b.online.length > 12 && <Button variant="secondary" onClick={() => setAll(true)}>ყველას ჩვენება ({b.online.length})</Button>}

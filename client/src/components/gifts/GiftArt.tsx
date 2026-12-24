@@ -1,3 +1,4 @@
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { useId } from 'react';
 import { themeOf } from './giftTheme';
 import './gifts.css';
@@ -23,12 +24,14 @@ export function GiftArt({ gift, size = 56, glow = true }: { gift: ArtGift; size?
 }
 
 /** A small round avatar for "from" lines. */
-export function MiniAvatar({ avatar, avatarUrl, size = 22 }: { avatar: string; avatarUrl?: string | null; size?: number }) {
+export function MiniAvatar({ avatar, avatarUrl, size = 22, pid }: { pid?: string | null; avatar: string; avatarUrl?: string | null; size?: number }) {
   return (
+    <OwnerRinged pid={pid} src={avatarUrl}>
     <span className="inline-flex items-center justify-center overflow-hidden rounded-full flex-shrink-0"
       style={{ width: size, height: size, background: 'linear-gradient(135deg, rgba(155,0,255,0.35), rgba(0,229,255,0.2))', fontSize: Math.round(size * 0.55) }}>
       {avatarUrl ? <img src={avatarUrl} alt="" className="w-full h-full object-cover" /> : <span aria-hidden>{avatar || '🙂'}</span>}
     </span>
+    </OwnerRinged>
   );
 }
 

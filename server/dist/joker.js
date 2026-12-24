@@ -65,7 +65,7 @@ function toPublic(match) {
             : null,
     };
 }
-function toListItem(match) {
+export function toListItem(match) {
     return {
         id: match.id, code: match.code, status: match.status,
         mode: match.settings.mode,

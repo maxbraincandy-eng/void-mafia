@@ -126,7 +126,7 @@ function LeaderboardRow({ entry, index }: LeaderboardRowProps) {
         {isTop3 ? config.label : rank}
       </div>
 
-      <Avatar
+      <Avatar pid={entry.playerId}
         avatar={entry.username.charAt(0).toUpperCase()}
         avatarUrl={entry.avatarUrl}
         size={isTop3 ? 38 : 30}

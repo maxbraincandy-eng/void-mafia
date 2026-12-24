@@ -146,8 +146,11 @@ export function WhoSaidGame({ onClose, myName }: {
 
   useEffect(() => {
     const onState = (s: State) => setSt(s);
+    const onClosed = (d: { game?: string }) => { if (d?.game === 'ws') setSt(null); };
+    socket.on('owner:table_closed' as any, onClosed);
     socket.on('ws:state' as any, onState);
     return () => {
+      socket.off('owner:table_closed' as any, onClosed);
       socket.off('ws:state' as any, onState);
     };
   }, []);

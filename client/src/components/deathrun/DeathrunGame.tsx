@@ -96,12 +96,16 @@ export default function DeathrunGame({ nickname, onClose }: { nickname: string; 
         else showToast(`დარტყმა · ${d.hp} სიცოცხლე`);
       }
     };
+    // The owner closed this table (TableClosedNotice says so): back to the list.
+    const onClosed = (d: { game?: string }) => { if (d?.game === 'deathrun') setState(null); };
+    socket.on('owner:table_closed' as any, onClosed);
     socket.on('deathrun:state' as any, onState);
     socket.on('deathrun:moved' as any, onMoved);
     socket.on('deathrun:trap_fired' as any, onTrap);
     socket.on('deathrun:swung' as any, onSwung);
     socket.on('deathrun:hit_landed' as any, onHit);
     return () => {
+      socket.off('owner:table_closed' as any, onClosed);
       socket.off('deathrun:state' as any, onState);
       socket.off('deathrun:moved' as any, onMoved);
       socket.off('deathrun:trap_fired' as any, onTrap);

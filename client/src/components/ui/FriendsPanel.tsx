@@ -1,3 +1,4 @@
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { emitWithAck } from '@/lib/socket';
@@ -118,6 +119,7 @@ export function FriendsPanel({ onLeave }: { onLeave?: () => void } = {}) {
             <div className="space-y-2">
               {pendingFriendRequests.map(req => (
                 <div key={req.id} className="flex items-center gap-2 p-2 rounded-xl border border-neon-pink/15 bg-neon-pink/5">
+                  <OwnerRinged pid={req.fromId} src={req.fromAvatarUrl}>
                   <div className="w-8 h-8 rounded-full overflow-hidden flex items-center justify-center text-base flex-shrink-0"
                     style={{ background: 'linear-gradient(135deg, rgba(255,0,128,0.4), rgba(138,43,226,0.4))', border: '1px solid rgba(138,43,226,0.3)' }}>
                     {req.fromAvatarUrl
@@ -125,6 +127,7 @@ export function FriendsPanel({ onLeave }: { onLeave?: () => void } = {}) {
                       : req.fromAvatar
                     }
                   </div>
+                  </OwnerRinged>
                   <span className="flex-1 text-sm text-white font-semibold truncate">{req.fromUsername}</span>
                   <button
                     onClick={() => accept(req.fromId)}
@@ -204,6 +207,7 @@ function FriendRow({ friend, onRemove, onLeave }: { friend: Friend; onRemove: (i
       className="flex items-center gap-2 px-2 py-1.5 rounded-xl hover:bg-white/4 transition-colors group cursor-pointer"
     >
       <div className="relative flex-shrink-0">
+        <OwnerRinged pid={friend.profileId} src={friend.avatarUrl}>
         <div className="w-8 h-8 rounded-full overflow-hidden flex items-center justify-center text-base flex-shrink-0"
           style={{ background: 'linear-gradient(135deg, rgba(255,0,128,0.4), rgba(138,43,226,0.4))', border: '1px solid rgba(138,43,226,0.3)' }}>
           {friend.avatarUrl
@@ -211,6 +215,7 @@ function FriendRow({ friend, onRemove, onLeave }: { friend: Friend; onRemove: (i
             : friend.avatar
           }
         </div>
+        </OwnerRinged>
         <div
           className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border border-void"
           style={{

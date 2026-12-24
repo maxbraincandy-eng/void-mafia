@@ -1,3 +1,4 @@
+import { CentredRing } from '@/components/ui/OwnerRing';
 import { useT } from '@/store/langStore';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -351,6 +352,7 @@ function SpeakerHero({ player, isMe, isAlly, speakerIndex, totalSpeakers, voice 
                   {player.avatar || initials}
                 </motion.div>
               )}
+              <CentredRing pid={player.profileId} src={player.avatarUrl} width={88} />
             </div>
           )}
         </div>
@@ -658,6 +660,7 @@ function PlayerCard({
                 {player.avatar || initials}
               </div>
             )}
+            {!dead && <CentredRing pid={player.profileId} src={player.avatarUrl} width="clamp(44px, 28%, 72px)" />}
           </div>
         )}
       </div>

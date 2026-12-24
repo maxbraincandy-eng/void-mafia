@@ -92,7 +92,7 @@ export function GiftMarket({ target, onClose }: { target: GiftTarget; onClose: (
 
           {/* header: whom it is for, and what you have */}
           <div className="flex items-center gap-2.5 px-4 pb-3 flex-shrink-0">
-            <MiniAvatar avatar={target.avatar ?? ''} avatarUrl={target.avatarUrl} size={38} />
+            <MiniAvatar pid={target.id} avatar={target.avatar ?? ''} avatarUrl={target.avatarUrl} size={38} />
             <div className="flex-1 min-w-0">
               <p className="font-mono text-[11px] tracking-[0.08em] text-amber-300/70 whitespace-nowrap">🎁 საჩუქარი</p>
               <p className="font-display font-bold text-white text-[16px] truncate">{target.name}</p>

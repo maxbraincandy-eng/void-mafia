@@ -1,3 +1,4 @@
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useSocialStore, type DmToast } from '@/store/socialStore';
@@ -63,7 +64,9 @@ export function DmPopup() {
       style={{ top: 'calc(env(safe-area-inset-top, 0px) + 8px)', zIndex: 2147483400, maxWidth: 420, background: 'rgba(14,9,32,0.98)', border: '1px solid rgba(168,85,247,0.55)', boxShadow: '0 10px 34px rgba(0,0,0,0.65)' }}>
       <div className="flex items-center gap-2.5 p-2.5">
         <button type="button" onClick={() => { const id = shown.senderUserId; close(); openDmWith(id); }} className="flex items-center gap-2.5 min-w-0 flex-1 text-left" style={{ minHeight: 44 }}>
+          <OwnerRinged pid={shown.senderUserId} src={null}>
           <span className="w-10 h-10 rounded-full flex items-center justify-center text-xl flex-shrink-0" style={{ background: 'linear-gradient(135deg, #ff0080, #8a2be2)' }}>{shown.senderAvatar}</span>
+          </OwnerRinged>
           <span className="min-w-0">
             <span className="block font-display text-[14px] font-bold text-white truncate">{shown.senderUsername} <span className="font-normal text-white/50 text-[12px]">მოგწერა</span></span>
             <span className="block text-[13px] text-white/75 truncate">{shown.preview}</span>

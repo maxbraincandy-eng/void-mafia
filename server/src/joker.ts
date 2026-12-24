@@ -83,7 +83,7 @@ function toPublic(match: JokerMatch) {
   };
 }
 
-function toListItem(match: JokerMatch) {
+export function toListItem(match: JokerMatch) {
   return {
     id: match.id, code: match.code, status: match.status,
     mode: match.settings.mode,

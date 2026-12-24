@@ -57,7 +57,7 @@ export function ProfileModal({ profileId, onClose }: { profileId: string; onClos
       ) : (
         <div className="space-y-4">
           <div className="flex flex-col items-center gap-2 text-center">
-            <Avatar avatar={profile.avatar} avatarUrl={profile.avatarUrl} size={72} />
+            <Avatar pid={profile.id} avatar={profile.avatar} avatarUrl={profile.avatarUrl} size={72} />
             <h3 className="font-display font-bold text-white text-xl">{profile.username}</h3>
             <span
               className="font-mono text-[12px] uppercase tracking-wider px-2.5 py-1 rounded-full border"

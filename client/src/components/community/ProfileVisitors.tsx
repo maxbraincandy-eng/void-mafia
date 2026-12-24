@@ -75,7 +75,7 @@ export function ProfileVisitors() {
             <div className="flex flex-col gap-1">
               {visitors.map(v => (
                 <div key={v.id} className="flex items-center gap-2.5 px-2 py-1.5 rounded-xl" style={{ background: 'rgba(255,255,255,0.02)' }}>
-                  <Avatar avatar={v.avatar ?? '?'} avatarUrl={v.avatarUrl} size={30} />
+                  <Avatar pid={v.id} avatar={v.avatar ?? '?'} avatarUrl={v.avatarUrl} size={30} />
                   <div className="min-w-0 flex-1">
                     <PlayerName profileId={v.id} name={v.username} className="font-display font-bold text-white truncate" style={{ fontSize: 12.5 }} />
                     <p className="font-mono text-white/28" style={{ fontSize: 10.5 }}>

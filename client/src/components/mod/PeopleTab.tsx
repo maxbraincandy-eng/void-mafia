@@ -39,7 +39,7 @@ export function PeopleTab() {
                 <div className="mx-list" data-testid="mx-people">
                   <p className="mx-note">{rows.length} მოთამაშე</p>
                   {rows.slice(0, shown).map(p => (
-                    <PersonRow key={p.id} name={p.username} src={p.avatarUrl} presence={p.isOnline ? 'online' : 'offline'}
+                    <PersonRow pid={p.id} key={p.id} name={p.username} src={p.avatarUrl} presence={p.isOnline ? 'online' : 'offline'}
                       sub={`${p.publicId != null ? `#${p.publicId} · ` : ''}დონე ${p.level ?? 1} · ${p.stats.gamesPlayed} თამაში`}
                       tags={p.isModerator || p.playerStatus === 'in_game' || p.playerStatus === 'spectating' ? <>
                         <LevelTag level={p.moderatorLevel} />

@@ -1,3 +1,4 @@
+import { Ring, useOwnerRing } from '@/components/ui/OwnerRing';
 import { isGifUrl } from '@/lib/gifUrl';
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
@@ -446,10 +447,12 @@ function Preview({ line, lang }: { line: string; lang: DmLang }) {
   );
 }
 
-function Face({ url, emoji, size, tone, ring }: { url?: string | null; emoji: string; size?: 'xs' | 'lg' | 'xl'; tone?: 'online' | 'game'; ring?: boolean }) {
+function Face({ url, emoji, size, tone, ring, pid }: { pid?: string | null; url?: string | null; emoji: string; size?: 'xs' | 'lg' | 'xl'; tone?: 'online' | 'game'; ring?: boolean }) {
+  const owner = useOwnerRing(pid, url);
   return (
     <span className="dm-ava" data-size={size} data-ring={ring || undefined}>
       <span>{url ? <img src={url} alt="" /> : emoji}</span>
+      {owner && <Ring colour={owner} />}
       {tone && <i data-tone={tone} data-testid="dm-online-dot" />}
     </span>
   );
@@ -1100,7 +1103,7 @@ export function DmPanel() {
                     aria-label={L.profile(activeUsername)}
                     data-testid="dm-peer"
                   >
-                    <Face url={activeAvatarUrl} emoji={activeAvatar || '👤'} tone={presenceTone(peerPresence)} />
+                    <Face pid={activeOtherProfileId} url={activeAvatarUrl} emoji={activeAvatar || '👤'} tone={presenceTone(peerPresence)} />
                     <span className="dm-peer-text">
                       <span className="dm-name dm-peer-name"><PlayerName profileId={activeOtherProfileId} name={activeUsername} /></span>
                       <span className="dm-status" data-tone={statusTone} data-testid="dm-status">{statusText}</span>
@@ -1189,7 +1192,7 @@ export function DmPanel() {
                             onClick={() => openProfile(conv.otherUserId)}
                             aria-label={L.profile(conv.otherUsername)}
                           >
-                            <Face url={conv.otherAvatarUrl} emoji={conv.otherAvatar} size="lg" ring={hasUnread} tone={presenceTone(listPresence[conv.otherUserId])} />
+                            <Face pid={conv.otherUserId} url={conv.otherAvatarUrl} emoji={conv.otherAvatar} size="lg" ring={hasUnread} tone={presenceTone(listPresence[conv.otherUserId])} />
                           </button>
                           <button
                             type="button"
@@ -1230,7 +1233,7 @@ export function DmPanel() {
                     errorState(msgError, () => void openConversation(activeConvId, activeUsername, activeAvatar, activeOtherProfileId, activeAvatarUrl))
                   ) : messages.length === 0 ? (
                     <div className="dm-state">
-                      <Face url={activeAvatarUrl} emoji={activeAvatar} size="xl" />
+                      <Face pid={activeOtherProfileId} url={activeAvatarUrl} emoji={activeAvatar} size="xl" />
                       <span className="dm-name" style={{ fontSize: 18, fontWeight: 800 }}><PlayerName profileId={activeOtherProfileId} name={activeUsername} /></span>
                       <small>{t.dmPanel.writeFirst}</small>
                     </div>
@@ -1264,7 +1267,7 @@ export function DmPanel() {
                             {/* Peer avatar — once per group, bottom-aligned (Messenger style) */}
                             {!isMe && (
                               <div className="dm-gutter">
-                                {groupEnd && <Face url={activeAvatarUrl} emoji={activeAvatar} size="xs" />}
+                                {groupEnd && <Face pid={activeOtherProfileId} url={activeAvatarUrl} emoji={activeAvatar} size="xs" />}
                               </div>
                             )}
                             {/* Bubble wrapper — double-tap ❤️, long-press picker, swipe-right reply */}
@@ -1438,7 +1441,7 @@ export function DmPanel() {
                   <AnimatePresence>
                     {otherTyping && (
                       <motion.div {...pop} className="dm-typing" data-testid="dm-typing">
-                        <Face url={activeAvatarUrl} emoji={activeAvatar} size="xs" />
+                        <Face pid={activeOtherProfileId} url={activeAvatarUrl} emoji={activeAvatar} size="xs" />
                         <div><i /><i /><i /></div>
                       </motion.div>
                     )}

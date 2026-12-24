@@ -44,7 +44,7 @@ export function QuickPersonCard({ p, kick = true }: { p: Person; kick?: boolean 
   ].filter(Boolean);
   return (
     <div className="mx-card" data-testid="modq-person">
-      <PersonRow name={p.username} src={p.avatarUrl} presence={p.online ? 'online' : 'offline'} tags={tags.length ? tags : undefined}
+      <PersonRow pid={p.id} name={p.username} src={p.avatarUrl} presence={p.online ? 'online' : 'offline'} tags={tags.length ? tags : undefined}
         sub={`${p.publicId != null ? `#${p.publicId} · ` : ''}დონე ${p.level}`} onClick={() => openCard(p.id, p.username)} testId="mx-person-open" />
       {p.actable && !p.banned && <SanctionButtons targetId={p.id} name={p.username} kick={kick && p.online} muted={p.muted} />}
     </div>

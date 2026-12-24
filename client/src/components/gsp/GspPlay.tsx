@@ -27,7 +27,7 @@ export function Chip({ p, on, mark, onClick, disabled, testId, dim, size = 40, n
     <button onClick={onClick} disabled={disabled || !onClick} data-testid={testId} data-alive={p.alive ? '1' : '0'} data-silenced={p.silenced ? '1' : '0'} aria-pressed={on}
       className="relative flex flex-col items-center active:scale-95 transition-transform"
       style={{ width: 80, padding: '8px 4px 6px', borderRadius: 16, opacity: dim || !p.connected ? 0.55 : 1, background: on ? '#fff0c2' : night ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.9)', border: `2.5px solid ${on ? C.orange : 'rgba(43,29,14,.14)'}`, boxShadow: on ? '0 0 0 3px rgba(255,159,28,.35)' : '0 2px 0 rgba(43,29,14,.1)', transition: 'background .2s, border-color .2s' }}>
-      <span style={{ filter: ghost ? 'grayscale(1) brightness(.8)' : undefined, display: 'flex' }}><PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={size} /></span>
+      <span style={{ filter: ghost ? 'grayscale(1) brightness(.8)' : undefined, display: 'flex' }}><PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={size} /></span>
       <span className="font-display font-bold truncate w-full text-center" style={{ fontSize: 12, marginTop: 3, color: night && !on ? '#fff' : ghost ? C.mute : C.ink, textDecoration: ghost ? 'line-through' : undefined }}><TableName userId={p.userId} name={p.nickname} /></span>
       {mark && <span className="absolute" style={{ right: 3, top: 2, fontSize: 14 }}>{mark}</span>}
       {p.silenced && !ghost && <span className="absolute" style={{ left: 3, top: 2, fontSize: 15 }} data-testid="gsp-silenced-mark" title={S.heardBy}>🤐</span>}
@@ -396,7 +396,7 @@ export function Expel({ room, stateAt, canPlay }: { room: GspState; stateAt: num
         <p className="font-display font-black" style={{ fontSize: 21, margin: 0, ...white }}>🚪 {e.id ? S.expelTitle : S.expelNone}</p>
         {p && (
           <div className="flex flex-col items-center" style={{ gap: 8, animation: 'gspPop .5s both' }}>
-            <span style={{ display: 'flex', filter: shown && !e.gossiper ? 'grayscale(.6)' : undefined, transition: 'filter .6s' }}><PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={84} /></span>
+            <span style={{ display: 'flex', filter: shown && !e.gossiper ? 'grayscale(.6)' : undefined, transition: 'filter .6s' }}><PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={84} /></span>
             <p className="font-display font-black" style={{ fontSize: 22, margin: 0, ...white }}><TableName userId={p.userId} name={p.nickname} /></p>
             {shown
               ? <p className="font-display font-black" data-testid="gsp-verdict" style={{ fontSize: 24, margin: 0, padding: '8px 18px', borderRadius: 18, color: e.gossiper ? '#7a0f2b' : C.ink, background: e.gossiper ? '#ffd3de' : '#fffdf2', border: `3px solid ${e.gossiper ? '#ff5d8f' : '#c9bfa6'}`, animation: 'gspPop .5s both' }}>{e.gossiper ? S.expelGossiper : S.expelInnocent}</p>

@@ -2,6 +2,7 @@
  * Shared visual primitives for the Community Hub.
  * Purple/cyan neon theme — visually distinct from Mafia game-room red/danger styling.
  */
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { ReactNode, useEffect, useRef } from 'react';
 import { useMentions, MentionPicker } from '@/components/community/MentionPicker';
 import { useLiveStore } from '@/store/liveStore';
@@ -139,8 +140,10 @@ export function ModalShell({
  * be two things to squint at.
  */
 export function Avatar({
-  avatar, avatarUrl, size = 36, userId, story, onLiveClick,
+  avatar, avatarUrl, size = 36, userId, story, onLiveClick, pid,
 }: {
+  /** Whose face, for an owner's ring — without asking for their live status as `userId` does. */
+  pid?: string | null;
   avatar: string;
   avatarUrl: string | null;
   size?: number;
@@ -175,7 +178,7 @@ export function Avatar({
     </div>
   );
 
-  if (!isLive && !story) return face;
+  if (!isLive && !story) return <OwnerRinged pid={pid ?? userId} src={avatarUrl}>{face}</OwnerRinged>;
 
   return (
     <span
@@ -201,7 +204,7 @@ export function Avatar({
       {/* A gap between the ring and the face, so the ring reads as a ring
           rather than as a thick coloured border on the picture. */}
       <span style={{ borderRadius: '50%', padding: 1.5, background: '#0d0a1a', display: 'inline-flex' }}>
-        {face}
+        <OwnerRinged pid={pid ?? userId} src={avatarUrl}>{face}</OwnerRinged>
       </span>
 
       {/* The pill overlaps the lower edge, which is where a viewer's eye

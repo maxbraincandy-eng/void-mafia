@@ -22,7 +22,7 @@ function Row({ r, mine, scope }: { r: YBoardRow; mine: boolean; scope: Scope }) 
       border: `1px solid ${r.rank === 1 ? 'rgba(255,210,74,0.65)' : mine ? 'rgba(61,139,255,0.55)' : C.line}`,
     }}>
       <span className="font-display font-black" style={{ fontSize: 16, width: 26, textAlign: 'center', color: r.rank === 1 ? C.gold : C.mute }}>{r.rank}</span>
-      <PlayerAvatar name={r.username} avatar={r.avatar} avatarUrl={r.avatarUrl} size={34} />
+      <PlayerAvatar pid={r.userId} name={r.username} avatar={r.avatar} avatarUrl={r.avatarUrl} size={34} />
       <div className="flex-1 min-w-0">
         <p className="flex items-center font-display font-bold" style={{ fontSize: 14, margin: 0, gap: 6 }}>
           <span className="truncate">{r.username}</span>

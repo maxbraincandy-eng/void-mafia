@@ -699,4 +699,6 @@ export declare function endLastWords(matchId: string, byUserId: string | null): 
 export declare function endGame(matchId: string, byUserId: string): XmMatch | null;
 export declare function rematch(matchId: string, byUserId: string): XmMatch | null;
 export declare function getSafeState(m: XmMatch, viewerUserId: string): XmSafeState;
+/** The owner closed the table (liveTables.ts): it is gone and nobody is tied to it. */
+export declare function removeMatch(id: string): void;
 //# sourceMappingURL=sxvaMafiaService.d.ts.map

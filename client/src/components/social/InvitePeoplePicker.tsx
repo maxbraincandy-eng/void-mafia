@@ -1,3 +1,4 @@
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { useEffect, useState } from 'react';
 import { emitWithAck } from '@/lib/socket';
 import type { Friend, Res } from '@/types/index';
@@ -85,9 +86,11 @@ export function InvitePeoplePicker({
           <div key={p.profileId} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 8, borderRadius: 12, background: 'rgba(255,255,255,.03)', border: '1px solid rgba(255,255,255,.06)' }}>
             {/* A green dot on whoever is online right now: they come first in the list, and the dot says why. */}
             <div style={{ position: 'relative', width: 30, height: 30, flexShrink: 0 }}>
+              <OwnerRinged pid={p.profileId} src={p.avatarUrl}>
               <div style={{ width: 30, height: 30, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(155,0,255,.15)', border: `1px solid ${p.isOnline ? 'rgba(0,255,136,.45)' : 'rgba(155,0,255,.25)'}`, fontSize: 14, overflow: 'hidden' }}>
                 {p.avatarUrl ? <img src={p.avatarUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : p.avatar}
               </div>
+              </OwnerRinged>
               {p.isOnline && <span aria-hidden style={{ position: 'absolute', right: -1, bottom: -1, width: 10, height: 10, borderRadius: '50%', background: '#00ff88', border: '2px solid rgba(8,3,22,.99)', boxShadow: '0 0 6px rgba(0,255,136,.8)' }} />}
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>

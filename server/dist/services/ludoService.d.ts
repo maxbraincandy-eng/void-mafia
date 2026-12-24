@@ -97,4 +97,6 @@ export declare function doLeave(socketId: string): {
 };
 export declare function addChat(matchId: string, socketId: string, text: string): LudoChatMsg;
 export declare function cleanupSocket(socketId: string): LudoMatch | null;
+/** The owner closed the table (liveTables.ts): it is gone and nobody is tied to it. */
+export declare function removeMatch(id: string): void;
 //# sourceMappingURL=ludoService.d.ts.map

@@ -45,7 +45,7 @@ function canTakeHost(m: WWWMatchPublic, userId: string): boolean {
 function Face({ p, size, onPick, isHost }: { p: WWWPlayer; size: number; onPick: Pick; isHost?: boolean }) {
   return (
     <button type="button" onClick={() => onPick(p.userId)} aria-label={p.nickname} className="relative vmk-hit flex-shrink-0 active:scale-90 transition-transform" style={{ borderRadius: '50%', lineHeight: 0 }}>
-      <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={size} dim={!p.connected} />
+      <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={size} dim={!p.connected} />
       {isHost && <span className="absolute" style={{ top: -5, right: -5 }}><CrownIcon size={11} /></span>}
     </button>
   );
@@ -205,7 +205,7 @@ function TeamPanel({
           return (
             <button type="button" key={uid} onClick={() => onPick(uid)} className="w-full flex items-center gap-1.5 text-left vmk-hit py-0.5 active:opacity-70">
               <span className="flex-shrink-0 transition-all" style={{ borderRadius: '50%', lineHeight: 0, boxShadow: (isSpeaking && p.connected) ? '0 0 0 2px #22c55e' : 'none' }}>
-                <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={20} dim={!p.connected} />
+                <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={20} dim={!p.connected} />
               </span>
               <span
                 className="font-mono text-[12px] truncate"
@@ -287,7 +287,7 @@ function WaitingScreen({
         onSwitchTeam={myTeam ? () => onSetRole(myTeam === 'team_a' ? 'team_b' : 'team_a') : undefined}
         intro={(
           <button type="button" onClick={() => host && onPick(host.userId)} className="w-full text-left rounded-2xl px-4 py-3 min-h-[56px] flex items-center gap-2.5 active:scale-[0.99] transition-transform" style={{ background: 'rgba(168,85,247,0.08)', border: `1px solid ${ACCENT}30` }}>
-            {host ? <PlayerAvatar name={host.nickname} avatar={host.avatar} avatarUrl={host.avatarUrl} frame={host.frame} size={30} dim={!host.connected} /> : <span style={{ fontSize: 18 }}>🎙️</span>}
+            {host ? <PlayerAvatar pid={host.userId} name={host.nickname} avatar={host.avatar} avatarUrl={host.avatarUrl} frame={host.frame} size={30} dim={!host.connected} /> : <span style={{ fontSize: 18 }}>🎙️</span>}
             <div className="min-w-0">
               <p className="flex items-center gap-1.5 font-mono text-[12px] uppercase tracking-widest" style={{ color: ACCENT }}>{t.wwwGame.host}<CrownIcon size={12} /></p>
               <p className="font-mono text-[13px] text-white/75 truncate">{host ? <TableName userId={host.userId} name={host.nickname} /> : '—'}{match.hostId === myId ? ` ${t.wwwGame.youParen}` : ''}</p>

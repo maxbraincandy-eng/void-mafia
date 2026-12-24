@@ -31,7 +31,7 @@ export function Results({ room, meId, isHost, spectator, onAgain, onLobby, onExi
               <Panel key={p.userId} tone={win ? 'green' : undefined} style={{ padding: '6px 10px', opacity: p.alive ? 1 : 0.8 }} testId={`mfn-final-${p.no}`}>
                 <div className="flex items-center" style={{ gap: 10 }}>
                   <span className="font-mono font-bold" style={{ width: 22, textAlign: 'center', color: C.gold }}>{p.no}</span>
-                  <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
+                  <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={32} />
                   <span className="font-display font-bold flex-1 min-w-0 truncate" style={{ fontSize: 14 }}><TableName userId={p.userId} name={p.nickname} />{p.userId === meId ? S.you : ''}</span>
                   {win && <span aria-hidden>🏆</span>}
                   <Chip color={ROLE[r].color}><RoleIcon role={r} size={16} />{ROLE[r].name}</Chip>

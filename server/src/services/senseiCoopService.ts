@@ -392,3 +392,6 @@ export function publicView(r: Room, now: number = Date.now()): RoomView {
     spectators: visibleWatchers(r.spectators).map(w => ({ userId: w.userId, nickname: w.nickname, avatar: w.avatar, avatarUrl: w.avatarUrl, frame: w.frame })),
   };
 }
+
+/** The owner closed the table (liveTables.ts): it is gone and nobody is tied to it. */
+export function removeMatch(id: string): void { const r = rooms.get(id); if (r) closeRoom(r); }

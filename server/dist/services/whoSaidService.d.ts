@@ -186,4 +186,6 @@ export declare function recipients(m: WhoSaidMatch): WhoSaidPlayer[];
 export declare function __reset(): void;
 /** Every table, for the sweeper that brings finished games back to the lobby. */
 export declare const allMatches: () => WhoSaidMatch[];
+/** The owner closed the table (liveTables.ts): it is gone and nobody is tied to it. */
+export declare function removeMatch(id: string): void;
 //# sourceMappingURL=whoSaidService.d.ts.map

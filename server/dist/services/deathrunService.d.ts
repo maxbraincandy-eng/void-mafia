@@ -149,4 +149,6 @@ export declare function getState(m: DrMatch): {
     }[];
 };
 export type DrState = ReturnType<typeof getState>;
+/** The owner closed the table (liveTables.ts): it is gone and nobody is tied to it. */
+export declare function removeMatch(id: string): void;
 //# sourceMappingURL=deathrunService.d.ts.map

@@ -25,7 +25,7 @@ export function Chip({ p, on, mark, onClick, disabled, testId, dim, size = 40 }:
     <button onClick={onClick} disabled={disabled || !onClick} data-testid={testId} data-alive={p.alive ? '1' : '0'} aria-pressed={on}
       className="relative flex flex-col items-center active:scale-95 transition-transform"
       style={{ width: 80, padding: '8px 4px 6px', borderRadius: 16, opacity: dim || !p.connected ? 0.5 : 1, background: on ? 'rgba(217,43,67,.22)' : 'rgba(234,223,206,.05)', border: `2px solid ${on ? GLOW : 'rgba(234,223,206,.12)'}`, boxShadow: on ? '0 0 18px rgba(255,42,61,.45)' : undefined, transition: 'background .2s, border-color .2s' }}>
-      <span style={{ filter: ghost ? 'grayscale(1) brightness(.6)' : undefined, display: 'flex' }}><PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={size} /></span>
+      <span style={{ filter: ghost ? 'grayscale(1) brightness(.6)' : undefined, display: 'flex' }}><PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={size} /></span>
       <span className="font-display font-bold truncate w-full text-center" style={{ fontSize: 12, marginTop: 3, color: ghost ? C.mute : BONE, textDecoration: ghost ? 'line-through' : undefined }}><TableName userId={p.userId} name={p.nickname} /></span>
       {mark && <span className="absolute" style={{ right: 3, top: 2, fontSize: 14 }}>{mark}</span>}
       {ghost && <span className="absolute" style={{ left: 3, top: 2, fontSize: 14 }} data-testid="one-ghost-mark">{p.out?.possessed ? '😈' : '👻'}</span>}
@@ -391,7 +391,7 @@ export function Expel({ room, stateAt, canPlay }: { room: OneState; stateAt: num
         <p className="font-display font-black" style={{ fontSize: 20, margin: 0, color: GLOW }}>⛧ {S.expelTitle}</p>
         {who ? (
           <div className="flex flex-col items-center" style={{ gap: 6, animation: 'azPop .6s .2s both' }} data-testid="one-expelled">
-            <div style={{ animation: e.possessed ? 'azShake .6s 1.4s 2' : undefined, filter: 'grayscale(.4)' }}><PlayerAvatar name={who.nickname} avatar={who.avatar} avatarUrl={who.avatarUrl} frame={who.frame} size={92} /></div>
+            <div style={{ animation: e.possessed ? 'azShake .6s 1.4s 2' : undefined, filter: 'grayscale(.4)' }}><PlayerAvatar pid={who.userId} name={who.nickname} avatar={who.avatar} avatarUrl={who.avatarUrl} frame={who.frame} size={92} /></div>
             <span className="font-display font-black" style={{ fontSize: 16, color: BONE }}><TableName userId={who.userId} name={who.nickname} /></span>
             <span className="font-mono" style={{ fontSize: 12, color: C.mute }}>{S.expelWho(nm(who.userId))}</span>
           </div>

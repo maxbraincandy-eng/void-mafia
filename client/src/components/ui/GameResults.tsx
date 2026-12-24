@@ -55,7 +55,7 @@ export function GameResults({ title, accent, rows, highlights, mine, isHost, onR
           return (
             <div key={r.userId} className="flex flex-col items-center" style={{ flex: 1, minWidth: 0, maxWidth: 130, cursor: onPick ? 'pointer' : undefined }} onClick={onPick ? () => onPick(r.userId) : undefined} data-testid="results-row" data-place={p}>
               <span style={{ fontSize: big ? 26 : 20 }}>{MEDAL[p - 1] ?? p}</span>
-              <PlayerAvatar name={r.name} avatar={r.avatar} avatarUrl={r.avatarUrl} frame={r.frame} size={big ? 68 : 54} />
+              <PlayerAvatar pid={r.userId} name={r.name} avatar={r.avatar} avatarUrl={r.avatarUrl} frame={r.frame} size={big ? 68 : 54} />
               <p className="font-display font-bold truncate w-full text-center" style={{ fontSize: 13, margin: '4px 0 0', color: r.userId === mine ? accent : '#fff' }}><TableName userId={r.userId} name={r.name} />{r.userId === mine ? ' · შენ' : ''}</p>
               {r.score != null && <p className="font-mono" style={{ fontSize: 12, margin: 0, color: accent }}>{r.score}</p>}
               {r.extra && <p className="font-mono text-center" style={{ fontSize: 11, margin: 0, color: 'rgba(255,255,255,.7)' }}>{r.extra}</p>}
@@ -69,7 +69,7 @@ export function GameResults({ title, accent, rows, highlights, mine, isHost, onR
           {rest.map(r => (
             <div key={r.userId} className="flex items-center" style={{ gap: 8, padding: '8px 12px', minHeight: 44, borderRadius: 14, background: r.userId === mine ? `${accent}26` : 'rgba(255,255,255,.06)', border: `1px solid ${r.userId === mine ? accent : 'rgba(255,255,255,.1)'}`, cursor: onPick ? 'pointer' : undefined }} onClick={onPick ? () => onPick(r.userId) : undefined} data-testid="results-row" data-place={r.place}>
               <span className="font-display font-black text-center" style={{ width: 24, fontSize: 14, color: 'rgba(255,255,255,.7)' }}>{r.place}</span>
-              <PlayerAvatar name={r.name} avatar={r.avatar} avatarUrl={r.avatarUrl} frame={r.frame} size={28} />
+              <PlayerAvatar pid={r.userId} name={r.name} avatar={r.avatar} avatarUrl={r.avatarUrl} frame={r.frame} size={28} />
               <div className="flex-1 min-w-0">
                 <p className="font-display font-bold truncate" style={{ fontSize: 14, margin: 0, color: '#fff' }}><TableName userId={r.userId} name={r.name} />{r.userId === mine ? ' · შენ' : ''}</p>
                 {r.extra && <p className="font-mono truncate" style={{ fontSize: 11, margin: 0, color: 'rgba(255,255,255,.7)' }}>{r.extra}</p>}

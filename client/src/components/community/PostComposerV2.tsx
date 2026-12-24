@@ -330,7 +330,7 @@ export function PostComposerV2({ onClose }: { onClose: () => void }) {
             {isAnonymous ? (
               <div className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 text-base" style={{ background: 'rgba(155,0,255,0.2)', border: '1px solid rgba(155,0,255,0.4)' }}>🕵</div>
             ) : (
-              <Avatar avatar={profile?.avatar ?? '?'} avatarUrl={profile?.avatarUrl ?? null} size={36} />
+              <Avatar pid={profile?.id} avatar={profile?.avatar ?? '?'} avatarUrl={profile?.avatarUrl ?? null} size={36} />
             )}
             <div className="flex-1 min-w-0">
               <TextArea value={content} onChange={setContent} placeholder={t.community.feed.composerPh} maxLength={limits.postChars} rows={3} mentions={!isAnonymous} />
@@ -466,7 +466,7 @@ export function PostComposerV2({ onClose }: { onClose: () => void }) {
                 {isAnonymous ? (
                   <div className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 text-base" style={{ background: 'rgba(155,0,255,0.2)', border: '1px solid rgba(155,0,255,0.4)' }}>🕵</div>
                 ) : (
-                  <Avatar avatar={profile?.avatar ?? '?'} avatarUrl={profile?.avatarUrl ?? null} size={36} />
+                  <Avatar pid={profile?.id} avatar={profile?.avatar ?? '?'} avatarUrl={profile?.avatarUrl ?? null} size={36} />
                 )}
                 <div className="flex-1 min-w-0">
                   <TextArea value={content} onChange={setContent} placeholder="დაამატე წარწერა (არასავალდებულო)…" maxLength={500} rows={2} mentions={!isAnonymous} />

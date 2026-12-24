@@ -548,3 +548,9 @@ export function addChat(matchId: string, socketId: string, text: string): LudoCh
 export function cleanupSocket(socketId: string): LudoMatch | null {
   return doLeave(socketId).match;
 }
+
+/** The owner closed the table (liveTables.ts): it is gone and nobody is tied to it. */
+export function removeMatch(id: string): void {
+  matchStore.delete(id);
+  for (const [sid, mid] of socketIndex) if (mid === id) socketIndex.delete(sid);
+}

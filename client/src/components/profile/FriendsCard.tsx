@@ -1,3 +1,4 @@
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { useCallback, useEffect, useState } from 'react';
 import { Modal } from '@/components/ui/kit';
 import { FriendsPanel } from '@/components/ui/FriendsPanel';
@@ -10,10 +11,12 @@ interface Suggestion { profileId: string; username: string; avatar: string; avat
 
 export const isOnlineFriend = (f: Friend): boolean => f.isOnline || (!!f.playerStatus && f.playerStatus !== 'offline');
 
-function Face({ avatar, avatarUrl, size = 44, online }: { avatar: string; avatarUrl?: string | null; size?: number; online?: boolean }) {
+function Face({ pid, avatar, avatarUrl, size = 44, online }: { pid?: string | null; avatar: string; avatarUrl?: string | null; size?: number; online?: boolean }) {
   return (
     <span style={{ position: 'relative', flexShrink: 0 }}>
+      <OwnerRinged pid={pid} src={avatarUrl}>
       <span className="pf-av" style={{ width: size, height: size, fontSize: size * 0.48 }}>{avatarUrl ? <img src={avatarUrl} alt="" /> : avatar}</span>
+      </OwnerRinged>
       {online && <span aria-label="ონლაინ" style={{ position: 'absolute', right: -1, bottom: -1, width: 12, height: 12, borderRadius: 99, background: 'var(--vm-success, #34e0a1)', border: '2px solid var(--vm-bg-page, #0a0520)' }} />}
     </span>
   );
@@ -63,7 +66,7 @@ export function FriendsCard({ onCount }: { onCount?: (n: number) => void }) {
 
       {requests.slice(0, 2).map(r => (
         <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }} data-testid="pf-request">
-          <Face avatar={r.fromAvatar} avatarUrl={r.fromAvatarUrl ?? null} size={40} />
+          <Face pid={r.fromId} avatar={r.fromAvatar} avatarUrl={r.fromAvatarUrl ?? null} size={40} />
           <span className="pf-grow"><span className="pf-t" style={{ fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.fromUsername}</span><span className="pf-s">მოთხოვნა</span></span>
           <button type="button" className="pf-btn" data-v="accent" style={{ minHeight: 44 }} onClick={() => answer(r.fromId, true)}>მიღება</button>
           <button type="button" className="pf-ibtn" aria-label="უარყოფა" onClick={() => answer(r.fromId, false)}>✕</button>
@@ -75,7 +78,7 @@ export function FriendsCard({ onCount }: { onCount?: (n: number) => void }) {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 4, marginBottom: 12 }}>
           {sorted.slice(0, 5).map(f => (
             <button key={f.profileId} type="button" className="pf-press" onClick={() => openProfile(f.profileId)} style={{ minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-              <Face avatar={f.avatar} avatarUrl={f.avatarUrl} size={46} online={isOnlineFriend(f)} />
+              <Face pid={f.profileId} avatar={f.avatar} avatarUrl={f.avatarUrl} size={46} online={isOnlineFriend(f)} />
               <span className="pf-s" style={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11 }}>{f.username}</span>
             </button>
           ))}
@@ -104,7 +107,7 @@ export function FriendsCard({ onCount }: { onCount?: (n: number) => void }) {
           {suggestions?.map(s => (
             <div key={s.profileId} data-testid="pf-suggestion" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', borderBottom: '1px solid var(--vm-hairline, rgba(255,255,255,.07))' }}>
               <button type="button" onClick={() => { close(); openProfile(s.profileId); }} style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0, textAlign: 'left', minHeight: 48 }}>
-                <Face avatar={s.avatar} avatarUrl={s.avatarUrl} />
+                <Face pid={s.profileId} avatar={s.avatar} avatarUrl={s.avatarUrl} />
                 <span className="pf-grow">
                   <span className="pf-t" style={{ fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.username}</span>
                   <span className="pf-s">{suggestionReason(s)}</span>

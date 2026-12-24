@@ -59,7 +59,7 @@ function Content({ detail, extra }: { detail: ModPlayerDetail; extra: Extra }) {
   return (
     <>
       <div className="mx-row" style={{ border: 0, background: 'transparent', padding: 0 }}>
-        <Avatar name={p.username} src={p.avatarUrl ?? undefined} size={56} presence={extra.online ? 'online' : 'offline'} />
+        <Avatar pid={p.id} name={p.username} src={p.avatarUrl ?? undefined} size={56} presence={extra.online ? 'online' : 'offline'} />
         <span className="mx-grow">
           <span className="mx-sub" data-testid="mx-where">{extra.online ? (extra.where ? `ახლა: ${extra.where}` : 'ონლაინ') : p.lastSeenAt ? `ოფლაინ · ${ago(p.lastSeenAt)}` : 'ოფლაინ'}</span>
           <span className="mx-sub">{p.publicId != null ? `#${p.publicId} · ` : ''}დონე {p.level ?? 1}{p.joinedAt ? ` · შემოვიდა ${fmtDate(p.joinedAt).slice(0, 10)}` : ''}</span>

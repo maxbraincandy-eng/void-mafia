@@ -1,3 +1,4 @@
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { emitWithAck } from '@/lib/socket';
 import { useAuthStore } from '@/store/authStore';
@@ -132,9 +133,11 @@ export function MentionPicker({ m }: { m: ReturnType<typeof useMentions> }) {
           className="w-full flex items-center gap-2 px-2.5 py-2 text-left"
           style={{ background: i === m.active ? 'rgba(192,132,252,0.15)' : 'transparent', minHeight: 36 }}
         >
+          <OwnerRinged pid={c.id} src={c.avatarUrl}>
           <span className="relative w-7 h-7 rounded-full overflow-hidden bg-white/10 flex items-center justify-center text-sm shrink-0">
             {c.avatarUrl ? <img src={c.avatarUrl} alt="" className="w-full h-full object-cover" /> : c.avatar}
           </span>
+          </OwnerRinged>
           <span className="font-mono text-xs text-white/90 truncate flex-1">{c.username}</span>
           {c.online && <span className="w-2 h-2 rounded-full shrink-0" style={{ background: '#22c55e' }} />}
         </button>

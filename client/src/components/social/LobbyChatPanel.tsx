@@ -1,3 +1,4 @@
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSocialStore } from '@/store/socialStore';
@@ -6,7 +7,7 @@ import { emitWithAck } from '@/lib/socket';
 import type { LobbyMessage, Res } from '@/types/index';
 import { getNameColorById, nameColorGlow } from '@/constants/cosmetics';
 
-function AvatarBubble({ avatar, avatarUrl, size = 28 }: { avatar: string; avatarUrl?: string | null; size?: number }) {
+function AvatarPicture({ avatar, avatarUrl, size = 28 }: { avatar: string; avatarUrl?: string | null; size?: number }) {
   if (avatarUrl) {
     return (
       <img
@@ -24,6 +25,10 @@ function AvatarBubble({ avatar, avatarUrl, size = 28 }: { avatar: string; avatar
       {avatar}
     </div>
   );
+}
+
+function AvatarBubble({ pid, ...props }: { pid?: string | null; avatar: string; avatarUrl?: string | null; size?: number }) {
+  return <OwnerRinged pid={pid} src={props.avatarUrl}><span style={{ display: 'inline-flex', flexShrink: 0 }}><AvatarPicture {...props} /></span></OwnerRinged>;
 }
 
 export function LobbyChatPanel() {
@@ -169,7 +174,7 @@ export function LobbyChatPanel() {
                 const isMe = msg.profileId === myProfileId;
                 return (
                   <div key={msg.id} className={`flex items-start gap-2.5 group ${isMe ? 'flex-row-reverse' : ''}`}>
-                    <AvatarBubble avatar={msg.avatar} avatarUrl={msg.avatarUrl} size={30} />
+                    <AvatarBubble pid={msg.profileId} avatar={msg.avatar} avatarUrl={msg.avatarUrl} size={30} />
                     <div className={`max-w-[72%] flex flex-col gap-0.5 ${isMe ? 'items-end' : 'items-start'}`}>
                       <div className={`flex items-center gap-1.5 ${isMe ? 'flex-row-reverse' : ''}`}>
                         <span

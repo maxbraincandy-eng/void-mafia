@@ -1558,4 +1558,7 @@ export const mfnVoiceNow = (room, identity) => {
 export function _reset() { matches.clear(); playerMatch.clear(); }
 export const allMatches = () => [...matches.values()];
 void shuffle;
+/** The owner closed the table (liveTables.ts): it is gone and nobody is tied to it. */
+export function removeMatch(id) { const m = matches.get(id); if (m)
+    closeMatch(m); }
 //# sourceMappingURL=mfnService.js.map

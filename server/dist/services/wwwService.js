@@ -869,4 +869,14 @@ export function wwwVoiceRights(room, identity) {
 export function _resetForTests() { matches.clear(); userMatch.clear(); }
 /** Every table, for the sweeper that brings finished games back to the lobby. */
 export const allMatches = () => [...matches.values()];
+/** The owner closed the table (liveTables.ts): it is gone and nobody is tied to it. */
+export function removeMatch(id) {
+    const m = matches.get(id);
+    if (!m)
+        return;
+    matches.delete(id);
+    for (const p of [...Object.values(m.players), ...m.spectators])
+        if (userMatch.get(p.userId) === id)
+            userMatch.delete(p.userId);
+}
 //# sourceMappingURL=wwwService.js.map

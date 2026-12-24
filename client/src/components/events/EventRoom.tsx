@@ -52,7 +52,7 @@ function Watch({ eventId, userId, mode, onFull, fallback }: { eventId: string; u
 function Ringed({ p, size, speaking }: { p: Person; size: number; speaking: boolean }) {
   return (
     <span className="ev-ring" data-speaking={speaking || undefined}>
-      <Face name={p.name} avatar={p.avatar} avatarUrl={p.avatarUrl} size={size} />
+      <Face pid={p.id} name={p.name} avatar={p.avatar} avatarUrl={p.avatarUrl} size={size} />
       {(p.muted || p.micOn === false) && <em aria-hidden>🔇</em>}
     </span>
   );
@@ -68,7 +68,7 @@ const Messages = memo(function Messages({ t, onPerson }: { t: EventStrings; onPe
     <>
       {chat.map(m => (
         <div key={m.id} className="ev-msg">
-          <button type="button" aria-label={m.name} onClick={() => onPerson({ id: m.userId, name: m.name, avatar: m.avatar, avatarUrl: m.avatarUrl }, m.id)}><Face name={m.name} avatar={m.avatar} avatarUrl={m.avatarUrl} size={28} /></button>
+          <button type="button" aria-label={m.name} onClick={() => onPerson({ id: m.userId, name: m.name, avatar: m.avatar, avatarUrl: m.avatarUrl }, m.id)}><Face pid={m.userId} name={m.name} avatar={m.avatar} avatarUrl={m.avatarUrl} size={28} /></button>
           <p data-run={m.userId === hostId || undefined}><b>{m.name}</b>{m.text}</p>
         </div>
       ))}
@@ -342,7 +342,7 @@ function PersonSheet({ t, state, target, myId, control, moderator, onClose, onRe
   const hasHand = state.hands.some(h => h.id === p.id);
   const run = (event: string, data?: object) => () => { void act(event, { userId: p.id, ...data }); onClose(); };
   return (
-    <BottomSheet open onClose={onClose} title={p.name} lead={<Face name={p.name} avatar={p.avatar} avatarUrl={p.avatarUrl} size={40} />} testId="ev-person-sheet" layer={840}>
+    <BottomSheet open onClose={onClose} title={p.name} lead={<Face pid={p.id} name={p.name} avatar={p.avatar} avatarUrl={p.avatarUrl} size={40} />} testId="ev-person-sheet" layer={840}>
       <div className="ev ev-menu">
         <Button block variant="secondary" icon="user" onClick={() => { onClose(); useSocialStore.getState().openProfile(p.id); }}>{t.profile}</Button>
         {control && hasHand && <Button block onClick={run('ev:accept')}>{t.accept}</Button>}

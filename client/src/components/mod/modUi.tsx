@@ -78,12 +78,12 @@ export const Head = ({ children, aside }: { children: ReactNode; aside?: ReactNo
   <div className="mx-head"><h3>{children}</h3>{aside}</div>;
 
 /** A person in a list: the whole row opens their card. */
-export function PersonRow({ name, src, presence, sub, tags, onClick, trail, testId }: {
-  name: string; src?: string | null; presence?: 'online' | 'offline'; sub?: ReactNode; tags?: ReactNode; onClick?: () => void; trail?: ReactNode; testId?: string;
+export function PersonRow({ pid, name, src, presence, sub, tags, onClick, trail, testId }: {
+  pid?: string | null; name: string; src?: string | null; presence?: 'online' | 'offline'; sub?: ReactNode; tags?: ReactNode; onClick?: () => void; trail?: ReactNode; testId?: string;
 }) {
   const body = (
     <>
-      <Avatar name={name} src={src} size={40} presence={presence} />
+      <Avatar pid={pid} name={name} src={src} size={40} presence={presence} />
       <span className="mx-grow">
         <b className="mx-name">{name}</b>
         {sub && <span className="mx-sub">{sub}</span>}

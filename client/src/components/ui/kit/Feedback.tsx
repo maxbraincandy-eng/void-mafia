@@ -1,3 +1,4 @@
+import { Ring, useOwnerRing } from '@/components/ui/OwnerRing';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Icon, type IconName } from './icons';
 import { Button } from './Button';
@@ -54,12 +55,14 @@ export function ProgressBar({ value, indeterminate, size = 'md', accent, label }
 }
 
 /** Avatar: image → emoji → initial. `presence` adds the online/away dot; `ring` outlines it in the accent (host, turn…). */
-export function Avatar({ name, src, emoji, size = 40, presence, ring, accent }: { name?: string; src?: string | null; emoji?: string; size?: number; presence?: 'online' | 'away' | 'offline'; ring?: boolean; accent?: string }) {
+export function Avatar({ name, src, emoji, size = 40, presence, ring, accent, pid }: { pid?: string | null; name?: string; src?: string | null; emoji?: string; size?: number; presence?: 'online' | 'away' | 'offline'; ring?: boolean; accent?: string }) {
   const [bad, setBad] = useState(false);
   useEffect(() => setBad(false), [src]);
+  const owner = useOwnerRing(pid, src);
   return (
     <span className="vmk vmk-av" data-ring={ring ? 'true' : undefined} style={accentVars(accent, { width: size, height: size, fontSize: Math.round(size * (emoji ? 0.55 : 0.42)) })} aria-label={name}>
       {src && !bad ? <img src={src} alt="" loading="lazy" onError={() => setBad(true)} /> : emoji ? <span aria-hidden>{emoji}</span> : <span aria-hidden>{(name ?? '?').trim().charAt(0).toUpperCase() || '?'}</span>}
+      {owner && <Ring colour={owner} />}
       {presence && <span className="pres" data-s={presence} />}
     </span>
   );

@@ -51,7 +51,7 @@ function Standings({ room, live, meId }: { room: YState; live: YLiveRow[]; meId:
           border: `1px solid ${r.p.userId === meId ? 'rgba(61,139,255,0.6)' : C.line}`, opacity: r.finished ? 0.6 : 1,
         }}>
           <span className="font-mono" style={{ fontSize: 11.5, color: C.mute, width: 9, textAlign: 'center' }}>{rows.indexOf(r) + 1}</span>
-          <PlayerAvatar name={r.p.nickname} avatar={r.p.avatar} avatarUrl={r.p.avatarUrl} frame={r.p.frame} size={18} />
+          <PlayerAvatar pid={r.p.userId} name={r.p.nickname} avatar={r.p.avatar} avatarUrl={r.p.avatarUrl} frame={r.p.frame} size={18} />
           <span className="font-display font-bold" style={{ fontSize: 12, maxWidth: 46, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><TableName userId={r.p.userId} name={r.p.nickname} /></span>
           <span className="font-display font-black" style={{ fontSize: 12.5, color: C.gold }}>{r.points}</span>
           <span style={{ fontSize: 11.5, color: C.red, letterSpacing: 0 }}>{hearts(r.hits)}</span>
@@ -79,7 +79,7 @@ function Results({ results, meId }: { results: YResult[]; meId: string }) {
           border: `1px solid ${r.won ? 'rgba(255,210,74,0.7)' : r.userId === meId ? 'rgba(61,139,255,0.55)' : C.line}`,
         }}>
           <span className="font-display font-black" style={{ fontSize: 18, width: 22, textAlign: 'center', color: r.rank === 1 ? C.gold : C.mute }}>{r.rank}</span>
-          <PlayerAvatar name={r.nickname} avatar={r.avatar} avatarUrl={r.avatarUrl} frame={r.frame} size={34} />
+          <PlayerAvatar pid={r.userId} name={r.nickname} avatar={r.avatar} avatarUrl={r.avatarUrl} frame={r.frame} size={34} />
           <div className="flex-1 min-w-0">
             <p className="flex items-center font-display font-bold" style={{ fontSize: 14, margin: 0, gap: 6 }}>
               <span className="truncate"><TableName userId={r.userId} name={r.nickname} /></span>
@@ -109,7 +109,7 @@ function WatchersChip({ room }: { room: YState }) {
           <p className="font-mono" style={{ fontSize: 11.5, color: C.mute, margin: '2px 4px 6px' }}>უყურებენ და უსმენენ — თქვენ მათ ვერ გაიგებთ</p>
           {room.spectators.map(w => (
             <div key={w.userId} className="flex items-center" style={{ gap: 8, padding: '5px 6px' }}>
-              <PlayerAvatar name={w.nickname} avatar={w.avatar} avatarUrl={w.avatarUrl} frame={w.frame} size={22} />
+              <PlayerAvatar pid={w.userId} name={w.nickname} avatar={w.avatar} avatarUrl={w.avatarUrl} frame={w.frame} size={22} />
               <span className="font-display font-bold truncate" style={{ fontSize: 12.5 }}><TableName userId={w.userId} name={w.nickname} /></span>
             </div>
           ))}
@@ -132,7 +132,7 @@ function WatchStrip({ room, live, target, onPick }: { room: YState; live: YLiveR
             gap: 4, padding: '3px 8px 3px 3px', borderRadius: 999, background: on ? 'rgba(61,139,255,0.26)' : 'rgba(255,255,255,0.06)',
             border: `1px solid ${on ? 'rgba(61,139,255,0.8)' : C.line}`, opacity: l?.finished ? 0.6 : 1,
           }}>
-            <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={20} />
+            <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={20} />
             <span className="font-display font-bold" style={{ fontSize: 12, maxWidth: 62, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: C.ink }}><TableName userId={p.userId} name={p.nickname} /></span>
             <span className="font-display font-black" style={{ fontSize: 12.5, color: C.gold }}>{l?.points ?? 0}</span>
             <span style={{ fontSize: 11.5, color: C.red, letterSpacing: 0 }}>{hearts(l?.hits ?? 0)}</span>
@@ -344,7 +344,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
             {[...room.players].map(p => ({ p, l: live.find(x => x.userId === p.userId) })).sort((a, b) => (b.l?.points ?? 0) - (a.l?.points ?? 0)).map(({ p, l }, i) => (
               <div key={p.userId} className="flex items-center" style={{ gap: 8, padding: '7px 10px', borderRadius: 12, background: p.userId === meId ? 'rgba(61,139,255,0.14)' : C.panel, border: `1px solid ${C.line}` }}>
                 <span className="font-mono" style={{ fontSize: 12, color: C.mute, width: 14 }}>{i + 1}</span>
-                <PlayerAvatar name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={26} />
+                <PlayerAvatar pid={p.userId} name={p.nickname} avatar={p.avatar} avatarUrl={p.avatarUrl} frame={p.frame} size={26} />
                 <span className="flex-1 truncate font-display font-bold" style={{ fontSize: 13 }}><TableName userId={p.userId} name={p.nickname} /></span>
                 <span style={{ fontSize: 12, color: C.red, letterSpacing: 1 }}>{hearts(l?.hits ?? 0)}</span>
                 <span className="font-mono" style={{ fontSize: 11.5, color: l?.finished ? C.mute : C.green }}>{l?.finished ? 'დასრულდა' : 'თამაშობს'}</span>

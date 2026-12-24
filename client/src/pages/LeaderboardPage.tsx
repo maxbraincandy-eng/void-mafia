@@ -1,3 +1,4 @@
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import clsx from 'clsx';
@@ -255,6 +256,7 @@ export function LeaderboardPage({ onBack }: { onBack?: () => void }) {
                       </div>
 
                       {/* Avatar */}
+                      <OwnerRinged pid={entry.playerId} src={entry.avatarUrl}>
                       <div
                         className="w-9 h-9 rounded-full flex items-center justify-center text-base font-bold text-white shrink-0 overflow-hidden"
                         style={i === 0
@@ -267,6 +269,7 @@ export function LeaderboardPage({ onBack }: { onBack?: () => void }) {
                           : entry.avatar
                         }
                       </div>
+                      </OwnerRinged>
 
                       {/* Name + badge */}
                       <div className="flex-1 min-w-0">
@@ -372,6 +375,7 @@ export function LeaderboardPage({ onBack }: { onBack?: () => void }) {
                           </div>
 
                           {/* Avatar */}
+                          <OwnerRinged pid={entry.playerId} src={entry.avatarUrl}>
                           <div
                             className="w-9 h-9 rounded-full flex items-center justify-center text-base font-bold text-white shrink-0 overflow-hidden"
                             style={i === 0
@@ -384,6 +388,7 @@ export function LeaderboardPage({ onBack }: { onBack?: () => void }) {
                               : (entry.username[0] ?? '?').toUpperCase()
                             }
                           </div>
+                          </OwnerRinged>
 
                           {/* Name + badge */}
                           <div className="flex-1 min-w-0">
@@ -531,6 +536,7 @@ export function LeaderboardPage({ onBack }: { onBack?: () => void }) {
                 </div>
 
                 {/* Avatar */}
+                <OwnerRinged pid={player.id} src={player.avatarUrl}>
                 <div
                   className={clsx(
                     'w-9 h-9 rounded-full flex items-center justify-center text-base font-bold text-white shrink-0 overflow-hidden',
@@ -545,6 +551,7 @@ export function LeaderboardPage({ onBack }: { onBack?: () => void }) {
                     : player.avatar
                   }
                 </div>
+                </OwnerRinged>
 
                 {/* Name + XP bar */}
                 <div className="flex-1 min-w-0">
@@ -630,6 +637,7 @@ function GiftLeaderSection({
                 : <span className="text-white/20 font-mono text-xs font-bold">#{i + 1}</span>
               }
             </div>
+            <OwnerRinged pid={entry.profileId} src={entry.avatarUrl}>
             <div
               className="w-9 h-9 rounded-full flex items-center justify-center text-base font-bold text-white shrink-0 overflow-hidden"
               style={{ background: 'linear-gradient(135deg, #ff0080, #8a2be2)' }}
@@ -639,6 +647,7 @@ function GiftLeaderSection({
                 : entry.avatar
               }
             </div>
+            </OwnerRinged>
             <div className="flex-1 min-w-0">
               <p className="font-display font-semibold text-sm text-white/70 truncate">{entry.username}</p>
               <p className="font-mono text-[12px] text-white/25">{entry.giftCount} gifts</p>
@@ -678,6 +687,7 @@ function PodiumCard({
       style={rank === 0 ? { boxShadow: '0 0 24px rgba(250,204,21,0.12)', marginBottom: 8 } : undefined}
     >
       <div className="text-2xl mb-1">{MEDALS[rank]}</div>
+      <OwnerRinged pid={player.id} src={player.avatarUrl}>
       <div
         className={clsx(
           'rounded-full bg-gradient-to-br from-neon-pink to-neon-purple flex items-center justify-center font-bold text-white mx-auto mb-2 overflow-hidden',
@@ -690,6 +700,7 @@ function PodiumCard({
           : player.avatar
         }
       </div>
+      </OwnerRinged>
       <p className={clsx('font-display font-bold truncate', tall ? 'text-sm' : 'text-xs', MEDAL_TEXT[rank])}>
         {player.username}
       </p>

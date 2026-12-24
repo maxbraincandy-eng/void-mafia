@@ -188,7 +188,7 @@ function WatchersSheet({ watchers, myId, onPick, onClose }: {
       <div className="space-y-1.5">
         {watchers.map(w => (
           <button key={w.userId} onClick={() => onPick(w)} className="w-full flex items-center gap-2.5 px-3 min-h-[48px] rounded-xl text-left active:scale-[0.98] transition-transform" style={{ background: 'rgba(255,255,255,0.04)' }}>
-            <PlayerAvatar name={w.nickname} avatar={w.avatar} avatarUrl={w.avatarUrl} frame={w.frame} size={28} />
+            <PlayerAvatar pid={w.userId} name={w.nickname} avatar={w.avatar} avatarUrl={w.avatarUrl} frame={w.frame} size={28} />
             <span className="font-mono text-[14px] text-white/90 truncate flex-1"><TableName userId={w.userId} name={w.nickname} /></span>
             {w.userId === myId && <span className="font-mono text-[12px] text-neon-cyan">შენ</span>}
           </button>
@@ -397,7 +397,7 @@ export function AliasGame() {
                       </>
                     ) : (
                       <div className="flex items-center justify-center" style={{ gap: 8, marginTop: 8, minHeight: 34 }}>
-                        {next && <PlayerAvatar name={next.nickname} avatar={next.avatar} avatarUrl={next.avatarUrl} frame={next.frame} size={32} />}
+                        {next && <PlayerAvatar pid={next.userId} name={next.nickname} avatar={next.avatar} avatarUrl={next.avatarUrl} frame={next.frame} size={32} />}
                         <p className="font-mono min-w-0 truncate" style={{ fontSize: 14, color: 'rgba(255,255,255,0.75)' }}>{vor ? 'ხსნის' : 'აღწერს'}: <b className="font-display" style={{ fontSize: 16, color: '#fff' }}>{next ? <TableName userId={next.userId} name={next.nickname} /> : '…'}</b></p>
                       </div>
                     )}
@@ -428,7 +428,7 @@ export function AliasGame() {
                     <div className="flex items-center rounded-2xl" style={{ gap: 10, padding: 8, background: teams[match.turn.team]!.bg, border: `1px solid ${teams[match.turn.team]!.border}` }}>
                       <TurnClock endsAt={match.turn.endsAt} total={match.settings.roundSeconds} />
                       <button type="button" data-testid="alias-describer" onClick={() => { if (describer) pickPlayer(describer); }} className="flex-1 min-w-0 flex items-center text-left" style={{ gap: 8, minHeight: 48 }}>
-                        {describer && <PlayerAvatar name={describer.nickname} avatar={describer.avatar} avatarUrl={describer.avatarUrl} frame={describer.frame} size={36} dim={!describer.connected} />}
+                        {describer && <PlayerAvatar pid={describer.userId} name={describer.nickname} avatar={describer.avatar} avatarUrl={describer.avatarUrl} frame={describer.frame} size={36} dim={!describer.connected} />}
                         <span className="min-w-0 flex-1">
                           <span className="block font-mono" style={{ fontSize: 12, lineHeight: 1.3, color: teams[match.turn.team]!.color }}>{match.amDescriber ? 'შენ აღწერ' : 'აღწერს:'}</span>
                           <span className="block font-display font-bold truncate" style={{ fontSize: 16, lineHeight: 1.3, color: '#fff' }}><TableName userId={match.turn.describerId} name={match.turn.describerName} /></span>

@@ -2218,3 +2218,6 @@ export function getSafeState(m: XmMatch, viewerUserId: string): XmSafeState {
     myUserId: viewerUserId,
   };
 }
+
+/** The owner closed the table (liveTables.ts): it is gone and nobody is tied to it. */
+export function removeMatch(id: string): void { matches.delete(id); }

@@ -155,7 +155,7 @@ export function PostLightbox({
           <div className="px-4 pt-3 pb-2">
             {/* Author */}
             <div className="flex items-center gap-2 mb-3">
-              <Avatar avatar={post.authorAvatar} avatarUrl={post.authorAvatarUrl} size={34} />
+              <Avatar pid={post.authorId} avatar={post.authorAvatar} avatarUrl={post.authorAvatarUrl} size={34} />
               <div>
                 <p className="text-white/85 font-semibold" style={{ fontSize: 13 }}>{post.authorName}</p>
                 <p className="text-white/35 font-mono" style={{ fontSize: 12 }}>{timeAgo(post.createdAt)}</p>
@@ -233,7 +233,7 @@ export function PostLightbox({
               {comments.map(c => (
                 <div key={c.id} className="flex gap-2">
                   <div className="flex-shrink-0">
-                    <Avatar avatar={c.authorAvatar} avatarUrl={c.authorAvatarUrl} size={24} />
+                    <Avatar pid={c.authorId} avatar={c.authorAvatar} avatarUrl={c.authorAvatarUrl} size={24} />
                   </div>
                   <div className="flex-1 min-w-0">
                     <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.65)', fontWeight: 600, marginRight: 6 }}>{c.authorName}</span>
@@ -483,7 +483,7 @@ function FollowListSheet({
               className="w-full flex items-center gap-3 px-4 py-3 transition-all active:bg-white/5 text-left"
               onClick={() => { onClose(); onOpenProfile(person.id); }}
             >
-              <Avatar avatar={person.avatar} avatarUrl={person.avatarUrl ?? null} size={40} />
+              <Avatar pid={person.id} avatar={person.avatar} avatarUrl={person.avatarUrl ?? null} size={40} />
               <div className="flex-1 min-w-0">
                 <p className="font-display font-bold text-white text-sm truncate">{person.username}</p>
                 <p className="font-mono text-white/35 text-xs">

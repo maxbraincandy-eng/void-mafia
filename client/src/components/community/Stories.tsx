@@ -1,3 +1,4 @@
+import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence, useIsPresent } from 'framer-motion';
 import { useRefreshOnReturn } from '@/components/community/paneActive';
@@ -56,7 +57,11 @@ function createStoryThumb(imageUrl: string): Promise<string> {
   });
 }
 
-function Avatar({ avatar, avatarUrl, size }: { avatar: string; avatarUrl: string | null; size: number }) {
+function Avatar({ pid, ...props }: { pid?: string | null; avatar: string; avatarUrl: string | null; size: number }) {
+  return <OwnerRinged pid={pid} src={props.avatarUrl}><Picture {...props} /></OwnerRinged>;
+}
+
+function Picture({ avatar, avatarUrl, size }: { avatar: string; avatarUrl: string | null; size: number }) {
   return avatarUrl
     ? <img src={avatarUrl} alt="" style={{ width: size, height: size, borderRadius: '50%', objectFit: 'cover' }} />
     : <div className="flex items-center justify-center rounded-full text-white/80" style={{ width: size, height: size, fontSize: size * 0.5, background: 'linear-gradient(135deg,rgba(255,0,128,.5),rgba(138,43,226,.5))' }}>{avatar}</div>;
@@ -361,7 +366,7 @@ function StoryViewer({ groups, startIndex, onClose, onOpenProfile, myId, onDelet
           <button onClick={closeSheet} style={{ fontSize: 20, color: '#fff', lineHeight: 1, minHeight: 44 }} aria-label={t.stories.back}>‹ {t.stories.back}</button>
         ) : (
           <button onClick={() => { onOpenProfile(group.authorId); onClose(); }} className="flex items-center gap-2 min-w-0" style={{ minHeight: 44 }}>
-            <Avatar avatar={group.avatar} avatarUrl={group.avatarUrl} size={32} />
+            <Avatar pid={group.authorId} avatar={group.avatar} avatarUrl={group.avatarUrl} size={32} />
             <span style={{ fontFamily: 'monospace', fontSize: 13, color: '#fff', fontWeight: 600 }}>{group.username}</span>
           </button>
         )}
@@ -576,7 +581,7 @@ function StoryViewer({ groups, startIndex, onClose, onOpenProfile, myId, onDelet
           {!viewersBusy && viewers && viewers.map(v => (
             <button key={v.id} onClick={() => { onOpenProfile(v.id); onClose(); }}
               style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '8px 4px', background: 'transparent', border: 'none' }}>
-              <Avatar avatar={v.avatar} avatarUrl={v.avatarUrl} size={36} />
+              <Avatar pid={v.id} avatar={v.avatar} avatarUrl={v.avatarUrl} size={36} />
               <span style={{ fontFamily: 'monospace', fontSize: 13, color: '#fff' }}>{v.username}</span>
               {v.reaction && <span style={{ fontSize: 15, lineHeight: 1 }}>{v.reaction}</span>}
               <div style={{ flex: 1 }} />
@@ -668,7 +673,7 @@ export function StoriesStrip({ onOpenProfile }: { onOpenProfile: (id: string) =>
       <div className="vg-person" data-testid="vg-my-story">
         <div className="vg-face">
           <button type="button" className="vg-open" onClick={mine ? () => openStory(mine.index) : pick} aria-label={t.stories.yourStory}>
-            <span className="vg-ring" data-ring={mine ? (groupSeen(mine.group) ? 'seen' : 'fresh') : 'add'}><span>{profile && <Avatar avatar={profile.avatar} avatarUrl={profile.avatarUrl ?? null} size={52} />}</span></span>
+            <span className="vg-ring" data-ring={mine ? (groupSeen(mine.group) ? 'seen' : 'fresh') : 'add'}><span>{profile && <Avatar pid={profile.id} avatar={profile.avatar} avatarUrl={profile.avatarUrl ?? null} size={52} />}</span></span>
             {mine && storyNotif && <span className="vg-alert" />}
           </button>
           <button type="button" className="vg-plus" onClick={pick} aria-label={t.stories.newStory}>+</button>
@@ -680,7 +685,7 @@ export function StoriesStrip({ onOpenProfile }: { onOpenProfile: (id: string) =>
         <div className="vg-person" key={g.authorId} data-testid="vg-story">
           <div className="vg-face">
             <button type="button" className="vg-open" onClick={() => openStory(index)} aria-label={g.username}>
-              <span className="vg-ring" data-ring={groupSeen(g) ? 'seen' : 'fresh'}><span><Avatar avatar={g.avatar} avatarUrl={g.avatarUrl} size={52} /></span></span>
+              <span className="vg-ring" data-ring={groupSeen(g) ? 'seen' : 'fresh'}><span><Avatar pid={g.authorId} avatar={g.avatar} avatarUrl={g.avatarUrl} size={52} /></span></span>
               {friend && kind(friend)}
             </button>
           </div>
@@ -696,7 +701,7 @@ export function StoriesStrip({ onOpenProfile }: { onOpenProfile: (id: string) =>
               <div className="vg-person" data-small key={f.profileId}>
                 <div className="vg-face">
                   <button type="button" className="vg-open" onClick={() => (f.presence ? joinFriend(f) : onOpenProfile(f.profileId))} aria-label={f.username}>
-                    <span className="vg-plain"><Avatar avatar={f.avatar} avatarUrl={f.avatarUrl ?? null} size={44} /></span>
+                    <span className="vg-plain"><Avatar pid={f.profileId} avatar={f.avatar} avatarUrl={f.avatarUrl ?? null} size={44} /></span>
                     <span className="vg-dot" data-testid="online-dot" style={{ background: statusColor(f) }} />
                     {kind(f)}
                   </button>

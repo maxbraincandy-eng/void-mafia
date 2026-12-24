@@ -48,7 +48,7 @@ function CommentsSection({ postId }: { postId: string }) {
         <div className="space-y-2">
           {comments.map(c => (
             <div key={c.id} className="flex items-start gap-2">
-              <Avatar avatar={c.authorAvatar} avatarUrl={null} size={24} />
+              <Avatar pid={c.authorId} avatar={c.authorAvatar} avatarUrl={null} size={24} />
               <div className="min-w-0 flex-1">
                 <p className="font-mono text-[12px] text-white/40">{c.authorName} <span className="text-white/20">· {timeAgo(c.createdAt)}</span></p>
                 <p className="font-mono text-xs text-white/70 break-words">{mentionsToPlain(c.content)}</p>
@@ -134,7 +134,7 @@ function PostCard({
           onClick={() => onOpenProfile(post.authorId)}
           className="flex items-center gap-2 min-w-0 active:scale-95 transition-transform"
         >
-          <Avatar avatar={post.authorAvatar} avatarUrl={post.authorAvatarUrl} size={36} />
+          <Avatar pid={post.authorId} avatar={post.authorAvatar} avatarUrl={post.authorAvatarUrl} size={36} />
           <div className="text-left min-w-0">
             <p className="font-mono text-xs text-white/80 truncate">{post.authorName}</p>
             <p className="font-mono text-[12px] text-white/30">{timeAgo(post.createdAt)}</p>
@@ -244,7 +244,7 @@ export function FeedTab({ onOpenProfile }: { onOpenProfile: (playerId: string) =
         style={{ borderColor: 'rgba(155,0,255,0.25)', background: 'rgba(255,255,255,0.02)' }}
       >
         <div className="flex items-start gap-2.5">
-          <Avatar avatar={profile?.avatar ?? '?'} avatarUrl={profile?.avatarUrl ?? null} size={36} />
+          <Avatar pid={profile?.id} avatar={profile?.avatar ?? '?'} avatarUrl={profile?.avatarUrl ?? null} size={36} />
           <div className="flex-1 min-w-0">
             <TextArea value={content} onChange={setContent} placeholder={t.community.feed.composerPh} maxLength={2000} rows={3} accent="purple" />
           </div>
