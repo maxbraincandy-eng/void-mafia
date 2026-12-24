@@ -325,7 +325,7 @@ export function RoomScreen({ onLeft, hidden, sound }: { onLeft: () => void; hidd
           <DoorButton onClick={() => setExit(true)} style={{ flexShrink: 0 }} />
           <div className="flex-1 min-w-[6rem] text-center">
             <p className="font-display font-black" data-testid="ice-clock" style={{ fontSize: 22, lineHeight: 1.05, margin: 0, color: hud?.sudden ? '#ff8a7a' : '#fff', textShadow: '0 2px 0 rgba(0,0,0,.35)' }}>
-              {hud?.sudden ? '💧 ყინული დნება' : fmtClock(hud?.clock ?? room.roundSecs)}
+              {hud?.sudden ? '💧\u00a0ყინული დნება' : fmtClock(hud?.clock ?? room.roundSecs)}
             </p>
             <p className="font-mono" style={{ fontSize: 11.5, margin: 0, color: C.mute }}>{amSpectator ? '👁 უყურებ · ' : ''}რაუნდი {room.round}{room.mode === 'duo' ? ' · დუო' : ''}</p>
           </div>

@@ -351,7 +351,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
         <DoorButton onClick={() => setExit(true)} style={{ flexShrink: 0 }} />
         <div className="flex-1 min-w-[6rem] text-center">
           <p className="font-display font-black" style={{ fontSize: 15, margin: 0, color: '#fff' }}>
-            {room.phase === 'reveal' ? '🎭 ვნახოთ რა დარჩა' : room.phase === 'count' ? '📞 გატეხილი ტელეფონი' : room.kind === 'draw' ? '🎨 ხატვა' : '✍️ წერა'}
+            {room.phase === 'reveal' ? '🎭\u00a0ვნახოთ რა დარჩა' : room.phase === 'count' ? '📞\u00a0გატეხილი ტელეფონი' : room.kind === 'draw' ? '🎨\u00a0ხატვა' : '✍️\u00a0წერა'}
           </p>
           {room.phase === 'act' && <p className="font-mono" style={{ fontSize: 11.5, margin: 0, color: C.mute }} data-testid="tel-stepno">ნაბიჯი {room.step} / {room.totalSteps}</p>}
         </div>

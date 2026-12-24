@@ -147,7 +147,7 @@ const AliasVoiceBar = memo(function AliasVoiceBar({ spectator }: { spectator: bo
   const voice = useLivekitState();
   return (
     <div className="px-3 pt-2 flex-shrink-0 flex flex-col gap-2">
-      <LiveKitVoiceBarView voice={voice} listenOnlyLabel="🎧 მხოლოდ მოსმენა" compact />
+      <LiveKitVoiceBarView voice={voice} listenOnlyLabel="🎧 მხოლოდ მოსმენა" />
     </div>
   );
 });
@@ -356,7 +356,7 @@ export function AliasGame() {
         </div>
       </div>
 
-      {kit && <TakeSeatBar offer={offer} accent={accent} busy={seatBusy} error={seatError} onSeat={() => void takeSeat()} compact />}
+      {kit && <TakeSeatBar offer={offer} accent={accent} busy={seatBusy} error={seatError} onSeat={() => void takeSeat()} />}
       {!kit && amSpectator && match.status !== 'finished' && (
         <div className="mx-3 mt-2 px-3 py-2 rounded-xl flex items-center gap-2 flex-shrink-0" style={{ background: 'rgba(77,159,255,0.08)', border: '1px solid rgba(77,159,255,0.3)' }}>
           <EyeIcon size={16} />

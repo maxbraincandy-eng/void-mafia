@@ -347,7 +347,7 @@ export function RoomScreen({ onLeft, hidden, sound }: { onLeft: () => void; hidd
           <DoorButton onClick={() => setExit(true)} style={{ flexShrink: 0 }} />
           <div className="flex-1 min-w-[6rem] text-center">
             <p className="font-display font-black" data-testid="bx-goal" style={{ fontSize: 17, lineHeight: 1.05, margin: 0, color: hud?.sudden ? '#ff8a7a' : '#fff', textShadow: '0 2px 0 rgba(0,0,0,.35)' }}>
-              {hud?.sudden ? '⚡ ოქროს გოლი' : `🎯 ${room.target} ქულა`}
+              {hud?.sudden ? '⚡\u00a0ოქროს გოლი' : `🎯\u00a0${room.target} ქულა`}
             </p>
             <p className="font-mono" style={{ fontSize: 11.5, margin: 0, color: C.mute }}>{amSpectator ? '👁 უყურებ · ' : ''}{ARENA_NAMES[room.arena]}{room.mode === 'duo' ? ' · დუო' : ''}{hud && hud.balls > 0 ? ` · ${hud.balls} ბურთი` : ''}</p>
           </div>

@@ -187,7 +187,7 @@ export function CodenamesGame() {
       <div className="flex items-center justify-between px-4 pt-[calc(env(safe-area-inset-top,0px)+10px)] pb-2 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
         <div className="flex items-center gap-2.5">
           <DoorButton onClick={() => setShowExit(true)} style={{ height: 44 }} />
-          <span className="text-[14px] font-display font-bold tracking-wide text-white">🕵️ Codenames</span>
+          <span className="text-[14px] font-display font-bold tracking-wide text-white whitespace-nowrap">🕵️ Codenames</span>
         </div>
         <WatchBadge count={match.spectators.length} ids={[...match.players.map(p => p.userId), ...match.spectators.map(w => w.userId)]} onClick={() => setShowWatchers(true)} accent={ACCENT} />
       </div>

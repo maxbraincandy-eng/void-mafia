@@ -795,10 +795,10 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
   const title = room.phase === 'intro' ? 'კაპიტნები' : room.phase === 'auction' ? 'აუქციონი' : room.phase === 'handout' ? 'ნაწილდება' : room.phase === 'vote' ? 'ხმის მიცემა' : 'ძალა ითვლება';
   return withExit(
     <div className="flex flex-col h-full min-h-0" data-testid="auc-round">
-      <div className="flex items-center flex-shrink-0 flex-wrap" style={{ gap: 8, padding: 'calc(env(safe-area-inset-top, 0px) + 8px) 12px 4px' }}>
+      <div className="flex items-center flex-shrink-0 flex-wrap gap-1 min-[360px]:gap-2 px-2.5 min-[360px]:px-3" style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 8px)', paddingBottom: 4 }}>
         <DoorButton onClick={() => setExit(true)} style={{ flexShrink: 0, height: 44 }} />
-        <div className="flex-1 min-w-[6rem] text-center">
-          <p className="font-display font-black" style={{ fontSize: 16, margin: 0, color: '#fff' }} data-testid="auc-title">💰 {title}</p>
+        <div className="flex-1 min-w-max text-center">
+          <p className="font-display font-black whitespace-nowrap" style={{ fontSize: 'clamp(14px, 4.4vw, 16px)', margin: 0, color: '#fff' }} data-testid="auc-title">💰 {title}</p>
         </div>
         <MuteButton />
         {eye}

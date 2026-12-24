@@ -482,7 +482,7 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
     <div className="flex flex-col h-full min-h-0" data-testid="lk-room">
       <div className="flex items-center flex-wrap flex-shrink-0" style={{ gap: 8, padding: 'calc(env(safe-area-inset-top, 0px) + 8px) 12px 4px' }}>
         <DoorButton onClick={() => setExit(true)} style={{ flexShrink: 0 }} />
-        <div className="flex-1 min-w-[6rem] text-center"><p className="font-display font-black" style={{ fontSize: 16, margin: 0, color: '#fff', letterSpacing: 1 }}>🎲 ლუდო</p></div>
+        <div className="flex-1 min-w-[6rem] text-center"><p className="font-display font-black" style={{ fontSize: 16, margin: 0, color: '#fff', letterSpacing: 1, whiteSpace: 'nowrap' }}>🎲 ლუდო</p></div>
         {eye}
       </div>
       {voiceBar}

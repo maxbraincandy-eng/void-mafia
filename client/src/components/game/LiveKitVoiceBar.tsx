@@ -33,7 +33,7 @@ function VoiceDebug() {
   if (!p2pSnapshot() && !open) return null;
   return (
     <>
-      <button className="vmk-hit" onClick={() => setOpen(o => !o)} aria-label="ხმის დიაგნოსტიკა" data-testid="voice-debug-toggle" style={{ fontSize: 13, padding: '6px 8px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.15)', background: open ? 'rgba(255,255,255,0.15)' : 'rgba(255,255,255,0.05)' }}>🔧</button>
+      <button className="vmk-hit" onClick={() => setOpen(o => !o)} aria-label="ხმის დიაგნოსტიკა" data-testid="voice-debug-toggle" style={{ fontSize: 13, minWidth: 28, minHeight: 36, padding: '0 4px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.15)', background: open ? 'rgba(255,255,255,0.15)' : 'rgba(255,255,255,0.05)' }}>🔧</button>
       {open && (
         <div data-testid="voice-debug" style={{ flexBasis: '100%', fontFamily: 'monospace', fontSize: 11.5, lineHeight: 1.6, color: 'rgba(255,255,255,0.8)', padding: '6px 4px 0' }}>
           {!snap ? 'ხმა გამორთულია' : (<>
@@ -59,7 +59,7 @@ export function LiveKitVoiceBar() {
 }
 
 /** Presentational bar — render with any LiveKit voice binding. */
-export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only', compact = false }: { voice: LivekitVoice & { cameraOn?: boolean; toggleCamera?: () => void }; listenOnlyLabel?: string; compact?: boolean }) {
+export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only' }: { voice: LivekitVoice & { cameraOn?: boolean; toggleCamera?: () => void }; listenOnlyLabel?: string }) {
   const t = useT();
   useRegisterVoiceBar();   // the bar shows the "tap to switch the microphone on" button itself: the app-wide one stays away while it is here
   const STATUS_LABEL: Record<string, string> = {
@@ -77,7 +77,7 @@ export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only
     : voice.status === 'connected' ? '#22d36b'
     : voice.status === 'reconnecting' || voice.status === 'connecting' ? '#f5c542'
     : 'rgba(255,255,255,0.3)';
-  const linkLabel = link === 'failed' ? 'ხმა გაწყდა' : link === 'reconnecting' ? 'ხმა ბრუნდება…' : link === 'p2p' && voice.status === 'connected' ? 'ხმა · პირდაპირი' : null;
+  const linkLabel = link === 'failed' ? 'ხმა გაწყდა' : link === 'reconnecting' ? 'ხმა ბრუნდება…' : link === 'p2p' && voice.status === 'connected' ? 'პირდაპირი' : null;
 
   // Re-read on every change of the mask (mine, from the store) and of the others' (voice.rev).
   useIncognitoStore(st => st.voice);
@@ -85,27 +85,32 @@ export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only
   const myMask = getLiveKitVoiceMask();
   const myMaskLabel = myMask ? (DISGUISE_LABEL[myMask as Disguise] ?? (VOICE_LABEL as Record<string, string>)[myMask] ?? myMask) : null;
   const othersMasked = voice.connected ? getLiveKitMasks().size : 0;
+  // All is well: the green dot and the head count say it. Anything else is said in words, which take the room that is left.
+  const short = voice.connected && !linkLabel;
+  const noMic = !silent && (voice.dead || voice.forceMuted);
+  const tail = { flex: '1 1 0', minWidth: 76, textAlign: 'right', lineHeight: 1.2 } as const;
 
+  // One slim row: controls are 36 px tall and `vmk-hit` keeps the finger target at 44.
   return (
-    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: compact ? 6 : 10, padding: compact ? '4px 10px' : '10px 12px', minHeight: compact ? 46 : undefined, borderRadius: 12, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(155,0,255,0.25)' }}>
+    <div data-testid="voice-bar" className="gap-[3px] min-[360px]:gap-1.5 px-1.5 min-[360px]:px-2.5" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', paddingTop: 4, paddingBottom: 4, minHeight: 46, borderRadius: 12, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(155,0,255,0.25)' }}>
       <span data-testid="voice-link-dot" data-link={link} style={{ width: 8, height: 8, borderRadius: '50%', background: dot, flexShrink: 0 }} />
-      <span style={{ fontFamily: 'monospace', fontSize: 12, color: 'rgba(255,255,255,0.7)' }}>
-        {compact && voice.connected && !linkLabel
-          ? <span title={STATUS_LABEL[voice.status]} aria-label={`${STATUS_LABEL[voice.status] ?? voice.status} · ${voice.participants}`}>🎧 {voice.participants}</span> /* the green dot says the rest */
+      <span style={{ fontFamily: 'monospace', fontSize: 12, lineHeight: 1.2, color: 'rgba(255,255,255,0.7)', ...(short ? { whiteSpace: 'nowrap' } : { flex: '1 1 0', minWidth: 76 }) }}>
+        {short
+          ? <span title={STATUS_LABEL[voice.status]} aria-label={`${STATUS_LABEL[voice.status] ?? voice.status} · ${voice.participants}`}>🎧 {voice.participants}</span>
           : <>🎧 {linkLabel ?? STATUS_LABEL[voice.status] ?? voice.status}{voice.connected && link !== 'failed' && ` · ${voice.participants}`}</>}
       </span>
       {/* always with its word: a bare 🔄 gets tapped to see what it does, and that restarts the voice */}
-      {link !== 'failed' && voice.status !== 'disconnected' && <VoiceReconnectButton retry={voice.retry} />}
+      {link !== 'failed' && voice.status !== 'disconnected' && <VoiceReconnectButton slim retry={voice.retry} />}
       {link === 'failed' && voice.retry && (
         <button
           onClick={voice.retry}
           className="vmk-hit" data-testid="voice-retry"
-          style={{ fontFamily: 'monospace', fontSize: 13, padding: '8px 12px', minHeight: 36, borderRadius: 10, border: '1px solid rgba(255,90,90,0.5)', background: 'rgba(255,90,90,0.16)', color: '#ff8a8a' }}
+          style={{ fontFamily: 'monospace', fontSize: 12, padding: '0 10px', minHeight: 36, borderRadius: 10, whiteSpace: 'nowrap', border: '1px solid rgba(255,90,90,0.5)', background: 'rgba(255,90,90,0.16)', color: '#ff8a8a' }}
         >
           თავიდან ცდა
         </button>
       )}
-      <div style={{ flex: 1 }} />
+      {short && !noMic && <div style={{ flex: 1 }} />}
       {myMaskLabel && voice.connected && (
         <span data-testid="voice-mask-self" style={{ fontFamily: 'monospace', fontSize: 11.5, color: '#c4b5fd', padding: '3px 8px', borderRadius: 10, background: 'rgba(167,139,250,0.16)', border: '1px solid rgba(167,139,250,0.4)' }}>🎭 ხმა შეცვლილია: {myMaskLabel}</span>
       )}
@@ -115,7 +120,7 @@ export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only
       {voice.audioBlocked && voice.connected && (
         <button
           className="vmk-hit" onClick={voice.unlockAudio}
-          style={{ fontFamily: 'monospace', fontSize: 13, padding: '8px 12px', minHeight: 36, borderRadius: 10, border: '1px solid rgba(245,197,66,0.5)', background: 'rgba(245,197,66,0.18)', color: '#f5c542' }}
+          style={{ fontFamily: 'monospace', fontSize: 12, padding: '0 10px', minHeight: 36, borderRadius: 10, whiteSpace: 'nowrap', border: '1px solid rgba(245,197,66,0.5)', background: 'rgba(245,197,66,0.18)', color: '#f5c542' }}
         >
           {t.gamePanels.enableSound}
         </button>
@@ -126,7 +131,7 @@ export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only
           disabled={!voice.connected}
           title={voice.cameraOn ? t.gamePanels.camOff : t.gamePanels.camOn}
           style={{
-            fontFamily: 'monospace', fontSize: 13, padding: '8px 10px', minHeight: 36, borderRadius: 10,
+            fontFamily: 'monospace', fontSize: 13, padding: '0 8px', minHeight: 36, borderRadius: 10,
             border: '1px solid rgba(255,255,255,0.15)',
             background: voice.cameraOn ? 'rgba(0,229,255,0.18)' : 'rgba(255,255,255,0.05)',
             color: voice.cameraOn ? '#00e5ff' : 'rgba(255,255,255,0.6)',
@@ -136,17 +141,17 @@ export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only
           {voice.cameraOn ? '📹' : '📷'}
         </button>
       )}
-      {!silent && !voice.dead && voice.connected && <VoiceDisguiseButton compact unlocked />}
+      {!silent && !voice.dead && voice.connected && <VoiceDisguiseButton compact slim unlocked />}
       {silent ? null : voice.dead ? (
-        <span style={{ fontFamily: 'monospace', fontSize: 12, color: '#ff6b6b' }} title={t.gamePanels.deadListenOnly}>{listenOnlyLabel}</span>
+        <span style={{ ...tail, fontFamily: 'monospace', fontSize: 12, color: '#ff6b6b' }} title={t.gamePanels.deadListenOnly}>{listenOnlyLabel}</span>
       ) : voice.forceMuted ? (
-        <span style={{ fontFamily: 'monospace', fontSize: 12, color: '#f5c542' }} title={voice.forceMuteReason ?? t.gamePanels.mutedLabel}>🔒 {t.gamePanels.mutedLabel}</span>
+        <span style={{ ...tail, fontFamily: 'monospace', fontSize: 12, color: '#f5c542' }} title={voice.forceMuteReason ?? t.gamePanels.mutedLabel}>🔒 {t.gamePanels.mutedLabel}</span>
       ) : (
         <button
-          className="vmk-hit" onClick={voice.toggleMic}
+          className="vmk-hit px-1.5 py-0 min-[360px]:px-2" onClick={voice.toggleMic}
           disabled={!voice.connected}
           style={{
-            fontFamily: 'monospace', fontSize: 13, padding: '8px 12px', minHeight: 36, borderRadius: 10,
+            fontFamily: 'monospace', fontSize: 12, minHeight: 36, borderRadius: 10, whiteSpace: 'nowrap',
             border: '1px solid rgba(255,255,255,0.15)',
             background: voice.micEnabled ? 'rgba(34,211,107,0.18)' : 'rgba(255,255,255,0.05)',
             color: voice.micEnabled ? '#22d36b' : 'rgba(255,255,255,0.6)',
@@ -157,11 +162,11 @@ export function LiveKitVoiceBarView({ voice, listenOnlyLabel = '🔇 listen-only
         </button>
       )}
       {voice.error && (
-        <span style={{ fontFamily: 'monospace', fontSize: 11, color: '#ff6b6b' }}>{voice.error}</span>
+        <span role="alert" style={{ flexBasis: '100%', fontFamily: 'monospace', fontSize: 11, color: '#ff6b6b' }}>{voice.error}</span>
       )}
       {/* The microphone should be on (it is his turn / he has just joined) but the phone wants a tap first: a big pulsing button, never a silent speaker */}
       {!silent && voice.micNeedsTap && voice.connected && !voice.dead && !voice.forceMuted && (
-        <div style={{ flexBasis: '100%' }}><MicTapButton why={voice.micTapWhy} onTap={voice.unlockAudio} /></div>
+        <div style={{ flexBasis: '100%' }}><MicTapButton why={voice.micTapWhy} onTap={voice.unlockAudio} style={{ minHeight: 44, padding: '8px 12px', fontSize: 14, borderRadius: 12 }} /></div>
       )}
       <VoiceDebug />
     </div>

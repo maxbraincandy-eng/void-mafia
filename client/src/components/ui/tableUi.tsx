@@ -115,9 +115,9 @@ export function WatchersSheet({ watchers, myId, onPick, onClose, accent = '#4d9f
 /** What a watcher is, said to them at the top of the table. */
 export function SpectatorBanner({ accent = '#4d9fff', waiting = false }: { accent?: string; waiting?: boolean }) {
   return (
-    <div className="mx-3 mt-2 px-3 py-2 rounded-xl flex items-center gap-2 flex-shrink-0" style={{ background: `${accent}14`, border: `1px solid ${accent}4d` }}>
+    <div className="mx-3 mt-2 px-3 py-1.5 rounded-xl flex items-center gap-2 flex-shrink-0" style={{ background: `${accent}14`, border: `1px solid ${accent}4d` }}>
       <EyeIcon size={16} color={accent} />
-      <p className="font-mono text-[12.5px] text-white/80">{waiting ? 'ელოდები შემდეგ თამაშს — ახლა უყურებ, შემდეგ ხელზე მაგიდასთან დაგსვამთ' : 'უყურებ და უსმენ — შენი ხმა არავის ესმის'}</p>
+      <p className="font-mono text-[12px] leading-snug text-white/80">{waiting ? 'ელოდები შემდეგ თამაშს — ახლა უყურებ, შემდეგ ხელზე მაგიდასთან დაგსვამთ' : 'უყურებ და უსმენ — შენი ხმა არავის ესმის'}</p>
     </div>
   );
 }
@@ -128,22 +128,23 @@ export function SpectatorBanner({ accent = '#4d9fff', waiting = false }: { accen
  * once; in a running game they wait for the next one — the server's waiting list). To enable it in another game: pass the
  * viewer's state to `seatOffer` and render this instead of `SpectatorBanner`.
  */
-export function TakeSeatBar({ offer, accent = '#4d9fff', busy = false, error, onSeat, compact = false }: { offer: SeatOffer; accent?: string; busy?: boolean; error?: string | null; onSeat: () => void; compact?: boolean }) {
+export function TakeSeatBar({ offer, accent = '#4d9fff', busy = false, error, onSeat }: { offer: SeatOffer; accent?: string; busy?: boolean; error?: string | null; onSeat: () => void }) {
   const watchOnly = useWatchOnly();   // the owner in a private room: never a seat
   if (offer.kind === 'none' || watchOnly) return null;
-  const text = offer.kind === 'take'
-    ? compact ? (offer.now ? 'თავისუფალი ადგილია' : 'უყურებ და უსმენ')
-    : (offer.now ? 'უყურებ და უსმენ — თავისუფალი ადგილი არის' : 'თამაში მიმდინარეობს — შეგიძლია შემდეგ თამაშში ჩაჯდე')
+  const text = offer.kind === 'take' ? (offer.now ? 'თავისუფალი ადგილია' : 'უყურებ და უსმენ')
     : offer.kind === 'waiting' ? 'ადგილი დაგიჭირეს — შემდეგ თამაშში ჩაგსვამთ, ჯერ უყურებ'
     : 'უყურებ და უსმენ — ყველა ადგილი დაკავებულია';
   return (
-    <div className={`mx-3 mt-2 px-3 rounded-2xl flex flex-wrap items-center gap-y-2 flex-shrink-0 ${compact ? 'py-1.5 gap-x-2' : 'py-2.5 gap-x-3'}`} data-testid="seat-bar" style={{ background: `${accent}14`, border: `1px solid ${accent}4d` }}>
-      <EyeIcon size={16} color={accent} />
-      <p className="font-mono text-[12.5px] text-white/80 flex-1" style={compact ? { minWidth: 80, fontSize: 12, lineHeight: 1.35 } : { minWidth: 150 }}>{text}</p>
-      {offer.kind === 'take' && (
-        <Button size="sm" accent={accent} loading={busy} onClick={onSeat} data-testid="seat-take">{offer.now ? 'ადგილის დაკავება' : 'შემდეგ თამაშში ჩაჯდომა'}</Button>
-      )}
-      {error && <p className="w-full font-mono text-[12.5px]" style={{ color: '#ff8ca3' }} role="alert">{error}</p>}
+    <div className="mx-3 mt-2 px-2.5 py-0.5 rounded-2xl flex-shrink-0" data-testid="seat-bar" style={{ background: `${accent}14`, border: `1px solid ${accent}4d` }}>
+      <div className="flex items-center gap-2" style={{ minHeight: 44 }}>
+        <span className="flex flex-shrink-0"><EyeIcon size={16} color={accent} /></span>
+        <p className="font-mono text-white/80 flex-1 min-w-0" style={{ fontSize: 12, lineHeight: 1.35 }}>{text}</p>
+        {offer.kind === 'take' && (
+          // the label folds onto two lines on a narrow phone; the button stays beside the words
+          <Button size="sm" accent={accent} loading={busy} onClick={onSeat} data-testid="seat-take" style={{ minHeight: 44, padding: '0 10px', whiteSpace: 'normal', lineHeight: 1.15, maxWidth: '54%' }}>{offer.now ? 'ადგილის დაკავება' : 'შემდეგ თამაშში ჩაჯდომა'}</Button>
+        )}
+      </div>
+      {error && <p className="font-mono text-[12.5px] pb-1" style={{ color: '#ff8ca3' }} role="alert">{error}</p>}
     </div>
   );
 }

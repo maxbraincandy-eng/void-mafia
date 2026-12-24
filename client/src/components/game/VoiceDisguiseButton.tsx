@@ -27,8 +27,10 @@ import { VoiceDisguisePicker } from '@/components/game/VoiceDisguisePicker';
  * core move of a game behind the gate would not sell anything either — it
  * would just mean most of the table could not take part.
  */
-export function VoiceDisguiseButton({ compact = false, unlocked = false }: {
+export function VoiceDisguiseButton({ compact = false, slim = false, unlocked = false }: {
   compact?: boolean;
+  /** Inside the one-row voice bar: 36 px tall (`vmk-hit` keeps the finger target at 44). */
+  slim?: boolean;
   unlocked?: boolean;
 }) {
   const limits = useMyLimits();
@@ -41,9 +43,9 @@ export function VoiceDisguiseButton({ compact = false, unlocked = false }: {
     <>
       <button
         onClick={() => (allowed ? setOpen(o => !o) : setPitch(true))}
-        className="vmk-hit flex items-center gap-1.5 px-3 py-2 rounded-full font-mono transition-all active:scale-95 flex-shrink-0"
+        className={`vmk-hit flex items-center gap-1.5 ${slim ? 'px-1.5 py-0 min-[360px]:px-2' : 'px-3 py-2'} rounded-full font-mono transition-all active:scale-95 flex-shrink-0`}
         style={{
-          fontSize: 12, minHeight: 40,
+          fontSize: 12, minHeight: slim ? 36 : 40,
           border: `1px solid ${voice ? 'rgba(167,139,250,0.55)' : 'rgba(255,255,255,0.12)'}`,
           background: voice ? 'rgba(167,139,250,0.16)' : 'rgba(255,255,255,0.04)',
           color: voice ? '#c4b5fd' : 'rgba(255,255,255,0.5)',
