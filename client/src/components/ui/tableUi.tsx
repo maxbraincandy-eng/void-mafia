@@ -33,7 +33,7 @@ export function Countdown({ endsAt, children }: { endsAt: number | null | undefi
 }
 
 /**
- * "🛡 2 ადმინი": admins/owners who are visible at the table. `ids` = the profile ids of everybody the table shows
+ * "🛡 2 ადმინი": admins (not owners) who are visible at the table. `ids` = the profile ids of everybody the table shows
  * (seated players + the visible watchers); a watcher who chose to watch unseen is not in the table's list, so he is
  * not here either. One batched lookup shared with the green names; a plain number selector, so the table is only
  * redrawn when the count itself changes. Renders nothing for zero.
