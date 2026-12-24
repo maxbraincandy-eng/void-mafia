@@ -6,7 +6,8 @@ import { isUnseen } from '../lib/stealth.js';
 import { generateId, generateRoomCode, nameToAvatar } from '../utils/helpers.js';
 import { isVipSync } from './vipService.js';
 import { resetSanta } from './newYear.js';
-import { doubleElimView } from './classicTie.js';
+import { doubleElimView, classicTies } from './classicTie.js';
+import { myNightView, lockedTonight } from './nightState.js';
 
 export function generateVoiceSessionId(): string {
   return generateId();
@@ -161,7 +162,6 @@ export function createRoom(
     tribunalCandidates: [],
     deathSpeakerId: null,
     finalWordsReason: null,
-    pendingWinner: null,
     activeFoul: null,
     trialDefenseState: null,
     speechStartSeat: 0,
@@ -203,7 +203,7 @@ export function addPlayer(room: Room, socketId: string, name: string, profileId:
       player.isConnected = true;
       return player;
     }
-    if (!profileId && player.name === name.trim()) {
+    if (!profileId && !player.profileId && player.name === name.trim()) {
       player.socketId = socketId;
       player.isConnected = true;
       return player;
@@ -217,7 +217,7 @@ export function addPlayer(room: Room, socketId: string, name: string, profileId:
       player.isConnected = true;
       return player;
     }
-    if (!profileId && player.name === name.trim()) {
+    if (!profileId && !player.profileId && player.name === name.trim()) {
       player.socketId = socketId;
       player.isConnected = true;
       return player;
@@ -268,7 +268,7 @@ export function addSpectatorPlayer(room: Room, socketId: string, name: string, p
       player.isConnected = true;
       return player;
     }
-    if (!profileId && player.name === name.trim()) {
+    if (!profileId && !player.profileId && player.name === name.trim()) {
       player.socketId = socketId;
       player.isConnected = true;
       return player;
@@ -281,7 +281,7 @@ export function addSpectatorPlayer(room: Room, socketId: string, name: string, p
       player.isConnected = true;
       return player;
     }
-    if (!profileId && player.name === name.trim()) {
+    if (!profileId && !player.profileId && player.name === name.trim()) {
       player.socketId = socketId;
       player.isConnected = true;
       return player;
@@ -564,8 +564,8 @@ export function toPublicRoom(room: Room, viewerPlayerId: string): RoomPublic {
     // Votes are SECRET while the tribunal runs: each player only sees their
     // OWN pick; who-voted-for-whom is revealed after voting ends via
     // game:vote_breakdown. hasVoted lets the UI show voting progress.
-    voteTarget: (room.phase === 'voting' && p.id === viewerPlayerId) ? p.voteTarget : null,
-    hasVoted: room.phase === 'voting' ? !!p.voteTarget : false,
+    voteTarget: ((room.phase === 'voting' || room.phase === 'revote') && p.id === viewerPlayerId) ? p.voteTarget : null,
+    hasVoted: (room.phase === 'voting' || room.phase === 'revote') ? !!p.voteTarget : false,
     hasActed: p.id === viewerPlayerId ? p.hasActedThisPhase : false,
     seat: p.seat,
     // The disguise was leaking straight through this field. Name and avatar were
@@ -654,20 +654,29 @@ export function toPublicRoom(room: Room, viewerPlayerId: string): RoomPublic {
     clanRoom: room.clanRoom,
     skin: room.skin ?? null,
     activeEvent: room.activeEvent,
-    mafiaVotes: isMafia && room.phase === 'night'
+    mafiaVotes: isMafia && (room.phase === 'night' || room.phase === 'mafia_kill')
       ? (() => {
-          const votes: Record<string, { voterName: string; targetName: string }> = {};
-          for (const action of room.nightActions.values()) {
-            if (action.role !== 'mafia' && action.role !== 'don') continue;
-            const voter = room.players.get(action.actorId);
-            const target = room.players.get(action.targetId);
-            if (voter && target) {
-              votes[action.actorId] = { voterName: voter.name, targetName: target.name };
-            }
+          const votes: Record<string, { voterName: string; targetName: string | null; locked: boolean }> = {};
+          const locked = lockedTonight(room);
+          const chosen: [string, string][] = room.phase === 'mafia_kill'
+            ? Object.entries(room.donModeState?.mafiaKillVotes ?? {})
+            : [...room.nightActions.values()].filter(a => a.role === 'mafia' || a.role === 'don').map(a => [a.actorId, a.targetId]);
+          const targets = new Map(chosen);
+          for (const voter of room.players.values()) {
+            if (voter.team !== 'mafia') continue;
+            const targetId = targets.get(voter.id);
+            const target = targetId ? room.players.get(targetId) : undefined;
+            if (!target && !locked.has(voter.id)) continue;
+            votes[voter.id] = {
+              voterName: voter.anonAlias ?? voter.name,
+              targetName: target ? (target.anonAlias ?? target.name) : null,
+              locked: locked.has(voter.id),
+            };
           }
           return votes;
         })()
       : null,
+    myNight: viewer ? myNightView(room, viewer) : null,
     doubleElim: room.phase === 'double_elim_vote' ? doubleElimView(room) : null,
     donModeState: room.donModeState
       ? {
@@ -711,6 +720,8 @@ function computeActiveRoleCounts(room: Room): Record<string, number> {
     for (const [role, count] of Object.entries(room.settings.roles)) {
       if (count > 0) counts[role] = count;
     }
+  } else if (room.dealtRoles) {
+    return room.dealtRoles;
   } else {
     for (const p of room.players.values()) {
       if (!p.isSpectator && !p.isQueuedNextRound && p.role) {
@@ -759,41 +770,61 @@ export function setPlayerAvatarUrl(room: Room, profileId: string, avatarUrl: str
   }
 }
 
-// ── Rematch: reset room to lobby keeping players ───────────────────────
-export function rematchRoom(room: Room): void {
-  room.phase = 'lobby';
-  room.day = 0;
-  room.timer = 0;
-  room.maxTimer = 0;
+/**
+ * Everything one game leaves behind. Every way out of a game (rematch, restart,
+ * terminate) and the next start go through here: a leftover death speaker or
+ * ballot would otherwise act in the next game.
+ */
+export function resetGameState(room: Room): void {
+  room.winner = null;
+  room.winnerIds = null;
+  room.dealtRoles = null;
   room.nightActions = new Map();
   room.votes = new Map();
-  room.chat = [];
+  room.killedLastNight = [];
+  room.savedLastNight = false;
+  room.speechOrder = [];
+  room.currentSpeakerIdx = 0;
+  room.speechStartSeat = 0;
+  room.daySkipVotes = [];
+  room.isPaused = false;
   room.mafiaChat = [];
   room.yakuzaChat = [];
   room.deadChat = [];
-  room.spectatorChat = [];
-  room.killedLastNight = [];
-  room.savedLastNight = false;
-  room.winner = null;
-  room.speechOrder = [];
-  room.currentSpeakerIdx = 0;
-  room.daySkipVotes = [];
-  room.isPaused = false;
   room.dousedPlayers = new Set();
   room.newlyConvertedCultists = [];
-  room.startedAt = 0;
+  room.mafiaKillTarget = null;
   room.nominations = new Map();
   room.tribunalCandidates = [];
   room.deathSpeakerId   = null;
   room.finalWordsReason = null;
   room.activeFoul       = null;
-  room.pendingWinner    = null;
   room.trialDefenseState = null;
   room.activeEvent      = null;
   room.eventsLog        = [];
   room.lastDoctorTarget = null;
-  resetSanta(room);
+  room.donModeState     = null;
   room.gameTimeline     = [];
+  resetSanta(room);
+  classicTies.delete(room);
+  for (const p of room.players.values()) {
+    p.voteTarget = null;
+    p.hasActedThisPhase = false;
+    p.deathType = null;
+    p.foulCount = 0;
+  }
+}
+
+// ── Rematch: reset room to lobby keeping players ───────────────────────
+export function rematchRoom(room: Room): void {
+  resetGameState(room);
+  room.phase = 'lobby';
+  room.day = 0;
+  room.timer = 0;
+  room.maxTimer = 0;
+  room.chat = [];
+  room.spectatorChat = [];
+  room.startedAt = 0;
   room.voiceSessionId   = generateVoiceSessionId();
 
   // Promote queued spectators to active lobby
@@ -803,14 +834,10 @@ export function rematchRoom(room: Room): void {
   for (const p of room.players.values()) {
     p.role = null;
     p.team = null;
-    p.voteTarget = null;
-    p.hasActedThisPhase = false;
     if (!p.isSpectator) {
       p.isAlive = true;
     }
     p.isReady = false;
     p.lastWill = null;
-    p.deathType = null;
-    p.foulCount = 0;
   }
 }

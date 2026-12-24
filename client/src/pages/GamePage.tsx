@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, Fragment } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
 import { useGameStore } from '@/store/gameStore';
@@ -1391,7 +1391,7 @@ export function GamePage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
             onClick={dismissInvestigation}
           >
             <motion.div
@@ -1436,7 +1436,7 @@ export function GamePage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
             onClick={dismissSpyReport}
           >
             <motion.div
@@ -1453,7 +1453,9 @@ export function GamePage() {
               </h2>
               <p className="text-white/70 text-sm">
                 {spyReport.mafiaTargetName
-                  ? <><span dangerouslySetInnerHTML={{ __html: t.game.spyReport.targeted.replace('{name}', `<strong class="text-white">${spyReport.mafiaTargetName}</strong>`) }} /></>
+                  ? t.game.spyReport.targeted.split('{name}').map((part, i) => (
+                      <Fragment key={i}>{i > 0 && <strong className="text-white">{spyReport.mafiaTargetName}</strong>}{part.replace(/<[^>]*>/g, '')}</Fragment>
+                    ))
                   : t.game.spyReport.noMove}
               </p>
               <Button variant="secondary" className="mt-6" onClick={dismissSpyReport} fullWidth>
@@ -1471,7 +1473,7 @@ export function GamePage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
             onClick={dismissDonCheckResult}
           >
             <motion.div
@@ -1509,7 +1511,7 @@ export function GamePage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
             onClick={dismissSheriffCheckResult}
           >
             <motion.div

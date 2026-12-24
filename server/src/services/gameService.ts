@@ -5,7 +5,9 @@ import { isFullMoon } from './halloween.js';
 import { santaState, hasDoubleVote } from './newYear.js';
 export { isWinner } from './winner.js';
 import { buildRoleDeck, buildAutoRoleDeck, buildDonModeRoleDeck, validateRoleDistribution, getTeam, isSuspiciousToSheriff, getRole } from './roleService.js';
-import { getAlivePlayers } from './roomService.js';
+import { getAlivePlayers, resetGameState } from './roomService.js';
+import { canRetarget, lockedTonight, isNightDone, hasNightMove, blockedTonight, toldTonight } from './nightState.js';
+export { canRetarget, lockedTonight };
 import { classicTies, classicTie, classicTiePending, doubleElimView } from './classicTie.js';
 export { classicTie, classicTiePending, doubleElimView };
 import { tryTriggerEvent, setRoomEvent, clearRoomEvent } from './dynamicEventService.js';
@@ -31,6 +33,8 @@ export function startGame(room: Room): void {
       throw new Error('დონის კარტი მოითხოვს ზუსტად 10 მოთამაშეს' + (moderator ? ' (წამყვანის გარდა)' : ''));
     }
   }
+
+  resetGameState(room);
 
   for (const p of allPlayers) {
     if (p.isSpectator || p.id === modId) {
@@ -67,15 +71,9 @@ export function startGame(room: Room): void {
   });
 
   room.day = 1;
-  room.winner = null;
-  room.killedLastNight = [];
-  room.savedLastNight = false;
   room.chat = [];
-  room.mafiaChat = [];
-  room.dousedPlayers = new Set();
-  room.newlyConvertedCultists = [];
-  room.activeFoul = null;
-  room.trialDefenseState = null;
+  room.dealtRoles = {};
+  for (const p of activePlayers) room.dealtRoles[p.role!] = (room.dealtRoles[p.role!] ?? 0) + 1;
 
   room.donModeState = room.settings.donMode
     ? {
@@ -448,6 +446,8 @@ export function advancePhase(room: Room): Phase {
 
       if (room.deathSpeakerId) {
         const testPlayer = room.players.get(room.deathSpeakerId);
+        // A voted-out jester has won; the table is not judged without them.
+        if (testPlayer?.role === 'jester') { setPhase(room, 'final_words'); return 'final_words'; }
         if (testPlayer) testPlayer.isAlive = false;
         const gameEnds = checkWin(room);
         if (testPlayer) testPlayer.isAlive = true;
@@ -489,38 +489,35 @@ export function advancePhase(room: Room): Phase {
         }
       }
 
-      // Apply any Jester win that was deferred until after final words
-      if (room.pendingWinner) {
-        room.winner        = room.pendingWinner;
-        room.pendingWinner = null;
-      }
-
-      if (checkWin(room)) {
-        console.log('[GameEngine] phase transition: final_words -> game_over (win condition met)');
+      // The jester wins by being voted out, however the vote got there.
+      if (reason === 'vote_elimination' && dyingId && room.players.get(dyingId)?.role === 'jester') {
+        room.winner = 'neutral';
+        room.winnerIds = [dyingId];
+        classicTies.delete(room);
         setPhase(room, 'game_over');
         return 'game_over';
       }
 
-      // Classic "punish both": chain to the next punished player's final words.
-      {
+      // Everyone the room voted to punish goes first; only then is the table judged
+      // (otherwise the first death could hand the game to the second one's side).
+      if (reason === 'vote_elimination') {
         const q = classicTies.get(room);
-        if (q && q.queue.length && !room.donModeState) {
-          const nextId = q.queue.shift()!;
-          if (!q.queue.length) classicTies.delete(room);
+        const queue = room.donModeState ? room.donModeState.executeQueue : (q?.queue ?? []);
+        while (queue.length) {
+          const nextId = queue.shift()!;
+          if (!room.players.get(nextId)?.isAlive) continue;
           room.deathSpeakerId = nextId;
           room.finalWordsReason = 'vote_elimination';
           setPhase(room, 'final_words');
           return 'final_words';
         }
-        if (q && !q.queue.length && !room.donModeState) classicTies.delete(room);
+        if (q && !room.donModeState) classicTies.delete(room);
       }
-      // Don mode Execute-Both: chain to the next executed player's final speech.
-      if (room.donModeState?.executeQueue.length) {
-        const nextId = room.donModeState.executeQueue.shift()!;
-        room.deathSpeakerId = nextId;
-        room.finalWordsReason = 'vote_elimination';
-        setPhase(room, 'final_words');
-        return 'final_words';
+
+      if (checkWin(room, reason === 'night_kill')) {
+        console.log('[GameEngine] phase transition: final_words -> game_over (win condition met)');
+        setPhase(room, 'game_over');
+        return 'game_over';
       }
 
       if (reason === 'night_kill' || reason === 'foul_death') {
@@ -671,7 +668,7 @@ export function advancePhase(room: Room): Phase {
 }
 
 /** How much a vote counts: the mayor's is double, and so is the one of whoever got Santa's gift (not both: the bigger one). */
-function voteWeight(room: Room, voter: Player | undefined): number {
+export function voteWeight(room: Room, voter: Player | undefined): number {
   return Math.max(voter?.role === 'mayor' ? 2 : 1, voter && hasDoubleVote(room, voter.id) ? 2 : 1);
 }
 
@@ -747,7 +744,7 @@ function resolveDonModeKill(room: Room): void {
   room.mafiaKillTarget = targetId;
   target.isAlive = false;
   target.deathType = 'night';
-  room.killedLastNight = [{ id: targetId, name: target.name, lastWill: target.lastWill ?? null }];
+  room.killedLastNight = [{ id: targetId, name: target.anonAlias ?? target.name, lastWill: target.lastWill ?? null }];
 }
 
 /** Begin a Don-mode night: the Don's sheriff-check comes first — but if the Don
@@ -819,6 +816,9 @@ export function resolveNight(room: Room): void {
   santa.last = gifts[0] ?? null;
   if (gifts.length && actions.some(a => a.role === 'santa' && a.actorId === a.targetId)) santa.selfUsed = true;
 
+  // «Not the same player two nights in a row» counts the final choice only.
+  room.lastDoctorTarget = allActions.find(a => a.role === 'doctor')?.targetId ?? null;
+
   // Bodyguard protections: targetId → bodyguardId
   const bodyguardProtects = new Map<string, string>(
     actions.filter(a => a.role === 'bodyguard').map(a => [a.targetId, a.actorId])
@@ -841,10 +841,10 @@ export function resolveNight(room: Room): void {
   }
   for (const killId of veteranKillTargets) {
     const victim = room.players.get(killId);
-    if (victim && victim.isAlive && victim.role !== 'vampire') {
+    if (victim && victim.isAlive && victim.role !== 'vampire' && !giftedIds.has(killId)) {
       victim.isAlive = false;
       victim.deathType = 'night';
-      room.killedLastNight.push({ id: killId, name: victim.name, lastWill: victim.lastWill ?? null });
+      room.killedLastNight.push({ id: killId, name: victim.anonAlias ?? victim.name, lastWill: victim.lastWill ?? null });
     }
   }
 
@@ -871,7 +871,7 @@ export function resolveNight(room: Room): void {
         if (savedByDoctor.has(dousedId) || giftedIds.has(dousedId)) { room.savedLastNight = true; continue; }
         doused.isAlive = false;
         doused.deathType = 'night';
-        room.killedLastNight.push({ id: dousedId, name: doused.name, lastWill: doused.lastWill ?? null });
+        room.killedLastNight.push({ id: dousedId, name: doused.anonAlias ?? doused.name, lastWill: doused.lastWill ?? null });
       }
       room.dousedPlayers.clear();
     } else {
@@ -928,7 +928,7 @@ export function resolveNight(room: Room): void {
       if (bodyguard && bodyguard.isAlive) {
         bodyguard.isAlive = false;
         bodyguard.deathType = 'night';
-        room.killedLastNight.push({ id: bodyguardId, name: bodyguard.name, lastWill: bodyguard.lastWill ?? null });
+        room.killedLastNight.push({ id: bodyguardId, name: bodyguard.anonAlias ?? bodyguard.name, lastWill: bodyguard.lastWill ?? null });
         room.savedLastNight = true;
         continue;
       }
@@ -936,7 +936,7 @@ export function resolveNight(room: Room): void {
 
     target.isAlive = false;
     target.deathType = 'night';
-    room.killedLastNight.push({ id: targetId, name: target.name, lastWill: target.lastWill ?? null });
+    room.killedLastNight.push({ id: targetId, name: target.anonAlias ?? target.name, lastWill: target.lastWill ?? null });
   }
 
   // ── Werewolf: the full-moon maul ─────────────────────────────────────
@@ -949,33 +949,25 @@ export function resolveNight(room: Room): void {
     if (!target || !target.isAlive || target.role === 'vampire') continue;
     target.isAlive = false;
     target.deathType = 'night';
-    room.killedLastNight.push({ id: target.id, name: target.name, lastWill: target.lastWill ?? null });
+    room.killedLastNight.push({ id: target.id, name: target.anonAlias ?? target.name, lastWill: target.lastWill ?? null });
   }
 }
 
 // ── Night skip ────────────────────────────────────────────────────────
-// Every player with a night role may pass the night. A skip is not an action
-// (nothing is resolved from it); it only lets the night end without waiting.
-const nightSkips = new WeakMap<Room, Set<string>>();
-export function skippedTonight(room: Room): Set<string> {
-  // A skip belongs to the night it was made in: nightActions is replaced with
-  // a new Map each night, so tie the set to that Map.
-  const st = nightSkips.get(room) as (Set<string> & { _for?: unknown }) | undefined;
-  if (!st || st._for !== room.nightActions) {
-    const fresh: Set<string> & { _for?: unknown } = new Set();
-    fresh._for = room.nightActions;
-    nightSkips.set(room, fresh);
-    return fresh;
-  }
-  return st;
-}
-
+/**
+ * «გასქიფვა». For mafia, don, doctor and maniac it locks the chosen target (or
+ * passes, with none chosen). For the other roles it passes the night. Either way
+ * nothing can be changed afterwards.
+ */
 export function skipNight(room: Room, actor: Player): void {
-  if (room.phase !== 'night') throw new Error('Not night phase.');
+  const inKill = room.phase === 'mafia_kill' && !!room.donModeState;
+  if (room.phase !== 'night' && !inKill) throw new Error('Not night phase.');
   if (!actor.isAlive) throw new Error('You have been eliminated.');
-  if (!actor.role || !getRole(actor.role).wakeAtNight) throw new Error('Your role has no night ability.');
-  if (room.nightActions.has(actor.id)) throw new Error('You have already acted tonight.');
-  skippedTonight(room).add(actor.id);
+  if (inKill ? actor.team !== 'mafia' : (!actor.role || !getRole(actor.role).wakeAtNight)) throw new Error('Your role has no night ability.');
+  if (lockedTonight(room).has(actor.id) || (!inKill && !canRetarget(actor.role) && room.nightActions.has(actor.id))) {
+    throw new Error('უკვე დაფიქსირებულია.');
+  }
+  lockedTonight(room).add(actor.id);
   actor.hasActedThisPhase = true;
 }
 
@@ -984,26 +976,29 @@ export function submitNightAction(room: Room, actor: Player, targetId: string): 
   if (room.phase !== 'night') throw new Error('Not night phase.');
   if (!actor.isAlive) throw new Error('You have been eliminated.');
   if (!actor.role || !getRole(actor.role).wakeAtNight) throw new Error('Your role has no night ability.');
+  if (isNightDone(room, actor)) throw new Error('უკვე დაფიქსირებულია — შეცვლა აღარ შეიძლება.');
 
   const target = room.players.get(targetId);
-  if (!target) throw new Error('Target not found.');
-  skippedTonight(room).delete(actor.id); // changed their mind after skipping
+  if (!target || target.isSpectator) throw new Error('Target not found.');
 
   const isSelfTarget = actor.id === targetId;
+  const record = () => {
+    room.nightActions.set(actor.id, { actorId: actor.id, targetId, role: actor.role!, submittedAt: Date.now() });
+    // A changeable choice is not «done» until it is locked.
+    actor.hasActedThisPhase = !canRetarget(actor.role);
+  };
 
   // Veteran goes on alert by self-targeting
   if (actor.role === 'veteran') {
     if (!isSelfTarget) throw new Error('To go on alert, target yourself.');
-    room.nightActions.set(actor.id, { actorId: actor.id, targetId, role: actor.role, submittedAt: Date.now() });
-    actor.hasActedThisPhase = true;
+    record();
     return;
   }
 
   // Arsonist can douse a player OR ignite (self-target)
   if (actor.role === 'arsonist') {
     if (!isSelfTarget && !target.isAlive) throw new Error('Cannot douse an eliminated player.');
-    room.nightActions.set(actor.id, { actorId: actor.id, targetId, role: actor.role, submittedAt: Date.now() });
-    actor.hasActedThisPhase = true;
+    record();
     return;
   }
 
@@ -1028,8 +1023,9 @@ export function submitNightAction(room: Room, actor: Player, targetId: string): 
     }
   }
 
-  // Vigilante cannot target themselves
-  if (actor.role === 'vigilante' && isSelfTarget) throw new Error('You cannot target yourself.');
+  if (isSelfTarget && ['sheriff', 'maniac', 'vigilante', 'tracker', 'escort', 'vampire', 'werewolf'].includes(actor.role)) {
+    throw new Error(actor.role === 'vampire' ? 'You cannot bite yourself.' : 'You cannot target yourself.');
+  }
 
   // 🎅 Santa: not the same player two nights in a row, and a gift to himself once a game
   if (actor.role === 'santa') {
@@ -1038,17 +1034,8 @@ export function submitNightAction(room: Room, actor: Player, targetId: string): 
     if (st.last === targetId) throw new Error('იმავე ადამიანს ზედიზედ ორჯერ ვერ აჩუქებ.');
   }
 
-  // Vampire cannot bite themselves
-  if (actor.role === 'vampire' && isSelfTarget) throw new Error('You cannot bite yourself.');
-
   // The werewolf is only a beast under the full moon
-  if (actor.role === 'werewolf') {
-    if (!isFullMoon(room.day)) throw new Error('The moon is not full tonight.');
-    if (isSelfTarget) throw new Error('You cannot target yourself.');
-  }
-
-  // Escort cannot target themselves
-  if (actor.role === 'escort' && isSelfTarget) throw new Error('You cannot target yourself.');
+  if (actor.role === 'werewolf' && !isFullMoon(room.day)) throw new Error('The moon is not full tonight.');
 
   // Cult leader cannot recruit cult members or self
   if (actor.role === 'cult_leader') {
@@ -1061,18 +1048,30 @@ export function submitNightAction(room: Room, actor: Player, targetId: string): 
     throw new Error('You cannot target a fellow Yakuza member.');
   }
 
-  room.nightActions.set(actor.id, {
-    actorId: actor.id,
-    targetId,
-    role: actor.role,
-    submittedAt: Date.now(),
-  });
-  actor.hasActedThisPhase = true;
+  record();
+}
 
-  // Track doctor's target for doctorPressure event next night
-  if (actor.role === 'doctor') {
-    room.lastDoctorTarget = targetId;
+/**
+ * Sheriff results that can be given now. A check is final on the tap, but an
+ * escort can still cancel it, so while a living escort has not chosen, the
+ * answer waits. `nightOver`: nobody can block any more.
+ */
+export function takeInvestigations(room: Room, nightOver = false): { actorId: string; result: NonNullable<ReturnType<typeof getInvestigationResult>> }[] {
+  if (room.phase !== 'night') return [];
+  const blocked = blockedTonight(room);
+  const escortPending = !nightOver && getAlivePlayers(room)
+    .some(p => p.role === 'escort' && !p.isBot && p.isConnected && !isNightDone(room, p));
+  if (escortPending) return [];
+  const told = toldTonight(room);
+  const out: { actorId: string; result: NonNullable<ReturnType<typeof getInvestigationResult>> }[] = [];
+  for (const action of room.nightActions.values()) {
+    if (action.role !== 'sheriff' || told.has(action.actorId) || blocked.has(action.actorId)) continue;
+    const actor = room.players.get(action.actorId);
+    const result = actor ? getInvestigationResult(room, actor) : null;
+    told.set(action.actorId, result ? { targetName: result.targetName, result: result.result } : null);
+    if (result) out.push({ actorId: action.actorId, result });
   }
+  return out;
 }
 
 export function getInvestigationResult(room: Room, actor: Player): { targetId: string; targetName: string; result: 'suspicious' | 'not_suspicious' } | null {
@@ -1094,7 +1093,7 @@ export function getInvestigationResult(room: Room, actor: Player): { targetId: s
 
   return {
     targetId: target.id,
-    targetName: target.name,
+    targetName: target.anonAlias ?? target.name,
     result: correct ? 'suspicious' : 'not_suspicious',
   };
 }
@@ -1105,12 +1104,15 @@ export function getTrackResult(room: Room, actor: Player): { trackedName: string
   const tracked = room.players.get(action.targetId);
   if (!tracked) return null;
 
-  const trackedAction = room.nightActions.get(tracked.id);
-  const visited = trackedAction ? room.players.get(trackedAction.targetId) : null;
+  // A blocked tracker learns nothing; a blocked (or self-targeting) player went nowhere.
+  const blocked = blockedTonight(room);
+  if (blocked.has(actor.id)) return null;
+  const trackedAction = blocked.has(tracked.id) ? undefined : room.nightActions.get(tracked.id);
+  const visited = trackedAction && trackedAction.targetId !== tracked.id ? room.players.get(trackedAction.targetId) : null;
 
   return {
-    trackedName: tracked.name,
-    visitedName: visited?.name ?? null,
+    trackedName: tracked.anonAlias ?? tracked.name,
+    visitedName: visited ? (visited.anonAlias ?? visited.name) : null,
   };
 }
 
@@ -1123,17 +1125,14 @@ export function submitDonCheck(room: Room, actor: Player, targetId: string | nul
   if (!room.donModeState) throw new Error('Don Mode is not active.');
   if (room.donModeState.donCheckDone) throw new Error('Don check already performed this night.');
 
+  const target = targetId ? room.players.get(targetId) : null;
+  if (targetId) {
+    if (!target || !target.isAlive || target.isSpectator) throw new Error('Target not found or eliminated.');
+    if (target.id === actor.id) throw new Error('Cannot check yourself.');
+  }
   room.donModeState.donCheckTargetId = targetId;
   room.donModeState.donCheckDone = true;
-
-  if (targetId) {
-    const target = room.players.get(targetId);
-    if (!target || !target.isAlive) throw new Error('Target not found or eliminated.');
-    if (target.id === actor.id) throw new Error('Cannot check yourself.');
-    room.donModeState.donCheckResult = target.role === 'sheriff';
-  } else {
-    room.donModeState.donCheckResult = null; // skipped
-  }
+  room.donModeState.donCheckResult = target ? target.role === 'sheriff' : null; // null: skipped
 }
 
 export function submitSheriffCheck(room: Room, actor: Player, targetId: string | null): void {
@@ -1143,18 +1142,15 @@ export function submitSheriffCheck(room: Room, actor: Player, targetId: string |
   if (!room.donModeState) throw new Error('Don Mode is not active.');
   if (room.donModeState.sheriffCheckDone) throw new Error('Sheriff check already performed this night.');
 
+  const target = targetId ? room.players.get(targetId) : null;
+  if (targetId) {
+    if (!target || !target.isAlive || target.isSpectator) throw new Error('Target not found or eliminated.');
+    if (target.id === actor.id) throw new Error('Cannot check yourself.');
+  }
   room.donModeState.sheriffCheckTargetId = targetId;
   room.donModeState.sheriffCheckDone = true;
-
-  if (targetId) {
-    const target = room.players.get(targetId);
-    if (!target || !target.isAlive) throw new Error('Target not found or eliminated.');
-    if (target.id === actor.id) throw new Error('Cannot check yourself.');
     // The Don reads innocent; regular Mafia read guilty (isSuspiciousToSheriff).
-    room.donModeState.sheriffCheckResult = isSuspiciousToSheriff(target.role!);
-  } else {
-    room.donModeState.sheriffCheckResult = null; // skipped
-  }
+  room.donModeState.sheriffCheckResult = target ? isSuspiciousToSheriff(target.role!) : null; // null: skipped
 }
 
 export function submitMafiaKillVote(room: Room, actor: Player, targetId: string): void {
@@ -1166,9 +1162,9 @@ export function submitMafiaKillVote(room: Room, actor: Player, targetId: string)
   const target = room.players.get(targetId);
   if (!target || !target.isAlive || target.isSpectator) throw new Error('Invalid target.');
   if (target.team === 'mafia') throw new Error('Cannot target a fellow Mafia member.');
+  if (lockedTonight(room).has(actor.id)) throw new Error('უკვე დაფიქსირებულია — შეცვლა აღარ შეიძლება.');
 
   room.donModeState.mafiaKillVotes[actor.id] = targetId;
-  actor.hasActedThisPhase = true;
 }
 
 export function submitDoubleEliminationVote(room: Room, voter: Player, yes: boolean): void {
@@ -1194,9 +1190,9 @@ export function submitDoubleEliminationVote(room: Room, voter: Player, yes: bool
 export function allMafiaKillVotesSubmitted(room: Room): boolean {
   if (!room.donModeState) return false;
   const aliveMafia = [...room.players.values()].filter(
-    p => p.isAlive && !p.isSpectator && p.team === 'mafia' && !p.isBot,
+    p => p.isAlive && !p.isSpectator && p.team === 'mafia' && !p.isBot && p.isConnected,
   );
-  return aliveMafia.length > 0 && aliveMafia.every(p => room.donModeState!.mafiaKillVotes[p.id]);
+  return aliveMafia.length > 0 && aliveMafia.every(p => lockedTonight(room).has(p.id));
 }
 
 export function allDoubleElimVotesSubmitted(room: Room): boolean {
@@ -1232,7 +1228,7 @@ export function submitNomination(room: Room, actor: Player, nomineeId: string | 
 
 // ── Voting ────────────────────────────────────────────────────────────
 export function submitVote(room: Room, voter: Player, targetId: string | null): void {
-  if (room.phase !== 'voting') throw new Error('Not voting phase.');
+  if (room.phase !== 'voting' && room.phase !== 'revote') throw new Error('Not voting phase.');
   if (!voter.isAlive) throw new Error('Eliminated players cannot vote.');
 
   if (targetId !== null) {
@@ -1268,7 +1264,8 @@ export function resolveVotes(room: Room): string | null {
   const [topId, topCount] = sorted[0]!;
 
   if (sorted.length > 1 && sorted[1]![1] === topCount) {
-    if (room.settings.tieVoteRule === 'no_elimination') return null;
+    // Don mode has its own tie procedure (defence, revote, runoff): no coin toss there.
+    if (room.donModeState || room.settings.tieVoteRule === 'no_elimination') return null;
     const tied = sorted.filter(([, c]) => c === topCount).map(([id]) => id);
     if (room.settings.tieVoteRule === 'double_vote' && !room.settings.donMode) {
       // Nobody is chosen yet: the room votes whether to punish all the tied players.
@@ -1290,14 +1287,6 @@ export function resolveVotes(room: Room): string | null {
   const target = room.players.get(topId);
   if (!target || !target.isAlive) return null;
 
-  if (target.role === 'jester') {
-    // Jester win is pending — applied after final_words so the player can speak first
-    room.pendingWinner    = 'neutral';
-    room.deathSpeakerId   = topId;
-    room.finalWordsReason = 'vote_elimination';
-    return topId;
-  }
-
   // Queue for final_words; death is finalized by advancePhase 'final_words'
   room.deathSpeakerId   = topId;
   room.finalWordsReason = 'vote_elimination';
@@ -1305,67 +1294,70 @@ export function resolveVotes(room: Room): string | null {
 }
 
 // ── Win Condition ─────────────────────────────────────────────────────
-export function checkWin(room: Room): boolean {
+/** Roles that kill alone, for themselves. */
+const SOLO_KILLERS = new Set<RoleKey>(['maniac', 'arsonist', 'vampire', 'werewolf']);
+const NIGHT_KILLERS = new Set<RoleKey>(['mafia', 'don', 'yakuza', 'vigilante', 'veteran', ...SOLO_KILLERS]);
+
+/** Can `o` ever get the solo killer `x` out of the game at night? */
+function canStop(o: Player, x: Player): boolean {
+  if (o.role === 'cult_leader') return true;   // converts them
+  if (x.role === 'vampire') return false;      // nothing kills a vampire at night
+  return !!o.role && NIGHT_KILLERS.has(o.role);
+}
+
+/**
+ * Is the game over, and for whom? While a solo killer lives no faction can win:
+ * not the town, and no parity (mafia, yakuza, cult) either. A solo killer wins
+ * when they are at least as many as everyone else and nobody left can stop them.
+ * `voteIsNext`: the table votes before the next night, so a heavier vote (mayor,
+ * Santa's gift) can still stop them.
+ */
+export function checkWin(
+  room: Room,
+  voteIsNext = ['night', 'day', 'speech', 'trial_defense'].includes(room.phase),
+): boolean {
   if (room.winner) return true;
 
   const alive = getAlivePlayers(room);
-  const mafiaAlive      = alive.filter(p => p.team === 'mafia').length;
-  const townAlive       = alive.filter(p => p.team === 'town').length;
-  const cultAlive       = alive.filter(p => p.team === 'cult').length;
-  const cultLeaderAlive = alive.some(p => p.role === 'cult_leader');
-  const neutralAlive    = alive.filter(p => p.team === 'neutral').length;
-  const yakuzaAlive     = alive.filter(p => p.team === 'yakuza').length;
-  const yakuzaKillerAlive = alive.some(p => p.role === 'yakuza');
-  const vampireAlive    = alive.some(p => p.role === 'vampire');
-  const werewolfAlive   = alive.some(p => p.role === 'werewolf');
-
-  // Cult win: leader alive and cult outnumbers everyone else
-  if (cultLeaderAlive && cultAlive >= mafiaAlive + townAlive + neutralAlive + yakuzaAlive && cultAlive > 0) {
-    room.winner = 'cult';
+  const end = (winner: Team | 'draw', ids: string[] | null = null): true => {
+    room.winner = winner;
+    room.winnerIds = ids;
     return true;
+  };
+  if (alive.length === 0) return end('draw');
+
+  const solo = alive.filter(p => p.role && SOLO_KILLERS.has(p.role));
+  if (solo.length > 0) {
+    // Halloween's two monsters end the game together; every other killer is alone.
+    const monsters = solo.filter(p => p.role === 'vampire' || p.role === 'werewolf');
+    const sides = [...(monsters.length ? [monsters] : []), ...solo.filter(p => !monsters.includes(p)).map(p => [p])];
+    for (const side of sides) {
+      const others = alive.filter(p => !side.includes(p));
+      const weight = (list: Player[]) => list.reduce((n, p) => n + voteWeight(room, p), 0);
+      if (others.length === 0 || (side.length >= others.length
+          && !others.some(o => side.some(x => canStop(o, x)))
+          && !(voteIsNext && weight(others) > weight(side)))) {
+        return end('neutral', side.map(p => p.id));
+      }
+    }
+    return false;
   }
 
-  // Maniac/Arsonist solo win: only neutral left (no other threatening factions)
-  if (neutralAlive >= 1 && mafiaAlive === 0 && townAlive === 0 && cultAlive === 0 && yakuzaAlive === 0) {
-    room.winner = 'neutral';
-    return true;
-  }
+  const count = (team: Team) => alive.filter(p => p.team === team).length;
+  const mafia = count('mafia'), town = count('town'), cult = count('cult'), yakuza = count('yakuza');
+  const jesters = count('neutral');
+  const cultLeader = alive.some(p => p.role === 'cult_leader');
 
-  // Yakuza win: Yakuza team count >= all opposing alive players
-  // Shogun alone can also win by final parity (no active killer needed for the last step)
-  if (yakuzaAlive > 0 && yakuzaAlive >= mafiaAlive + townAlive + neutralAlive + cultAlive) {
-    room.winner = 'yakuza';
-    return true;
-  }
-
-  // Yakuza faction is completely dead — check remaining factions without yakuza
-  // Town wins: all mafia, cult, and yakuza eliminated
-  // Halloween's monsters win at parity, the way the mafia does: once the other
-  // killing factions are gone and they are at least as many as everyone else,
-  // the day's vote can no longer remove them (one against one is a tie), so
-  // the table would only drag on until the next bite. End it.
-  const monstersAlive = alive.filter(p => p.role === 'vampire' || p.role === 'werewolf').length;
-  if (monstersAlive > 0 && mafiaAlive === 0 && cultAlive === 0 && yakuzaAlive === 0
-      && monstersAlive >= alive.length - monstersAlive) {
-    room.winner = 'neutral';
-    return true;
-  }
-
-  // A living vampire or werewolf is still killing, so the town has not won yet.
-  if (mafiaAlive === 0 && cultAlive === 0 && yakuzaAlive === 0 && !vampireAlive && !werewolfAlive) {
-    room.winner = 'town';
-    return true;
-  }
-
-  // Mafia wins: mafia count equals or exceeds all others (including yakuza)
-  if (mafiaAlive >= townAlive + neutralAlive + cultAlive + yakuzaAlive) {
-    room.winner = 'mafia';
-    return true;
-  }
-
-  // Suppress unused variable warning — yakuzaKillerAlive is informational only
-  void yakuzaKillerAlive;
-
+  // Cult: leader alive and the cult outnumbers everyone else.
+  if (cultLeader && cult >= mafia + town + jesters + yakuza) return end('cult');
+  // Yakuza: at parity with all the others (the Shogun alone counts).
+  if (yakuza > 0 && yakuza >= mafia + town + jesters + cult) return end('yakuza');
+  // Town: every killing faction and the cult are gone. Only jesters left is nobody's game.
+  if (mafia === 0 && cult === 0 && yakuza === 0) return end(town > 0 ? 'town' : 'draw');
+  // Mafia: at parity with all the others.
+  if (mafia > 0 && mafia >= town + jesters + cult + yakuza) return end('mafia');
+  // Cultists who outlived their leader and cannot be outvoted any more: without this the game never ended.
+  if (mafia === 0 && yakuza === 0 && cult >= town + jesters) return end('cult');
   return false;
 }
 
@@ -1374,27 +1366,34 @@ export function buildGameOverResult(room: Room): GameOverResult {
   for (const p of room.players.values()) {
     if (p.isSpectator) continue;
     allRoles[p.id] = {
-      name: p.name,
+      // Incognito stays on after the game; the round-long Anonymous perk lifts.
+      name: p.incognito && p.anonAlias ? p.anonAlias : p.name,
       role: p.role ?? 'citizen',
       team: p.team ?? 'town',
     };
   }
   return {
     winner: room.winner ?? 'town',
+    winnerIds: room.winnerIds ?? null,
     allRoles,
     timeline: [...(room.gameTimeline ?? [])],
   };
 }
 
+/**
+ * Has every living, connected player with a move tonight finished? A player the
+ * escort has already chosen is not waited for: their move is cancelled anyway.
+ */
 export function allNightActionsSubmitted(room: Room): boolean {
-  const alivePlayers = getAlivePlayers(room);
-  const actorsNeeded = alivePlayers.filter(p => {
-    if (p.isBot) return false;
-    if (!p.role) return false;
-    // Off the full moon the werewolf sleeps; the night must not wait for it.
-    if (p.role === 'werewolf' && !isFullMoon(room.day)) return false;
-    return getRole(p.role).wakeAtNight;
-  });
-  const skipped = skippedTonight(room);
-  return actorsNeeded.every(p => room.nightActions.has(p.id) || skipped.has(p.id));
+  const blocked = blockedTonight(room);
+  return getAlivePlayers(room)
+    .filter(p => !p.isBot && p.isConnected && !blocked.has(p.id) && hasNightMove(room, p))
+    .every(p => isNightDone(room, p));
+}
+
+/** May the night close before its clock? Not while paused, and not a night in which nobody did anything. */
+export function nightCanEndEarly(room: Room): boolean {
+  return room.phase === 'night' && !room.isPaused
+    && room.nightActions.size + lockedTonight(room).size > 0
+    && allNightActionsSubmitted(room);
 }

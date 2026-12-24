@@ -5,7 +5,6 @@ import { useT } from '@/store/langStore';
 export function SheriffCheckPanel() {
   const t = useT();
   const { room, myPlayer, submitSheriffCheck, skipPhase, isLoading } = useGameStore();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
 
   if (!room) return null;
@@ -18,10 +17,11 @@ export function SheriffCheckPanel() {
   const alivePlayers = room.players.filter(p => p.isAlive && !p.isSpectator && p.id !== me?.id);
   const sheriffCheckDone = room.donModeState?.sheriffCheckDone ?? false;
 
-  const handleSubmit = async () => {
-    if (!selectedId) return;
-    await submitSheriffCheck(selectedId);
+  // One tap checks, and it cannot be taken back.
+  const check = async (id: string | null) => {
+    if (submitted) return;
     setSubmitted(true);
+    await submitSheriffCheck(id);
   };
 
   return (
@@ -50,11 +50,12 @@ export function SheriffCheckPanel() {
             {alivePlayers.map(p => (
               <button
                 key={p.id}
-                onClick={() => setSelectedId(p.id)}
-                className="w-full text-left px-4 py-3 rounded-xl border transition-all"
+                data-testid="night-target"
+                onClick={() => void check(p.id)}
+                className="w-full min-h-[52px] text-left px-4 py-3 rounded-xl border transition-all"
                 style={{
-                  background: selectedId === p.id ? 'rgba(59,130,246,0.2)' : 'rgba(10,6,28,0.5)',
-                  borderColor: selectedId === p.id ? 'rgba(59,130,246,0.6)' : 'rgba(255,255,255,0.06)',
+                  background: 'rgba(10,6,28,0.5)',
+                  borderColor: 'rgba(255,255,255,0.06)',
                 }}
               >
                 <span className="text-sm font-mono text-white/80">
@@ -64,27 +65,13 @@ export function SheriffCheckPanel() {
             ))}
           </div>
 
-          <div className="flex gap-2">
-            <button
-              onClick={handleSubmit}
-              disabled={!selectedId || isLoading}
-              className="flex-1 px-4 py-2.5 rounded-xl text-sm font-mono transition-all disabled:opacity-40"
-              style={{
-                background: selectedId ? 'rgba(59,130,246,0.25)' : 'rgba(255,255,255,0.05)',
-                border: '1px solid rgba(59,130,246,0.4)',
-                color: selectedId ? 'rgba(147,197,253,0.95)' : 'rgba(255,255,255,0.3)',
-              }}
-            >
-              {t.gamePanels.checkBtn}
-            </button>
-            <button
-              onClick={() => { submitSheriffCheck(null); setSubmitted(true); }}
-              disabled={isLoading}
-              className="px-4 py-2.5 rounded-xl text-xs font-mono text-white/30 border border-white/10 hover:border-white/20 hover:text-white/50 transition-all disabled:opacity-40"
-            >
-              {t.gamePanels.skipPlain}
-            </button>
-          </div>
+          <button
+            onClick={() => void check(null)}
+            disabled={isLoading}
+            className="w-full px-4 py-2.5 rounded-xl text-xs font-mono text-white/40 border border-white/10 hover:border-white/20 hover:text-white/60 transition-all disabled:opacity-40"
+          >
+            {t.gamePanels.skipPlain}
+          </button>
         </div>
       )}
 

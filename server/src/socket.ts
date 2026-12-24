@@ -12,13 +12,13 @@ import {
 import {
   createRoom, getRoom, getRoomByCode, deleteRoom, addPlayer, addSpectatorPlayer, removePlayer, reseatForDonModerator,
   getPlayerBySocket, toPublicRoom, getAlivePlayers, getHostPlayer,
-  toRoomListItem, getAllRooms, getPlayerByProfile, transferHost, rematchRoom,
+  toRoomListItem, getAllRooms, getPlayerByProfile, transferHost, rematchRoom, resetGameState,
   setPlayerAvatarUrl, enqueueForNextRound, dequeueFromNextRound, promoteQueuedPlayers,
   becomeSpectator, becomePlayer,
 } from './services/roomService.js';
 import {
   startGame, setPhase, advancePhase, submitNightAction, submitVote, submitNomination,
-  checkWin, isWinner, buildGameOverResult, allNightActionsSubmitted, skipNight, doubleElimView, classicTie, getInvestigationResult,
+  checkWin, isWinner, buildGameOverResult, nightCanEndEarly, takeInvestigations, voteWeight, skipNight, doubleElimView, classicTie, getInvestigationResult,
   getTrackResult, resolveVotes,
   submitDonCheck, submitSheriffCheck, submitMafiaKillVote, submitDoubleEliminationVote,
   allMafiaKillVotesSubmitted, allDoubleElimVotesSubmitted,
@@ -1575,84 +1575,193 @@ function startPhaseTimer(io: AppServer, room: Room): void {
       io.to(room.id).emit('room:timer', remaining);
     },
     async () => {
-      room.timer = 0;
-      const wasNight = room.phase === 'night';
-      const wasSpeech = room.phase === 'speech';
-      const wasMafiaKill = room.phase === 'mafia_kill';
-      const wasSheriffCheck = room.phase === 'sheriff_check';
-      const wasDonCheck = room.phase === 'don_check';
-      const wasDoubleElimVote = room.phase === 'double_elim_vote';
-      if (room.phase === 'voting' || room.phase === 'revote') announceVoteResult(io, room);
-      const deTally = wasDoubleElimVote ? doubleElimView(room) : null;
-      advancePhase(room); const nextPhase = room.phase as Phase;
-      // ── Replay: record phase change ──────────────────────────────────
-      if (nextPhase !== 'game_over') {
-        recordEvent(room.id, { t: Date.now() - room.startedAt, type: 'phase_change', data: { phase: nextPhase, round: room.day } });
-      }
-      // Don-mode night resolves after the Sheriff's check (or after mafia_kill when
-      // there is no living Sheriff to skip through). Only announce once resolved.
-      const resolvedDonNight = wasSheriffCheck || (wasMafiaKill && nextPhase !== 'sheriff_check');
-      if (wasNight || resolvedDonNight) { announceNightResult(io, room); notifySpies(io, room); notifyTrackers(io, room); notifyCultConversions(io, room); notifyRoleblocked(io, room); }
-      if (wasSpeech && nextPhase !== 'speech') announceSpeechEnd(io, room, nextPhase);
-      if (wasDonCheck) broadcastSystemMsg(io, room, 'Don has completed the night check. Mafia selecting target...');
-      if (wasDoubleElimVote && deTally) {
-        if (deTally.yes > deTally.no) broadcastSystemMsg(io, room, '⚖️ გადაწყვეტილება: ორივე მოთამაშე გაძევებულია.');
-        else broadcastSystemMsg(io, room, '⚖️ გადაწყვეტილება: ორივე მოთამაშე რჩება.');
-      }
-      if (nextPhase === 'don_check') {
-        // Send private notification to Don only
-        for (const p of room.players.values()) {
-          if (p.role === 'don' && p.socketId && p.isAlive) {
-            io.to(p.socketId).emit('game:notification', { title: '🌙 Don Check', body: 'Choose a player to check for Sheriff role.' });
-          }
-        }
-      }
-      if (nextPhase === 'mafia_kill') {
-        for (const p of room.players.values()) {
-          if (p.team === 'mafia' && p.socketId && p.isAlive) {
-            io.to(p.socketId).emit('game:notification', { title: '🔫 Mafia Selection', body: 'All mafia must choose the same target to kill.' });
-          }
-        }
-      }
-      if (nextPhase === 'sheriff_check') {
-        for (const p of room.players.values()) {
-          if (p.role === 'sheriff' && p.socketId && p.isAlive) {
-            io.to(p.socketId).emit('game:notification', { title: '🔎 Sheriff Check', body: 'Choose a player to investigate.' });
-          }
-        }
-      }
-      if (nextPhase === 'night') {
-        io.to(room.id).emit('game:notification', { title: 'Night Falls', body: 'Perform your night action.' });
-        // Push offline players
-        for (const p of room.players.values()) {
-          if (!p.socketId && p.profileId && p.isAlive && !p.isSpectator) {
-            sendPushToUser(p.profileId, { title: '🌙 Night Falls', body: 'Return to the game — night action awaits.' }).catch(() => {});
-          }
-        }
-      }
-      if (nextPhase === 'voting') {
-        // Push offline players
-        for (const p of room.players.values()) {
-          if (!p.socketId && p.profileId && p.isAlive && !p.isSpectator) {
-            sendPushToUser(p.profileId, { title: '⚖️ Voting Has Begun', body: 'Cast your vote now!' }).catch(() => {});
-          }
-        }
-      }
-      // Notify the next speaker if they're offline
-      if (nextPhase === 'speech' && room.speechOrder) {
-        const speakerId = room.speechOrder[room.currentSpeakerIdx ?? 0];
-        const speaker = speakerId ? room.players.get(speakerId) : null;
-        if (speaker && !speaker.socketId && speaker.profileId) {
-          sendPushToUser(speaker.profileId, { title: '🎙️ Your Turn to Speak', body: 'Come back — it is your turn!' }).catch(() => {});
-        }
-      }
-      announceActiveEvent(io, room);
-      if (nextPhase === 'game_over') await emitGameOver(io, room);
-      broadcastRoom(io, room);
-      enforceVoicePhaseRules(io, room);
-      if (room.phase !== 'game_over') startPhaseTimer(io, room);
+      if (room.phase === 'don_check') broadcastSystemMsg(io, room, 'Don has completed the night check. Mafia selecting target...');
+      await finishPhase(io, room);
     },
   );
+}
+
+/**
+ * The one way out of a phase, whoever ends it (the clock, the last player to
+ * act, a skip): resolve it, advance, tell everyone what they may know, restart
+ * the clock. The part up to the first await runs in one go, so two triggers
+ * cannot both advance the same phase.
+ */
+async function finishPhase(io: AppServer, room: Room): Promise<void> {
+  if (room.phase === 'lobby' || room.phase === 'game_over') return;
+  timerService.stop(room.id);
+  cancelNightEnd(room.id);
+  room.timer = 0;
+  room.isPaused = false;
+  const from: Phase = room.phase;
+  if (from === 'voting' || from === 'revote') announceVoteResult(io, room);
+  const deTally = from === 'double_elim_vote' ? doubleElimView(room) : null;
+  // Before advancing: the answer depends on tonight's moon and fog.
+  if (from === 'night') deliverInvestigations(io, room, true);
+  advancePhase(room); const nextPhase = room.phase as Phase;
+  // ── Replay: record phase change ──────────────────────────────────
+  if (nextPhase !== 'game_over') {
+    recordEvent(room.id, { t: Date.now() - room.startedAt, type: 'phase_change', data: { phase: nextPhase, round: room.day } });
+  }
+  // Don-mode night resolves after the Sheriff's check (or after mafia_kill when
+  // there is no living Sheriff to skip through). Only announce once resolved.
+  if (from === 'night' || from === 'sheriff_check' || (from === 'mafia_kill' && nextPhase !== 'sheriff_check')) {
+    announceNightResult(io, room); notifySpies(io, room); notifyTrackers(io, room); notifyCultConversions(io, room); notifyRoleblocked(io, room);
+  }
+  if (from === 'speech' && nextPhase !== 'speech') announceSpeechEnd(io, room, nextPhase);
+  if (deTally) {
+    broadcastSystemMsg(io, room, deTally.yes > deTally.no
+      ? '⚖️ გადაწყვეტილება: ორივე მოთამაშე გაძევებულია.'
+      : '⚖️ გადაწყვეტილება: ორივე მოთამაშე რჩება.');
+  }
+  if (nextPhase === 'don_check') {
+    // Send private notification to Don only
+    for (const p of room.players.values()) {
+      if (p.role === 'don' && p.socketId && p.isAlive) {
+        io.to(p.socketId).emit('game:notification', { title: '🌙 Don Check', body: 'Choose a player to check for Sheriff role.' });
+      }
+    }
+  }
+  if (nextPhase === 'mafia_kill') {
+    for (const p of room.players.values()) {
+      if (p.team === 'mafia' && p.socketId && p.isAlive) {
+        io.to(p.socketId).emit('game:notification', { title: '🔫 Mafia Selection', body: 'All mafia must choose the same target to kill.' });
+      }
+    }
+  }
+  if (nextPhase === 'sheriff_check') {
+    for (const p of room.players.values()) {
+      if (p.role === 'sheriff' && p.socketId && p.isAlive) {
+        io.to(p.socketId).emit('game:notification', { title: '🔎 Sheriff Check', body: 'Choose a player to investigate.' });
+      }
+    }
+  }
+  if (nextPhase === 'night') {
+    io.to(room.id).emit('game:notification', { title: 'Night Falls', body: 'Perform your night action.' });
+    // Push offline players
+    for (const p of room.players.values()) {
+      if (!p.socketId && p.profileId && p.isAlive && !p.isSpectator) {
+        sendPushToUser(p.profileId, { title: '🌙 Night Falls', body: 'Return to the game — night action awaits.' }).catch(() => {});
+      }
+    }
+  }
+  if (nextPhase === 'voting') {
+    // Push offline players
+    for (const p of room.players.values()) {
+      if (!p.socketId && p.profileId && p.isAlive && !p.isSpectator) {
+        sendPushToUser(p.profileId, { title: '⚖️ Voting Has Begun', body: 'Cast your vote now!' }).catch(() => {});
+      }
+    }
+  }
+  // Notify the next speaker if they're offline
+  if (nextPhase === 'speech' && room.speechOrder) {
+    const speakerId = room.speechOrder[room.currentSpeakerIdx ?? 0];
+    const speaker = speakerId ? room.players.get(speakerId) : null;
+    if (speaker && !speaker.socketId && speaker.profileId) {
+      sendPushToUser(speaker.profileId, { title: '🎙️ Your Turn to Speak', body: 'Come back — it is your turn!' }).catch(() => {});
+    }
+  }
+  announceActiveEvent(io, room);
+  if (nextPhase === 'game_over') await emitGameOver(io, room);
+  broadcastRoom(io, room);
+  enforceVoicePhaseRules(io, room);
+  if ((room.phase as Phase) !== 'game_over') startPhaseTimer(io, room);
+}
+
+// ── Early end of the night ────────────────────────────────────────────
+// A short, uneven pause before the night closes, so the exact moment does not
+// say who tapped last; a longer one when it is a disconnect that completes the
+// night, which also gives the player time to come back.
+const NIGHT_END_MS = 1500;
+const NIGHT_END_DISCONNECT_MS = 8000;
+const nightEndTimers = new Map<string, { night: Map<string, unknown>; timer: NodeJS.Timeout }>();
+
+function cancelNightEnd(roomId: string): void {
+  const pending = nightEndTimers.get(roomId);
+  if (pending) { clearTimeout(pending.timer); nightEndTimers.delete(roomId); }
+}
+
+function considerNightEnd(io: AppServer, room: Room, delayMs = NIGHT_END_MS + Math.random() * 1500): void {
+  if (!nightCanEndEarly(room)) return;
+  const night = room.nightActions;
+  if (nightEndTimers.get(room.id)?.night === night) return;
+  cancelNightEnd(room.id);
+  const timer = setTimeout(() => {
+    nightEndTimers.delete(room.id);
+    // Stale after a restart or a new night; void if someone came back and has not moved.
+    if (getRoom(room.id) !== room || room.nightActions !== night || !nightCanEndEarly(room)) return;
+    finishPhase(io, room).catch(e => console.error('[night end]', e));
+  }, delayMs);
+  nightEndTimers.set(room.id, { night, timer });
+}
+
+/** Send the sheriff's answers that are due. */
+function deliverInvestigations(io: AppServer, room: Room, nightOver = false): void {
+  for (const { actorId, result } of takeInvestigations(room, nightOver)) {
+    const actor = room.players.get(actorId);
+    if (actor?.socketId) io.to(actor.socketId).emit('game:investigation', result);
+  }
+}
+
+/** Everyone who may vote has voted: no need to wait for the clock. */
+function allVotesIn(room: Room): boolean {
+  if (room.phase !== 'voting' && room.phase !== 'revote') return false;
+  const eligible = [...room.players.values()].filter(p => p.isAlive && !p.isSpectator && !p.isQueuedNextRound);
+  return eligible.length > 0 && eligible.every(p => room.votes.has(p.id));
+}
+
+/** Start a game that startGame() accepts: roles out, aliases on, clock running. */
+async function launchGame(io: AppServer, room: Room): Promise<void> {
+  startGame(room);
+  room.startedAt = Date.now();
+  setPhase(room, 'role_reveal');
+
+  // Anonymous perk: give each opted-in active player a stable alias for
+  // this game. Seed = player id + game start, so the alias is consistent
+  // all game but leaks nothing. Resolved before any state is broadcast.
+  for (const player of room.players.values()) {
+    // An incognito player is already masked and STAYS masked — clearing
+    // the alias here would unmask them the instant the game began, which
+    // is the one moment everyone is looking at the list.
+    if (player.incognito) continue;
+    player.anonAlias = null;
+    if (player.isSpectator || !player.role || !player.profileId) continue;
+    try {
+      if (await resolveAnon(player.profileId)) {
+        player.anonAlias = aliasFor(`${player.id}:${room.startedAt}`);
+      }
+    } catch { /* non-fatal */ }
+  }
+
+  // ── Replay: start recording ──────────────────────────────────
+  startReplay(room.id, room.code, room.startedAt);
+  const activePlayers = [...room.players.values()].filter(p => !p.isSpectator);
+  recordEvent(room.id, { t: 0, type: 'game_start', data: { playerCount: activePlayers.length } });
+
+  for (const player of room.players.values()) {
+    if (player.socketId && player.role) {
+      io.to(player.socketId).emit('game:role', { role: getRole(player.role) });
+      io.to(player.socketId).emit('game:notification', {
+        title: 'Game Started!',
+        body: `Your role: ${player.role}`,
+      });
+    }
+    // Push to everyone with a profile (catches background/lock-screen players)
+    if (player.profileId && player.role) {
+      sendPushToUser(player.profileId, {
+        title: '🎮 Game Started!',
+        body: player.socketId
+          ? `Your role: ${player.role}. The game is on!`
+          : `Your role: ${player.role}. Get back in!`,
+      }).catch(() => {});
+    }
+  }
+
+  broadcastSystemMsg(io, room, 'The game has begun. Roles are being revealed…');
+  notifyYakuzaAllies(io, room);
+  broadcastRoom(io, room);
+  enforceVoicePhaseRules(io, room);
+  startPhaseTimer(io, room);
 }
 
 function broadcastSystemMsg(io: AppServer, room: Room, text: string): void {
@@ -1700,13 +1809,14 @@ async function emitGameOver(io: AppServer, room: Room): Promise<void> {
   io.to(`spec:${room.id}`).emit('spec:game_over', { roleReveals });
 
   // Send game:notification push event
+  const decided = room.winner && room.winner !== 'draw' ? room.winner : null;
   io.to(room.id).emit('game:notification', {
     title: 'Game Over',
-    body: room.winner ? `${room.winner.charAt(0).toUpperCase() + room.winner.slice(1)} wins!` : 'Game ended.',
+    body: room.winner === 'draw' ? 'ფრე!' : room.winner ? `${room.winner.charAt(0).toUpperCase() + room.winner.slice(1)} wins!` : 'Game ended.',
   });
 
   // The King ranking (mafia XP stays the award below). Its history is game_players, so it is not logged twice.
-  if (room.winner && room.startedAt && Date.now() - room.startedAt >= 60_000) {
+  if (decided && room.startedAt && Date.now() - room.startedAt >= 60_000) {
     void finishTable({
       key: `mafia:${room.code}:${room.startedAt}`, game: 'mafia', team: true, log: false,
       seats: [...room.players.values()].filter(p => !p.isSpectator && p.role)
@@ -1720,7 +1830,7 @@ async function emitGameOver(io: AppServer, room: Room): Promise<void> {
       const won = isWinner(room, p);
       sendPushToUser(p.profileId, {
         title: won ? '🏆 You Won!' : '💀 Game Over',
-        body: room.winner ? `${room.winner.charAt(0).toUpperCase() + room.winner.slice(1)} wins the game!` : 'The game has ended.',
+        body: decided ? `${decided.charAt(0).toUpperCase() + decided.slice(1)} wins the game!` : 'The game has ended.',
       }).catch(() => {});
     }
     // Only participants who actually played (got a role) earn stats/XP —
@@ -1728,7 +1838,7 @@ async function emitGameOver(io: AppServer, room: Room): Promise<void> {
     // receive a win/loss record for a game they never played.
     if (p.profileId && room.winner && p.role) {
       const won = isWinner(room, p);
-      await addGameResult(p.profileId, won);
+      if (decided) await addGameResult(p.profileId, won);
 
       // Award XP
       try {
@@ -1819,17 +1929,17 @@ async function emitGameOver(io: AppServer, room: Room): Promise<void> {
   }
 
   // Ranked ELO update
-  if (room.settings.ranked && room.winner) {
+  if (room.settings.ranked && decided) {
     try {
       const winnerPlayers = [...room.players.values()].filter(p => !p.isSpectator && p.role && isWinner(room, p) && p.profileId);
-      const loserPlayers  = [...room.players.values()].filter(p => !p.isSpectator && p.role && p.team !== room.winner && p.profileId);
+      const loserPlayers  = [...room.players.values()].filter(p => !p.isSpectator && p.role && !isWinner(room, p) && p.profileId);
       const winnerIds = winnerPlayers.map(p => p.profileId as string);
       const loserIds  = loserPlayers.map(p => p.profileId as string);
       const roleMap: Record<string, string> = {};
       for (const p of room.players.values()) {
         if (p.profileId && p.role) roleMap[p.profileId] = p.role;
       }
-      const eloResults = await updateRatingsAfterGame(winnerIds, loserIds, room.id, room.winner, roleMap);
+      const eloResults = await updateRatingsAfterGame(winnerIds, loserIds, room.id, decided, roleMap);
       for (const [profileId, res] of eloResults) {
         const ratingRow = await getPlayerRating(profileId);
         const tier = ratingRow ? getRankTier(ratingRow.elo, ratingRow.isPlaced) : 'unranked';
@@ -1845,7 +1955,7 @@ async function emitGameOver(io: AppServer, room: Room): Promise<void> {
   // Every clan member who actually played earns points for their clan, whoever
   // else was in the room. Unlike clan wars this needs no clan-vs-clan lobby,
   // which is why it scores the games people really play.
-  if (room.winner) {
+  if (decided) {
     try {
       const played = [...room.players.values()].filter(p => !p.isSpectator && p.role && p.profileId);
       for (const p of played) {
@@ -1864,7 +1974,7 @@ async function emitGameOver(io: AppServer, room: Room): Promise<void> {
   // ── Clan War game recording ───────────────────────────────────────────
   // If this room belongs to a clan and there's a winner, try to record the result
   // in any active war between the hosting clan and the opponent clan.
-  if (room.clanId && room.winner) {
+  if (room.clanId && decided) {
     try {
       // Collect profile IDs of players on the winning team
       const winningProfileIds = [...room.players.values()]
@@ -1884,7 +1994,7 @@ async function emitGameOver(io: AppServer, room: Room): Promise<void> {
 
         // Find the other clan: gather all loser profile IDs
         const loserProfileIds = [...room.players.values()]
-          .filter(p => !p.isSpectator && p.team !== room.winner && p.profileId)
+          .filter(p => !p.isSpectator && !isWinner(room, p) && p.profileId)
           .map(p => p.profileId as string);
 
         const loserClanIds = new Set<string>();
@@ -1933,7 +2043,7 @@ async function emitGameOver(io: AppServer, room: Room): Promise<void> {
         }
         const spectator = [...room.players.values()].find(p => p.profileId === pred.player_id);
         if (spectator?.socketId) {
-          io.to(spectator.socketId).emit('prediction:result', { correct: correct === 1, xpGained: xpEarned, winningTeam: room.winner! });
+          io.to(spectator.socketId).emit('prediction:result', { correct: correct === 1, xpGained: xpEarned, winningTeam: room.winner as any });
         }
       }
     } catch { /* non-fatal */ }
@@ -1947,7 +2057,7 @@ async function emitGameOver(io: AppServer, room: Room): Promise<void> {
     for (const p of room.players.values()) {
       if (!p.isSpectator && p.profileId) {
         playerRoles[p.profileId] = {
-          username: p.name,
+          username: p.incognito ? shown(p) : p.name,
           role: p.role ?? 'unknown',
           team: p.team ?? 'unknown',
           alive: p.isAlive,
@@ -2039,7 +2149,7 @@ async function notifyMods(io: AppServer, type: string, message: string, targetNa
 function announceSpeechEnd(io: AppServer, room: Room, nextPhase: Phase): void {
   if (nextPhase === 'voting') {
     const names = room.tribunalCandidates
-      .map(id => room.players.get(id)?.name ?? '?')
+      .map(id => { const p = room.players.get(id); return p ? shown(p) : '?'; })
       .join(', ');
     broadcastSystemMsg(io, room, `⚖️ Tribunal begins — nominated: ${names}.`);
   } else if (nextPhase === 'night') {
@@ -2097,13 +2207,14 @@ function announceNightResult(io: AppServer, room: Room): void {
   // 🎅 Santa's gift is told to everybody: who got it, and that their vote counts twice today.
   for (const id of santaState(room).gifted) {
     const gifted = room.players.get(id);
-    if (gifted) broadcastSystemMsg(io, room, `🎁 სანტამ საჩუქარი დატოვა: ${gifted.name}. 🗳 დღეს მისი ხმა ორმაგად ითვლება.`);
+    if (gifted) broadcastSystemMsg(io, room, `🎁 სანტამ საჩუქარი დატოვა: ${shown(gifted)}. 🗳 დღეს მისი ხმა ორმაგად ითვლება.`);
   }
 }
 
 function notifyTrackers(io: AppServer, room: Room): void {
   for (const p of room.players.values()) {
-    if (p.role === 'tracker' && p.isAlive && p.socketId) {
+    // The night's victim is shown alive for their last words; they learn nothing more.
+    if (p.role === 'tracker' && p.isAlive && p.socketId && p.id !== room.deathSpeakerId) {
       const result = getTrackResult(room, p);
       if (result) io.to(p.socketId).emit('game:track_result', result);
     }
@@ -2127,14 +2238,14 @@ function notifyYakuzaAllies(io: AppServer, room: Room): void {
     io.to(yakuzaPlayer.socketId).emit('game:yakuza_ally', {
       allyRole: 'shogun',
       allyId: shogunPlayer?.id ?? null,
-      allyName: shogunPlayer?.name ?? null,
+      allyName: shogunPlayer ? shown(shogunPlayer) : null,
     });
   }
   if (shogunPlayer?.socketId) {
     io.to(shogunPlayer.socketId).emit('game:yakuza_ally', {
       allyRole: 'yakuza',
       allyId: yakuzaPlayer?.id ?? null,
-      allyName: yakuzaPlayer?.name ?? null,
+      allyName: yakuzaPlayer ? shown(yakuzaPlayer) : null,
     });
   }
 }
@@ -2142,10 +2253,11 @@ function notifyYakuzaAllies(io: AppServer, room: Room): void {
 function notifySpies(io: AppServer, room: Room): void {
   // Use the resolved consensus kill target (even if Doctor saved the victim)
   const targetId = room.mafiaKillTarget;
-  const targetName = targetId ? (room.players.get(targetId)?.name ?? null) : null;
+  const target = targetId ? room.players.get(targetId) : null;
+  const targetName = target ? shown(target) : null;
 
   for (const p of room.players.values()) {
-    if (p.role === 'spy' && p.isAlive && p.socketId) {
+    if (p.role === 'spy' && p.isAlive && p.socketId && p.id !== room.deathSpeakerId) {
       io.to(p.socketId).emit('spy:night_report', {
         mafiaTarget: targetId,
         mafiaTargetName: targetName,
@@ -2167,9 +2279,9 @@ function announceVoteResult(io: AppServer, room: Room): void {
         const voter  = room.players.get(vid);
         const target = room.players.get(tid!);
         return {
-          voterId: vid, voterName: voter?.name ?? '?',
-          targetId: tid!, targetName: target?.name ?? '?',
-          weight: (voter?.role === 'mayor' ? 2 : 1) * eventMultiplier,
+          voterId: vid, voterName: voter ? shown(voter) : '?',
+          targetId: tid!, targetName: target ? shown(target) : '?',
+          weight: voteWeight(room, voter) * eventMultiplier,
         };
       });
     io.to(room.id).emit('game:vote_breakdown', breakdown);
@@ -2185,13 +2297,13 @@ function announceVoteResult(io: AppServer, room: Room): void {
     const target = room.players.get(eliminated);
     if (target) {
       io.to(room.id).emit('game:vote_result', {
-        name: target.name,
+        name: shown(target),
         role: isNoReveal ? null : (target.role ?? null),
         lastWill: target.lastWill ?? null,
         seat: target.seat,
       });
       const revealedRole = isNoReveal ? null : (target.role ?? null);
-      broadcastSystemMsg(io, room, voteDeathMsg(target.name, revealedRole, target.lastWill));
+      broadcastSystemMsg(io, room, voteDeathMsg(shown(target), revealedRole, target.lastWill));
       if (isNoReveal) {
         broadcastSystemMsg(io, room, `${shown(target)}'s role remains hidden. (No Reveal Day)`);
       }
@@ -2202,11 +2314,12 @@ function announceVoteResult(io: AppServer, room: Room): void {
       recordEvent(room.id, {
         t: Date.now() - room.startedAt,
         type: 'death',
-        data: { playerId: eliminated, username: target.name, role: target.role ?? null, team: target.team ?? null, cause: 'vote', round: room.day },
+        data: { playerId: eliminated, username: shown(target), role: target.role ?? null, team: target.team ?? null, cause: 'vote', round: room.day },
       });
     }
   } else {
     if (classicTie(room)) broadcastSystemMsg(io, room, '⚖️ ხმები გაიყო. ახლა ყველა წყვეტს: დაისაჯოს თუ არა ორივე მოთამაშე.');
+    else if (room.donModeState) broadcastSystemMsg(io, room, room.votes.size > 0 ? '⚖️ ხმები დათვლილია.' : 'ხმა არავის მიუცია.');
     else broadcastSystemMsg(io, room, 'The vote ended in a tie. No one was eliminated.');
   }
 }
@@ -2215,7 +2328,8 @@ function notifyRoleblocked(io: AppServer, room: Room): void {
   const escortActions = [...room.nightActions.values()].filter(a => a.role === 'escort');
   for (const action of escortActions) {
     const blocked = room.players.get(action.targetId);
-    if (blocked?.isAlive && blocked.socketId) {
+    // Only somebody with a night move had anything to block.
+    if (blocked?.isAlive && blocked.socketId && blocked.role && getRole(blocked.role).wakeAtNight) {
       io.to(blocked.socketId).emit('game:roleblocked');
     }
   }
@@ -2740,7 +2854,7 @@ export function attachSocketHandlers(io: AppServer): void {
         // Check if this is a re-join attempt (existing player reconnecting)
         const isRejoinActive = profileId
           ? [...room.players.values()].some(p => p.profileId === profileId)
-          : [...room.players.values()].some(p => p.name === parsed.name.trim());
+          : [...room.players.values()].some(p => !p.profileId && p.name === parsed.name.trim());
         const isRejoinQueued = profileId
           ? room.nextRoundQueue.some(p => p.profileId === profileId)
           : room.nextRoundQueue.some(p => p.name === parsed.name.trim());
@@ -2886,6 +3000,8 @@ export function attachSocketHandlers(io: AppServer): void {
           broadcastRoom(io, room);
           enforceVoicePhaseRules(io, room);
           cb(ok(toPublicRoom(room, player.id)));
+          // After the reply: a reloaded page has forgotten its role.
+          if (player.role && room.phase !== 'lobby') socket.emit('game:role', { role: getRole(player.role) });
           return;
         } else if (!lobbyHidden) {
           broadcastSystemMsg(io, room, `${shown(player)} joined the room.`);
@@ -2929,7 +3045,7 @@ export function attachSocketHandlers(io: AppServer): void {
 
         // Auto-start: if all non-spectator players are ready and >= minPlayers
         const activePlayers = [...room.players.values()].filter(p => !p.isSpectator);
-        const allReady = activePlayers.length >= room.settings.minPlayers
+        const allReady = room.phase === 'lobby' && activePlayers.length >= room.settings.minPlayers
           && activePlayers.every(p => p.isReady);
 
         if (allReady) {
@@ -2942,23 +3058,9 @@ export function attachSocketHandlers(io: AppServer): void {
               autoStartTimers.delete(room.id);
               // Only auto-start if still in lobby and all still ready
               const still = [...room.players.values()].filter(p => !p.isSpectator);
-              if (room.phase === 'lobby' && still.length >= room.settings.minPlayers && still.every(p => p.isReady)) {
-                startGame(room);
-                room.startedAt = Date.now();
-                setPhase(room, 'role_reveal');
-                // ── Replay: start recording ────────────────────────────
-                startReplay(room.id, room.code, room.startedAt);
-                recordEvent(room.id, { t: 0, type: 'game_start', data: { playerCount: still.length } });
-                for (const p of room.players.values()) {
-                  if (p.socketId && p.role) {
-                    io.to(p.socketId).emit('game:role', { role: getRole(p.role) });
-                    io.to(p.socketId).emit('game:notification', { title: 'Game Started!', body: `Your role: ${p.role}` });
-                  }
-                }
-                broadcastSystemMsg(io, room, 'The game has begun. Roles are being revealed…');
-                notifyYakuzaAllies(io, room);
-                broadcastRoom(io, room);
-                startPhaseTimer(io, room);
+              if (getRoom(room.id) === room && room.phase === 'lobby' && still.length >= room.settings.minPlayers && still.every(p => p.isReady)) {
+                // A refused setup (Don mode count, role balance) throws: tell the room.
+                launchGame(io, room).catch((e: any) => broadcastSystemMsg(io, room, `⚠️ ${e?.message ?? 'Failed to start.'}`));
               }
             } else {
               io.to(room.id).emit('lobby:autostart', { secondsLeft: countdown });
@@ -3117,56 +3219,7 @@ export function attachSocketHandlers(io: AppServer): void {
         if (!host.isHost) throw new Error('Only the host can start the game.');
         if (room.phase !== 'lobby') throw new Error('Game is already in progress.');
 
-        startGame(room);
-        room.startedAt = Date.now();
-        setPhase(room, 'role_reveal');
-
-        // Anonymous perk: give each opted-in active player a stable alias for
-        // this game. Seed = player id + game start, so the alias is consistent
-        // all game but leaks nothing. Resolved before any state is broadcast.
-        for (const player of room.players.values()) {
-          // An incognito player is already masked and STAYS masked — clearing
-          // the alias here would unmask them the instant the game began, which
-          // is the one moment everyone is looking at the list.
-          if (player.incognito) continue;
-          player.anonAlias = null;
-          if (player.isSpectator || !player.role || !player.profileId) continue;
-          try {
-            if (await resolveAnon(player.profileId)) {
-              player.anonAlias = aliasFor(`${player.id}:${room.startedAt}`);
-            }
-          } catch { /* non-fatal */ }
-        }
-
-        // ── Replay: start recording ──────────────────────────────────
-        startReplay(room.id, room.code, room.startedAt);
-        const activePlayers = [...room.players.values()].filter(p => !p.isSpectator);
-        recordEvent(room.id, { t: 0, type: 'game_start', data: { playerCount: activePlayers.length } });
-
-        for (const player of room.players.values()) {
-          if (player.socketId && player.role) {
-            io.to(player.socketId).emit('game:role', { role: getRole(player.role) });
-            io.to(player.socketId).emit('game:notification', {
-              title: 'Game Started!',
-              body: `Your role: ${player.role}`,
-            });
-          }
-          // Push to everyone with a profile (catches background/lock-screen players)
-          if (player.profileId && player.role) {
-            sendPushToUser(player.profileId, {
-              title: '🎮 Game Started!',
-              body: player.socketId
-                ? `Your role: ${player.role}. The game is on!`
-                : `Your role: ${player.role}. Get back in!`,
-            }).catch(() => {});
-          }
-        }
-
-        broadcastSystemMsg(io, room, 'The game has begun. Roles are being revealed…');
-        notifyYakuzaAllies(io, room);
-        broadcastRoom(io, room);
-        enforceVoicePhaseRules(io, room);
-        startPhaseTimer(io, room);
+        await launchGame(io, room);
         cb(ok(null));
       } catch (e: any) { cb(err(e.message)); }
     });
@@ -3255,47 +3308,22 @@ export function attachSocketHandlers(io: AppServer): void {
         if (actor.isSpectator) throw new Error('Spectators cannot perform night actions.');
         if (actor.isQueuedNextRound) throw new Error('Not an active player.');
         submitNightAction(room, actor, targetId);
-
-        if (actor.role === 'sheriff') {
-          const result = getInvestigationResult(room, actor);
-          if (result && actor.socketId) {
-            io.to(actor.socketId).emit('game:investigation', result);
-          }
-        }
+        deliverInvestigations(io, room);
 
         // Broadcast Mafia/Don kill choice to private Mafia chat so teammates see it
-        if ((actor.role === 'mafia' || actor.role === 'don') && room.phase === 'night') {
-          const targetName = room.players.get(targetId)?.name ?? '?';
+        if (actor.role === 'mafia' || actor.role === 'don') {
+          const target = room.players.get(targetId);
           const label = actor.role === 'don' ? 'Don' : 'Mafia';
-          const choiceMsg = createSystemMessage(
-            `[${label}] ${actor.name} → ${targetName}`, 'mafia',
-          );
-          addMessage(room, choiceMsg);
+          addMessage(room, createSystemMessage(`[${label}] ${shown(actor)} → ${target ? shown(target) : '?'}`, 'mafia'));
         }
 
         broadcastRoom(io, room);
-
-        if (allNightActionsSubmitted(room)) {
-          timerService.stop(room.id);
-          room.timer = 0;
-          advancePhase(room); const nextPhase = room.phase as Phase;
-          announceNightResult(io, room);
-          notifySpies(io, room);
-          notifyTrackers(io, room);
-          notifyCultConversions(io, room);
-          notifyRoleblocked(io, room);
-          announceActiveEvent(io, room);
-          if (nextPhase === 'game_over') await emitGameOver(io, room);
-          broadcastRoom(io, room);
-          enforceVoicePhaseRules(io, room);
-          if (room.phase !== 'game_over') startPhaseTimer(io, room);
-        }
-
         cb(ok(null));
+        considerNightEnd(io, room);
       } catch (e: any) { cb(err(e.message)); }
     });
 
-    // ── Night skip: any player with a night role may pass the night ──────
+    // ── «გასქიფვა»: lock the choice, or pass the night ──────
     socket.on('game:night_skip', async (_p: unknown, cb: any) => {
       try {
         const room = getRoomFromSocket(socket);
@@ -3304,25 +3332,16 @@ export function attachSocketHandlers(io: AppServer): void {
         if (actor.isQueuedNextRound) throw new Error('Not an active player.');
         skipNight(room, actor);
         if (actor.role === 'mafia' || actor.role === 'don') {
-          addMessage(room, createSystemMessage(`[${actor.role === 'don' ? 'Don' : 'Mafia'}] ${actor.name} → ⏭`, 'mafia'));
+          addMessage(room, createSystemMessage(`[${actor.role === 'don' ? 'Don' : 'Mafia'}] ${shown(actor)} → 🔒`, 'mafia'));
         }
+        deliverInvestigations(io, room);
         broadcastRoom(io, room);
-        if (allNightActionsSubmitted(room)) {
-          timerService.stop(room.id);
-          room.timer = 0;
-          advancePhase(room); const nextPhase = room.phase as Phase;
-          announceNightResult(io, room);
-          notifySpies(io, room);
-          notifyTrackers(io, room);
-          notifyCultConversions(io, room);
-          notifyRoleblocked(io, room);
-          announceActiveEvent(io, room);
-          if (nextPhase === 'game_over') await emitGameOver(io, room);
-          broadcastRoom(io, room);
-          enforceVoicePhaseRules(io, room);
-          if (room.phase !== 'game_over') startPhaseTimer(io, room);
-        }
         cb?.(ok(null));
+        if (room.phase === 'mafia_kill') {
+          if (allMafiaKillVotesSubmitted(room)) await finishPhase(io, room);
+        } else {
+          considerNightEnd(io, room);
+        }
       } catch (e: any) { cb?.(err(e.message)); }
     });
 
@@ -3339,28 +3358,10 @@ export function attachSocketHandlers(io: AppServer): void {
         // for whom live. The full breakdown is revealed by announceVoteResult
         // (game:vote_breakdown + journal messages) once voting ends.
 
-        // Auto-advance when every eligible player has voted (no need to wait for timer)
-        const eligible = [...room.players.values()].filter(
-          p => p.isAlive && !p.isSpectator && !p.isQueuedNextRound,
-        );
-        const allVoted = eligible.length > 0 && eligible.every(p => room.votes.has(p.id));
-
-        if (allVoted) {
-          timerService.stop(room.id);
-          room.timer = 0;
-          announceVoteResult(io, room);
-          advancePhase(room); const nextPhase = room.phase as Phase;
-          announceActiveEvent(io, room);
-          if (nextPhase === 'game_over') await emitGameOver(io, room);
-          broadcastRoom(io, room);
-          enforceVoicePhaseRules(io, room);
-          if (nextPhase !== 'game_over') startPhaseTimer(io, room);
-          cb(ok(null));
-          return;
-        }
-
         broadcastRoom(io, room);
         cb(ok(null));
+        // Auto-advance when every eligible player has voted (not while paused)
+        if (!room.isPaused && allVotesIn(room)) await finishPhase(io, room);
       } catch (e: any) { cb(err(e.message)); }
     });
 
@@ -3375,9 +3376,9 @@ export function attachSocketHandlers(io: AppServer): void {
         const nominee = nomineeId ? room.players.get(nomineeId) : null;
         io.to(room.id).emit('game:nomination', {
           nominatorId: actor.id,
-          nominatorName: actor.name,
+          nominatorName: shown(actor),
           nomineeId: nomineeId ?? null,
-          nomineeName: nominee?.name ?? null,
+          nomineeName: nominee ? shown(nominee) : null,
         });
 
         if (nomineeId) {
@@ -3401,21 +3402,16 @@ export function attachSocketHandlers(io: AppServer): void {
         // Send result privately to Don
         if (targetId && room.donModeState?.donCheckResult !== null) {
           const isSheriff = room.donModeState!.donCheckResult!;
-          const targetName = room.players.get(targetId)?.name ?? '?';
+          const t = room.players.get(targetId);
+          const targetName = t ? shown(t) : '?';
           io.to(socket.id).emit('game:don_check_result', { targetId, targetName, isSheriff });
           broadcastSystemMsg(io, room, `🔍 Don has investigated a player.`);
         } else {
           broadcastSystemMsg(io, room, `🔍 Don skipped the investigation.`);
         }
 
-        // Advance to mafia_kill
-        timerService.stop(room.id);
-        room.timer = 0;
-        advancePhase(room);
-        broadcastRoom(io, room);
-        enforceVoicePhaseRules(io, room);
-        if (room.phase !== 'game_over') startPhaseTimer(io, room);
         cb(ok(null));
+        await finishPhase(io, room);
       } catch (e: any) { cb(err(e.message)); }
     });
 
@@ -3458,25 +3454,7 @@ export function attachSocketHandlers(io: AppServer): void {
         const room = getRoomFromSocket(socket);
         const actor = getPlayerOrError(socket, room);
         submitMafiaKillVote(room, actor, targetId);
-
-        if (allMafiaKillVotesSubmitted(room)) {
-          timerService.stop(room.id);
-          room.timer = 0;
-          advancePhase(room);
-          // The kill isn't resolved until after the Sheriff's check. Only announce
-          // the night result once we've actually resolved (i.e. skipped past sheriff_check).
-          if (room.phase !== ('sheriff_check' as Phase)) announceNightResult(io, room);
-          if (room.phase !== 'game_over') {
-            broadcastRoom(io, room);
-            enforceVoicePhaseRules(io, room);
-            startPhaseTimer(io, room);
-          } else {
-            await emitGameOver(io, room);
-            broadcastRoom(io, room);
-          }
-        } else {
-          broadcastRoom(io, room);
-        }
+        broadcastRoom(io, room);
         cb(ok(null));
       } catch (e: any) { cb(err(e.message)); }
     });
@@ -3491,7 +3469,8 @@ export function attachSocketHandlers(io: AppServer): void {
         // Send the investigation result privately to the Sheriff.
         if (targetId && room.donModeState?.sheriffCheckResult !== null) {
           const suspicious = room.donModeState!.sheriffCheckResult!;
-          const targetName = room.players.get(targetId)?.name ?? '?';
+          const t = room.players.get(targetId);
+          const targetName = t ? shown(t) : '?';
           io.to(socket.id).emit('game:sheriff_check_result', { targetId, targetName, suspicious });
           broadcastSystemMsg(io, room, '🔎 შერიფმა შეამოწმა მოთამაშე.');
         } else {
@@ -3499,19 +3478,8 @@ export function attachSocketHandlers(io: AppServer): void {
         }
 
         // Sheriff acted — resolve the night now.
-        timerService.stop(room.id);
-        room.timer = 0;
-        advancePhase(room);
-        announceNightResult(io, room);
-        if (room.phase !== 'game_over') {
-          broadcastRoom(io, room);
-          enforceVoicePhaseRules(io, room);
-          startPhaseTimer(io, room);
-        } else {
-          await emitGameOver(io, room);
-          broadcastRoom(io, room);
-        }
         cb(ok(null));
+        await finishPhase(io, room);
       } catch (e: any) { cb(err(e.message)); }
     });
 
@@ -3522,26 +3490,9 @@ export function attachSocketHandlers(io: AppServer): void {
         const voter = getPlayerOrError(socket, room);
         if (voter.isSpectator || voter.isQueuedNextRound) throw new Error('Not an active player.');
         submitDoubleEliminationVote(room, voter, yes);
-
-        if (allDoubleElimVotesSubmitted(room)) {
-          timerService.stop(room.id);
-          room.timer = 0;
-          const tally = doubleElimView(room);
-          const yesCount = tally?.yes ?? 0;
-          const noCount = tally?.no ?? 0;
-          if (yesCount > noCount) broadcastSystemMsg(io, room, '⚖️ გადაწყვეტილება: ორივე მოთამაშე გაძევებულია.');
-          else broadcastSystemMsg(io, room, '⚖️ გადაწყვეტილება: ორივე მოთამაშე რჩება.');
-          advancePhase(room);
-          if (room.phase === 'game_over') {
-            await emitGameOver(io, room);
-          }
-          broadcastRoom(io, room);
-          enforceVoicePhaseRules(io, room);
-          if (room.phase !== 'game_over') startPhaseTimer(io, room);
-        } else {
-          broadcastRoom(io, room);
-        }
+        broadcastRoom(io, room);
         cb(ok(null));
+        if (!room.isPaused && allDoubleElimVotesSubmitted(room)) await finishPhase(io, room);
       } catch (e: any) { cb(err(e.message)); }
     });
 
@@ -3615,21 +3566,7 @@ export function attachSocketHandlers(io: AppServer): void {
           }
         }
 
-        timerService.stop(room.id);
-        room.timer = 0;
-
-        const wasNightSkip = room.phase === 'night';
-        const wasSpeechSkip = room.phase === 'speech';
-        if (room.phase === 'voting') announceVoteResult(io, room);
-
-        advancePhase(room); const nextPhase = room.phase as Phase;
-        if (wasNightSkip) { announceNightResult(io, room); notifySpies(io, room); notifyTrackers(io, room); notifyCultConversions(io, room); notifyRoleblocked(io, room); }
-        if (wasSpeechSkip && nextPhase !== 'speech') announceSpeechEnd(io, room, nextPhase);
-        announceActiveEvent(io, room);
-        if (nextPhase === 'game_over') await emitGameOver(io, room);
-        broadcastRoom(io, room);
-        enforceVoicePhaseRules(io, room);
-        if (nextPhase !== 'game_over') startPhaseTimer(io, room);
+        await finishPhase(io, room);
         cb(ok(null));
       } catch (e: any) { cb(err(e.message)); }
     });
@@ -3649,23 +3586,13 @@ export function attachSocketHandlers(io: AppServer): void {
           if (player.id !== currentSpeakerId) throw new Error('Only the current speaker can pass.');
         }
 
-        timerService.stop(room.id);
-        room.timer = 0;
-
-        const wasSpeech = room.phase === 'speech';
-        advancePhase(room); const nextPhase = room.phase as Phase;
-        if (wasSpeech && nextPhase !== 'speech') announceSpeechEnd(io, room, nextPhase);
-        announceActiveEvent(io, room);
-        if (nextPhase === 'game_over') await emitGameOver(io, room);
-        broadcastRoom(io, room);
-        enforceVoicePhaseRules(io, room);
-        if (nextPhase !== 'game_over') startPhaseTimer(io, room);
+        await finishPhase(io, room);
         cb(ok(null));
       } catch (e: any) { cb(err(e.message)); }
     });
 
     // ── Day Skip Vote ───────────────────────────────────────────────
-    socket.on('game:day_skip_vote', (cb) => {
+    socket.on('game:day_skip_vote', async (cb) => {
       try {
         const room = getRoomFromSocket(socket);
         const player = getPlayerOrError(socket, room);
@@ -3678,13 +3605,7 @@ export function attachSocketHandlers(io: AppServer): void {
         const skipNeeded = Math.min(3, alivePlayers.length);
 
         if (room.daySkipVotes.length >= skipNeeded) {
-          timerService.stop(room.id);
-          room.timer = 0;
-          const nextPhase = advancePhase(room);
-          announceActiveEvent(io, room);
-          broadcastRoom(io, room);
-          enforceVoicePhaseRules(io, room);
-          if (nextPhase !== 'game_over') startPhaseTimer(io, room);
+          await finishPhase(io, room);
         } else {
           broadcastRoom(io, room);
         }
@@ -3707,15 +3628,7 @@ export function attachSocketHandlers(io: AppServer): void {
           throw new Error('Only the current defense candidate (or host) can skip.');
         }
 
-        timerService.stop(room.id);
-        room.timer = 0;
-
-        const nextPhase = advancePhase(room);
-        announceActiveEvent(io, room);
-        if (nextPhase === 'game_over') await emitGameOver(io, room);
-        broadcastRoom(io, room);
-        enforceVoicePhaseRules(io, room);
-        if (nextPhase !== 'game_over') startPhaseTimer(io, room);
+        await finishPhase(io, room);
         cb(ok(null));
       } catch (e: any) { cb(err(e.message)); }
     });
@@ -3770,14 +3683,23 @@ export function attachSocketHandlers(io: AppServer): void {
             }
             dying.isAlive = false;
             dying.deathType = 'foul';
+            liveRoom.votes.delete(dying.id);          // a vote cast before falling does not count
+            liveRoom.nightActions.delete(dying.id);
             broadcastSystemMsg(io, liveRoom, `⚠️ ${shown(dying)}: ფოლი #4 — გარიცხულია!`);
             if (checkWin(liveRoom)) {
               timerService.stop(liveRoom.id);
               setPhase(liveRoom, 'game_over');
               await emitGameOver(io, liveRoom);
+            } else if (liveRoom.phase === 'speech' && liveRoom.speechOrder[liveRoom.currentSpeakerIdx] === dying.id) {
+              await finishPhase(io, liveRoom);        // their own turn came up while the word ran out
+              return;
+            } else if (!liveRoom.isPaused && allVotesIn(liveRoom)) {
+              await finishPhase(io, liveRoom);
+              return;
             }
             broadcastRoom(io, liveRoom);
             enforceVoicePhaseRules(io, liveRoom);
+            considerNightEnd(io, liveRoom);
           }, 6000);
 
           cb(ok(null));
@@ -3839,6 +3761,8 @@ export function attachSocketHandlers(io: AppServer): void {
           room.isPaused = false;
           timerService.resume(room.id);
           broadcastSystemMsg(io, room, '▶ Game resumed.');
+          considerNightEnd(io, room);
+          if (allVotesIn(room)) void finishPhase(io, room);
         } else {
           room.isPaused = true;
           timerService.pause(room.id);
@@ -3864,21 +3788,12 @@ export function attachSocketHandlers(io: AppServer): void {
         if (room.phase === 'lobby') throw new Error('No active game to terminate.');
 
         timerService.stop(room.id);
+        cancelNightEnd(room.id);
+        resetGameState(room);
         room.phase = 'lobby';
-        room.winner = null;
         room.day = 0;
         room.timer = 0;
         room.maxTimer = 0;
-        room.nightActions = new Map();
-        room.votes = new Map();
-        room.killedLastNight = [];
-        room.savedLastNight = false;
-        room.daySkipVotes = [];
-        room.speechOrder = [];
-        room.currentSpeakerIdx = 0;
-        room.isPaused = false;
-        room.nominations = new Map();
-        room.tribunalCandidates = [];
 
         // Queued spectators were promised a seat next round — honour it even on
         // terminate: promote them into the player pool (next free seats).
@@ -3919,19 +3834,12 @@ export function attachSocketHandlers(io: AppServer): void {
         timerService.stop(room.id);
 
         // Full game-state wipe — only room-level fields persist (id, code, players, settings)
+        cancelNightEnd(room.id);
+        resetGameState(room);
         room.phase = 'lobby';
-        room.winner = null;
         room.day = 0;
         room.timer = 0;
         room.maxTimer = 0;
-        room.isPaused = false;
-        room.nightActions = new Map();
-        room.votes = new Map();
-        room.killedLastNight = [];
-        room.savedLastNight = false;
-        room.daySkipVotes = [];
-        room.speechOrder = [];
-        room.currentSpeakerIdx = 0;
 
         // Promote queued players into lobby seats before resetting state
         const promoted = promoteQueuedPlayers(room);
@@ -4291,19 +4199,12 @@ export function attachSocketHandlers(io: AppServer): void {
         if (room.phase === 'lobby') throw new Error('No active game to terminate.');
 
         timerService.stop(room.id);
+        cancelNightEnd(room.id);
+        resetGameState(room);
         room.phase = 'lobby';
-        room.winner = null;
         room.day = 0;
         room.timer = 0;
         room.maxTimer = 0;
-        room.nightActions = new Map();
-        room.votes = new Map();
-        room.killedLastNight = [];
-        room.savedLastNight = false;
-        room.daySkipVotes = [];
-        room.speechOrder = [];
-        room.currentSpeakerIdx = 0;
-        room.isPaused = false;
 
         for (const p of room.players.values()) {
           p.role = null;
@@ -4512,10 +4413,20 @@ export function attachSocketHandlers(io: AppServer): void {
         if (phase === 'game_over') throw new Error('Use terminate to end a game.');
         const allowed: Phase[] = ['night', 'morning', 'day', 'speech', 'voting'];
         if (!allowed.includes(phase)) throw new Error('Invalid phase.');
+        if (room.phase === 'lobby' || room.phase === 'game_over') throw new Error('No game is running.');
         timerService.stop(room.id);
+        cancelNightEnd(room.id);
+        // A death still waiting for its last words happens now.
+        const dying = room.deathSpeakerId ? room.players.get(room.deathSpeakerId) : null;
+        if (dying) dying.isAlive = false;
+        room.deathSpeakerId = null;
+        room.finalWordsReason = null;
+        room.isPaused = false;
         setPhase(room, phase);
         broadcastSystemMsg(io, room, `⚡ A moderator forced phase: ${phase}.`);
         broadcastRoom(io, room);
+        enforceVoicePhaseRules(io, room);
+        startPhaseTimer(io, room);
         await addModLog('force_phase', modProfileId!, mod.username, roomId, room.code, roomId, `Force phase: ${phase}`);
         cb(ok(null));
       } catch (e: any) { cb(err(e.message)); }
@@ -10521,6 +10432,7 @@ function handlePlayerLeave(io: AppServer, socket: AppSocket, roomId: string, pla
         player.socketId = '';
         startHostGrace(io, room, shown(player), profileId);
         spectateQueues.delete(roomId);
+        considerNightEnd(io, room, NIGHT_END_DISCONNECT_MS);
       }
       return;
     }
@@ -10545,6 +10457,7 @@ function handlePlayerLeave(io: AppServer, socket: AppSocket, roomId: string, pla
       if (!(player.isSpectator && player.invisibleSpectator)) broadcastSystemMsg(io, room, `${shown(player)} disconnected.`);
       broadcastRoom(io, room);
       promoteFromQueue(io, room);
+      considerNightEnd(io, room, NIGHT_END_DISCONNECT_MS);
     }
   }
 }

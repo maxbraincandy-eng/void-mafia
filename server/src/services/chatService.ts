@@ -81,12 +81,14 @@ export function validateChat(
 
   if (channel === 'mafia') {
     if (player.team !== 'mafia') return 'Mafia chat is restricted.';
+    if (!player.isAlive) return 'Eliminated players cannot speak to the living.';
     if (phase !== 'night') return 'Mafia chat is only available at night.';
     return null;
   }
 
   if (channel === 'yakuza') {
     if (player.team !== 'yakuza') return 'Yakuza chat is restricted.';
+    if (!player.isAlive) return 'Eliminated players cannot speak to the living.';
     if (phase !== 'night') return 'Yakuza chat is only available at night.';
     return null;
   }

@@ -346,6 +346,17 @@ export interface ChatMessage {
   audioDuration?: number;
 }
 
+/** The viewer's own night move, as the server holds it. */
+export interface MyNight {
+  targetId: string | null;
+  targetName: string | null;
+  /** May still pick someone else until they press skip (mafia, don, doctor, maniac). */
+  changeable: boolean;
+  /** Locked in (or passed): nothing can change any more. */
+  done: boolean;
+  investigation: { targetName: string; result: 'suspicious' | 'not_suspicious' } | null;
+}
+
 export interface RoomPublic {
   id: string;
   code: string;
@@ -363,7 +374,7 @@ export interface RoomPublic {
   spectatorChat: ChatMessage[];
   killedLastNight: Array<{ id: string; name: string }>;
   savedLastNight: boolean;
-  winner: Team | null;
+  winner: Team | 'draw' | null;
   settings: GameSettings;
   activeRoleCounts: Record<string, number>;
   currentSpeakerId: string | null;
@@ -371,7 +382,8 @@ export interface RoomPublic {
   spectatorCount: number;
   isPaused: boolean;
   /** Mafia-team-only: each alive Mafia member's current kill vote. null when viewer is not Mafia. */
-  mafiaVotes: Record<string, { voterName: string; targetName: string }> | null;
+  mafiaVotes: Record<string, { voterName: string; targetName: string | null; locked: boolean }> | null;
+  myNight?: MyNight | null;
   /** nominatorId → nomineeId for current day's speech nominations */
   nominations: Record<string, string>;
   /** deduped list of nominated player IDs eligible for tribunal vote */
@@ -440,7 +452,9 @@ export interface TimelineEvent {
 }
 
 export interface GameOverResult {
-  winner: Team;
+  winner: Team | 'draw';
+  /** Set when only some of a team won (solo killer, jester). */
+  winnerIds?: string[] | null;
   allRoles: Record<string, { name: string; role: RoleKey; team: Team }>;
   timeline: TimelineEvent[];
 }

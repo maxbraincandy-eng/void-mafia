@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { strict as assert } from 'assert';
 
 import { createRoom, addPlayer } from './roomService.js';
-import { resolveNight, submitNightAction, checkWin, getInvestigationResult, allNightActionsSubmitted, isWinner } from './gameService.js';
+import { resolveNight, submitNightAction, checkWin, getInvestigationResult, allNightActionsSubmitted, isWinner, skipNight } from './gameService.js';
 import { buildAutoRoleDeck, buildRoleDeck, getTeam, isSuspiciousToSheriff } from './roleService.js';
 import { isMafiaHalloween, isFullMoon } from './halloween.js';
 import type { Room, Player, RoleKey } from '../types/index.js';
@@ -149,6 +149,7 @@ test('off the full moon the werewolf sleeps, and the night does not wait for it'
   const { room, p } = night(['werewolf', 'citizen', 'citizen', 'mafia'], 3);
   assert.throws(() => submitNightAction(room, p[0]!, p[1]!.id), /moon is not full/);
   submitNightAction(room, p[3]!, p[1]!.id);
+  skipNight(room, p[3]!);   // the mafia's choice counts as done once locked
   assert.equal(allNightActionsSubmitted(room), true, 'the night is waiting for a sleeping werewolf');
 });
 
@@ -219,11 +220,13 @@ test('a monster against two players goes on — the vote can still catch it', ()
   assert.equal(checkWin(room), false);
 });
 
-test('with the mafia still alive, the mafia\'s own rule decides, not the monsters\'', () => {
+test('the mafia has no night answer to a vampire: one against one, the vampire wins', () => {
   const { room, p } = night(['vampire', 'mafia', 'citizen', 'citizen'], 3);
   p[2]!.isAlive = false; p[3]!.isAlive = false;    // vampire + mafia
   assert.equal(checkWin(room), true);
-  assert.equal(room.winner, 'mafia');
+  assert.equal(room.winner, 'neutral');
+  assert.equal(isWinner(room, p[0]!), true);
+  assert.equal(isWinner(room, p[1]!), false);
 });
 
 test('a dead monster does not share the other monster\'s win', () => {

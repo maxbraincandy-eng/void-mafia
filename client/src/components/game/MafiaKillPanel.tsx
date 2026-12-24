@@ -1,12 +1,9 @@
-import { useState } from 'react';
 import { useGameStore } from '@/store/gameStore';
 import { useT } from '@/store/langStore';
 
 export function MafiaKillPanel() {
   const t = useT();
-  const { room, myPlayer, submitMafiaKillVote, skipPhase, isLoading } = useGameStore();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [submitted, setSubmitted] = useState(false);
+  const { room, myPlayer, submitMafiaKillVote, skipNight, skipPhase, isLoading } = useGameStore();
 
   if (!room) return null;
 
@@ -17,14 +14,10 @@ export function MafiaKillPanel() {
   const amHost = me?.isHost ?? false;
 
   const alivePlayers = room.players.filter(p => p.isAlive && !p.isSpectator && p.team !== 'mafia');
-  const myVote = me ? (room.mafiaVotes?.[me.id] ?? null) : null;
-  const alreadyVoted = submitted || !!myVote;
-
-  const handleSubmit = async () => {
-    if (!selectedId) return;
-    await submitMafiaKillVote(selectedId);
-    setSubmitted(true);
-  };
+  // The choice can change until skip locks it.
+  const mine = room.myNight ?? null;
+  const done = mine?.done ?? false;
+  const tn = t.game.night as unknown as Record<string, string>;
 
   return (
     <div className="space-y-4">
@@ -43,20 +36,26 @@ export function MafiaKillPanel() {
         </p>
       </div>
 
-      {isMafia && amAlive && !alreadyVoted && (
+      {isMafia && amAlive && !done && (
         <div className="space-y-3">
-          <p className="text-xs font-mono text-white/30 uppercase tracking-widest">
-            {t.gamePanels.killPickHint}
-          </p>
+          {mine?.targetName ? (
+            <div data-testid="night-chosen" className="rounded-xl border-2 border-dashed border-yellow-400/60 bg-yellow-400/10 px-4 py-3 text-center">
+              <p className="text-sm font-display font-bold text-yellow-300">{tn.chosen}</p>
+              <p className="text-lg font-bold text-white">{mine.targetName}</p>
+            </div>
+          ) : (
+            <p className="text-center text-xs font-mono text-white/55">{tn.tapChange}</p>
+          )}
           <div className="space-y-2">
             {alivePlayers.map(p => (
               <button
                 key={p.id}
-                onClick={() => setSelectedId(p.id)}
-                className="w-full text-left px-4 py-3 rounded-xl border transition-all"
+                data-testid="night-target"
+                onClick={() => void submitMafiaKillVote(p.id)}
+                className="w-full min-h-[52px] text-left px-4 py-3 rounded-xl border transition-all"
                 style={{
-                  background: selectedId === p.id ? 'rgba(155,0,255,0.15)' : 'rgba(10,6,28,0.5)',
-                  borderColor: selectedId === p.id ? 'rgba(155,0,255,0.5)' : 'rgba(255,255,255,0.06)',
+                  background: mine?.targetId === p.id ? 'rgba(155,0,255,0.15)' : 'rgba(10,6,28,0.5)',
+                  borderColor: mine?.targetId === p.id ? 'rgba(155,0,255,0.5)' : 'rgba(255,255,255,0.06)',
                 }}
               >
                 <span className="text-sm font-mono text-white/80">
@@ -67,25 +66,21 @@ export function MafiaKillPanel() {
           </div>
 
           <button
-            onClick={handleSubmit}
-            disabled={!selectedId || isLoading}
-            className="w-full px-4 py-2.5 rounded-xl text-sm font-mono transition-all disabled:opacity-40"
-            style={{
-              background: selectedId ? 'rgba(155,0,255,0.2)' : 'rgba(255,255,255,0.05)',
-              border: '1px solid rgba(155,0,255,0.35)',
-              color: selectedId ? 'rgba(200,130,255,0.9)' : 'rgba(255,255,255,0.3)',
-            }}
+            data-testid="night-skip"
+            onClick={() => void skipNight()}
+            disabled={isLoading}
+            className="w-full min-h-[52px] px-4 py-2.5 rounded-xl text-base font-mono transition-all disabled:opacity-40"
+            style={{ background: 'rgba(155,0,255,0.2)', border: '1px solid rgba(155,0,255,0.35)', color: 'rgba(200,130,255,0.9)' }}
           >
-            {t.gamePanels.myKill}
+            ⏭ {tn.skip}
           </button>
         </div>
       )}
 
-      {alreadyVoted && isMafia && amAlive && (
-        <div className="rounded-xl border border-neon-purple/20 px-4 py-3" style={{ background: 'rgba(20,0,30,0.5)' }}>
-          <p className="text-xs font-mono text-neon-purple/60">
-            {t.gamePanels.killVoted}
-          </p>
+      {done && isMafia && amAlive && (
+        <div data-testid="night-locked" className="rounded-xl border-2 border-neon-green/60 bg-neon-green/10 px-4 py-3 text-center">
+          <p className="text-sm font-display font-bold text-neon-green uppercase tracking-widest">🔒 {mine?.targetName ? tn.locked : tn.passed}</p>
+          {mine?.targetName && <p className="text-lg font-bold text-white">{mine.targetName}</p>}
         </div>
       )}
 

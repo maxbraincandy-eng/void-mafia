@@ -1,14 +1,31 @@
 import { Room, Player, Phase, GameOverResult } from '../types/index.js';
 export { isWinner } from './winner.js';
+import { canRetarget, lockedTonight } from './nightState.js';
+export { canRetarget, lockedTonight };
 import { classicTie, classicTiePending, doubleElimView } from './classicTie.js';
 export { classicTie, classicTiePending, doubleElimView };
 export declare function startGame(room: Room): void;
 export declare function setPhase(room: Room, phase: Phase): void;
 export declare function advancePhase(room: Room): Phase;
+/** How much a vote counts: the mayor's is double, and so is the one of whoever got Santa's gift (not both: the bigger one). */
+export declare function voteWeight(room: Room, voter: Player | undefined): number;
 export declare function resolveNight(room: Room): void;
-export declare function skippedTonight(room: Room): Set<string>;
+/**
+ * «გასქიფვა». For mafia, don, doctor and maniac it locks the chosen target (or
+ * passes, with none chosen). For the other roles it passes the night. Either way
+ * nothing can be changed afterwards.
+ */
 export declare function skipNight(room: Room, actor: Player): void;
 export declare function submitNightAction(room: Room, actor: Player, targetId: string): void;
+/**
+ * Sheriff results that can be given now. A check is final on the tap, but an
+ * escort can still cancel it, so while a living escort has not chosen, the
+ * answer waits. `nightOver`: nobody can block any more.
+ */
+export declare function takeInvestigations(room: Room, nightOver?: boolean): {
+    actorId: string;
+    result: NonNullable<ReturnType<typeof getInvestigationResult>>;
+}[];
 export declare function getInvestigationResult(room: Room, actor: Player): {
     targetId: string;
     targetName: string;
@@ -28,7 +45,20 @@ export declare function allDoubleElimVotesSubmitted(room: Room): boolean;
 export declare function submitNomination(room: Room, actor: Player, nomineeId: string | null): void;
 export declare function submitVote(room: Room, voter: Player, targetId: string | null): void;
 export declare function resolveVotes(room: Room): string | null;
-export declare function checkWin(room: Room): boolean;
+/**
+ * Is the game over, and for whom? While a solo killer lives no faction can win:
+ * not the town, and no parity (mafia, yakuza, cult) either. A solo killer wins
+ * when they are at least as many as everyone else and nobody left can stop them.
+ * `voteIsNext`: the table votes before the next night, so a heavier vote (mayor,
+ * Santa's gift) can still stop them.
+ */
+export declare function checkWin(room: Room, voteIsNext?: boolean): boolean;
 export declare function buildGameOverResult(room: Room): GameOverResult;
+/**
+ * Has every living, connected player with a move tonight finished? A player the
+ * escort has already chosen is not waited for: their move is cancelled anyway.
+ */
 export declare function allNightActionsSubmitted(room: Room): boolean;
+/** May the night close before its clock? Not while paused, and not a night in which nobody did anything. */
+export declare function nightCanEndEarly(room: Room): boolean;
 //# sourceMappingURL=gameService.d.ts.map

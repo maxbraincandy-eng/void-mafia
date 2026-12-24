@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef } from 'react';
 import { motion } from 'framer-motion';
 import { RoleKey } from '@/types/index';
 import { useGameStore } from '@/store/gameStore';
@@ -23,8 +23,8 @@ export function NightPanel() {
   }));
   const t = useT();
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [lastAction, setLastAction] = useState<{ verb: string; name: string } | null>(null);
+  // One request at a time: a second quick tap must not race the first.
+  const sending = useRef(false);
 
   if (!room || !myPlayer) return null;
 
@@ -83,38 +83,63 @@ export function NightPanel() {
     );
   }
 
-  if (hasActed) {
-    return (
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        className="flex items-center justify-center gap-3 py-6"
-      >
-        <span className="text-2xl">✓</span>
-        <div>
-          <p className="text-sm font-display font-bold text-neon-green uppercase tracking-widest">Action confirmed</p>
-          <p className="text-xs font-mono text-white/40">
-            {lastAction ? `${lastAction.verb}: ${lastAction.name} · ` : ''}Waiting for night to end…
-          </p>
-        </div>
-      </motion.div>
-    );
-  }
-
   const nightRoleDesc = t.game.nightRoleDesc as Record<string, string>;
   const nightActions  = t.game.nightActions  as Record<string, string>;
+  const tn = t.game.night as unknown as Record<string, string>;
   const roleDesc = nightRoleDesc[role ?? ''] ?? t.game.night.actionDefault;
 
+  const mine = room.myNight ?? null;
+  const changeable = mine?.changeable ?? (role === 'mafia' || role === 'don' || role === 'doctor' || role === 'maniac');
+  const done = mine?.done ?? hasActed;
+  const targetId = mine?.targetId ?? null;
+  const targetName = targetId === myPlayer.id && role === 'veteran' ? tn.alerted
+    : targetId === myPlayer.id && role === 'arsonist' ? tn.ignited
+    : mine?.targetName ?? null;
+
+  const send = (run: () => Promise<void>) => {
+    if (sending.current) return;
+    sending.current = true;
+    void run().finally(() => { sending.current = false; });
+  };
+  const act = (id: string) => send(() => submitNightAction(id));
+
+  const status = done ? (
+    <div data-testid="night-locked" className="rounded-xl border-2 border-neon-green/60 bg-neon-green/10 px-4 py-3 text-center space-y-1">
+      <p className="text-sm font-display font-bold text-neon-green uppercase tracking-widest">
+        🔒 {targetName ? tn.locked : tn.passed}
+      </p>
+      {targetName && <p className="text-lg font-bold text-white">{targetName}</p>}
+      {/* Blackout Night gives no answer at all: the event says so. */}
+      {role === 'sheriff' && targetName && (
+        mine?.investigation ? (
+          <p data-testid="night-result" className={mine.investigation.result === 'suspicious' ? 'text-base font-bold text-neon-pink' : 'text-base font-bold text-neon-green'}>
+            {mine.investigation.result === 'suspicious' ? '🔴 ' + t.game.investigation.suspicious : '🟢 ' + t.game.investigation.clear}
+          </p>
+        ) : (
+          <p className="text-xs font-mono text-white/45">{room.activeEvent?.key === 'blackout_night' ? room.activeEvent.description : tn.answerSoon}</p>
+        )
+      )}
+      <p className="text-xs font-mono text-white/45">{tn.waitNight}</p>
+    </div>
+  ) : targetName && changeable ? (
+    <div data-testid="night-chosen" className="rounded-xl border-2 border-dashed border-yellow-400/60 bg-yellow-400/10 px-4 py-3 text-center space-y-1">
+      <p className="text-sm font-display font-bold text-yellow-300">{tn.chosen}</p>
+      <p className="text-lg font-bold text-white">{targetName}</p>
+    </div>
+  ) : (
+    <p className="text-center text-xs font-mono text-white/55">{changeable ? tn.tapChange : tn.tapOnce}</p>
+  );
 
   const skipButton = (
     <button
       type="button"
       data-testid="night-skip"
       disabled={isLoading}
-      onClick={() => { setLastAction({ verb: 'Skip', name: '⏭' }); void skipNight(); }}
-      className="w-full py-2.5 rounded-xl border border-white/15 bg-white/5 text-white/70 text-sm font-mono hover:bg-white/10 active:scale-[.98] transition"
+      onClick={() => send(skipNight)}
+      className="w-full min-h-[52px] py-2.5 rounded-xl border border-white/25 bg-white/5 text-white/85 text-base font-mono hover:bg-white/10 active:scale-[.98] transition"
     >
-      ⏭ {((t.game.night as Record<string, string>).skip) ?? 'Skip'}
+      ⏭ {tn.skip}
+      {changeable && targetName && <span className="block text-[12px] text-white/45">{tn.lockHint}</span>}
     </button>
   );
 
@@ -126,15 +151,14 @@ export function NightPanel() {
           <p className="text-xs font-mono text-white/40 uppercase tracking-widest mb-1">{t.game.night.objective}</p>
           <p className="text-sm text-white/80">{roleDesc}</p>
         </div>
-        <Button
-          fullWidth
-          variant="danger"
-          loading={isLoading}
-          onClick={() => { setLastAction({ verb: 'Alert', name: 'active' }); submitNightAction(myPlayer.id); }}
-        >
-          🎖️ {nightActions['alert'] ?? 'Go on Alert'}
-        </Button>
-        {skipButton}
+        {done ? status : (
+          <>
+            <Button fullWidth size="lg" variant="danger" loading={isLoading} onClick={() => act(myPlayer.id)}>
+              🎖️ {nightActions['alert'] ?? 'Go on Alert'}
+            </Button>
+            {skipButton}
+          </>
+        )}
       </div>
     );
   }
@@ -158,41 +182,18 @@ export function NightPanel() {
 
   // Doctor/Bodyguard can protect themselves; Mafia can self-kill if setting is on
   // Santa may give himself a gift too (once a game — the server says no the second time)
-  const targets = (role === 'doctor' || role === 'bodyguard' || role === 'santa' || canSelfKill)
+  const selfProtect = (role === 'doctor' || role === 'bodyguard') && room.settings.allowDoctorSelfHeal !== false;
+  const targets = (selfProtect || role === 'santa' || canSelfKill)
     ? [myPlayer, ...targetablePlayers]
     : targetablePlayers;
 
   const selectableIds = new Set(targets.map(p => p.id));
 
-  const actionLabel =
-    role === 'sheriff'     ? nightActions['investigate'] ?? 'Investigate'
-    : role === 'doctor'   ? nightActions['protect']     ?? 'Protect'
-    : role === 'santa'    ? nightActions['gift']        ?? 'აჩუქე 🎁'
-    : role === 'bodyguard' ? nightActions['guard']      ?? 'Guard'
-    : role === 'escort'   ? nightActions['distract']    ?? 'Distract'
-    : role === 'tracker'  ? nightActions['track']       ?? 'Track'
-    : role === 'arsonist' ? nightActions['douse']       ?? 'Douse'
-    : role === 'cult_leader' ? nightActions['convert']  ?? 'Convert'
-    : role === 'yakuza'   ? nightActions['eliminate']   ?? 'Eliminate'
-    : nightActions['eliminate'] ?? 'Eliminate';
-
-  const confirmVariant =
-    role === 'doctor' || role === 'bodyguard' || role === 'santa' ? 'neon-green'
-    : role === 'sheriff' || role === 'tracker' ? 'neon-cyan'
-    : role === 'cult_leader' ? 'neon-purple'
-    : role === 'yakuza' ? 'danger'
-    : 'neon-pink';
-
-  // Mafia teammates' current kill votes (only visible to Mafia/Don)
-  const mafiaVotePanel = (role === 'mafia' || role === 'don') && room.mafiaVotes
-    ? Object.values(room.mafiaVotes).filter(v => v.voterName !== myPlayer.name)
-    : null;
-
   // Compute consensus state for Mafia
   const allMafiaTeammates = room.players.filter(
     p => p.isAlive && (p.role === 'mafia' || p.role === 'don') && p.id !== myPlayer.id,
   );
-  const mafiaVoteTargets = room.mafiaVotes ? Object.values(room.mafiaVotes).map(v => v.targetName) : [];
+  const mafiaVoteTargets = Object.values(room.mafiaVotes ?? {}).map(v => v.targetName).filter((v): v is string => !!v);
   const myMafiaVote = room.mafiaVotes?.[myPlayer.id];
   const allVotesSame = mafiaVoteTargets.length > 0
     && mafiaVoteTargets.every(t => t === mafiaVoteTargets[0]);
@@ -216,15 +217,15 @@ export function NightPanel() {
               <div key={tm.id} className="flex items-center justify-between text-xs font-mono">
                 <span className="text-pink-300">{tm.role === 'don' ? '👑' : '🔫'} {tm.name}</span>
                 <span className={vote ? 'text-white/70' : 'text-white/25 animate-pulse'}>
-                  {vote ? `→ ${vote.targetName}` : '…'}
+                  {vote ? `→ ${vote.targetName ?? '⏭'}${vote.locked ? ' 🔒' : ''}` : '…'}
                 </span>
               </div>
             );
           })}
-          {myMafiaVote && (
+          {myMafiaVote?.targetName && (
             <div className="flex items-center justify-between text-xs font-mono border-t border-pink-500/20 pt-1.5 mt-1">
               <span className="text-pink-300/60">You</span>
-              <span className="text-white/70">→ {myMafiaVote.targetName}</span>
+              <span className="text-white/70">→ {myMafiaVote.targetName}{myMafiaVote.locked ? ' 🔒' : ''}</span>
             </div>
           )}
         </div>
@@ -237,48 +238,29 @@ export function NightPanel() {
         </div>
       )}
 
-      <PlayerList
-        players={room.players}
-        phase="night"
-        onSelectTarget={p => setSelectedId(p.id)}
-        selectableIds={selectableIds}
-        selectedId={selectedId}
-      />
+      {status}
 
-      {/* Arsonist: always-visible Ignite button (self-target) */}
-      {role === 'arsonist' && (
-        <Button
-          fullWidth
-          variant="danger"
-          loading={isLoading}
-          onClick={() => { setLastAction({ verb: 'Ignite', name: 'all doused' }); submitNightAction(myPlayer.id); }}
-        >
-          🔥 {nightActions['ignite'] ?? 'Ignite All Doused'}
-        </Button>
+      {!done && (
+        <>
+          <PlayerList
+            players={room.players.filter(p => p.isAlive && !p.isSpectator)}
+            phase="night"
+            large
+            onSelectTarget={p => act(p.id)}
+            selectableIds={selectableIds}
+            selectedId={targetId}
+          />
+
+          {/* Arsonist: always-visible Ignite button (self-target) */}
+          {role === 'arsonist' && (
+            <Button fullWidth size="lg" variant="danger" loading={isLoading} onClick={() => act(myPlayer.id)}>
+              🔥 {nightActions['ignite'] ?? 'Ignite All Doused'}
+            </Button>
+          )}
+
+          {skipButton}
+        </>
       )}
-
-      {selectedId && (
-        <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-        >
-          <Button
-            fullWidth
-            loading={isLoading}
-            onClick={() => {
-              const targetName = room.players.find(p => p.id === selectedId)?.name ?? '';
-              setLastAction({ verb: actionLabel, name: targetName });
-              submitNightAction(selectedId);
-              setSelectedId(null);
-            }}
-            variant={confirmVariant}
-          >
-            {actionLabel}: {room.players.find(p => p.id === selectedId)?.name}
-          </Button>
-        </motion.div>
-      )}
-
-      {skipButton}
     </div>
   );
 }

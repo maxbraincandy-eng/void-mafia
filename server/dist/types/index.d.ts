@@ -426,7 +426,11 @@ export interface Room {
         lastWill?: string | null;
     }>;
     savedLastNight: boolean;
-    winner: Team | null;
+    winner: Team | 'draw' | null;
+    /** Set when only some of a team won (a solo killer, the voted-out jester): exactly who. */
+    winnerIds?: string[] | null;
+    /** The deck as dealt, for the public «roles in play» strip: a mid-game conversion must not show there. */
+    dealtRoles?: Record<string, number> | null;
     winnerNames?: string[];
     settings: GameSettings;
     speechOrder: string[];
@@ -451,7 +455,6 @@ export interface Room {
     tribunalCandidates: string[];
     deathSpeakerId: string | null;
     finalWordsReason: 'night_kill' | 'vote_elimination' | 'foul_death' | null;
-    pendingWinner: Team | null;
     activeFoul: {
         playerId: string;
         endsAt: number;
@@ -515,6 +518,18 @@ export interface PlayerPublic {
     maskedToOthers?: boolean;
     aliasShown?: string | null;
 }
+export interface MyNight {
+    targetId: string | null;
+    targetName: string | null;
+    /** May still pick someone else until they press skip (mafia, don, doctor, maniac). */
+    changeable: boolean;
+    /** Nothing more to do tonight. */
+    done: boolean;
+    investigation: {
+        targetName: string;
+        result: 'suspicious' | 'not_suspicious';
+    } | null;
+}
 export interface RoomPublic {
     id: string;
     code: string;
@@ -535,7 +550,7 @@ export interface RoomPublic {
         lastWill?: string | null;
     }>;
     savedLastNight: boolean;
-    winner: Team | null;
+    winner: Team | 'draw' | null;
     settings: GameSettings;
     activeRoleCounts: Record<string, number>;
     currentSpeakerId: string | null;
@@ -547,8 +562,11 @@ export interface RoomPublic {
     /** Mafia-team-only: each alive Mafia member's current kill vote. null when viewer is not Mafia. */
     mafiaVotes: Record<string, {
         voterName: string;
-        targetName: string;
+        targetName: string | null;
+        locked: boolean;
     }> | null;
+    /** The viewer's own night move (nobody else's). Null outside the night or without a night role. */
+    myNight?: MyNight | null;
     /** nominatorId → nomineeId for current day's speech nominations */
     nominations: Record<string, string>;
     /** deduped list of nominated player IDs eligible for tribunal vote */
@@ -617,7 +635,8 @@ export interface TimelineEvent {
     doctorSaved?: boolean;
 }
 export interface GameOverResult {
-    winner: Team;
+    winner: Team | 'draw';
+    winnerIds?: string[] | null;
     allRoles: Record<string, {
         name: string;
         role: RoleKey;

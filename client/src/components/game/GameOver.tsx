@@ -10,7 +10,8 @@ import { LevelMilestoneOverlay } from '@/components/ui/LevelMilestoneOverlay';
 
 type Phase = 'mafia_cinematic' | 'role_reveal' | 'highlights' | 'timeline';
 
-const TEAM_CONFETTI: Record<Team, string[]> = {
+const TEAM_CONFETTI: Record<Team | 'draw', string[]> = {
+  draw:    ['#94a3b8', '#e2e8f0'],
   town:    ['#00f5ff', '#00e5ff', '#ffffff', '#60a5fa', '#00ccff'],
   mafia:   ['#ff00cc', '#ff2d55', '#cc0066', '#ff69b4', '#330011'],
   neutral: ['#9b00ff', '#a855f7', '#c084fc', '#ffffff', '#7c3aed'],
@@ -18,7 +19,8 @@ const TEAM_CONFETTI: Record<Team, string[]> = {
   yakuza:  ['#ef4444', '#dc2626', '#fca5a5', '#991b1b', '#ffd700'],
 };
 
-const WINNER_BG: Record<Team, string> = {
+const WINNER_BG: Record<Team | 'draw', string> = {
+  draw:    'radial-gradient(ellipse 180% 60% at 50% -10%, rgba(148,163,184,0.18) 0%, transparent 60%)',
   town:    'radial-gradient(ellipse 180% 60% at 50% -10%, rgba(0,200,255,0.18) 0%, transparent 60%)',
   mafia:   'radial-gradient(ellipse 180% 60% at 50% -10%, rgba(255,0,180,0.18) 0%, transparent 60%)',
   neutral: 'radial-gradient(ellipse 180% 60% at 50% -10%, rgba(140,0,255,0.18) 0%, transparent 60%)',
@@ -228,7 +230,8 @@ export function GameOver({ result }: Props) {
   const myPlayerData = room?.players.find(p => p.id === myPlayerId);
   const amHost = myPlayerData?.isHost ?? false;
 
-  const WINNER_CONFIG: Record<Team, { label: string; color: string; glowColor: string; symbol: string }> = {
+  const WINNER_CONFIG: Record<Team | 'draw', { label: string; color: string; glowColor: string; symbol: string }> = {
+    draw:    { label: (t.game.gameOver as Record<string, string>).draw, color: 'text-slate-300', glowColor: '#94a3b8', symbol: '⚖' },
     town:    { label: t.game.gameOver.townWins,  color: 'text-neon-cyan',   glowColor: '#00f5ff', symbol: '✦' },
     mafia:   { label: t.game.gameOver.mafiaWins, color: 'text-neon-pink',   glowColor: '#ff00cc', symbol: '◆' },
     neutral: { label: t.game.gameOver.soloWin,   color: 'text-neon-purple', glowColor: '#9b00ff', symbol: '∞' },
@@ -263,20 +266,20 @@ export function GameOver({ result }: Props) {
   // A Halloween ending names its monster rather than "solo win".
   const shown = useMemo(() => {
     if (result.winner !== 'neutral') return cfg;
-    const alive = players.filter(p => p.survived);
+    const alive = players.filter(p => result.winnerIds ? result.winnerIds.includes(p.id) : p.survived);
     const v = alive.some(p => p.role === 'vampire');
     const w = alive.some(p => p.role === 'werewolf');
     if (v && w) return { label: 'მონსტრების გამარჯვება', color: 'text-orange-400', glowColor: '#ff6a1f', symbol: '🎃' };
     if (v) return { label: 'ვამპირის გამარჯვება', color: 'text-red-400', glowColor: '#ff2d55', symbol: '🧛' };
     if (w) return { label: 'მაქციას გამარჯვება', color: 'text-amber-300', glowColor: '#ffb347', symbol: '🐺' };
     return cfg;
-  }, [result.winner, players, cfg]);
+  }, [result.winner, result.winnerIds, players, cfg]);
 
   const myData = myPlayerId ? result.allRoles[myPlayerId] : null;
-  // Halloween's monsters hunt alone: a dead one did not share the other's win.
-  const iAmDeadMonster = (myData?.role === 'vampire' || myData?.role === 'werewolf')
-    && !(myPlayerId && survivalMap.get(myPlayerId));
-  const iWon = myData?.team === result.winner && !iAmDeadMonster;
+  // A solo ending names its winners; a faction wins as a team.
+  const iWon = result.winnerIds
+    ? !!myPlayerId && result.winnerIds.includes(myPlayerId)
+    : myData?.team === result.winner;
   const mvpBadges = useMemo(() => computeMVPBadges(players, result), [players, result]);
 
   const roleLabel = (role: RoleKey) =>

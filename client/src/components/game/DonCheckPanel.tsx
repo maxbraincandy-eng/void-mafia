@@ -5,7 +5,6 @@ import { useT } from '@/store/langStore';
 export function DonCheckPanel() {
   const t = useT();
   const { room, myPlayer, submitDonCheck, skipPhase, isLoading } = useGameStore();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
 
   if (!room) return null;
@@ -19,10 +18,11 @@ export function DonCheckPanel() {
   const alivePlayers = room.players.filter(p => p.isAlive && !p.isSpectator && p.id !== me?.id);
   const donCheckDone = room.donModeState?.donCheckDone ?? false;
 
-  const handleSubmit = async () => {
-    if (!selectedId) return;
-    await submitDonCheck(selectedId);
+  // One tap checks, and it cannot be taken back.
+  const check = async (id: string | null) => {
+    if (submitted) return;
     setSubmitted(true);
+    await submitDonCheck(id);
   };
 
   return (
@@ -51,11 +51,12 @@ export function DonCheckPanel() {
             {alivePlayers.map(p => (
               <button
                 key={p.id}
-                onClick={() => setSelectedId(p.id)}
-                className="w-full text-left px-4 py-3 rounded-xl border transition-all"
+                data-testid="night-target"
+                onClick={() => void check(p.id)}
+                className="w-full min-h-[52px] text-left px-4 py-3 rounded-xl border transition-all"
                 style={{
-                  background: selectedId === p.id ? 'rgba(102,0,204,0.2)' : 'rgba(10,6,28,0.5)',
-                  borderColor: selectedId === p.id ? 'rgba(102,0,204,0.6)' : 'rgba(255,255,255,0.06)',
+                  background: 'rgba(10,6,28,0.5)',
+                  borderColor: 'rgba(255,255,255,0.06)',
                 }}
               >
                 <span className="text-sm font-mono text-white/80">
@@ -65,27 +66,13 @@ export function DonCheckPanel() {
             ))}
           </div>
 
-          <div className="flex gap-2">
-            <button
-              onClick={handleSubmit}
-              disabled={!selectedId || isLoading}
-              className="flex-1 px-4 py-2.5 rounded-xl text-sm font-mono transition-all disabled:opacity-40"
-              style={{
-                background: selectedId ? 'rgba(102,0,204,0.25)' : 'rgba(255,255,255,0.05)',
-                border: '1px solid rgba(102,0,204,0.4)',
-                color: selectedId ? 'rgba(200,130,255,0.9)' : 'rgba(255,255,255,0.3)',
-              }}
-            >
-              {t.gamePanels.donCheckBtn}
-            </button>
-            <button
-              onClick={() => { submitDonCheck(null); setSubmitted(true); }}
-              disabled={isLoading}
-              className="px-4 py-2.5 rounded-xl text-xs font-mono text-white/30 border border-white/10 hover:border-white/20 hover:text-white/50 transition-all disabled:opacity-40"
-            >
-              {t.gamePanels.skipPlain}
-            </button>
-          </div>
+          <button
+            onClick={() => void check(null)}
+            disabled={isLoading}
+            className="w-full px-4 py-2.5 rounded-xl text-xs font-mono text-white/40 border border-white/10 hover:border-white/20 hover:text-white/60 transition-all disabled:opacity-40"
+          >
+            {t.gamePanels.skipPlain}
+          </button>
         </div>
       )}
 

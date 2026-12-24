@@ -14,6 +14,8 @@ interface Props {
   selectedId?: string | null;
   showVotes?: boolean;
   currentSpeakerId?: string | null;
+  /** Tall rows, for lists where a tap acts at once. */
+  large?: boolean;
 }
 
 const ROLE_LABELS: Record<RoleKey, string> = {
@@ -37,7 +39,7 @@ const ROLE_COLORS: Record<RoleKey, string> = {
   yakuza: 'text-red-400', shogun: 'text-red-300', vampire: 'text-red-400', werewolf: 'text-amber-400', santa: 'text-red-300',
 };
 
-export function PlayerList({ players, phase, onSelectTarget, selectableIds, selectedId, showVotes, currentSpeakerId }: Props) {
+export function PlayerList({ players, phase, onSelectTarget, selectableIds, selectedId, showVotes, currentSpeakerId, large }: Props) {
   const myPlayerId = useGameStore(s => s.myPlayerId);
   const isNight = phase === 'night';
 
@@ -63,9 +65,11 @@ export function PlayerList({ players, phase, onSelectTarget, selectableIds, sele
               initial={{ opacity: 0, x: -10 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -10 }}
+              data-testid={isSelectable ? 'night-target' : undefined}
               onClick={() => isSelectable && onSelectTarget?.(player)}
               className={clsx(
                 'flex items-center gap-2 p-2 rounded-xl border transition-all duration-200',
+                large && 'min-h-[60px] select-none',
                 !player.isAlive && !player.isSpectator && 'opacity-40 grayscale pointer-events-none',
                 isSelectable && !isSelected && 'cursor-pointer hover:border-neon-cyan/40 hover:bg-neon-cyan/5',
                 isSelected && 'border-neon-cyan/60 bg-neon-cyan/10 shadow-neon-cyan',
