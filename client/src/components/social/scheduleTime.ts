@@ -1,5 +1,5 @@
 /** Times of scheduled messages: always Tbilisi's (UTC+4, no summer time), and in Georgian words. */
-import { MIDNIGHT } from '@/components/newyear/logic';
+import { MIDNIGHT } from '../newyear/logic';
 
 const OFFSET = 4 * 3600_000;
 const MONTHS = ['იანვარი', 'თებერვალი', 'მარტი', 'აპრილი', 'მაისი', 'ივნისი', 'ივლისი', 'აგვისტო', 'სექტემბერი', 'ოქტომბერი', 'ნოემბერი', 'დეკემბერი'];
