@@ -9,9 +9,9 @@ test('shapeStaffFlag exposes admin, owner and senior moderator (black name)', ()
   for (const v of ['moderator', null, undefined, '', 'ADMIN', 5]) assert.equal(shapeStaffFlag(v), null);
 });
 
-test('only an owner has a moving name, and only in the two offered colours', () => {
+test('only an owner has a moving name, and only in the offered colours', () => {
   assert.equal(shapeShine('owner', 'blue'), 'blue');
-  assert.equal(shapeShine('owner', 'gold'), 'gold');
+  for (const c of ['white', 'gold', 'wine', 'lilac']) assert.equal(shapeShine('owner', c), c);
   assert.equal(shapeShine('owner', 'red'), null);
   assert.equal(shapeShine('owner', null), null);
   for (const level of ['admin', 'senior_moderator', 'moderator', 'none', null]) assert.equal(shapeShine(level, 'blue'), null, String(level));

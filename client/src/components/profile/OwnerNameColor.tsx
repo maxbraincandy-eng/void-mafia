@@ -5,8 +5,11 @@ import { useNameColorStore, useOwnerShine } from '@/store/nameColorStore';
 
 const CHOICES: { id: OwnerShine | null; label: string }[] = [
   { id: null, label: 'მწვანე' },
+  { id: 'white', label: 'თეთრი' },
   { id: 'blue', label: 'ლურჯი' },
   { id: 'gold', label: 'ვან გოგის ყვითელი' },
+  { id: 'wine', label: 'ბურგუნდისფერი' },
+  { id: 'lilac', label: 'იასამნისფერი' },
 ];
 
 /** Owners only (the server refuses anyone else): the look of their own name everywhere, chosen with one tap. */

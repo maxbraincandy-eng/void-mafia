@@ -251,11 +251,14 @@ export const SR_MOD_SHINE = {
   animation: 'vmSrShine 2.8s linear infinite',
 } as const;
 /** An owner's own choice: exactly the senior moderator's moving name — the same stops, speed and nothing added — with
- *  deep blue or Van Gogh yellow where theirs has white. */
+ *  another colour (or the same white) where theirs has white. */
 const shine = (colour: string) => ({ ...SR_MOD_SHINE, backgroundImage: SR_MOD_SHINE.backgroundImage.replace('#ffffff', colour) });
 export const OWNER_SHINE = {
+  white: shine('#ffffff'),
   blue: shine('#2a35ff'),
   gold: shine('#ffc80a'),
+  wine: shine('#a8123e'),
+  lilac: shine('#c29bff'),
 } as const;
 export type OwnerShine = keyof typeof OWNER_SHINE;
 export const STAFF_GREEN = '#4dffa0';
