@@ -17,6 +17,8 @@ import { useEventText, type EventStrings } from './strings';
 import { elapsed } from './format';
 import { Face, shareLink } from './parts';
 import { warmMic, voiceRoomName } from './EventHost';
+import { PartyCountdown } from '@/components/newyear/PartyCountdown';
+import { PARTY_ID } from '@/components/newyear/logic';
 
 const REACTIONS = ['👏', '❤️'];
 const ALL_REACTIONS = ['👏', '❤️', '🔥', '💡'];
@@ -140,8 +142,8 @@ export function EventRoom() {
   const solo = (
     <button type="button" className="ev-solo" onClick={() => host && setPerson({ p: host })}>
       {host ? <Ringed p={host} size={slide ? 40 : 84} speaking={isSpeaking(host)} /> : null}
-      <b className="ev-one">{host?.name ?? t.speaker}</b>
-      <small>{host && !host.online ? t.reconnecting : t.speaker}</small>
+      <b className="ev-one">{host?.name ?? (state.id === PARTY_ID ? 'წამყვანი მალე შემოვა' : t.speaker)}</b>
+      <small>{host && !host.online ? t.reconnecting : !host && state.id === PARTY_ID ? '✋ ხელი აიწიე — სადღეგრძელოს იტყვი' : t.speaker}</small>
     </button>
   );
   if (myCam) videos.push({ key: 'me', node: <Video stream={myCam} mirror /> });
@@ -209,6 +211,8 @@ export function EventRoom() {
         {canSpeak && voice.micNeedsTap && <div className="ev-strip" data-tone="warn"><button type="button" onClick={() => voice.setMic(true)} data-testid="ev-mictap">🎙 {t.micTap}</button></div>}
         {me?.muted && <div className="ev-strip" data-tone="warn" role="status">{t.mutedYou}</div>}
         {voice.error && !elsewhere && <div className="ev-strip" data-tone="warn" role="status">{voice.error}</div>}
+
+        <PartyCountdown eventId={state.id} />
 
         <section className="ev-stagebox" data-mode={stageMode} data-testid="ev-stage">
           {slide ? (

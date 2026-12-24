@@ -27,6 +27,8 @@ export interface DirectMessage {
     viewedAt?: number | null;
     /** reactorId → emoji */
     reactions?: Record<string, string>;
+    /** written earlier and sent at its time («⏰ დაგეგმვა») */
+    scheduled?: 'newyear' | 'later' | null;
     createdAt: number;
     readAt: number | null;
 }

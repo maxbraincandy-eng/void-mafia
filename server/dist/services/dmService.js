@@ -228,6 +228,7 @@ export async function getMessages(conversationId, viewerId, limit = 50) {
             viewOnce,
             viewedAt,
             reactions: reactionsByMsg.get(r.id),
+            scheduled: r.scheduled ?? null,
             createdAt: Number(r.created_at),
             readAt: r.read_at ? Number(r.read_at) : null,
         };

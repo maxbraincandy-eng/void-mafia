@@ -8,6 +8,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useCommunityStore } from '@/store/communityStore';
 import { useEventStore } from '@/store/eventStore';
 import { EventBanner } from '@/components/events/EventBanner';
+import { CalendarBanner } from '@/components/newyear/Calendar';
 import { FeedTabV2 } from '@/components/community/FeedTabV2';
 import { lz, lzp } from '@/lib/lz';
 import { PaneActive } from '@/components/community/paneActive';
@@ -225,7 +226,7 @@ export function CommunityPage() {
             post is harder to read than a 512px one, not easier. */}
         {KEPT.filter(id => opened.current.has(id)).map(id => (
           <Pane key={id} shown={tab === id && !fullProfileId}>
-            {id === 'feed'   && <div className="vm-read"><EventBanner onOpen={openEvent} /><FeedTabV2 onOpenProfile={setViewProfileId} /></div>}
+            {id === 'feed'   && <div className="vm-read"><EventBanner onOpen={openEvent} /><CalendarBanner /><FeedTabV2 onOpenProfile={setViewProfileId} /></div>}
             {id === 'people' && <PeopleTab onOpenProfile={setViewProfileId} />}
             {id === 'events' && <EventsTab />}
           </Pane>

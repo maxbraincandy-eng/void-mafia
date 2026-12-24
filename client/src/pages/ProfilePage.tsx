@@ -1,3 +1,4 @@
+import { CalendarBanner } from '@/components/newyear/Calendar';
 import { useEffect, useState } from 'react';
 import { useAuthStore } from '@/store/authStore';
 import { useGiftStore } from '@/store/giftStore';
@@ -76,6 +77,7 @@ export function ProfilePage({ onViewReplay, onOpenShop }: { onViewReplay?: (game
           </button>
         </header>
 
+        <CalendarBanner />
         <ProfileHero profile={profile} summary={summary} clan={clan} onEdit={() => setEditing(true)} />
         {profile.moderatorLevel === 'owner' && <OwnerNameColor profileId={profile.id} name={profile.username} />}
         <OwnerLiveTables />

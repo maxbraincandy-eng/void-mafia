@@ -1,6 +1,7 @@
 import { Ring, useOwnerRing } from '@/components/ui/OwnerRing';
 import clsx from 'clsx';
 import { getFrameById } from '@/constants/cosmetics';
+import { FrameArt } from '@/components/newyear/FrameArt';
 
 interface Props {
   name: string;
@@ -62,6 +63,7 @@ export function Avatar({ name, size = 'md', isAlive = true, isHost = false, src,
               : (initials || '?')
             }
           </div>
+          {frameDef.art && <FrameArt size={{ sm: 32, md: 40, lg: 48, xl: 64 }[size]} />}
           {frameDef.badge && (
             <span aria-hidden className="absolute -top-1 -right-1 leading-none"
               style={{ fontSize: size === 'xl' ? 16 : 11, filter: `drop-shadow(0 0 4px ${frameDef.glow})` }}>

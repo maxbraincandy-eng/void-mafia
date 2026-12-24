@@ -2,6 +2,7 @@
  * The level made visible, the same on your own page and on anybody's card: the photo inside a ring that fills with
  * the XP of the current level (tier colour from legacyService's aura tiers), and the XP line with its numbers.
  */
+import { FrameArt } from '@/components/newyear/FrameArt';
 import { Ring, useOwnerRing } from '@/components/ui/OwnerRing';
 import type { ReactNode } from 'react';
 import { getLevelProgress, levelColor, xpForLevel, xpForNextLevel, MAX_LEVEL } from '@/lib/level';
@@ -29,7 +30,7 @@ export function RingAvatar({ info, avatar, avatarUrl, name, size = 112, badge, o
   /** The word on the level chip, for screens that are translated. */
   levelLabel?: string;
   /** The equipped avatar frame or border: a second, inner ring in its colours. */
-  frame?: { colors: readonly [string, string]; glow: string; animationClass?: string } | null;
+  frame?: { colors: readonly [string, string]; glow: string; animationClass?: string; art?: string } | null;
 }) {
   const stroke = Math.max(4, Math.round(size * 0.045));
   const r = (size - stroke) / 2;
@@ -48,6 +49,7 @@ export function RingAvatar({ info, avatar, avatarUrl, name, size = 112, badge, o
           {avatarUrl ? <img src={avatarUrl} alt={name} /> : avatar}
         </div>
       </div>
+      {frame?.art && <span style={{ position: 'absolute', top: stroke + 4, left: stroke + 4, width: inner, height: inner }}><FrameArt size={inner} /></span>}
       {owner && <span style={{ position: 'absolute', top: stroke + 4, left: stroke + 4, width: inner, height: inner, borderRadius: '50%' }}><Ring colour={owner} /></span>}
       {badge && <span aria-hidden style={{ position: 'absolute', top: -4, right: 0, fontSize: Math.round(size * 0.2) }}>{badge}</span>}
       {online && <span aria-label="ონლაინ" style={{ position: 'absolute', left: 4, top: size - 30, width: 14, height: 14, borderRadius: 99, background: 'var(--vm-success, #34e0a1)', border: '2px solid var(--vm-bg-page, #0a0520)' }} />}

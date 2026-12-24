@@ -87,6 +87,8 @@ export declare function snapshot(r: LiveRoom, deps: Pick<EventDeps, 'videoMode' 
 export declare function finishEvent(io: AnyServer, deps: EventDeps, id: string): Promise<boolean>;
 /** Reminders, seats of the lost, speakers who did not come back, lectures left running. */
 export declare function runEventTick(io: AnyServer, deps: EventDeps, now?: number): Promise<void>;
+/** The official New Year night: written once, and on air at its time. */
+export declare function runNewYearParty(io: AnyServer, now?: number): Promise<void>;
 export declare function startEventScheduler(io: AnyServer, deps: EventDeps, everyMs?: number): () => void;
 export declare function registerEventHandlers(io: AnyServer, socket: AnySocket, deps: EventDeps): void;
 export declare function _resetEventSocket(): void;

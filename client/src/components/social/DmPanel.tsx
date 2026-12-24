@@ -23,6 +23,8 @@ import { Icon } from '@/components/ui/kit/icons';
 import { PlayerName } from '@/components/ui/PlayerName';
 import { friendlyError } from '@/styles/uiTokens';
 import { DM_TEXT, classifyPreview, clock, dayLabel, filterConversations, listTime, seenAgo, type DmLang } from './dmText';
+import { ScheduleSheet, ScheduledInChat, ScheduledTop, ScheduledMark } from './Scheduled';
+import { useScheduledDm } from '@/store/scheduledDmStore';
 import '@/styles/kit.css';
 import './dm.css';
 
@@ -505,6 +507,8 @@ export function DmPanel() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  /** «⏰ დაგეგმვა» */
+  const [scheduling, setScheduling] = useState(false);
   // Android keyboard: the primary fix is `interactive-widget=resizes-content`
   // in the viewport meta (layout viewport shrinks with the keyboard). This
   // visual-viewport fallback only kicks in on old browsers where the layout
@@ -567,7 +571,7 @@ export function DmPanel() {
   /** What was being written or recorded belongs to the chat it was started in, never to the next one. */
   const resetComposer = () => {
     cancelRecording(); discardVoice(); setText(''); setVoiceError(null); setReplyTo(null);
-    setPickerFor(null); setShowAttach(false); setShowStickers(false); setShowGifPicker(false); setViewOnceOpen(null);
+    setPickerFor(null); setShowAttach(false); setShowStickers(false); setShowGifPicker(false); setViewOnceOpen(null); setScheduling(false);
   };
 
   const sendPendingVoice = async () => {
@@ -833,6 +837,18 @@ export function DmPanel() {
     socket.on('dm:new_message', handler);
     return () => { socket.off('dm:new_message', handler); };
   }, [dmPanelOpen, activeConvId, refreshUnreadCount, loadConversations, t]);
+
+  // my waiting messages; one that goes out while its chat is open becomes an ordinary message there
+  useEffect(() => { if (dmPanelOpen) void useScheduledDm.getState().load(); }, [dmPanelOpen, myProfileId]);
+  useEffect(() => {
+    if (!dmPanelOpen) return;
+    const handler = ({ conversationId: convId, message }: { conversationId: string; message: DirectMessage }) => {
+      if (convId === activeConvId) setMessages(prev => prev.some(m => m.id === message.id) ? prev : [...prev, message]);
+      setConversations(prev => prev.map(c => c.id === convId ? { ...c, lastMessage: previewOf(message, t), lastMessageAt: message.createdAt } : c));
+    };
+    socket.on('dm:schedule_sent' as any, handler);
+    return () => { socket.off('dm:schedule_sent' as any, handler); };
+  }, [dmPanelOpen, activeConvId, t]);
 
   // Silent call-log echo (no toast, no unread) — for the caller and, on a
   // completed call, both participants who were already in it.
@@ -1160,6 +1176,7 @@ export function DmPanel() {
                     </div>
                   </div>
                 )}
+                <ScheduledTop />
                 <div className="dm-scroll dm-list" data-testid="dm-list">
                   {opening ? (
                     msgError ? errorState(msgError, () => { setMsgError(null); setStartTry(n => n + 1); }) : listSkeleton
@@ -1262,6 +1279,7 @@ export function DmPanel() {
                       return (
                         <div key={msg.id}>
                           {newDay && <div className="dm-day"><span>{dayLabel(msg.createdAt, lang)}</span></div>}
+                          {msg.scheduled && <ScheduledMark kind={msg.scheduled} me={isMe} />}
                           <div className="dm-msg" data-testid="dm-msg" data-type={msg.type ?? 'text'}
                             data-me={isMe || undefined} data-start={groupStart || undefined} data-end={groupEnd || undefined} data-rx={hasRx || undefined}>
                             {/* Peer avatar — once per group, bottom-aligned (Messenger style) */}
@@ -1446,6 +1464,7 @@ export function DmPanel() {
                       </motion.div>
                     )}
                   </AnimatePresence>
+                  <ScheduledInChat receiverId={activeOtherProfileId} />
                   <div ref={bottomRef} />
                 </div>
 
@@ -1515,6 +1534,31 @@ export function DmPanel() {
                       </motion.div>
                     )}
                   </AnimatePresence>
+
+                  {/* write now, it arrives later */}
+                  {activeOtherProfileId && !recording && !myProfileId?.startsWith('guest_') && (
+                    <div className="sdm-openrow">
+                      <button type="button" className="sdm-open" onClick={() => { setShowAttach(false); setShowStickers(false); setScheduling(true); }} data-testid="dm-schedule-open">⏰ დაგეგმვა</button>
+                    </div>
+                  )}
+                  {scheduling && activeOtherProfileId && (
+                    <ScheduleSheet
+                      peer={{ id: activeOtherProfileId, username: activeUsername, avatar: activeAvatar, avatarUrl: activeAvatarUrl }}
+                      text={text}
+                      voice={pendingVoice ? {
+                        duration: pendingVoice.duration,
+                        fx: voicePick?.fx ?? null,
+                        dataUrl: () => voicePick ? Promise.resolve(voicePick.dataUrl) : new Promise<string>((resolve, reject) => {
+                          const fr = new FileReader();
+                          fr.onload = () => resolve(String(fr.result));
+                          fr.onerror = () => reject(new Error('read failed'));
+                          fr.readAsDataURL(pendingVoice.blob);
+                        }),
+                      } : null}
+                      onClose={() => setScheduling(false)}
+                      onScheduled={() => { setText(''); discardVoice(); }}
+                    />
+                  )}
 
                   {pendingVoice ? (
                     /* ── Review: hear it, pick a voice, then send ── */

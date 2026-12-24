@@ -13,6 +13,7 @@ import { DailyChallengeCard } from '@/components/ui/DailyChallengeCard';
 import { isMafiaHalloween } from '@/lib/halloween';
 import { isMafiaNewYear } from '@/lib/newYear';
 import { NewYearLayer } from '@/components/game/NewYearLayer';
+import { CalendarBanner } from '@/components/newyear/Calendar';
 import { NewsCard } from '@/components/ui/NewsCard';
 import { LobbyChatPanel } from '@/components/social/LobbyChatPanel';
 import { VoidClansIcon } from '@/components/ui/VoidClansIcon';
@@ -382,6 +383,9 @@ export function RoomsPage({ onOpenClans, onOpenLeaderboard }: { onOpenClans?: ()
             </button>
           ))}
         </nav>
+
+        {/* only while today's New Year box is waiting: then it is gone and the rooms are first again */}
+        <CalendarBanner onlyWaiting />
 
         {/* ── Which mafia ─────────────────────────────────────── */}
         <FamilyPicker

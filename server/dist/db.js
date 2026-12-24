@@ -351,6 +351,8 @@ export async function initializeDatabase() {
     await sql `ALTER TABLE direct_messages ADD COLUMN IF NOT EXISTS reply_to_id TEXT`;
     await sql `ALTER TABLE direct_messages ADD COLUMN IF NOT EXISTS view_once BOOLEAN DEFAULT FALSE`;
     await sql `ALTER TABLE direct_messages ADD COLUMN IF NOT EXISTS viewed_at BIGINT`;
+    // 'newyear' | 'later' on a message that was scheduled: it arrives marked
+    await sql `ALTER TABLE direct_messages ADD COLUMN IF NOT EXISTS scheduled TEXT`;
     await sql `
     CREATE TABLE IF NOT EXISTS space_furniture (
       space_id   TEXT PRIMARY KEY,
@@ -528,6 +530,37 @@ export async function initializeDatabase() {
     CREATE TABLE IF NOT EXISTS app_settings (
       key   TEXT PRIMARY KEY,
       value TEXT NOT NULL
+    )
+  `;
+    // «⏰ დაგეგმვა»: private messages that wait for their time (services/scheduledDmService.ts). A voice clip is kept once
+    // however many people it goes to.
+    await sql `
+    CREATE TABLE IF NOT EXISTS scheduled_dms (
+      id             TEXT PRIMARY KEY,
+      sender_id      TEXT NOT NULL,
+      receiver_id    TEXT NOT NULL,
+      type           TEXT NOT NULL,
+      body           TEXT NOT NULL,
+      audio_duration REAL,
+      audio_fx       TEXT,
+      send_at        BIGINT NOT NULL,
+      created_at     BIGINT NOT NULL,
+      status         TEXT NOT NULL DEFAULT 'pending',
+      done_at        BIGINT,
+      fail_reason    TEXT
+    )
+  `;
+    await sql `CREATE INDEX IF NOT EXISTS idx_scheduled_dms_due ON scheduled_dms(status, send_at)`;
+    await sql `CREATE INDEX IF NOT EXISTS idx_scheduled_dms_sender ON scheduled_dms(sender_id, status)`;
+    await sql `CREATE TABLE IF NOT EXISTS scheduled_dm_clips (id TEXT PRIMARY KEY, data TEXT NOT NULL)`;
+    // «საახალწლო კალენდარი»: one row per account and day, so a box is opened once (services/newYearCalendar.ts).
+    await sql `
+    CREATE TABLE IF NOT EXISTS ny_calendar_claims (
+      player_id  TEXT NOT NULL,
+      day_key    TEXT NOT NULL,
+      coins      INTEGER NOT NULL,
+      claimed_at BIGINT NOT NULL,
+      PRIMARY KEY (player_id, day_key)
     )
   `;
     // Seed default gift catalog items (ON CONFLICT DO NOTHING — safe to re-run)

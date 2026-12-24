@@ -321,6 +321,9 @@ import {
 } from './services/liveService.js';
 import { registerLiveHandlers } from './liveSocket.js';
 import { registerEventHandlers, startEventScheduler, type EventDeps } from './eventSocket.js';
+import { registerNewYearHandlers } from './newYearSocket.js';
+import { calendarStart } from './services/newYearCalendar.js';
+import { registerScheduledDmHandlers, startScheduledDms, type ScheduledDmDeps } from './scheduledDmSocket.js';
 import { p2pEvict } from './p2pVoice.js';
 import { cfEvict } from './cfSfuVoice.js';
 import { removeLiveKitParticipant } from './services/livekitService.js';
@@ -2394,7 +2397,34 @@ function eventDeps(io: AppServer): EventDeps {
 }
 
 /** Reminders and the end of abandoned lectures (index.ts, once the database is ready). */
-export function startEvents(io: AppServer): () => void { return startEventScheduler(io, eventDeps(io)); }
+/** What scheduled private messages need from the rest of the app (scheduledDmSocket.ts). */
+function scheduledDmDeps(io: AppServer): ScheduledDmDeps {
+  return {
+    ok, err,
+    // the same ceilings and voices as a message sent now (dm:voice)
+    voiceRules: async senderId => {
+      const limits = await limitsFor(senderId);
+      return {
+        maxChars: limits.voiceBytes, maxSeconds: limits.voiceSeconds,
+        fx: claimed => (VOICE_FX_NAMES.has(claimed) && (!VIP_VOICE_FX_NAMES.has(claimed) || limits.vipVoices) ? claimed : null),
+      };
+    },
+    emitTo: (userId, event, payload) => {
+      let sent = false;
+      for (const [, s] of (io as any).sockets.sockets) if (s.data?.profileId === userId) { s.emit(event, payload); sent = true; }
+      return sent;
+    },
+    push: (userId, payload) => sendPushToUser(userId, payload),
+    senderCard: async userId => { const p = await getPlayer(userId); return p ? { username: p.username, avatar: p.avatar } : null; },
+  };
+}
+
+export function startEvents(io: AppServer): () => void {
+  startScheduledDms(scheduledDmDeps(io));
+  // the New Year calendar begins on the first day this code runs: write that day down now, not at somebody's first look
+  void calendarStart().catch(e => console.warn('[newyear] calendar start:', e?.message));
+  return startEventScheduler(io, eventDeps(io));
+}
 
 export function attachSocketHandlers(io: AppServer): void {
 
@@ -2416,7 +2446,7 @@ export function attachSocketHandlers(io: AppServer): void {
       // check than this blanket 16 KB. Leaving it off this list is what made
       // "the image won't upload" — ANY real photo blew the 16 KB ceiling here
       // and was rejected before its handler ever ran.
-      const largePayloadEvents = new Set(['player:update_avatar', 'community:post_create_v2', 'community:profile_update', 'clan:update_image', 'community:story_create', 'dm:voice', 'dm:image', 'owner:gift_create', 'owner:gift_update', 'mars:upload', 'mars:memorial_save', 'mars:memory_add', 'mars:media_add', 'ag:voice_save', 'ev:create', 'ev:update', 'ev:slide_add', 'ev:cam_push', 'ev:cam_answer', 'community:event_create']);
+      const largePayloadEvents = new Set(['player:update_avatar', 'community:post_create_v2', 'community:profile_update', 'clan:update_image', 'community:story_create', 'dm:voice', 'dm:image', 'owner:gift_create', 'owner:gift_update', 'mars:upload', 'mars:memorial_save', 'mars:memory_add', 'mars:media_add', 'ag:voice_save', 'ev:create', 'ev:update', 'ev:slide_add', 'ev:cam_push', 'ev:cam_answer', 'community:event_create', 'dm:schedule_create']);
       // 4. Payload size limit — reject anything over 16 KB
       const payload = args[0];
       if (!largePayloadEvents.has(event) && payload !== null && payload !== undefined && typeof payload === 'object') {
@@ -7723,6 +7753,8 @@ export function attachSocketHandlers(io: AppServer): void {
 
     // ── Community Events: live meetups (eventSocket.ts) ────────────
     registerEventHandlers(io, socket as any, eventDeps(io));
+    registerNewYearHandlers(socket as any, { ok, err });
+    registerScheduledDmHandlers(socket as any, scheduledDmDeps(io));
 
     // ── Notifications ─────────────────────────────────────────────
     socket.on('community:notifications', async (cb) => {

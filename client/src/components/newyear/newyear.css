@@ -1,0 +1,73 @@
+/* New Year: the calendar, the fireworks, the countdown. Colours of words and surfaces come from the theme. */
+
+/* ── fireworks ── */
+.nyf { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.nyf-burst { position: absolute; width: 0; height: 0; }
+.nyf-burst b { position: absolute; left: -4px; top: -4px; width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 6px currentColor; opacity: 0; animation: nyf-spark 1.5s cubic-bezier(.12,.7,.3,1) 2 both; }
+@keyframes nyf-spark { 0% { transform: translate(0,0) scale(1); opacity: 0; } 8% { opacity: 1; } 70% { opacity: .9; } 100% { transform: translate(var(--x), calc(var(--y) + 30px)) scale(.3); opacity: 0; } }
+.nyf[data-still] .nyf-burst b { animation: none; opacity: .75; transform: translate(var(--x), var(--y)); }
+
+/* ── midnight, app-wide ── */
+.ny-midnight { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.ny-midnight * { pointer-events: none; }
+.ny-wish { position: relative; margin: 0; max-width: 340px; padding: 16px 22px; border-radius: 22px; text-align: center; font: 800 24px/1.3 Rajdhani, "Noto Sans Georgian", sans-serif; color: #fff; background: rgba(12,6,34,.86); border: 1px solid #ffd36b; box-shadow: 0 0 30px rgba(255,211,107,.35); animation: ny-wish 7.5s ease both; }
+.ny-wish small { display: block; font-size: 15px; font-weight: 700; color: #ffd36b; }
+.ny-midnight[data-compact] { align-items: flex-start; padding-top: calc(env(safe-area-inset-top, 0px) + 4px); }
+.ny-midnight[data-compact] .ny-wish { font-size: 13px; padding: 6px 14px; animation-duration: 4.5s; opacity: .95; }
+@keyframes ny-wish { 0% { opacity: 0; transform: scale(.85); } 8%, 88% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+
+/* ── countdown in the party room ── */
+.ny-count { flex-shrink: 0; margin: 0 10px 6px; padding: 6px 12px; border-radius: 14px; display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; text-align: center; font-weight: 800; background: linear-gradient(100deg, rgba(255,90,95,.16), rgba(78,224,138,.12)); border: 1px solid rgba(255,211,107,.5); color: var(--vm-text, #fff); }
+.ny-count span { font-size: 13px; }
+.ny-count b { font-size: 24px; font-variant-numeric: tabular-nums; color: var(--vm-gold, #ffd36b); line-height: 1.15; }
+.ny-roomfx { position: absolute; inset: 0; pointer-events: none; z-index: 20; }
+
+/* ── the way in ── */
+.nyc-banner { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; margin-bottom: 8px; padding: 8px 14px; border-radius: 18px; text-align: left; color: var(--vm-text, #fff); font-family: Rajdhani, "Noto Sans Georgian", sans-serif; background: linear-gradient(105deg, rgba(255,90,95,.18), rgba(78,224,138,.14)); border: 1px solid rgba(255,211,107,.55); -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.nyc-banner:active { opacity: .85; }
+.nyc-banner > i { position: relative; font-style: normal; font-size: 30px; line-height: 1; flex-shrink: 0; }
+.nyc-dot { position: absolute; top: -2px; right: -4px; width: 11px; height: 11px; border-radius: 50%; background: #ff2d55; border: 2px solid var(--vm-bg-page, #0a0520); }
+.nyc-banner > span { flex: 1; min-width: 0; }
+.nyc-banner b { display: block; font-size: 15px; font-weight: 800; line-height: 1.3; }
+.nyc-banner small { display: block; font-size: 12.5px; font-weight: 700; line-height: 1.35; color: var(--vm-text-3, #9aa3bd); }
+.nyc-banner[data-waiting] small { color: var(--vm-gold, #ffd36b); }
+.nyc-banner > em { font-style: normal; font-size: 20px; opacity: .6; }
+
+/* ── the calendar ── */
+.nyc { font-family: Rajdhani, "Noto Sans Georgian", sans-serif; color: var(--vm-text, #fff); padding-bottom: 8px; }
+.nyc-lead { margin: 0 0 10px; font-size: 13px; line-height: 1.45; color: var(--vm-text-3, #9aa3bd); text-align: center; }
+.nyc-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.nyc-box { position: relative; min-width: 0; height: 80px; padding: 14px 2px 4px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; color: inherit; background: var(--vm-surface-bg, rgba(255,255,255,.04)); border: 1px solid var(--vm-hairline, rgba(255,255,255,.12)); font: inherit; }
+/* the lid with its ribbon */
+.nyc-box::before { content: ''; position: absolute; left: -1px; right: -1px; top: -1px; height: 12px; border-radius: 14px 14px 4px 4px; background: linear-gradient(90deg, transparent calc(50% - 4px), #ffd36b calc(50% - 4px) calc(50% + 4px), transparent calc(50% + 4px)), var(--lid, #7a2a46); }
+.nyc-box:nth-child(3n) { --lid: #1d6b48; }
+.nyc-box:nth-child(3n+1) { --lid: #8d2432; }
+.nyc-box:nth-child(3n+2) { --lid: #2d3f86; }
+.nyc-box b { font-size: 21px; font-weight: 800; line-height: 1; }
+.nyc-box small { font-size: 11px; font-weight: 700; line-height: 1.2; color: var(--vm-text-3, #9aa3bd); }
+.nyc-box span { font-size: 12px; font-weight: 800; line-height: 1.25; white-space: nowrap; }
+.nyc-box[data-state="today"] { border: 2px solid #ffd36b; background: rgba(255,211,107,.14); box-shadow: 0 0 14px rgba(255,211,107,.35); cursor: pointer; }
+.nyc-box[data-state="today"] span { color: var(--vm-gold, #ffd36b); }
+.nyc-box[data-state="opened"] { background: rgba(52,224,161,.12); border-color: rgba(52,224,161,.55); }
+.nyc-box[data-state="opened"] span { color: var(--vm-success, #34e0a1); }
+.nyc-box[data-state="missed"] { opacity: .42; }
+.nyc-box[data-special] { border-color: #ffd36b; }
+.nyc-box[data-opening]::before { animation: nyc-lid .7s ease-out forwards; }
+@keyframes nyc-lid { 35% { transform: translateY(-10px) rotate(-8deg); } 100% { transform: translateY(-26px) rotate(-22deg); opacity: 0; } }
+.nyc-burst { position: absolute; left: 50%; top: 40%; pointer-events: none; }
+.nyc-burst i { position: absolute; font-style: normal; font-size: 14px; animation: nyc-coin .8s ease-out forwards; }
+@keyframes nyc-coin { from { transform: translate(-50%,-50%) scale(.4); opacity: 1; } to { transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) scale(1); opacity: 0; } }
+.nyc-foot { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; text-align: center; }
+.nyc-foot p { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--vm-text-3, #9aa3bd); }
+.nyc-foot p b { color: var(--vm-text, #fff); font-variant-numeric: tabular-nums; }
+.nyc-got { margin: 0 0 10px; padding: 12px; border-radius: 18px; text-align: center; background: rgba(255,211,107,.12); border: 1px solid #ffd36b; }
+.nyc-got > b { display: block; font-size: 22px; font-weight: 800; line-height: 1.3; color: var(--vm-gold, #ffd36b); }
+.nyc-got p { margin: 4px 0 0; font-size: 13px; line-height: 1.45; }
+.nyc-face { display: flex; justify-content: center; margin: 16px 0 16px; }
+.nyc-err { margin: 8px 0 0; text-align: center; font-size: 13px; color: var(--vm-danger, #ff5a7a); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ny-wish { animation-name: none; }
+  .nyc-box[data-opening]::before, .nyc-burst i { animation: none; }
+  .nyc-burst { display: none; }
+}

@@ -8,6 +8,7 @@ import { generateId } from '../utils/helpers.js';
 import { lightAvatar } from '../lib/avatarUrl.js';
 import { mediaVersion } from '../lib/mediaUrl.js';
 import { EVENT_LIMITS, EVENT_FIELDS } from './eventRoom.js';
+import { NY_PARTY } from './newYearParty.js';
 import type { CommunityEvent, CommunityEventCategory } from '../types/index.js';
 
 export const EVENT_TIMES = {
@@ -198,6 +199,8 @@ export async function startEvent(userId: string, id: string, now = Date.now()): 
   if (userId !== e.created_by) throw new Error('დაწყება მხოლოდ სპიკერს შეუძლია.');
   if (e.status === 'live') return { row: e, began: false };
   if (e.status !== 'scheduled' || e.event_at < now - 12 * 3_600_000) throw new Error('ეს ივენთი ვეღარ დაიწყება.');
+  // a tap days early would spend the only New Year night there is; it goes on air by itself at its time
+  if (id === NY_PARTY.id && now < NY_PARTY.startsAt - 3_600_000) throw new Error('31 დეკემბერს 23:30-ზე თვითონ დაიწყება (ერთი საათით ადრეც შეგიძლია).');
   const other = await sql`SELECT id FROM community_events WHERE created_by = ${userId} AND status = 'live' AND id <> ${id}` as any[];
   if (other.length) throw new Error('ერთი ეთერი უკვე მიმდინარეობს.');
   const done = await sql`UPDATE community_events SET status = 'live', started_at = ${now} WHERE id = ${id} AND status = 'scheduled' RETURNING id` as any[];
@@ -323,7 +326,9 @@ export async function eventSummary(now = Date.now()): Promise<EventSummary> {
   const [live, soon] = await Promise.all([
     sql`SELECT id, title FROM community_events WHERE status = 'live' ORDER BY started_at DESC LIMIT 5` as any,
     sql`SELECT id, title, event_at, COUNT(*) OVER () AS n FROM community_events
-      WHERE status = 'scheduled' AND event_at > ${now - 30 * 60_000} AND event_at <= ${now + EVENT_TIMES.summaryAheadMs} ORDER BY event_at LIMIT 1` as any,
+      WHERE status = 'scheduled' AND event_at > ${now - 30 * 60_000}
+        AND (event_at <= ${now + EVENT_TIMES.summaryAheadMs} OR (id = ${NY_PARTY.id} AND event_at <= ${now + NY_PARTY.announceMs}))
+      ORDER BY event_at LIMIT 1` as any,
   ]);
   const s = soon[0];
   return { live: live.map((r: any) => ({ id: r.id, title: r.title })), soon: s ? Number(s.n) : 0, next: s ? { id: s.id, title: s.title, eventAt: Number(s.event_at) } : null };

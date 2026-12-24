@@ -26,6 +26,9 @@ import { FriendActiveToast } from '@/components/social/FriendActiveToast';
 import { ConnectionBar } from '@/components/ui/ConnectionBar';
 import { LiveOverlay } from '@/components/live/LiveOverlay';
 import { EventHost } from '@/components/events/EventHost';
+import { CalendarSheet } from '@/components/newyear/Calendar';
+import { NewYearMidnight } from '@/components/newyear/NewYearMidnight';
+import { isMafiaNewYear } from '@/lib/newYear';
 import { GiftHost } from '@/components/gifts/GiftHost';
 import { ModAlertPanel } from '@/components/ui/ModAlertPanel';
 import { useBlackoutStore } from '@/store/blackoutStore';
@@ -1049,6 +1052,8 @@ export default function App() {
       <LiveOverlay />
       {/* The meetup the phone is in: its sound stays while the person looks elsewhere. */}
       <EventHost />
+      {/* New Year: the calendar's sheet, and 00:00 for whoever is online. */}
+      {isMafiaNewYear() && <><CalendarSheet /><NewYearMidnight /></>}
       <ModAlertPanel />
       {profile?.isModerator && <ModQuickPanel />}
       <GiftHost />

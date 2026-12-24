@@ -135,7 +135,7 @@ export const RARITY_KA: Record<string, string> = {
 export const ITEM_KA: Record<string, string> = {
   frame_bronze: 'ბრინჯაოს მცველი', frame_silver: 'ვერცხლის ჩრდილი', frame_gold: 'ოქროს მაფია', frame_legendary: 'ვოიდის გვირგვინი',
   frame_cyber_don: 'კიბერ დონი', frame_blood_moon: 'სისხლის მთვარე', frame_cult: 'კულტის რიტუალი', frame_yakuza: 'იაკუძას ჩრდილი',
-  frame_neon_sheriff: 'ნეონის შერიფი', frame_halloween_2026: 'ჰელოუინი 2026', frame_newyear_2027: 'ახალი წელი 2027',
+  frame_neon_sheriff: 'ნეონის შერიფი', frame_halloween_2026: 'ჰელოუინი 2026', frame_newyear_2027: 'ახალი წელი 2027', frame_ny_calendar_2027: 'საახალწლო ღამე',
   title_void_citizen: 'ვოიდის მოქალაქე', title_night_owl: 'ღამის ბუ', title_city_sheriff: 'ქალაქის შერიფი', title_silent_killer: 'ჩუმი მკვლელი',
   title_the_betrayer: 'მოღალატე', title_doctor_death: 'სიკვდილის ექიმი', title_clan_boss: 'კლანის ბოსი', title_shadow_shogun: 'ჩრდილის შოგუნი',
   title_cult_prophet: 'კულტის წინასწარმეტყველი', title_godfather: 'ნათლია',

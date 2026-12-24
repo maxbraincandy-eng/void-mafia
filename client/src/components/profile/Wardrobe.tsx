@@ -1,3 +1,4 @@
+import { FrameArt } from '@/components/newyear/FrameArt';
 import { useState, type ReactNode } from 'react';
 import { emitWithAck } from '@/lib/socket';
 import { useAuthStore } from '@/store/authStore';
@@ -76,7 +77,7 @@ export function Wardrobe({ profile }: { profile: PlayerProfilePublic }) {
         {tabs.map(([id, label]) => <button key={id} type="button" className="pf-btn" data-v={tab === id ? 'accent' : undefined} aria-pressed={tab === id} style={{ minHeight: 44, fontSize: 12.5, flex: '1 0 30%', padding: '0 6px' }} onClick={() => setTab(id)}>{label}</button>)}
       </div>
       {msg && <p role="status" className="pf-s" style={{ textAlign: 'center', marginBottom: 6, color: 'var(--vm-success, #34e0a1)' }}>{msg}</p>}
-      {tab === 'frames' && (own(FRAMES).length ? own(FRAMES).map(f => row(f, swatch({ borderRadius: 99, background: `linear-gradient(135deg, ${f.colors[0]}, ${f.colors[1]})`, boxShadow: `0 0 8px ${f.glow}` }, f.badge), 'frame', c?.equippedFrame ?? null)) : none)}
+      {tab === 'frames' && (own(FRAMES).length ? own(FRAMES).map(f => row(f, swatch({ position: 'relative', borderRadius: 99, background: `linear-gradient(135deg, ${f.colors[0]}, ${f.colors[1]})`, boxShadow: `0 0 8px ${f.glow}` }, f.art ? <FrameArt size={40} /> : f.badge), 'frame', c?.equippedFrame ?? null)) : none)}
       {tab === 'titles' && (own(TITLES).length ? own(TITLES).map(t => row(t, swatch({ color: t.color, border: `1px solid ${t.color}66` }, 'T'), 'title', c?.equippedTitle ?? null)) : none)}
       {tab === 'skins' && (own(ROLE_SKINS).length ? own(ROLE_SKINS).map(s => row(s, swatch({ background: s.bg, border: `2px solid ${s.c1}` }, '🃏'), 'role_skin', c?.equippedRoleSkin ?? null)) : none)}
       {tab === 'wallpapers' && (

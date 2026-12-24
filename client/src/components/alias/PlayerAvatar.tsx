@@ -1,6 +1,7 @@
 import { Ring, useOwnerRing } from '@/components/ui/OwnerRing';
 import { memo, useState } from 'react';
 import { getFrameById } from '@/constants/cosmetics';
+import { FrameArt } from '@/components/newyear/FrameArt';
 
 /**
  * A player's picture at the table: the photo they set, else the emoji they chose, else their
@@ -37,6 +38,7 @@ export const PlayerAvatar = memo(function PlayerAvatar({ name, avatar, avatarUrl
             ? <span style={{ fontSize: Math.round(size * 0.55), lineHeight: 1 }}>{avatar}</span>
             : initials}
       </span>
+      {f?.art && <FrameArt size={size} />}
       {ring && <Ring colour={ring} />}
     </span>
   );

@@ -1,6 +1,7 @@
 import * as db from './services/eventService.js';
 import { EVENT_LIMITS, EVENT_REACTIONS, voiceRoomOf, getLiveRoom, openLiveRoom, closeLiveRoom, enterRoom, leaveRoom, dropSocket, sweepRoom, hostGoneTooLong, raiseHand, handQueue, acceptHand, declineHand, toAudience, setMuted, setCohost, mayRemove, allowCamera, setCamera, roleOf, canControl, canModerate, mayGoP2P, } from './services/eventRoom.js';
 import { registerDemoteGuard } from './voiceRoomMode.js';
+import { NY_PARTY, ensureNewYearParty, autoStartParty, isOpenPartyNight } from './services/newYearParty.js';
 import { registerEventVideo, camsOf, closeCams, closeCam, dropViewer, pruneCams } from './eventVideo.js';
 import { generateId } from './utils/helpers.js';
 // a full room is never moved to phone-to-phone: it could not carry it
@@ -100,9 +101,18 @@ export async function runEventTick(io, deps, now = Date.now()) {
             pruneCams(room);
             push(io, deps, room.id);
         }
-        if (hostGoneTooLong(room, now) || (row.started_at !== null && now - row.started_at >= db.EVENT_TIMES.maxLiveMs))
+        // the New Year night waits for its host and closes at 02:00
+        const over = row.id === NY_PARTY.id ? now >= NY_PARTY.closesAt : false;
+        if (over || (hostGoneTooLong(room, now) && !isOpenPartyNight(row.id, now)) || (row.started_at !== null && now - row.started_at >= db.EVENT_TIMES.maxLiveMs))
             await finishEvent(io, deps, row.id);
     }
+}
+/** The official New Year night: written once, and on air at its time. */
+export async function runNewYearParty(io, now = Date.now()) {
+    const made = await ensureNewYearParty(now);
+    const began = made === 'exists' || made === 'created' ? await autoStartParty(now) : false;
+    if (made === 'created' || began)
+        io.emit('ev:changed', { id: NY_PARTY.id });
 }
 export function startEventScheduler(io, deps, everyMs = 20000) {
     let busy = false;
@@ -111,6 +121,7 @@ export function startEventScheduler(io, deps, everyMs = 20000) {
             return;
         busy = true;
         try {
+            await runNewYearParty(io).catch(e => console.warn('[events] new year party:', e?.message));
             await runEventTick(io, deps);
         }
         catch (e) {

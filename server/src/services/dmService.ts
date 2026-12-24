@@ -33,6 +33,8 @@ export interface DirectMessage {
   viewedAt?: number | null;
   /** reactorId → emoji */
   reactions?: Record<string, string>;
+  /** written earlier and sent at its time («⏰ დაგეგმვა») */
+  scheduled?: 'newyear' | 'later' | null;
   createdAt: number;
   readAt: number | null;
 }
@@ -275,6 +277,7 @@ export async function getMessages(conversationId: string, viewerId?: string, lim
       viewOnce,
       viewedAt,
       reactions: reactionsByMsg.get(r.id),
+      scheduled: r.scheduled ?? null,
       createdAt: Number(r.created_at),
       readAt: r.read_at ? Number(r.read_at) : null,
     };
