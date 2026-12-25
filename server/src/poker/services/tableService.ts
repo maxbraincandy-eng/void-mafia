@@ -40,6 +40,7 @@ import {
 import type { Action } from '../engine/betting.js';
 import { buildTableSummary, buildTableView, type TableView } from './views.js';
 import { systemClock, type Clock, type TimerHandle } from './clock.js';
+import { countsForRewards } from '../../services/tablePrivacy.js';
 import {
   DEFAULT_TABLE_CONFIG,
   type AuditSink, type EventSink, type HandHistory, type HistorySink,
@@ -581,6 +582,7 @@ export class PokerTableService {
       deckOrder: hand.deckOrder.map(cardToString),
       startedAt: hand.startedAt,
       endedAt: hand.endedAt ?? this.clock.now(),
+      closed: !countsForRewards(table),
       players: hand.seats.map(s => {
         const won = hand.payouts.filter(p => p.playerId === s.playerId).reduce((a, p) => a + p.amount, 0);
         const shown = hand.showdown.find(x => x.playerId === s.playerId);

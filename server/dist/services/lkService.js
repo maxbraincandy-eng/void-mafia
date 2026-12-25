@@ -8,7 +8,7 @@
  */
 import { randomBytes } from 'crypto';
 import { ENGINE, DEFAULT_SETTINGS, SEAT_ORDER, COLORS, WIN, cleanSettings, newGame, rollDice, legalMoves, applyMove, passTurn, chooseMove, finishByProgress, unfinished, } from './lkCore.js';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, countsForRewards, gameStarts } from './tablePrivacy.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
 export const MAX_PLAYERS = 4;
@@ -334,6 +334,7 @@ export function startMatch(matchId, byUserId, now = Date.now()) {
     const why = startBlock(m);
     if (why)
         return no(why);
+    gameStarts(m);
     for (const p of m.players) {
         p.left = false;
         p.auto = false;
@@ -461,7 +462,7 @@ function finish(m, now) {
         const t = g.tally[c];
         return { userId: s.userId, nickname: s.nickname, color: c, place: i + 1, captures: t.captures, home: g.pos[c].filter(p => p === WIN).length, lost: t.lost, sixes: t.sixes, bot: s.bot, left: s.left };
     });
-    if (recorder) {
+    if (recorder && countsForRewards(m)) {
         try {
             recorder(recordOf(m, now));
         }

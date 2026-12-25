@@ -16,7 +16,7 @@ import { E, BOT_LINES } from './oneStrings.js';
 import { addBotSeat, removeBotSeat, isTableBot, withoutBots } from './tableBots.js';
 import { chatSay, chatHistory, chatMute, type ChatLine } from './tableChat.js';
 import { aiAvailable, generateStory, type StoryInput } from './oneAi.js';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, countsForRewards, gameStarts } from './tablePrivacy.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
   nudgeTarget, waitAtTable, seatWaiting, canWait, freeSeats, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
@@ -332,6 +332,7 @@ export function startMatch(matchId: string, byUserId: string, now: number = Date
   if (m.status !== 'lobby') return no(E.started);
   const why = startBlock(m);
   if (why) return no(why);
+  gameStarts(m);
   for (const p of m.players) p.left = false;
   beginGame(m, now);
   return { ok: true, match: m };
@@ -461,7 +462,7 @@ function finish(m: OneMatch, now: number): TickOut {
   const g = m.game!;
   g.winners = g.winner === 'citizens' ? [...g.seats] : hostsNow(g);
   m.status = 'results'; m.phase = 'results'; m.deadline = now + RESULTS_MS;
-  if (recorder) {
+  if (recorder && countsForRewards(m)) {
     try { recorder({ at: now, bots: g.seats.some(isTableBot), players: withoutBots(g.seats.map(s => ({ userId: s, nickname: g.names[s]!, won: g.winners.includes(s) }))), winners: g.winners }); } catch { /* the board is not worth a game */ }
   }
   if (m.settings.ai && aiAvailable()) requestStory(m);

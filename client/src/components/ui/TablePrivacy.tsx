@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { socket, emitWithAck } from '@/lib/socket';
-import { usePrivateDraft } from '@/lib/tablePrivacy';
+import { usePrivateDraft, PRIVATE_RESULT } from '@/lib/tablePrivacy';
 import { MenuRow } from '@/components/ui/MenuRow';
 import { Icon, Modal, Button, Toggle, Card } from '@/components/ui/kit';
 
@@ -9,12 +9,17 @@ import { Icon, Modal, Button, Toggle, Card } from '@/components/ui/kit';
  *  - `PrivateToggle`: where a room is made — "the next room is private".
  *  - `PrivacyChip`: at the table — a 🔒 for anybody sitting at a private room (the code is theirs to share), and for the host a
  *    switch to make the room private or public again, at any time, and to let the code-holders watch.
+ *  - `PrivateWarning`: the line right under any control that has just closed a room — such a room pays nothing.
  */
 
 const ADMIN_NOTE = 'ადმინისტრაციას შეუძლია ოთახის ნახვა მოდერაციისთვის';
 
+export function PrivateWarning() {
+  return <p role="note" data-testid="private-warning" className="font-mono" style={{ fontSize: 12.5, lineHeight: 1.45, fontWeight: 700, color: '#ffc35c', margin: '4px 0 6px', textAlign: 'left' }}>⚠️ {PRIVATE_RESULT}</p>;
+}
+
 /** "🔒 პირადი ოთახი" — on the screen where a room is made. Off again when the person leaves the screen. */
-export function PrivateToggle({ accent = '#4d9fff', testId = 'private-toggle' }: { accent?: string; testId?: string }) {
+export function PrivateToggle({ accent = '#4d9fff', testId = 'private-toggle', noRewards }: { accent?: string; testId?: string; /** A room that never pays anything anyway (watching videos together). */ noRewards?: boolean }) {
   const on = usePrivateDraft(s => s.on);
   const set = usePrivateDraft(s => s.set);
   useEffect(() => () => set(false), [set]);
@@ -22,6 +27,7 @@ export function PrivateToggle({ accent = '#4d9fff', testId = 'private-toggle' }:
     <Card variant="flat" pad="none" accent={accent} style={{ padding: '2px 12px', borderColor: on ? accent : undefined }}>
       <Toggle checked={on} onChange={set} testId={testId} accent={accent} icon="lock" label="პირადი ოთახი"
         hint={on ? 'სიაში არ გამოჩნდება — შესვლა მხოლოდ კოდით ან მოწვევით' : 'ყველას ხილული ღია ოთახი'} />
+      {on && !noRewards && <PrivateWarning />}
       <p className="font-mono text-white/50" style={{ fontSize: 11, margin: '0 0 6px' }}>{ADMIN_NOTE}</p>
     </Card>
   );
@@ -86,12 +92,18 @@ export function PrivacyChip({ prefix, matchId, meId, hostId, accent = '#4d9fff',
           <>
             <Toggle checked={v.isPrivate} disabled={busy} onChange={on => void set({ isPrivate: on })} testId="privacy-switch" accent={accent} label="პირადი ოთახი"
               hint={v.isPrivate ? 'არ ჩანს სიებში; შესვლა კოდით ან მოწვევით' : 'ღიაა — ყველას ხედავს სიაში'} />
+            {v.isPrivate && prefix !== 'wp' && <PrivateWarning />}
             <p className="font-mono text-white/50" style={{ fontSize: 11, margin: '0 0 6px' }}>{ADMIN_NOTE}</p>
             {v.isPrivate && (
               <Toggle checked={v.allowWatch} disabled={busy} onChange={on => void set({ allowWatch: on })} testId="privacy-watch-switch" accent={accent} label="ყურება კოდით" hint="კოდის მქონეს ყურებაც შეეძლება" />
             )}
           </>
-        ) : <p className="font-mono text-white/70" style={{ fontSize: 13, margin: '0 0 6px' }}>ეს ოთახი სიებში არ ჩანს — მეგობრებს კოდი გაუგზავნე.</p>}
+        ) : (
+          <>
+            <p className="font-mono text-white/70" style={{ fontSize: 13, margin: '0 0 6px' }}>ეს ოთახი სიებში არ ჩანს — მეგობრებს კოდი გაუგზავნე.</p>
+            {prefix !== 'wp' && <PrivateWarning />}
+          </>
+        )}
         {err && <p role="alert" className="font-mono" style={{ fontSize: 12.5, color: '#ff8ca3', margin: '6px 0 0' }}>{err}</p>}
       </Modal>
     </>

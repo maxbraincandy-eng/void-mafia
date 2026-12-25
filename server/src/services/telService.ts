@@ -18,7 +18,7 @@ import { randomBytes } from 'crypto';
 import { cleanStrokes, type Stroke } from './galService.js';
 import type { MatchRecord } from './telStats.js';
 import { STARTERS } from './telPrompts.js';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, countsForRewards, gameStarts } from './tablePrivacy.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
   nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
@@ -273,6 +273,7 @@ export function startMatch(matchId: string, byUserId: string, now: number = Date
   if (m.status !== 'lobby') return no('თამაში უკვე დაიწყო.');
   const why = startBlock(m);
   if (why) return no(why);
+  gameStarts(m);
   for (const p of m.players) { p.score = 0; p.left = false; }
   m.order = m.players.map(p => p.userId);
   m.totalSteps = Math.min(m.steps, m.order.length);
@@ -435,7 +436,7 @@ function finishMatch(m: TelMatch): void {
   rescore(m);
   const best = Math.max(0, ...m.players.map(p => p.score));
   m.winnerIds = best > 0 ? m.players.filter(p => p.score === best).map(p => p.userId) : [];
-  if (!recorder || m.chains.length === 0) return;
+  if (!recorder || m.chains.length === 0 || !countsForRewards(m)) return;
   const totals = m.chains.map((c, ci) => ({ c, n: c.entries.reduce((s, _e, ei) => s + (m.laughs.get(`${ci}:${ei}`)?.size ?? 0), 0) }));
   const top = totals.sort((a, b) => b.n - a.n)[0];
   try {

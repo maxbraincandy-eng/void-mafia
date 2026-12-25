@@ -75,6 +75,8 @@ export interface TkResult {
     played: boolean;
     saved: boolean;
     left: boolean;
+    /** A private room's round: nothing of it is kept. */
+    closed?: boolean;
     /** Set once the round has been written down: it beat the best this player had made before. */
     newBest?: boolean;
 }

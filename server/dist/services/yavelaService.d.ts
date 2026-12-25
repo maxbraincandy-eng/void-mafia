@@ -122,6 +122,8 @@ export interface YResult {
     saved: boolean;
     /** Whether this round was played long enough to count as a hand (and to keep what was won). */
     counted: boolean;
+    /** A private room's round: nothing of it is kept. */
+    closed?: boolean;
 }
 /** What to write down for someone when a round is over. */
 export interface Award {

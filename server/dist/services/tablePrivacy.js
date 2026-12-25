@@ -8,8 +8,25 @@
  * to make a table private from the start when its host asked for it (`bornPrivate`); the events and the guessing
  * guard are the kit's (lib/tablePrivacySockets.ts).
  *
+ * A PRIVATE TABLE PAYS NOTHING: no XP, no King points or other ranking, no statistics, medals, records or play log,
+ * no coins. Every award path asks `countsForRewards(table)`; privateRewards.test.ts fails for one that does not.
+ *
  * Nothing here knows about sockets. Rooms are in memory only, so nothing here is stored.
  */
+/** Is this table closed right now? */
+export function isClosed(table) {
+    const m = table;
+    const s = m.settings;
+    const c = m.config;
+    return !!(m.isPrivate || s?.isPrivate || s?.privateTable || s?.password || c?.isPrivate || c?.password);
+}
+/** A new game starts at this table: from here on, what the table is (and becomes) decides whether it counts. */
+export function gameStarts(table) { table.wasPrivate = isClosed(table); }
+/**
+ * THE check, for every award path: may the game at this table pay anything? Not if the table is closed, and not if it
+ * was closed at any moment of this game — opening it just before the end changes nothing.
+ */
+export const countsForRewards = (table) => !table.wasPrivate && !isClosed(table);
 /** Does this table belong in a public list — open rooms, the watch list, quick join, a hub feed? */
 export const isListed = (m) => !m.isPrivate;
 const hasUser = (list, userId) => Array.isArray(list) ? list.some(p => p?.userId === userId) : !!list && typeof list === 'object' && !!list[userId];
@@ -21,12 +38,17 @@ export const mayWatchByCode = (m, userId) => !m.isPrivate || !!m.allowWatch || i
 export function setPrivacy(m, byUserId, patch) {
     if (m.hostId !== byUserId)
         return false;
+    // Remembered on both sides of the change: switching to public during a game does not bring the game back.
+    if (isClosed(m))
+        m.wasPrivate = true;
     if (typeof patch?.isPrivate === 'boolean')
         m.isPrivate = patch.isPrivate;
     if (typeof patch?.allowWatch === 'boolean')
         m.allowWatch = patch.allowWatch;
     if (!m.isPrivate)
         m.allowWatch = false;
+    else
+        m.wasPrivate = true;
     return true;
 }
 /** What a member is told about the table's privacy (the code goes to members only). */

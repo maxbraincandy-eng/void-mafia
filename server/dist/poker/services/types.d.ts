@@ -117,6 +117,8 @@ export interface HandHistory {
     deckOrder: string[];
     startedAt: number;
     endedAt: number;
+    /** A private or password table: the hand is kept in the players' own history but counts for no statistic or board. */
+    closed?: boolean;
     players: {
         playerId: string;
         seat: number;

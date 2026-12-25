@@ -27,5 +27,11 @@ export function withPrivacy<T>(event: string, data: T): T {
   return { ...(data && typeof data === 'object' ? data : {}), isPrivate: true } as T;
 }
 
+// Private (closed) rooms pay nothing (server: countsForRewards). The same words wherever the client says so.
+/** At the top of the game categories in the hub. */
+export const PRIVATE_HUB_NOTE = 'დახურულ ოთახებში XP და ქულები არ იწერება.';
+/** Under the control that makes a room private, and on a private room's result. */
+export const PRIVATE_RESULT = 'დახურულ ოთახებში XP და ქულები არ აისახება.';
+
 /** The code box's words, the same in every game. */
 export const JOIN_BY_CODE = 'შესვლა კოდით';

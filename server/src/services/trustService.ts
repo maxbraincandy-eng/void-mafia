@@ -16,7 +16,7 @@ import {
   nudgeTarget, waitAtTable, seatWaiting, canWait, freeSeats, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
 } from './tableKit.js';
 import { addBotSeat, removeBotSeat, peopleIn, botDue, isTableBot } from './tableBots.js';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, countsForRewards, gameStarts } from './tablePrivacy.js';
 
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
 
@@ -287,6 +287,7 @@ export function startMatch(matchId: string, byUserId: string, now: number = Date
   if (m.status !== 'lobby') return no('თამაში უკვე დაიწყო.');
   const why = startBlock(m);
   if (why) return no(why);
+  gameStarts(m);
   for (const p of m.players) p.left = false;
   m.seats = humans(m).map(p => p.userId);
   m.plan = schedule(shuffle([...m.seats]), m.settings.rounds);
@@ -369,7 +370,7 @@ function reveal(m: TrustMatch, now: number): TickOut {
 function finish(m: TrustMatch, now: number): TickOut {
   m.status = 'results'; m.phase = 'results';
   m.final = ranking(m.tallies);
-  if (recorder) { try { recorder(recordOf(m, now)); } catch { /* the board is not worth a match */ } }
+  if (recorder && countsForRewards(m)) { try { recorder(recordOf(m, now)); } catch { /* the board is not worth a match */ } }
   return { changed: true };
 }
 

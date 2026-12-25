@@ -13,7 +13,7 @@ import { ENGINE, DEFAULT_SETTINGS, TIMINGS, STEAL_FEE, newAuction, openNextLot, 
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, waitAtTable, seatWaiting, canWait, freeSeats, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
 import { addBotSeat, removeBotSeat, peopleIn, botDue, isTableBot } from './tableBots.js';
 import { botBid, botVote } from './aucBot.js';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, countsForRewards, gameStarts } from './tablePrivacy.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
 export const MAX_PLAYERS = 12;
 export const MIN_PLAYERS = 2;
@@ -300,6 +300,7 @@ export function startMatch(matchId, byUserId, pool, now = Date.now(), market = n
     const why = startBlock(m);
     if (why)
         return no(why);
+    gameStarts(m);
     const hs = humans(m);
     const s = m.settings;
     const need = hs.length * s.teamSize;
@@ -409,7 +410,7 @@ function advanceRoom(m, now) {
                 if (r.sold && r.price > 0 && r.lot !== m.potato) {
                     const name = lotName(m, r.lot);
                     const before = m.market.get(name);
-                    record = !!before && before.count > 0 && r.price > before.max;
+                    record = countsForRewards(m) && !!before && before.count > 0 && r.price > before.max;
                     m.sales.push({ name, price: r.price });
                     const c = (before?.count ?? 0) + 1;
                     m.market.set(name, { count: c, avg: Math.round((((before?.avg ?? 0) * (c - 1) + r.price) / c) * 10) / 10, max: Math.max(before?.max ?? 0, r.price) });
@@ -535,7 +536,7 @@ function finish(m, now, byVote) {
     m.status = 'results';
     m.phase = 'results';
     m.final = byVote ? teamsByVote(m, byVote) : teamResults(m.auction, id => m.lots.get(id)?.strength ?? 5, { leftover: m.settings.leftover, fate: m.fate });
-    if (recorder) {
+    if (recorder && countsForRewards(m)) {
         try {
             recorder(recordOf(m, now));
         }

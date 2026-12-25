@@ -631,11 +631,11 @@ function SealPhase({ room }: { room: AgState }) {
   if (room.me.role !== 'lord') {
     return (
       <>
-        <Panel tone="gold" style={{ textAlign: 'center' }}><div className="flex justify-center ag-pop"><SealRing size={110} /></div><Head>თავადები ფიქრობენ…</Head><Mute>{room.test ? '🧪 სატესტო — ქოინი არ ირიცხება' : 'ვის დაუსვამენ ბეჭედს? ერთ გლეხს — ერთი ნამდვილი ქოინი.'}</Mute></Panel>
+        <Panel tone="gold" style={{ textAlign: 'center' }}><div className="flex justify-center ag-pop"><SealRing size={110} /></div><Head>თავადები ფიქრობენ…</Head><Mute>{room.test ? '🧪 სატესტო — ქოინი არ ირიცხება' : room.noCoin ? '🔒 დახურული ოთახი — ქოინი არ ირიცხება' : 'ვის დაუსვამენ ბეჭედს? ერთ გლეხს — ერთი ნამდვილი ქოინი.'}</Mute></Panel>
       </>
     );
   }
-  if (done) return <Waiting art={<SealRing />} text={room.me.sealed ? `ბეჭედი დასმულია: ${nameOf(room, room.me.sealed)}${room.test ? '' : ' (+1 ქოინი)'}` : 'ამჯერად არავინ დაგიჯილდოებია.'} />;
+  if (done) return <Waiting art={<SealRing />} text={room.me.sealed ? `ბეჭედი დასმულია: ${nameOf(room, room.me.sealed)}${room.test || room.noCoin ? '' : ' (+1 ქოინი)'}` : 'ამჯერად არავინ დაგიჯილდოებია.'} />;
   const picked = room.me.sealChoices.find(c => c.id === sel);
   return (
     <>
@@ -647,7 +647,7 @@ function SealPhase({ room }: { room: AgState }) {
       ))}
       {!room.me.sealChoices.length && <Waiting text="შენს მამულში ბეჭდის მიმღები (რეალური ანგარიში) არ არის." />}
       {room.test && <Mute style={{ textAlign: 'center' }}>🧪 სატესტო — ქოინი არ ირიცხება</Mute>}
-      <Btn tone="gold" testId="ag-seal" disabled={!picked} onClick={() => act('seal', { peasant: sel })}>{picked ? `🔏 ${nameOf(room, picked.id)}-ის ბეჭედი${room.test ? '' : ' — +1 ქოინი'}` : 'აირჩიე გლეხი'}</Btn>
+      <Btn tone="gold" testId="ag-seal" disabled={!picked} onClick={() => act('seal', { peasant: sel })}>{picked ? `🔏 ${nameOf(room, picked.id)}-ის ბეჭედი${room.test || room.noCoin ? '' : ' — +1 ქოინი'}` : 'აირჩიე გლეხი'}</Btn>
       <Btn testId="ag-seal-none" onClick={() => act('seal', { peasant: null })}>არავინ იმსახურებს</Btn>
     </>
   );
@@ -665,7 +665,7 @@ function Thanks({ room }: { room: AgState }) {
         <SealStamp key={who} />
         <div className="flex justify-center" style={{ marginTop: 6 }}><span className="ag-pop" style={{ display: 'flex', borderRadius: 99, animationDelay: '.6s' }}><Face room={room} id={who} size={72} /></span></div>
         <Head style={{ fontSize: 22 }}><Who room={room} id={who} /></Head>
-        <p data-testid="ag-coin" style={{ margin: '6px 0 0', fontSize: 15, fontWeight: 900 }}>{room.test ? '🧪 სატესტო — ქოინი არ ირიცხება' : '🪙 +1 ნამდვილი ქოინი'}</p>
+        <p data-testid="ag-coin" style={{ margin: '6px 0 0', fontSize: 15, fontWeight: 900 }}>{room.test ? '🧪 სატესტო — ქოინი არ ირიცხება' : room.noCoin ? '🔒 დახურული ოთახი — ქოინი არ ირიცხება' : '🪙 +1 ნამდვილი ქოინი'}</p>
         <Mute>ბეჭედი: {room.thanks!.lords.map(id => `თავადი ${nameOf(room, id)}`).join(', ')}</Mute>
       </Panel>
       {me && !said && <Btn tone="gold" testId="ag-thank" onClick={() => act('thank')} style={{ minHeight: 60, fontSize: 18 }}>🙇 „მადლობა, ბატონო!“</Btn>}

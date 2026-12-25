@@ -18,7 +18,7 @@
 
 import { randomBytes } from 'crypto';
 import { Run, ROUND_MS, MAX_THROWS, ENGINE, type Cast, type Tally, type Throw } from './derbyCore.js';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, countsForRewards, gameStarts } from './tablePrivacy.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
   nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
@@ -89,6 +89,8 @@ export interface TkResult {
   played: boolean;
   saved: boolean;
   left: boolean;
+  /** A private room's round: nothing of it is kept. */
+  closed?: boolean;
   /** Set once the round has been written down: it beat the best this player had made before. */
   newBest?: boolean;
 }
@@ -329,6 +331,7 @@ export function startMatch(matchId: string, byUserId: string, now: number = Date
   const m = matches.get(matchId);
   if (!m || m.hostId !== byUserId || m.status !== 'lobby') return null;
   if (m.players.filter(p => p.connected).length < 2) return null;
+  gameStarts(m);
   m.status = 'round';
   m.round += 1;
   m.seed = seed >>> 0;
@@ -434,11 +437,11 @@ export function finalize(matchId: string): { match: TkMatch; awards: Award[] } |
     return {
       userId: p.userId, nickname: p.nickname, ...lookOf(p), rank: i + 1, score: score(p), throws: throws(p), hits: run?.hits ?? 0,
       bestCombo: run?.bestCombo ?? 0, fish: good, golden: caught.golden ?? 0, junk, won: podium === 1 && score(p) > 0, podium,
-      played: isPlayed, saved: p.saved, left: p.left,
+      played: isPlayed, saved: p.saved, left: p.left, ...(countsForRewards(m) ? {} : { closed: true }),
     };
   });
   m.status = 'results';
-  const awards: Award[] = m.results.filter(r => r.saved && r.played).map(r => ({
+  const awards: Award[] = m.results.filter(r => r.saved && r.played && !r.closed).map(r => ({
     userId: r.userId, score: r.score, bestCombo: r.bestCombo, fish: r.fish, golden: r.golden, throws: r.throws, hits: r.hits,
     won: r.won, podium: r.podium, seed: m.seed, casts: m.players.find(p => p.userId === r.userId)?.casts ?? [], room: contested,
   }));

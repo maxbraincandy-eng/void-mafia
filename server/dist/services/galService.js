@@ -16,7 +16,7 @@
  */
 import { randomBytes } from 'crypto';
 import { PROMPTS, TWISTS } from './galPrompts.js';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, countsForRewards, gameStarts } from './tablePrivacy.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS };
 /** Bumped whenever a rule or a number changes: a phone and a server that disagree on it must not play together. */
@@ -318,6 +318,7 @@ export function startMatch(matchId, byUserId, now = Date.now()) {
     const why = startBlock(m);
     if (why)
         return no(why);
+    gameStarts(m);
     for (const p of m.players) {
         p.score = 0;
         p.roundsWon = 0;
@@ -510,7 +511,7 @@ function finishMatch(m) {
     m.status = 'results';
     const best = Math.max(0, ...m.players.map(p => p.score));
     m.winnerIds = best > 0 ? m.players.filter(p => p.score === best).map(p => p.userId) : [];
-    if (recorder && m.history.some(h => h.entries.length > 0)) {
+    if (recorder && countsForRewards(m) && m.history.some(h => h.entries.length > 0)) {
         try {
             recorder({
                 at: Date.now(), rounds: m.rounds, players: m.players.map(p => ({ userId: p.userId, nickname: p.nickname, score: p.score, won: m.winnerIds.includes(p.userId), roundsWon: p.roundsWon, votes: p.votesGot })),

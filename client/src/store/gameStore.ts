@@ -378,7 +378,8 @@ export const useGameStore = create<GameStore>((set, get) => {
 
   (socket as any).on('prediction:result', ({ correct, xpGained, winningTeam }: { correct: boolean; xpGained: number; winningTeam: string }) => {
     if (correct) {
-      get().addToast(`${tNow().gamePanels.predictionRight} +${xpGained} XP`, 'success');
+      // A private room pays nothing, so there is nothing to claim.
+      get().addToast(`${tNow().gamePanels.predictionRight}${xpGained > 0 ? ` +${xpGained} XP` : ''}`, 'success');
     } else {
       get().addToast(`${tNow().gamePanels.predictionWrong} (${winningTeam})`, 'info');
     }

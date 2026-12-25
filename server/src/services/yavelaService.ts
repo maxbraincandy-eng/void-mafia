@@ -22,7 +22,7 @@
 
 import { Rain, arrived, pointsOf, emptyCounts, LIVES, ARENA_W, type Counts } from './yavelaSchedule.js';
 import { visibleWatchers } from '../lib/stealth.js';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, countsForRewards, gameStarts } from './tablePrivacy.js';
 
 export const MAX_PLAYERS = 8;
 /** People who may sit and watch one room: no seat, no score, and nothing they do reaches the players. */
@@ -130,6 +130,8 @@ export interface YResult {
   saved: boolean;
   /** Whether this round was played long enough to count as a hand (and to keep what was won). */
   counted: boolean;
+  /** A private room's round: nothing of it is kept. */
+  closed?: boolean;
 }
 
 /** What to write down for someone when a round is over. */
@@ -301,6 +303,7 @@ export function listWatchable(): YWatchItem[] {
 export function startMatch(matchId: string, byUserId: string, now: number = Date.now(), seed: number = randomSeed()): YMatch | null {
   const m = matches.get(matchId);
   if (!m || m.hostId !== byUserId || m.status !== 'lobby') return null;
+  gameStarts(m);
   m.status = 'round';
   m.round += 1;
   m.seed = seed >>> 0;
@@ -415,11 +418,11 @@ export function finalize(matchId: string): { match: YMatch; awards: Award[] } | 
     return {
       userId: p.userId, nickname: p.nickname, avatar: p.avatar, avatarUrl: p.avatarUrl, frame: p.frame, rounds: p.rounds,
       counts: { ...p.counts }, hits: p.hits, points: pointsOf(p.counts), rank: i + 1, won,
-      cupsGained: p.counts.cup + (won ? 1 : 0), saved: p.saved, counted: p.ms >= MIN_HAND_MS,
+      cupsGained: p.counts.cup + (won ? 1 : 0), saved: p.saved, counted: p.ms >= MIN_HAND_MS, ...(countsForRewards(m) ? {} : { closed: true }),
     };
   });
   m.status = 'results';
-  const awards: Award[] = m.results.filter(r => r.saved && r.counted).map(r => ({
+  const awards: Award[] = m.results.filter(r => r.saved && r.counted && !r.closed).map(r => ({
     userId: r.userId, bronze: r.counts.bronze, silver: r.counts.silver, gold: r.counts.gold, cups: r.cupsGained, points: r.points, won: r.won,
   }));
   return { match: m, awards };

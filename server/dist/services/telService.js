@@ -16,7 +16,7 @@
 import { randomBytes } from 'crypto';
 import { cleanStrokes } from './galService.js';
 import { STARTERS } from './telPrompts.js';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, countsForRewards, gameStarts } from './tablePrivacy.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS };
 export const ENGINE = 1;
@@ -276,6 +276,7 @@ export function startMatch(matchId, byUserId, now = Date.now()) {
     const why = startBlock(m);
     if (why)
         return no(why);
+    gameStarts(m);
     for (const p of m.players) {
         p.score = 0;
         p.left = false;
@@ -472,7 +473,7 @@ function finishMatch(m) {
     rescore(m);
     const best = Math.max(0, ...m.players.map(p => p.score));
     m.winnerIds = best > 0 ? m.players.filter(p => p.score === best).map(p => p.userId) : [];
-    if (!recorder || m.chains.length === 0)
+    if (!recorder || m.chains.length === 0 || !countsForRewards(m))
         return;
     const totals = m.chains.map((c, ci) => ({ c, n: c.entries.reduce((s, _e, ei) => s + (m.laughs.get(`${ci}:${ei}`)?.size ?? 0), 0) }));
     const top = totals.sort((a, b) => b.n - a.n)[0];

@@ -24,7 +24,7 @@ import {
 } from './tableKit.js';
 import { addBotSeat, removeBotSeat, peopleIn, botDue, isTableBot } from './tableBots.js';
 import { botBid, botVote } from './aucBot.js';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, countsForRewards, gameStarts } from './tablePrivacy.js';
 
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
 
@@ -340,6 +340,7 @@ export function startMatch(matchId: string, byUserId: string, pool: PoolEntry[],
   if (m.status !== 'lobby') return no('თამაში უკვე დაიწყო.');
   const why = startBlock(m);
   if (why) return no(why);
+  gameStarts(m);
   const hs = humans(m);
   const s = m.settings;
   const need = hs.length * s.teamSize;
@@ -420,7 +421,7 @@ function advanceRoom(m: AucMatch, now: number): TickOut | null {
         if (r.sold && r.price > 0 && r.lot !== m.potato) {
           const name = lotName(m, r.lot);
           const before = m.market.get(name);
-          record = !!before && before.count > 0 && r.price > before.max;
+          record = countsForRewards(m) && !!before && before.count > 0 && r.price > before.max;
           m.sales.push({ name, price: r.price });
           const c = (before?.count ?? 0) + 1;
           m.market.set(name, { count: c, avg: Math.round((((before?.avg ?? 0) * (c - 1) + r.price) / c) * 10) / 10, max: Math.max(before?.max ?? 0, r.price) });
@@ -533,7 +534,7 @@ function finish(m: AucMatch, now: number, byVote?: string[]): TickOut {
   m.status = 'results';
   m.phase = 'results';
   m.final = byVote ? teamsByVote(m, byVote) : teamResults(m.auction!, id => m.lots.get(id)?.strength ?? 5, { leftover: m.settings.leftover, fate: m.fate });
-  if (recorder) {
+  if (recorder && countsForRewards(m)) {
     try { recorder(recordOf(m, now)); } catch { /* the board is not worth a match */ }
   }
   return { changed: true };

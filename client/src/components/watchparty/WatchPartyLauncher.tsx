@@ -47,7 +47,7 @@ export function WatchPartyLauncher({ onClose }: { onClose: () => void }) {
           <p className="font-display font-bold text-white text-[15px] mb-3">ახალი ოთახი</p>
           <div className="space-y-3">
             <Input value={title} onChange={e => setTitle(e.target.value)} maxLength={60} placeholder="ოთახის სახელი (არასავალდებულო)" aria-label="ოთახის სახელი" accent={ACCENT} />
-            <PrivateToggle />
+            <PrivateToggle noRewards />
             <Button block size="lg" accent={ACCENT} loading={isLoading} icon="play" onClick={create} data-testid="wp-create">ოთახის შექმნა</Button>
           </div>
         </Card>

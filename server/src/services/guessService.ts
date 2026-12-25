@@ -10,7 +10,7 @@
 import { randomBytes } from 'crypto';
 import { type GuessSettings, ENGINE, DEFAULT_SETTINGS, cleanSettings, applyMark, namesFor, balanceTeams } from './guessCore.js';
 import type { MatchRecord } from './guessStats.js';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, countsForRewards, gameStarts } from './tablePrivacy.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
   nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
@@ -293,6 +293,7 @@ export function startMatch(matchId: string, byUserId: string, pool: Array<{ name
   if (m.status !== 'lobby') return no('თამაში უკვე დაიწყო.');
   const why = startBlock(m);
   if (why) return no(why);
+  gameStarts(m);
   const hs = humans(m);
   const names = namesFor(pool, m.settings.source, hs.map(p => p.nickname));
   if (names.length < 10) return no(pool.length === 0 ? 'მოთამაშეების სია ცარიელია — ოუნერმა უნდა ატვირთოს.' : 'სიაში ძალიან ცოტა სახელია ამ არჩევანით.');
@@ -386,7 +387,7 @@ function finish(m: GuessMatch, now: number, winner: TeamId | null): void {
   m.status = 'results'; m.phase = 'results';
   m.current = null;
   m.final = { winner };
-  if (recorder) { try { recorder(recordOf(m, now)); } catch { /* the board is not worth a match */ } }
+  if (recorder && countsForRewards(m)) { try { recorder(recordOf(m, now)); } catch { /* the board is not worth a match */ } }
 }
 
 function recordOf(m: GuessMatch, now: number): MatchRecord {

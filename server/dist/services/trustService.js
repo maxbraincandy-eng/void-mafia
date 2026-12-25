@@ -9,7 +9,7 @@ import { randomBytes } from 'crypto';
 import { PERSONAS, botChoice, ENGINE, DEFAULT_SETTINGS, cleanSettings, potOf, schedule, settle, emptyTally, trustRate, ranking, } from './trustCore.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, waitAtTable, seatWaiting, canWait, freeSeats, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
 import { addBotSeat, removeBotSeat, peopleIn, botDue, isTableBot } from './tableBots.js';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, countsForRewards, gameStarts } from './tablePrivacy.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
 export const MAX_PLAYERS = 12;
 export const MIN_PLAYERS = 2;
@@ -276,6 +276,7 @@ export function startMatch(matchId, byUserId, now = Date.now()) {
     const why = startBlock(m);
     if (why)
         return no(why);
+    gameStarts(m);
     for (const p of m.players)
         p.left = false;
     m.seats = humans(m).map(p => p.userId);
@@ -380,7 +381,7 @@ function finish(m, now) {
     m.status = 'results';
     m.phase = 'results';
     m.final = ranking(m.tallies);
-    if (recorder) {
+    if (recorder && countsForRewards(m)) {
         try {
             recorder(recordOf(m, now));
         }

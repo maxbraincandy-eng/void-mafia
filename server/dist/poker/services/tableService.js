@@ -35,6 +35,7 @@ import { decide as botDecide } from './botPolicy.js';
 import { applyAction, actionsFor, actOnTimeout, forceFold, startHand, potTotal, RuleError, } from '../engine/state.js';
 import { buildTableSummary, buildTableView } from './views.js';
 import { systemClock } from './clock.js';
+import { countsForRewards } from '../../services/tablePrivacy.js';
 import { DEFAULT_TABLE_CONFIG, } from './types.js';
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /** Bounds a host may not exceed. A table is a game setting, not a free-form form. */
@@ -537,6 +538,7 @@ export class PokerTableService {
             deckOrder: hand.deckOrder.map(cardToString),
             startedAt: hand.startedAt,
             endedAt: hand.endedAt ?? this.clock.now(),
+            closed: !countsForRewards(table),
             players: hand.seats.map(s => {
                 const won = hand.payouts.filter(p => p.playerId === s.playerId).reduce((a, p) => a + p.amount, 0);
                 const shown = hand.showdown.find(x => x.playerId === s.playerId);

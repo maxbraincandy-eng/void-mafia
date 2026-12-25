@@ -13,7 +13,7 @@ import {
   cleanSettings, newGame, rollDice, legalMoves, applyMove, passTurn, chooseMove, finishByProgress, unfinished,
 } from './lkCore.js';
 import type { MatchRecord } from './lkStats.js';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, countsForRewards, gameStarts } from './tablePrivacy.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
   nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
@@ -324,6 +324,7 @@ export function startMatch(matchId: string, byUserId: string, now: number = Date
   if (m.status !== 'lobby') return no('თამაში უკვე დაიწყო.');
   const why = startBlock(m);
   if (why) return no(why);
+  gameStarts(m);
   for (const p of m.players) { p.left = false; p.auto = false; p.strikes = 0; }
   const colors = m.players.map(p => p.color);
   const first = colors[Math.floor(rng() * colors.length)]!;
@@ -436,7 +437,7 @@ function finish(m: LkMatch, now: number): void {
     const t = g.tally[c]!;
     return { userId: s.userId, nickname: s.nickname, color: c, place: i + 1, captures: t.captures, home: g.pos[c]!.filter(p => p === WIN).length, lost: t.lost, sixes: t.sixes, bot: s.bot, left: s.left };
   });
-  if (recorder) { try { recorder(recordOf(m, now)); } catch { /* the board is not worth a game */ } }
+  if (recorder && countsForRewards(m)) { try { recorder(recordOf(m, now)); } catch { /* the board is not worth a game */ } }
 }
 
 function recordOf(m: LkMatch, now: number): MatchRecord {

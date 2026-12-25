@@ -14,6 +14,8 @@
  * match reaches a natural end and turns it into one completion event per
  * eligible player.
  *
+ * A game at a table that was private at any moment of it is not reported at all (tablePrivacy.countsForRewards).
+ *
  * A finished game also goes to the King funnel (kingStats.finishTable). A player who got King points is paid in
  * XP through those (3 XP a point) and not the flat amount below, so no game pays twice.
  *

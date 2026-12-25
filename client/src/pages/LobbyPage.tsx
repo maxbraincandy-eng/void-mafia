@@ -7,6 +7,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useT } from '@/store/langStore';
 import { BottomSheet, Button, Icon, IconButton, Input, Modal, Toggle } from '@/components/ui/kit';
 import '@/components/mafia/mafia.css';
+import { PrivateWarning } from '@/components/ui/TablePrivacy';
 import { Avatar } from '@/components/ui/Avatar';
 import { ChatPanel } from '@/components/chat/ChatPanel';
 import { VoiceControls } from '@/components/game/VoiceControls';
@@ -271,10 +272,10 @@ export function LobbyPage() {
           <div className="t">
             <small>{room.name || t.mafia.roomCode}</small>
             <strong data-testid="lobby-code">{room.code}</strong>
-            {(room.settings.isPrivate || room.settings.ranked) && (
+            {(room.settings.isPrivate || room.settings.password || room.settings.ranked) && (
               <div className="vmf-tags">
                 {room.settings.isPrivate && <span className="vmf-tag" style={{ '--c': '#fbbf24' } as React.CSSProperties}>🔒 {t.rooms.privateRoom}</span>}
-                {room.settings.ranked && <span className="vmf-tag" style={{ '--c': '#a855f7' } as React.CSSProperties}>⚔️ {t.mafia.ranked}</span>}
+                {room.settings.ranked && !room.settings.isPrivate && !room.settings.password && <span className="vmf-tag" style={{ '--c': '#a855f7' } as React.CSSProperties}>⚔️ {t.mafia.ranked}</span>}
               </div>
             )}
           </div>
@@ -561,6 +562,7 @@ export function LobbyPage() {
                     <p>{room.settings.password ? t.lobbyPage.protectedRoom : t.lobby.passwordOpen}</p>
                   )}
                   {room.settings.password && amHost && <p>{t.lobby.passwordHint}</p>}
+                  {room.settings.password && <PrivateWarning />}
                 </section>
 
                 <section className="vmf-card">

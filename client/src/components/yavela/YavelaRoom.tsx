@@ -11,6 +11,7 @@ import { PlayerAvatar } from '@/components/alias/PlayerAvatar';
 import { EyeIcon } from '@/components/alias/EyeIcon';
 import { ExitMenu, RoomPill, WatchReg, YAVELA_TONE } from '@/components/ui/RoomDoor';
 import { TableWaitingRoom } from '@/components/ui/tableEntry';
+import { PRIVATE_RESULT } from '@/lib/tablePrivacy';
 import type { YState, YResult, YLiveRow, YPlayerPub } from '@/types/yavela';
 import { Rain, LIVES, ARENA_W } from './yavelaSchedule';
 import { YavelaArena, type ArenaResult } from './YavelaArena';
@@ -255,7 +256,9 @@ export function RoomScreen({ onLeft, hidden }: { onLeft: () => void; hidden: boo
         <div className="flex-1 min-h-0 overflow-y-auto">
           <div className="mx-auto w-full flex flex-col" style={{ maxWidth: 460, padding: '4px 16px 16px', gap: 12 }}>
             <Results results={room.results} meId={meId} />
-            {amSpectator ? null : room.results.find(r => r.userId === meId)?.counted === false
+            {amSpectator ? null : room.results.find(r => r.userId === meId)?.closed
+              ? <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: 0 }} data-testid="closed-result">{PRIVATE_RESULT}</p>
+              : room.results.find(r => r.userId === meId)?.counted === false
               ? <p className="font-mono text-center" style={{ fontSize: 12, color: C.mute, margin: 0 }}>ძალიან მალე გახვედი — ხელი არ ჩაგეთვალა</p>
               : <p className="font-display font-bold text-center" style={{ fontSize: 13, color: C.green, margin: 0 }}>ხელი ჩაგეთვალა ✓</p>}
             {amSpectator

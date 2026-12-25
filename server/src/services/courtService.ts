@@ -9,7 +9,7 @@
 import { randomBytes } from 'crypto';
 import { CASES, type CaseFile } from './courtCases.js';
 import { addBotSeat, removeBotSeat, isTableBot, withoutBots } from './tableBots.js';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, countsForRewards, gameStarts } from './tablePrivacy.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
   nudgeTarget, waitAtTable, seatWaiting, canWait, freeSeats, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher,
@@ -382,6 +382,7 @@ export function startMatch(matchId: string, byUserId: string, now: number = Date
   if (m.status !== 'lobby') return no(E.started);
   const why = startBlock(m);
   if (why) return no(why);
+  gameStarts(m);
   const seats = shuffle(humans(m).map(p => p.userId));
   m.gameNo++;
   const base: Omit<Game, 'round'> = {
@@ -491,7 +492,7 @@ function finish(m: CourtMatch, now: number): void {
   const best = Math.max(0, ...g.seats.map(s => g.scores[s] ?? 0));
   g.winners = g.seats.filter(s => best > 0 && g.scores[s] === best);
   m.status = 'results'; m.phase = 'results'; m.deadline = now + RESULTS_MS; m.total = RESULTS_MS;
-  if (recorder && g.history.length) {
+  if (recorder && g.history.length && countsForRewards(m)) {
     try {
       recorder({ at: now, bots: g.seats.some(isTableBot), winners: g.winners, players: withoutBots(g.seats.map(s => ({ userId: s, nickname: g.names[s]!, score: g.scores[s] ?? 0, won: g.winners.includes(s) }))) });
     } catch { /* the board is not worth a game */ }

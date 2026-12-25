@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import { RoomPublic, PlayerPublic } from '@/types/index';
 import { useT } from '@/store/langStore';
 import { emitWithAck } from '@/lib/socket';
+import { PRIVATE_RESULT } from '@/lib/tablePrivacy';
 
 const TEAM_OPTIONS: { value: string; label: string; ka: string; color: string }[] = [
   { value: 'mafia',   label: 'Mafia',   ka: 'მაფია',   color: '#ff1e3c' },
@@ -86,7 +87,7 @@ export function SpectatorTheater({ room, myPlayer }: Props) {
             </div>
           ) : (
             <p className="text-[12px] font-mono text-white/30">
-              {t.gamePanels.predictionHint}
+              {room.settings.isPrivate || room.settings.password ? PRIVATE_RESULT : t.gamePanels.predictionHint}
             </p>
           )}
         </div>

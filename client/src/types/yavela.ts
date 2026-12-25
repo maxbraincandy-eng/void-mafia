@@ -11,7 +11,7 @@ export interface YPlayerPub {
 
 export interface YResult {
   userId: string; nickname: string; avatar: string; avatarUrl: string | null; frame: string | null; rounds: number;
-  counts: YCounts; hits: number; points: number; rank: number; won: boolean; cupsGained: number; saved: boolean; counted: boolean;
+  counts: YCounts; hits: number; points: number; rank: number; won: boolean; cupsGained: number; saved: boolean; counted: boolean; closed?: boolean;
 }
 
 /** Somebody sitting and watching the room: seen by everybody in it, the players above all. */

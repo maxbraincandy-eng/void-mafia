@@ -39,7 +39,7 @@ function sectionIds(): string[] {
   return [...block.matchAll(/'([a-z0-9_]+)'/g)]
     .map(m => m[1]!)
     // The section's own id and its title/emoji fields live in the same block.
-    .filter(id => !['fun', 'mind', 'spaces'].includes(id));
+    .filter(id => !['people', 'fun', 'mind', 'spaces'].includes(id));
 }
 
 /** Every game id the catalogue defines, from both the array and the pushes. */
@@ -52,7 +52,16 @@ function catalogueIds(): string[] {
   return [...block.matchAll(/\{\s*id:\s*'([a-z0-9_]+)'/g)].map(m => m[1]!);
 }
 
+/** The game ids of one category, in screen order. */
+function idsOf(section: string): string[] {
+  const block = new RegExp(`id: '${section}',[\\s\\S]*?ids: \\[([\\s\\S]*?)\\]`).exec(src)?.[1];
+  assert.ok(block, `no category ${section}`);
+  return [...block!.replace(/\/\/.*$/gm, '').matchAll(/'([a-z0-9_]+)'/g)].map(m => m[1]!);
+}
+
 const SECTION = sectionIds();
+const PEOPLE = idsOf('people');
+const FUN = idsOf('fun');
 const CATALOGUE = catalogueIds();
 
 test('the lists were actually parsed', () => {
@@ -83,8 +92,20 @@ test('the games added most recently are reachable', () => {
   }
 });
 
-test('არისტოკრატები და გლეხები is the first tile of the hub, სასამართლო beside it; მაფიის ღამე, ვოროვსკოი ალიასი, ბუნკერი and აზაზელი follow', () => {
-  assert.deepEqual(SECTION.slice(0, 6), ['ag', 'court', 'mfn', 'vor', 'bnk', 'one']);
+test('„ხალხისთვის აპლიკაციიდან“ is the first category, with the eight games moved out of გართობა', () => {
+  assert.ok(/const SECTIONS: SectionDef\[\] = \[\s*\{[^{}]*?id: 'people', title: 'ხალხისთვის აპლიკაციიდან', emoji: '🎩'/.test(src.replace(/\/\/.*$/gm, '')), 'it is first');
+  // მაფიის აუქციონი, გამოიცანი მოთამაშე, სკიტლსები, ყაველა, სენსეი, თოკო, ყინულის ბიძგი, ბალისტიქსი.
+  assert.deepEqual(PEOPLE, ['auc', 'guess', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx']);
+  for (const id of PEOPLE) {
+    assert.ok(CATALOGUE.includes(id), `${id} is in the catalogue`);
+    assert.ok(!FUN.includes(id), `${id} left გართობა`);
+    const newGames = /const NEW_GAMES = new Set\(\[([^\]]*)\]/.exec(src)?.[1] ?? '';
+    assert.ok(newGames.includes(`'${id}'`), `${id} keeps its NEW badge`);
+  }
+});
+
+test('არისტოკრატები და გლეხები is the first tile of გართობა, სასამართლო beside it; მაფიის ღამე, ვოროვსკოი ალიასი, ბუნკერი and აზაზელი follow', () => {
+  assert.deepEqual(FUN.slice(0, 6), ['ag', 'court', 'mfn', 'vor', 'bnk', 'one']);
   assert.ok(/logo: 'ag'/.test(src) && /case 'ag':/.test(src), 'it has its own art');
   assert.ok(CATALOGUE.includes('court'));
   assert.ok(/d\.id === 'mfn' \?/.test(src) && !/d\.id === 'court'/.test(src), 'court is an ordinary half-width tile');
@@ -93,76 +114,41 @@ test('არისტოკრატები და გლეხები is th
   const newGames = /const NEW_GAMES = new Set\(\[([^\]]*)\]/.exec(src)?.[1] ?? '';
   assert.ok(/^\s*'ag',\s*'court',\s*'mfn',\s*'vor',\s*'bnk'/.test(newGames), 'it leads the NEW rail');
   assert.ok(/'one'/.test(newGames));
+  assert.ok(/const fresh = \[\.\.\.NEW_GAMES\]/.test(src), 'the rail keeps that order across categories');
 });
 
 test('ჭორიანი სოფელი sits right after ლუდო, in a row of its own with ალიასი, before checkers|UNO; it is NEW and not first', () => {
-  const i = SECTION.indexOf('gsp');
+  const i = FUN.indexOf('gsp');
   assert.ok(i > 0, 'not first');
-  assert.equal(SECTION[i - 1], 'lk');
-  assert.equal(SECTION[i + 1], 'alias');
+  assert.equal(FUN[i - 1], 'lk');
+  assert.equal(FUN[i + 1], 'alias');
   assert.equal(SECTION.filter(x => x === 'alias').length, 1, 'alias moved, not duplicated');
-  assert.ok(i < SECTION.indexOf('checkers'));
-  assert.ok(Math.abs(SECTION.indexOf('checkers') - SECTION.indexOf('uno')) === 1, 'checkers and UNO stay side by side');
+  assert.ok(i < FUN.indexOf('checkers'));
+  assert.ok(Math.abs(FUN.indexOf('checkers') - FUN.indexOf('uno')) === 1, 'checkers and UNO stay side by side');
   assert.ok(CATALOGUE.includes('gsp'));
   const newGames = /const NEW_GAMES = new Set\(\[([^\]]*)\]/.exec(src)?.[1] ?? '';
   assert.ok(/'gsp'/.test(newGames), 'it carries the NEW badge');
 });
 
-test('დაასწარი სკიტლსებს follows them, and the other games keep their order', () => {
-  assert.equal(SECTION[6], 'skittles');
-  assert.ok(SECTION.indexOf('skittles') < SECTION.indexOf('checkers'));
-});
-
-test('ყაველას თავგადასავალი sits right beside it, fourth in the hub', () => {
-  assert.equal(SECTION[7], 'yavela');
-  assert.ok(SECTION.indexOf('yavela') < SECTION.indexOf('checkers'));
-});
-
-test('სენსეის კუჭები comes fifth, right after the other two', () => {
-  // Asked for in this order: დაასწარი სკიტლსებს, then ყაველას თავგადასავალი, and then this one.
-  assert.equal(SECTION[8], 'sensei');
-  assert.ok(SECTION.indexOf('sensei') < SECTION.indexOf('checkers'));
-});
-
-test('თოკო და ქაშაყუნები is right next to სენსეის კუჭები, after it', () => {
-  // Asked for: in the games category, beside Sensei's.
-  assert.equal(SECTION[SECTION.indexOf('sensei') + 1], 'toko');
-  assert.ok(SECTION.indexOf('toko') < SECTION.indexOf('checkers'));
-  assert.ok(CATALOGUE.includes('toko'));
-});
-
-test('ყინულის ბიძგი is right after თოკო და ქაშაყუნები, above the older games', () => {
-  assert.equal(SECTION[SECTION.indexOf('toko') + 1], 'ice');
-  assert.ok(SECTION.indexOf('ice') < SECTION.indexOf('checkers'));
-  assert.ok(CATALOGUE.includes('ice'));
-});
-
-test('ბალისტიქსი is right after ყინულის ბიძგი, above the older games', () => {
-  assert.equal(SECTION[SECTION.indexOf('ice') + 1], 'bx');
-  assert.ok(SECTION.indexOf('bx') < SECTION.indexOf('checkers'));
-  assert.ok(CATALOGUE.includes('bx'));
-});
-
-test('მაფიის აუქციონი is right after გატეხილი ტელეფონი, above the older games', () => {
-  assert.equal(SECTION[SECTION.indexOf('tel') + 1], 'auc');
-  assert.ok(SECTION.indexOf('auc') < SECTION.indexOf('checkers'));
-  assert.ok(CATALOGUE.includes('auc'));
-  assert.equal(SECTION[SECTION.indexOf('auc') + 1], 'trust');
-  assert.ok(CATALOGUE.includes('trust'));
-  assert.equal(SECTION[SECTION.indexOf('trust') + 1], 'guess');
-  assert.ok(CATALOGUE.includes('guess'));
-});
-
-test('ვოროვსკოი ალიასი comes right after the first row and მაფიის ღამე, NEW, and leaves no lone tile in the middle of the grid', () => {
-  assert.equal(SECTION.indexOf('vor'), 3);
+test('ვოროვსკოი ალიასი comes right after the first row and მაფიის ღამე, NEW, and leaves no lone tile in the middle of a grid', () => {
+  assert.equal(FUN.indexOf('vor'), 3);
   assert.equal(SECTION.filter(x => x === 'vor').length, 1);
   assert.ok(CATALOGUE.includes('vor'));
   const newGames = /const NEW_GAMES = new Set\(\[([^\]]*)\]/.exec(src)?.[1] ?? '';
   assert.ok(/'vor'/.test(newGames), 'it carries the NEW badge');
-  // Two to a row: out of season (no October tile) the games section is an even number, so only the very last tile
-  // could ever stand alone; ბუნკერი is vor's row-mate.
-  const fun = SECTION.slice(0, SECTION.indexOf('word')).filter(id => id !== 'trickortreat' && id !== 'mfn');
+  // Two to a row: out of season (no October tile) each category is an even number, so no tile stands alone.
+  const fun = FUN.filter(id => id !== 'trickortreat' && id !== 'mfn');
   assert.equal(fun.length % 2, 0, `the games section has ${fun.length} tiles: one would stand alone`);
+  assert.equal(PEOPLE.length % 2, 0, `the people section has ${PEOPLE.length} tiles: one would stand alone`);
+});
+
+test('the private-room notes and the ten-second notice use the owner’s words', () => {
+  const privacy = readFileSync(path.join(here, '..', '..', 'lib', 'tablePrivacy.ts'), 'utf8');
+  assert.ok(privacy.includes("PRIVATE_HUB_NOTE = 'დახურულ ოთახებში XP და ქულები არ იწერება.'"));
+  assert.ok(privacy.includes("PRIVATE_RESULT = 'დახურულ ოთახებში XP და ქულები არ აისახება.'"));
+  assert.ok(src.includes("'თამაშები, რომლებიც შექმნილია მაფიის აპლიკაციაში მყოფ მოთამაშეებზე, გადავიდა ცალკე კატეგორიაში'"));
+  assert.ok(/MOVED_NOTICE_MS = 10_000/.test(src));
+  assert.ok(/pointerEvents: 'none'/.test(src), 'it does not take taps meant for the page');
 });
 
 test('the hub knows how to count and open a ვოროვსკოი table', () => {

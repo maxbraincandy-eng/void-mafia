@@ -7,6 +7,7 @@ import { getPlayer, getActiveMute } from './services/playerService.js';
 import { lightAvatar } from './lib/avatarUrl.js';
 import { canDo, logKick } from './services/moderationService.js';
 import { kingRecord } from './services/kingStats.js';
+import { countsForRewards } from './services/tablePrivacy.js';
 /**
  * The socket room of a table. ვოროვსკოი tables sit in `vor:<id>` so the Games hub counts their people apart
  * from ალიასი's; the events are the same `alias:*` ones for both.
@@ -22,7 +23,8 @@ function broadcastState(io, matchId) {
     // ვოროვსკოი pays King points once a game: two teams, the winners and the losers.
     if (m.vor && m.status === 'finished' && m.winner !== null && !m.dissolved && !m.vor.kingPaid) {
         m.vor.kingPaid = true;
-        void kingRecord('vor', { at: Date.now(), players: m.players.map(p => ({ userId: p.userId, won: p.team === m.winner })), teams: 2, bots: m.players.some(p => /^bot/i.test(p.userId)) });
+        if (countsForRewards(m))
+            void kingRecord('vor', { at: Date.now(), players: m.players.map(p => ({ userId: p.userId, won: p.team === m.winner })), teams: 2, bots: m.players.some(p => /^bot/i.test(p.userId)) });
     }
     // Resolved by identity so a reconnected player keeps receiving state — see
     // lib/liveSocket. The audience gets the same broadcast, each viewer's own version of it.

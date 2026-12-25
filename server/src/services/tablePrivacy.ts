@@ -8,6 +8,9 @@
  * to make a table private from the start when its host asked for it (`bornPrivate`); the events and the guessing
  * guard are the kit's (lib/tablePrivacySockets.ts).
  *
+ * A PRIVATE TABLE PAYS NOTHING: no XP, no King points or other ranking, no statistics, medals, records or play log,
+ * no coins. Every award path asks `countsForRewards(table)`; privateRewards.test.ts fails for one that does not.
+ *
  * Nothing here knows about sockets. Rooms are in memory only, so nothing here is stored.
  */
 
@@ -16,6 +19,8 @@ export interface PrivacyFields {
   isPrivate?: boolean;
   /** A private table that may be watched by whoever has the code (never listed). */
   allowWatch?: boolean;
+  /** Private at some moment since the game being played began — that game does not count (see `gameStarts`). */
+  wasPrivate?: boolean;
 }
 
 /** The part of a table this needs: who runs it and who is at it (players as a list or by id, watchers as a list). */
@@ -28,6 +33,31 @@ export interface PrivacyTable extends PrivacyFields {
   /** A watch party's people. */
   members?: unknown;
 }
+
+// ── What a private table pays: nothing ──────────────────────────────────────────
+
+/** Where each kind of table keeps "closed": the kit's flag, mafia's and ჯოკერი's settings, poker's config (a password closes a room too). */
+interface AnyTable extends PrivacyFields {
+  settings?: unknown;
+  config?: unknown;
+}
+
+/** Is this table closed right now? */
+export function isClosed(table: object): boolean {
+  const m = table as AnyTable;
+  const s = m.settings as { isPrivate?: unknown; privateTable?: unknown; password?: unknown } | undefined;
+  const c = m.config as { isPrivate?: unknown; password?: unknown } | undefined;
+  return !!(m.isPrivate || s?.isPrivate || s?.privateTable || s?.password || c?.isPrivate || c?.password);
+}
+
+/** A new game starts at this table: from here on, what the table is (and becomes) decides whether it counts. */
+export function gameStarts(table: object): void { (table as PrivacyFields).wasPrivate = isClosed(table); }
+
+/**
+ * THE check, for every award path: may the game at this table pay anything? Not if the table is closed, and not if it
+ * was closed at any moment of this game — opening it just before the end changes nothing.
+ */
+export const countsForRewards = (table: object): boolean => !(table as PrivacyFields).wasPrivate && !isClosed(table);
 
 /** Does this table belong in a public list — open rooms, the watch list, quick join, a hub feed? */
 export const isListed = (m: PrivacyFields): boolean => !m.isPrivate;
@@ -47,9 +77,12 @@ export interface PrivacyPatch { isPrivate?: unknown; allowWatch?: unknown }
 /** The host (and only the host) switches the table. Whether anything was accepted. */
 export function setPrivacy(m: PrivacyTable, byUserId: string, patch: PrivacyPatch): boolean {
   if (m.hostId !== byUserId) return false;
+  // Remembered on both sides of the change: switching to public during a game does not bring the game back.
+  if (isClosed(m)) m.wasPrivate = true;
   if (typeof patch?.isPrivate === 'boolean') m.isPrivate = patch.isPrivate;
   if (typeof patch?.allowWatch === 'boolean') m.allowWatch = patch.allowWatch;
   if (!m.isPrivate) m.allowWatch = false;
+  else m.wasPrivate = true;
   return true;
 }
 

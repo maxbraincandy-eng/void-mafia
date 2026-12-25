@@ -16,7 +16,7 @@
  * in memory, like the other table games: a restart ends the match in progress.
  */
 import { randomBytes } from 'crypto';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, countsForRewards, gameStarts } from './tablePrivacy.js';
 import { newWorld, step, drain, pack, roundOver, botInput, newMind, forfeit, noInput, CHARS, CHAR_NAMES, TARGETS, DEFAULT_TARGET, ARENAS, DT, ENGINE, } from './bxCore.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE, TARGETS, DEFAULT_TARGET, ARENAS };
@@ -457,6 +457,7 @@ export function startMatch(matchId, byUserId, now = Date.now()) {
     const why = startBlock(m);
     if (why)
         return no(why);
+    gameStarts(m);
     // Disconnected ones have been dropped from the lobby already; what is here is everybody who is playing.
     if (m.mode === 'duo') {
         // The two sides face each other: one side's bodies are next to each other in the world's order.
@@ -519,7 +520,7 @@ function finishMatch(m, winnerTeam) {
         }
         return { userId: p.userId, nickname: p.nickname, ...lookOf(p), seat: p.seat, char: p.char, team: p.team, bot: p.bot, wins: w, won: p.team === winnerTeam, rank, left: p.left };
     });
-    if (recorder && winnerTeam >= 0) {
+    if (recorder && winnerTeam >= 0 && countsForRewards(m)) {
         try {
             recorder({
                 at: Date.now(), mode: m.mode, target: m.target, arena: m.arena, scores: m.wins.slice(),

@@ -15,7 +15,7 @@ export interface TkSpectatorPub { userId: string; nickname: string; avatar: stri
 export interface TkResult {
   userId: string; nickname: string; avatar: string; avatarUrl: string | null; frame: string | null;
   rank: number; score: number; throws: number; hits: number; bestCombo: number; fish: number; golden: number; junk: number;
-  won: boolean; podium: 0 | 1 | 2 | 3; played: boolean; saved: boolean; left: boolean; newBest?: boolean;
+  won: boolean; podium: 0 | 1 | 2 | 3; played: boolean; saved: boolean; left: boolean; newBest?: boolean; closed?: boolean;
 }
 
 export interface TkState {

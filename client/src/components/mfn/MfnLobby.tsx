@@ -8,6 +8,7 @@ import { useTableChat, bindTableChat, loadTableChat, sayAtTable } from '@/store/
 import type { MfnState, MfnSettings, MfnTie, MfnRole, MfnBotLevel } from '@/types/mfn';
 import { S, ROLE, WIN_COLOR } from './mfnStrings';
 import { RoleCard, MfnIcon } from './mfnArt';
+import { PrivateWarning } from '@/components/ui/TablePrivacy';
 import { RolesScreen, RoleInfo } from './MfnRoles';
 import { C, Frame, Panel, Btn, Chip, Sheet, Toggle, Stepper, Seg, SmallLabel } from './mfnUi';
 
@@ -90,6 +91,7 @@ function SettingsScreen({ room, editable, onBack, onRoles }: { room: MfnState; e
             {t(s.consensus, 'consensus', S.setConsensus, S.help.consensus)}
             {t(s.rotate, 'rotate', S.setRotate, S.help.rotate)}
             {t(s.isPrivate, 'isPrivate', S.setPrivate, S.help.private, 'private')}
+            {s.isPrivate && <PrivateWarning />}
             <Row title={S.setDiscussion} help={S.help.discussion} testId="mfn-set-discussion" stack>
               <Seg disabled={!editable} cur={s.discussion} onPick={v => set({ discussion: v })} testId="mfn-discussion" opts={[0, 30, 60, 90, 120].map(v => ({ v, label: v === 0 ? S.off : S.sec(v) }))} />
             </Row>

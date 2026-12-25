@@ -10,7 +10,7 @@
  */
 import { randomBytes } from 'crypto';
 import { SHOUTS, REPLIES, CHALLENGES, TASKS, WHIMS, TOAST_WORDS, SHAIRI_THEMES, ANIMALS, EXCUSE_HINTS, TRAITS, } from './agPhrases.js';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, countsForRewards, gameStarts } from './tablePrivacy.js';
 import { addBotSeat, removeBotSeat, isTableBot, peopleIn } from './tableBots.js';
 import { visibleWatchers } from '../lib/stealth.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, waitAtTable, seatWaiting, canWait, freeSeats, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, } from './tableKit.js';
@@ -313,7 +313,7 @@ export const E = {
     hostOnly: 'ამას მხოლოდ ჰოსტი აკეთებს.', started: 'თამაში უკვე დაიწყო.', notNow: 'ახლა ამის დრო არ არის.', notYou: 'ეს შენი საქმე არ არის.',
     minPlayers: `საჭიროა მინიმუმ ${MIN_PLAYERS} მოთამაშე.`, offline: 'ვიღაც კავშირს აღადგენს — დაელოდე.', badChoice: 'ასე არ შეიძლება.',
     cool: 'ცოტა მოიცადე.', gold: 'ამდენი ოქრო არ გაქვს.', low: 'ფასი უფრო მაღალი უნდა იყოს.', full: 'შენი მამული სავსეა.',
-    sealAccounts: `ბეჭედს ${SEAL_ACCOUNTS} რეალური ანგარიში სჭირდება.`, closed: 'ოთახი დაიხურა.', test: 'სატესტო — ქოინი არ ირიცხება',
+    sealAccounts: `ბეჭედს ${SEAL_ACCOUNTS} რეალური ანგარიში სჭირდება.`, closed: 'ოთახი დაიხურა.', test: 'სატესტო — ქოინი არ ირიცხება', closedRoom: 'დახურულ ოთახებში XP და ქულები არ აისახება.',
 };
 export function startBlock(m) {
     const ps = humans(m);
@@ -431,6 +431,7 @@ export function startMatch(matchId, byUserId, now = Date.now()) {
     const why = startBlock(m);
     if (why)
         return no(why);
+    gameStarts(m);
     const order = shuffle(humans(m).map(p => p.userId));
     const count = estateCount(order.length, m.settings.estates);
     // Those who have not been a lord at this table yet go first.
@@ -1467,8 +1468,8 @@ export function seal(matchId, userId, peasant, now = Date.now()) {
     if (!g.bots && accountsIn(m, now).length < SEAL_ACCOUNTS)
         return no(E.sealAccounts);
     g.seals[userId] = peasant;
-    // A game that had a bot never makes money, whoever sealed whom.
-    return { ok: true, match: m, mint: g.bots ? null : { userId: peasant, ref: `${g.uid}_${userId}`, lord: userId } };
+    // A game that had a bot, or was ever private, never makes money, whoever sealed whom.
+    return { ok: true, match: m, mint: g.bots || !countsForRewards(m) ? null : { userId: peasant, ref: `${g.uid}_${userId}`, lord: userId } };
 }
 /** The coin could not be written: the lord may try again. */
 export function unseal(matchId, lord) { const g = matches.get(matchId)?.game; if (g)
@@ -1516,7 +1517,7 @@ function finish(m, now) {
     m.total = RESULTS_MS;
     g.stepNo++;
     // Nothing of a game with a bot is counted: no XP, no King points, no play log, no ranking.
-    if (recorder && !g.bots && !g.aborted && g.season > 0) {
+    if (recorder && !g.bots && !g.aborted && g.season > 0 && countsForRewards(m)) {
         try {
             recorder({
                 at: now, bots: false, teams: g.estates.length, full: g.seasonsPlayed >= g.seasons,
@@ -1731,6 +1732,8 @@ export function stateFor(m, viewerUserId, now = Date.now()) {
         feed: g ? [...g.feed] : [],
         /** A bot at the table (in the lobby already): nothing of this game is paid or counted. */
         test: g ? g.bots : m.players.some(p => p.bot),
+        /** A private room (at any moment of this game): the seal pays no coin and nothing is counted. */
+        noCoin: !countsForRewards(m),
         say: g?.say ? { ...g.say } : null,
         event: g?.event && (m.phase === 'event' || m.phase === 'aftermath') ? {
             kind: g.event.kind, seed: g.event.seed, elapsed: Math.max(0, now - g.event.startAt), arriveAt: g.event.arriveAt, window: timing.kingWindow,
@@ -1783,7 +1786,7 @@ export function stateFor(m, viewerUserId, now = Date.now()) {
             sealed: g?.seals[viewerUserId] ?? null,
         },
         final: g && over ? {
-            winners: [...g.winners], aborted: g.aborted, sealNote: g.sealNote, cunning: g.cunning,
+            winners: [...g.winners], aborted: g.aborted, sealNote: countsForRewards(m) ? g.sealNote : E.closedRoom, cunning: g.cunning,
             people: g.order.map(id => {
                 const p = g.people[id], e = estateOf(g, id);
                 return { id, name: g.names[id] ?? '?', estate: e?.id ?? null, lord: !!e && e.lord === id, produced: p.produced, earned: p.earned, sack: p.sack, trait: p.trait ? TRAITS[p.trait].name : null, caught: p.caught, dozes: p.dozes };

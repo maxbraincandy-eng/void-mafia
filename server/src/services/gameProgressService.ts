@@ -14,6 +14,8 @@
  * match reaches a natural end and turns it into one completion event per
  * eligible player.
  *
+ * A game at a table that was private at any moment of it is not reported at all (tablePrivacy.countsForRewards).
+ *
  * A finished game also goes to the King funnel (kingStats.finishTable). A player who got King points is paid in
  * XP through those (3 XP a point) and not the flat amount below, so no game pays twice.
  *
@@ -34,6 +36,7 @@ import { randomUUID } from 'crypto';
 import { sql } from '../db.js';
 import { getLevel, checkLevelCosmetics } from './playerService.js';
 import { finishTable, type TableSeat } from './kingStats.js';
+import { countsForRewards, gameStarts, isClosed } from './tablePrivacy.js';
 import { VOLUME_QUEST, stepId, stepPattern, todayKey } from './challengeService.js';
 import type { UnoMatch } from './unoService.js';
 import type { AliasMatch } from './aliasService.js';
@@ -202,7 +205,12 @@ export function observe<M extends { id: string; status?: string }>(
   if (a.playing(m) || (a.idle ? a.idle(m) : m.status === 'waiting')) {
     // Back to play after an ending means a rematch: a new game at this table.
     if (t.reported) { t.gen++; t.reported = false; t.startedAt = null; }
-    if (a.playing(m) && t.startedAt === null) t.startedAt = now;
+    // In the lobby nothing is under way (a game the host ended included).
+    if (!a.playing(m)) t.startedAt = null;
+    else {
+      if (t.startedAt === null) { t.startedAt = now; gameStarts(m); }
+      if (isClosed(m)) (m as { wasPrivate?: boolean }).wasPrivate = true;
+    }
     return [];
   }
   if (!(a.over ? a.over(m) : m.status === 'finished') || t.reported) return [];
@@ -211,6 +219,8 @@ export function observe<M extends { id: string; status?: string }>(
   // Never saw it start: nothing to measure the game by, so nothing to credit.
   if (t.startedAt === null || now - t.startedAt < (a.minMs ?? MIN_GAME_MS)) return [];
   if (!a.completed(m)) return [];
+  // A private table pays nothing: no King points, no play log, no XP, no quest step.
+  if (!countsForRewards(m)) return [];
 
   const present = a.seats(m).filter(s => s.present);
   if (new Set(present.map(s => s.userId)).size < MIN_PRESENT) return [];

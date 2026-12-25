@@ -18,7 +18,7 @@
 
 import { randomBytes } from 'crypto';
 import type { MatchRecord } from './bxStats.js';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, countsForRewards, gameStarts } from './tablePrivacy.js';
 import {
   newWorld, step, drain, pack, roundOver, botInput, newMind, forfeit, noInput, CHARS, CHAR_NAMES, TARGETS, DEFAULT_TARGET, ARENAS, DT, ENGINE,
   type World, type CharId, type Snap, type BxEvent, type BotMind, type Input, type ArenaId,
@@ -488,6 +488,7 @@ export function startMatch(matchId: string, byUserId: string, now: number = Date
   if (m.status !== 'lobby') return no('თამაში უკვე დაიწყო.');
   const why = startBlock(m);
   if (why) return no(why);
+  gameStarts(m);
   // Disconnected ones have been dropped from the lobby already; what is here is everybody who is playing.
   if (m.mode === 'duo') {
     // The two sides face each other: one side's bodies are next to each other in the world's order.
@@ -544,7 +545,7 @@ function finishMatch(m: BxMatch, winnerTeam: number): void {
     if (w !== last) { rank = i + 1; last = w; }
     return { userId: p.userId, nickname: p.nickname, ...lookOf(p), seat: p.seat, char: p.char, team: p.team, bot: p.bot, wins: w, won: p.team === winnerTeam, rank, left: p.left };
   });
-  if (recorder && winnerTeam >= 0) {
+  if (recorder && winnerTeam >= 0 && countsForRewards(m)) {
     try {
       recorder({
         at: Date.now(), mode: m.mode, target: m.target, arena: m.arena, scores: m.wins.slice(),

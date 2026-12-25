@@ -8,7 +8,7 @@
  */
 import { randomBytes } from 'crypto';
 import { ENGINE, DEFAULT_SETTINGS, cleanSettings, applyMark, namesFor, balanceTeams } from './guessCore.js';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, countsForRewards, gameStarts } from './tablePrivacy.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
 export const MAX_PLAYERS = 12;
@@ -278,6 +278,7 @@ export function startMatch(matchId, byUserId, pool, now = Date.now()) {
     const why = startBlock(m);
     if (why)
         return no(why);
+    gameStarts(m);
     const hs = humans(m);
     const names = namesFor(pool, m.settings.source, hs.map(p => p.nickname));
     if (names.length < 10)
@@ -386,7 +387,7 @@ function finish(m, now, winner) {
     m.phase = 'results';
     m.current = null;
     m.final = { winner };
-    if (recorder) {
+    if (recorder && countsForRewards(m)) {
         try {
             recorder(recordOf(m, now));
         }

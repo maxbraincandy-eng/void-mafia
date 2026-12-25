@@ -463,6 +463,7 @@ export declare const E: {
     sealAccounts: string;
     closed: string;
     test: string;
+    closedRoom: string;
 };
 export declare function startBlock(m: AgMatch): string | null;
 export declare function setSettings(matchId: string, byUserId: string, input: unknown): Done;
@@ -651,6 +652,8 @@ export declare function stateFor(m: AgMatch, viewerUserId: string, now?: number)
     }[];
     /** A bot at the table (in the lobby already): nothing of this game is paid or counted. */
     test: boolean;
+    /** A private room (at any moment of this game): the seal pays no coin and nothing is counted. */
+    noCoin: boolean;
     say: {
         n: number;
         who: string;

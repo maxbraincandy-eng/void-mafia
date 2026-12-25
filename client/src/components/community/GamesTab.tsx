@@ -2,7 +2,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { PrivateToggle } from '@/components/ui/TablePrivacy';
 import { Button, IconButton, Icon, Modal, RoomRow, StatusPill, CodeInput, Toast, Chip, EmptyState } from '@/components/ui/kit';
 import { friendlyError } from '@/styles/uiTokens';
-import { JOIN_BY_CODE } from '@/lib/tablePrivacy';
+import { JOIN_BY_CODE, PRIVATE_HUB_NOTE } from '@/lib/tablePrivacy';
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { emitWithAck } from '@/lib/socket';
 import { createPortal } from 'react-dom';
@@ -115,11 +115,11 @@ function pick<S extends object, K extends keyof S>(keys: readonly K[]) {
 
 // ── Sections ─────────────────────────────────────────────────────────────────
 // The hub used to open on nine category strips, a carousel and a chip row, and
-// finding a particular game meant scrolling past all of it. It is three
+// finding a particular game meant scrolling past all of it. It is four
 // sections now, each one a header you tap to fold open, and membership is this
 // list rather than a `cat` field spread across the catalogue — the order below
 // IS the order on screen, so rearranging is editing one array.
-type SectionId = 'fun' | 'mind' | 'spaces';
+type SectionId = 'people' | 'fun' | 'mind' | 'spaces';
 
 interface SectionDef {
   id: SectionId;
@@ -132,12 +132,17 @@ interface SectionDef {
 
 const SECTIONS: SectionDef[] = [
   {
+    // Games made about the people who are in the app. First among the categories.
+    id: 'people', title: 'ხალხისთვის აპლიკაციიდან', emoji: '🎩', accent: '#2fd3a7',
+    ids: ['auc', 'guess', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx'],
+  },
+  {
     id: 'fun', title: 'გართობა', emoji: '🎉', accent: '#ff8c26',
     ids: [
-      // The village is the newest: first tile of the hub, with სასამართლო beside it in the same row.
+      // The village is the newest: first tile of this category, with სასამართლო beside it in the same row.
       'ag', 'court', 'mfn', 'vor',
-      // The newest joke games go first: the top of the hub is the first thing anybody sees.
-      'bnk', 'one', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk',
+      // The newest joke games go first: the top of the list is the first thing anybody sees.
+      'bnk', 'one', 'gal', 'tel', 'trust', 'lk',
       // ჭორიანი სოფელი pairs with ალიასი in its own row, right after ლუდო.
       'gsp', 'alias',
       // Seasonal: only in the catalogue in October, so the slot is empty otherwise.
@@ -261,6 +266,8 @@ function useStableLiveOrder(items: { id: string; n: number }[]): { id: string; n
 }
 
 const SEC_KEY = 'vm-games-sections';
+/** The two categories of party games are open until somebody shuts them. */
+const openByDefault = (id: SectionId): boolean => id === 'fun' || id === 'people';
 function loadSecs(): Record<string, boolean> { try { const v = JSON.parse(localStorage.getItem(SEC_KEY) ?? '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } }
 
 export function GamesTab({ onOpenSpace, onOpenBackrooms, onOpenWorlds }: { onOpenSpace?: () => void; onOpenBackrooms?: () => void; onOpenWorlds?: () => void }) {
@@ -384,9 +391,9 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms, onOpenWorlds }: { onOpe
   // გართობა is open on arrival: a hub whose every drawer is shut shows the
   // visitor nothing but three headers.
   const [secs, setSecs] = useState<Record<string, boolean>>(() => loadSecs());
-  const isOpen = (id: SectionId) => secs[id] ?? id === 'fun';
+  const isOpen = (id: SectionId) => secs[id] ?? openByDefault(id);
   const toggleSec = (id: SectionId) => setSecs(m => {
-    const next = { ...m, [id]: !(m[id] ?? id === 'fun') };
+    const next = { ...m, [id]: !(m[id] ?? openByDefault(id)) };
     try { localStorage.setItem(SEC_KEY, JSON.stringify(next)); } catch { /* ignore */ }
     return next;
   });
@@ -679,7 +686,17 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms, onOpenWorlds }: { onOpe
     return true;
   };
 
+  // 🎉 Every time გართობა is opened (arriving with it open, or unfolding it) a ten-second notice says where the games about
+  // the app's own people went. It goes as soon as the category is shut or a game is opened.
+  const [movedNotice, setMovedNotice] = useState(() => (isOpen('fun') ? 1 : 0));
+  const onToggleSec = (id: SectionId) => {
+    if (id === 'fun') setMovedNotice(n => (isOpen('fun') ? 0 : n + 1));
+    toggleSec(id);
+  };
+  const hideNotice = useCallback(() => setMovedNotice(0), []);
+
   const openGame = (d: GameDef) => {
+    hideNotice();
     recordRecent(d.id);
     if (d.kind === 'launch') d.launch?.();
     // Already at a table of this game (minimized, with the voice running): the way in is back to it,
@@ -691,7 +708,9 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms, onOpenWorlds }: { onOpe
   const liveItems = useStableLiveOrder(defs.map(d => ({ id: d.id, n: Math.max(live.people(d.id), live.open(d.id), myTable[d.id] ? 1 : 0) })).filter(i => i.n > 0));
   const liveDefs = liveItems.map(i => ({ d: byId(i.id)!, n: i.n })).filter(x => x.d);
   const flat = SECTIONS.flatMap(sectionGames);
-  const quick = [...recent.map(byId).filter(Boolean) as GameDef[], ...flat.filter(d => NEW_GAMES.has(d.id) && !recent.includes(d.id))].slice(0, 12);
+  // The rail of new games keeps NEW_GAMES' own order (newest first), whichever category a game is in.
+  const fresh = [...NEW_GAMES].map(id => flat.find(d => d.id === id)).filter(Boolean) as GameDef[];
+  const quick = [...recent.map(byId).filter(Boolean) as GameDef[], ...fresh.filter(d => !recent.includes(d.id))].slice(0, 12);
   const tileOf = (d: GameDef) => {
     const tile = <GameTile key={d.id} d={d} at={live.people(d.id)} open={Math.max(liveCount(d), live.open(d.id))} isNew={NEW_GAMES.has(d.id)} onOpen={() => openGame(d)} />;
     // მაფიის ღამე is a full-width tile; the village and სასამართლო share the first row.
@@ -781,12 +800,19 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms, onOpenWorlds }: { onOpe
               const liveIn = items.filter(d => live.people(d.id) > 0).length;
               return (
                 <section key={sec.id}>
-                  <SectionHeader sec={sec} count={items.length} liveIn={liveIn} open={open} onToggle={() => toggleSec(sec.id)} />
+                  <SectionHeader sec={sec} count={items.length} liveIn={liveIn} open={open} onToggle={() => onToggleSec(sec.id)} />
                   <AnimatePresence initial={false}>
                     {open && (
                       <motion.div key="body" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
                         transition={{ duration: reduce ? 0 : 0.22, ease: 'easeOut' }} style={{ overflow: 'hidden' }}>
-                        <div style={{ paddingTop: 8 }}>{grid(items)}</div>
+                        <div style={{ paddingTop: 8 }}>
+                          {openByDefault(sec.id) && (
+                            <p data-testid={`private-note-${sec.id}`} className="flex items-start font-mono text-white/65" style={{ gap: 6, fontSize: 11.5, lineHeight: 1.45, margin: '0 2px 8px' }}>
+                              <Icon name="lock" size={13} style={{ flexShrink: 0, marginTop: 2 }} /><span>{PRIVATE_HUB_NOTE}</span>
+                            </p>
+                          )}
+                          {grid(items)}
+                        </div>
                       </motion.div>
                     )}
                   </AnimatePresence>
@@ -796,6 +822,8 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms, onOpenWorlds }: { onOpe
           </div>
         </>
       )}
+
+      <MovedNotice shown={q ? 0 : movedNotice} onClose={hideNotice} reduce={reduce} />
 
       {/* ── Centered launcher modal for match games ───────────────────── */}
       {/* Portaled to <body>: an ancestor transform would otherwise re-anchor
@@ -901,6 +929,38 @@ function LiveTile({ d, n, tables, open, mine, reduce, wide, onOpen, onReturn }: 
   );
 }
 
+const MOVED_NOTICE = 'თამაშები, რომლებიც შექმნილია მაფიის აპლიკაციაში მყოფ მოთამაშეებზე, გადავიდა ცალკე კატეგორიაში';
+const MOVED_NOTICE_MS = 10_000;
+
+/** The notice at the top of the screen: ten seconds, or until ✕. Only the card itself takes taps. `shown` counts openings (0: none). */
+function MovedNotice({ shown, onClose, reduce }: { shown: number; onClose: () => void; reduce: boolean }) {
+  useEffect(() => {
+    if (!shown) return;
+    const t = window.setTimeout(onClose, MOVED_NOTICE_MS);
+    return () => window.clearTimeout(t);
+  }, [shown, onClose]);
+  // Portaled to <body>: the page it belongs to is animated with a transform, which would re-anchor a fixed box.
+  return createPortal(
+    <div style={{ position: 'fixed', left: 0, right: 0, top: 'calc(env(safe-area-inset-top, 0px) + 8px)', zIndex: 80, display: 'flex', justifyContent: 'center', padding: '0 12px', pointerEvents: 'none' }}>
+      <AnimatePresence>
+        {shown > 0 && (
+          <motion.div key="moved" role="status" data-testid="games-moved-notice"
+            initial={reduce ? false : { y: -90, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={reduce ? { opacity: 0, transition: { duration: 0 } } : { y: -90, opacity: 0 }}
+            transition={{ duration: reduce ? 0 : 0.28, ease: 'easeOut' }}
+            className="flex items-start" style={{ pointerEvents: 'auto', width: '100%', maxWidth: 440, gap: 8, padding: '10px 4px 10px 14px', borderRadius: 16, background: '#0f1f26', border: '1px solid rgba(47,211,167,0.6)', boxShadow: '0 10px 30px rgba(0,0,0,0.55)' }}>
+            <span aria-hidden style={{ fontSize: 18, lineHeight: '22px' }}>🎩</span>
+            <p className="flex-1 min-w-0 font-display font-semibold text-white" style={{ fontSize: 13, lineHeight: 1.45, margin: 0 }}>{MOVED_NOTICE}</p>
+            <button type="button" onClick={onClose} aria-label="დახურვა" data-testid="games-moved-close" className="flex-shrink-0 flex items-center justify-center text-white/70 active:scale-90 transition-transform" style={{ width: 44, height: 44, margin: '-10px 0' }}>
+              <Icon name="close" size={18} />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>,
+    document.body,
+  );
+}
+
 /** A category header that is also its own switch: gradient edge in the category colour, count pill, how many of its games are live. */
 function SectionHeader({ sec, count, liveIn, open, onToggle }: { sec: SectionDef; count: number; liveIn: number; open: boolean; onToggle: () => void }) {
   return (
@@ -908,7 +968,7 @@ function SectionHeader({ sec, count, liveIn, open, onToggle }: { sec: SectionDef
       className="w-full flex items-center active:scale-[0.99] transition-transform"
       style={{ minHeight: 48, gap: 12, padding: '0 12px', borderRadius: 16, background: `linear-gradient(100deg, ${sec.accent}${open ? '2e' : '16'}, rgba(255,255,255,0.02) 70%)`, border: `1px solid ${sec.accent}${open ? '66' : '2e'}` }}>
       <span aria-hidden className="flex-shrink-0 flex items-center justify-center" style={{ width: 32, height: 32, borderRadius: 10, fontSize: 16, background: `${sec.accent}22` }}>{sec.emoji}</span>
-      <span className="flex-1 min-w-0 text-left font-display font-bold truncate" style={{ fontSize: 14, color: open ? '#fff' : 'rgba(255,255,255,0.75)' }}>{sec.title}</span>
+      <span className="flex-1 min-w-0 text-left font-display font-bold" style={{ fontSize: 14, lineHeight: 1.25, padding: '6px 0', color: open ? '#fff' : 'rgba(255,255,255,0.75)' }}>{sec.title}</span>
       {liveIn > 0 && <span className="flex items-center font-mono font-bold" style={{ gap: 4, fontSize: 11, color: '#ff6b85' }}><span className="vm-gh-dot" />{liveIn}</span>}
       <span className="font-mono font-bold" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, color: sec.accent, background: `${sec.accent}22` }}>{count}</span>
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0"

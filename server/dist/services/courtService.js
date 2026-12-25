@@ -9,7 +9,7 @@
 import { randomBytes } from 'crypto';
 import { CASES } from './courtCases.js';
 import { addBotSeat, removeBotSeat, isTableBot, withoutBots } from './tableBots.js';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, countsForRewards, gameStarts } from './tablePrivacy.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, waitAtTable, seatWaiting, canWait, freeSeats, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, } from './tableKit.js';
 export const ENGINE = 1;
 export const MIN_PLAYERS = 4;
@@ -368,6 +368,7 @@ export function startMatch(matchId, byUserId, now = Date.now()) {
     const why = startBlock(m);
     if (why)
         return no(why);
+    gameStarts(m);
     const seats = shuffle(humans(m).map(p => p.userId));
     m.gameNo++;
     const base = {
@@ -501,7 +502,7 @@ function finish(m, now) {
     m.phase = 'results';
     m.deadline = now + RESULTS_MS;
     m.total = RESULTS_MS;
-    if (recorder && g.history.length) {
+    if (recorder && g.history.length && countsForRewards(m)) {
         try {
             recorder({ at: now, bots: g.seats.some(isTableBot), winners: g.winners, players: withoutBots(g.seats.map(s => ({ userId: s, nickname: g.names[s], score: g.scores[s] ?? 0, won: g.winners.includes(s) }))) });
         }

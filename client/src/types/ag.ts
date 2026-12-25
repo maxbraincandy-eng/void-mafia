@@ -36,6 +36,8 @@ export interface AgState {
   feed: Array<{ n: number; kind: string; text: string; clip?: string; to?: string }>;
   /** A bot at the table: a test game, nothing paid or counted. */
   test: boolean;
+  /** A private room: no coin, nothing counted. */
+  noCoin?: boolean;
   say: null | { n: number; who: string; text: string };
   event: AgHappening | null;
   penalty: null | { kind: 'search' | 'revolt'; lord: string; peasant: string | null; estate: number; options: Array<{ i: number; text: string }>; chosen: string | null };

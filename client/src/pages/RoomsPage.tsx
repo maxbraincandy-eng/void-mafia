@@ -9,6 +9,7 @@ import { useT } from '@/store/langStore';
 import { useAmbientDrone } from '@/hooks/useAudio';
 import { BottomSheet, Button, CodeInput, EmptyState, Field, Icon, IconButton, Input, Modal, NumberStepper, SkeletonRow, Toggle } from '@/components/ui/kit';
 import '@/components/mafia/mafia.css';
+import { PrivateWarning } from '@/components/ui/TablePrivacy';
 import { DailyChallengeCard } from '@/components/ui/DailyChallengeCard';
 import { isMafiaHalloween } from '@/lib/halloween';
 import { isMafiaNewYear } from '@/lib/newYear';
@@ -509,6 +510,7 @@ export function RoomsPage({ onOpenClans, onOpenLeaderboard }: { onOpenClans?: ()
                     </button>
                   ))}
                 </div>
+                {isPrivate && <PrivateWarning />}
                 {isPrivate && <p className="note" style={{ marginTop: 6 }}>{t.mafia.adminNote}</p>}
               </div>
               {/* Don mode is temporarily locked. */}

@@ -1,9 +1,10 @@
-import { useState, useRef } from 'react';
+import { Fragment, useState, useRef } from 'react';
 import { isMafiaHalloween } from '@/lib/halloween';
 import { isMafiaNewYear } from '@/lib/newYear';
 import { tNow, useT } from '@/store/langStore';
 import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
+import { PrivateWarning } from '@/components/ui/TablePrivacy';
 import { GameSettings, DynamicEventSettings } from '@/types/index';
 import { DEFAULT_DYNAMIC_EVENTS } from '@/types/index';
 
@@ -469,8 +470,8 @@ export function RolePickerPanel({ settings, playerCount, onUpdate, isLoading, re
           { id: 'mafiaCanSelfKill', label: `🔪 ${rp.mafiaCanSelfKill}`, value: view.mafiaCanSelfKill ?? false,
             toggle: () => apply({ ...localRef.current, mafiaCanSelfKill: !(localRef.current.mafiaCanSelfKill ?? false) }) },
         ].map(opt => (
+          <Fragment key={opt.id}>
           <button
-            key={opt.id}
             type="button"
             onClick={opt.toggle}
             disabled={disabled}
@@ -479,6 +480,8 @@ export function RolePickerPanel({ settings, playerCount, onUpdate, isLoading, re
             <Toggle on={!!opt.value} />
             <span className="text-xs font-mono text-white/60">{opt.label}</span>
           </button>
+          {opt.id === 'private' && opt.value && <PrivateWarning />}
+          </Fragment>
         ))}
 
         <div>

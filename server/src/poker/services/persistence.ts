@@ -272,6 +272,7 @@ async function writeHand(h: HandHistory): Promise<void> {
  * own chips is not either.
  */
 async function updateStats(h: HandHistory): Promise<void> {
+  if (h.closed) return;   // a private table counts for no statistic, and so for no board
   const showdown = h.players.some(p => p.showed);
   for (const p of h.players) {
     // A test bot's results are not a person's record. They never reach

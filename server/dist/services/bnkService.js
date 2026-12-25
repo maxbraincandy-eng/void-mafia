@@ -14,7 +14,7 @@ import { newTurnVoice, nextVoiceSpeaker, stallVerdict, applyVerdict, relaySilent
 import { addBotSeat, removeBotSeat, isTableBot, withoutBots } from './tableBots.js';
 import { chatSay, chatHistory, chatMute } from './tableChat.js';
 import { aiAvailable, generateScenario, generateEpilogue } from './bnkAi.js';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, countsForRewards, gameStarts } from './tablePrivacy.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, waitAtTable, seatWaiting, canWait, freeSeats, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE, EXTRA_MAX };
 export const IDLE_CLOSE_MS = 60000;
@@ -338,6 +338,7 @@ export function startMatch(matchId, byUserId, now = Date.now()) {
     const why = startBlock(m);
     if (why)
         return no(why);
+    gameStarts(m);
     for (const p of m.players)
         p.left = false;
     beginGame(m, now);
@@ -746,7 +747,7 @@ function finish(m, now) {
         g.epi.data = g.epi.fallback;
     m.status = 'results';
     m.phase = 'results';
-    if (recorder) {
+    if (recorder && countsForRewards(m)) {
         try {
             recorder({ at: now, bots: g.seats.some(isTableBot), players: withoutBots(g.seats.map(s => ({ userId: s, nickname: g.names[s], won: g.survivors.includes(s) }))), winners: g.survivors.filter(s => !isTableBot(s)) });
         }

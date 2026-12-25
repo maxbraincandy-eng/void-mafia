@@ -39,6 +39,7 @@ import { registerMfnHandlers, handleMfnDisconnect } from './mfn.js';
 import { registerBnkHandlers, handleBnkDisconnect } from './bnk.js';
 import { registerLkHandlers, handleLkDisconnect } from './lk.js';
 import { registerKingHandlers, finishTable } from './services/kingStats.js';
+import { countsForRewards, gameStarts } from './services/tablePrivacy.js';
 import { getProfileSummary } from './services/profileSummary.js';
 import { registerGuessHandlers, handleGuessDisconnect } from './guess.js';
 import { registerP2PVoice, refreshP2PHidden } from './p2pVoice.js';
@@ -1621,6 +1622,7 @@ function allVotesIn(room) {
 /** Start a game that startGame() accepts: roles out, aliases on, clock running. */
 async function launchGame(io, room) {
     startGame(room);
+    gameStarts(room);
     room.startedAt = Date.now();
     setPhase(room, 'role_reveal');
     // Anonymous perk: give each opted-in active player a stable alias for
@@ -1699,11 +1701,15 @@ function getRoomFromSocket(socket) {
 }
 async function emitGameOver(io, room) {
     const result = buildGameOverResult(room);
+    // A private (closed) room pays nothing: no history or stats, no XP, ranking, achievements, frames or clan points.
+    const counts = countsForRewards(room);
     // Record persistent game history
-    try {
-        await recordGame(room);
+    if (counts) {
+        try {
+            await recordGame(room);
+        }
+        catch { /* non-fatal */ }
     }
-    catch { /* non-fatal */ }
     // Release all voice mutes and reset voice state so players can freely talk after the game
     io.to(room.id).emit('voice:force-unmute');
     io.to(room.id).emit('voice:reset');
@@ -1720,7 +1726,7 @@ async function emitGameOver(io, room) {
         body: room.winner === 'draw' ? 'ფრე!' : room.winner ? `${room.winner.charAt(0).toUpperCase() + room.winner.slice(1)} wins!` : 'Game ended.',
     });
     // The King ranking (mafia XP stays the award below). Its history is game_players, so it is not logged twice.
-    if (decided && room.startedAt && Date.now() - room.startedAt >= 60000) {
+    if (counts && decided && room.startedAt && Date.now() - room.startedAt >= 60000) {
         void finishTable({
             key: `mafia:${room.code}:${room.startedAt}`, game: 'mafia', team: true, log: false,
             seats: [...room.players.values()].filter(p => !p.isSpectator && p.role)
@@ -1740,7 +1746,7 @@ async function emitGameOver(io, room) {
         // Only participants who actually played (got a role) earn stats/XP —
         // spectators and players promoted from the queue at game over must not
         // receive a win/loss record for a game they never played.
-        if (p.profileId && room.winner && p.role) {
+        if (counts && p.profileId && room.winner && p.role) {
             const won = isWinner(room, p);
             if (decided)
                 await addGameResult(p.profileId, won);
@@ -1834,7 +1840,7 @@ async function emitGameOver(io, room) {
         }
     }
     // Ranked ELO update
-    if (room.settings.ranked && decided) {
+    if (counts && room.settings.ranked && decided) {
         try {
             const winnerPlayers = [...room.players.values()].filter(p => !p.isSpectator && p.role && isWinner(room, p) && p.profileId);
             const loserPlayers = [...room.players.values()].filter(p => !p.isSpectator && p.role && !isWinner(room, p) && p.profileId);
@@ -1861,7 +1867,7 @@ async function emitGameOver(io, room) {
     // Every clan member who actually played earns points for their clan, whoever
     // else was in the room. Unlike clan wars this needs no clan-vs-clan lobby,
     // which is why it scores the games people really play.
-    if (decided) {
+    if (counts && decided) {
         try {
             const played = [...room.players.values()].filter(p => !p.isSpectator && p.role && p.profileId);
             for (const p of played) {
@@ -1881,7 +1887,7 @@ async function emitGameOver(io, room) {
     // ── Clan War game recording ───────────────────────────────────────────
     // If this room belongs to a clan and there's a winner, try to record the result
     // in any active war between the hosting clan and the opponent clan.
-    if (room.clanId && decided) {
+    if (counts && room.clanId && decided) {
         try {
             // Collect profile IDs of players on the winning team
             const winningProfileIds = [...room.players.values()]
@@ -1937,12 +1943,12 @@ async function emitGameOver(io, room) {
       `;
             for (const pred of preds) {
                 const correct = pred.predicted === room.winner ? 1 : 0;
-                const xpEarned = correct ? 50 : 0;
+                const xpEarned = counts && correct ? 50 : 0;
                 await sql `
           UPDATE spectator_predictions SET correct = ${correct}, xp_earned = ${xpEarned}
           WHERE id = ${pred.id}
         `;
-                if (correct && pred.player_id) {
+                if (xpEarned > 0 && pred.player_id) {
                     // A prediction is its own source: it is watching, not playing.
                     await award({ userId: pred.player_id, source: 'predict', amount: xpEarned, reason: 'correct' });
                 }

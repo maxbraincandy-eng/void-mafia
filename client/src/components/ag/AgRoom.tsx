@@ -143,7 +143,7 @@ function Results({ room, meId, isHost, spectator, onExit }: { room: AgState; meI
       <GameResults title={S.title} accent={ACCENT} rows={rows} mine={meId} isHost={isHost} spectator={spectator} onRematch={() => { void useAgStore.getState().act('again'); }} onLobby={() => { void toLobbyTable('ag', room.id); }} onExit={onExit} rematchLabel={S.again} shareTitle={S.shareTitle} returnSecs={180} more={null}>
         <Panel testId="ag-awards">
           {fin.cunning && <p style={{ margin: '0 0 6px', fontSize: 14 }}>🦊 <b>ყველაზე ცბიერი:</b> <TableName userId={fin.cunning} name={nm(fin.cunning)} /> — ტომარაში {fin.people.find(p => p.id === fin.cunning)?.sack}</p>}
-          {seals.map(([lord, peasant]) => <p key={lord} style={{ margin: '0 0 6px', fontSize: 14 }}>🔏 თავად {nm(lord)}-ს ბეჭედი: <TableName userId={peasant} name={nm(peasant)} />{room.test ? '' : ' (+1 🪙)'}</p>)}
+          {seals.map(([lord, peasant]) => <p key={lord} style={{ margin: '0 0 6px', fontSize: 14 }}>🔏 თავად {nm(lord)}-ს ბეჭედი: <TableName userId={peasant} name={nm(peasant)} />{room.test || room.noCoin ? '' : ' (+1 🪙)'}</p>)}
           {fin.sealNote && <Mute>{fin.sealNote}</Mute>}
           {fin.people.some(p => p.trait) && <Mute style={{ fontSize: 12.5 }}>ფარული ხასიათები: {fin.people.filter(p => p.trait).map(p => `${p.name} — ${p.trait}`).join(', ')}</Mute>}
         </Panel>

@@ -20,6 +20,7 @@ import { ACCENT, BigButton, C, Card, Shell, SoundSwitches, fmt, type DerbySound 
 import { TableWaitingRoom } from '@/components/ui/tableEntry';
 import { TokoEntry } from './tokoEntry';
 import { toLobbyTable } from '@/store/tableChat';
+import { PRIVATE_RESULT } from '@/lib/tablePrivacy';
 import { GameResults } from '@/components/ui/GameResults';
 
 /**
@@ -171,7 +172,9 @@ function Results({ results, meId, onPick, isHost, spectator, onRematch, onLobby,
             {fmt(me.score)} ქულა · {me.fish} თევზი{me.golden ? ` · ⭐×${me.golden}` : ''} · საუკეთესო კომბო {me.bestCombo}
           </p>
           {me.newBest && <p className="font-display font-black" style={{ fontSize: 13, margin: '6px 0 0', color: C.gold }}>🎉 ახალი პირადი რეკორდი!</p>}
-          {!me.played
+          {me.closed
+            ? <p className="font-mono" style={{ fontSize: 12, margin: '6px 0 0', color: C.mute }} data-testid="closed-result">{PRIVATE_RESULT}</p>
+            : !me.played
             ? <p className="font-mono" style={{ fontSize: 12, margin: '6px 0 0', color: C.mute }}>რაუნდი არ ჩაგეთვალა — ცოტა ბადე გადაყარე</p>
             : me.saved
               ? <p className="font-display font-bold" style={{ fontSize: 12, margin: '6px 0 0', color: C.green }}>რაუნდი ჩაგეთვალა ✓</p>

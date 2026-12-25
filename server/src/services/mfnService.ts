@@ -17,7 +17,7 @@ import { E } from './mfnStrings.js';
 import { newTurnVoice, nextVoiceSpeaker, stallVerdict, applyVerdict, relaySilent, relayVerdict, type TurnVoice, type StallVerdict } from './bnkVoiceHealth.js';
 import { addBotSeat, removeBotSeat, isTableBot, withoutBots } from './tableBots.js';
 import { chatSay, chatHistory, chatMute, type ChatLine } from './tableChat.js';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, countsForRewards, gameStarts } from './tablePrivacy.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
   nudgeTarget, waitAtTable, seatWaiting, canWait, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher,
@@ -383,6 +383,7 @@ export function startMatch(matchId: string, byUserId: string, now: number = Date
   if (m.status !== 'lobby') return no(E.started);
   const why = startBlock(m);
   if (why) return no(why);
+  gameStarts(m);
   for (const p of m.players) p.left = false;
   beginGame(m, now);
   return { ok: true, match: m };
@@ -725,7 +726,7 @@ function finish(m: MfnMatch, now: number): TickOut {
     players: g.seats.map((id, i) => ({ no: i + 1, nickname: g.names[id] ?? '?', role: g.roles[id]!, alive: isAlive(g, id), bot: isTableBot(id) })),
   });
   if (m.past.length > PAST_KEEP) m.past.length = PAST_KEEP;
-  if (recorder && g.winner !== 'draw') {
+  if (recorder && g.winner !== 'draw' && countsForRewards(m)) {
     try { recorder({ at: now, bots: g.seats.some(isTableBot), players: withoutBots(g.seats.map(s => ({ userId: s, nickname: g.names[s]!, won: g.winners.includes(s) }))), winners: g.winners }); } catch { /* the board is not worth a game */ }
   }
   return { changed: true };

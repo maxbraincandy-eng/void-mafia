@@ -17,7 +17,7 @@
  */
 import { randomBytes } from 'crypto';
 import { Run, ROUND_MS, MAX_THROWS, ENGINE } from './derbyCore.js';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, countsForRewards, gameStarts } from './tablePrivacy.js';
 import { person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost, nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS, } from './tableKit.js';
 export { MAX_SPECTATORS, NUDGE_COOLDOWN_MS, ENGINE };
 export const MAX_PLAYERS = 6;
@@ -267,6 +267,7 @@ export function startMatch(matchId, byUserId, now = Date.now(), seed = randomSee
         return null;
     if (m.players.filter(p => p.connected).length < 2)
         return null;
+    gameStarts(m);
     m.status = 'round';
     m.round += 1;
     m.seed = seed >>> 0;
@@ -382,11 +383,11 @@ export function finalize(matchId) {
         return {
             userId: p.userId, nickname: p.nickname, ...lookOf(p), rank: i + 1, score: score(p), throws: throws(p), hits: run?.hits ?? 0,
             bestCombo: run?.bestCombo ?? 0, fish: good, golden: caught.golden ?? 0, junk, won: podium === 1 && score(p) > 0, podium,
-            played: isPlayed, saved: p.saved, left: p.left,
+            played: isPlayed, saved: p.saved, left: p.left, ...(countsForRewards(m) ? {} : { closed: true }),
         };
     });
     m.status = 'results';
-    const awards = m.results.filter(r => r.saved && r.played).map(r => ({
+    const awards = m.results.filter(r => r.saved && r.played && !r.closed).map(r => ({
         userId: r.userId, score: r.score, bestCombo: r.bestCombo, fish: r.fish, golden: r.golden, throws: r.throws, hits: r.hits,
         won: r.won, podium: r.podium, seed: m.seed, casts: m.players.find(p => p.userId === r.userId)?.casts ?? [], room: contested,
     }));

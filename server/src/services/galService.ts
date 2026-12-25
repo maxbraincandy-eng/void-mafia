@@ -18,7 +18,7 @@
 import { randomBytes } from 'crypto';
 import type { MatchRecord } from './galStats.js';
 import { PROMPTS, TWISTS, type Twist } from './galPrompts.js';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, countsForRewards, gameStarts } from './tablePrivacy.js';
 import {
   type Who, type Seat, type Table, person, hasSomeoneIn, addWatcher, dropWatcher, kickTarget, handOver, nextHost,
   nudgeTarget, lookOf, publicWatchers, watcherCount, viewerFlags, voiceRights, isWatcher, MAX_SPECTATORS, NUDGE_COOLDOWN_MS,
@@ -345,6 +345,7 @@ export function startMatch(matchId: string, byUserId: string, now: number = Date
   if (m.status !== 'lobby') return no('თამაში უკვე დაიწყო.');
   const why = startBlock(m);
   if (why) return no(why);
+  gameStarts(m);
   for (const p of m.players) { p.score = 0; p.roundsWon = 0; p.votesGot = 0; p.left = false; }
   m.status = 'play';
   m.round = 0; m.history = []; m.last = null; m.winnerIds = []; m.usedPrompts = new Set(); m.startedAt = now;
@@ -503,7 +504,7 @@ function finishMatch(m: GalMatch): void {
   m.status = 'results';
   const best = Math.max(0, ...m.players.map(p => p.score));
   m.winnerIds = best > 0 ? m.players.filter(p => p.score === best).map(p => p.userId) : [];
-  if (recorder && m.history.some(h => h.entries.length > 0)) {
+  if (recorder && countsForRewards(m) && m.history.some(h => h.entries.length > 0)) {
     try {
       recorder({
         at: Date.now(), rounds: m.rounds, players: m.players.map(p => ({ userId: p.userId, nickname: p.nickname, score: p.score, won: m.winnerIds.includes(p.userId), roundsWon: p.roundsWon, votes: p.votesGot })),
