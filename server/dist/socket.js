@@ -1,6 +1,7 @@
 import { isGifCdnUrl } from './lib/gifCdn.js';
 import { registerOwnerRooms } from './ownerRooms.js';
 import { registerLiveTables } from './liveTables.js';
+import { registerOwnerStats, noteActive } from './ownerStats.js';
 import { mentionsToPlain } from './services/mentionCore.js';
 import { z } from 'zod';
 import { randomUUID } from 'crypto';
@@ -2406,6 +2407,7 @@ export function attachSocketHandlers(io) {
         // The owner's private-room watching, and the silence that goes with being unseen (ownerRooms.ts).
         registerOwnerRooms(io, socket);
         // «აქტიური მაგიდები»: every live table of every game, for the owner (liveTables.ts).
+        registerOwnerStats(socket);
         registerLiveTables(io, socket, {
             closeClassic: (id, reason) => { const r = getRoom(id); if (r)
                 closeRoom(io, r, reason); },
@@ -2439,6 +2441,7 @@ export function attachSocketHandlers(io) {
                 socket.data.profileId = parsed.uid;
                 enforceSessionUniqueness(io, parsed.uid, socket.id);
                 markOnline(parsed.uid);
+                void noteActive(parsed.uid);
                 deliverPendingCall(socket, parsed.uid);
                 broadcastOnlineCount(io);
                 if (maintenanceMode)
@@ -2493,6 +2496,7 @@ export function attachSocketHandlers(io) {
                 socket.data.profileId = uid;
                 enforceSessionUniqueness(io, uid, socket.id);
                 markOnline(uid);
+                void noteActive(uid);
                 deliverPendingCall(socket, uid);
                 broadcastOnlineCount(io);
                 if (maintenanceMode)
@@ -2528,6 +2532,7 @@ export function attachSocketHandlers(io) {
                 socket.data.profileId = profile.id;
                 enforceSessionUniqueness(io, profile.id, socket.id);
                 markOnline(profile.id);
+                void noteActive(profile.id);
                 deliverPendingCall(socket, profile.id);
                 broadcastOnlineCount(io);
                 socket.emit('player:profile', toPublicProfile(profile));
@@ -2569,6 +2574,7 @@ export function attachSocketHandlers(io) {
                 socket.data.profileId = profile.id;
                 enforceSessionUniqueness(io, profile.id, socket.id);
                 markOnline(profile.id);
+                void noteActive(profile.id);
                 deliverPendingCall(socket, profile.id);
                 broadcastOnlineCount(io);
                 socket.emit('player:profile', toPublicProfile(profile));
@@ -11844,6 +11850,7 @@ export function attachSocketHandlers(io) {
             const { roomId, playerId, profileId } = socket.data;
             if (profileId) {
                 markOffline(profileId);
+                void noteActive(profileId); // somebody who stayed past midnight counts for the new day too
                 // Stamp last-seen so the DM header can show "last seen …" accurately.
                 sql `UPDATE players SET last_seen_at = ${Date.now()} WHERE id = ${profileId}`.catch(() => { });
                 broadcastOnlineCount(io);

@@ -1,5 +1,6 @@
 /** Live view: the numbers, who is online and where, and every running table with what may be done to it. */
 import { OwnerLiveTables } from '@/components/owner/LiveTables';
+import { OwnerReports } from '@/components/owner/OwnerReports';
 import { useState } from 'react';
 import { Button, EmptyState, Icon } from '@/components/ui/kit';
 import { useModQuickStore } from '@/store/modQuickStore';
@@ -23,6 +24,7 @@ export function OverviewTab({ go, onLeave }: { go: (t: ConsoleTab) => void; onLe
   return (
     <>
       <OwnerLiveTables onEntered={onLeave} />
+      <OwnerReports />
       <Loaded data={d} error={stats.error} retry={stats.reload}>
         {d => (
           <div className="mx-tiles" data-testid="mx-stats">

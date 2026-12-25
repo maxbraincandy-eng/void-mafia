@@ -14,6 +14,7 @@ export function ensurePlaySchema() {
             await sql `CREATE TABLE IF NOT EXISTS play_matches (match_key TEXT PRIMARY KEY, game TEXT NOT NULL, at BIGINT NOT NULL)`;
             await sql `CREATE TABLE IF NOT EXISTS play_match_players (match_key TEXT NOT NULL, player_id TEXT NOT NULL, PRIMARY KEY (match_key, player_id))`;
             await sql `CREATE INDEX IF NOT EXISTS idx_play_match_players ON play_match_players (player_id)`;
+            await sql `CREATE INDEX IF NOT EXISTS idx_play_matches_at ON play_matches (at)`;
             await sql `CREATE TABLE IF NOT EXISTS play_since (id INTEGER PRIMARY KEY, at BIGINT NOT NULL)`;
             await sql `INSERT INTO play_since (id, at) VALUES (1, ${Date.now()}) ON CONFLICT (id) DO NOTHING`;
         })().catch(e => { ready = null; throw e; });

@@ -1,0 +1,36 @@
+/* «დღის სტატისტიკა» and «ქოინების კონტროლი» (owner only): on top of liveTables.css */
+.ow .lt-head h2{font-size:17px}
+/* a profile opened from the ledger sits above these screens */
+body:has(.ow) .pl-root{z-index:8300}
+.ow-pull{margin:0;text-align:center}
+.ow-chips{display:flex;gap:8px}
+.ow-chips .lt-btn{flex:1;min-width:0;padding:0 6px}
+.ow-chips .lt-btn[aria-pressed="true"]{background:#fff;color:#0a0912}
+.ow-now{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ow-now span{display:flex;flex-direction:column;font-size:14px}
+.ow-now small{font-size:11px;opacity:.6}
+.ow-now b{font-size:24px}
+.ow-big{flex:none;font-size:18px;font-weight:800}
+.ow-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:16px;font-weight:700}
+.ow-table thead th{font-size:12px;opacity:.65;text-align:right;padding-bottom:4px}
+.ow-table thead td{width:38%}
+.ow-table tr[data-row="busy"] td{font-size:13px}
+.ow-table tbody th{font-size:12px;font-weight:500;text-align:left;opacity:.8;padding-right:4px}
+.ow-table tbody th,.ow-table tbody td{padding-top:8px;padding-bottom:8px;border-top:1px solid rgba(255,255,255,.08);vertical-align:top}
+.ow-table tbody td{text-align:right}
+.ow-table small{display:block;font-size:10px;font-weight:500;opacity:.6}
+.ow-list{list-style:none;margin:8px 0 0;padding:0}
+.ow-list li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid rgba(255,255,255,.08);font-size:13px}
+.ow-list li span{min-width:0;overflow-wrap:anywhere}
+.ow-list li b{flex:none}
+.ow-list small{display:block;font-size:11px;opacity:.6}
+.ow-list b[data-sign="up"]{color:#7fe8b5}
+.ow-list b[data-sign="down"]{color:#ff9aa6}
+.ow-people{display:flex;flex-direction:column;gap:8px}
+.ow-person{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:8px 12px;border-radius:14px;text-align:left;color:#fff;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1)}
+.ow-person img,.ow-ava{flex:none;width:36px;height:36px;border-radius:50%;object-fit:cover}
+.ow-ava{display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.1);font-size:14px}
+.ow-who{flex:1;min-width:0;display:flex;flex-direction:column;overflow-wrap:anywhere}
+.ow-who b{font-size:14px}
+.ow-who small{font-size:12px;opacity:.7}
+.ow-who .ow-reason{opacity:1;color:#ffd98a}

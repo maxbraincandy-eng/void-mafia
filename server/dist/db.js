@@ -2102,6 +2102,16 @@ export async function initializeDatabase() {
       (SELECT COUNT(*)::int FROM unnest(${[...LEVEL_THRESHOLDS]}::int[]) AS t(x) WHERE p.xp >= t.x))
     WHERE p.level_reward_paid IS NULL
   `;
+    // The owner's «დღის სტატისტიკა» and «ქოინების კონტროლი» (ownerStats.ts). One row per player per Tbilisi day they
+    // connected, and when that began being written; the indexes keep the two screens' windows cheap.
+    await sql `CREATE TABLE IF NOT EXISTS player_days (day TEXT NOT NULL, player_id TEXT NOT NULL, at BIGINT NOT NULL, PRIMARY KEY (day, player_id))`;
+    await sql `CREATE TABLE IF NOT EXISTS stats_since (id TEXT PRIMARY KEY, at BIGINT NOT NULL)`;
+    await sql `INSERT INTO stats_since (id, at) VALUES ('player_days', ${Date.now()}) ON CONFLICT (id) DO NOTHING`;
+    await sql `CREATE INDEX IF NOT EXISTS idx_coin_tx_created ON coin_transactions (created_at)`;
+    await sql `CREATE INDEX IF NOT EXISTS idx_coin_tx_player_created ON coin_transactions (player_id, created_at DESC)`;
+    await sql `CREATE INDEX IF NOT EXISTS idx_players_joined ON players (joined_at)`;
+    await sql `CREATE INDEX IF NOT EXISTS idx_game_history_ended ON game_history (ended_at)`;
+    await sql `CREATE INDEX IF NOT EXISTS idx_reports_created ON reports (created_at)`;
     // Verify connection
     const [{ cnt }] = await sql `SELECT COUNT(*) as cnt FROM players`;
     console.log(`[Database] connected successfully`);
