@@ -158,7 +158,7 @@ test('the party is written once, hosted by the first owner, and the banner tells
   assert.equal(Number(rows[0].event_at), Date.parse('2026-12-31T19:30:00Z'), '23:30 in Tbilisi');
   assert.equal(P.NY_PARTY.midnight, Date.parse('2026-12-31T20:00:00Z'));
   assert.equal((await S.eventSummary(at('2026-12-25T12:00:00'))).next?.id, P.NY_PARTY.id);
-  assert.equal((await S.eventSummary(at('2026-12-22T12:00:00'))).next, null);
+  assert.equal((await S.eventSummary(at('2026-12-22T12:00:00'))).next?.id, P.NY_PARTY.id, 'every scheduled meetup is counted, however far ahead');
   await assert.rejects(S.startEvent(OWNER, P.NY_PARTY.id, at('2026-12-28T12:00:00')), /23:30/, 'an early tap does not spend the night');
   // the owner cancels: it stays cancelled
   await S.cancelEvent(OWNER, P.NY_PARTY.id, false);
