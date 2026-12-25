@@ -1,12 +1,36 @@
 import { ok, err, } from './types/index.js';
 import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, leaveMatch, disconnectSocket, getState, startRound, beginRun, fireTrap, reportDeath, reportFinish, runOver, toDuel, swordHit, duelResult, endRound, resetToLobby, move, OVER_MS, } from './services/deathrunService.js';
+import { countsForRewards } from './services/tablePrivacy.js';
+import { awardRun } from './services/gameXp.js';
 import { registerPrivacy } from './lib/tablePrivacySockets.js';
 const ROOM = (id) => `deathrun:${id}`;
 const userId = (s) => s.data.profileId ?? s.id;
+/*
+ * XP, once a round. Deaths and finishes are reported by the phones, so it is paid like the other phone-reported games
+ * (gameXp: the hourly limit), and only for a round that was really run: an open room, half a minute on the course,
+ * two or more of those who started it still here.
+ */
+const ROUND_MIN_MS = 30000;
+const paidRounds = new WeakMap();
+function payRound(m) {
+    if (m.status !== 'over' || paidRounds.get(m) === m.round)
+        return;
+    paidRounds.set(m, m.round);
+    if (!countsForRewards(m) || !m.startedAt || Date.now() - m.startedAt < ROUND_MIN_MS)
+        return;
+    const here = m.players.filter(p => p.connected && m.roster?.includes(p.userId));
+    if (new Set(here.map(p => p.userId)).size < 2)
+        return;
+    for (const p of here) {
+        const won = m.lastWinner === 'death' ? p.role === 'death' : p.role === 'runner' && p.alive;
+        void awardRun({ userId: p.userId, game: 'deathrun', outcome: won ? 'win' : 'played', ref: `dr:${m.id}:${m.startedAt}:${m.round}` });
+    }
+}
 function broadcast(io, matchId) {
     const m = getMatch(matchId);
     if (!m)
         return;
+    payRound(m);
     io.to(ROOM(matchId)).emit('deathrun:state', getState(m));
 }
 function broadcastList(io) {

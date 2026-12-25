@@ -159,8 +159,11 @@ export function pendingKingXp(byGame, done) {
         .map(([game, v]) => ({ game, points: Math.floor(num(v) - num(done[game])) }))
         .filter(x => x.points > 0);
 }
-/** Pays one player's unconverted King points as XP. Claim and payment are one transaction. Returns the XP paid. */
-export async function convertKingXp(userId) {
+/**
+ * Pays one player's unconverted King points as XP. Claim and payment are one transaction. Returns the XP paid.
+ * `pay: false` (the start-up backfill): levels reached this way bring no coins.
+ */
+export async function convertKingXp(userId, opts = {}) {
     await ensureSchema();
     const out = await sql.begin(async (tx) => {
         const none = { xp: 0, res: null };
@@ -178,7 +181,7 @@ export async function convertKingXp(userId) {
         for (const p of pending)
             done[p.game] = num(done[p.game]) + p.points;
         await tx `UPDATE king_points SET xp_done = ${JSON.stringify(done)} WHERE player_id = ${userId} AND season = 'all'`;
-        const res = await grantInTx(tx, userId, pending.map(p => ({ source: p.game, amount: p.points * XP_PER_KING_POINT, reason: 'king' })));
+        const res = await grantInTx(tx, userId, pending.map(p => ({ source: p.game, amount: p.points * XP_PER_KING_POINT, reason: 'king' })), opts);
         return { xp: pending.reduce((n, p) => n + p.points, 0) * XP_PER_KING_POINT, res };
     });
     if (out.res)
@@ -193,8 +196,9 @@ export async function backfillKingXp() {
     for (const r of rows) {
         if (pendingKingXp(parseJson(r.by_game), parseJson(r.xp_done)).length === 0)
             continue;
+        // Old points turned into XP: a backfill never pays level coins.
         try {
-            const got = await convertKingXp(String(r.player_id));
+            const got = await convertKingXp(String(r.player_id), { pay: false });
             if (got > 0) {
                 players++;
                 xp += got;

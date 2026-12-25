@@ -52,7 +52,23 @@ export interface TableServiceDeps {
     isBot?: (playerId: string) => boolean;
     /** How long a bot appears to think. Short in tests, human-paced in production. */
     botThinkMs?: number;
+    /** A player has really played a stretch of hands (XP_BLOCK): a cash table has no end of game to reward at. */
+    played?: (e: {
+        playerId: string;
+        tableId: string;
+        handId: string;
+        won: boolean;
+    }) => void;
 }
+/**
+ * One stretch of play: this many hands dealt to them over at least this long, this many decisions of their own
+ * (the clock's folds do not count), at an open table with another person and no bot. Won = chips up over it.
+ */
+export declare const XP_BLOCK: {
+    readonly hands: 10;
+    readonly ms: number;
+    readonly actions: 5;
+};
 /** Bounds a host may not exceed. A table is a game setting, not a free-form form. */
 export declare const LIMITS: {
     readonly maxSeats: {
@@ -94,6 +110,9 @@ export declare class PokerTableService {
     private readonly newCode;
     private readonly isBot;
     private readonly botThinkMs;
+    private readonly played;
+    /** `tableId:playerId` → the stretch being played. */
+    private blocks;
     constructor(deps: TableServiceDeps);
     listTables(): TableSummary[];
     getTable(tableId: string): PokerTable | null;
@@ -186,6 +205,9 @@ export declare class PokerTableService {
     private runEngine;
     private afterEngine;
     private settle;
+    private block;
+    /** After a hand: who has now played a stretch. A private table or a bot at it throws the stretch away. */
+    private countHand;
     private buildHistory;
     /**
      * A bot's turn.

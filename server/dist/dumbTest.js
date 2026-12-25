@@ -13,8 +13,12 @@
 import { ok, err, } from './types/index.js';
 import { drawTest, publicOf, QUESTIONS_PER_TEST, CATEGORIES, asCategory } from './services/dumbBank.js';
 import { submitAttempt, getLeaderboard, getStatus, getCategoryBests, } from './services/dumbService.js';
+import { awardRun } from './services/gameXp.js';
+const DUMB_MIN_MS = 30000;
 export function registerDumbHandlers(_io, socket) {
     const uid = () => String(socket.data.profileId ?? socket.id);
+    /** When the test on the screen was handed out: XP needs a real run behind it (one award each). */
+    let startedAt = 0;
     /**
      * The picker's contents.
      *
@@ -46,6 +50,7 @@ export function registerDumbHandlers(_io, socket) {
             const category = asCategory(payload?.category);
             const status = await getStatus(uid(), category);
             const test = drawTest(status.lastQuestionIds, category);
+            startedAt = Date.now();
             ack(ok({
                 questions: test.map(publicOf),
                 total: test.length,
@@ -70,7 +75,14 @@ export function registerDumbHandlers(_io, socket) {
                 questionId: String(a?.questionId ?? ''),
                 optionId: a?.optionId == null ? null : String(a.optionId),
             }));
-            cb(ok(await submitAttempt(uid(), answers, Number(data?.durationMs ?? 0))));
+            const result = await submitAttempt(uid(), answers, Number(data?.durationMs ?? 0));
+            const began = startedAt;
+            startedAt = 0;
+            cb(ok(result));
+            const answered = result.breakdown.filter(b => b.chosen !== null).length;
+            if (began && Date.now() - began >= DUMB_MIN_MS && answered >= QUESTIONS_PER_TEST * 0.7) {
+                await awardRun({ userId: uid(), game: 'dumbtest', outcome: result.correct >= result.total * 0.75 ? 'win' : 'played', ref: `dumb:${result.id}` });
+            }
         }
         catch (e) {
             cb(err(e?.message ?? 'ვერ შეფასდა'));

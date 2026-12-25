@@ -1,5 +1,7 @@
 import { ok, err, } from './types/index.js';
 import { getProfile, tap, merge, evolve, openChest, claimSocial, buyUpgrade, catalog, leaderboard, shopState, buyChest, buyEnergy, } from './services/mergeService.js';
+import { awardRun } from './services/gameXp.js';
+const MERGES_PER_XP = 50;
 const isErr = (r) => !!r && typeof r === 'object' && 'error' in r;
 export function registerMergeHandlers(_io, socket) {
     const uid = () => socket.data.profileId ?? '';
@@ -45,6 +47,10 @@ export function registerMergeHandlers(_io, socket) {
             if (isErr(r))
                 return cb(err(r.error));
             cb(ok(r));
+            // An endless game has no end to pay at: every 50th merge counts as having played.
+            const bucket = Math.floor(r.profile.merges / MERGES_PER_XP);
+            if (bucket > Math.floor((r.profile.merges - r.made) / MERGES_PER_XP))
+                await awardRun({ userId: id, game: 'mergeevo', outcome: 'played', ref: `merge:m:${bucket}` });
         }
         catch (e) {
             cb(err(e.message));
@@ -59,6 +65,8 @@ export function registerMergeHandlers(_io, socket) {
             if (isErr(r))
                 return cb(err(r.error));
             cb(ok(r));
+            // A new stage is the win, once per stage.
+            await awardRun({ userId: id, game: 'mergeevo', outcome: 'win', ref: `merge:stage:${r.stage}` });
         }
         catch (e) {
             cb(err(e.message));

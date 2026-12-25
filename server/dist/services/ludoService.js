@@ -180,6 +180,7 @@ export function startMatch(matchId, socketId) {
     if (playerCount < 2)
         throw new Error('Need at least 2 players to start.');
     match.status = 'active';
+    match.startedAt = Date.now();
     match.playerOrder = buildPlayerOrder(match.players);
     return match;
 }
@@ -360,6 +361,7 @@ export function doRematch(matchId, socketId) {
         chat: [],
         spectatorSocketIds: [...old.spectatorSocketIds],
         createdAt: Date.now(),
+        startedAt: Date.now(),
     };
     matchStore.set(nm.id, nm);
     for (const color of activePlayers) {

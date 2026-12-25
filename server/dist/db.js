@@ -1,4 +1,5 @@
 import postgres from 'postgres';
+import { LEVEL_THRESHOLDS, FIRST_REWARD_LEVEL } from './services/levels.js';
 // ── Connection ──────────────────────────────────────────────────────────
 // Railway PostgreSQL plugin can inject the URL under several variable names.
 // DATABASE_PRIVATE_URL is the internal-network URL (preferred for Railway).
@@ -369,15 +370,17 @@ export async function initializeDatabase() {
       PRIMARY KEY (message_id, reactor_id)
     )
   `;
-    // Backfill public_id for rows that don't have one yet (earliest player = #1).
+    // Backfill public_id for rows that don't have one yet: after the highest number already given (on a fresh
+    // database, earliest player = #1). Numbering from 1 again collided with the unique index and stopped start-up.
     await sql `
     UPDATE players p
-    SET public_id = sub.rn
+    SET public_id = sub.base + sub.rn
     FROM (
-      SELECT id, ROW_NUMBER() OVER (ORDER BY joined_at ASC) AS rn
+      SELECT id, ROW_NUMBER() OVER (ORDER BY joined_at ASC, id ASC) AS rn,
+             (SELECT COALESCE(MAX(public_id), 0) FROM players) AS base
       FROM players WHERE public_id IS NULL
     ) sub
-    WHERE p.id = sub.id
+    WHERE p.id = sub.id AND p.public_id IS NULL
   `;
     await sql `
     CREATE UNIQUE INDEX IF NOT EXISTS idx_players_public_id ON players(public_id)
@@ -2086,6 +2089,18 @@ export async function initializeDatabase() {
       granted_at BIGINT NOT NULL,
       PRIMARY KEY (user_id, source, ref)
     )
+  `;
+    /*
+     * Level coins (xpCore.ts): `level_reward_paid` is the highest level that is settled. A player who was here before
+     * coins existed is marked with the level they already hold — those levels are never paid. Only rows with no mark
+     * are touched, so it is written once per player; nobody gets a coin from it.
+     */
+    await sql `ALTER TABLE players ADD COLUMN IF NOT EXISTS level_reward_paid INTEGER`;
+    await sql `
+    UPDATE players p
+    SET level_reward_paid = GREATEST(${FIRST_REWARD_LEVEL - 1}::int, p.level,
+      (SELECT COUNT(*)::int FROM unnest(${[...LEVEL_THRESHOLDS]}::int[]) AS t(x) WHERE p.xp >= t.x))
+    WHERE p.level_reward_paid IS NULL
   `;
     // Verify connection
     const [{ cnt }] = await sql `SELECT COUNT(*) as cnt FROM players`;

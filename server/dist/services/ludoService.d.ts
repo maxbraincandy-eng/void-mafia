@@ -55,6 +55,9 @@ export interface LudoMatch {
     chat: LudoChatMsg[];
     spectatorSocketIds: string[];
     createdAt: number;
+    /** When the dice started rolling, and the moves made since: a game given up at once pays no XP. */
+    startedAt?: number;
+    moves?: number;
 }
 export declare function createMatch(player: {
     socketId: string;

@@ -90,8 +90,13 @@ export declare function pendingKingXp(byGame: Record<string, number>, done: Reco
     game: string;
     points: number;
 }>;
-/** Pays one player's unconverted King points as XP. Claim and payment are one transaction. Returns the XP paid. */
-export declare function convertKingXp(userId: string): Promise<number>;
+/**
+ * Pays one player's unconverted King points as XP. Claim and payment are one transaction. Returns the XP paid.
+ * `pay: false` (the start-up backfill): levels reached this way bring no coins.
+ */
+export declare function convertKingXp(userId: string, opts?: {
+    pay?: boolean;
+}): Promise<number>;
 /** Start-up: turns all the King points collected so far into XP, once. Safe to run again. */
 export declare function backfillKingXp(): Promise<{
     players: number;

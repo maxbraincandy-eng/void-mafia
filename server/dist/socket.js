@@ -59,6 +59,8 @@ import { registerWatchPartyHandlers, handleWatchPartyDisconnect } from './watchP
 import { registerIQHandlers } from './iq.js';
 import { registerDumbHandlers } from './dumbTest.js';
 import { registerWordHandlers } from './word.js';
+import { registerSoloXpHandlers } from './soloXp.js';
+import { earnsXp } from './services/levels.js';
 import { registerTrickOrTreatHandlers } from './trickOrTreat.js';
 import { registerWhoSaidHandlers } from './whoSaid.js';
 import { registerMaxPuzzleHandlers } from './maxpuzzle.js';
@@ -1750,53 +1752,56 @@ async function emitGameOver(io, room) {
             const won = isWinner(room, p);
             if (decided)
                 await addGameResult(p.profileId, won);
-            // Award XP
-            try {
-                const roundsAlive = Math.min(room.day, 10);
-                let xpAmount = won ? 150 : 50;
-                xpAmount += Math.min(roundsAlive * 5, 50);
-                // Check daily quests (3 simultaneous)
-                const { totalBonus, anyCompleted } = await checkAndAwardChallenges(p.profileId, won, p.role, room.day, p.team);
-                const challengeCompleted = anyCompleted;
-                const challengeBonus = totalBonus;
-                xpAmount += challengeBonus;
-                // XP Booster perk: double this game's level-XP if the player has boost
-                // games left. Consumed exactly once here — the single level-XP award
-                // site — so one game burns one boost. (Elo/season rating is untouched:
-                // this is account level-XP only, so the ranked ladder stays fair.)
-                let xpBoosted = false;
+            // Award XP — not to somebody who walked out on the first day, alive, and never came back.
+            if (p.isConnected || (p.quitDay ?? Infinity) > 1)
                 try {
-                    xpBoosted = await consumeXpBoost(p.profileId);
-                }
-                catch { /* non-fatal */ }
-                if (xpBoosted)
-                    xpAmount *= 2;
-                const xpResult = await award({
-                    userId: p.profileId, source: 'mafia', amount: xpAmount,
-                    reason: xpBoosted ? 'game+boost' : 'game',
-                });
-                if (p.socketId) {
-                    io.to(p.socketId).emit('xp:gained', {
-                        amount: xpAmount,
-                        newXP: xpResult.newXP,
-                        newLevel: xpResult.newLevel,
-                        leveledUp: xpResult.leveledUp,
-                        challengeCompleted,
-                        challengeBonus,
-                        xpBoosted,
-                    });
-                }
-                // Pet XP from game completion
-                try {
-                    const petXpAmount = won ? 15 : 5;
-                    const petResult = await addPetXp(p.profileId, petXpAmount);
-                    if (p.socketId) {
-                        io.to(p.socketId).emit('pet:xp_gained', { amount: petXpAmount, ...petResult.data, leveled: petResult.leveled });
+                    const roundsAlive = Math.min(room.day, 10);
+                    let xpAmount = won ? 150 : 50;
+                    xpAmount += Math.min(roundsAlive * 5, 50);
+                    // Check daily quests (3 simultaneous)
+                    const { totalBonus, anyCompleted } = await checkAndAwardChallenges(p.profileId, won, p.role, room.day, p.team);
+                    const challengeCompleted = anyCompleted;
+                    const challengeBonus = totalBonus;
+                    xpAmount += challengeBonus;
+                    // XP Booster perk: double this game's level-XP if the player has boost
+                    // games left. Consumed exactly once here — the single level-XP award
+                    // site — so one game burns one boost. (Elo/season rating is untouched:
+                    // this is account level-XP only, so the ranked ladder stays fair.)
+                    let xpBoosted = false;
+                    if (earnsXp(p.profileId)) {
+                        try {
+                            xpBoosted = await consumeXpBoost(p.profileId);
+                        }
+                        catch { /* non-fatal */ }
                     }
+                    if (xpBoosted)
+                        xpAmount *= 2;
+                    const xpResult = await award({
+                        userId: p.profileId, source: 'mafia', amount: xpAmount,
+                        reason: xpBoosted ? 'game+boost' : 'game',
+                    });
+                    if (p.socketId && xpResult.awarded) {
+                        io.to(p.socketId).emit('xp:gained', {
+                            amount: xpAmount,
+                            newXP: xpResult.newXP,
+                            newLevel: xpResult.newLevel,
+                            leveledUp: xpResult.leveledUp,
+                            challengeCompleted,
+                            challengeBonus,
+                            xpBoosted,
+                        });
+                    }
+                    // Pet XP from game completion
+                    try {
+                        const petXpAmount = won ? 15 : 5;
+                        const petResult = await addPetXp(p.profileId, petXpAmount);
+                        if (p.socketId) {
+                            io.to(p.socketId).emit('pet:xp_gained', { amount: petXpAmount, ...petResult.data, leveled: petResult.leveled });
+                        }
+                    }
+                    catch { /* non-fatal */ }
                 }
                 catch { /* non-fatal */ }
-            }
-            catch { /* non-fatal */ }
             // Halloween: finishing a game this season unlocks the frame, once.
             // Announced through the achievement toast, together with any real
             // achievements — two separate emits would have the second replace the first.
@@ -10319,6 +10324,7 @@ export function attachSocketHandlers(io) {
         registerIQHandlers(io, socket);
         registerDumbHandlers(io, socket);
         registerWordHandlers(io, socket);
+        registerSoloXpHandlers(socket);
         registerTrickOrTreatHandlers(io, socket);
         registerWhoSaidHandlers(io, socket);
         // ── ბატონი მაქსის თავსატეხი ──────────────────────────────────────
@@ -12136,6 +12142,7 @@ function handlePlayerLeave(io, socket, roomId, playerId, explicit = false) {
         if (wasHost) {
             // During a game — keep the player's slot; the room lives on and the role passes to someone else.
             player.isConnected = false;
+            player.quitDay = player.isAlive ? room.day : undefined;
             player.socketId = '';
             spectateQueues.delete(roomId);
             if (explicit) {
@@ -12169,6 +12176,7 @@ function handlePlayerLeave(io, socket, roomId, playerId, explicit = false) {
         else {
             // Mid-game disconnect or non-game_over explicit leave — keep slot for reconnect.
             player.isConnected = false;
+            player.quitDay = player.isAlive ? room.day : undefined;
             player.socketId = '';
             if (!(player.isSpectator && player.invisibleSpectator))
                 broadcastSystemMsg(io, room, `${shown(player)} disconnected.`);

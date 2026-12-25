@@ -28,6 +28,9 @@ export interface CheckersMatch {
     capturedByBlack: number;
     winnerColor: PieceColor | null;
     createdAt: number;
+    /** When the second player sat down, and the moves made since: a game given up at once pays no XP. */
+    startedAt?: number;
+    moves?: number;
     updatedAt: number;
     settings: {
         forcedCapture: boolean;

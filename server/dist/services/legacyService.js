@@ -30,7 +30,8 @@
  * arrives with the event.
  */
 import { sql } from '../db.js';
-import { addXP, checkLevelCosmetics, LEVEL_THRESHOLDS, MAX_LEVEL, getLevel } from './playerService.js';
+import { LEVEL_THRESHOLDS, MAX_LEVEL, getLevel, earnsXp } from './levels.js';
+import { applyXp, afterXp } from './xpCore.js';
 /**
  * Everything that can earn XP.
  *
@@ -55,6 +56,21 @@ export const SOURCES = [
     { id: 'lies', label: 'ტყუილები', emoji: '🎭', color: '#a855f7', kind: 'game' },
     { id: 'spyfall', label: 'ჯაშუში', emoji: '🕵️', color: '#ff5d6c', kind: 'game' },
     { id: 'whosaid', label: 'ვინ თქვა?', emoji: '🎙', color: '#a855f7', kind: 'game' },
+    { id: 'sensei', label: 'სენსეის კუჭები', emoji: '🥟', color: '#ffb02e', kind: 'game' },
+    { id: 'deathrun', label: 'დეზრანი', emoji: '🏃', color: '#f97316', kind: 'game' },
+    { id: 'skittles', label: 'სკიტლსი', emoji: '🍬', color: '#ff4d5e', kind: 'game' },
+    { id: 'noir', label: 'ნუარი', emoji: '🌃', color: '#ff2d55', kind: 'game' },
+    { id: 'ganab', label: 'განაბი', emoji: '👑', color: '#d9a24a', kind: 'game' },
+    { id: 'maxpuzzle', label: 'მაქსის თავსატეხი', emoji: '🧩', color: '#d9b45a', kind: 'game' },
+    { id: 'philotest', label: 'პიროვნების ტესტი', emoji: '🧙', color: '#8b5cff', kind: 'game' },
+    { id: 'aristocracy', label: 'არისტოკრატია', emoji: '🎓', color: '#e8cf7a', kind: 'game' },
+    { id: 'dilemmas', label: 'დილემები', emoji: '⚖️', color: '#7c9cff', kind: 'game' },
+    { id: 'philosophy', label: 'ფილოსოფიური ცდები', emoji: '🦉', color: '#a88cff', kind: 'game' },
+    { id: 'word', label: 'სიტყვა', emoji: '🔤', color: '#4dd48a', kind: 'game' },
+    { id: 'dumbtest', label: 'დებილების ტესტი', emoji: '🤪', color: '#c46bff', kind: 'game' },
+    { id: 'voidiq', label: 'VOID IQ', emoji: '🧠', color: '#4fb8ff', kind: 'game' },
+    { id: 'trickortreat', label: 'ტკბილეული თუ ხრიკი', emoji: '🎃', color: '#ff8c26', kind: 'game' },
+    { id: 'mergeevo', label: 'Merge Evolution', emoji: '🧬', color: '#4dd4c4', kind: 'game' },
     // Games of the King ranking: their XP is converted from King points (kingStats.convertKingXp).
     { id: 'lk', label: 'ლუდო კინგი', emoji: '🎲', color: '#ffb020', kind: 'game' },
     { id: 'trust', label: 'ნდობა თუ ღალატი', emoji: '🤝', color: '#4fd1a5', kind: 'game' },
@@ -88,9 +104,8 @@ export function sourceMeta(id) {
 /**
  * Grant XP and record where it came from.
  *
- * This is `addXP` plus the ledger row, and it is the only function games should
- * call from now on. `addXP` still exists and still works — the older call sites
- * were switched over rather than duplicated, so there is one path, not two.
+ * The XP (xpCore.applyXp, which also pays level coins) plus the ledger row, in one
+ * transaction. It is the only function games should call from now on.
  *
  * Never throws. XP is a reward, and a reward that can fail a game's end-of-hand
  * cleanup is a worse bug than a missing reward — every existing caller already
@@ -100,42 +115,40 @@ export function sourceMeta(id) {
 export async function award(ev) {
     const nil = { awarded: false, newXP: 0, newLevel: 1, leveledUp: false };
     const amount = Math.round(Number(ev.amount) || 0);
-    if (!ev.userId || !ev.source || amount === 0)
+    if (!ev.userId || !ev.source || amount === 0 || !earnsXp(ev.userId))
         return nil;
     try {
-        /*
-         * The player has to exist before anything is written.
-         *
-         * `addXP` answers a missing row with zeros instead of throwing, so without
-         * this the ledger collected rows for accounts that were never there — and
-         * the breakdown would then show XP that is not in `players.xp`, which is
-         * the one invariant this whole design rests on.
-         *
-         * It also has to come before the grant is claimed. Claiming first burns the
-         * ref on a player who got nothing, and a later legitimate retry is refused
-         * for a grant that never happened.
-         */
-        const [exists] = await sql `SELECT 1 FROM players WHERE id = ${ev.userId}`;
-        if (!exists)
-            return nil;
-        if (ev.ref) {
-            // Claim the grant first. On a duplicate the insert affects nothing and
-            // the XP is not given — which is what makes a backfill safe to re-run.
-            const claimed = await sql `
-        INSERT INTO legacy_xp_grants (user_id, source, ref, granted_at)
-        VALUES (${ev.userId}, ${ev.source}, ${ev.ref}, ${Date.now()})
-        ON CONFLICT DO NOTHING
-        RETURNING ref
+        const change = await sql.begin(async (tx) => {
+            /*
+             * The player has to exist before anything is written — and before the grant is claimed: claiming first
+             * burns the ref on a player who got nothing. The row is locked, so two awards take turns.
+             */
+            const [exists] = await tx `SELECT 1 FROM players WHERE id = ${ev.userId} FOR UPDATE`;
+            if (!exists)
+                return null;
+            if (ev.ref) {
+                // Claim the grant first. On a duplicate the insert affects nothing and
+                // the XP is not given — which is what makes a backfill safe to re-run.
+                const claimed = await tx `
+          INSERT INTO legacy_xp_grants (user_id, source, ref, granted_at)
+          VALUES (${ev.userId}, ${ev.source}, ${ev.ref}, ${Date.now()})
+          ON CONFLICT DO NOTHING
+          RETURNING ref
+        `;
+                if (claimed.length === 0)
+                    return null;
+            }
+            const res = await applyXp(tx, ev.userId, amount);
+            await tx `
+        INSERT INTO legacy_xp_events (user_id, source, amount, reason, created_at)
+        VALUES (${ev.userId}, ${ev.source}, ${amount}, ${String(ev.reason ?? '').slice(0, 60)}, ${Date.now()})
       `;
-            if (claimed.length === 0)
-                return nil;
-        }
-        const res = await addXP(ev.userId, amount);
-        await sql `
-      INSERT INTO legacy_xp_events (user_id, source, amount, reason, created_at)
-      VALUES (${ev.userId}, ${ev.source}, ${amount}, ${String(ev.reason ?? '').slice(0, 60)}, ${Date.now()})
-    `;
-        return { awarded: true, ...res };
+            return res;
+        });
+        if (!change)
+            return nil;
+        await afterXp(change);
+        return { awarded: true, newXP: change.newXP, newLevel: change.newLevel, leveledUp: change.leveledUp };
     }
     catch {
         return nil;
@@ -144,34 +157,30 @@ export async function award(ev) {
 // ── Granting inside somebody else's transaction ───────────────────────────────
 /**
  * `award`, for a caller that has to claim something and pay for it atomically (the King-points conversion):
- * the XP, the level and the ledger rows commit with the claim or not at all. The level never goes down.
- * Call `afterGrant` once the transaction has committed, for the level cosmetics.
+ * the XP, the level, its coins and the ledger rows commit with the claim or not at all.
+ * Call `afterGrant` once the transaction has committed. `pay: false` is for a backfill: no level coins (xpCore.ts).
  */
-export async function grantInTx(tx, userId, entries) {
+export async function grantInTx(tx, userId, entries, opts = {}) {
     const nil = { awarded: false, newXP: 0, newLevel: 1, leveledUp: false };
     const list = entries.filter(e => Number.isFinite(e.amount) && e.amount > 0);
     const total = list.reduce((n, e) => n + Math.round(e.amount), 0);
     if (!userId || total <= 0)
         return nil;
-    const [p] = await tx `SELECT xp, level FROM players WHERE id = ${userId} FOR UPDATE`;
-    if (!p)
+    const change = await applyXp(tx, userId, total, opts);
+    if (!change)
         return nil;
-    const oldLevel = Number(p.level ?? 1);
-    const newXP = Number(p.xp ?? 0) + total;
-    const newLevel = Math.max(oldLevel, getLevel(newXP));
-    await tx `UPDATE players SET xp = ${newXP}, level = ${newLevel} WHERE id = ${userId}`;
     for (const e of list) {
         await tx `
       INSERT INTO legacy_xp_events (user_id, source, amount, reason, created_at)
       VALUES (${userId}, ${e.source}, ${Math.round(e.amount)}, ${e.reason.slice(0, 60)}, ${Date.now()})
     `;
     }
-    return { awarded: true, newXP, newLevel, leveledUp: newLevel > oldLevel };
+    return { awarded: true, newXP: change.newXP, newLevel: change.newLevel, leveledUp: change.leveledUp, change };
 }
-/** Cosmetic unlocks follow a level-up and are not part of the payment: a failure here undoes nothing. */
-export async function afterGrant(userId, res) {
-    if (res.awarded && res.leveledUp)
-        await checkLevelCosmetics(userId, res.newLevel).catch(() => { });
+/** Level cosmetics and the coin notice: after the commit, and never able to undo the payment. */
+export async function afterGrant(_userId, res) {
+    if (res.awarded)
+        await afterXp(res.change ?? null);
 }
 export const AURA_TIERS = [
     { tier: 'bronze', minLevel: 10, label: 'ბრინჯაო', color: '#cd7f32' },

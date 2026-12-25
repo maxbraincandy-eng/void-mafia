@@ -29,6 +29,7 @@
  * only the game itself knows what a win is worth in its own terms — the amount
  * arrives with the event.
  */
+import { type XpChange } from './xpCore.js';
 export interface LegacySource {
     /** Stored in the ledger. Never change one that is already in the table. */
     id: string;
@@ -68,13 +69,14 @@ export interface AwardResult {
     newXP: number;
     newLevel: number;
     leveledUp: boolean;
+    /** For `afterGrant`: what was written, level coins included. */
+    change?: XpChange;
 }
 /**
  * Grant XP and record where it came from.
  *
- * This is `addXP` plus the ledger row, and it is the only function games should
- * call from now on. `addXP` still exists and still works — the older call sites
- * were switched over rather than duplicated, so there is one path, not two.
+ * The XP (xpCore.applyXp, which also pays level coins) plus the ledger row, in one
+ * transaction. It is the only function games should call from now on.
  *
  * Never throws. XP is a reward, and a reward that can fail a game's end-of-hand
  * cleanup is a worse bug than a missing reward — every existing caller already
@@ -84,16 +86,18 @@ export interface AwardResult {
 export declare function award(ev: LegacyXPEvent): Promise<AwardResult>;
 /**
  * `award`, for a caller that has to claim something and pay for it atomically (the King-points conversion):
- * the XP, the level and the ledger rows commit with the claim or not at all. The level never goes down.
- * Call `afterGrant` once the transaction has committed, for the level cosmetics.
+ * the XP, the level, its coins and the ledger rows commit with the claim or not at all.
+ * Call `afterGrant` once the transaction has committed. `pay: false` is for a backfill: no level coins (xpCore.ts).
  */
 export declare function grantInTx(tx: any, userId: string, entries: Array<{
     source: string;
     amount: number;
     reason: string;
-}>): Promise<AwardResult>;
-/** Cosmetic unlocks follow a level-up and are not part of the payment: a failure here undoes nothing. */
-export declare function afterGrant(userId: string, res: AwardResult): Promise<void>;
+}>, opts?: {
+    pay?: boolean;
+}): Promise<AwardResult>;
+/** Level cosmetics and the coin notice: after the commit, and never able to undo the payment. */
+export declare function afterGrant(_userId: string, res: AwardResult): Promise<void>;
 export interface SourceBreakdown {
     source: string;
     label: string;

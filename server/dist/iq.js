@@ -2,6 +2,8 @@ import { ok, err, } from './types/index.js';
 import { assembleTest, totalQuestions } from './services/iqBank.js';
 import { scoreTest } from './services/iqScoring.js';
 import { cooldownRemaining, recordAttempt, getLeaderboard, getMyStatus, getPublicProfile, isModerator, modRemoveUser, IQ_COOLDOWN_MS, } from './services/iqService.js';
+import { awardRun } from './services/gameXp.js';
+const IQ_MIN_MS = 120000;
 function userId(socket) { return socket.data.profileId ?? socket.id; }
 const DISCLAIMER = 'ეს ონლაინ შეფასება იძლევა კოგნიტური შესაძლებლობების სავარაუდო შეფასებას ლოგიკის, ' +
     'პატერნების ამოცნობის, რიცხვითი, სივრცითი და ვერბალური ამოცანების საფუძველზე. ' +
@@ -9,6 +11,8 @@ const DISCLAIMER = 'ეს ონლაინ შეფასება იძლ
 const VALID_SCOPES = ['all', 'global', 'weekly', 'monthly', 'friends', 'clan'];
 export function registerIQHandlers(io, socket) {
     const uid = () => userId(socket);
+    /** When the test was handed out: XP needs a real sitting behind it. */
+    let startedAt = 0;
     // Begin a test — gated by the retake cooldown (moderators exempt).
     socket.on('iq:start', async (cb) => {
         try {
@@ -19,6 +23,7 @@ export function registerIQHandlers(io, socket) {
                 return cb(ok({ available: false, retakeInMs: remaining, cooldownMs: IQ_COOLDOWN_MS, disclaimer: DISCLAIMER }));
             }
             const test = assembleTest();
+            startedAt = Date.now();
             cb(ok({ available: true, test, total: test.length, disclaimer: DISCLAIMER }));
         }
         catch (e) {
@@ -47,6 +52,11 @@ export function registerIQHandlers(io, socket) {
             const result = scoreTest(answers, meta);
             const { id: attemptId, isHighest, rank } = await recordAttempt(id, result);
             cb(ok({ attemptId, isHighest, rank, disclaimer: DISCLAIMER, ...result }));
+            const began = startedAt;
+            startedAt = 0;
+            if (began && Date.now() - began >= IQ_MIN_MS && result.answered >= result.total * 0.7) {
+                await awardRun({ userId: id, game: 'voidiq', outcome: result.verified ? 'win' : 'played', ref: `iq:${attemptId}` });
+            }
         }
         catch (e) {
             cb(err(e.message));

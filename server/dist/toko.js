@@ -11,12 +11,14 @@
 import { trackCompletion } from './services/gameProgressService.js';
 import { KING_ADAPTERS } from './services/kingAdapters.js';
 import { ok, err, } from './types/index.js';
-import { createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, startMatch, applyCasts, allFinished, closesAt, live, finalize, rematch, emote, resumeForUser, disconnectSocket, stateFor, resumeInfo, tableOf, soloStart, soloFinish, soloCounts, fishOf, dailySeed, ENGINE, allMatches } from './services/tokoService.js';
+import { createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, startMatch, applyCasts, allFinished, closesAt, live, finalize, rematch, emote, resumeForUser, disconnectSocket, stateFor, resumeInfo, tableOf, soloStart, soloFinish, soloCounts, MIN_PLAYED_THROWS, fishOf, dailySeed, ENGINE, allMatches } from './services/tokoService.js';
 import { recordRound, recordDaily, getMine, getBoard, getGhost } from './services/tokoStats.js';
 import { emitToPlayers } from './lib/liveSocket.js';
 import { registerTableExtras, whoIsProfile } from './lib/tableSockets.js';
 import { findSocketByProfile, getPlayer } from './services/playerService.js';
 import { sendPushToUser } from './pushService.js';
+import { awardRun } from './services/gameXp.js';
+const TOKO_XP_WIN_SCORE = 10000;
 const ROOM = (id) => `toko:${id}`;
 /** The watchers' own socket room: they are sent every player's throws, as they are made, to show a round being played — the players are not. */
 const WROOM = (id) => `toko:${id}:w`;
@@ -261,6 +263,11 @@ export function registerTokoHandlers(io, socket) {
             }
         }
         ack(ok({ tally, score: tally.score, counted, saved: saved(), newBest, previousBest, daily, stats, ghost }));
+        // Account XP: the server replayed the round (a whole one, or it is refused as early). Beating the record being
+        // raced, or a really good net, is the win.
+        if (saved() && counted && tally.throws >= MIN_PLAYED_THROWS) {
+            await awardRun({ userId: uid(), game: 'toko', outcome: ghost?.beat || tally.score >= TOKO_XP_WIN_SCORE ? 'win' : 'played', ref: `toko:${String(d.runId)}` });
+        }
     });
     // ── Rooms ────────────────────────────────────────────────────────────────────
     on('list', (_d, ack) => ack(ok(listMatches())));

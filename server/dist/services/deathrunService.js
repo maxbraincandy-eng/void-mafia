@@ -14,7 +14,7 @@
  * 3h auto-GC.
  */
 import { randomBytes } from 'crypto';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, gameStarts } from './tablePrivacy.js';
 const MIN_PLAYERS = 2;
 export const COUNTDOWN_MS = 5000;
 export const ROUND_MS = 240000; // 4 minutes to run the temple
@@ -70,7 +70,7 @@ export function createMatch(hostId, socketId, nickname, opts) {
     };
     matches.set(id, m);
     playerMatch.set(hostId, id);
-    setTimeout(() => matches.delete(id), 3 * 60 * 60 * 1000);
+    setTimeout(() => matches.delete(id), 3 * 60 * 60 * 1000).unref?.(); // reaping a room is no reason for the process to stay up
     return m;
 }
 export function getMatch(id) { return matches.get(id) ?? null; }
@@ -171,6 +171,9 @@ export function startRound(m) {
     if (active.length < MIN_PLAYERS)
         return false;
     m.round++;
+    gameStarts(m);
+    m.startedAt = 0;
+    m.roster = active.map(p => p.userId);
     m.status = 'countdown';
     m.phaseEndsAt = Date.now() + COUNTDOWN_MS;
     m.trapCooldown = {};

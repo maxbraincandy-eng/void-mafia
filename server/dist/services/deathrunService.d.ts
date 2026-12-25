@@ -45,6 +45,8 @@ export interface DrMatch {
     /** epoch ms the current phase ends (0 = no deadline) */
     phaseEndsAt: number;
     startedAt: number;
+    /** Who was there when this round began. */
+    roster?: string[];
     /** trapId → epoch ms it may next be fired */
     trapCooldown: Record<string, number>;
     /** trapId → epoch ms it last fired (clients replay from here) */

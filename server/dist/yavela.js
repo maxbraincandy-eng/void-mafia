@@ -18,6 +18,8 @@ import { pointsOf } from './services/yavelaSchedule.js';
 import { getPlayer } from './services/playerService.js';
 import { lightAvatar } from './lib/avatarUrl.js';
 import { registerPrivacy } from './lib/tablePrivacySockets.js';
+import { awardRun } from './services/gameXp.js';
+const YAVELA_XP_MIN_MS = 30000;
 const ROOM = (id) => `yavela:${id}`;
 /** The watchers' own socket room: they hear the room's news and where the players' thumbs are, and no player hears them. */
 const WROOM = (id) => `yavela:${id}:w`;
@@ -204,6 +206,10 @@ export function registerYavelaHandlers(io, socket) {
                 return ack(err('This run is not open any more.'));
             let stats = null;
             const counted = !!res.award;
+            // Account XP: a run of half a minute at least (the board keeps shorter ones; XP does not). A medal cup is a win.
+            if (saved() && res.award && res.claim.ms >= YAVELA_XP_MIN_MS) {
+                await awardRun({ userId: uid(), game: 'yavela', outcome: res.claim.counts.cup > 0 ? 'win' : 'played', ref: `yv:${data.runId}` });
+            }
             if (saved()) {
                 if (res.award)
                     await recordRound(res.award).catch(e => console.warn('[yavela] could not save a run:', e?.message ?? e));

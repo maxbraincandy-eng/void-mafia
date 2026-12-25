@@ -71,6 +71,19 @@ function rankCheckers(match, winner) {
         seats: [{ userId: match.red.profileId, won: winner === 'red' }, { userId: match.black.profileId, won: winner === 'black' }],
     }).catch(e => console.warn('[checkers] not ranked:', e?.message ?? e));
 }
+/** XP for a game that was really played: a minute and ten moves at least, between two different people. */
+export const CHECKERS_XP_MIN = { ms: 60000, moves: 10 };
+export function payCheckers(match, winner, loser, lossReason) {
+    if (!match.startedAt || Date.now() - match.startedAt < CHECKERS_XP_MIN.ms || (match.moves ?? 0) < CHECKERS_XP_MIN.moves)
+        return;
+    if (!winner || !loser || (winner.profileId ?? winner.socketId) === (loser.profileId ?? loser.socketId))
+        return;
+    // Through the legacy funnel so the profile can say this level came from checkers. `award` never throws.
+    if (winner.profileId)
+        void award({ userId: winner.profileId, source: 'checkers', amount: 20, reason: 'win' });
+    if (loser.profileId)
+        void award({ userId: loser.profileId, source: 'checkers', amount: 5, reason: lossReason });
+}
 export function sweepAbandonedCheckers(io) {
     const gone = getAbandonedMatches(id => io.sockets.sockets.has(id));
     for (const m of gone) {
@@ -145,6 +158,7 @@ export function registerCheckersHandlers(io, socket) {
                     match.black = guest;
                 }
                 match.status = 'active';
+                match.startedAt = Date.now();
                 match.updatedAt = Date.now();
                 socket.join(CHECKERS_ROOM(match.id));
                 broadcastState(io, match);
@@ -185,6 +199,7 @@ export function registerCheckersHandlers(io, socket) {
             const result = applyMove(match, data.from.row, data.from.col, data.to.row, data.to.col);
             if (!result.ok)
                 return cb(err(result.error));
+            match.moves = (match.moves ?? 0) + 1;
             match.board = result.board;
             match.mustContinueFrom = result.mustContinueFrom;
             match.inactiveHalfMoves = result.newInactiveHalfMoves;
@@ -198,12 +213,7 @@ export function registerCheckersHandlers(io, socket) {
                 finishMatch(match, result.winnerColor);
                 const winner = result.winnerColor === 'red' ? match.red : match.black;
                 const loser = result.winnerColor === 'red' ? match.black : match.red;
-                // Through the legacy funnel so the profile can say this level came
-                // from checkers. `award` never throws — see legacyService.
-                if (winner?.profileId)
-                    award({ userId: winner.profileId, source: 'checkers', amount: 20, reason: 'win' });
-                if (loser?.profileId)
-                    award({ userId: loser.profileId, source: 'checkers', amount: 5, reason: 'loss' });
+                payCheckers(match, winner, loser, 'loss');
                 rankCheckers(match, result.winnerColor);
             }
             else if (result.draw) {
@@ -239,10 +249,7 @@ export function registerCheckersHandlers(io, socket) {
             const loserColor = winner === 'red' ? 'black' : 'red';
             const winnerPart = winner === 'red' ? match.red : match.black;
             const loserPart = loserColor === 'red' ? match.red : match.black;
-            if (winnerPart?.profileId)
-                award({ userId: winnerPart.profileId, source: 'checkers', amount: 20, reason: 'win' });
-            if (loserPart?.profileId)
-                award({ userId: loserPart.profileId, source: 'checkers', amount: 5, reason: 'forfeit' });
+            payCheckers(match, winnerPart, loserPart, 'forfeit');
             if (winner)
                 rankCheckers(match, winner);
             broadcastState(io, match);
@@ -270,6 +277,7 @@ export function registerCheckersHandlers(io, socket) {
             const nm = createMatch({ ...newRed }, old.settings);
             nm.black = { ...newBlack };
             nm.status = 'active';
+            nm.startedAt = Date.now();
             nm.updatedAt = Date.now();
             // Move both sockets to the new room.
             const redSock = io.sockets.sockets.get(newRed.socketId);

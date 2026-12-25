@@ -14,6 +14,7 @@
  * restart in the middle of a street picks up exactly where it was.
  */
 import { randomUUID } from 'crypto';
+import { awardRun } from './gameXp.js';
 import { sql } from '../db.js';
 import { RUNS_PER_DAY, ghostChance, knock, goHome, newWalk, isSeason, seasonOf, tbilisiDate, nextMidnight, GEAR, EXTRA_WALKS_PER_DAY, EXTRA_WALK_PRICE, EXCHANGE_STEP, EXCHANGE_COINS_PER_DAY, coinsFor, COSMETICS, SEASON_PRIZES, } from './trickOrTreatRules.js';
 import { grantCoins } from './coinService.js';
@@ -256,28 +257,39 @@ export async function awardSeasonPrizes(year, now = Date.now()) {
 }
 /** Open the next door of the walk in progress. */
 export async function knockDoor(userId, now = Date.now(), rng = Math.random) {
-    return sql.begin(async (tx) => {
+    const out = await sql.begin(async (tx) => {
         await lock(tx, userId);
         const row = await activeRow(tx, userId);
         if (!row)
             throw new TotError('ჯერ გასეირნება დაიწყე.');
         const { walk, door } = knock(row.walk, rng);
         await save(tx, row.id, walk, now);
-        return door;
+        return { door, walk, id: row.id };
     });
+    await payWalk(userId, out.id, out.walk);
+    return out.door;
 }
 /** Go home and bank the bag. */
 export async function walkHome(userId, now = Date.now()) {
-    return sql.begin(async (tx) => {
+    const out = await sql.begin(async (tx) => {
         await lock(tx, userId);
         const row = await activeRow(tx, userId);
         if (!row)
             throw new TotError('ჯერ გასეირნება დაიწყე.');
         const walk = goHome(row.walk);
         await save(tx, row.id, walk, now);
-        return walk.banked;
+        return { walk, id: row.id };
     });
+    await payWalk(userId, out.id, out.walk);
+    return out.walk.banked;
 }
+/** Account XP for a walk that is over and went somewhere (three doors): candy brought home is the win. */
+async function payWalk(userId, walkId, walk) {
+    if (walk.status === 'walking' || walk.doors.length < MIN_DOORS_FOR_XP)
+        return;
+    await awardRun({ userId, game: 'trickortreat', outcome: walk.status === 'home' && walk.banked > 0 ? 'win' : 'played', ref: `tot:${walkId}` });
+}
+const MIN_DOORS_FOR_XP = 3;
 /**
  * The season's board: candy carried home, summed over every walk.
  *
