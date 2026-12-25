@@ -177,7 +177,8 @@
 @keyframes vmk-ind { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 .vmk-av { position: relative; display: inline-grid; place-items: center; flex-shrink: 0; border-radius: 50%; background: var(--vm-avatar-bg, var(--vm-surface-3)); border: 1.5px solid var(--vm-avatar-border, var(--vm-hairline-strong)); color: var(--vm-text, #fff); font-family: var(--ui-font-display); font-weight: 800; }
 .vmk-av[data-ring="true"] { border-color: var(--ui-accent); box-shadow: 0 0 0 2px var(--ui-accent-soft); }
-.vmk-av img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+/* out of the grid's flow: a tall photo must not stretch the circle into an oval */
+.vmk-av img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
 .vmk-av .pres { position: absolute; right: -1px; bottom: -1px; width: 28%; height: 28%; min-width: 9px; min-height: 9px; border-radius: 50%; border: 2px solid var(--vm-bg-page, #03000d); background: var(--vm-text-4, #555); }
 .vmk-av .pres[data-s="online"] { background: var(--vm-success, #00ff88); } .vmk-av .pres[data-s="away"] { background: var(--vm-warn, #f59e0b); }
 

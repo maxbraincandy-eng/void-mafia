@@ -5,6 +5,7 @@ import { useModQuickStore } from '@/store/modQuickStore';
 import type { PlayerProfilePublic } from '@/types/index';
 import { LevelTag, Loaded, PersonRow, Tag, call, useLoad } from './modUi';
 import { RestrictionList, SearchResults } from './lists';
+import { ago } from './modShared';
 
 type Filter = 'online' | 'spectating' | 'staff';
 const FILTERS: Array<[Filter, string]> = [['online', 'ონლაინ'], ['spectating', 'უყურებს'], ['staff', 'პერსონალი']];
@@ -40,7 +41,10 @@ export function PeopleTab() {
                   <p className="mx-note">{rows.length} მოთამაშე</p>
                   {rows.slice(0, shown).map(p => (
                     <PersonRow pid={p.id} key={p.id} name={p.username} src={p.avatarUrl} presence={p.isOnline ? 'online' : 'offline'}
-                      sub={`${p.publicId != null ? `#${p.publicId} · ` : ''}დონე ${p.level ?? 1} · ${p.stats.gamesPlayed} თამაში`}
+                      sub={<>
+                        {`${p.publicId != null ? `#${p.publicId} · ` : ''}დონე ${p.level ?? 1} · ${p.stats.gamesPlayed} თამაში`}
+                        <span style={{ display: 'block' }} data-testid="mx-seen">{p.isOnline ? 'ახლა ონლაინ' : p.lastSeenAt ? `ბოლოს იყო: ${ago(p.lastSeenAt)}` : 'ბოლო შემოსვლა უცნობია'}</span>
+                      </>}
                       tags={p.isModerator || p.playerStatus === 'in_game' || p.playerStatus === 'spectating' ? <>
                         <LevelTag level={p.moderatorLevel} />
                         {p.playerStatus === 'in_game' && <Tag tone="info">თამაშობს</Tag>}
