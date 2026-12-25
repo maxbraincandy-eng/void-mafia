@@ -39,6 +39,8 @@ export declare function getPlayerByProfile(room: Room, profileId: string): Playe
 export declare function getHostPlayer(room: Room): Player | undefined;
 export declare function getAlivePlayers(room: Room): Player[];
 export declare function toPublicRoom(room: Room, viewerPlayerId: string): RoomPublic;
+/** A closed room: the private flag, or a password. Staff below the owner have no access to one. */
+export declare const isPrivateRoom: (room: Room) => boolean;
 export declare function toRoomListItem(room: Room): RoomListItem;
 /** Renumber after the წამყვანი seat changes hands (claim/release). */
 export declare function reseatForDonModerator(room: Room): void;

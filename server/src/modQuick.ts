@@ -20,6 +20,7 @@ import {
 } from './services/moderationService.js';
 import { hiddenOnlineFrom, hiddenAtTableFrom } from './lib/stealth.js';
 import { liveBoard, playerCard } from './modConsole.js';
+import { E_PRIVATE_ROOM } from './ownerRooms.js';
 import { getOnlineProfileIds, isOnlineRaw } from './services/friendService.js';
 import {
   checkQuickAct, rankOf, suspicionScore, likeEscape, cleanText,
@@ -211,7 +212,7 @@ export function registerModQuickHandlers(io: AnyServer, socket: AnySocket, deps:
       const [counts, reportRows, susp, logRows] = await Promise.all([
         loadCounts(),
         sql`SELECT r.id, r.reporter_name, r.reported_id, r.reported_name, r.reason, r.details, r.created_at, r.status,
-                   r.assigned_mod_id, r.room_id, r.auto_flag, a.username AS assigned_name
+                   r.assigned_mod_id, r.room_id, r.private_room, r.auto_flag, a.username AS assigned_name
             FROM reports r LEFT JOIN players a ON a.id = r.assigned_mod_id
             WHERE r.status IN ('open','reviewing')
             ORDER BY r.created_at DESC LIMIT 20` as unknown as Promise<any[]>,
@@ -234,7 +235,7 @@ export function registerModQuickHandlers(io: AnyServer, socket: AnySocket, deps:
             reason: String(r.reason), details: cleanText(r.details, 200),
             createdAt: Number(r.created_at), status: String(r.status),
             assignedToId: r.assigned_mod_id ?? null, assignedToName: r.assigned_name ?? null,
-            inRoom: !!r.room_id, autoFlag: r.auto_flag ?? null,
+            inRoom: !!r.room_id && (!r.private_room || me.moderatorLevel === 'owner'), autoFlag: r.auto_flag ?? null,
             targetOnline: isOnlineRaw(String(r.reported_id)) && !hiddenOnlineFrom(String(r.reported_id), me.id),
             targetActable: t ? t.actable : false,
             targetModLevel: t?.modLevel ?? null,
@@ -429,7 +430,7 @@ export function registerModQuickHandlers(io: AnyServer, socket: AnySocket, deps:
           break;
         case 'kick':
           try { await deps.kickAnywhere(me, target!.id, why); }
-          catch { throw new Error('მოთამაშე ახლა კლასიკურ ოთახში არ არის (სხვა თამაშებში გამოიყენე მუტი ან ბანი).'); }
+          catch (e: any) { throw new Error(e?.message === E_PRIVATE_ROOM ? E_PRIVATE_ROOM : 'მოთამაშე ახლა კლასიკურ ოთახში არ არის (სხვა თამაშებში გამოიყენე მუტი ან ბანი).'); }
           break;
         case 'ban': {
           const ban = await banPlayer(me.id, me.username, target!.id, why, check.seconds);

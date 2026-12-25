@@ -168,6 +168,7 @@ export async function initializeDatabase(): Promise<void> {
   await sql`ALTER TABLE reports ADD COLUMN IF NOT EXISTS evidence TEXT NOT NULL DEFAULT '[]'`;
   // Set when the report was raised by the automatic filter rather than a person.
   await sql`ALTER TABLE reports ADD COLUMN IF NOT EXISTS auto_flag TEXT`;
+  await sql`ALTER TABLE reports ADD COLUMN IF NOT EXISTS private_room BOOLEAN NOT NULL DEFAULT false`;
 
   // Verification has two tiers with different meanings, so it cannot be one
   // boolean: 'owner' is derived from moderator_level and is not grantable,
@@ -640,6 +641,7 @@ export async function initializeDatabase(): Promise<void> {
   await sql`ALTER TABLE bans ADD COLUMN IF NOT EXISTS target_public_id INTEGER`;
   await sql`ALTER TABLE bans ADD COLUMN IF NOT EXISTS issuer_public_id INTEGER`;
   await sql`ALTER TABLE mod_logs ADD COLUMN IF NOT EXISTS metadata TEXT`;
+  await sql`ALTER TABLE mod_logs ADD COLUMN IF NOT EXISTS private_room BOOLEAN NOT NULL DEFAULT false`;
 
   // ── Gift System V2 (additive) ─────────────────────────────────────────
   await sql`ALTER TABLE gift_catalog ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT ''`;

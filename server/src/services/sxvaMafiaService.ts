@@ -521,6 +521,7 @@ export interface XmModRoom {
   round: number;
   playerCount: number;
   hostName: string;
+  isPrivate: boolean;
   players: { id: string; name: string; seat: number; isAlive: boolean; isConnected: boolean; profileId: string | null }[];
 }
 
@@ -534,6 +535,7 @@ export function listMatchesForMod(): XmModRoom[] {
       round: m.round,
       playerCount: m.seats.filter(s => !s.left).length,
       hostName: m.hostName,
+      isPrivate: !!m.isPrivate,
       players: m.seats.filter(s => !s.left).map(s => ({
         id: s.userId, name: s.nickname, seat: s.seat,
         isAlive: s.alive, isConnected: s.connected, profileId: s.userId,

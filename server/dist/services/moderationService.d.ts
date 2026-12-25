@@ -43,7 +43,8 @@ export declare function getModeratorStats(viewerIsOwner?: boolean): Promise<Arra
     bans: number;
     overturned: number;
 }>>;
-export declare function getReports(): Promise<Report[]>;
+/** A report from a closed room keeps the room and its chat for the owner alone. */
+export declare function getReports(viewerIsOwner?: boolean): Promise<Report[]>;
 export declare function resolveReport(moderatorId: string, reportId: string, status: 'resolved' | 'rejected', notes: string): Promise<void>;
 /**
  * Which mod_logs rows the activity feed may show. The owner's presence switches (Invisible / Ghost / Offline) are not
@@ -54,7 +55,7 @@ export declare function logVisibility(viewerIsOwner: boolean): import("postgres"
 export declare function getLogs(viewerIsOwner?: boolean): Promise<ModLog[]>;
 export declare function getModPlayers(): Promise<import("../types/index.js").PlayerProfilePublic[]>;
 export declare function getBannedPlayers(): Promise<BannedPlayerEntry[]>;
-export declare function logKick(modProfileId: string, modName: string, targetId: string, targetName: string, roomId: string | null, reason: string): Promise<void>;
+export declare function logKick(modProfileId: string, modName: string, targetId: string, targetName: string, roomId: string | null, reason: string, privateRoom?: boolean): Promise<void>;
 export declare function addModLog(actionType: ModActionType, moderatorId: string, moderatorName: string, targetPlayerId: string, targetName: string, roomId: string | null, reason: string, duration?: number | null): Promise<void>;
 export declare function addModNote(modId: string, modName: string, targetId: string, note: string): Promise<ModNote>;
 export declare function getModNotes(targetId: string): Promise<ModNote[]>;

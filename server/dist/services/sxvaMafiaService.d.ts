@@ -454,6 +454,7 @@ export interface XmModRoom {
     round: number;
     playerCount: number;
     hostName: string;
+    isPrivate: boolean;
     players: {
         id: string;
         name: string;

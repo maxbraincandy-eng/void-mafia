@@ -15,7 +15,7 @@ import type { Server, Socket } from 'socket.io';
 import { ok, err } from './types/index.js';
 import { getPlayer } from './services/playerService.js';
 import { addModLog } from './services/moderationService.js';
-import { getAllRooms } from './services/roomService.js';
+import { getAllRooms, isPrivateRoom } from './services/roomService.js';
 import { getMatch as getJokerMatch } from './services/jokerService.js';
 import { pokerService } from './poker/poker.js';
 import { privacyGames } from './lib/tablePrivacySockets.js';
@@ -66,7 +66,7 @@ function byCode(game: string, code: string): any {
   const g = privacyGames().get(game);
   return g ? g.getMatchByCode(code) : null;
 }
-const isPrivateTable = (m: any): boolean => !!(m?.isPrivate || m?.settings?.privateTable || m?.settings?.isPrivate || m?.config?.isPrivate);
+const isPrivateTable = (m: any): boolean => !!(m?.isPrivate || m?.settings?.privateTable || m?.settings?.isPrivate || m?.settings?.password || m?.config?.isPrivate);
 
 const listOf = (v: unknown): any[] => Array.isArray(v) ? v : v instanceof Map ? [...v.values()] : [];
 const profileOfSocket = (io: AnyServer, sid: string): string | null => io.sockets.sockets.get(sid)?.data?.profileId ?? null;
@@ -125,7 +125,11 @@ function privateTables(io: AnyServer): Array<{ game: string; m: any; room: strin
   bases.push(['alias', 'vor:'], ['joker', 'jk:'], ['poker', 'poker:']);
   for (const name of socketRooms) {
     for (const [game, base] of bases) {
-      if (name.startsWith(base) && name.length > base.length) add(game, lookup(game)?.(name.slice(base.length)), name);
+      if (name.startsWith(base) && name.length > base.length) {
+        // a watchers' room (`<id>:w`) names the same table, also when nobody is left in the players' room
+        const id = name.slice(base.length).split(':')[0]!;
+        add(game, lookup(game)?.(id), base + id);
+      }
     }
   }
   for (const r of getAllRooms()) add('mafia', r, null);
@@ -136,6 +140,20 @@ export function privateRooms(io: AnyServer): PrivateRoomRow[] {
   const out = new Map<string, PrivateRoomRow>();
   for (const t of privateTables(io)) out.set(`${t.game}:${t.m.id}`, row(t.game, t.m));
   return [...out.values()].sort((a, b) => a.title.localeCompare(b.title));
+}
+
+/** Staff below the owner asking to act on a closed room. */
+export const E_PRIVATE_ROOM = 'პირად ოთახზე მოქმედება მხოლოდ ოუნერს შეუძლია';
+
+/** Is this person at any closed table right now (classic mafia or another game)? */
+export function inPrivateRoom(io: AnyServer, pid: string): boolean {
+  if (getAllRooms().some(r => isPrivateRoom(r) && [...r.players.values(), ...r.nextRoundQueue].some(p => p.profileId === pid))) return true;
+  for (const base of privateSocketRooms(io)) {
+    for (const suffix of ['', ':w']) {
+      for (const sid of io.sockets.adapter.rooms.get(base + suffix) ?? []) if (profileOfSocket(io, sid) === pid) return true;
+    }
+  }
+  return false;
 }
 
 /** The socket room names of the private tables (the moderators' live board shows nobody at them). */

@@ -3,8 +3,8 @@
  *  - liveBoard:  who is online (by name) and every running table of every game;
  *  - playerCard: what the player card shows beside mod:get_player_detail.
  *
- * Stealth: a hidden person is left out of everything anybody else is shown. Private tables of the other games list
- * nobody except to the owner (classic mafia's private rooms were always listed to staff, and still are).
+ * Stealth: a hidden person is left out of everything anybody else is shown. Closed (private) rooms and tables of every
+ * game are shown to the owner only; other staff just see that somebody is "at a private table".
  */
 import type { Server } from 'socket.io';
 import type { PlayerProfile } from './types/index.js';

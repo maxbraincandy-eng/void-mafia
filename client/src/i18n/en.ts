@@ -2700,7 +2700,7 @@ const en = {
     visibility: "Visibility",
     publicDesc: "Listed for everyone",
     privateDesc: "Join by code only",
-    adminNote: "Moderators can view the room for moderation",
+    adminNote: "Only the owner can view the room for moderation",
     password: "Password",
     passwordPlaceholder: "Leave empty if none",
     hideName: "Join with my name hidden",

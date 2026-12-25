@@ -31,6 +31,10 @@ export interface PrivateRoomRow {
     watchable: boolean;
 }
 export declare function privateRooms(io: AnyServer): PrivateRoomRow[];
+/** Staff below the owner asking to act on a closed room. */
+export declare const E_PRIVATE_ROOM = "\u10DE\u10D8\u10E0\u10D0\u10D3 \u10DD\u10D7\u10D0\u10EE\u10D6\u10D4 \u10DB\u10DD\u10E5\u10DB\u10D4\u10D3\u10D4\u10D1\u10D0 \u10DB\u10EE\u10DD\u10DA\u10DD\u10D3 \u10DD\u10E3\u10DC\u10D4\u10E0\u10E1 \u10E8\u10D4\u10E3\u10EB\u10DA\u10D8\u10D0";
+/** Is this person at any closed table right now (classic mafia or another game)? */
+export declare function inPrivateRoom(io: AnyServer, pid: string): boolean;
 /** The socket room names of the private tables (the moderators' live board shows nobody at them). */
 export declare function privateSocketRooms(io: AnyServer): Set<string>;
 /** Install once per connection, before the games register (the gate must see events first). */

@@ -494,7 +494,8 @@ export function toPublicRoom(room, viewerPlayerId) {
     // player could unmask every incognito player by making a room and inviting
     // them, or by being handed host. A promise of "nobody here knows who I am"
     // cannot have an exception that any player can put themselves inside.
-    const viewerSeesThroughAnon = !!viewer?.isModerator;
+    // In a closed room a moderator below the owner is an ordinary member.
+    const viewerSeesThroughAnon = !!viewer?.isModerator && (!isPrivateRoom(room) || viewer.moderatorLevel === 'owner');
     const mapToPublic = (p) => {
         // Anonymous perk: replace name/avatar for everyone but the player themselves,
         // while the game is live and the viewer isn't a mod. Roles already unlock at
@@ -651,6 +652,8 @@ export function toPublicRoom(room, viewerPlayerId) {
         donModeratorId: room.donModeratorId ?? null,
     };
 }
+/** A closed room: the private flag, or a password. Staff below the owner have no access to one. */
+export const isPrivateRoom = (room) => !!(room.settings.isPrivate || room.settings.password);
 export function toRoomListItem(room) {
     const host = room.players.get(room.hostId);
     return {

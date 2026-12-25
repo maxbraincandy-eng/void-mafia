@@ -168,3 +168,83 @@ test('a role change is logged; only the owner can make one', { skip }, async () 
   assert.ok(logs.some((l: any) => l.actionType === 'role_change' && l.targetPlayerId === FRESH && l.reason === 'none -> moderator'));
   assert.equal((await ask(owner, 'mod:set_mod_level', { targetProfileId: FRESH, level: null })).ok, true);
 });
+
+test('closed rooms are the owner\'s alone: nothing is shown to other staff and every action is refused', { skip }, async () => {
+  const rooms = await import('./services/roomService.js');
+  const xm = await import('./services/sxvaMafiaService.js');
+  const { E_PRIVATE_ROOM } = await import('./ownerRooms.js');
+  const owner = await phone(OWNER), admin = await phone(ADMIN), player = await phone(PLAYER), host = await phone(NOBODY), watcher = await phone(FRESH);
+
+  const flagged = rooms.createRoom('s1', 'Host', PLAYER, { isPrivate: true });
+  const locked = rooms.createRoom('s2', 'Host2', id('p2'), { password: 'sesame' });
+  const open = rooms.createRoom('s3', 'Host3', id('p3'), { isPrivate: false });
+  const hosted = xm.createMatch(id('p4'), 's4', 'Teller', {});
+  hosted.isPrivate = true;
+  hosted.seats.push({ userId: id('p5'), nickname: 'Seated', seat: 1, alive: true, connected: true, left: false } as any);
+  // A moderator below the owner who is a member sees anonymous people as any member does.
+  const anon = [...flagged.players.values()][0]!;
+  anon.anonAlias = 'ჩრდილი';
+  const member = rooms.addPlayer(flagged, 's5', 'Adm', ADMIN);
+  member.isModerator = true; member.moderatorLevel = 'admin';
+  flagged.phase = 'day';
+  assert.equal(rooms.toPublicRoom(flagged, member.id).players.find(p => p.id === anon.id)!.name, 'ჩრდილი');
+  rooms.removePlayer(flagged, member.id);
+  flagged.phase = 'lobby';
+
+  const table = await ask(host, 'alias:create', { nickname: 'Secret', isPrivate: true });
+  assert.equal(table.ok, true, JSON.stringify(table));
+  // only a watchers' room left behind a private table still counts as private
+  io.sockets.sockets.get(watcher.id!)!.join(`alias:${table.data.id}:w`);
+
+  const closed = [flagged.id, flagged.code, locked.id, locked.code, hosted.id, hosted.code, table.data.id, table.data.code];
+  for (const ev of ['mod:get_rooms', 'mod:get_active_rooms', 'mod:get_rooms_live', 'modq:tables']) {
+    const a = await ask(admin, ev), o = await ask(owner, ev);
+    assert.equal(a.ok && o.ok, true, ev);
+    for (const secret of closed) assert.ok(!JSON.stringify(a.data).includes(secret), `${ev}: ${secret} is hidden from an admin`);
+    assert.ok(JSON.stringify(o.data).includes(flagged.id) && JSON.stringify(o.data).includes(locked.id), `${ev}: the owner sees both`);
+  }
+  const ownBoard = JSON.stringify((await ask(owner, 'modq:tables')).data);
+  assert.ok(ownBoard.includes(hosted.id) && ownBoard.includes(table.data.id), 'owner: hosted and other tables too');
+  assert.ok(JSON.stringify((await ask(admin, 'mod:get_rooms')).data).includes(open.id), 'public rooms stay');
+  const card = (await ask(admin, 'modq:card', { targetId: PLAYER })).data;
+  assert.ok(!JSON.stringify(card).includes(flagged.code));
+
+  const refused = async (s: ClientSocket, ev: string, data: unknown) => {
+    const r = await ask(s, ev, data);
+    assert.deepEqual([r.ok, r.error], [false, E_PRIVATE_ROOM], ev);
+  };
+  for (const room of [flagged, locked]) {
+    room.phase = 'day';
+    for (const [ev, data] of [
+      ['mod:terminate_game', {}], ['mod:close_room', {}], ['mod:pause_timer', {}], ['mod:resume_timer', {}],
+      ['mod:force_phase', { phase: 'night' }], ['mod:system_message', { message: 'hi' }], ['mod:voice_mute_room', {}],
+      ['mod:kick_from_room', { targetProfileId: PLAYER }],
+    ] as const) await refused(admin, ev, { roomId: room.id, reason: 'x', ...data });
+    room.phase = 'lobby';
+  }
+  await refused(admin, 'mod:close_room', { roomId: hosted.id, reason: 'x' });
+  await refused(admin, 'mod:kick_player', { targetProfileId: PLAYER, reason: 'x' });
+  await refused(admin, 'modq:act', { action: 'kick', targetId: PLAYER });
+  for (const ev of ['mod:voice_clear_forced_mute', 'mod:voice_force_reconnect']) {
+    await refused(admin, ev, { targetProfileId: PLAYER });
+    await refused(admin, ev, { targetProfileId: NOBODY });
+  }
+
+  // A report from a closed room, and the owner's own actions there, show staff nothing of it.
+  const report = await m.mod.createReport(PLAYER, PLAYER, NOBODY, NOBODY, locked.id, 'spam', 'details',
+    [{ at: 1, name: 'a', text: `${run}-secret-line`, isTarget: false }]);
+  assert.equal((await ask(owner, 'mod:system_message', { roomId: locked.id, message: `${run}-owner-note` })).ok, true);
+  assert.equal((await ask(owner, 'mod:close_room', { roomId: locked.id, reason: `${run}-closing` })).ok, true);
+  assert.equal((await ask(owner, 'mod:close_room', { roomId: hosted.id, reason: `${run}-closing` })).ok, true);
+  for (const ev of ['mod:get_reports', 'mod:get_logs', 'modq:overview']) {
+    const a = JSON.stringify((await ask(admin, ev)).data), o = JSON.stringify((await ask(owner, ev)).data);
+    for (const secret of [locked.id, locked.code, hosted.code, `${run}-secret-line`, `${run}-owner-note`, `${run}-closing`]) {
+      assert.ok(!a.includes(secret), `${ev}: ${secret} hidden`);
+    }
+    if (ev === 'mod:get_reports') assert.ok(o.includes(`${run}-secret-line`), 'the owner reads the evidence');
+    if (ev === 'mod:get_logs') assert.ok(o.includes(`${run}-closing`) && o.includes(`${run}-owner-note`), 'the owner reads the log');
+  }
+  await m.sql`DELETE FROM reports WHERE id = ${report.id}`;
+  rooms.deleteRoom(flagged.id);
+  rooms.deleteRoom(open.id);
+});

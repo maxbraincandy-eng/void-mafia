@@ -3,14 +3,14 @@
  *  - liveBoard:  who is online (by name) and every running table of every game;
  *  - playerCard: what the player card shows beside mod:get_player_detail.
  *
- * Stealth: a hidden person is left out of everything anybody else is shown. Private tables of the other games list
- * nobody except to the owner (classic mafia's private rooms were always listed to staff, and still are).
+ * Stealth: a hidden person is left out of everything anybody else is shown. Closed (private) rooms and tables of every
+ * game are shown to the owner only; other staff just see that somebody is "at a private table".
  */
 import type { Server } from 'socket.io';
 import { sql } from './db.js';
 import { canDo, logVisibility } from './services/moderationService.js';
 import { getOnlineProfileIds, isOnlineRaw, getPlayerStatus } from './services/friendService.js';
-import { getAllRooms } from './services/roomService.js';
+import { getAllRooms, isPrivateRoom } from './services/roomService.js';
 import { listMatchesForMod } from './services/sxvaMafiaService.js';
 import { GAME_ROOM_PREFIXES, GAME_TITLES } from './gamesLive.js';
 import { privateSocketRooms } from './ownerRooms.js';
@@ -38,10 +38,12 @@ function tables(io: AnyServer, viewerId: string, owner: boolean): BoardTable[] {
   const out: BoardTable[] = [];
   const push = (t: Omit<BoardTable, 'count'>) => { if (t.people.length) out.push({ ...t, count: t.people.filter(p => !p.watching).length }); };
 
+  // Closed rooms are the owner's alone: nobody else is shown them at all.
   for (const room of getAllRooms()) {
+    if (!owner && isPrivateRoom(room)) continue;
     push({
       key: `mafia:${room.id}`, kind: 'classic', game: 'mafia', ...GAME_TITLES.mafia!,
-      roomId: room.id, code: room.code, phase: room.phase, paused: !!room.isPaused, private: !!room.settings.isPrivate, day: room.day,
+      roomId: room.id, code: room.code, phase: room.phase, paused: !!room.isPaused, private: isPrivateRoom(room), day: room.day,
       host: [...room.players.values()].find(p => p.id === room.hostId && !hidden(p.profileId))?.name ?? null,
       people: [...room.players.values()].filter(p => !hidden(p.profileId)).map(p => ({
         profileId: p.profileId ?? null, name: p.name, seat: p.isSpectator ? null : p.seat ?? null, watching: !!p.isSpectator, connected: p.isConnected,
@@ -49,9 +51,10 @@ function tables(io: AnyServer, viewerId: string, owner: boolean): BoardTable[] {
     });
   }
   for (const h of listMatchesForMod()) {
+    if (!owner && h.isPrivate) continue;
     push({
       key: `xm:${h.id}`, kind: 'hosted', game: 'xm', ...GAME_TITLES.xm!,
-      roomId: h.id, code: h.code, phase: h.phase, paused: false, private: false, day: h.round,
+      roomId: h.id, code: h.code, phase: h.phase, paused: false, private: h.isPrivate, day: h.round,
       host: h.players.some(p => p.name === h.hostName && hidden(p.profileId)) ? null : h.hostName,
       people: h.players.filter(p => !hidden(p.profileId)).map(p => ({ profileId: p.profileId, name: p.name, seat: p.seat, watching: false, connected: p.isConnected })),
     });
@@ -77,11 +80,10 @@ function tables(io: AnyServer, viewerId: string, owner: boolean): BoardTable[] {
   for (const [base, t] of found) {
     const meta = GAME_TITLES[t.prefix] ?? (t.prefix === 'poker' ? { title: 'პოკერი', emoji: '♠️' } : { title: t.prefix, emoji: '🎮' });
     const people = [...t.people.values()];
-    if (!people.length) continue;
-    const secret = t.isPrivate && !owner;
+    if (!people.length || (t.isPrivate && !owner)) continue;
     out.push({
       key: base, kind: 'table', game: t.prefix, ...meta, roomId: null, code: null, phase: null, paused: false, private: t.isPrivate,
-      count: people.filter(p => !p.watching).length, people: secret ? [] : people,
+      count: people.filter(p => !p.watching).length, people,
     });
   }
   return out;

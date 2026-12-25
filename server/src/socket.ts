@@ -1,6 +1,6 @@
 import { isGifCdnUrl } from './lib/gifCdn.js';
 import { Server, Socket } from 'socket.io';
-import { registerOwnerRooms } from './ownerRooms.js';
+import { E_PRIVATE_ROOM, inPrivateRoom, registerOwnerRooms } from './ownerRooms.js';
 import { registerLiveTables } from './liveTables.js';
 import { registerOwnerStats, noteActive } from './ownerStats.js';
 import { mentionsToPlain } from './services/mentionCore.js';
@@ -14,7 +14,7 @@ import {
 import {
   createRoom, getRoom, getRoomByCode, deleteRoom, addPlayer, addSpectatorPlayer, removePlayer, reseatForDonModerator,
   getPlayerBySocket, toPublicRoom, getAlivePlayers, getHostPlayer,
-  toRoomListItem, getAllRooms, getPlayerByProfile, transferHost, rematchRoom, resetGameState, isEjected, isEjectedId,
+  toRoomListItem, isPrivateRoom, getAllRooms, getPlayerByProfile, transferHost, rematchRoom, resetGameState, isEjected, isEjectedId,
   setPlayerAvatarUrl, enqueueForNextRound, dequeueFromNextRound, promoteQueuedPlayers,
   becomeSpectator, becomePlayer,
 } from './services/roomService.js';
@@ -2112,11 +2112,16 @@ async function emitGameOver(io: AppServer, room: Room): Promise<void> {
 async function kickProfileFromAnyRoom(io: AppServer, mod: import('./types/index.js').PlayerProfile, modProfileId: string, targetProfileId: string, reason: string): Promise<void> {
   let foundRoom: import('./types/index.js').Room | null = null;
   let foundTarget: import('./types/index.js').Player | null = null;
+  let closed = false;
   for (const room of getAllRooms()) {
     const player = getPlayerByProfile(room, targetProfileId);
-    if (player) { foundRoom = room; foundTarget = player; break; }
+    if (!player) continue;
+    if (mod.moderatorLevel !== 'owner' && isPrivateRoom(room)) { closed = true; continue; }
+    foundRoom = room; foundTarget = player; break;
   }
+  if (closed && !foundRoom) throw new Error(E_PRIVATE_ROOM);
   if (!foundRoom || !foundTarget) throw new Error('Player is not currently in any room.');
+  const priv = isPrivateRoom(foundRoom);
 
   if (await modEject(io, foundRoom, foundTarget.id, { reason: `Removed by moderator. Reason: ${reason}` })) {
     // out of the running game
@@ -2141,8 +2146,8 @@ async function kickProfileFromAnyRoom(io: AppServer, mod: import('./types/index.
     }
   }
 
-  await logKick(modProfileId, mod.username, foundTarget.profileId ?? targetProfileId, foundTarget.name, foundRoom.id, reason);
-  notifyMods(io, 'mod_kick', `${mod.username} kicked ${foundTarget.name} from room`, foundTarget.name).catch(() => {});
+  await logKick(modProfileId, mod.username, foundTarget.profileId ?? targetProfileId, foundTarget.name, foundRoom.id, reason, priv);
+  notifyMods(io, 'mod_kick', `${mod.username} kicked ${foundTarget.name} from room`, foundTarget.name, priv).catch(() => {});
 }
 
 /** Nobody acts on a moderator of equal or higher level (acting on one's own account stays allowed). */
@@ -2159,7 +2164,13 @@ async function logRoleChange(ownerId: string, ownerName: string, target: { id: s
   await addModLog('role_change', ownerId, ownerName, target.id, target.username, null, `${target.moderatorLevel ?? 'none'} -> ${level ?? 'none'}`).catch(() => {});
 }
 
-async function notifyMods(io: AppServer, type: string, message: string, targetName?: string): Promise<void> {
+/** Closed rooms are the owner's alone: every staff action on one is refused to anybody else. */
+function assertRoomOpenTo(mod: import('./types/index.js').PlayerProfile, room: Room): void {
+  if (mod.moderatorLevel !== 'owner' && isPrivateRoom(room)) throw new Error(E_PRIVATE_ROOM);
+}
+
+/** `ownerOnly`: the notice names a closed room or the people in it. */
+async function notifyMods(io: AppServer, type: string, message: string, targetName?: string, ownerOnly = false): Promise<void> {
   const socketsWithProfile: Array<{ sock: import('socket.io').Socket; profileId: string }> = [];
   for (const [, sock] of io.sockets.sockets) {
     const profileId = (sock.data as SocketData).profileId;
@@ -2168,7 +2179,7 @@ async function notifyMods(io: AppServer, type: string, message: string, targetNa
   await Promise.all(socketsWithProfile.map(async ({ sock, profileId }) => {
     try {
       const profile = await getPlayer(profileId);
-      if (profile?.isModerator) sock.emit('mod:notification', { type, message, targetName });
+      if (profile?.isModerator && (!ownerOnly || profile.moderatorLevel === 'owner')) sock.emit('mod:notification', { type, message, targetName });
     } catch { /* ignore per-socket errors */ }
   }));
 }
@@ -2924,6 +2935,11 @@ export function attachSocketHandlers(io: AppServer): void {
 
         const room = getRoomByCode(parsed.code);
         if (!room) throw new Error('Room not found. Check the code and try again.');
+        // Maintenance lets staff in, but not into a closed room they were not already in (owner excepted).
+        if (maintenanceMode && isPrivateRoom(room) && ![...room.players.values()].some(p => p.profileId === profileId)
+          && (await getPlayer(profileId!))?.moderatorLevel !== 'owner') {
+          throw new Error('Server is under maintenance. Please try again later.');
+        }
 
         // The owner let in to a private room (ownerRooms.ts): a watcher and nothing else — no password, no seat,
         // no queue, nobody told.
@@ -4053,6 +4069,9 @@ export function attachSocketHandlers(io: AppServer): void {
         const room = getRoom(roomId);
         if (!room) throw new Error('Room not found.');
 
+        assertRoomOpenTo(mod, room);
+        const priv = isPrivateRoom(room);
+
         const target = getPlayerByProfile(room, targetProfileId);
         if (!target) throw new Error('Player not found in room.');
 
@@ -4079,9 +4098,9 @@ export function attachSocketHandlers(io: AppServer): void {
           }
         }
 
-        await logKick(modProfileId, mod.username, target.profileId ?? targetProfileId, target.name, roomId, reason);
+        await logKick(modProfileId, mod.username, target.profileId ?? targetProfileId, target.name, roomId, reason, priv);
         cb(ok(null));
-        notifyMods(io, 'mod_kick', `${mod.username} kicked ${target.name} from room`, target.name).catch(() => {});
+        notifyMods(io, 'mod_kick', `${mod.username} kicked ${target.name} from room`, target.name, priv).catch(() => {});
       } catch (e: any) { cb(err(e.message)); }
     });
 
@@ -4111,7 +4130,7 @@ export function attachSocketHandlers(io: AppServer): void {
         const modProfileId = socket.data.profileId;
         const mod = modProfileId ? await getPlayer(modProfileId) : null;
         if (!mod || !canDo(mod, 'view_reports')) throw new Error('Insufficient permissions.');
-        cb(ok(getAllRooms().map(toRoomListItem)));
+        cb(ok(getAllRooms().filter(r => mod.moderatorLevel === 'owner' || !isPrivateRoom(r)).map(toRoomListItem)));
       } catch (e: any) { cb(err(e.message)); }
     });
 
@@ -4235,7 +4254,7 @@ export function attachSocketHandlers(io: AppServer): void {
         const modProfileId = socket.data.profileId;
         const mod = modProfileId ? await getPlayer(modProfileId) : null;
         if (!mod || !canDo(mod, 'view_reports')) throw new Error('Insufficient permissions.');
-        cb(ok(await getReports()));
+        cb(ok(await getReports(mod.moderatorLevel === 'owner')));
       } catch (e: any) { cb(err(e.message)); }
     });
 
@@ -4244,7 +4263,7 @@ export function attachSocketHandlers(io: AppServer): void {
         const modProfileId = socket.data.profileId;
         const mod = modProfileId ? await getPlayer(modProfileId) : null;
         if (!mod || !canDo(mod, 'view_reports')) throw new Error('Insufficient permissions.');
-        cb(ok(getAllRooms().map(toRoomListItem)));
+        cb(ok(getAllRooms().filter(r => mod.moderatorLevel === 'owner' || !isPrivateRoom(r)).map(toRoomListItem)));
       } catch (e: any) { cb(err(e.message)); }
     });
 
@@ -4299,6 +4318,7 @@ export function attachSocketHandlers(io: AppServer): void {
 
         const room = getRoom(roomId);
         if (!room) throw new Error('Room not found.');
+        assertRoomOpenTo(mod, room);
         if (room.phase === 'lobby') throw new Error('No active game to terminate.');
 
         timerService.stop(room.id);
@@ -4324,7 +4344,7 @@ export function attachSocketHandlers(io: AppServer): void {
         io.to(room.id).emit('voice:reset');
         enforceVoicePhaseRules(io, room);
         await logKick(modProfileId, mod.username, roomId, room.code, roomId, `Terminated game: ${reason || 'Rule violation'}`);
-        await notifyMods(io, 'mod_kick', `${mod.username} terminated game in room ${room.code}`, room.code);
+        await notifyMods(io, 'mod_kick', `${mod.username} terminated game in room ${room.code}`, room.code, isPrivateRoom(room));
         cb(ok(null));
       } catch (e: any) { cb(err(e.message)); }
     });
@@ -4347,25 +4367,28 @@ export function attachSocketHandlers(io: AppServer): void {
          */
         if (isHostedMatch(roomId)) {
           const hosted = listMatchesForMod().find(h => h.id === roomId);
+          if (hosted?.isPrivate && mod.moderatorLevel !== 'owner') throw new Error(E_PRIVATE_ROOM);
           const m = dissolveHostedMatch(roomId, modProfileId);
           if (!m) throw new Error('Room not found.');
           broadcastHostedState(io, roomId);
           broadcastHostedList(io);
           const names = hosted?.players.map(p => p.name).join(', ') ?? '';
-          await logKick(modProfileId, mod.username, roomId, m.code, roomId, `Closed hosted table: ${reason || 'No reason given'}`);
-          await notifyMods(io, 'mod_kick', `${mod.username} closed hosted table ${m.code} (${names})`, m.code);
+          await logKick(modProfileId, mod.username, roomId, m.code, roomId, `Closed hosted table: ${reason || 'No reason given'}`, !!hosted?.isPrivate);
+          await notifyMods(io, 'mod_kick', `${mod.username} closed hosted table ${m.code} (${names})`, m.code, !!hosted?.isPrivate);
           cb(ok(null));
           return;
         }
 
         const room = getRoom(roomId);
         if (!room) throw new Error('Room not found.');
+        assertRoomOpenTo(mod, room);
+        const priv = isPrivateRoom(room);
 
         const code = room.code;
         const playerNames = [...room.players.values()].map(p => p.name).join(', ');
         closeRoom(io, room, reason || 'Closed by moderator');
-        await logKick(modProfileId, mod.username, roomId, code, roomId, `Closed room: ${reason || 'No reason given'}`);
-        await notifyMods(io, 'mod_kick', `${mod.username} closed room ${code} (${playerNames})`, code);
+        await logKick(modProfileId, mod.username, roomId, code, roomId, `Closed room: ${reason || 'No reason given'}`, priv);
+        await notifyMods(io, 'mod_kick', `${mod.username} closed room ${code} (${playerNames})`, code, priv);
         cb(ok(null));
       } catch (e: any) { cb(err(e.message)); }
     });
@@ -4407,7 +4430,8 @@ export function attachSocketHandlers(io: AppServer): void {
         const modProfileId = socket.data.profileId;
         const mod = modProfileId ? await getPlayer(modProfileId) : null;
         if (!mod || !canDo(mod, 'view_reports')) throw new Error('Insufficient permissions.');
-        const rooms = getAllRooms();
+        const owner = mod.moderatorLevel === 'owner';
+        const rooms = getAllRooms().filter(r => owner || !isPrivateRoom(r));
         const unseen = (pid: string | null | undefined) => !!pid && hiddenAtTableFrom(pid, mod.id);
         const result: LiveRoomInfo[] = rooms.map(room => {
           const hostPlayer = getHostPlayer(room);
@@ -4431,7 +4455,7 @@ export function attachSocketHandlers(io: AppServer): void {
             maxTimer: room.maxTimer,
             playerCount: players.length,
             hostName: unseen(hostPlayer?.profileId) ? '—' : hostPlayer?.name ?? '?',
-            isPrivate: room.settings.isPrivate,
+            isPrivate: isPrivateRoom(room),
             isPaused: room.isPaused,
             players,
             kind: 'classic',
@@ -4448,6 +4472,7 @@ export function attachSocketHandlers(io: AppServer): void {
          * because a human is the timer.
          */
         for (const h of listMatchesForMod()) {
+          if (!owner && h.isPrivate) continue;
           result.push({
             id: h.id,
             code: h.code,
@@ -4457,7 +4482,7 @@ export function attachSocketHandlers(io: AppServer): void {
             maxTimer: 0,
             playerCount: h.players.filter(p => !unseen(p.profileId)).length,
             hostName: h.players.some(p => p.name === h.hostName && unseen(p.profileId)) ? '—' : h.hostName,
-            isPrivate: false,
+            isPrivate: h.isPrivate,
             isPaused: false,
             players: h.players.filter(p => !unseen(p.profileId)).map((p: { id: string; name: string; seat: number; isAlive: boolean; isConnected: boolean; profileId: string | null }) => ({
               id: p.id, name: p.name, seat: p.seat,
@@ -4478,6 +4503,7 @@ export function attachSocketHandlers(io: AppServer): void {
         if (!mod || !canDo(mod, 'kick')) throw new Error('Insufficient permissions.');
         const room = getRoom(roomId);
         if (!room) throw new Error('Room not found.');
+        assertRoomOpenTo(mod, room);
         if (room.phase === 'lobby' || room.phase === 'game_over') throw new Error('No active game timer.');
         timerService.pause(room.id);
         room.isPaused = true;
@@ -4496,6 +4522,7 @@ export function attachSocketHandlers(io: AppServer): void {
         if (!mod || !canDo(mod, 'kick')) throw new Error('Insufficient permissions.');
         const room = getRoom(roomId);
         if (!room) throw new Error('Room not found.');
+        assertRoomOpenTo(mod, room);
         timerService.resume(room.id);
         room.isPaused = false;
         broadcastSystemMsg(io, room, `▶ A moderator resumed the timer.`);
@@ -4513,6 +4540,7 @@ export function attachSocketHandlers(io: AppServer): void {
         if (!mod || !canDo(mod, 'ban_long')) throw new Error('Insufficient permissions.');
         const room = getRoom(roomId);
         if (!room) throw new Error('Room not found.');
+        assertRoomOpenTo(mod, room);
         if (phase === 'game_over') throw new Error('Use terminate to end a game.');
         const allowed: Phase[] = ['night', 'morning', 'day', 'speech', 'voting'];
         if (!allowed.includes(phase)) throw new Error('Invalid phase.');
@@ -4543,6 +4571,7 @@ export function attachSocketHandlers(io: AppServer): void {
         if (!mod || !canDo(mod, 'kick')) throw new Error('Insufficient permissions.');
         const room = getRoom(roomId);
         if (!room) throw new Error('Room not found.');
+        assertRoomOpenTo(mod, room);
         const text = message.trim().slice(0, 300);
         if (!text) throw new Error('Message cannot be empty.');
         broadcastSystemMsg(io, room, `[MOD] ${text}`);
@@ -4764,6 +4793,7 @@ export function attachSocketHandlers(io: AppServer): void {
         if (!mod || !canDo(mod, 'kick')) throw new Error('Insufficient permissions.');
         const room = getRoom(roomId);
         if (!room) throw new Error('Room not found.');
+        assertRoomOpenTo(mod, room);
         io.to(room.id).emit('voice:force-mute', { reason: reason || 'Muted by moderator' });
         broadcastSystemMsg(io, room, `🔇 A moderator muted all voice in this room.`);
         await addModLog('kick', modProfileId!, mod.username, roomId, room.code, roomId, `Voice mute: ${reason}`);
@@ -4779,6 +4809,7 @@ export function attachSocketHandlers(io: AppServer): void {
         if (!mod || !canDo(mod, 'kick')) throw new Error('Insufficient permissions.');
         const target = await getPlayer(targetProfileId);
         if (!target) throw new Error('Player not found.');
+        if (mod.moderatorLevel !== 'owner' && inPrivateRoom(io as any, targetProfileId)) throw new Error(E_PRIVATE_ROOM);
         const targetSock = findSocketByProfile(io as any, targetProfileId);
         if (targetSock) targetSock.emit('voice:force-unmute');
         await addModLog('kick', modProfileId!, mod.username, targetProfileId, target.username, null, 'Voice: cleared forced mute');
@@ -4793,6 +4824,7 @@ export function attachSocketHandlers(io: AppServer): void {
         if (!mod || !canDo(mod, 'kick')) throw new Error('Insufficient permissions.');
         const target = await getPlayer(targetProfileId);
         if (!target) throw new Error('Player not found.');
+        if (mod.moderatorLevel !== 'owner' && inPrivateRoom(io as any, targetProfileId)) throw new Error(E_PRIVATE_ROOM);
         const targetSock = findSocketByProfile(io as any, targetProfileId);
         if (targetSock) targetSock.emit('voice:force-leave', { channel: 'room', reason: 'Force reconnect by moderator' });
         await addModLog('kick', modProfileId!, mod.username, targetProfileId, target.username, null, 'Voice: force reconnect');

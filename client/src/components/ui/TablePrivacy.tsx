@@ -12,7 +12,7 @@ import { Icon, Modal, Button, Toggle, Card } from '@/components/ui/kit';
  *  - `PrivateWarning`: the line right under any control that has just closed a room — such a room pays nothing.
  */
 
-const ADMIN_NOTE = 'ადმინისტრაციას შეუძლია ოთახის ნახვა მოდერაციისთვის';
+const ADMIN_NOTE = 'ოთახის ნახვა მოდერაციისთვის მხოლოდ ოუნერს შეუძლია';
 
 export function PrivateWarning() {
   return <p role="note" data-testid="private-warning" className="font-mono" style={{ fontSize: 12.5, lineHeight: 1.45, fontWeight: 700, color: '#ffc35c', margin: '4px 0 6px', textAlign: 'left' }}>⚠️ {PRIVATE_RESULT}</p>;

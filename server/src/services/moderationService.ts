@@ -3,6 +3,7 @@ import {
   BanRecord, MuteRecord, Warning, WarnCategory, PlayerProfile, ModeratorLevel,
   ModNote, ModPlayerDetail, BannedPlayerEntry,
 } from '../types/index.js';
+import { getRoom, isPrivateRoom } from './roomService.js';
 import { generateId } from '../utils/helpers.js';
 import { sql } from '../db.js';
 import { getPlayer, setBan, clearBan, setMute, clearMute, addWarning, getPlayersFast, toPublicProfile } from './playerService.js';
@@ -22,14 +23,20 @@ export function canDo(player: PlayerProfile, action: string): boolean {
   }
 }
 
-async function addLog(entry: Omit<ModLog, 'id' | 'createdAt'>): Promise<ModLog> {
+const closedRoom = (roomId: string | null | undefined): boolean => {
+  const room = roomId ? getRoom(roomId) : undefined;
+  return !!room && isPrivateRoom(room);
+};
+
+/** `privateRoom`: the row names a closed room (only the owner reads it). Needed when the room is already gone. */
+async function addLog(entry: Omit<ModLog, 'id' | 'createdAt'>, privateRoom = false): Promise<ModLog> {
   const log: ModLog = { id: generateId(), createdAt: Date.now(), ...entry };
   await sql`
     INSERT INTO mod_logs (id, action_type, moderator_id, moderator_name, target_player_id,
-      target_name, room_id, reason, duration, created_at)
+      target_name, room_id, reason, duration, created_at, private_room)
     VALUES (${log.id}, ${log.actionType}, ${log.moderatorId}, ${log.moderatorName},
             ${log.targetPlayerId}, ${log.targetName}, ${log.roomId ?? null},
-            ${log.reason}, ${log.duration ?? null}, ${log.createdAt})
+            ${log.reason}, ${log.duration ?? null}, ${log.createdAt}, ${privateRoom || closedRoom(log.roomId)})
   `;
   return log;
 }
@@ -112,10 +119,10 @@ export async function createReport(
   };
   await sql`
     INSERT INTO reports (id, reporter_id, reporter_name, reported_id, reported_name,
-      room_id, reason, details, created_at, status, assigned_mod_id, mod_notes, evidence, auto_flag)
+      room_id, reason, details, created_at, status, assigned_mod_id, mod_notes, evidence, auto_flag, private_room)
     VALUES (${report.id}, ${reporterProfileId}, ${reporterName}, ${reportedProfileId}, ${reportedName},
             ${roomId}, ${reason}, ${report.details}, ${report.createdAt}, 'open', NULL, '',
-            ${JSON.stringify(report.evidence)}, ${autoFlag})
+            ${JSON.stringify(report.evidence)}, ${autoFlag}, ${closedRoom(roomId)})
   `;
   return report;
 }
@@ -226,17 +233,18 @@ export async function getModeratorStats(viewerIsOwner = false): Promise<Array<{
   }));
 }
 
-export async function getReports(): Promise<Report[]> {
+/** A report from a closed room keeps the room and its chat for the owner alone. */
+export async function getReports(viewerIsOwner = false): Promise<Report[]> {
   const rows = await sql`SELECT * FROM reports ORDER BY created_at DESC LIMIT 500` as any[];
   return rows.map((r: any) => ({
     id: r.id,
     reporterPlayerId: r.reporter_id, reporterName: r.reporter_name,
     reportedPlayerId: r.reported_id, reportedName: r.reported_name,
-    roomId: r.room_id ?? null, reason: r.reason, details: r.details,
+    roomId: r.private_room && !viewerIsOwner ? null : r.room_id ?? null, reason: r.reason, details: r.details,
     createdAt: Number(r.created_at), status: r.status,
     assignedModeratorId: r.assigned_mod_id ?? null, moderatorNotes: r.mod_notes,
     // Stored as JSON text; a row written before the column existed parses to [].
-    evidence: (() => { try { return JSON.parse(r.evidence ?? '[]'); } catch { return []; } })(),
+    evidence: (() => { if (r.private_room && !viewerIsOwner) return []; try { return JSON.parse(r.evidence ?? '[]'); } catch { return []; } })(),
     autoFlag: r.auto_flag ?? null,
   }));
 }
@@ -252,7 +260,7 @@ export async function resolveReport(
   if (!row) throw new Error('Report not found.');
   const mod = await getPlayer(moderatorId);
   const actionType: ModActionType = status === 'resolved' ? 'report_resolve' : 'report_reject';
-  await addLog({ actionType, moderatorId, moderatorName: mod?.username ?? 'Unknown', targetPlayerId: row.reported_id, targetName: row.reported_name, roomId: row.room_id ?? null, reason: notes, duration: null });
+  await addLog({ actionType, moderatorId, moderatorName: mod?.username ?? 'Unknown', targetPlayerId: row.reported_id, targetName: row.reported_name, roomId: row.room_id ?? null, reason: notes, duration: null }, !!row.private_room);
 }
 
 /**
@@ -262,7 +270,7 @@ export async function resolveReport(
  */
 export function logVisibility(viewerIsOwner: boolean) {
   return sql`NOT (action_type = 'broadcast' AND target_player_id = 'system' AND reason ~ '^(Invisible Mode|Ghost Mode|Offline status): (ON|OFF)$')
-    ${viewerIsOwner ? sql`` : sql`AND NOT (action_type = 'broadcast' AND reason LIKE 'Entered a private room to watch%')`}`;
+    ${viewerIsOwner ? sql`` : sql`AND NOT private_room AND NOT (action_type = 'broadcast' AND reason LIKE 'Entered a private room to watch%')`}`;
 }
 
 export async function getLogs(viewerIsOwner = false): Promise<ModLog[]> {
@@ -304,9 +312,9 @@ export async function getBannedPlayers(): Promise<BannedPlayerEntry[]> {
 
 export async function logKick(
   modProfileId: string, modName: string, targetId: string, targetName: string,
-  roomId: string | null, reason: string,
+  roomId: string | null, reason: string, privateRoom = false,
 ): Promise<void> {
-  await addLog({ actionType: 'kick', moderatorId: modProfileId, moderatorName: modName, targetPlayerId: targetId, targetName, roomId, reason, duration: null });
+  await addLog({ actionType: 'kick', moderatorId: modProfileId, moderatorName: modName, targetPlayerId: targetId, targetName, roomId, reason, duration: null }, privateRoom);
 }
 
 export async function addModLog(
