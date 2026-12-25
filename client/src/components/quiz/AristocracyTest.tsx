@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSoloRun } from '@/lib/soloRun';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useT } from '@/store/langStore';
@@ -48,6 +49,7 @@ export function AristocracyTest({ onClose }: { onClose: () => void }) {
   const [picked, setPicked] = useState<number | null>(null);
   const [score, setScore] = useState(0);
   const [done, setDone] = useState(false);
+  useSoloRun('aristocracy', !done, done ? false : null, round);
 
   const q = questions[idx]!;
   const answered = picked !== null;

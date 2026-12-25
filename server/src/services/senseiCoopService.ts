@@ -13,7 +13,7 @@
  */
 
 import { visibleWatchers } from '../lib/stealth.js';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, gameStarts } from './tablePrivacy.js';
 
 export const MAX_PLAYERS = 2;
 /** People who may sit and watch one room. They are not players: no seat, no role, no say in the level. */
@@ -240,6 +240,7 @@ export function startRound(roomId: string, byUserId: string, cfg: { level?: unkn
   r.status = 'playing';
   r.round += 1;
   r.startedAt = now;
+  gameStarts(r);
   r.lastFull = {};
   return r;
 }

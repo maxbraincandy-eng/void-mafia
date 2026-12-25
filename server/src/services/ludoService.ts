@@ -87,6 +87,9 @@ export interface LudoMatch {
   chat: LudoChatMsg[];
   spectatorSocketIds: string[];
   createdAt: number;
+  /** When the dice started rolling, and the moves made since: a game given up at once pays no XP. */
+  startedAt?: number;
+  moves?: number;
 }
 
 // ── In-memory store ────────────────────────────────────────────────────
@@ -250,6 +253,7 @@ export function startMatch(matchId: string, socketId: string): LudoMatch {
   if (playerCount < 2) throw new Error('Need at least 2 players to start.');
 
   match.status = 'active';
+  match.startedAt = Date.now();
   match.playerOrder = buildPlayerOrder(match.players);
   return match;
 }
@@ -449,6 +453,7 @@ export function doRematch(matchId: string, socketId: string): LudoMatch {
     chat: [],
     spectatorSocketIds: [...old.spectatorSocketIds],
     createdAt: Date.now(),
+    startedAt: Date.now(),
   };
 
   matchStore.set(nm.id, nm);

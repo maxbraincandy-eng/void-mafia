@@ -113,6 +113,8 @@ export interface JokerMatch {
   /** Ended because somebody walked out, rather than by being played to the end. */
   dissolved: boolean;
   createdAt: number;
+  /** When the first cards were dealt. */
+  startedAt?: number;
   updatedAt: number;
 }
 

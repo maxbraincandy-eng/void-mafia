@@ -92,6 +92,20 @@ function rankLudo(match: { id: string; createdAt: number; players: Record<string
   void finishTable({ key: `ludo:${match.id}:${match.createdAt}`, game: 'ludo', seats }).catch(e => console.warn('[ludo] not ranked:', (e as Error)?.message ?? e));
 }
 
+/** XP for a game that was really played: two minutes and twelve moves at least, people only, two different ones. */
+export const LUDO_XP_MIN = { ms: 120_000, moves: 12 } as const;
+export function payLudo(
+  match: { startedAt?: number; moves?: number; players: Record<string, { profileId?: string | null; socketId?: string; isBot?: boolean } | null | undefined> },
+  winner: string | null | undefined,
+): void {
+  if (!match.startedAt || Date.now() - match.startedAt < LUDO_XP_MIN.ms || (match.moves ?? 0) < LUDO_XP_MIN.moves) return;
+  const sides = PLAYER_ORDER.flatMap(color => { const p = match.players[color]; return p ? [{ color, ...p }] : []; });
+  if (sides.some(s => s.isBot) || new Set(sides.map(s => s.profileId ?? s.socketId)).size < 2) return;
+  for (const side of sides) {
+    if (side.profileId) void award({ userId: side.profileId, source: 'ludo', amount: side.color === winner ? 25 : 8, reason: side.color === winner ? 'win' : 'played' });
+  }
+}
+
 export function registerLudoHandlers(io: AppServer, socket: AppSocket): void {
 
   socket.on('ludo:list' as any, (cb: (res: any) => void) => {
@@ -170,15 +184,10 @@ export function registerLudoHandlers(io: AppServer, socket: AppSocket): void {
       const result = doMove(data.matchId, socket.id, data.pieceId);
       const match = getMatch(data.matchId);
       if (!match) return cb(err('Match not found.'));
+      match.moves = (match.moves ?? 0) + 1;
 
       if (result.winnerColor) {
-        for (const color of PLAYER_ORDER) {
-          const side = match.players[color];
-          if (!side) continue;
-          if (side.profileId) {
-            award({ userId: side.profileId, source: 'ludo', amount: color === result.winnerColor ? 25 : 8, reason: color === result.winnerColor ? 'win' : 'played' });
-          }
-        }
+        payLudo(match, result.winnerColor);
         rankLudo(match, result.winnerColor);
         broadcastList(io);
       }
@@ -196,12 +205,7 @@ export function registerLudoHandlers(io: AppServer, socket: AppSocket): void {
 
       if (match.status === 'finished') {
         if (winnerColor) rankLudo(match, winnerColor);
-        for (const color of PLAYER_ORDER) {
-          const side = match.players[color];
-          if (side?.profileId) {
-            award({ userId: side.profileId, source: 'ludo', amount: color === winnerColor ? 25 : 8, reason: color === winnerColor ? 'win' : 'played' });
-          }
-        }
+        payLudo(match, winnerColor);
       }
 
       broadcastState(io, match);

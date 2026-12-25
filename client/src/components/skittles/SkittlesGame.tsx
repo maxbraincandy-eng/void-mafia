@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useSoloRun } from '@/lib/soloRun';
 import { createPortal } from 'react-dom';
 import { SFX } from '@/lib/audioEngine';
 import { haptic } from '@/lib/haptics';
@@ -153,6 +154,8 @@ export function SkittlesGame({ onClose }: { onClose: () => void }) {
   const again = () => { setCopied('no'); tap(); };
 
   const idle = v.phase === 'idle';
+  // XP: a game from the first tap to the third life; ten seats or more is the win.
+  useSoloRun('skittles', !idle && v.phase !== 'over', v.phase === 'over' ? v.score >= 10 : null);
 
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label="დაასწარი სკიტლსებს"

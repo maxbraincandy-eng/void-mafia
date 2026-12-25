@@ -16,11 +16,14 @@ import { Server, Socket } from 'socket.io';
 import { ServerToClientEvents, ClientToServerEvents, InterServerEvents, SocketData, ok, err } from './types/index.js';
 import {
   createRoom, joinRoom, leaveRoom, getRoom, getRoomByCode, listRooms, listWatchable, spectateRoom, setConfig, startRound, backToLobby, roomOf, resumeForUser, disconnectSocket, sweepSeats,
-  publicView, allowRelay, cleanState, cleanSync, rememberFull, type Who,
+  publicView, allowRelay, cleanState, cleanSync, rememberFull, type Who, type Room,
 } from './services/senseiCoopService.js';
 import { getPlayer } from './services/playerService.js';
 import { lightAvatar } from './lib/avatarUrl.js';
 import { registerPrivacy } from './lib/tablePrivacySockets.js';
+
+import { countsForRewards } from './services/tablePrivacy.js';
+import { awardRun } from './services/gameXp.js';
 
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 type AppServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
@@ -40,6 +43,27 @@ function unpack<T extends object>(a: unknown, b: unknown): [T, Ack] {
 /** A phone says where it is about this often, and what it has done a little less often. */
 const STATE_GAP_MS = 30;
 const SYNC_GAP_MS = 60;
+
+/*
+ * XP. The phones run the level, so the server believes what they say only when it is plausible: a round long enough to
+ * have been played, at an open table, once per round, and within the hourly limit of phone-reported games (gameXp).
+ */
+const CLEAR_MIN_MS = 45_000;
+const PLAYED_MIN_MS = 90_000;
+/** The round on the table now, as it can be paid: taken before the host starts another or goes back to the lobby. */
+function roundOf(r: Room | null): { ref: string; startedAt: number; open: boolean; players: string[] } | null {
+  if (!r || r.status !== 'playing') return null;
+  return { ref: `co:${r.id}:${r.round}`, startedAt: r.startedAt, open: countsForRewards(r), players: r.players.filter(p => p.connected).map(p => p.userId) };
+}
+/** Rounds already sent to be paid (a phone may say „done“ more than once); the ledger's claim is what makes it once. */
+const paidRounds = new Set<string>();
+function payRound(round: ReturnType<typeof roundOf>, outcome: 'win' | 'played'): void {
+  if (!round || !round.open || Date.now() - round.startedAt < (outcome === 'win' ? CLEAR_MIN_MS : PLAYED_MIN_MS)) return;
+  if (paidRounds.has(round.ref)) return;
+  if (paidRounds.size > 5000) paidRounds.clear();
+  paidRounds.add(round.ref);
+  for (const userId of round.players) void awardRun({ userId, game: 'sensei', outcome, ref: round.ref });
+}
 
 function broadcastRoom(io: AppServer, roomId: string): void {
   const r = getRoom(roomId);
@@ -172,8 +196,10 @@ export function registerSenseiCoopHandlers(io: AppServer, socket: AppSocket): vo
   socket.on('sensei:start' as any, (a: unknown, b: unknown) => {
     const [data, ack] = unpack<{ matchId?: string; level?: unknown }>(a, b);
     try {
+      const before = roundOf(getRoom(String(data.matchId ?? '')));
       const r = startRound(String(data.matchId ?? ''), uid(), { level: data.level });
       if (!r) return ack(err('Cannot start: it takes two.'));
+      payRound(before, 'played');   // a level left unfinished (a cleared one is already paid)
       broadcastRoom(io, r.id);
       broadcastList(io);
       ack(ok(null));
@@ -183,8 +209,10 @@ export function registerSenseiCoopHandlers(io: AppServer, socket: AppSocket): vo
   socket.on('sensei:lobby' as any, (a: unknown, b: unknown) => {
     const [data, ack] = unpack<{ matchId?: string }>(a, b);
     try {
+      const before = roundOf(getRoom(String(data.matchId ?? '')));
       const r = backToLobby(String(data.matchId ?? ''), uid());
       if (!r) return ack(err('Cannot go back.'));
+      payRound(before, 'played');
       broadcastRoom(io, r.id);
       broadcastList(io);
       ack(ok(null));
@@ -220,6 +248,7 @@ export function registerSenseiCoopHandlers(io: AppServer, socket: AppSocket): vo
       if (!sync.full && !sync.done && !allowRelay(uid(), 'sync', SYNC_GAP_MS)) return;
       socket.to(ROOM(id)).emit('sensei:peer_sync' as any, sync);
       rememberFull(id, me.role, sync);
+      if (sync.done) payRound(roundOf(r), 'win');
       if (r.spectators.length > 0) io.to(WROOM(id)).emit('sensei:watch_sync' as any, { r: me.role, m: sync, rd: r.round });
     } catch { /* ignore */ }
   });

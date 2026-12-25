@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSoloRun } from '@/lib/soloRun';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { SFX } from '@/lib/audioEngine';
@@ -56,6 +57,8 @@ export function PhiloTestExperience({ onClose }: { onClose: () => void }) {
     if (saved && saved.answers.length > 0) setPhase('test');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useSoloRun('philotest', phase === 'test' || phase === 'final' || phase === 'computing', phase === 'result' ? false : null);
 
   const begin = () => { SFX.gameStart(); haptic('success'); setPhase('test'); };
 

@@ -175,8 +175,9 @@ const GATED_IN: Record<string, string | null> = {
   ...Object.fromEntries(['alias', 'blackout', 'cn', 'draw', 'ice', 'lies', 'spy', 'uno', 'ws', 'www', 'xm'].map(g => [g, 'services/gameProgressService.ts'])),
   toko: 'services/tokoService.ts', yavela: 'services/yavelaService.ts',
   joker: 'joker.ts', poker: 'poker/services/tableService.ts', mafia: 'socket.ts',
-  // Nothing is paid at these at all (the phones run the level / it is watching videos): the sweep below holds them to it.
-  sensei: null, deathrun: null, wp: null,
+  sensei: 'senseiCoop.ts', deathrun: 'deathrun.ts',
+  // Nothing is paid here at all (it is watching videos): the sweep below holds it to that.
+  wp: null,
 };
 
 test('every game with private rooms is listed, and its file asks the shared check', () => {
@@ -189,17 +190,20 @@ test('every game with private rooms is listed, and its file asks the shared chec
 });
 
 /** A call of anything that pays, ranks or keeps a record. */
-const PAYS = /\b(finishTable|awardKing|awardKingMatch|kingRecord|recordCompletion|award|grantInTx|addXP|grantCoins|mintSealCoin|mint|recordMatch|recordRound|recordAgStats|recordPlayed|recordGame|addGameResult|updateRatingsAfterGame|recordLeagueGame|recordWarGame|addPetXp|grantCosmeticItem|checkAchievements|checkAndAwardChallenges|consumeXpBoost|updateStats)\s*\(/;
+const PAYS = /\b(awardRun|applyXp|finishTable|awardKing|awardKingMatch|kingRecord|recordCompletion|award|grantInTx|addXP|grantCoins|mintSealCoin|mint|recordMatch|recordRound|recordAgStats|recordPlayed|recordGame|addGameResult|updateRatingsAfterGame|recordLeagueGame|recordWarGame|addPetXp|grantCosmeticItem|checkAchievements|checkAndAwardChallenges|consumeXpBoost|updateStats)\s*\(/;
 
 /** Files that call one without asking, and why that is right. */
 const NO_ROOM: Record<string, string> = {
   'checkers.ts': 'no private rooms', 'ludo.ts': 'no private rooms',
   'toko.ts': 'its rounds come from tokoService.finalize, which hands over none for a private room; solo runs have no room',
-  'yavela.ts': 'as toko',
   'index.ts': 'periodic prizes, paid from boards a private game never reaches',
   'liveSocket.ts': 'a live broadcast, not a game room',
   'services/kingStats.ts': 'the funnel itself: its callers ask',
-  'services/legacyService.ts': 'the XP funnel itself', 'services/playerService.ts': 'the writers themselves', 'services/coinService.ts': 'the wallet itself',
+  'services/legacyService.ts': 'the XP funnel itself', 'services/xpCore.ts': 'the writer of XP and level coins itself',
+  'services/gameXp.ts': 'one player, no room (room games ask before they call it)', 'soloXp.ts': 'one player, no room',
+  'word.ts': 'one player, no room', 'dumbTest.ts': 'one player, no room', 'iq.ts': 'one player, no room', 'logic.ts': 'one player, no room',
+  'yavela.ts': 'as toko', 'merge.ts': 'one player, no room',
+  'poker/poker.ts': 'the table service reports only stretches played at open tables (countsForRewards there)', 'services/playerService.ts': 'the writers themselves', 'services/coinService.ts': 'the wallet itself',
   'services/logicService.ts': 'one player, no room', 'services/logicExamService.ts': 'one player, no room',
   'services/referralService.ts': 'inviting a friend', 'services/trickOrTreatService.ts': 'one player, no room',
   'ag.ts': 'the seal makes a coin only when agService.seal hands one over, and it asks',

@@ -16,6 +16,7 @@
 
 import { randomUUID } from 'crypto';
 import type { TransactionSql } from 'postgres';
+import { awardRun } from './gameXp.js';
 import { sql } from '../db.js';
 import {
   RUNS_PER_DAY, ghostChance, knock, goHome, newWalk, isSeason, seasonOf, tbilisiDate,
@@ -291,27 +292,38 @@ export async function awardSeasonPrizes(year: number, now: number = Date.now()):
 
 /** Open the next door of the walk in progress. */
 export async function knockDoor(userId: string, now: number = Date.now(), rng: () => number = Math.random): Promise<Door> {
-  return sql.begin(async tx => {
+  const out = await sql.begin(async tx => {
     await lock(tx, userId);
     const row = await activeRow(tx, userId);
     if (!row) throw new TotError('ჯერ გასეირნება დაიწყე.');
     const { walk, door } = knock(row.walk, rng);
     await save(tx, row.id, walk, now);
-    return door;
-  });
+    return { door, walk, id: row.id };
+  }) as { door: Door; walk: Walk; id: string };
+  await payWalk(userId, out.id, out.walk);
+  return out.door;
 }
 
 /** Go home and bank the bag. */
 export async function walkHome(userId: string, now: number = Date.now()): Promise<number> {
-  return sql.begin(async tx => {
+  const out = await sql.begin(async tx => {
     await lock(tx, userId);
     const row = await activeRow(tx, userId);
     if (!row) throw new TotError('ჯერ გასეირნება დაიწყე.');
     const walk = goHome(row.walk);
     await save(tx, row.id, walk, now);
-    return walk.banked;
-  });
+    return { walk, id: row.id };
+  }) as { walk: Walk; id: string };
+  await payWalk(userId, out.id, out.walk);
+  return out.walk.banked;
 }
+
+/** Account XP for a walk that is over and went somewhere (three doors): candy brought home is the win. */
+async function payWalk(userId: string, walkId: string, walk: Walk): Promise<void> {
+  if (walk.status === 'walking' || walk.doors.length < MIN_DOORS_FOR_XP) return;
+  await awardRun({ userId, game: 'trickortreat', outcome: walk.status === 'home' && walk.banked > 0 ? 'win' : 'played', ref: `tot:${walkId}` });
+}
+const MIN_DOORS_FOR_XP = 3;
 
 /**
  * The season's board: candy carried home, summed over every walk.

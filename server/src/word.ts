@@ -16,6 +16,8 @@ import {
 import { ALPHABET, MAX_GUESSES, WORD_LENGTH, SOLUTIONS } from './services/wordBank.js';
 import { getState, submitGuess, getLeaderboard, getStreakBoard } from './services/wordService.js';
 
+import { awardRun } from './services/gameXp.js';
+
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 type AppServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 
@@ -50,6 +52,10 @@ export function registerWordHandlers(_io: AppServer, socket: AppSocket): void {
     try {
       const out = await submitGuess(uid(), String(payload?.guess ?? ''));
       ack(ok(out));
+      // XP once a day, when the day's word is decided (a rejected guess decides nothing).
+      if (!out.rejected && out.state.status !== 'playing') {
+        await awardRun({ userId: uid(), game: 'word', outcome: out.state.status === 'won' ? 'win' : 'played', ref: `word:${out.state.puzzle}` });
+      }
     } catch (e: any) { ack(err(e?.message ?? 'ვერ გაიგზავნა.')); }
   });
 

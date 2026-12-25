@@ -1880,6 +1880,7 @@ const ru = {
       weekly: 'Награда недельного рейтинга · #{n}',
       league: 'Лига кланов · #{n} · {name}',
       king: 'Король игр · #{n} ({season})',
+      levelUp: 'Награда за уровень {n}',
     },
   },
   seasonPass: {

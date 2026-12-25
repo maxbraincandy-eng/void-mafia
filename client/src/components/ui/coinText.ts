@@ -5,7 +5,7 @@
 export type TxKey =
   | 'daily' | 'dailyMagnet' | 'ownerGrant' | 'ownerDeduct' | 'item' | 'refund' | 'liveSent' | 'liveIncome' | 'profileBonus'
   | 'purchase' | 'giftTo' | 'referralInviter' | 'referralJoined' | 'evolutionChest' | 'evolutionEnergy' | 'logicExam'
-  | 'logicAcademy' | 'candy' | 'candySeason' | 'weekly' | 'league' | 'king';
+  | 'logicAcademy' | 'candy' | 'candySeason' | 'weekly' | 'league' | 'king' | 'levelUp';
 
 export type TxIcon = 'sun' | 'gift' | 'bag' | 'refresh' | 'coin' | 'trophy' | 'crown' | 'userPlus' | 'star' | 'gamepad' | 'shield' | 'mic';
 
@@ -73,6 +73,8 @@ export function describeTx(tx: Row): TxText {
   if ((m = raw.match(/^Weekly leaderboard #(\d+) reward$/))) return out('weekly', 'trophy', { n: m[1]! });
   if ((m = raw.match(/^Clan League #(\d+) — (.+)$/))) return out('league', 'shield', { n: m[1]!, name: m[2]! });
   if ((m = raw.match(/^King of Games (\S+) #(\d+)$/))) return out('king', 'crown', { season: m[1]!, n: m[2]! });
+
+  if ((m = raw.match(/^ლეველი (\d+) — ჯილდო$/))) return out('levelUp', 'star', { n: m[1]! });
 
   const icon: TxIcon = tx.type === 'gift_sent' || tx.type === 'gift_received' ? 'gift' : tx.type === 'refund' ? 'refresh' : tx.type === 'daily_reward' ? 'sun' : 'coin';
   return out(null, icon);

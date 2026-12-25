@@ -56,7 +56,7 @@ export function ProfileHero({ profile, summary, clan, onEdit }: {
         <span className="pf-chip">შემოგვიერთდა {dateKa(profile.joinedAt)}</span>
       </div>
       {favorites.length > 0 && <div style={{ marginBottom: 14 }}><Favorites gifts={favorites} /></div>}
-      <XpLine info={info} />
+      <XpLine info={info} reward={!profile.id.startsWith('guest_')} />
     </section>
   );
 }

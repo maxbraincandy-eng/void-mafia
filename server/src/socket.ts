@@ -78,6 +78,8 @@ import { registerWatchPartyHandlers, handleWatchPartyDisconnect } from './watchP
 import { registerIQHandlers } from './iq.js';
 import { registerDumbHandlers } from './dumbTest.js';
 import { registerWordHandlers } from './word.js';
+import { registerSoloXpHandlers } from './soloXp.js';
+import { earnsXp } from './services/levels.js';
 import { registerTrickOrTreatHandlers } from './trickOrTreat.js';
 import { registerWhoSaidHandlers } from './whoSaid.js';
 import { registerMaxPuzzleHandlers } from './maxpuzzle.js';
@@ -1862,8 +1864,8 @@ async function emitGameOver(io: AppServer, room: Room): Promise<void> {
       const won = isWinner(room, p);
       if (decided) await addGameResult(p.profileId, won);
 
-      // Award XP
-      try {
+      // Award XP — not to somebody who walked out on the first day, alive, and never came back.
+      if (p.isConnected || (p.quitDay ?? Infinity) > 1) try {
         const roundsAlive = Math.min(room.day, 10);
         let xpAmount = won ? 150 : 50;
         xpAmount += Math.min(roundsAlive * 5, 50);
@@ -1879,7 +1881,7 @@ async function emitGameOver(io: AppServer, room: Room): Promise<void> {
         // site — so one game burns one boost. (Elo/season rating is untouched:
         // this is account level-XP only, so the ranked ladder stays fair.)
         let xpBoosted = false;
-        try { xpBoosted = await consumeXpBoost(p.profileId); } catch { /* non-fatal */ }
+        if (earnsXp(p.profileId)) { try { xpBoosted = await consumeXpBoost(p.profileId); } catch { /* non-fatal */ } }
         if (xpBoosted) xpAmount *= 2;
 
         const xpResult = await award({
@@ -1887,7 +1889,7 @@ async function emitGameOver(io: AppServer, room: Room): Promise<void> {
           reason: xpBoosted ? 'game+boost' : 'game',
         });
 
-        if (p.socketId) {
+        if (p.socketId && xpResult.awarded) {
           io.to(p.socketId).emit('xp:gained', {
             amount: xpAmount,
             newXP: xpResult.newXP,
@@ -9050,6 +9052,7 @@ export function attachSocketHandlers(io: AppServer): void {
     registerIQHandlers(io, socket);
     registerDumbHandlers(io, socket);
     registerWordHandlers(io, socket);
+    registerSoloXpHandlers(socket);
     registerTrickOrTreatHandlers(io, socket);
     registerWhoSaidHandlers(io, socket);
 
@@ -10585,6 +10588,7 @@ function handlePlayerLeave(io: AppServer, socket: AppSocket, roomId: string, pla
     if (wasHost) {
       // During a game — keep the player's slot; the room lives on and the role passes to someone else.
       player.isConnected = false;
+      player.quitDay = player.isAlive ? room.day : undefined;
       player.socketId = '';
       spectateQueues.delete(roomId);
       if (explicit) {
@@ -10614,6 +10618,7 @@ function handlePlayerLeave(io: AppServer, socket: AppSocket, roomId: string, pla
     } else {
       // Mid-game disconnect or non-game_over explicit leave — keep slot for reconnect.
       player.isConnected = false;
+      player.quitDay = player.isAlive ? room.day : undefined;
       player.socketId = '';
       if (!(player.isSpectator && player.invisibleSpectator)) broadcastSystemMsg(io, room, `${shown(player)} disconnected.`);
       broadcastRoom(io, room);

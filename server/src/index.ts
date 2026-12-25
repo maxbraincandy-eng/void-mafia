@@ -32,6 +32,7 @@ import { pokerEnabled } from './poker/poker.js';
 import { configurePassport, createAuthRouter } from './auth.js';
 import { initPushService, getVapidPublicKey, sendPushToUser as _sendPush } from './pushService.js';
 import { creditStorePurchase, grantCoins } from './services/coinService.js';
+import { setLevelRewardNotifier } from './services/xpCore.js';
 import { bearerTokenFromHeader, verifySocketToken } from './services/socketAuth.js';
 import { computeTrending, settleWeeklyLeaderboard } from './services/communityService.js';
 import { createHermesRouter } from './routes/hermes.js';
@@ -106,6 +107,15 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents, InterServerEve
   // portrait plus up to five documents, so the frame ceiling has to clear the
   // service's own attachment caps or a valid upload dies at the transport.
   maxHttpBufferSize: 48 * 1024 * 1024,
+});
+
+// Level coins: every open tab of the player is told (the app shows the popup once it is out of a game).
+setLevelRewardNotifier((userId, reward) => {
+  for (const [, s] of io.sockets.sockets) {
+    if ((s.data as { profileId?: string | null }).profileId !== userId) continue;
+    s.emit('level:reward' as any, reward);
+    s.emit('coins:updated' as any, { coins: reward.balance });
+  }
 });
 
 // ── Middleware ────────────────────────────────────────────────────────

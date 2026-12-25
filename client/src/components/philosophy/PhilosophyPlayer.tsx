@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSoloRun } from '@/lib/soloRun';
 import { createPortal } from 'react-dom';
 import { SFX } from '@/lib/audioEngine';
 import { haptic } from '@/lib/haptics';
@@ -17,6 +18,7 @@ export function PhilosophyPlayer({ scenario, onClose }: { scenario: PhiloScenari
   const [tally, setTally] = useState<PhiloTally>({ a: 0, b: 0 });
   const [flags, setFlags] = useState<Record<string, string | boolean>>({});
   const [ending, setEnding] = useState<PhiloEnding | null>(null);
+  useSoloRun('philosophy', !ending, ending ? false : null);
 
   const scene = sceneMap.get(sceneId) ?? null;
 

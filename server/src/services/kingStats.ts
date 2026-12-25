@@ -181,8 +181,11 @@ export function pendingKingXp(byGame: Record<string, number>, done: Record<strin
     .filter(x => x.points > 0);
 }
 
-/** Pays one player's unconverted King points as XP. Claim and payment are one transaction. Returns the XP paid. */
-export async function convertKingXp(userId: string): Promise<number> {
+/**
+ * Pays one player's unconverted King points as XP. Claim and payment are one transaction. Returns the XP paid.
+ * `pay: false` (the start-up backfill): levels reached this way bring no coins.
+ */
+export async function convertKingXp(userId: string, opts: { pay?: boolean } = {}): Promise<number> {
   await ensureSchema();
   const out = await sql.begin(async tx => {
     const none = { xp: 0, res: null as Awaited<ReturnType<typeof grantInTx>> | null };
@@ -196,7 +199,7 @@ export async function convertKingXp(userId: string): Promise<number> {
     if (pending.length === 0) return none;
     for (const p of pending) done[p.game] = num(done[p.game]) + p.points;
     await tx`UPDATE king_points SET xp_done = ${JSON.stringify(done)} WHERE player_id = ${userId} AND season = 'all'`;
-    const res = await grantInTx(tx, userId, pending.map(p => ({ source: p.game, amount: p.points * XP_PER_KING_POINT, reason: 'king' })));
+    const res = await grantInTx(tx, userId, pending.map(p => ({ source: p.game, amount: p.points * XP_PER_KING_POINT, reason: 'king' })), opts);
     return { xp: pending.reduce((n, p) => n + p.points, 0) * XP_PER_KING_POINT, res };
   });
   if (out.res) await afterGrant(userId, out.res);
@@ -210,7 +213,8 @@ export async function backfillKingXp(): Promise<{ players: number; xp: number }>
   let players = 0, xp = 0;
   for (const r of rows) {
     if (pendingKingXp(parseJson(r.by_game), parseJson(r.xp_done)).length === 0) continue;
-    try { const got = await convertKingXp(String(r.player_id)); if (got > 0) { players++; xp += got; } }
+    // Old points turned into XP: a backfill never pays level coins.
+    try { const got = await convertKingXp(String(r.player_id), { pay: false }); if (got > 0) { players++; xp += got; } }
     catch (e) { console.warn('[king] backfill failed for one player:', (e as Error)?.message ?? e); }
   }
   return { players, xp };

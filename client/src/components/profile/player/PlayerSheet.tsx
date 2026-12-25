@@ -230,8 +230,9 @@ function View({ id, depth, onBack, onClose, onOpen, onOpenOwnPage, setLayered }:
             )}
 
             <div className="pl-body">
+              {/* Voidgram first — what people open a profile for; the gifts wait near the end. */}
+              {v2 && <Voidgram v2={v2} posts={data.posts} canFollow={canAct} followBusy={followBusy} onFollow={toggleFollow} onList={setFollows} onPost={setPost} />}
               <StatStrip info={info} summary={summary} />
-              <GiftShowcase gifts={data.gifts} total={data.giftTotal} />
               <GamesShowcase summary={summary} mine={isSelf} />
               <PlayedTogether together={summary?.together ?? null} />
               <MedalRow input={{
@@ -240,7 +241,7 @@ function View({ id, depth, onBack, onClose, onOpen, onOpenOwnPage, setLayered }:
                 friends: v2?.friendsCount ?? 0, gifts: data.giftTotal,
               }} />
               <IqCard iq={data.iq} />
-              {v2 && <Voidgram v2={v2} posts={data.posts} canFollow={canAct} followBusy={followBusy} onFollow={toggleFollow} onList={setFollows} onPost={setPost} />}
+              <GiftShowcase gifts={data.gifts} total={data.giftTotal} />
               <Collection cosmetics={profile.cosmetics} />
               {hasMafia(full) && (
                 <section className="pl-card" style={{ padding: 0 }}>

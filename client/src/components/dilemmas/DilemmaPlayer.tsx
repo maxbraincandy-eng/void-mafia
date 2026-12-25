@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSoloRun } from '@/lib/soloRun';
 import { createPortal } from 'react-dom';
 import { SFX } from '@/lib/audioEngine';
 import { haptic } from '@/lib/haptics';
@@ -16,6 +17,7 @@ export function DilemmaPlayer({ scenario, onClose }: { scenario: DilemmaScenario
   const [tally, setTally] = useState<DilemmaTally>({ deon: 0, util: 0 });
   const [flags, setFlags] = useState<Record<string, string | boolean>>({});
   const [ending, setEnding] = useState<DilemmaEnding | null>(null);
+  useSoloRun('dilemmas', !ending, ending ? false : null);
 
   const scene = sceneMap.get(sceneId) ?? null;
 

@@ -34,9 +34,12 @@
 
 import { randomUUID } from 'crypto';
 import { sql } from '../db.js';
-import { getLevel, checkLevelCosmetics } from './playerService.js';
+import { applyXp, afterXp, type XpChange } from './xpCore.js';
+import { earnsXp } from './levels.js';
 import { finishTable, type TableSeat } from './kingStats.js';
 import { countsForRewards, gameStarts, isClosed } from './tablePrivacy.js';
+import { isBot } from './testBots.js';
+import { isTableBot } from './tableBots.js';
 import { VOLUME_QUEST, stepId, stepPattern, todayKey } from './challengeService.js';
 import type { UnoMatch } from './unoService.js';
 import type { AliasMatch } from './aliasService.js';
@@ -249,6 +252,8 @@ export function trackCompletion<M extends { id: string; status?: string }>(a: Ad
     const paid = vor ? new Set<string>() : await finishTable({ key: events[0]!.sessionId, game: a.game, seats, team: a.team, at: events[0]!.completedAt })
       .catch(e => { console.warn('[progress] king', (e as Error)?.message ?? e); return new Set<string>(); });
     if (opts.flat === false) return;
+    // A table with a computer player is practice: no XP and no quest step.
+    if (seats.some(s => s.bot || isBot(s.userId) || isTableBot(s.userId))) return;
     for (const ev of events) await recordCompletion(ev, { paidByKing: paid.has(ev.userId) }).catch(e => console.error('[progress] record', ev.game, e));
   })();
 }
@@ -274,13 +279,14 @@ export async function recordCompletion(ev: GameCompletion, opts: { paidByKing?: 
   if (!ev.userId || !ev.sessionId || !(ev.game in ADAPTERS) || (ev.outcome !== 'win' && ev.outcome !== 'played')) {
     return none('invalid');
   }
+  if (!earnsXp(ev.userId)) return none('no_account');
   const xp = opts.paidByKing ? 0 : XP_RULES[ev.outcome];
 
   const out = await sql.begin(async tx => {
-    const [player] = await tx`SELECT xp, level FROM players WHERE id = ${ev.userId} FOR UPDATE` as any[];
+    const [player] = await tx`SELECT 1 FROM players WHERE id = ${ev.userId} FOR UPDATE` as any[];
     // Guests play on a socket id and have no row: the existing policy everywhere
     // is that a guest earns nothing, and that holds here.
-    if (!player) return { res: none('no_account'), level: null as number | null };
+    if (!player) return { res: none('no_account'), change: null as XpChange | null };
 
     const claimed = await tx`
       INSERT INTO legacy_xp_grants (user_id, source, ref, granted_at)
@@ -288,7 +294,7 @@ export async function recordCompletion(ev: GameCompletion, opts: { paidByKing?: 
       ON CONFLICT DO NOTHING
       RETURNING ref
     ` as any[];
-    if (claimed.length === 0) return { res: none('duplicate'), level: null };
+    if (claimed.length === 0) return { res: none('duplicate'), change: null };
 
     // One step of "play 3 games today". The date is the quest's own day key,
     // so it resets exactly when the Mafia path does.
@@ -309,10 +315,7 @@ export async function recordCompletion(ev: GameCompletion, opts: { paidByKing?: 
       if (next >= VOLUME_QUEST.targetCount) questBonus = VOLUME_QUEST.xpReward;
     }
 
-    const total = xp + questBonus;
-    const newXP = Number(player.xp ?? 0) + total;
-    const newLevel = getLevel(newXP);
-    await tx`UPDATE players SET xp = ${newXP}, level = ${newLevel} WHERE id = ${ev.userId}`;
+    const change = await applyXp(tx, ev.userId, xp + questBonus);
     if (xp > 0) await tx`
       INSERT INTO legacy_xp_events (user_id, source, amount, reason, created_at)
       VALUES (${ev.userId}, ${ev.game}, ${xp}, ${ev.outcome}, ${ev.completedAt})
@@ -325,12 +328,11 @@ export async function recordCompletion(ev: GameCompletion, opts: { paidByKing?: 
     }
     return {
       res: { granted: true, xp, questBonus } as CompletionResult,
-      level: newLevel > Number(player.level ?? 1) ? newLevel : null,
+      change,
     };
   });
 
-  // Cosmetic unlocks follow a level-up and are not part of the payment: a
-  // failure there must not undo XP that was correctly paid.
-  if (out.level !== null) await checkLevelCosmetics(ev.userId, out.level).catch(() => {});
+  // Cosmetics and the coin notice follow the commit and cannot undo it.
+  await afterXp(out.change);
   return out.res;
 }

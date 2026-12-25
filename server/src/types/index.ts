@@ -341,6 +341,8 @@ export interface Player {
   isHost: boolean;
   isAlive: boolean;
   isConnected: boolean;
+  /** The day a living player dropped out of a running game (no XP when that was the first and they never came back). */
+  quitDay?: number;
   isReady: boolean;
   role: RoleKey | null;
   team: Team | null;

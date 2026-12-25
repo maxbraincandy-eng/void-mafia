@@ -1,4 +1,5 @@
 import '@/styles/kit.css';
+import { soloStart, soloFinish } from '@/lib/soloRun';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as RPointerEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -245,6 +246,7 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
     patch({ screen: 'play', phase: 'playing', paused: false, dialogue, death: '', result: null, coopDone: null, picker: false });
     setShout(null);
     setHud({ ...EMPTY_HUD, abilities: L.g.abilities, tag: `${world}-${stage}`, name: lvl.name });
+    soloStart('sensei');   // XP alone: from here to the level cleared (two together is counted by the server)
   }, [L, edit, patch]);
 
   const finishLevel = useCallback((g: Game) => {
@@ -257,6 +259,7 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
     const ending = showsEnding(index, replay);
     edit(s => applyResult(s, index, { kuchebi: g.kuchebi, gold: g.gold, secrets: g.secrets, time: L.runTime, capKept: g.noCapLost, boss: l.boss, legendary }));
     const fresh = award(0);
+    soloFinish('sensei', true);
     patch({
       phase: 'done',
       result: {
@@ -267,6 +270,7 @@ export function SenseiGame({ onClose }: { onClose: () => void }) {
   }, [L, edit, award, patch]);
 
   const toTitle = useCallback(() => {
+    if (L.g?.status === 'dead' && !L.coop && !L.watch) soloFinish('sensei', false);   // given up after trying
     L.g = null; L.theme = 'village'; L.coop = null; L.watch = null;
     setWatchHud(null); L.watchHudSig = '';
     if (audio.current.musicOn) audio.current.startMusic('village');

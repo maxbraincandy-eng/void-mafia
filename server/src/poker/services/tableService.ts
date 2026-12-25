@@ -64,7 +64,15 @@ export interface TableServiceDeps {
   isBot?: (playerId: string) => boolean;
   /** How long a bot appears to think. Short in tests, human-paced in production. */
   botThinkMs?: number;
+  /** A player has really played a stretch of hands (XP_BLOCK): a cash table has no end of game to reward at. */
+  played?: (e: { playerId: string; tableId: string; handId: string; won: boolean }) => void;
 }
+
+/**
+ * One stretch of play: this many hands dealt to them over at least this long, this many decisions of their own
+ * (the clock's folds do not count), at an open table with another person and no bot. Won = chips up over it.
+ */
+export const XP_BLOCK = { hands: 10, ms: 5 * 60_000, actions: 5 } as const;
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -105,6 +113,9 @@ export class PokerTableService {
   private readonly newCode: () => string;
   private readonly isBot: (playerId: string) => boolean;
   private readonly botThinkMs: number;
+  private readonly played: NonNullable<TableServiceDeps['played']>;
+  /** `tableId:playerId` → the stretch being played. */
+  private blocks = new Map<string, { since: number; hands: number; actions: number; net: number }>();
 
   constructor(deps: TableServiceDeps) {
     this.clock = deps.clock ?? systemClock;
@@ -115,6 +126,7 @@ export class PokerTableService {
     let n = 0;
     this.newId = deps.newId ?? (() => `pt_${Date.now().toString(36)}_${(n++).toString(36)}_${Math.random().toString(36).slice(2, 8)}`);
     this.isBot = deps.isBot ?? (() => false);
+    this.played = deps.played ?? (() => {});
     this.botThinkMs = deps.botThinkMs ?? 1400;
     this.newCode = deps.newCode ?? (() => {
       let code = '';
@@ -279,6 +291,7 @@ export class PokerTableService {
         this.runEngine(table, hand => forceFold(hand, playerId));
       }
       table.seats = table.seats.filter(s => s.player.playerId !== playerId);
+      this.blocks.delete(`${tableId}:${playerId}`);   // left before the stretch was done: it is gone
       // The chips go nowhere. There is no balance to credit them to.
       this.log('seat_left', playerId, 'player', { tableId, detail: { seat: seat.seat, stack: seat.stack } });
     }
@@ -407,9 +420,12 @@ export class PokerTableService {
       throw new TableError('NOT_SEATED', 'You are not seated at this table.');
     }
 
+    const block = this.isBot(playerId) ? null : this.block(table.id, playerId);
+    if (block) block.actions += 1;
     try {
       this.runEngine(table, h => applyAction(h, playerId, params.action));
     } catch (err) {
+      if (block) block.actions -= 1;
       if (err instanceof RuleError) {
         this.reject(table, playerId, err.code, { action: params.action });
         throw new TableError(err.code, err.message);
@@ -543,6 +559,7 @@ export class PokerTableService {
 
     const history = this.buildHistory(table, hand);
     this.history(history);
+    this.countHand(table, history);
     this.log('hand_settled', null, 'system', {
       tableId: table.id, handId: hand.handId, detail: { pot: history.potTotal },
     });
@@ -562,6 +579,30 @@ export class PokerTableService {
     if (table.closeAfterHand) { this.closeTable(table, 'host_left'); return; }
 
     this.maybeStartHand(table);
+  }
+
+  private block(tableId: string, playerId: string) {
+    const key = `${tableId}:${playerId}`;
+    let b = this.blocks.get(key);
+    if (!b) { b = { since: this.clock.now(), hands: 0, actions: 0, net: 0 }; this.blocks.set(key, b); }
+    return b;
+  }
+
+  /** After a hand: who has now played a stretch. A private table or a bot at it throws the stretch away. */
+  private countHand(table: PokerTable, history: HandHistory): void {
+    const practice = !countsForRewards(table) || table.seats.some(s => this.isBot(s.player.playerId))
+      || history.players.some(p => this.isBot(p.playerId)) || history.players.length < 2;
+    for (const p of history.players) {
+      if (this.isBot(p.playerId)) continue;
+      const key = `${table.id}:${p.playerId}`;
+      if (practice) { this.blocks.delete(key); continue; }
+      const b = this.block(table.id, p.playerId);
+      b.hands += 1;
+      b.net += p.net;
+      if (b.hands < XP_BLOCK.hands || b.actions < XP_BLOCK.actions || this.clock.now() - b.since < XP_BLOCK.ms) continue;
+      this.blocks.delete(key);
+      this.played({ playerId: p.playerId, tableId: table.id, handId: history.handId, won: b.net > 0 });
+    }
   }
 
   private buildHistory(table: PokerTable, hand: HandState): HandHistory {
@@ -698,6 +739,7 @@ export class PokerTableService {
     if (table.status === 'closed') return;
     table.status = 'closed';
     table.closedAt = this.clock.now();
+    for (const key of this.blocks.keys()) if (key.startsWith(`${table.id}:`)) this.blocks.delete(key);
     table.closeReason = reason;
     this.clearTimers(table.id);
     this.log('table_closed', null, 'system', { tableId: table.id, detail: { reason } });

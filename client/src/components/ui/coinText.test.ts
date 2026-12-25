@@ -11,7 +11,7 @@ test('describeTx: every description the server writes is recognised', () => {
     'Profile completion bonus (avatar + banner)', 'Purchase google coins_100 (GPA.1)', 'Referral bonus — invited a new player',
     'Referral bonus — joined via invite link', 'Merge Evolution — Common Chest', 'Merge Evolution — ენერგიის შევსება', 'ლოგიკის გამოცდა',
     'ლოგიკის აკადემია', 'ტკბილეული თუ ხრიკი — კანფეტის გადაცვლა', 'ტკბილეული თუ ხრიკი — სეზონის #2 ადგილი', 'Weekly leaderboard #1 reward',
-    'Clan League #3 — Wolves', 'King of Games 2026-11 #1',
+    'Clan League #3 — Wolves', 'King of Games 2026-11 #1', 'ლეველი 8 — ჯილდო',
   ];
   for (const r of rows) assert.notEqual(d(r).key, null, r);
   assert.deepEqual(d('Sent gift: Red Rose → Nika').params, { name: 'Red Rose', to: 'Nika' });

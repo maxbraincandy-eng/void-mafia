@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 import { getLevelProgress, levelColor, xpForLevel, xpForNextLevel, MAX_LEVEL } from '@/lib/level';
 import { fmt } from './logic';
 import type { ProfileSummary } from './useProfileSummary';
+import { nextRewardText } from '@/lib/levelReward';
 import './profile.css';
 
 export interface LevelInfo { level: number; xp: number; color: string; pct: number; toNext: number; max: boolean; tier: string | null }
@@ -61,7 +62,9 @@ export function RingAvatar({ info, avatar, avatarUrl, name, size = 112, badge, o
   );
 }
 
-export function XpLine({ info }: { info: LevelInfo }) {
+/** `reward`: on your own profile, what the next level brings. */
+export function XpLine({ info, reward = false }: { info: LevelInfo; reward?: boolean }) {
+  const next = reward ? nextRewardText(info.level, info.max) : null;
   return (
     <div data-testid="pf-xp" style={{ width: '100%' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12, marginBottom: 5 }}>
@@ -71,6 +74,7 @@ export function XpLine({ info }: { info: LevelInfo }) {
       <div className="pf-bar" role="progressbar" aria-valuenow={Math.round(info.pct)} aria-valuemin={0} aria-valuemax={100} aria-label={`ლეველი ${info.level}`}>
         <i style={{ width: `${info.pct}%`, background: `linear-gradient(90deg, ${info.color}88, ${info.color})` }} />
       </div>
+      {next && <p data-testid="pf-next-reward" style={{ margin: '6px 0 0', fontSize: 12, fontWeight: 700, color: 'var(--vm-gold, #ffd24a)' }}>🪙 {next}</p>}
     </div>
   );
 }

@@ -43,6 +43,7 @@ import { PokerTableService, TableError } from './services/tableService.js';
 import { RateLimiter } from './services/rateLimit.js';
 import { getCompliance, complianceFacts } from './compliance.js';
 import { botName, isBot, isOwner, newBotId } from '../services/testBots.js';
+import { awardRun } from '../services/gameXp.js';
 import type { AuditEntry, HandHistory, PlayerRef, TableEvent } from './services/types.js';
 
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
@@ -90,6 +91,8 @@ function ensure(io: AppServer): PokerTableService {
     audit: entry => sinks.audit?.(entry),
     history: history => sinks.history?.(history),
     isBot,
+    // XP for a stretch of play (the table service has already refused private tables, bots and the absent).
+    played: e => { void awardRun({ userId: e.playerId, game: 'poker', outcome: e.won ? 'win' : 'played', ref: `pk:${e.handId}` }); },
   });
   return service;
 }

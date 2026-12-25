@@ -99,6 +99,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { socket, emitWithAck } from '@/lib/socket';
 import { setLiveKitVoiceMask } from '@/services/livekitVoice';
 import { CLIENT_VERSION } from './version';
+import { LevelRewardPopup } from '@/components/ui/LevelRewardPopup';
 import { overlayOpen } from '@/lib/overlayGuard';
 import { haptic } from '@/lib/haptics';
 import { YourTurnToast } from '@/components/ui/YourTurnToast';
@@ -443,6 +444,9 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
   const [ganabGlobalOpen, setGanabGlobalOpen] = useState(false);
   const [voidIqGlobalOpen, setVoidIqGlobalOpen] = useState(false);
   const [premiumOpen, setPremiumOpen] = useState(false);
+  // Full screens that are not `covered`: the level popup waits for these too (LevelRewardPopup).
+  const immersive = spaceOpen || backroomsOpen || premiumOpen || wpMatch;
+  useEffect(() => { document.documentElement.toggleAttribute('data-immersive', immersive); return () => { document.documentElement.removeAttribute('data-immersive'); }; }, [immersive]);
   const [premiumWorldId, setPremiumWorldId] = useState<string | null>(null);
   const [worldInvite, setWorldInvite] = useState<{ worldId: string; fromName: string } | null>(null);
   const [spaceInvite, setSpaceInvite] = useState<{ spaceId: string; code: string; name: string; icon: string; fromName: string } | null>(null);
@@ -1043,6 +1047,7 @@ export default function App() {
       <FriendRequestOverlay />
       <GameInviteOverlay />
       <SystemAnnounce />
+      <LevelRewardPopup />
       <ConnectionBar />
       <FriendActiveToast />
       <DmPopup />

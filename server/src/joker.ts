@@ -220,10 +220,15 @@ function executePlayCard(
                 seats: match.players.map(p => ({ userId: p.profileId ?? p.id, score: match.scores[p.id] ?? 0, won: p.id === winnerPlayer.id, bot: !!p.isBot || match.botPlayerIds.includes(p.id) })),
               }).catch(e => console.warn('[joker] not ranked:', (e as Error)?.message ?? e));
             }
-            for (const p of match.players) {
-              if (p.profileId && countsForRewards(match)) {
+            // XP: an open table, a game that took a while, two people still in it. A seat the computer is
+            // playing (its owner left, or stopped answering) gets nothing.
+            const humans = match.players.filter(p => !p.isBot && !match.botPlayerIds.includes(p.id));
+            if (countsForRewards(match) && Date.now() - (match.startedAt ?? match.createdAt) >= 60_000
+              && new Set(humans.map(p => p.profileId ?? p.id)).size >= 2) {
+              for (const p of humans) {
+                if (!p.profileId) continue;
                 const won = p.id === winnerPlayer.id;
-                award({ userId: p.profileId, source: 'joker', amount: won ? 30 : 5, reason: won ? 'win' : 'played' });
+                void award({ userId: p.profileId, source: 'joker', amount: won ? 30 : 5, reason: won ? 'win' : 'played' });
               }
             }
             io.emit('joker:list_update' as any, getOpenMatches().map(toListItem));
@@ -472,6 +477,7 @@ export function registerJokerHandlers(io: AppServer, socket: AppSocket): void {
 
       dealRound(match);
       match.status = 'declaration';
+      match.startedAt = Date.now();
       match.currentDeclarationSeat = (match.currentDealerSeat + 1) % 4;
       match.trumpSuit = null;
       match.trumpChooserSeat = (match.currentDealerSeat + 1) % 4;

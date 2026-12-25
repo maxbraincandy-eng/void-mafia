@@ -14,7 +14,7 @@
  * 3h auto-GC.
  */
 import { randomBytes } from 'crypto';
-import { isListed, bornPrivate } from './tablePrivacy.js';
+import { isListed, bornPrivate, gameStarts } from './tablePrivacy.js';
 
 export type DrStatus = 'waiting' | 'countdown' | 'running' | 'duel' | 'over';
 export type DrRole = 'runner' | 'death';
@@ -64,6 +64,8 @@ export interface DrMatch {
   /** epoch ms the current phase ends (0 = no deadline) */
   phaseEndsAt: number;
   startedAt: number;
+  /** Who was there when this round began. */
+  roster?: string[];
   /** trapId → epoch ms it may next be fired */
   trapCooldown: Record<string, number>;
   /** trapId → epoch ms it last fired (clients replay from here) */
@@ -126,7 +128,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
   };
   matches.set(id, m);
   playerMatch.set(hostId, id);
-  setTimeout(() => matches.delete(id), 3 * 60 * 60 * 1000);
+  setTimeout(() => matches.delete(id), 3 * 60 * 60 * 1000).unref?.();   // reaping a room is no reason for the process to stay up
   return m;
 }
 
@@ -216,6 +218,9 @@ export function startRound(m: DrMatch): boolean {
   const active = m.players.filter(p => p.connected);
   if (active.length < MIN_PLAYERS) return false;
   m.round++;
+  gameStarts(m);
+  m.startedAt = 0;
+  m.roster = active.map(p => p.userId);
   m.status = 'countdown';
   m.phaseEndsAt = Date.now() + COUNTDOWN_MS;
   m.trapCooldown = {};

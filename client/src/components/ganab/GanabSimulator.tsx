@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSoloRun } from '@/lib/soloRun';
 import { createPortal } from 'react-dom';
 import { SFX } from '@/lib/audioEngine';
 import { haptic } from '@/lib/haptics';
@@ -55,6 +56,9 @@ export function GanabSimulator({ onClose }: { onClose: () => void }) {
     if (soundOn && screen === 'game' && state && !state.dead && !state.won) SFX.phaseTransition();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prevPhase]);
+
+  const running = screen === 'game' && !!state;
+  useSoloRun('ganab', running && !state.dead && !state.won, running && (state.won || state.dead) ? !!state.won : null);
 
   const start = () => {
     if (!nickname.trim()) return;

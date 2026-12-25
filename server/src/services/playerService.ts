@@ -4,6 +4,7 @@ import {
   PlayerProfile, PlayerProfilePublic, ModeratorLevel, BanRecord, MuteRecord, Warning, PlayerCosmetics,
 } from '../types/index.js';
 import { nameToAvatar } from '../utils/helpers.js';
+import { applyXp, afterXp } from './xpCore.js';
 import { sql } from '../db.js';
 import { isOnline, appearsOffline, getPlayerStatus, getActiveStatusMap, isOnlineRaw, getActiveStatusMapRaw } from './friendService.js';
 
@@ -85,14 +86,18 @@ async function resolveModLevel(uid: string, username: string): Promise<Moderator
 // ── Public ID helpers ─────────────────────────────────────────────────
 async function assignNextPublicId(uid: string): Promise<void> {
   // Use MAX+1 inside an UPDATE so we never leave the row without a publicId.
-  // A unique index on public_id catches any rare race condition at the DB level.
-  try {
-    await sql`
-      UPDATE players
-      SET public_id = (SELECT COALESCE(MAX(public_id), 0) + 1 FROM players WHERE id != ${uid})
-      WHERE id = ${uid} AND public_id IS NULL
-    `;
-  } catch { /* unique violation — another process beat us; retry or ignore */ }
+  // Two sign-ups at the same moment read the same MAX: the unique index refuses one, which takes the next number.
+  // (Still without one after that, db.ts gives it the next free number at start-up.)
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      await sql`
+        UPDATE players
+        SET public_id = (SELECT COALESCE(MAX(public_id), 0) + 1 FROM players WHERE id != ${uid})
+        WHERE id = ${uid} AND public_id IS NULL
+      `;
+      return;
+    } catch (e) { if ((e as { code?: string }).code !== '23505') return; }
+  }
 }
 
 // ── Friend code helpers ──────────────────────────────────────────────
@@ -564,57 +569,14 @@ export function findSocketByProfile(
 }
 
 // ── XP & Level System ─────────────────────────────────────────────────
-export const MAX_LEVEL = 100;
-
-// Levels 1–10: original (preserved — no XP reset for existing users)
-// Levels 11–100: formula threshold(n) = 5400 + 1200k + 45k² where k = n - 10
-export const LEVEL_THRESHOLDS: readonly number[] = [
-  // 1–10
-  0, 100, 250, 500, 900, 1400, 2100, 3000, 4100, 5400,
-  // 11–20
-  6645, 7980, 9405, 10920, 12525, 14220, 16005, 17880, 19845, 21900,
-  // 21–30
-  24045, 26280, 28605, 31020, 33525, 36120, 38805, 41580, 44445, 47400,
-  // 31–40
-  50445, 53580, 56805, 60120, 63525, 67020, 70605, 74280, 78045, 81900,
-  // 41–50
-  85845, 89880, 94005, 98220, 102525, 106920, 111405, 115980, 120645, 125400,
-  // 51–60
-  130245, 135180, 140205, 145320, 150525, 155820, 161205, 166680, 172245, 177900,
-  // 61–70
-  183645, 189480, 195405, 201420, 207525, 213720, 220005, 226380, 232845, 239400,
-  // 71–80
-  246045, 252780, 259605, 266520, 273525, 280620, 287805, 295080, 302445, 309900,
-  // 81–90
-  317445, 325080, 332805, 340620, 348525, 356520, 364605, 372780, 381045, 389400,
-  // 91–100
-  397845, 406380, 415005, 423720, 432525, 441420, 450405, 459480, 468645, 477900,
-];
-
-export function getLevel(xp: number): number {
-  for (let i = LEVEL_THRESHOLDS.length - 1; i >= 0; i--) {
-    if (xp >= LEVEL_THRESHOLDS[i]!) return Math.min(i + 1, MAX_LEVEL);
-  }
-  return 1;
-}
+// The curve lives in levels.ts (db.ts needs it too); every write of XP goes through xpCore.ts.
+export { MAX_LEVEL, LEVEL_THRESHOLDS, getLevel } from './levels.js';
 
 export async function addXP(profileId: string, amount: number): Promise<{ newXP: number; newLevel: number; leveledUp: boolean }> {
-  // Increment in the database, not read-then-write: two awards landing together
-  // used to both read the same total, and the second write erased the first.
-  const [row] = await sql`
-    UPDATE players SET xp = xp + ${amount} WHERE id = ${profileId}
-    RETURNING xp, level
-  ` as any[];
-  if (!row) return { newXP: 0, newLevel: 1, leveledUp: false };
-  const newXP = Number(row.xp ?? 0);
-  const oldLevel = Number(row.level ?? 1);
-  const newLevel = getLevel(newXP);
-  // Only while the total is still ours; a later award sets its own level.
-  if (newLevel !== oldLevel) {
-    await sql`UPDATE players SET level = ${newLevel} WHERE id = ${profileId} AND xp = ${newXP}`;
-  }
-  await checkLevelCosmetics(profileId, newLevel);
-  return { newXP, newLevel, leveledUp: newLevel > oldLevel };
+  const change = await sql.begin(tx => applyXp(tx, profileId, amount));
+  if (!change) return { newXP: 0, newLevel: 1, leveledUp: false };
+  await afterXp(change);
+  return { newXP: change.newXP, newLevel: change.newLevel, leveledUp: change.leveledUp };
 }
 
 export async function getCosmetics(profileId: string): Promise<PlayerCosmetics> {

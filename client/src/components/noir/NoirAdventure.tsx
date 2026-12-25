@@ -3,6 +3,7 @@
 // Three devices carry that: the animated backdrop behind the text, a typewriter
 // reveal that can always be skipped by tapping, and a coloured "beat" flash
 // when a choice lands so a violent option reads differently from a clever one.
+import { useSoloRun } from '@/lib/soloRun';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -155,6 +156,8 @@ export function NoirAdventure({ onClose }: { onClose: () => void }) {
     if (c.test) { setPending(c); return; }
     resolve(c, false);
   }, [run, tw, resolve]);
+
+  useSoloRun('noir', view === 'play', view === 'ending' && run?.endingId ? endingById(run.endingId)?.tone !== 'death' : null);
 
   // Submitting is what puts the run on the board; the server rescores it.
   useEffect(() => {

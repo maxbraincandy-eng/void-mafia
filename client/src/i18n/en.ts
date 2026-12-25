@@ -1880,6 +1880,7 @@ const en = {
       weekly: 'Weekly leaderboard reward · #{n}',
       league: 'Clan League · #{n} · {name}',
       king: 'King of Games · #{n} ({season})',
+      levelUp: 'Level {n} reward',
     },
   },
   seasonPass: {

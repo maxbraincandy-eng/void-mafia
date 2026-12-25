@@ -2,17 +2,21 @@ import { useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { XPGain } from '@/types/index';
 import { MAX_LEVEL, LEVEL_TITLES, levelColor, levelTitleLocal } from '@/lib/level';
+import { rewardTitle, rewardCoinsText } from '@/lib/levelReward';
 
 interface Props {
   gain: XPGain | null;
   onDismiss: () => void;
+  /** Level coins just paid: then every level gets this screen, with the coins on it (LevelRewardPopup). */
+  coins?: number;
 }
 
 // Which levels get the full-screen milestone treatment
 const MILESTONE_LEVELS = new Set([10, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
 
-export function LevelMilestoneOverlay({ gain, onDismiss }: Props) {
-  const isMilestone = gain?.leveledUp && LEVEL_TITLES[gain.newLevel] && MILESTONE_LEVELS.has(gain.newLevel);
+export function LevelMilestoneOverlay({ gain, onDismiss, coins }: Props) {
+  const isReward = !!coins && !!gain;
+  const isMilestone = isReward || (gain?.leveledUp && LEVEL_TITLES[gain.newLevel] && MILESTONE_LEVELS.has(gain.newLevel));
 
   useEffect(() => {
     if (!isMilestone) return;
@@ -23,7 +27,7 @@ export function LevelMilestoneOverlay({ gain, onDismiss }: Props) {
   if (!isMilestone || !gain) return null;
 
   const color = levelColor(gain.newLevel);
-  const title = LEVEL_TITLES[gain.newLevel]!;
+  const title = LEVEL_TITLES[gain.newLevel];
   const isVoidMaster = gain.newLevel >= MAX_LEVEL;
   const isMajor = gain.newLevel >= 50;
 
@@ -38,8 +42,12 @@ export function LevelMilestoneOverlay({ gain, onDismiss }: Props) {
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.4 }}
-        className="fixed inset-0 z-[200] flex flex-col items-center justify-center pointer-events-none"
-        style={{ background: `radial-gradient(ellipse 70% 60% at 50% 50%, rgba(${glowRgb},0.18) 0%, rgba(0,0,0,0.92) 70%)` }}
+        className={`fixed inset-0 flex flex-col items-center justify-center ${isReward ? 'z-[900] pointer-events-auto' : 'z-[200] pointer-events-none'}`}
+        role={isReward ? 'dialog' : undefined}
+        style={{ background: isReward
+          // over an ordinary page, whose text would show through the soft middle of the milestone screen
+          ? `radial-gradient(ellipse 70% 45% at 50% 50%, rgba(${glowRgb},0.2) 0%, transparent 70%), rgba(3,0,13,0.95)`
+          : `radial-gradient(ellipse 70% 60% at 50% 50%, rgba(${glowRgb},0.18) 0%, rgba(0,0,0,0.92) 70%)` }}
         onClick={onDismiss}
       >
         {/* Particle rings */}
@@ -104,7 +112,12 @@ export function LevelMilestoneOverlay({ gain, onDismiss }: Props) {
               VOID MASTER
             </motion.p>
           )}
-          {!isVoidMaster && (
+          {isReward && (
+            <p className="font-display text-3xl font-black mb-1" data-testid="level-reward-title" style={{ color, textShadow: `0 0 24px ${color}` }}>
+              {rewardTitle(gain.newLevel)}
+            </p>
+          )}
+          {!isVoidMaster && title && (
             <p
               className="font-display text-xl font-bold tracking-[0.12em] uppercase mb-1"
               style={{ color, textShadow: `0 0 24px ${color}` }}
@@ -112,15 +125,23 @@ export function LevelMilestoneOverlay({ gain, onDismiss }: Props) {
               {title.en}
             </p>
           )}
-          <p
-            className="font-display text-lg tracking-wide"
-            style={{ color: `rgba(${glowRgb},0.7)` }}
-          >
-            {levelTitleLocal(title)}
-          </p>
-          <p className="font-mono text-xs tracking-[0.25em] uppercase mt-3 text-white/25">
-            Level {gain.newLevel} Milestone Unlocked
-          </p>
+          {title && (
+            <p
+              className="font-display text-lg tracking-wide"
+              style={{ color: `rgba(${glowRgb},0.7)` }}
+            >
+              {levelTitleLocal(title)}
+            </p>
+          )}
+          {isReward ? (
+            <p className="font-display text-2xl font-black mt-3" data-testid="level-reward-coins" style={{ color: '#ffd24a', textShadow: '0 0 18px rgba(255,210,74,0.6)' }}>
+              {rewardCoinsText(coins!)}
+            </p>
+          ) : (
+            <p className="font-mono text-xs tracking-[0.25em] uppercase mt-3 text-white/25">
+              Level {gain.newLevel} Milestone Unlocked
+            </p>
+          )}
         </motion.div>
 
         {/* Shimmer line */}
@@ -145,7 +166,7 @@ export function LevelMilestoneOverlay({ gain, onDismiss }: Props) {
           transition={{ delay: 1.5 }}
           className="absolute bottom-12 font-mono text-[12px] tracking-[0.2em] uppercase text-white/20"
         >
-          tap to dismiss
+          {isReward ? 'დასახურად შეეხე' : 'tap to dismiss'}
         </motion.p>
       </motion.div>
     </AnimatePresence>

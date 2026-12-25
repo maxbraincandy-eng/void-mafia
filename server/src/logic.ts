@@ -19,9 +19,18 @@ import {
   examStatus, startExam, answerExam, finishExam, getExam, examView, examLeaderboard,
   EXAM_TOTAL, EXAM_MS,
 } from './services/logicExamService.js';
+import { awardRun } from './services/gameXp.js';
 
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 type AppServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
+
+const LOGIC_MIN_MS = 30_000;
+const LOGIC_EXAM_MIN_MS = 60_000;
+/** Account XP for a sitting that was really sat: most of it answered, not clicked through. 70% right is a win. */
+async function payLogic(userId: string, ref: string, answered: number, correct: number, total: number, ms: number, minMs: number): Promise<void> {
+  if (ms < minMs || total <= 0 || answered < Math.max(5, total * 0.7)) return;
+  await awardRun({ userId, game: 'logic', outcome: correct >= total * 0.7 ? 'win' : 'played', ref });
+}
 
 const uidOf = (s: AppSocket) => s.data.profileId ?? '';
 const MODES: LogicMode[] = ['practice', 'ranked', 'daily', 'test'];
@@ -83,9 +92,13 @@ export function registerLogicHandlers(_io: AppServer, socket: AppSocket): void {
   socket.on('logic:finish' as any, async (data: { sessionId: string }, cb: (r: any) => void) => {
     try {
       const id = requireUser(cb); if (!id) return;
+      const run = getSession(String(data?.sessionId));
+      const answered = run?.questions.filter(q => q.answeredAt).length ?? 0;
+      const ms = run ? Date.now() - run.startedAt : 0;
       const r = await finish(String(data?.sessionId), id);
       if (!r) return cb(err('სესია ვერ მოიძებნა'));
       cb(ok(r));
+      await payLogic(id, `logic:${data.sessionId}`, answered, r.correct, r.total, ms, LOGIC_MIN_MS);
     } catch (e: any) { cb(err(e.message)); }
   });
 
@@ -160,6 +173,7 @@ export function registerLogicHandlers(_io: AppServer, socket: AppSocket): void {
       const r = await finishExam(String(data?.examId), id);
       if (!r) return cb(err('გამოცდა ვერ მოიძებნა'));
       cb(ok(r));
+      await payLogic(id, `exam:${data.examId}`, r.answered, r.correct, r.total, r.durationMs, LOGIC_EXAM_MIN_MS);
     } catch (e: any) { cb(err(e.message)); }
   });
 
