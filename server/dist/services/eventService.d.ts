@@ -5,7 +5,6 @@ export declare const EVENT_TIMES: {
     readonly soonReminderMs: number;
     /** «it is starting» is not sent later than this after the time (a server that was down stays quiet) */
     readonly startReminderWindowMs: number;
-    readonly summaryAheadMs: number;
     readonly maxAheadMs: number;
     /** a live event is closed after this however busy it is */
     readonly maxLiveMs: number;
@@ -119,6 +118,7 @@ export interface EventSummary {
         eventAt: number;
     } | null;
 }
+/** The red badge and banner: every meetup that is scheduled counts, however far ahead; `next` is the nearest one. */
 export declare function eventSummary(now?: number): Promise<EventSummary>;
 export declare function eventPerson(userId: string): Promise<{
     id: string;

@@ -15,7 +15,6 @@ export const EVENT_TIMES = {
     soonReminderMs: 15 * 60000,
     /** «it is starting» is not sent later than this after the time (a server that was down stays quiet) */
     startReminderWindowMs: 15 * 60000,
-    summaryAheadMs: 24 * 3600000,
     maxAheadMs: 180 * 86400000,
     /** a live event is closed after this however busy it is */
     maxLiveMs: 6 * 3600000,
@@ -338,12 +337,12 @@ export async function claimStartReminder(id, now = Date.now()) {
     const r = await sql `UPDATE community_events SET remind_start_at = ${now}, remind_soon_at = COALESCE(remind_soon_at, ${now}) WHERE id = ${id} AND remind_start_at IS NULL RETURNING id`;
     return r.length > 0;
 }
+/** The red badge and banner: every meetup that is scheduled counts, however far ahead; `next` is the nearest one. */
 export async function eventSummary(now = Date.now()) {
     const [live, soon] = await Promise.all([
         sql `SELECT id, title FROM community_events WHERE status = 'live' ORDER BY started_at DESC LIMIT 5`,
         sql `SELECT id, title, event_at, COUNT(*) OVER () AS n FROM community_events
       WHERE status = 'scheduled' AND event_at > ${now - 30 * 60000}
-        AND (event_at <= ${now + EVENT_TIMES.summaryAheadMs} OR (id = ${NY_PARTY.id} AND event_at <= ${now + NY_PARTY.announceMs}))
       ORDER BY event_at LIMIT 1`,
     ]);
     const s = soon[0];
