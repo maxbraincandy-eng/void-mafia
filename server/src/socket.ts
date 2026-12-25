@@ -2537,6 +2537,8 @@ export function attachSocketHandlers(io: AppServer): void {
         enforceSessionUniqueness(io, parsed.uid, socket.id);
         markOnline(parsed.uid);
         void noteActive(parsed.uid);
+        // A returning session is a visit too: written now, not only at disconnect (a release kills the server before that).
+        sql`UPDATE players SET last_seen_at = ${Date.now()} WHERE id = ${parsed.uid}`.catch(() => {});
         deliverPendingCall(socket, parsed.uid);
         broadcastOnlineCount(io);
         if (maintenanceMode) socket.emit('maintenance:status', { enabled: true }); // surface banner to fresh connections

@@ -409,7 +409,7 @@ export async function getPlayersFast(): Promise<PlayerProfilePublic[]> {
     SELECT id, username, avatar, avatar_url, public_id,
            games_played, wins, losses, xp, level, cosmetics,
            friend_code, is_moderator, moderator_level, moderator_badge_visible,
-           moderator_permissions, joined_at
+           moderator_permissions, joined_at, last_seen_at
     FROM players
     ORDER BY last_seen_at DESC
     LIMIT 1000
