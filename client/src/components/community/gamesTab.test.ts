@@ -95,7 +95,7 @@ test('the games added most recently are reachable', () => {
 test('„ხალხისთვის აპლიკაციიდან“ is the first category, with the eight games moved out of გართობა', () => {
   assert.ok(/const SECTIONS: SectionDef\[\] = \[\s*\{[^{}]*?id: 'people', title: 'ხალხისთვის აპლიკაციიდან', emoji: '🎩'/.test(src.replace(/\/\/.*$/gm, '')), 'it is first');
   // მაფიის აუქციონი, გამოიცანი მოთამაშე, სკიტლსები, ყაველა, სენსეი, თოკო, ყინულის ბიძგი, ბალისტიქსი.
-  assert.deepEqual(PEOPLE, ['identity', 'decode', 'auc', 'guess', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx']);
+  assert.deepEqual(PEOPLE, ['identity', 'auc', 'guess', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx']);
   for (const id of PEOPLE) {
     assert.ok(CATALOGUE.includes(id), `${id} is in the catalogue`);
     assert.ok(!FUN.includes(id), `${id} left გართობა`);
@@ -105,7 +105,7 @@ test('„ხალხისთვის აპლიკაციიდან“ 
 });
 
 test('არისტოკრატები და გლეხები is the first tile of გართობა, სასამართლო beside it; მაფიის ღამე, ვოროვსკოი ალიასი, ბუნკერი and აზაზელი follow', () => {
-  assert.deepEqual(FUN.slice(0, 6), ['ag', 'court', 'mfn', 'vor', 'bnk', 'one']);
+  assert.deepEqual(FUN.slice(0, 7), ['decode', 'ag', 'court', 'mfn', 'vor', 'bnk', 'one']);
   assert.ok(/logo: 'ag'/.test(src) && /case 'ag':/.test(src), 'it has its own art');
   assert.ok(CATALOGUE.includes('court'));
   assert.ok(/d\.id === 'mfn' \|\| d\.id === 'identity' \|\| d\.id === 'decode' \?/.test(src) && !/d\.id === 'court'/.test(src), 'court is an ordinary half-width tile');
@@ -131,15 +131,15 @@ test('ჭორიანი სოფელი sits right after ლუდო, in
 });
 
 test('ვოროვსკოი ალიასი comes right after the first row and მაფიის ღამე, NEW, and leaves no lone tile in the middle of a grid', () => {
-  assert.equal(FUN.indexOf('vor'), 3);
+  assert.equal(FUN.indexOf('vor'), 4);
   assert.equal(SECTION.filter(x => x === 'vor').length, 1);
   assert.ok(CATALOGUE.includes('vor'));
   const newGames = /const NEW_GAMES = new Set\(\[([^\]]*)\]/.exec(src)?.[1] ?? '';
   assert.ok(/'vor'/.test(newGames), 'it carries the NEW badge');
   // Two to a row: out of season (no October tile) each category is an even number, so no tile stands alone.
-  const fun = FUN.filter(id => id !== 'trickortreat' && id !== 'mfn');
+  const fun = FUN.filter(id => id !== 'trickortreat' && id !== 'mfn' && id !== 'decode'); // მაფიის ღამე and გაშიფრე take a whole row
   assert.equal(fun.length % 2, 0, `the games section has ${fun.length} tiles: one would stand alone`);
-  assert.equal(PEOPLE.filter(id => id !== 'identity' && id !== 'decode').length % 2, 0, `the people section has ${PEOPLE.length} tiles: one would stand alone`);
+  assert.equal(PEOPLE.filter(id => id !== 'identity').length % 2, 0, `the people section has ${PEOPLE.length} tiles: one would stand alone`);
 });
 
 test('the private-room notes and the ten-second notice use the owner’s words', () => {

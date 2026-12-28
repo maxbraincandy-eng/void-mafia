@@ -137,13 +137,13 @@ const SECTIONS: SectionDef[] = [
   {
     // Games made about the people who are in the app. First among the categories.
     id: 'people', title: 'ხალხისთვის აპლიკაციიდან', emoji: '🎩', accent: '#2fd3a7',
-    ids: ['identity', 'decode', 'auc', 'guess', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx'],
+    ids: ['identity', 'auc', 'guess', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx'],
   },
   {
     id: 'fun', title: 'გართობა', emoji: '🎉', accent: '#ff8c26',
     ids: [
       // The village is the newest: first tile of this category, with სასამართლო beside it in the same row.
-      'ag', 'court', 'mfn', 'vor',
+      'decode', 'ag', 'court', 'mfn', 'vor',
       // The newest joke games go first: the top of the list is the first thing anybody sees.
       'bnk', 'one', 'gal', 'tel', 'trust', 'lk',
       // ჭორიანი სოფელი pairs with ალიასი in its own row, right after ლუდო.
