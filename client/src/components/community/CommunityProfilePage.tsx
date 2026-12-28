@@ -134,7 +134,7 @@ export function PostLightbox({
           ) : mediaUrl ? (
             <div className="w-full flex-shrink-0" style={{ background: '#000' }}>
               {isVideo ? (
-                <video src={mediaUrl} controls className="w-full object-contain" style={{ maxHeight: '72dvh' }} />
+                <video src={mediaUrl} controls onPlay={preparePlayback} className="w-full object-contain" style={{ maxHeight: '72dvh' }} />
               ) : (
                 /* The whole stack, at the size a photo deserves. It used to be
                    the first image only, capped at 55vw — on a phone that is a

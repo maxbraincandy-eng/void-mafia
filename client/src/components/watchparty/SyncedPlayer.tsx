@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import type { WpSource } from '@/types/watchParty';
+import { holdPlayback } from '@/lib/voiceCapture';
 
 /**
  * SyncedPlayer — plays one WpSource and keeps its playhead locked to the
@@ -96,6 +97,8 @@ export function SyncedPlayer(props: Props) {
   const adapterRef = useRef<PlayerAdapter | null>(null);
   const [ready, setReady] = useState(false);
   const [needGesture, setNeedGesture] = useState(false);
+  // A watch party is watched with sound: the iPhone's silent switch must not mute it.
+  useEffect(() => holdPlayback(), []);
   // Host control-bar state (polled from the adapter)
   const [cur, setCur] = useState(0);
   const [dur, setDur] = useState(0);

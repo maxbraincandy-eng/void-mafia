@@ -128,6 +128,23 @@ export function preparePlayback(): void {
 }
 
 /**
+ * A video is being watched with its sound: play it even with the ringer switch on silent, as YouTube itself does.
+ * Returns the release; when the last one is let go the app goes back to mixing with other apps' sound.
+ */
+let loudVideos = 0;
+export function holdPlayback(): () => void {
+  loudVideos += 1;
+  preparePlayback();
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    loudVideos -= 1;
+    if (loudVideos === 0) prepareAmbient();
+  };
+}
+
+/**
  * The app is idle: let our sounds mix with whatever else is playing.
  *
  * Left at its default, iOS gives a page that plays sound the exclusive
@@ -138,7 +155,7 @@ export function preparePlayback(): void {
  * state we return to. Does nothing while a microphone is open.
  */
 export function prepareAmbient(): void {
-  if (liveCaptures > 0 || isVoiceSessionActive()) return;
+  if (liveCaptures > 0 || loudVideos > 0 || isVoiceSessionActive()) return;
   const s = audioSession();
   if (!s) return;
   try { s.type = 'ambient'; } catch { /* not settable here */ }

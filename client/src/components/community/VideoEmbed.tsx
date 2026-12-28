@@ -31,6 +31,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { usePaneActive } from '@/components/community/paneActive';
 import { parseVideoLink, embedSrc, type VideoLink } from '@/lib/videoLink';
 import { registerAutoplay, claimPlayback } from '@/lib/videoAutoplay';
+import { holdPlayback } from '@/lib/voiceCapture';
 
 interface Props {
   /** A URL, or a piece of text with one in it. Give this or `link`. */
@@ -165,6 +166,20 @@ export function VideoEmbed({ source, link: given, maxPortraitHeight = 560, autop
   // A player in a tab that is put away stops, also one started by hand.
   const inSight = usePaneActive();
   useEffect(() => { if (!inSight) setActive(false); }, [inSight]);
+
+  // The player has its own sound button, which this page cannot see: a finger inside the frame counts as wanting sound.
+  const [touched, setTouched] = useState(false);
+  useEffect(() => {
+    if (!mounted) return;
+    const onBlur = () => setTimeout(() => { if (frameRef.current && document.activeElement === frameRef.current) setTouched(true); }, 0);
+    window.addEventListener('blur', onBlur);
+    return () => window.removeEventListener('blur', onBlur);
+  }, [mounted]);
+  useEffect(() => { if (!active) setTouched(false); }, [active]);
+
+  // While it is heard, the iPhone's silent switch does not mute it.
+  const loud = mounted && active && (!muted || touched);
+  useEffect(() => (loud ? holdPlayback() : undefined), [loud]);
 
   // Sound follows the button, on both kinds of player.
   useEffect(() => {
