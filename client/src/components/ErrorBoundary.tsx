@@ -1,5 +1,7 @@
 import { Component, type ReactNode } from 'react';
 import { tNow } from '@/store/langStore';
+import { busy } from '@/lib/chunk';
+import { clientReport } from '@/lib/clientReport';
 
 interface Props { children: ReactNode }
 interface State { error: Error | null; recovering: boolean }
@@ -29,6 +31,8 @@ export class ErrorBoundary extends Component<Props, State> {
   componentDidCatch(error: Error, info: unknown) {
     console.error('[ErrorBoundary] caught render crash:', error, info);
 
+    clientReport('render', error, 'app');
+
     const now = Date.now();
     const sinceLast = now - this.lastCrashAt;
     this.lastCrashAt = now;
@@ -45,13 +49,15 @@ export class ErrorBoundary extends Component<Props, State> {
     // which rejoins the game from scratch (also clears stuck voice state).
     const RELOAD_KEY = 'vm_eb_reloaded_at';
     const lastReload = Number(sessionStorage.getItem(RELOAD_KEY) ?? 0);
-    if (now - lastReload > 25000) {
+    // (never by itself at a table or in a voice room: there the panel's button is the way)
+    if (now - lastReload > 25000 && !busy()) {
       try { sessionStorage.setItem(RELOAD_KEY, String(now)); } catch { /* ignore */ }
       this.setState({ recovering: true });
       window.location.reload();
       return;
     }
     // Reloaded recently and still crashing → fall through to the manual panel.
+    this.setState({ recovering: false });
   }
 
   componentWillUnmount() {

@@ -61,6 +61,7 @@ export { voiceMode };
 
 import { createHash } from 'crypto';
 import { summary as voiceSummary } from '../voiceDiag.js';
+import { clientReports } from '../clientReport.js';
 const DIAG_KEY_SHA256 = '974f3721a977821bc3edd340ec17b26bfa23905bba67ec7ec36f20e5f2f236ba';
 /** The built-in key stops working after this (a key in VOICE_DIAG_KEY_SHA256 does not). */
 const DIAG_KEY_UNTIL = Date.parse('2027-01-15T00:00:00Z');
@@ -138,7 +139,7 @@ export function createLiveKitRouter(): Router {
     const ok = key.length > 0 && key.length < 200 && createHash('sha256').update(key).digest('hex') === (process.env.VOICE_DIAG_KEY_SHA256 ?? DIAG_KEY_SHA256);
     if (!ok || Date.now() > DIAG_KEY_UNTIL && !process.env.VOICE_DIAG_KEY_SHA256) { res.status(404).end(); return; }
     // `voiceRooms`: which voice rooms are on which transport right now, why, and how the Cloudflare API is doing (voiceRoomMode.ts) — kinds and counts only
-    try { await voiceIceServers(); res.set('Cache-Control', 'no-store').json({ ok: true, turn: { ...turnState, keyIdSet: Boolean(process.env.CF_TURN_KEY_ID), tokenSet: Boolean(process.env.CF_TURN_API_TOKEN) }, voiceRooms: voiceOverview(), ...(await voiceSummary(Math.min(24 * 14, Math.max(1, Number(req.query.hours) || 24)))) }); }
+    try { await voiceIceServers(); res.set('Cache-Control', 'no-store').json({ ok: true, turn: { ...turnState, keyIdSet: Boolean(process.env.CF_TURN_KEY_ID), tokenSet: Boolean(process.env.CF_TURN_API_TOKEN) }, voiceRooms: voiceOverview(), clientReports: await clientReports(Math.min(24 * 14, Math.max(1, Number(req.query.hours) || 24))), ...(await voiceSummary(Math.min(24 * 14, Math.max(1, Number(req.query.hours) || 24)))) }); }
     catch (e: any) { res.status(500).json({ ok: false, error: e?.message }); }
   });
 

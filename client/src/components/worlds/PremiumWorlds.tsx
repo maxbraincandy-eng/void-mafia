@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, useCallback, lazy, Suspense } from 'react';
+import { useEffect, useRef, useState, useCallback, Suspense } from 'react';
+import { lazyRetry } from '@/lib/chunk';
 import { createPortal } from 'react-dom';
 import { socket, connectSocket, emitWithAck } from '@/lib/socket';
 import { useAuthStore } from '@/store/authStore';
@@ -15,7 +16,7 @@ import { NoirBeatPanel } from './NoirBeatPanel';
 // Lazy-loaded from App so Three.js + world code stay out of the main bundle.
 // Classic 2D Virtual Spaces are untouched; this is an entirely separate path.
 
-const CharacterCreator = lazy(() => import('../character/CharacterCreator'));
+const CharacterCreator = lazyRetry(() => import('../character/CharacterCreator'));
 
 const JOY_R = 58;
 

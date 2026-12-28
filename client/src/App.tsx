@@ -1,5 +1,8 @@
-import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
+import { useState, useEffect, useRef, useCallback, Suspense } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { lazyRetry } from '@/lib/chunk';
+import { lz } from '@/lib/lz';
+import { Pane } from '@/components/PaneBoundary';
 import { createPortal } from 'react-dom';
 import { useGameStore, hasPendingSession } from '@/store/gameStore';
 import clsx from 'clsx';
@@ -68,30 +71,30 @@ import { useDrawStore } from '@/store/drawStore';
 import { useCodenamesStore } from '@/store/codenamesStore';
 // The two games that have rooms — with voices — are drawn from here and not from the Games page, so that a
 // room outlives the page: see store/gameDockStore.ts. They load when first opened, like any other game.
-const SenseiGame = lazy(() => import('@/components/sensei/SenseiGame').then(m => ({ default: m.SenseiGame })));
-const YavelaGame = lazy(() => import('@/components/yavela/YavelaGame').then(m => ({ default: m.YavelaGame })));
-const TokoGame = lazy(() => import('@/components/toko/TokoGame').then(m => ({ default: m.TokoGame })));
-const IceGame = lazy(() => import('@/components/ice/IceGame').then(m => ({ default: m.IceGame })));
-const AucGame = lazy(() => import('@/components/auction/AucGame').then(m => ({ default: m.AucGame })));
-const IdentityGame = lazy(() => import('@/components/identity/IdentityGame').then(m => ({ default: m.IdentityGame })));
-const TrustGame = lazy(() => import('@/components/trust/TrustGame').then(m => ({ default: m.TrustGame })));
-const BnkGame = lazy(() => import('@/components/bunker/BnkGame').then(m => ({ default: m.BnkGame })));
-const OneGame = lazy(() => import('@/components/one/OneGame').then(m => ({ default: m.OneGame })));
-const CourtGame = lazy(() => import('@/components/court/CourtGame').then(m => ({ default: m.CourtGame })));
-const AgGame = lazy(() => import('@/components/ag/AgGame').then(m => ({ default: m.AgGame })));
-const GspGame = lazy(() => import('@/components/gsp/GspGame').then(m => ({ default: m.GspGame })));
-const MfnGame = lazy(() => import('@/components/mfn/MfnGame').then(m => ({ default: m.MfnGame })));
-const LkGame = lazy(() => import('@/components/lk/LkGame').then(m => ({ default: m.LkGame })));
-const GuessGame = lazy(() => import('@/components/guess/GuessGame').then(m => ({ default: m.GuessGame })));
-const TelGame = lazy(() => import('@/components/telephone/TelGame').then(m => ({ default: m.TelGame })));
-const GalGame = lazy(() => import('@/components/gallery/GalGame').then(m => ({ default: m.GalGame })));
-const BxGame = lazy(() => import('@/components/ballistix/BxGame').then(m => ({ default: m.BxGame })));
+const SenseiGame = lazyRetry(() => import('@/components/sensei/SenseiGame').then(m => ({ default: m.SenseiGame })));
+const YavelaGame = lazyRetry(() => import('@/components/yavela/YavelaGame').then(m => ({ default: m.YavelaGame })));
+const TokoGame = lazyRetry(() => import('@/components/toko/TokoGame').then(m => ({ default: m.TokoGame })));
+const IceGame = lazyRetry(() => import('@/components/ice/IceGame').then(m => ({ default: m.IceGame })));
+const AucGame = lazyRetry(() => import('@/components/auction/AucGame').then(m => ({ default: m.AucGame })));
+const IdentityGame = lazyRetry(() => import('@/components/identity/IdentityGame').then(m => ({ default: m.IdentityGame })));
+const TrustGame = lazyRetry(() => import('@/components/trust/TrustGame').then(m => ({ default: m.TrustGame })));
+const BnkGame = lazyRetry(() => import('@/components/bunker/BnkGame').then(m => ({ default: m.BnkGame })));
+const OneGame = lazyRetry(() => import('@/components/one/OneGame').then(m => ({ default: m.OneGame })));
+const CourtGame = lazyRetry(() => import('@/components/court/CourtGame').then(m => ({ default: m.CourtGame })));
+const AgGame = lazyRetry(() => import('@/components/ag/AgGame').then(m => ({ default: m.AgGame })));
+const GspGame = lazyRetry(() => import('@/components/gsp/GspGame').then(m => ({ default: m.GspGame })));
+const MfnGame = lazyRetry(() => import('@/components/mfn/MfnGame').then(m => ({ default: m.MfnGame })));
+const LkGame = lazyRetry(() => import('@/components/lk/LkGame').then(m => ({ default: m.LkGame })));
+const GuessGame = lazyRetry(() => import('@/components/guess/GuessGame').then(m => ({ default: m.GuessGame })));
+const TelGame = lazyRetry(() => import('@/components/telephone/TelGame').then(m => ({ default: m.TelGame })));
+const GalGame = lazyRetry(() => import('@/components/gallery/GalGame').then(m => ({ default: m.GalGame })));
+const BxGame = lazyRetry(() => import('@/components/ballistix/BxGame').then(m => ({ default: m.BxGame })));
 // Backrooms (3D horror mode) is lazy-loaded so Three.js stays out of the main bundle.
-const Backrooms = lazy(() => import('@/components/backrooms/Backrooms'));
-const GanabSimulator = lazy(() => import('@/components/ganab/GanabSimulator').then(m => ({ default: m.GanabSimulator })));
-const VoidIQHubGlobal = lazy(() => import('@/components/iq/VoidIQHub').then(m => ({ default: m.VoidIQHub })));
+const Backrooms = lazyRetry(() => import('@/components/backrooms/Backrooms'));
+const GanabSimulator = lazyRetry(() => import('@/components/ganab/GanabSimulator').then(m => ({ default: m.GanabSimulator })));
+const VoidIQHubGlobal = lazyRetry(() => import('@/components/iq/VoidIQHub').then(m => ({ default: m.VoidIQHub })));
 // Premium Worlds (flagship 3D social spaces) — also lazy-loaded.
-const PremiumWorlds = lazy(() => import('@/components/worlds/PremiumWorlds'));
+const PremiumWorlds = lazyRetry(() => import('@/components/worlds/PremiumWorlds'));
 // Character Creator (3D avatar) — lazy-loaded.
 // Premium world display names (kept here so the invite prompt doesn't pull the
 // lazy worlds chunk into the main bundle).
@@ -117,10 +120,6 @@ import { tNow } from '@/store/langStore';
 // Everything below loads on first use, not with the app: `lz` keeps the call sites unchanged (props pass through,
 // each component brings its own Suspense). Pages and games are chunks; only the Community landing page, the nav and
 // the always-on overlays stay in the entry bundle.
-const lz = <T extends React.ComponentType<any>>(load: () => Promise<T>): T => {
-  const C = lazy(() => load().then(c => ({ default: c }))) as React.ComponentType<any>;
-  return ((p: object) => <Suspense fallback={null}><C {...p} /></Suspense>) as unknown as T;
-};
 const LobbyPage = lz(() => import('@/pages/LobbyPage').then(m => m.LobbyPage));
 const GamePage = lz(() => import('@/pages/GamePage').then(m => m.GamePage));
 const RoomsPage = lz(() => import('@/pages/RoomsPage').then(m => m.RoomsPage));
@@ -338,20 +337,6 @@ const NAV_ORDER: NavTab[] = ['community', 'games', 'rooms', 'profile'];
 // Nothing is lost by opting out: the bottom nav already reaches every tab.
 const NO_SWIPE_NAV: NavTab[] = ['community', 'games', 'economy', 'clans', 'leaderboard'];
 
-function PageTransition({ children, direction }: { children: React.ReactNode; direction: 1 | -1 }) {
-  return (
-    <motion.div
-      initial={{ x: direction * 40, opacity: 0 }}
-      animate={{ x: 0, opacity: 1 }}
-      exit={{ x: direction * -40, opacity: 0 }}
-      transition={{ type: 'spring', stiffness: 380, damping: 36, mass: 0.7 }}
-      style={{ willChange: 'transform, opacity' }}
-    >
-      {children}
-    </motion.div>
-  );
-}
-
 function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
   const [page, setPage] = useState<NavTab>('community');
   const [direction, setDirection] = useState<1 | -1>(1);
@@ -445,6 +430,9 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
   useEffect(() => { document.documentElement.toggleAttribute('data-covered', covered); }, [covered]);
   // A table that is held while the app is used leaves a strip at the top: content starts below it rather than under it.
   const tablePill = !!((aliasMatch && aliasMinimized) || (liesMatch && liesMinimized) || (drawMatch && drawMinimized) || (cnMatch && cnMinimized) || (spyfallMatch && spyfallMinimized) || (wwwMatch && wwwMinimized));
+  // a table or room is held: the app does not reload itself meanwhile (lib/chunk.ts)
+  const atTable = inGame || !!dockOpen || tablePill;
+  useEffect(() => { document.documentElement.toggleAttribute('data-busy', atTable); }, [atTable]);
   const [spaceOpen, setSpaceOpen] = useState(false);
   const [spaceCode, setSpaceCode] = useState<string | null>(null);
   const [backroomsOpen, setBackroomsOpen] = useState(false);
@@ -591,16 +579,14 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
     >
       {/* Install banner — rooms tab only, outside AnimatePresence so it vanishes instantly on tab change */}
       {page === 'rooms' && <PWAInstallBanner />}
-      <AnimatePresence mode="wait">
-        {page === 'rooms'       && <PageTransition key="rooms"        direction={direction}><RoomsPage onOpenClans={() => navigate('clans')} onOpenLeaderboard={() => navigate('leaderboard')} /></PageTransition>}
-        {page === 'games'       && <PageTransition key="games"        direction={direction}><GamesPage onOpenSpace={() => setSpaceOpen(true)} onOpenBackrooms={() => setBackroomsOpen(true)} onOpenWorlds={() => setPremiumOpen(true)} /></PageTransition>}
-        {page === 'community'   && <PageTransition key="community"    direction={direction}><CommunityPage /></PageTransition>}
-        {page === 'clans'       && <PageTransition key="clans"        direction={direction}><ClansPage onBack={() => navigate('rooms')} /></PageTransition>}
-        {page === 'replays'     && <PageTransition key={`replays-${initialReplayId ?? ''}`} direction={direction}><ReplaysPage initialReplayId={initialReplayId} /></PageTransition>}
-        {page === 'leaderboard' && <PageTransition key="leaderboard"  direction={direction}><LeaderboardPage onBack={() => navigate('rooms')} /></PageTransition>}
-        {page === 'profile'     && <PageTransition key="profile"      direction={direction}><ProfilePage onViewReplay={navigateToReplay} onOpenShop={onOpenShop} /></PageTransition>}
-{page === 'economy' && isAdminUp && <PageTransition key="economy" direction={direction}><EconomyAdminPage /></PageTransition>}
-      </AnimatePresence>
+        {page === 'rooms'       && <Pane key="rooms" where="rooms" direction={direction}><RoomsPage onOpenClans={() => navigate('clans')} onOpenLeaderboard={() => navigate('leaderboard')} /></Pane>}
+        {page === 'games'       && <Pane key="games" where="games" direction={direction}><GamesPage onOpenSpace={() => setSpaceOpen(true)} onOpenBackrooms={() => setBackroomsOpen(true)} onOpenWorlds={() => setPremiumOpen(true)} /></Pane>}
+        {page === 'community'   && <Pane key="community" where="community" direction={direction}><CommunityPage /></Pane>}
+        {page === 'clans'       && <Pane key="clans" where="clans" direction={direction}><ClansPage onBack={() => navigate('rooms')} /></Pane>}
+        {page === 'replays'     && <Pane key={`replays-${initialReplayId ?? ''}`} where="replays" direction={direction}><ReplaysPage initialReplayId={initialReplayId} /></Pane>}
+        {page === 'leaderboard' && <Pane key="leaderboard" where="leaderboard" direction={direction}><LeaderboardPage onBack={() => navigate('rooms')} /></Pane>}
+        {page === 'profile'     && <Pane key="profile" where="profile" direction={direction}><ProfilePage onViewReplay={navigateToReplay} onOpenShop={onOpenShop} /></Pane>}
+{page === 'economy' && isAdminUp && <Pane key="economy" where="economy" direction={direction}><EconomyAdminPage /></Pane>}
       {!inGame && <SideNav active={page} isMod={isMod} onChange={tab => navigate(tab)} onMoreClick={openMoreMenu} />}
       {!inGame && <div className="lg:hidden">{<BottomNav active={page} isMod={isMod} onChange={tab => navigate(tab)} onMoreClick={openMoreMenu} />}</div>}
 

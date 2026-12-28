@@ -1,6 +1,7 @@
 /** Their Voidgram: followers, following, follow, and what they have posted. */
+import { lazyRetry } from '@/lib/chunk';
 import { OwnerRinged } from '@/components/ui/OwnerRing';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Modal } from '@/components/ui/kit';
 import { VideoPoster } from '@/components/community/VideoEmbed';
 import { parseVideoLink } from '@/lib/videoLink';
@@ -10,8 +11,8 @@ import type { CommunityPostV2, CommunityProfileV2, Res } from '@/types/index';
 import { fmt } from '../logic';
 
 // The post card and the full-screen post are the Voidgram page's own (likes, comments and polls included).
-const PostTextCard = lazy(() => import('@/components/community/CommunityProfilePage').then(m => ({ default: m.PostTextCard })));
-const PostLightbox = lazy(() => import('@/components/community/CommunityProfilePage').then(m => ({ default: m.PostLightbox })));
+const PostTextCard = lazyRetry(() => import('@/components/community/CommunityProfilePage').then(m => ({ default: m.PostTextCard })));
+const PostLightbox = lazyRetry(() => import('@/components/community/CommunityProfilePage').then(m => ({ default: m.PostLightbox })));
 
 type Shelf = 'photos' | 'videos' | 'posts';
 export type FollowMode = 'followers' | 'following';

@@ -802,3 +802,9 @@ html.vm-hidden *, html.vm-hidden *::before, html.vm-hidden *::after { animation-
 @media (prefers-reduced-motion: reduce) {
   [style*="infinite"]:not([style*="pin"]):not([style*="Spin"]) { animation-iteration-count: 1 !important; }
 }
+
+/* A page coming in (components/PaneBoundary.tsx). Its resting state is the plain, visible one, and it is never paused:
+   a pause left on would hold the page at the first, invisible, frame. */
+@keyframes vm-page-in { from { opacity: 0; transform: translateX(var(--vm-page-x, 0px)); } }
+.vm-page-in { animation: vm-page-in 0.22s ease-out; }
+html .vm-page-in { animation-play-state: running !important; }

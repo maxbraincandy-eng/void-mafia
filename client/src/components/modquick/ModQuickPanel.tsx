@@ -3,8 +3,9 @@
  * they open (player card, sanction / confirmation sheet). All of it lives above every game screen, so opening it never
  * leaves a table or touches voice. The server (modQuick.ts, socket.ts) is the authority on who may do what.
  */
+import { lazyRetry } from '@/lib/chunk';
 import { useSocialStore } from '@/store/socialStore';
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { socket, emitWithAck } from '@/lib/socket';
 import { useAuthStore } from '@/store/authStore';
@@ -14,8 +15,8 @@ import { AskSheet } from '@/components/mod/AskSheet';
 import { PlayerCard } from '@/components/mod/PlayerCard';
 import type { Res } from '@/components/mod/modShared';
 
-const QuickSheet = lazy(() => import('@/components/mod/QuickSheet'));
-const ModConsole = lazy(() => import('@/components/mod/ModConsole'));
+const QuickSheet = lazyRetry(() => import('@/components/mod/QuickSheet'));
+const ModConsole = lazyRetry(() => import('@/components/mod/ModConsole'));
 
 const Z_BTN = 4900;
 const RED = '#ff4d6d';

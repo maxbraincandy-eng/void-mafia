@@ -33,6 +33,7 @@ import { bearerTokenFromHeader, verifySocketToken } from './services/socketAuth.
 import { computeTrending, settleWeeklyLeaderboard } from './services/communityService.js';
 import { createHermesRouter } from './routes/hermes.js';
 import { createLiveKitRouter } from './routes/livekitRoutes.js';
+import { takeClientReport } from './clientReport.js';
 import { createAvatarRouter } from './routes/avatarRoutes.js';
 import { createMediaRouter } from './routes/mediaRoutes.js';
 import { createAgVoiceRouter } from './routes/agVoiceRoutes.js';
@@ -148,6 +149,7 @@ app.use('/api/auth', createAuthRouter());
 app.use('/api/hermes', createHermesRouter());
 app.use('/livekit', createLiveKitRouter());
 app.use('/api/gif', createGifRouter());
+app.post('/api/client-report', takeClientReport);
 // A profile photo as an image, so a table's state can carry its address instead of the photo itself.
 app.use('/api/avatar', createAvatarRouter());
 // A post's picture or recording, and a story's picture, as the thing itself (not inside the feed's answer).
@@ -641,6 +643,8 @@ if (IS_PROD) {
             return raw;
         }
     }
+    // A file of an older release is gone: say so. Answering with the page made the browser keep HTML as «the script».
+    app.use('/assets', (_req, res) => { res.status(404).set('Cache-Control', 'no-store').end(); });
     app.get('*', async (req, res) => {
         res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate, max-age=0');
         res.setHeader('Pragma', 'no-cache');

@@ -2,7 +2,8 @@
  * The meetup this phone is in, mounted once at the top of the app: it holds the sound (so looking at another tab does not cut it),
  * and shows either the room or the small bar that brings it back.
  */
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazyRetry } from '@/lib/chunk';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuthStore } from '@/store/authStore';
 import { useEventStore } from '@/store/eventStore';
@@ -14,9 +15,9 @@ import { IconButton } from '@/components/ui/kit';
 import { useEventText } from './strings';
 import './events.css';
 
-const EventRoom = lazy(() => import('./EventRoom').then(m => ({ default: m.EventRoom })));
+const EventRoom = lazyRetry(() => import('./EventRoom').then(m => ({ default: m.EventRoom })));
 // one event's sheet: from the list, the banner, a notification, a link — or by itself when the lecture just ended
-const EventSheet = lazy(() => import('./EventSheet').then(m => ({ default: m.EventSheet })));
+const EventSheet = lazyRetry(() => import('./EventSheet').then(m => ({ default: m.EventSheet })));
 
 export const voiceRoomName = (eventId: string): string => `evt_${eventId}`;
 
