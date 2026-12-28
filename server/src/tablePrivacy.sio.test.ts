@@ -17,6 +17,9 @@ import { registerLiesHandlers } from './lies.js';
 import { registerCodenamesHandlers } from './codenames.js';
 import { registerUnoHandlers } from './uno.js';
 import { E_NO_WATCH, E_TOO_MANY, E_WRONG_CODE, E_HOST_ONLY } from './services/tablePrivacy.js';
+import { setPrivateRoomsAllowed } from './services/tablePrivacy.js';
+
+setPrivateRoomsAllowed(true);   // switched off in the game; private rooms are still tested here
 
 let http: HttpServer, io: Server, port: number;
 before(async () => {

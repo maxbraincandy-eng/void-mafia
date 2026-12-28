@@ -2,7 +2,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { PrivateToggle } from '@/components/ui/TablePrivacy';
 import { Button, IconButton, Icon, Modal, RoomRow, StatusPill, CodeInput, Toast, Chip, EmptyState } from '@/components/ui/kit';
 import { friendlyError } from '@/styles/uiTokens';
-import { JOIN_BY_CODE, PRIVATE_HUB_NOTE } from '@/lib/tablePrivacy';
+import { JOIN_BY_CODE, PRIVATE_HUB_NOTE, PRIVATE_ROOMS_ENABLED } from '@/lib/tablePrivacy';
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { emitWithAck } from '@/lib/socket';
 import { createPortal } from 'react-dom';
@@ -809,7 +809,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms, onOpenWorlds }: { onOpe
                       <motion.div key="body" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
                         transition={{ duration: reduce ? 0 : 0.22, ease: 'easeOut' }} style={{ overflow: 'hidden' }}>
                         <div style={{ paddingTop: 8 }}>
-                          {openByDefault(sec.id) && (
+                          {PRIVATE_ROOMS_ENABLED && openByDefault(sec.id) && (
                             <p data-testid={`private-note-${sec.id}`} className="flex items-start font-mono text-white/65" style={{ gap: 6, fontSize: 11.5, lineHeight: 1.45, margin: '0 2px 8px' }}>
                               <Icon name="lock" size={13} style={{ flexShrink: 0, marginTop: 2 }} /><span>{PRIVATE_HUB_NOTE}</span>
                             </p>

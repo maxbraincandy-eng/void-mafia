@@ -10,6 +10,7 @@ import { useAmbientDrone } from '@/hooks/useAudio';
 import { BottomSheet, Button, CodeInput, EmptyState, Field, Icon, IconButton, Input, Modal, NumberStepper, SkeletonRow, Toggle } from '@/components/ui/kit';
 import '@/components/mafia/mafia.css';
 import { PrivateWarning } from '@/components/ui/TablePrivacy';
+import { PRIVATE_ROOMS_ENABLED } from '@/lib/tablePrivacy';
 import { DailyChallengeCard } from '@/components/ui/DailyChallengeCard';
 import { isMafiaHalloween } from '@/lib/halloween';
 import { isMafiaNewYear } from '@/lib/newYear';
@@ -498,21 +499,23 @@ export function RoomsPage({ onOpenClans, onOpenLeaderboard }: { onOpenClans?: ()
               <Field label={t.rooms.roomNameLabel}>
                 <Input value={roomName} onChange={e => setRoomName(e.target.value.slice(0, 30))} placeholder={t.rooms.roomNamePlaceholder} maxLength={30} />
               </Field>
-              <div>
-                <span className="lab">{t.mafia.visibility}</span>
-                <div className="vmf-opts" role="radiogroup">
-                  {[
-                    { val: false, label: t.rooms.publicRoom, desc: t.mafia.publicDesc },
-                    { val: true, label: t.rooms.privateRoom, desc: t.mafia.privateDesc },
-                  ].map(opt => (
-                    <button key={String(opt.val)} type="button" role="radio" aria-checked={isPrivate === opt.val} onClick={() => setIsPrivate(opt.val)}>
-                      <b>{opt.label}</b><small>{opt.desc}</small>
-                    </button>
-                  ))}
+              {PRIVATE_ROOMS_ENABLED && (
+                <div>
+                  <span className="lab">{t.mafia.visibility}</span>
+                  <div className="vmf-opts" role="radiogroup">
+                    {[
+                      { val: false, label: t.rooms.publicRoom, desc: t.mafia.publicDesc },
+                      { val: true, label: t.rooms.privateRoom, desc: t.mafia.privateDesc },
+                    ].map(opt => (
+                      <button key={String(opt.val)} type="button" role="radio" aria-checked={isPrivate === opt.val} onClick={() => setIsPrivate(opt.val)}>
+                        <b>{opt.label}</b><small>{opt.desc}</small>
+                      </button>
+                    ))}
+                  </div>
+                  {isPrivate && <PrivateWarning />}
+                  {isPrivate && <p className="note" style={{ marginTop: 6 }}>{t.mafia.adminNote}</p>}
                 </div>
-                {isPrivate && <PrivateWarning />}
-                {isPrivate && <p className="note" style={{ marginTop: 6 }}>{t.mafia.adminNote}</p>}
-              </div>
+              )}
               {/* Don mode is temporarily locked. */}
               <div>
                 <span className="lab">{t.misc.styleLabel}</span>

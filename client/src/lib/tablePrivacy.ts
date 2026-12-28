@@ -13,6 +13,12 @@ export const PRIVATE_PREFIXES: ReadonlySet<string> = new Set([
   'sensei', 'spy', 'tel', 'toko', 'trust', 'uno', 'wp', 'ws', 'www', 'xm', 'yavela',
 ]);
 
+/**
+ * Private rooms are OFF in every game for now (owner's decision): no control that makes a room private, and none of
+ * the notes about them. To bring them back turn this on, and the server's flag (services/tablePrivacy.ts).
+ */
+export const PRIVATE_ROOMS_ENABLED: boolean = false;
+
 interface Draft { on: boolean; set: (on: boolean) => void }
 /** "The next room I make is private." */
 export const usePrivateDraft = create<Draft>(set => ({ on: false, set: on => set({ on }) }));
@@ -20,7 +26,7 @@ export const usePrivateDraft = create<Draft>(set => ({ on: false, set: on => set
 /** What a create event carries: `isPrivate: true` when the person switched it on. Used once, then it is off again. */
 export function withPrivacy<T>(event: string, data: T): T {
   const m = /^([a-z]+):create$/.exec(event);
-  if (!m || !PRIVATE_PREFIXES.has(m[1]!)) return data;
+  if (!m || !PRIVATE_ROOMS_ENABLED || !PRIVATE_PREFIXES.has(m[1]!)) return data;
   const { on, set } = usePrivateDraft.getState();
   if (!on) return data;
   set(false);

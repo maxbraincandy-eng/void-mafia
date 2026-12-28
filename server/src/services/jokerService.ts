@@ -1,4 +1,5 @@
 import { generateId } from '../utils/helpers.js';
+import { privateRoomsAllowed } from './tablePrivacy.js';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -497,6 +498,7 @@ function settlePremium(match: JokerMatch, pulkaId: number): {
 // ─── CRUD ─────────────────────────────────────────────────────────────────────
 
 export function createMatch(creator: JokerPlayer, settings: JokerSettings): JokerMatch {
+  if (!privateRoomsAllowed()) settings = { ...settings, privateTable: false };   // off for now (tablePrivacy.ts)
   const id = generateId();
   const code = uniqueMatchCode();
   const roundPlan = getJokerRoundPlan(settings.mode);

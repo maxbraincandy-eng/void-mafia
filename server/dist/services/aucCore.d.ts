@@ -66,6 +66,7 @@ export interface AucSettings {
 export declare const DEFAULT_SETTINGS: AucSettings;
 /** Every twist off, and the plain rules: for tests, and for anybody who wants the game as it first was. */
 export declare const PLAIN_SETTINGS: AucSettings;
+export declare function setPeopleVoteAllowed(on: boolean): void;
 /** Whatever a phone sent, made into settings: anything unknown is the default. */
 export declare function cleanSettings(input: unknown, base?: AucSettings): AucSettings;
 export interface Timing {

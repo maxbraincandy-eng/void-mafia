@@ -8,6 +8,9 @@ import { strict as assert } from 'node:assert';
 import { createServer, type Server as HttpServer } from 'http';
 import { Server } from 'socket.io';
 import { io as connect, type Socket as ClientSocket } from 'socket.io-client';
+import { setPrivateRoomsAllowed } from './services/tablePrivacy.js';
+
+setPrivateRoomsAllowed(true);   // switched off in the game; private rooms are still tested here
 
 const DB = process.env.LIVE_TEST_DATABASE_URL;
 if (DB) process.env.DATABASE_URL = DB;

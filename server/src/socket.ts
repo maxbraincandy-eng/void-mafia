@@ -14,7 +14,7 @@ import {
 import {
   createRoom, getRoom, getRoomByCode, deleteRoom, addPlayer, addSpectatorPlayer, removePlayer, reseatForDonModerator,
   getPlayerBySocket, toPublicRoom, getAlivePlayers, getHostPlayer,
-  toRoomListItem, isPrivateRoom, getAllRooms, getPlayerByProfile, transferHost, rematchRoom, resetGameState, isEjected, isEjectedId,
+  toRoomListItem, isPrivateRoom, openUnlessAllowed, getAllRooms, getPlayerByProfile, transferHost, rematchRoom, resetGameState, isEjected, isEjectedId,
   setPlayerAvatarUrl, enqueueForNextRound, dequeueFromNextRound, promoteQueuedPlayers,
   becomeSpectator, becomePlayer,
 } from './services/roomService.js';
@@ -3306,6 +3306,7 @@ export function attachSocketHandlers(io: AppServer): void {
               }
             : room.settings.dynamicEvents,
         };
+        openUnlessAllowed(room.settings);
         broadcastRoom(io, room);
         cb(ok(null));
       } catch (e: any) { cb(err(e.message)); }

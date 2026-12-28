@@ -13,6 +13,9 @@
  *
  * Nothing here knows about sockets. Rooms are in memory only, so nothing here is stored.
  */
+export declare const privateRoomsAllowed: () => boolean;
+/** For the tests of private rooms. */
+export declare function setPrivateRoomsAllowed(on: boolean): void;
 export interface PrivacyFields {
     /** Not in any public list; joined by code / invite / link only. */
     isPrivate?: boolean;

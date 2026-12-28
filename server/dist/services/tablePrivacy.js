@@ -13,6 +13,13 @@
  *
  * Nothing here knows about sockets. Rooms are in memory only, so nothing here is stored.
  */
+// ── The switch ──────────────────────────────────────────────────────────────────
+// Private (closed) rooms are OFF in every game for now (owner's decision): whatever a phone asks, a room is made open
+// and listed, without an error. To bring them back turn this on, and `PRIVATE_ROOMS_ENABLED` in client/src/lib/tablePrivacy.ts.
+let privateRooms = false;
+export const privateRoomsAllowed = () => privateRooms;
+/** For the tests of private rooms. */
+export function setPrivateRoomsAllowed(on) { privateRooms = on; }
 /** Is this table closed right now? */
 export function isClosed(table) {
     const m = table;
@@ -41,7 +48,7 @@ export function setPrivacy(m, byUserId, patch) {
     // Remembered on both sides of the change: switching to public during a game does not bring the game back.
     if (isClosed(m))
         m.wasPrivate = true;
-    if (typeof patch?.isPrivate === 'boolean')
+    if (typeof patch?.isPrivate === 'boolean' && (privateRooms || !patch.isPrivate))
         m.isPrivate = patch.isPrivate;
     if (typeof patch?.allowWatch === 'boolean')
         m.allowWatch = patch.allowWatch;
@@ -59,7 +66,7 @@ const pending = new Map();
 /** The create event arrived (kit middleware): remember that this person's next table of this game is private (or not). */
 export function markCreatePrivate(prefix, userId, on, now = Date.now()) {
     const key = `${prefix}:${userId}`;
-    if (on)
+    if (on && privateRooms)
         pending.set(key, now + PENDING_MS);
     else
         pending.delete(key);
@@ -75,7 +82,7 @@ export function bornPrivate(prefix, hostId, now = Date.now()) {
     if (until === undefined)
         return {};
     pending.delete(key);
-    return until >= now ? { isPrivate: true } : {};
+    return until >= now && privateRooms ? { isPrivate: true } : {};
 }
 // ── Guessing codes ──────────────────────────────────────────────────────────────
 export const CODE_TRIES = 5;

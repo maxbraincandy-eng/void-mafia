@@ -8,6 +8,7 @@ import { useT } from '@/store/langStore';
 import { BottomSheet, Button, Icon, IconButton, Input, Modal, Toggle } from '@/components/ui/kit';
 import '@/components/mafia/mafia.css';
 import { PrivateWarning } from '@/components/ui/TablePrivacy';
+import { PRIVATE_ROOMS_ENABLED } from '@/lib/tablePrivacy';
 import { Avatar } from '@/components/ui/Avatar';
 import { ChatPanel } from '@/components/chat/ChatPanel';
 import { VoiceControls } from '@/components/game/VoiceControls';
@@ -553,17 +554,19 @@ export function LobbyPage() {
             <BottomSheet open={showSettings} onClose={() => setShowSettings(false)} title={t.lobbyPage.settingsTitle} subtitle={amHost ? t.lobbyPage.settingsAutoSave : t.lobbyPage.settingsViewMode} testId="lobby-settings-sheet">
               <div className="vmf-set">
                 {!amHost && <p style={{ color: '#c4a5ff' }}>🔒 {t.lobbyPage.onlyHostCanEdit}</p>}
-                <section className="vmf-card">
-                  <h3>{t.lobby.passwordSection}</h3>
-                  {amHost ? (
-                    <Input type="text" maxLength={64} placeholder={t.lobby.passwordOpen} aria-label={t.lobby.passwordSection}
-                      value={room.settings.password ?? ''} onChange={e => updateSettings({ password: e.target.value })} />
-                  ) : (
-                    <p>{room.settings.password ? t.lobbyPage.protectedRoom : t.lobby.passwordOpen}</p>
-                  )}
-                  {room.settings.password && amHost && <p>{t.lobby.passwordHint}</p>}
-                  {room.settings.password && <PrivateWarning />}
-                </section>
+                {PRIVATE_ROOMS_ENABLED && (
+                  <section className="vmf-card">
+                    <h3>{t.lobby.passwordSection}</h3>
+                    {amHost ? (
+                      <Input type="text" maxLength={64} placeholder={t.lobby.passwordOpen} aria-label={t.lobby.passwordSection}
+                        value={room.settings.password ?? ''} onChange={e => updateSettings({ password: e.target.value })} />
+                    ) : (
+                      <p>{room.settings.password ? t.lobbyPage.protectedRoom : t.lobby.passwordOpen}</p>
+                    )}
+                    {room.settings.password && amHost && <p>{t.lobby.passwordHint}</p>}
+                    {room.settings.password && <PrivateWarning />}
+                  </section>
+                )}
 
                 <section className="vmf-card">
                   <h3>{t.mafia.hostPrivileges}</h3>

@@ -1,4 +1,5 @@
 import { DEFAULT_DYNAMIC_EVENTS, } from '../types/index.js';
+import { privateRoomsAllowed } from './tablePrivacy.js';
 import { isUnseen } from '../lib/stealth.js';
 import { generateId, generateRoomCode, nameToAvatar } from '../utils/helpers.js';
 import { isVipSync } from './vipService.js';
@@ -108,6 +109,7 @@ export function createRoom(hostSocketId, hostName, profileId, settings, clanId, 
             ? { ...DEFAULT_SETTINGS.trialDefense, ...settings.trialDefense }
             : DEFAULT_SETTINGS.trialDefense,
     };
+    openUnlessAllowed(mergedSettings);
     const room = {
         id,
         code,
@@ -651,6 +653,13 @@ export function toPublicRoom(room, viewerPlayerId) {
             : null,
         donModeratorId: room.donModeratorId ?? null,
     };
+}
+/** While private rooms are off (services/tablePrivacy.ts): no private flag and no password, whatever was sent. */
+export function openUnlessAllowed(settings) {
+    if (!privateRoomsAllowed()) {
+        settings.isPrivate = false;
+        settings.password = '';
+    }
 }
 /** A closed room: the private flag, or a password. Staff below the owner have no access to one. */
 export const isPrivateRoom = (room) => !!(room.settings.isPrivate || room.settings.password);

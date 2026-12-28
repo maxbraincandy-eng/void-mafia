@@ -5,6 +5,9 @@ import { PokerTableService, XP_BLOCK } from './poker/services/tableService.js';
 import { ManualClock } from './poker/services/clock.js';
 import { seededRandomness } from './poker/engine/cards.js';
 import type { PokerTable } from './poker/services/types.js';
+import { setPrivateRoomsAllowed } from './services/tablePrivacy.js';
+
+setPrivateRoomsAllowed(true);   // switched off in the game; private rooms are still tested here
 
 function table(ids: string[], patch: Record<string, unknown> = {}) {
   const clock = new ManualClock();

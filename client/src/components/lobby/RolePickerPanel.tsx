@@ -5,6 +5,7 @@ import { tNow, useT } from '@/store/langStore';
 import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
 import { PrivateWarning } from '@/components/ui/TablePrivacy';
+import { PRIVATE_ROOMS_ENABLED } from '@/lib/tablePrivacy';
 import { GameSettings, DynamicEventSettings } from '@/types/index';
 import { DEFAULT_DYNAMIC_EVENTS } from '@/types/index';
 
@@ -469,7 +470,7 @@ export function RolePickerPanel({ settings, playerCount, onUpdate, isLoading, re
             toggle: () => apply({ ...localRef.current, skipDebate: !(localRef.current.skipDebate ?? false) }) },
           { id: 'mafiaCanSelfKill', label: `🔪 ${rp.mafiaCanSelfKill}`, value: view.mafiaCanSelfKill ?? false,
             toggle: () => apply({ ...localRef.current, mafiaCanSelfKill: !(localRef.current.mafiaCanSelfKill ?? false) }) },
-        ].map(opt => (
+        ].filter(opt => opt.id !== 'private' || PRIVATE_ROOMS_ENABLED).map(opt => (
           <Fragment key={opt.id}>
           <button
             type="button"

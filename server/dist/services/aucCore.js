@@ -36,6 +36,9 @@ export const PLAIN_SETTINGS = {
     steal: false, veto: false, leftover: false, fate: false, potato: false, hot: 'off', ally: false, gift: false, timeout: false, people: false,
 };
 const pick = (v, allowed, d) => allowed.includes(v) ? v : d;
+/** 🗳 "ხალხი გადაწყვეტს" is withdrawn: no settings, sent or saved, turn it on. The vote's code stays for its tests. */
+let peopleVote = false;
+export function setPeopleVoteAllowed(on) { peopleVote = on; }
 /** Whatever a phone sent, made into settings: anything unknown is the default. */
 export function cleanSettings(input, base = DEFAULT_SETTINGS) {
     const i = (input && typeof input === 'object' ? input : {});
@@ -51,7 +54,7 @@ export function cleanSettings(input, base = DEFAULT_SETTINGS) {
         speed: pick(has('speed') ? i.speed : base.speed, ['fast', 'normal', 'slow'], base.speed),
         reveal: pick(has('reveal') ? i.reveal : base.reveal, ['places', 'winner', 'all'], base.reveal),
         steal: b('steal'), veto: b('veto'), leftover: b('leftover'), fate: b('fate'),
-        potato: b('potato'), hot: pick(has('hot') ? i.hot : base.hot, ['off', 'some', 'many'], base.hot), ally: b('ally'), gift: b('gift'), timeout: b('timeout'), people: b('people'),
+        potato: b('potato'), hot: pick(has('hot') ? i.hot : base.hot, ['off', 'some', 'many'], base.hot), ally: b('ally'), gift: b('gift'), timeout: b('timeout'), people: peopleVote && b('people'),
     };
 }
 export const TIMINGS = {

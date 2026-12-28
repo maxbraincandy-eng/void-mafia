@@ -30,6 +30,7 @@
  * discarded when they stand: not credited, not stored, not carried anywhere.
  * That dead end is deliberate — see `server/src/future-economy/README.md`.
  */
+import { privateRoomsAllowed } from '../../services/tablePrivacy.js';
 import { cardToString, cryptoRandomness } from '../engine/cards.js';
 import { decide as botDecide } from './botPolicy.js';
 import { applyAction, actionsFor, actOnTimeout, forceFold, startHand, potTotal, RuleError, } from '../engine/state.js';
@@ -115,6 +116,8 @@ export class PokerTableService {
             ...DEFAULT_TABLE_CONFIG,
             name: (patch.name ?? `${host.name}'s table`).slice(0, LIMITS.nameLength),
             ...patch,
+            // Private rooms are off for now (services/tablePrivacy.ts): no flag, no password.
+            ...(privateRoomsAllowed() ? {} : { isPrivate: false, password: null }),
         });
         let code = this.newCode();
         for (let tries = 0; this.byCode.has(code) && tries < 20; tries++)

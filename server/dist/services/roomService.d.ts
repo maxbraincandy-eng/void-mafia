@@ -39,6 +39,8 @@ export declare function getPlayerByProfile(room: Room, profileId: string): Playe
 export declare function getHostPlayer(room: Room): Player | undefined;
 export declare function getAlivePlayers(room: Room): Player[];
 export declare function toPublicRoom(room: Room, viewerPlayerId: string): RoomPublic;
+/** While private rooms are off (services/tablePrivacy.ts): no private flag and no password, whatever was sent. */
+export declare function openUnlessAllowed(settings: GameSettings): void;
 /** A closed room: the private flag, or a password. Staff below the owner have no access to one. */
 export declare const isPrivateRoom: (room: Room) => boolean;
 export declare function toRoomListItem(room: Room): RoomListItem;

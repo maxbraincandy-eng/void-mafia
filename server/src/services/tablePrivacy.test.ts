@@ -4,6 +4,9 @@ import {
   isListed, isMember, mayWatchByCode, setPrivacy, privacyView, markCreatePrivate, bornPrivate, CodeGuard, normalizeCode,
   CODE_TRIES, CODE_WINDOW_MS, type PrivacyTable,
 } from './tablePrivacy.js';
+import { setPrivateRoomsAllowed } from './tablePrivacy.js';
+
+setPrivateRoomsAllowed(true);   // switched off in the game; private rooms are still tested here
 
 const table = (over: Partial<PrivacyTable> = {}): PrivacyTable =>
   ({ id: 't1', hostId: 'h', code: 'ABC123', players: [{ userId: 'h' }, { userId: 'p' }], spectators: [{ userId: 'w' }], ...over });

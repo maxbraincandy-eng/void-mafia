@@ -15,6 +15,9 @@ import { chatSay } from './tableChat.js';
 import { E } from './mfnStrings.js';
 import { terminateToLobby, returnToLobby } from './tableLobby.js';
 import type { RoleId } from './mfnCore.js';
+import { setPrivateRoomsAllowed } from './tablePrivacy.js';
+
+setPrivateRoomsAllowed(true);   // switched off in the game; private rooms are still tested here
 
 process.env.MFN_TEST_FAST = '1';
 const seeded = (seed: number) => () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x80000000; };

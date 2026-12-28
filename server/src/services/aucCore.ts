@@ -81,6 +81,10 @@ export const PLAIN_SETTINGS: AucSettings = {
 
 const pick = <T>(v: unknown, allowed: readonly T[], d: T): T => (allowed as readonly unknown[]).includes(v) ? v as T : d;
 
+/** 🗳 "ხალხი გადაწყვეტს" is withdrawn: no settings, sent or saved, turn it on. The vote's code stays for its tests. */
+let peopleVote = false;
+export function setPeopleVoteAllowed(on: boolean): void { peopleVote = on; }
+
 /** Whatever a phone sent, made into settings: anything unknown is the default. */
 export function cleanSettings(input: unknown, base: AucSettings = DEFAULT_SETTINGS): AucSettings {
   const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
@@ -96,7 +100,7 @@ export function cleanSettings(input: unknown, base: AucSettings = DEFAULT_SETTIN
     speed: pick(has('speed') ? i.speed : base.speed, ['fast', 'normal', 'slow'] as const, base.speed),
     reveal: pick(has('reveal') ? i.reveal : base.reveal, ['places', 'winner', 'all'] as const, base.reveal),
     steal: b('steal'), veto: b('veto'), leftover: b('leftover'), fate: b('fate'),
-    potato: b('potato'), hot: pick(has('hot') ? i.hot : base.hot, ['off', 'some', 'many'] as const, base.hot), ally: b('ally'), gift: b('gift'), timeout: b('timeout'), people: b('people'),
+    potato: b('potato'), hot: pick(has('hot') ? i.hot : base.hot, ['off', 'some', 'many'] as const, base.hot), ally: b('ally'), gift: b('gift'), timeout: b('timeout'), people: peopleVote && b('people'),
   };
 }
 

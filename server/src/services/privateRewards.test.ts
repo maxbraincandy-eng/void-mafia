@@ -10,6 +10,9 @@ import { readdirSync, readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import path from 'path';
 import { countsForRewards, gameStarts, isClosed, setPrivacy } from './tablePrivacy.js';
+import { setPrivateRoomsAllowed } from './tablePrivacy.js';
+
+setPrivateRoomsAllowed(true);   // switched off in the game; private rooms are still tested here
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const serverSrc = path.join(here, '..');

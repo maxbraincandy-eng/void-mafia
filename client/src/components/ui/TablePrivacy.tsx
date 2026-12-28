@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { socket, emitWithAck } from '@/lib/socket';
-import { usePrivateDraft, PRIVATE_RESULT } from '@/lib/tablePrivacy';
+import { usePrivateDraft, PRIVATE_RESULT, PRIVATE_ROOMS_ENABLED } from '@/lib/tablePrivacy';
 import { MenuRow } from '@/components/ui/MenuRow';
 import { Icon, Modal, Button, Toggle, Card } from '@/components/ui/kit';
 
@@ -15,6 +15,7 @@ import { Icon, Modal, Button, Toggle, Card } from '@/components/ui/kit';
 const ADMIN_NOTE = 'ოთახის ნახვა მოდერაციისთვის მხოლოდ ოუნერს შეუძლია';
 
 export function PrivateWarning() {
+  if (!PRIVATE_ROOMS_ENABLED) return null;
   return <p role="note" data-testid="private-warning" className="font-mono" style={{ fontSize: 12.5, lineHeight: 1.45, fontWeight: 700, color: '#ffc35c', margin: '4px 0 6px', textAlign: 'left' }}>⚠️ {PRIVATE_RESULT}</p>;
 }
 
@@ -23,6 +24,7 @@ export function PrivateToggle({ accent = '#4d9fff', testId = 'private-toggle', n
   const on = usePrivateDraft(s => s.on);
   const set = usePrivateDraft(s => s.set);
   useEffect(() => () => set(false), [set]);
+  if (!PRIVATE_ROOMS_ENABLED) return null;
   return (
     <Card variant="flat" pad="none" accent={accent} style={{ padding: '2px 12px', borderColor: on ? accent : undefined }}>
       <Toggle checked={on} onChange={set} testId={testId} accent={accent} icon="lock" label="პირადი ოთახი"
@@ -65,7 +67,7 @@ export function PrivacyChip({ prefix, matchId, meId, hostId, accent = '#4d9fff',
     } catch (e: any) { setErr(e?.message ?? 'ვერ შეიცვალა'); }
     setBusy(false);
   }, [prefix, matchId]);
-  if (!v || (!v.isPrivate && !isHost)) return null;
+  if (!PRIVATE_ROOMS_ENABLED || !v || (!v.isPrivate && !isHost)) return null;
   const copy = () => { try { void navigator.clipboard?.writeText(v.code ?? ''); setCopied(true); window.setTimeout(() => setCopied(false), 1500); } catch { /* no clipboard */ } };
   return (
     <>

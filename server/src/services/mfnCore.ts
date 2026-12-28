@@ -38,6 +38,7 @@
  *       otherwise both stay and the game goes straight to the night. If exactly two are tied the split step is skipped. No re-vote, no tie rule of the room.
  * 12. A player who walks out of a running game leaves the table: he is out at once ("left"), and the win is checked.
  */
+import { privateRoomsAllowed } from './tablePrivacy.js';
 
 export const ENGINE = 1;
 export const MIN_PLAYERS = 4;
@@ -119,7 +120,7 @@ export function cleanSettings(input: unknown, cur: MfnSettings): MfnSettings {
   if (p.maxPlayers !== undefined) { const n = Math.floor(Number(p.maxPlayers)); if (Number.isFinite(n)) next.maxPlayers = Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, n)); }
   if (p.maxMafia !== undefined) { const n = Math.floor(Number(p.maxMafia)); if (Number.isFinite(n)) next.maxMafia = Math.max(0, Math.min(5, n)); }
   if (Array.isArray(p.roles)) next.roles = PICKABLE.filter(r => (p.roles as unknown[]).includes(r));
-  next.isPrivate = bool(p.isPrivate, next.isPrivate);
+  next.isPrivate = privateRoomsAllowed() && bool(p.isPrivate, next.isPrivate);
   next.revealRoles = bool(p.revealRoles, next.revealRoles);
   next.noNomDay1 = bool(p.noNomDay1, next.noNomDay1);
   next.consensus = bool(p.consensus, next.consensus);

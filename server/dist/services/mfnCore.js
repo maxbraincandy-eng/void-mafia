@@ -38,6 +38,7 @@
  *       otherwise both stay and the game goes straight to the night. If exactly two are tied the split step is skipped. No re-vote, no tie rule of the room.
  * 12. A player who walks out of a running game leaves the table: he is out at once ("left"), and the win is checked.
  */
+import { privateRoomsAllowed } from './tablePrivacy.js';
 export const ENGINE = 1;
 export const MIN_PLAYERS = 4;
 export const MAX_PLAYERS = 16;
@@ -104,7 +105,7 @@ export function cleanSettings(input, cur) {
     }
     if (Array.isArray(p.roles))
         next.roles = PICKABLE.filter(r => p.roles.includes(r));
-    next.isPrivate = bool(p.isPrivate, next.isPrivate);
+    next.isPrivate = privateRoomsAllowed() && bool(p.isPrivate, next.isPrivate);
     next.revealRoles = bool(p.revealRoles, next.revealRoles);
     next.noNomDay1 = bool(p.noNomDay1, next.noNomDay1);
     next.consensus = bool(p.consensus, next.consensus);

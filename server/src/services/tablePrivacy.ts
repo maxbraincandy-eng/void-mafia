@@ -14,6 +14,15 @@
  * Nothing here knows about sockets. Rooms are in memory only, so nothing here is stored.
  */
 
+// ── The switch ──────────────────────────────────────────────────────────────────
+// Private (closed) rooms are OFF in every game for now (owner's decision): whatever a phone asks, a room is made open
+// and listed, without an error. To bring them back turn this on, and `PRIVATE_ROOMS_ENABLED` in client/src/lib/tablePrivacy.ts.
+
+let privateRooms = false;
+export const privateRoomsAllowed = (): boolean => privateRooms;
+/** For the tests of private rooms. */
+export function setPrivateRoomsAllowed(on: boolean): void { privateRooms = on; }
+
 export interface PrivacyFields {
   /** Not in any public list; joined by code / invite / link only. */
   isPrivate?: boolean;
@@ -79,7 +88,7 @@ export function setPrivacy(m: PrivacyTable, byUserId: string, patch: PrivacyPatc
   if (m.hostId !== byUserId) return false;
   // Remembered on both sides of the change: switching to public during a game does not bring the game back.
   if (isClosed(m)) m.wasPrivate = true;
-  if (typeof patch?.isPrivate === 'boolean') m.isPrivate = patch.isPrivate;
+  if (typeof patch?.isPrivate === 'boolean' && (privateRooms || !patch.isPrivate)) m.isPrivate = patch.isPrivate;
   if (typeof patch?.allowWatch === 'boolean') m.allowWatch = patch.allowWatch;
   if (!m.isPrivate) m.allowWatch = false;
   else m.wasPrivate = true;
@@ -98,7 +107,7 @@ const pending = new Map<string, number>();
 /** The create event arrived (kit middleware): remember that this person's next table of this game is private (or not). */
 export function markCreatePrivate(prefix: string, userId: string, on: boolean, now: number = Date.now()): void {
   const key = `${prefix}:${userId}`;
-  if (on) pending.set(key, now + PENDING_MS); else pending.delete(key);
+  if (on && privateRooms) pending.set(key, now + PENDING_MS); else pending.delete(key);
   if (pending.size > 500) for (const [k, t] of pending) if (t < now) pending.delete(k);
 }
 
@@ -108,7 +117,7 @@ export function bornPrivate(prefix: string, hostId: string, now: number = Date.n
   const until = pending.get(key);
   if (until === undefined) return {};
   pending.delete(key);
-  return until >= now ? { isPrivate: true } : {};
+  return until >= now && privateRooms ? { isPrivate: true } : {};
 }
 
 // ── Guessing codes ──────────────────────────────────────────────────────────────

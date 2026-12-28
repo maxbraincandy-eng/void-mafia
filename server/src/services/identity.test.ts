@@ -5,6 +5,9 @@ import * as S from './identityService.js';
 import { setPrivacy } from './tablePrivacy.js';
 import { setInvisible, setWatchHidden, recordWatch, _resetStealthForTests } from '../lib/stealth.js';
 import { chatSay } from './tableChat.js';
+import { setPrivateRoomsAllowed } from './tablePrivacy.js';
+
+setPrivateRoomsAllowed(true);   // switched off in the game; private rooms are still tested here
 
 const POOL = Array.from({ length: 40 }, (_, i) => ({ name: `Zq${String(i).padStart(2, '0')}x`, strength: 7.7 }));
 let now = 1_000_000;

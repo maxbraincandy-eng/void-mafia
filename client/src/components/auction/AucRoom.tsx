@@ -110,7 +110,7 @@ const SETTING_ROWS: Array<{ key: keyof AucSettings; title: string; hint?: string
   { key: 'hot', title: 'ცხელი ლოტები 🔥', opts: [{ v: 'off', label: 'არა' }, { v: 'some', label: 'ზოგი' }, { v: 'many', label: 'ბევრი' }], hint: 'ცხელ ლოტზე ბიდი მინიმუმ +2-ით იზრდება და საათი ორჯერ უფრო სწრაფად გადის.' },
   { key: 'reveal', title: 'ბოლოს ჩანს', opts: [{ v: 'places', label: 'მხოლოდ ადგილები' }, { v: 'winner', label: 'გამარჯვებულის ჯამი' }, { v: 'all', label: 'ყველა ჯამი' }] },
 ];
-const TWISTS: Array<{ key: 'steal' | 'veto' | 'leftover' | 'fate' | 'potato' | 'ally' | 'gift' | 'timeout' | 'people'; label: string; hint: string }> = [
+const TWISTS: Array<{ key: 'steal' | 'veto' | 'leftover' | 'fate' | 'potato' | 'ally' | 'gift' | 'timeout'; label: string; hint: string }> = [
   { key: 'steal', label: '🦹 ქურდობა', hint: 'ერთხელ: სხვისი ნაყიდი მოთამაშე წაართვი (მისი ფასი + 3 ქოინი; მას თანხა უბრუნდება).' },
   { key: 'veto', label: '🚫 ვეტო', hint: 'ერთხელ: ლოტი მოხსენი, რომ ვერავინ იყიდოს.' },
   { key: 'leftover', label: '💰 ნაშთი ითვლება', hint: 'ყოველი 5 დაუხარჯავი ქოინი = +1 ძალა.' },
@@ -119,7 +119,6 @@ const TWISTS: Array<{ key: 'steal' | 'veto' | 'leftover' | 'fate' | 'potato' | '
   { key: 'ally', label: '🤝 ალიანსი', hint: 'ერთხელ: ორი კაპიტანი ერთ ლოტს ერთად ყიდულობს — ფასი ნახევრდება და მოთამაშე ორივე გუნდში ითვლება (მხოლოდ ღია ბიდებში).' },
   { key: 'gift', label: '🎁 საჩუქარი', hint: 'ერთხელ: სანამ ლოტზე ვინმე ბიდავს, 3 ქოინით აჩუქე სხვა კაპიტანს — ის უფასოდ მიიღებს (და ადგილი დაეკავება!).' },
   { key: 'timeout', label: '⏱ ტაიმაუტი', hint: 'ერთხელ: ლოტის საათს 10 წამი დაამატე, რომ დაფიქრდე.' },
-  { key: 'people', label: '🗳 ხალხი გადაწყვეტს', hint: 'ძალები არ ითვლება — მოთამაშეები ხმას აძლევენ, რომელმა გუნდმა მოიგო.' },
 ];
 
 /** The host's choices before the start: the others see them, only the host can change them. */

@@ -6,7 +6,7 @@ import { mentionsToPlain } from './services/mentionCore.js';
 import { z } from 'zod';
 import { randomUUID } from 'crypto';
 import { ok, err, } from './types/index.js';
-import { createRoom, getRoom, getRoomByCode, deleteRoom, addPlayer, addSpectatorPlayer, removePlayer, reseatForDonModerator, getPlayerBySocket, toPublicRoom, getHostPlayer, toRoomListItem, isPrivateRoom, getAllRooms, getPlayerByProfile, transferHost, rematchRoom, resetGameState, isEjected, isEjectedId, setPlayerAvatarUrl, enqueueForNextRound, dequeueFromNextRound, promoteQueuedPlayers, becomeSpectator, becomePlayer, } from './services/roomService.js';
+import { createRoom, getRoom, getRoomByCode, deleteRoom, addPlayer, addSpectatorPlayer, removePlayer, reseatForDonModerator, getPlayerBySocket, toPublicRoom, getHostPlayer, toRoomListItem, isPrivateRoom, openUnlessAllowed, getAllRooms, getPlayerByProfile, transferHost, rematchRoom, resetGameState, isEjected, isEjectedId, setPlayerAvatarUrl, enqueueForNextRound, dequeueFromNextRound, promoteQueuedPlayers, becomeSpectator, becomePlayer, } from './services/roomService.js';
 import { startGame, setPhase, advancePhase, submitNightAction, submitVote, submitNomination, checkWin, ejectPlayer, QUIET_CYCLES_DRAW, isWinner, buildGameOverResult, nightCanEndEarly, takeInvestigations, voteWeight, skipNight, doubleElimView, classicTie, getTrackResult, resolveVotes, submitDonCheck, submitSheriffCheck, submitMafiaKillVote, submitDoubleEliminationVote, allMafiaKillVotesSubmitted, allDoubleElimVotesSubmitted, } from './services/gameService.js';
 import { createPlayerMessage, createSystemMessage, addMessage, validateChat, } from './services/chatService.js';
 import { registerCheckersHandlers, handleCheckersDisconnect } from './checkers.js';
@@ -3259,6 +3259,7 @@ export function attachSocketHandlers(io) {
                         }
                         : room.settings.dynamicEvents,
                 };
+                openUnlessAllowed(room.settings);
                 broadcastRoom(io, room);
                 cb(ok(null));
             }

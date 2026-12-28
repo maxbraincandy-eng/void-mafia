@@ -6,6 +6,9 @@
 import { test, before, after } from 'node:test';
 import { strict as assert } from 'assert';
 import postgres from 'postgres';
+import { setPrivateRoomsAllowed } from './services/tablePrivacy.js';
+
+setPrivateRoomsAllowed(true);   // switched off in the game; private rooms are still tested here
 
 const url = process.env.LIVE_TEST_DATABASE_URL;
 const skip = url ? false : 'set LIVE_TEST_DATABASE_URL to run the XP tests';

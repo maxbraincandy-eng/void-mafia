@@ -8,6 +8,9 @@ import {
   DEFAULT_SETTINGS, cleanSettings, mafiaCount, roleCounts, dealIssue, dealRoles, firstSpeaker, speakingOrder, tally, peopleDecide, resolveNight, validTargets,
   judge, ROLES, ROLE_ORDER, PICKABLE, type RoleId, type NightIn,
 } from './mfnCore.js';
+import { setPrivateRoomsAllowed } from './tablePrivacy.js';
+
+setPrivateRoomsAllowed(true);   // switched off in the game; private rooms are still tested here
 
 const seeded = (seed: number) => () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x80000000; };
 const S = (roles: RoleId[] = [], maxMafia = 0) => ({ roles, maxMafia });

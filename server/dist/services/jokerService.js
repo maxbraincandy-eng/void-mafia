@@ -1,4 +1,5 @@
 import { generateId } from '../utils/helpers.js';
+import { privateRoomsAllowed } from './tablePrivacy.js';
 export const KHISHTI_PENALTIES = [0, 100, 200, 500];
 // ─── In-memory store ─────────────────────────────────────────────────────────
 const matchStore = new Map();
@@ -325,6 +326,8 @@ function settlePremium(match, pulkaId) {
 }
 // ─── CRUD ─────────────────────────────────────────────────────────────────────
 export function createMatch(creator, settings) {
+    if (!privateRoomsAllowed())
+        settings = { ...settings, privateTable: false }; // off for now (tablePrivacy.ts)
     const id = generateId();
     const code = uniqueMatchCode();
     const roundPlan = getJokerRoundPlan(settings.mode);

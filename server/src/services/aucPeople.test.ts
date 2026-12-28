@@ -9,8 +9,9 @@ import {
   createMatch, joinMatch, spectateMatch, startMatch, advance, stateFor, _reset, _setRng, _setStartSettings, setSettings, abortMatch,
   castVote, endVote, INTRO_MS, RUNOFF_MS, type AucMatch,
 } from './aucService.js';
-import { PLAIN_SETTINGS, DEFAULT_SETTINGS, settingsLabel, type PoolEntry } from './aucCore.js';
+import { PLAIN_SETTINGS, DEFAULT_SETTINGS, settingsLabel, setPeopleVoteAllowed, type PoolEntry } from './aucCore.js';
 
+setPeopleVoteAllowed(true);   // withdrawn from the game; the vote's code is still tested here
 beforeEach(() => { _reset(); _setStartSettings(PLAIN_SETTINGS); let s = 3; _setRng(() => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x80000000; }); });
 
 const T0 = 1_800_000_000_000;
