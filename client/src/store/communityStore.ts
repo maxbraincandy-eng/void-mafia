@@ -154,8 +154,13 @@ export const useCommunityStore = create<CommunityStore>((set, get) => {
   socket.on('community:post_updated', (post: CommunityPostV2) => {
     set(s => ({ feedV2Posts: s.feedV2Posts.map(p => p.id === post.id ? post : p) }));
   });
-  socket.on('community:post_pinned', (postId: string) => {
-    set(s => ({ feedV2Posts: s.feedV2Posts.map(p => p.id === postId ? { ...p, isPinned: true } : p) }));
+  socket.on('community:post_pinned', (postId: string, pinned: boolean) => {
+    // a pinned post goes to the top at once, as the next load would put it; unpinned, it takes its place by date again
+    set(s => ({ feedV2Posts: s.feedV2Posts.map(p => p.id === postId ? { ...p, isPinned: pinned } : p)
+      .sort((a, b) => Number(!!b.isPinned) - Number(!!a.isPinned) || b.createdAt - a.createdAt) }));
+  });
+  (socket as any).on('community:post_featured', (d: { postId: string; featured: boolean }) => {
+    set(s => ({ feedV2Posts: s.feedV2Posts.map(p => p.id === d.postId ? { ...p, isFeatured: d.featured } : p) }));
   });
   socket.on('community:post_hidden', (postId: string) => {
     set(s => ({ feedV2Posts: s.feedV2Posts.filter(p => p.id !== postId) }));

@@ -9148,7 +9148,7 @@ export function attachSocketHandlers(io) {
                     return;
                 }
                 await pinPost(data.postId, data.pin, profileId);
-                io.emit('community:post_pinned', data.postId);
+                io.emit('community:post_pinned', data.postId, !!data.pin);
                 cb(ok(undefined));
             }
             catch (e) {
@@ -9168,6 +9168,7 @@ export function attachSocketHandlers(io) {
                     return;
                 }
                 await featurePost(data.postId, data.feature, profileId);
+                io.emit('community:post_featured', { postId: data.postId, featured: !!data.feature });
                 cb(ok(undefined));
             }
             catch (e) {
@@ -9893,11 +9894,11 @@ export function attachSocketHandlers(io) {
                 }
                 else if (action === 'pin') {
                     await pinPost(postId, true, requester.id);
-                    io.emit('community:post_pinned', postId);
+                    io.emit('community:post_pinned', postId, true);
                 }
                 else if (action === 'unpin') {
                     await pinPost(postId, false, requester.id);
-                    io.emit('community:post_pinned', postId);
+                    io.emit('community:post_pinned', postId, false);
                 }
                 else if (action === 'feature') {
                     await featurePost(postId, true, requester.id);

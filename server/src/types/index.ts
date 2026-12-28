@@ -1036,7 +1036,7 @@ export interface ServerToClientEvents {
   'community:lounge_removed': (data: { loungeId: string }) => void;
   'community:post_new':      (post: CommunityPost) => void;
   'community:post_updated': (post: CommunityPostV2) => void;
-  'community:post_pinned': (postId: string) => void;
+  'community:post_pinned': (postId: string, pinned: boolean) => void;
   'community:post_hidden': (postId: string) => void;
   // Lounge voice signaling (separate from room voice:* events)
   'lounge:peer-joined':   (data: { socketId: string; name: string; role: CommunityLoungeRole }) => void;

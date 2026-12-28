@@ -425,6 +425,13 @@ export const PostCardV2 = memo(function PostCardV2({
   const toggleReaction = useCommunityStore(s => s.toggleReaction);
   const deletePost = useCommunityStore(s => s.deletePost);
   const toggleSave = useCommunityStore(s => s.toggleSave);
+  // Staff actions on a post: the server decides who may, and tells every open feed.
+  const modAct = async (event: string, data: Record<string, unknown>) => {
+    try {
+      const r = await emitWithAck<any, any>(event, { postId: post.id, ...data });
+      if (!r?.ok) window.alert('ვერ მოხერხდა.');
+    } catch { window.alert('ვერ მოხერხდა.'); }
+  };
   const setActiveHashtag = useCommunityStore(s => s.setActiveHashtag);
   const editPost = useCommunityStore(s => s.editPost);
   const isMrMax = post.authorBadges?.includes('owner');
@@ -578,9 +585,9 @@ export const PostCardV2 = memo(function PostCardV2({
                   isOwn && boosts > 0 && !boostActive ? { k: 'boost', icon: '🚀', label: `აწევა (${boosts})`, run: () => { void boostThisPost(); } } : null,
                   isOwn ? { k: 'edit', icon: '✏️', label: 'რედაქტირება', run: () => { setEditDraft(post.content); setEditing(true); } } : null,
                   isOwn ? { k: 'del', icon: '🗑', label: t.community.feed.delete.replace(/^[^\p{L}]+/u, ''), danger: true, run: () => { deletePost(post.id); } } : null,
-                  isMod ? { k: 'pin', icon: '📌', label: t.community.moderation.pinPost, run: () => {} } : null,
-                  isMod ? { k: 'feat', icon: '⭐', label: t.community.moderation.featurePost, run: () => {} } : null,
-                  isMod ? { k: 'hide', icon: '🙈', label: t.community.moderation.hidePost, danger: true, run: () => {} } : null,
+                  isMod ? { k: 'pin', icon: '📌', label: post.isPinned ? 'პინის მოხსნა' : 'მოპინვა', run: () => { void modAct('community:post_pin', { pin: !post.isPinned }); } } : null,
+                  isMod ? { k: 'feat', icon: '⭐', label: post.isFeatured ? 'გამორჩეულის მოხსნა' : t.community.moderation.featurePost, run: () => { void modAct('community:post_feature', { feature: !post.isFeatured }); } } : null,
+                  isMod ? { k: 'hide', icon: '🙈', label: t.community.moderation.hidePost, danger: true, run: () => { if (window.confirm('დავმალო პოსტი?')) void modAct('community:post_hide', {}); } } : null,
                   !isOwn ? { k: 'report', icon: '🚩', label: 'რეპორტი', danger: true, run: () => setShowReport(true) } : null,
                 ] as ({ k: string; icon: string; label: string; danger?: boolean; run: () => void } | null)[]).filter(Boolean).map(it => (
                   <button key={it!.k} role="menuitem" onClick={() => { setShowModMenu(false); void it!.run(); }}
