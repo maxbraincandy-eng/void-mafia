@@ -102,6 +102,12 @@ export const GAME_GUIDES: Record<string, GameGuideData> = {
   court: { title: COURT_GUIDE.title, cards: COURT_GUIDE.cards },
   ag: { title: AG_GUIDE.title, cards: AG_GUIDE.cards },
   mfn: { title: MFN_GUIDE.title, cards: MFN_GUIDE.cards },
+  decode: { title: 'გაშიფრე', cards: [
+    { icon: '🧩', text: 'ოთხი სურათი სათითაოდ იხსნება. გამოიცანი, რა ან ვინ იმალება.' },
+    { icon: '⚡', text: 'პირველი სწორი პასუხი: 100, 75, 50 ან 25 ქულა — რამდენი სურათიც ღიაა.' },
+    { icon: '🎤', text: 'წამყვანით: დაწერე ან თქვი ხმით. წამყვანის გარეშე პასუხს აპი ამოწმებს.' },
+    { icon: '✋', text: 'აპმა უარგყო? პასუხის გამოჩენის შემდეგ «სწორი იყო» — ოთახი მისცემს ხმას.' },
+  ] },
   identity: { title: 'ვინ ვარ მე?', cards: [
     { icon: '🪪', text: 'ყველას ერგება საიდუმლო სახელი. შენსას ყველა ხედავს, შენ გარდა.' },
     { icon: '❓', text: 'შენს სვლაზე დასვი კითხვა. პასუხობენ: დიახ, არა, ნაწილობრივ, არ ვიცი.' },

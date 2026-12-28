@@ -83,8 +83,9 @@ const POOL = Array.from({ length: 80 }, (_, i) => ({ name: `name${i}`, strength:
 const LINE = { c: 2, w: 1, p: [10, 10, 200, 200, 300, 100] };
 /** game → [people, bots]. A table that needs hands to move it gets the game's own bots. */
 const RECORDER_GAMES: Record<string, [number, number]> = {
-  lk: [2, 0], trust: [4, 0], identity: [4, 0], one: [1, 5], gsp: [1, 5], mfn: [1, 5], bnk: [5, 0], auc: [4, 0], gal: [4, 0], tel: [4, 0], guess: [4, 0], bx: [2, 0], court: [4, 0], ag: [6, 0],
+  lk: [2, 0], trust: [4, 0], identity: [4, 0], decode: [3, 0], one: [1, 5], gsp: [1, 5], mfn: [1, 5], bnk: [5, 0], auc: [4, 0], gal: [4, 0], tel: [4, 0], guess: [4, 0], bx: [2, 0], court: [4, 0], ag: [6, 0],
 };
+const DECODE = Array.from({ length: 10 }, (_, i) => ({ id: `p${i}`, category: 'cinema', question: 'q', answer: `answer ${i}`, variants: [], explanation: '', notes: ['', '', '', ''], pictures: ['a', 'b', 'c', 'd'] }));
 type Privacy = 'public' | 'private' | 'opened' | 'closedAWhile';
 
 async function play(game: string, how: Privacy): Promise<{ recorded: boolean; minted: boolean | null }> {
@@ -100,20 +101,23 @@ async function play(game: string, how: Privacy): Promise<{ recorded: boolean; mi
     : game === 'ag' ? S.createMatch(host, 's0', 'n0', undefined, true, now)
     : S.createMatch(host, 's0', 'n0', undefined, now);
   for (let i = 1; i < people; i++) S.joinMatch(m.id, `${tag}_${i}`, `s${i}`, `n${i}`, undefined, true);
-  if (game === 'identity') for (let i = 1; i < people; i++) S.setReady(m.id, `${tag}_${i}`, true);
+  if (game === 'identity' || game === 'decode') for (let i = 1; i < people; i++) S.setReady(m.id, `${tag}_${i}`, true);
   for (let i = 0; i < bots; i++) S.addBot(m.id, host);
   const privacy = (on: boolean) => {
     setPrivacy(m, m.hostId, { isPrivate: on });
     if (game === 'mfn') m.settings.isPrivate = on;   // mfn.ts keeps its lobby's flag in step
   };
   if (how === 'private' || how === 'opened') privacy(true);
-  const r = game === 'auc' || game === 'guess' || game === 'identity' ? S.startMatch(m.id, host, POOL, now) : S.startMatch(m.id, host, now);
+  const r = game === 'auc' || game === 'guess' || game === 'identity' ? S.startMatch(m.id, host, POOL, now) : game === 'decode' ? S.startMatch(m.id, host, DECODE, new Map(), now)
+    : S.startMatch(m.id, host, now);
   assert.equal(r.ok, true, `${game}: ${r.error}`);
   if (how === 'opened') privacy(false);
   if (how === 'closedAWhile') { privacy(true); privacy(false); }
   for (let i = 0; i < 20_000 && !recorded && m.status !== 'results'; i++) {
     // a result is kept only when somebody found their name
     if (game === 'identity' && m.asker) S.guess(m.id, m.asker, m.turn, m.quests.get(m.asker).identity, now);
+    // the presenter (the host) hands the point to whoever said it
+    if (game === 'decode' && m.phase === 'guess') S.givePoint(m.id, host, m.index, `${tag}_1`, now);
     now += 1000;
     if (game === 'gal') for (let p = 0; p < people; p++) S.submitDrawing(m.id, `${tag}_${p}`, [LINE], now);
     // Nobody is really ploughing here: the seasons are taken as worked, or there would be no seal at the end.

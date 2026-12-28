@@ -33,6 +33,7 @@ import { coalesceEmit, isListEvent } from './lib/emitCoalesce.js';
 import { registerGamesLive, noteList } from './gamesLive.js';
 import { registerTrustHandlers, handleTrustDisconnect } from './trust.js';
 import { registerIdentityHandlers, handleIdentityDisconnect } from './identity.js';
+import { registerDecodeHandlers, handleDecodeDisconnect } from './decode.js';
 import { registerOneHandlers, handleOneDisconnect } from './one.js';
 import { registerGspHandlers, handleGspDisconnect } from './gsp.js';
 import { registerCourtHandlers, handleCourtDisconnect } from './court.js';
@@ -1293,6 +1294,7 @@ const INVITABLE_GAMES = {
     auc: { name: 'მაფიის აუქციონი', emoji: '💰' },
     trust: { name: 'ნდობა თუ ღალატი', emoji: '🤝' },
     identity: { name: 'ვინ ვარ მე?', emoji: '🪪' },
+    decode: { name: 'გაშიფრე', emoji: '🧩' },
     bnk: { name: 'ბუნკერი', emoji: '☢️' },
     one: { name: 'აზაზელი', emoji: '😈' },
     gsp: { name: 'ჭორიანი სოფელი', emoji: '🗣️' },
@@ -2359,7 +2361,7 @@ export function attachSocketHandlers(io) {
             // check than this blanket 16 KB. Leaving it off this list is what made
             // "the image won't upload" — ANY real photo blew the 16 KB ceiling here
             // and was rejected before its handler ever ran.
-            const largePayloadEvents = new Set(['player:update_avatar', 'community:post_create_v2', 'community:profile_update', 'clan:update_image', 'community:story_create', 'dm:voice', 'dm:image', 'owner:gift_create', 'owner:gift_update', 'mars:upload', 'mars:memorial_save', 'mars:memory_add', 'mars:media_add', 'ag:voice_save', 'ev:create', 'ev:update', 'ev:slide_add', 'ev:cam_push', 'ev:cam_answer', 'community:event_create', 'dm:schedule_create']);
+            const largePayloadEvents = new Set(['player:update_avatar', 'community:post_create_v2', 'community:profile_update', 'clan:update_image', 'community:story_create', 'dm:voice', 'dm:image', 'owner:gift_create', 'owner:gift_update', 'mars:upload', 'mars:memorial_save', 'mars:memory_add', 'mars:media_add', 'ag:voice_save', 'ev:create', 'ev:update', 'ev:slide_add', 'ev:cam_push', 'ev:cam_answer', 'community:event_create', 'dm:schedule_create', 'decode:ed_upload']);
             // 4. Payload size limit — reject anything over 16 KB
             const payload = args[0];
             if (!largePayloadEvents.has(event) && payload !== null && payload !== undefined && typeof payload === 'object') {
@@ -10337,6 +10339,7 @@ export function attachSocketHandlers(io) {
         registerAucHandlers(io, socket);
         registerTrustHandlers(io, socket);
         registerIdentityHandlers(io, socket);
+        registerDecodeHandlers(io, socket);
         registerOneHandlers(io, socket);
         registerGspHandlers(io, socket);
         registerCourtHandlers(io, socket);
@@ -11934,6 +11937,7 @@ export function attachSocketHandlers(io) {
             handleAucDisconnect(io, socket.id);
             handleTrustDisconnect(io, socket.id);
             handleIdentityDisconnect(io, socket.id);
+            handleDecodeDisconnect(io, socket.id);
             handleOneDisconnect(io, socket.id);
             handleGspDisconnect(io, socket.id);
             handleCourtDisconnect(io, socket.id);

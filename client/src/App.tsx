@@ -53,6 +53,7 @@ import { useTelStore } from '@/store/telStore';
 import { useAucStore } from '@/store/aucStore';
 import { useTrustStore } from '@/store/trustStore';
 import { useIdentityStore, joinFromLink } from '@/store/identityStore';
+import { useDecodeStore, joinFromLink as joinDecodeLink } from '@/store/decodeStore';
 import { useOneStore } from '@/store/oneStore';
 import { useGspStore } from '@/store/gspStore';
 import { useCourtStore } from '@/store/courtStore';
@@ -76,6 +77,7 @@ const YavelaGame = lazyRetry(() => import('@/components/yavela/YavelaGame').then
 const TokoGame = lazyRetry(() => import('@/components/toko/TokoGame').then(m => ({ default: m.TokoGame })));
 const IceGame = lazyRetry(() => import('@/components/ice/IceGame').then(m => ({ default: m.IceGame })));
 const AucGame = lazyRetry(() => import('@/components/auction/AucGame').then(m => ({ default: m.AucGame })));
+const DecodeGame = lazyRetry(() => import('@/components/decode/DecodeGame').then(m => ({ default: m.DecodeGame })));
 const IdentityGame = lazyRetry(() => import('@/components/identity/IdentityGame').then(m => ({ default: m.IdentityGame })));
 const TrustGame = lazyRetry(() => import('@/components/trust/TrustGame').then(m => ({ default: m.TrustGame })));
 const BnkGame = lazyRetry(() => import('@/components/bunker/BnkGame').then(m => ({ default: m.BnkGame })));
@@ -388,6 +390,9 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
   const signedIn = useAuthStore(s => s.profile?.username ?? null);
   // an invite link to a «ვინ ვარ მე?» room
   useEffect(() => { if (signedIn) void joinFromLink(signedIn).then(ok => { if (ok) useGameDock.getState().show('identity'); }); }, [signedIn]);
+  const decodeRoomId = useDecodeStore(s => s.room?.id ?? null);
+  // an invite link to a «გაშიფრე» room
+  useEffect(() => { if (signedIn) void joinDecodeLink(signedIn).then(ok => { if (ok) useGameDock.getState().show('decode'); }); }, [signedIn]);
   const oneRoomId = useOneStore(s => s.room?.id ?? null);
   const gspRoomId = useGspStore(s => s.room?.id ?? null);
   const courtRoomId = useCourtStore(s => s.room?.id ?? null);
@@ -399,10 +404,10 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
   // A room the server hands back after a reload or a dropped connection is walked back into, as ალიასი
   // is: its overlay is drawn from the store, so that is all it takes. Only a room that has just appeared
   // counts — one that is being left is still in the store for a moment after its overlay is gone.
-  const prevRooms = useRef<{ sensei: string | null; yavela: string | null; toko: string | null; ice: string | null; bx: string | null; gal: string | null; tel: string | null; auc: string | null; trust: string | null; identity: string | null; one: string | null; gsp: string | null; mfn: string | null; bnk: string | null; guess: string | null; lk: string | null; court: string | null; ag: string | null }>({ sensei: null, yavela: null, toko: null, ice: null, bx: null, gal: null, tel: null, auc: null, trust: null, identity: null, one: null, gsp: null, mfn: null, bnk: null, guess: null, lk: null, court: null, ag: null });
+  const prevRooms = useRef<{ sensei: string | null; yavela: string | null; toko: string | null; ice: string | null; bx: string | null; gal: string | null; tel: string | null; auc: string | null; trust: string | null; decode: string | null; identity: string | null; one: string | null; gsp: string | null; mfn: string | null; bnk: string | null; guess: string | null; lk: string | null; court: string | null; ag: string | null }>({ sensei: null, yavela: null, toko: null, ice: null, bx: null, gal: null, tel: null, auc: null, trust: null, decode: null, identity: null, one: null, gsp: null, mfn: null, bnk: null, guess: null, lk: null, court: null, ag: null });
   useEffect(() => {
     const prev = prevRooms.current;
-    prevRooms.current = { sensei: senseiRoomId, yavela: yavelaRoomId, toko: tokoRoomId, ice: iceRoomId, bx: bxRoomId, gal: galRoomId, tel: telRoomId, auc: aucRoomId, trust: trustRoomId, identity: identityRoomId, one: oneRoomId, gsp: gspRoomId, mfn: mfnRoomId, bnk: bnkRoomId, guess: guessRoomId, lk: lkRoomId, court: courtRoomId, ag: agRoomId };
+    prevRooms.current = { sensei: senseiRoomId, yavela: yavelaRoomId, toko: tokoRoomId, ice: iceRoomId, bx: bxRoomId, gal: galRoomId, tel: telRoomId, auc: aucRoomId, trust: trustRoomId, decode: decodeRoomId, identity: identityRoomId, one: oneRoomId, gsp: gspRoomId, mfn: mfnRoomId, bnk: bnkRoomId, guess: guessRoomId, lk: lkRoomId, court: courtRoomId, ag: agRoomId };
     if (useGameDock.getState().open) return;
     if (senseiRoomId && !prev.sensei) useGameDock.getState().show('sensei');
     else if (yavelaRoomId && !prev.yavela) useGameDock.getState().show('yavela');
@@ -414,6 +419,7 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
     else if (aucRoomId && !prev.auc) useGameDock.getState().show('auc');
     else if (trustRoomId && !prev.trust) useGameDock.getState().show('trust');
     else if (identityRoomId && !prev.identity) useGameDock.getState().show('identity');
+    else if (decodeRoomId && !prev.decode) useGameDock.getState().show('decode');
     else if (oneRoomId && !prev.one) useGameDock.getState().show('one');
     else if (gspRoomId && !prev.gsp) useGameDock.getState().show('gsp');
     else if (courtRoomId && !prev.court) useGameDock.getState().show('court');
@@ -422,7 +428,7 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
     else if (bnkRoomId && !prev.bnk) useGameDock.getState().show('bnk');
     else if (guessRoomId && !prev.guess) useGameDock.getState().show('guess');
     else if (lkRoomId && !prev.lk) useGameDock.getState().show('lk');
-  }, [senseiRoomId, yavelaRoomId, tokoRoomId, iceRoomId, bxRoomId, galRoomId, telRoomId, aucRoomId, trustRoomId, identityRoomId, oneRoomId, gspRoomId, mfnRoomId, bnkRoomId, guessRoomId, lkRoomId, courtRoomId, agRoomId]);
+  }, [senseiRoomId, yavelaRoomId, tokoRoomId, iceRoomId, bxRoomId, galRoomId, telRoomId, aucRoomId, trustRoomId, identityRoomId, decodeRoomId, oneRoomId, gspRoomId, mfnRoomId, bnkRoomId, guessRoomId, lkRoomId, courtRoomId, agRoomId]);
   const inGame = !!(checkersMatch || ludoMatch || jokerMatch || (wwwMatch && !wwwMinimized) || unoMatch || blackoutMatch || (aliasMatch && !aliasMinimized) || (spyfallMatch && !spyfallMinimized) || (liesMatch && !liesMinimized) || xmMatch || (drawMatch && !drawMinimized) || (cnMatch && !cnMinimized) || pokerTable);
   // A full-screen game hides the pages: their moving decoration (snow, lights) stops while it does, so it does not take
   // processor time from the game and its voice (NewYearLayer reads the mark).
@@ -612,6 +618,7 @@ function MainApp({ onOpenShop }: { onOpenShop: () => void }) {
           {dockOpen === 'gal' && <GalGame onClose={() => useGameDock.getState().close('gal')} />}
           {dockOpen === 'tel' && <TelGame onClose={() => useGameDock.getState().close('tel')} />}
           {dockOpen === 'auc' && <AucGame onClose={() => useGameDock.getState().close('auc')} />}
+          {dockOpen === 'decode' && <DecodeGame onClose={() => useGameDock.getState().close('decode')} />}
           {dockOpen === 'identity' && <IdentityGame onClose={() => useGameDock.getState().close('identity')} />}
           {dockOpen === 'trust' && <TrustGame onClose={() => useGameDock.getState().close('trust')} />}
           {dockOpen === 'one' && <OneGame onClose={() => useGameDock.getState().close('one')} />}

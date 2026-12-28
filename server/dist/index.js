@@ -36,6 +36,7 @@ import { createLiveKitRouter } from './routes/livekitRoutes.js';
 import { takeClientReport } from './clientReport.js';
 import { createAvatarRouter } from './routes/avatarRoutes.js';
 import { createMediaRouter } from './routes/mediaRoutes.js';
+import { createDecodeRouter } from './routes/decodeRoutes.js';
 import { createAgVoiceRouter } from './routes/agVoiceRoutes.js';
 import { createGifRouter } from './routes/gifRoutes.js';
 import { createOEmbedRouter } from './routes/oembedRoutes.js';
@@ -154,6 +155,7 @@ app.post('/api/client-report', takeClientReport);
 app.use('/api/avatar', createAvatarRouter());
 // A post's picture or recording, and a story's picture, as the thing itself (not inside the feed's answer).
 app.use('/api/media', createMediaRouter());
+app.use('/api/decode', createDecodeRouter());
 // The owner's recorded phrases of არისტოკრატები და გლეხები.
 app.use('/api/ag-voice', createAgVoiceRouter());
 app.use('/api/oembed', createOEmbedRouter());

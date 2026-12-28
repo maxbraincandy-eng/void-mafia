@@ -11,6 +11,7 @@ import { useTelStore } from '@/store/telStore';
 import { useAucStore } from '@/store/aucStore';
 import { useTrustStore } from '@/store/trustStore';
 import { useIdentityStore } from '@/store/identityStore';
+import { useDecodeStore } from '@/store/decodeStore';
 import { useOneStore } from '@/store/oneStore';
 import { useGspStore } from '@/store/gspStore';
 import { useCourtStore } from '@/store/courtStore';
@@ -42,6 +43,7 @@ export function TableNotices() {
       <TableNotice notice={useGalStore(s => s.notice)} clear={useGalStore(s => s.clearNotice)} />
       <TableNotice notice={useTelStore(s => s.notice)} clear={useTelStore(s => s.clearNotice)} />
       <TableNotice notice={useAucStore(s => s.notice)} clear={useAucStore(s => s.clearNotice)} />
+      <TableNotice notice={useDecodeStore(s => s.notice)} clear={useDecodeStore(s => s.clearNotice)} />
       <TableNotice notice={useIdentityStore(s => s.notice)} clear={useIdentityStore(s => s.clearNotice)} />
       <TableNotice notice={useTrustStore(s => s.notice)} clear={useTrustStore(s => s.clearNotice)} />
       <TableNotice notice={useOneStore(s => s.notice)} clear={useOneStore(s => s.clearNotice)} />

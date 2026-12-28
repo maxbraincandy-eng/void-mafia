@@ -27,6 +27,7 @@ import { telVoiceRights } from '../services/telService.js';
 import { aucVoiceRights } from '../services/aucService.js';
 import { trustVoiceRights } from '../services/trustService.js';
 import { identityVoiceRights } from '../services/identityService.js';
+import { decodeVoiceRights } from '../services/decodeService.js';
 import { oneVoiceRights } from '../services/oneService.js';
 import { gspVoiceRights } from '../services/gspService.js';
 import { courtVoiceRights } from '../services/courtService.js';
@@ -48,7 +49,7 @@ export function gameVoiceRights(room: string, identity: string): { canPublish: b
   return aliasVoiceRights(room, identity) ?? senseiVoiceRights(room, identity) ?? yavelaVoiceRights(room, identity)
     ?? liesVoiceRights(room, identity) ?? drawVoiceRights(room, identity) ?? codenamesVoiceRights(room, identity)
     ?? spyfallVoiceRights(room, identity) ?? wwwVoiceRights(room, identity) ?? tokoVoiceRights(room, identity) ?? iceVoiceRights(room, identity)
-    ?? bxVoiceRights(room, identity) ?? galVoiceRights(room, identity) ?? telVoiceRights(room, identity) ?? aucVoiceRights(room, identity) ?? trustVoiceRights(room, identity) ?? identityVoiceRights(room, identity) ?? oneVoiceRights(room, identity) ?? gspVoiceRights(room, identity) ?? courtVoiceRights(room, identity) ?? agVoiceRights(room, identity) ?? mfnVoiceRights(room, identity) ?? bnkVoiceRights(room, identity) ?? lkVoiceRights(room, identity) ?? guessVoiceRights(room, identity) ?? eventVoiceRights(room, identity);
+    ?? bxVoiceRights(room, identity) ?? galVoiceRights(room, identity) ?? telVoiceRights(room, identity) ?? aucVoiceRights(room, identity) ?? trustVoiceRights(room, identity) ?? identityVoiceRights(room, identity) ?? decodeVoiceRights(room, identity) ?? oneVoiceRights(room, identity) ?? gspVoiceRights(room, identity) ?? courtVoiceRights(room, identity) ?? agVoiceRights(room, identity) ?? mfnVoiceRights(room, identity) ?? bnkVoiceRights(room, identity) ?? lkVoiceRights(room, identity) ?? guessVoiceRights(room, identity) ?? eventVoiceRights(room, identity);
 }
 
 /**

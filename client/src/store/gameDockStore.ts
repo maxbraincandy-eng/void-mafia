@@ -9,6 +9,7 @@ import { useTelStore } from '@/store/telStore';
 import { useAucStore } from '@/store/aucStore';
 import { useTrustStore } from '@/store/trustStore';
 import { useIdentityStore } from '@/store/identityStore';
+import { useDecodeStore } from '@/store/decodeStore';
 import { useOneStore } from '@/store/oneStore';
 import { useGspStore } from '@/store/gspStore';
 import { useCourtStore } from '@/store/courtStore';
@@ -34,7 +35,7 @@ import { useGuessStore } from '@/store/guessStore';
  * Only one is open at a time. Opening the other leaves the first one's room, as closing it would.
  */
 
-export type DockGame = 'sensei' | 'yavela' | 'toko' | 'ice' | 'bx' | 'gal' | 'tel' | 'auc' | 'trust' | 'identity' | 'one' | 'gsp' | 'mfn' | 'bnk' | 'guess' | 'lk' | 'court' | 'ag';
+export type DockGame = 'sensei' | 'yavela' | 'toko' | 'ice' | 'bx' | 'gal' | 'tel' | 'auc' | 'trust' | 'identity' | 'decode' | 'one' | 'gsp' | 'mfn' | 'bnk' | 'guess' | 'lk' | 'court' | 'ag';
 
 interface GameDock {
   open: DockGame | null;
@@ -68,6 +69,7 @@ export function useDockPill(): boolean {
   const aucRoom = useAucStore(s => !!s.room);
   const trustRoom = useTrustStore(s => !!s.room);
   const identityRoom = useIdentityStore(s => !!s.room);
+  const decodeRoom = useDecodeStore(s => !!s.room);
   const oneRoom = useOneStore(s => !!s.room);
   const gspRoom = useGspStore(s => !!s.room);
   const courtRoom = useCourtStore(s => !!s.room);
@@ -76,5 +78,5 @@ export function useDockPill(): boolean {
   const bnkRoom = useBnkStore(s => !!s.room);
   const guessRoom = useGuessStore(s => !!s.room);
   const lkRoom = useLkStore(s => !!s.room);
-  return !!open && minimized && (open === 'ag' ? agRoom : open === 'sensei' ? senseiRoom : open === 'yavela' ? yavelaRoom : open === 'toko' ? tokoRoom : open === 'ice' ? iceRoom : open === 'bx' ? bxRoom : open === 'gal' ? galRoom : open === 'tel' ? telRoom : open === 'auc' ? aucRoom : open === 'trust' ? trustRoom : open === 'identity' ? identityRoom : open === 'one' ? oneRoom : open === 'gsp' ? gspRoom : open === 'court' ? courtRoom : open === 'mfn' ? mfnRoom : open === 'bnk' ? bnkRoom : open === 'lk' ? lkRoom : guessRoom);
+  return !!open && minimized && (open === 'ag' ? agRoom : open === 'decode' ? decodeRoom : open === 'sensei' ? senseiRoom : open === 'yavela' ? yavelaRoom : open === 'toko' ? tokoRoom : open === 'ice' ? iceRoom : open === 'bx' ? bxRoom : open === 'gal' ? galRoom : open === 'tel' ? telRoom : open === 'auc' ? aucRoom : open === 'trust' ? trustRoom : open === 'identity' ? identityRoom : open === 'one' ? oneRoom : open === 'gsp' ? gspRoom : open === 'court' ? courtRoom : open === 'mfn' ? mfnRoom : open === 'bnk' ? bnkRoom : open === 'lk' ? lkRoom : guessRoom);
 }
