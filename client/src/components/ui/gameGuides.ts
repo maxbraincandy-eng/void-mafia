@@ -102,6 +102,12 @@ export const GAME_GUIDES: Record<string, GameGuideData> = {
   court: { title: COURT_GUIDE.title, cards: COURT_GUIDE.cards },
   ag: { title: AG_GUIDE.title, cards: AG_GUIDE.cards },
   mfn: { title: MFN_GUIDE.title, cards: MFN_GUIDE.cards },
+  identity: { title: 'ვინ ვარ მე?', cards: [
+    { icon: '🪪', text: 'ყველას ერგება საიდუმლო სახელი. შენსას ყველა ხედავს, შენ გარდა.' },
+    { icon: '❓', text: 'შენს სვლაზე დასვი კითხვა. პასუხობენ: დიახ, არა, ნაწილობრივ, არ ვიცი.' },
+    { icon: '🎯', text: 'როცა მიხვდები, დააჭირე «გამოცნობა»-ს და მოძებნე სახელი.' },
+    { icon: '🏆', text: 'რაც ნაკლები ცდა, მით მეტი ქულა. მინიშნების გარეშე +20.' },
+  ] },
   trust: { title: 'ნდობა თუ ღალატი', cards: [
     { icon: '🗣', text: 'წყვილდებით და ჯერ ხმით ილაპარაკებთ — დაარწმუნეთ ერთმანეთი.' },
     { icon: '🤝', text: 'მერე ფარულად ირჩევ: გაყოფა 🤝 თუ მოპარვა 🗡.' },

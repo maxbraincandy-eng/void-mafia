@@ -218,6 +218,9 @@ export function registerTableLobbyChat(io, socket, a) {
         const m = a.getMatch(String(data?.matchId));
         if (!m)
             return cb(err('Match not found'));
+        const why = a.chatGate?.(m, uid(), String(data?.text ?? ''));
+        if (why)
+            return cb(err(why));
         const r = chatSay(m, uid(), data?.text);
         if (r === null)
             return cb(err('Cannot write'));

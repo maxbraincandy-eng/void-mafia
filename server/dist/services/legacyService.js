@@ -74,6 +74,7 @@ export const SOURCES = [
     // Games of the King ranking: their XP is converted from King points (kingStats.convertKingXp).
     { id: 'lk', label: 'ლუდო კინგი', emoji: '🎲', color: '#ffb020', kind: 'game' },
     { id: 'trust', label: 'ნდობა თუ ღალატი', emoji: '🤝', color: '#4fd1a5', kind: 'game' },
+    { id: 'identity', label: 'ვინ ვარ მე?', emoji: '🪪', color: '#34d399', kind: 'game' },
     { id: 'one', label: 'აზაზელი', emoji: '😈', color: '#ff5d6c', kind: 'game' },
     { id: 'gsp', label: 'ჭორიანი სოფელი', emoji: '🗣️', color: '#c9a227', kind: 'game' },
     { id: 'mfn', label: 'მაფიის ღამე', emoji: '🌙', color: '#8b7cff', kind: 'game' },

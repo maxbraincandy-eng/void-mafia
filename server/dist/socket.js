@@ -32,6 +32,7 @@ import { rankOf, banRefusal } from './services/modQuickCore.js';
 import { coalesceEmit, isListEvent } from './lib/emitCoalesce.js';
 import { registerGamesLive, noteList } from './gamesLive.js';
 import { registerTrustHandlers, handleTrustDisconnect } from './trust.js';
+import { registerIdentityHandlers, handleIdentityDisconnect } from './identity.js';
 import { registerOneHandlers, handleOneDisconnect } from './one.js';
 import { registerGspHandlers, handleGspDisconnect } from './gsp.js';
 import { registerCourtHandlers, handleCourtDisconnect } from './court.js';
@@ -1291,6 +1292,7 @@ const INVITABLE_GAMES = {
     tel: { name: 'გატეხილი ტელეფონი', emoji: '📞' },
     auc: { name: 'მაფიის აუქციონი', emoji: '💰' },
     trust: { name: 'ნდობა თუ ღალატი', emoji: '🤝' },
+    identity: { name: 'ვინ ვარ მე?', emoji: '🪪' },
     bnk: { name: 'ბუნკერი', emoji: '☢️' },
     one: { name: 'აზაზელი', emoji: '😈' },
     gsp: { name: 'ჭორიანი სოფელი', emoji: '🗣️' },
@@ -10332,6 +10334,7 @@ export function attachSocketHandlers(io) {
         registerTelHandlers(io, socket);
         registerAucHandlers(io, socket);
         registerTrustHandlers(io, socket);
+        registerIdentityHandlers(io, socket);
         registerOneHandlers(io, socket);
         registerGspHandlers(io, socket);
         registerCourtHandlers(io, socket);
@@ -11928,6 +11931,7 @@ export function attachSocketHandlers(io) {
             handleTelDisconnect(io, socket.id);
             handleAucDisconnect(io, socket.id);
             handleTrustDisconnect(io, socket.id);
+            handleIdentityDisconnect(io, socket.id);
             handleOneDisconnect(io, socket.id);
             handleGspDisconnect(io, socket.id);
             handleCourtDisconnect(io, socket.id);

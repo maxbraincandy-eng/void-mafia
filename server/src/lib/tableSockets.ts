@@ -59,6 +59,8 @@ export interface TableAdapter<M extends Table> {
   noChat?: boolean;
   /** A game that keeps its privacy flag in more than one place brings the rest in step when the host switches it. */
   onPrivacy?(m: M): void;
+  /** Why this person may not write this line (a Georgian text), or null. */
+  chatGate?(m: M, userId: string, text: string): string | null;
   /** Why this person may not send a 😊 reaction right now (a Georgian text), or null. */
   reactGate?(m: M, userId: string): string | null;
   /** Host-only 🤖: `<prefix>:bot_add` / `:bot_remove`, for a game that seats bots (see services/tableBots.ts). */
@@ -168,7 +170,7 @@ export function registerTableExtras<M extends Table>(io: AppServer, socket: AppS
 }
 
 /** What the lobby and chat events need of a game: it can be a game that does not use the rest of the kit (alias). */
-export type LobbyChatAdapter<M extends Table> = Pick<TableAdapter<M>, 'prefix' | 'room' | 'getMatch' | 'settle' | 'lobby' | 'noChat' | 'reactGate'> & {
+export type LobbyChatAdapter<M extends Table> = Pick<TableAdapter<M>, 'prefix' | 'room' | 'getMatch' | 'settle' | 'lobby' | 'noChat' | 'reactGate' | 'chatGate'> & {
   /** When a game's rooms are not all `room('')…` (a game with two room prefixes): every start a table's room can have. */
   roomBases?: string[];
   /** With it, the game also answers `<prefix>:privacy_get` / `:set_privacy` and guards its codes (lib/tablePrivacySockets.ts). */
@@ -246,6 +248,8 @@ export function registerTableLobbyChat<M extends Table>(io: AppServer, socket: A
   on('tchat', (data: { matchId?: string; text?: string }, cb) => {
     const m = a.getMatch(String(data?.matchId));
     if (!m) return cb(err('Match not found'));
+    const why = a.chatGate?.(m, uid(), String(data?.text ?? ''));
+    if (why) return cb(err(why));
     const r = chatSay(m, uid(), data?.text);
     if (r === null) return cb(err('Cannot write'));
     if (typeof r === 'string') return cb(err(r));
