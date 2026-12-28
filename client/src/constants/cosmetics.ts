@@ -264,11 +264,14 @@ export const OWNER_SHINE = {
   wine: shine('#a8123e'),
   lilac: shine('#c29bff'),
   plum: shine('#8b46d6'),
+  yellow: shine('#fdfb08'),
+  pink: shine('#fe009e'),
+  cyan: shine('#00dafe'),
 } as const;
 export type OwnerShine = keyof typeof OWNER_SHINE;
 /** The same colours alone, for the ring round an owner's picture (components/ui/OwnerRing). */
 export const OWNER_SHINE_COLOUR: Record<OwnerShine, string> = {
-  white: '#ffffff', blue: '#2a35ff', gold: '#ffc80a', wine: '#a8123e', lilac: '#c29bff', plum: '#8b46d6',
+  white: '#ffffff', blue: '#2a35ff', gold: '#ffc80a', wine: '#a8123e', lilac: '#c29bff', plum: '#8b46d6', yellow: '#fdfb08', pink: '#fe009e', cyan: '#00dafe',
 };
 export const STAFF_GREEN = '#4dffa0';
 export const STAFF_GREEN_GLOW = '0 0 6px rgba(77,255,160,0.55)';

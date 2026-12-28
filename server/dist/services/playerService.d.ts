@@ -77,7 +77,7 @@ export declare function shapeStaffFlag(level: unknown): 'admin' | 'owner' | 'sr'
  * Batch name styling: equipped colour ids plus the admin/owner flag, in one
  * query. `staff` only lists admins and owners.
  */
-export declare const OWNER_SHINES: readonly ["white", "blue", "gold", "wine", "lilac", "plum"];
+export declare const OWNER_SHINES: readonly ["white", "blue", "gold", "wine", "lilac", "plum", "yellow", "pink", "cyan"];
 export type OwnerShine = typeof OWNER_SHINES[number];
 /** Only an owner's name moves, and only in one of the offered colours. */
 export declare function shapeShine(level: unknown, shine: unknown): OwnerShine | null;
