@@ -59,6 +59,10 @@ function normalise(text: string): string {
     .replace(/[\s._\-*]+/g, '');
 }
 
+const slurIn = (norm: string): string | undefined => SLURS.find(w => norm.includes(normalise(w)));
+/** The word list alone, with no history: for text that is saved rather than said (a table's own prompts). */
+export const isAbusive = (text: string): boolean => !!slurIn(normalise(text));
+
 /** Per-sender recent history, for flood and repeat detection. */
 interface Recent { texts: Array<{ t: number; norm: string }>; }
 const recent = new Map<string, Recent>();
@@ -86,11 +90,8 @@ export function inspectMessage(senderId: string, text: string, now = Date.now())
   const norm = normalise(text);
 
   // ── slurs ──
-  for (const w of SLURS) {
-    if (norm.includes(normalise(w))) {
-      return { flag: 'slur', reason: `შესაძლო შეურაცხყოფა: „${w}"`, block: true };
-    }
-  }
+  const w = slurIn(norm);
+  if (w) return { flag: 'slur', reason: `შესაძლო შეურაცხყოფა: „${w}"`, block: true };
 
   // ── history-based rules ──
   const r = recent.get(senderId) ?? { texts: [] };

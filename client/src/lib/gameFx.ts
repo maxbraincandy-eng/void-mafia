@@ -60,6 +60,12 @@ export const fx = {
   tick() { tone(1200, 0.05, 0, { type: 'square', gain: 0.08 }); fxHaptic.tick(); },
   /** A ring in the air: a rising sweep, and a small bright ping as it lands. */
   ringFly() { tone(420, 0.5, 0, { gain: 0.16, to: 1500 }); [1568, 2093].forEach((f, i) => tone(f, 0.3, 0.78 + i * 0.08, { type: 'triangle', gain: 0.18 })); buzz([12, 700, 35]); },
+  /** A box is turned over. */
+  boxFlip() { tone(240, 0.09, 0, { type: 'square', gain: 0.07, to: 520 }); buzz(10); },
+  /** The fuse is burning: two low thumps. `strong` for the one whose turn it is. */
+  heartbeat(strong: boolean) { const g = strong ? 0.3 : 0.12; tone(72, 0.13, 0, { gain: g, to: 48 }); tone(64, 0.12, 0.19, { gain: g * 0.7, to: 42 }); if (strong) buzz([14, 120, 10]); },
+  /** A bomb: a crack, a long low roll and a heavy buzz. */
+  boom() { tone(900, 0.09, 0, { type: 'square', gain: 0.18, to: 90 }); tone(150, 0.7, 0.02, { type: 'sawtooth', gain: 0.38, to: 30 }); tone(90, 0.9, 0.05, { gain: 0.45, to: 28 }); buzz([180, 50, 120, 40, 220]); },
   join() { tone(500, 0.08, 0, { gain: 0.16 }); tone(750, 0.1, 0.08, { gain: 0.16 }); fxHaptic.join(); },
   /** A gift arrives (a soft two-note chime). */
   giftArrive() { tone(784, 0.16, 0, { type: 'triangle', gain: 0.2 }); tone(1175, 0.28, 0.12, { type: 'triangle', gain: 0.2 }); buzz([18, 40, 30]); },

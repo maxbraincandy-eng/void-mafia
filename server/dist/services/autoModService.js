@@ -44,6 +44,9 @@ function normalise(text) {
         // collapse padding used to break up a word: f.u.c.k / f u c k
         .replace(/[\s._\-*]+/g, '');
 }
+const slurIn = (norm) => SLURS.find(w => norm.includes(normalise(w)));
+/** The word list alone, with no history: for text that is saved rather than said (a table's own prompts). */
+export const isAbusive = (text) => !!slurIn(normalise(text));
 const recent = new Map();
 const WINDOW_MS = 12000;
 const FLOOD_COUNT = 6; // messages in the window
@@ -68,11 +71,9 @@ export function inspectMessage(senderId, text, now = Date.now()) {
     }
     const norm = normalise(text);
     // ── slurs ──
-    for (const w of SLURS) {
-        if (norm.includes(normalise(w))) {
-            return { flag: 'slur', reason: `შესაძლო შეურაცხყოფა: „${w}"`, block: true };
-        }
-    }
+    const w = slurIn(norm);
+    if (w)
+        return { flag: 'slur', reason: `შესაძლო შეურაცხყოფა: „${w}"`, block: true };
     // ── history-based rules ──
     const r = recent.get(senderId) ?? { texts: [] };
     r.texts = r.texts.filter(x => now - x.t < WINDOW_MS);

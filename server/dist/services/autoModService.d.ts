@@ -24,6 +24,8 @@ export interface AutoVerdict {
     /** True when the message should be withheld from the room entirely. */
     block: boolean;
 }
+/** The word list alone, with no history: for text that is saved rather than said (a table's own prompts). */
+export declare const isAbusive: (text: string) => boolean;
 /**
  * Judge one message. Pure apart from the per-sender history it keeps, so the
  * rules can be tested directly.

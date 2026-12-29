@@ -3,7 +3,7 @@ const NOT_GAMES = new Set(['spec', 'space', 'clanchat', 'debate', 'lounge', 'wor
 const GAME_LABEL = {
     ck: 'დამები', blackout: 'ბლექაუთი', jk: 'ჯოკერი', wp: 'ერთად ყურება', deathrun: 'დეზრანი', guess: 'გამოიცანი',
     gal: 'გალერეა', xm: 'ხრიკი', www: 'რა? სად? როდის?', ice: 'ყინული', bx: 'ბოქსი', draw: 'დახაზე', spyfall: 'ჯაშუში',
-    trust: 'ნდობა', identity: 'ვინ ვარ მე?', decode: 'გაშიფრე', ring: 'ბეჭედი', cn: 'კოდური სახელები', auc: 'აუქციონი', alias: 'ალიასი', vor: 'ვოროვსკოი ალიასი', sensei: 'სენსეი', uno: 'უნო',
+    trust: 'ნდობა', identity: 'ვინ ვარ მე?', decode: 'გაშიფრე', ring: 'ბეჭედი', mine: 'ნაღმი', cn: 'კოდური სახელები', auc: 'აუქციონი', alias: 'ალიასი', vor: 'ვოროვსკოი ალიასი', sensei: 'სენსეი', uno: 'უნო',
     yavela: 'იაველა', toko: 'ტოკო', ludo: 'ლუდო', lk: 'ლუდო', lies: 'ტყუილების ოსტატი', tel: 'ტელეფონი',
 };
 export function collectRoomPeople(io, socket) {

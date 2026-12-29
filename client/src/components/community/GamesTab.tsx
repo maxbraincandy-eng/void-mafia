@@ -49,6 +49,7 @@ import { AucIcon } from '@/components/auction/aucUi';
 import { TrustIcon } from '@/components/trust/trustUi';
 import { IdentityIcon } from '@/components/identity/identityUi';
 import { RingIcon } from '@/components/ring/ringUi';
+import { MineIcon } from '@/components/mine/mineUi';
 import { DecodeIcon } from '@/components/decode/decodeUi';
 import { OneIcon } from '@/components/one/oneUi';
 import { GspIcon } from '@/components/gsp/gspUi';
@@ -144,8 +145,8 @@ const SECTIONS: SectionDef[] = [
     id: 'fun', title: 'გართობა', emoji: '🎉', accent: '#ff8c26',
     ids: [
       // The village is the newest: first tile of this category, with სასამართლო beside it in the same row.
-      // The newest, on a row of its own.
-      'ring',
+      // The newest, each on a row of its own.
+      'mine', 'ring',
       'decode', 'ag', 'court', 'mfn', 'vor',
       // The newest joke games go first: the top of the list is the first thing anybody sees.
       'bnk', 'one', 'gal', 'tel', 'trust', 'lk',
@@ -192,7 +193,7 @@ interface GameDef {
   emoji?: string;
   /** A name too long for a half-width tile at the usual size. */
   longTitle?: boolean;
-  logo?: 'iq' | 'logic' | 'ganab' | 'vspace' | 'philosophy' | 'uno' | 'codenames' | 'sage' | 'maxseal' | 'liar' | 'mafianight' | 'skittles' | 'yavela' | 'sensei' | 'toko' | 'ice' | 'ag' | 'bx' | 'gal' | 'tel' | 'auc' | 'trust' | 'identity' | 'decode' | 'ring' | 'one' | 'gsp' | 'mfn' | 'bnk' | 'guess' | 'lk' | 'vor' | 'court';
+  logo?: 'iq' | 'logic' | 'ganab' | 'vspace' | 'philosophy' | 'uno' | 'codenames' | 'sage' | 'maxseal' | 'liar' | 'mafianight' | 'skittles' | 'yavela' | 'sensei' | 'toko' | 'ice' | 'ag' | 'bx' | 'gal' | 'tel' | 'auc' | 'trust' | 'identity' | 'decode' | 'ring' | 'mine' | 'one' | 'gsp' | 'mfn' | 'bnk' | 'guess' | 'lk' | 'vor' | 'court';
   badge?: boolean;
   keywords: string;
   launch?: () => void;
@@ -211,7 +212,7 @@ function pushRecent(id: string): string[] {
 const LIVE_PREFIXES: Record<string, string[]> = {
   alias: ['alias'], vor: ['vor'], auc: ['auc'], bx: ['bx'], checkers: ['ck'], codenames: ['cn'], draw: ['draw'], gal: ['gal'], guess: ['guess'],
   ice: ['ice'], joker: ['jk'], lies: ['lies'], lk: ['lk', 'ld'], ludo: ['ld'], sensei: ['sensei'], spyfall: ['spyfall'], sxvamafia: ['xm'],
-  ag: ['ag'], court: ['court'], bnk: ['bnk'], one: ['one'], gsp: ['gsp'], mfn: ['mfn'], tel: ['tel'], toko: ['toko'], trust: ['trust'], identity: ['identity'], decode: ['decode'], ring: ['ring'], uno: ['uno'], watchparty: ['wp'], whosaid: ['whosaid'], www: ['www'], yavela: ['yavela'],
+  ag: ['ag'], court: ['court'], bnk: ['bnk'], one: ['one'], gsp: ['gsp'], mfn: ['mfn'], tel: ['tel'], toko: ['toko'], trust: ['trust'], identity: ['identity'], decode: ['decode'], ring: ['ring'], mine: ['mine'], uno: ['uno'], watchparty: ['wp'], whosaid: ['whosaid'], www: ['www'], yavela: ['yavela'],
   blackout: ['blackout'], deathrun: ['deathrun'], mafia: ['mafia'],
 };
 
@@ -659,6 +660,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms, onOpenWorlds }: { onOpe
   defs.push({ id: 'bnk', title: BNK_S.title, sub: BNK_S.hubSub, kind: 'launch', accent: '#f5b301', logo: 'bnk', emoji: '☢️', badge: true, keywords: BNK_S.keywords, launch: () => useGameDock.getState().show('bnk') });
   defs.push({ id: 'one', title: ONE_S.title, sub: ONE_S.hubSub, kind: 'launch', accent: '#a78bfa', logo: 'one', emoji: '😈', badge: true, keywords: ONE_S.keywords, launch: () => useGameDock.getState().show('one') });
   defs.push({ id: 'identity', title: 'IDENTITY — ვინ ვარ მე?', sub: 'საიდუმლო ვინაობა · კითხვები · ხმით · 2–12', kind: 'launch', accent: '#34d399', logo: 'identity', emoji: '🪪', badge: true, longTitle: true, keywords: 'identity ვინ ვარ მე ვინაობა საიდუმლო გამოცნობა კითხვები დუელი გუნდი who am i', launch: () => useGameDock.getState().show('identity') });
+  defs.push({ id: 'mine', title: 'ნაღმი', sub: 'ყუთები · ნაღმები · სასჯელი · 2–16', kind: 'launch', accent: '#ff8a3d', logo: 'mine', emoji: '💣', badge: true, keywords: 'ნაღმი ბომბი ყუთები სასჯელი აფეთქება წვეულება mine bomb', launch: () => useGameDock.getState().show('mine') });
   defs.push({ id: 'ring', title: 'ბეჭედი', sub: 'წრე · კითხვები · გადაცემა · 3–16', kind: 'launch', accent: '#f0b849', logo: 'ring', emoji: '💍', badge: true, keywords: 'ბეჭედი წრე გადაეცი კითხვები წვეულება საიდუმლო ring', launch: () => useGameDock.getState().show('ring') });
   defs.push({ id: 'decode', title: 'გაშიფრე', sub: '4 სურათი · 1 პასუხი · წამყვანით ან მის გარეშე · 2–12', kind: 'launch', accent: '#ffb347', logo: 'decode', emoji: '🧩', badge: true, longTitle: true, keywords: 'gashifre გაშიფრე სურათები თავსატეხი ვიქტორინა რებუსი 4 სურათი წამყვანი decode quiz', launch: () => useGameDock.getState().show('decode') });
   defs.push({ id: 'trust', title: 'ნდობა თუ ღალატი', sub: '🤝 გაყოფა თუ 🗡 მოპარვა? · წყვილები · ხმით · 2–12', kind: 'launch', accent: '#34e0cf', logo: 'trust', emoji: '🤝', badge: true, keywords: 'ნდობა ღალატი გაყოფა მოპარვა წყვილი ქოთანი ბლეფი დარწმუნება trust betrayal split steal', launch: () => useGameDock.getState().show('trust') });
@@ -724,7 +726,7 @@ export function GamesTab({ onOpenSpace, onOpenBackrooms, onOpenWorlds }: { onOpe
     const tile = <GameTile key={d.id} d={d} at={live.people(d.id)} open={Math.max(liveCount(d), live.open(d.id))} isNew={NEW_GAMES.has(d.id)} onOpen={() => openGame(d)} />;
     // მაფიის ღამე is a full-width tile; the village and სასამართლო share the first row.
     // «ვინ ვარ მე?» too, at the head of its category: eight half tiles follow it
-    return d.id === 'mfn' || d.id === 'identity' || d.id === 'decode' || d.id === 'ring' ? <div key={d.id} style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'minmax(0,1fr)' }}>{tile}</div> : tile;
+    return d.id === 'mfn' || d.id === 'identity' || d.id === 'decode' || d.id === 'ring' || d.id === 'mine' ? <div key={d.id} style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'minmax(0,1fr)' }}>{tile}</div> : tile;
   };
   const grid = (items: GameDef[]) => <div className="vm-gh-grid">{items.map(tileOf)}</div>;
   const iconBtn = { width: 56, height: 56, flexShrink: 0, borderRadius: 16, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(255,255,255,0.7)' } as const;
@@ -1156,6 +1158,7 @@ function GameArt({ d, size }: { d: GameDef; size: number }) {
     case 'gal':        return <GalIcon size={size + 2} />;
     case 'tel':        return <TelIcon size={size + 2} />;
     case 'auc':        return <AucIcon size={size + 2} />;
+    case 'mine':       return <MineIcon size={size + 2} />;
     case 'ring':       return <RingIcon size={size + 2} />;
     case 'decode':     return <DecodeIcon size={size + 2} />;
     case 'identity':   return <IdentityIcon size={size + 2} />;
@@ -1179,7 +1182,7 @@ function GameArt({ d, size }: { d: GameDef; size: number }) {
  * carried the badge, which is the same as none of them carrying it. Keep this
  * list short and prune it as things stop being new.
  */
-const NEW_GAMES = new Set(['ag', 'court', 'mfn', 'vor', 'bnk', 'ring', 'identity', 'decode', 'one', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk', 'gsp', 'noir', 'mergeevo', 'logic', 'poker', 'trickortreat']);
+const NEW_GAMES = new Set(['ag', 'court', 'mfn', 'vor', 'bnk', 'mine', 'ring', 'identity', 'decode', 'one', 'skittles', 'yavela', 'sensei', 'toko', 'ice', 'bx', 'gal', 'tel', 'auc', 'trust', 'guess', 'lk', 'gsp', 'noir', 'mergeevo', 'logic', 'poker', 'trickortreat']);
 
 function NumPicker({ label, values, value, onChange, accent }: { label: string; values: number[]; value: number; onChange: (n: number) => void; accent: string }) {
   return (

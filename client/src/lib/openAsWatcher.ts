@@ -14,6 +14,7 @@ import { useTrustStore } from '@/store/trustStore';
 import { useIdentityStore } from '@/store/identityStore';
 import { useDecodeStore } from '@/store/decodeStore';
 import { useRingStore } from '@/store/ringStore';
+import { useMineStore } from '@/store/mineStore';
 import { useOneStore } from '@/store/oneStore';
 import { useGspStore } from '@/store/gspStore';
 import { useCourtStore } from '@/store/courtStore';
@@ -58,6 +59,7 @@ const WATCH: Record<string, Watch> = {
   gal: dock('gal', (c, n) => useGalStore.getState().spectateMatch(c, n)),
   tel: dock('tel', (c, n) => useTelStore.getState().spectateMatch(c, n)),
   auc: dock('auc', (c, n) => useAucStore.getState().spectateMatch(c, n)),
+  mine: dock('mine', (c, n) => useMineStore.getState().spectateMatch(c, n)),
   ring: dock('ring', (c, n) => useRingStore.getState().spectateMatch(c, n)),
   decode: dock('decode', (c, n) => useDecodeStore.getState().spectateMatch(c, n)),
   identity: dock('identity', (c, n) => useIdentityStore.getState().spectateMatch(c, n)),

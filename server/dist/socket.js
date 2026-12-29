@@ -35,6 +35,7 @@ import { registerTrustHandlers, handleTrustDisconnect } from './trust.js';
 import { registerIdentityHandlers, handleIdentityDisconnect } from './identity.js';
 import { registerDecodeHandlers, handleDecodeDisconnect } from './decode.js';
 import { registerRingHandlers, handleRingDisconnect } from './ring.js';
+import { registerMineHandlers, handleMineDisconnect } from './mine.js';
 import { registerOneHandlers, handleOneDisconnect } from './one.js';
 import { registerGspHandlers, handleGspDisconnect } from './gsp.js';
 import { registerCourtHandlers, handleCourtDisconnect } from './court.js';
@@ -1297,6 +1298,7 @@ const INVITABLE_GAMES = {
     identity: { name: 'ვინ ვარ მე?', emoji: '🪪' },
     decode: { name: 'გაშიფრე', emoji: '🧩' },
     ring: { name: 'ბეჭედი', emoji: '💍' },
+    mine: { name: 'ნაღმი', emoji: '💣' },
     bnk: { name: 'ბუნკერი', emoji: '☢️' },
     one: { name: 'აზაზელი', emoji: '😈' },
     gsp: { name: 'ჭორიანი სოფელი', emoji: '🗣️' },
@@ -10343,6 +10345,7 @@ export function attachSocketHandlers(io) {
         registerIdentityHandlers(io, socket);
         registerDecodeHandlers(io, socket);
         registerRingHandlers(io, socket);
+        registerMineHandlers(io, socket);
         registerOneHandlers(io, socket);
         registerGspHandlers(io, socket);
         registerCourtHandlers(io, socket);
@@ -11942,6 +11945,7 @@ export function attachSocketHandlers(io) {
             handleIdentityDisconnect(io, socket.id);
             handleDecodeDisconnect(io, socket.id);
             handleRingDisconnect(io, socket.id);
+            handleMineDisconnect(io, socket.id);
             handleOneDisconnect(io, socket.id);
             handleGspDisconnect(io, socket.id);
             handleCourtDisconnect(io, socket.id);
