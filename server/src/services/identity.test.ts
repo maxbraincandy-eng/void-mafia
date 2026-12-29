@@ -216,8 +216,8 @@ test('host: handed over, leaves, kicks; a removed one stays out', () => {
   S.leaveMatch(m.id, 'u1');
   assert.equal(m.hostId, 'u0');
   assert.ok(S.kickFromTable(m.id, 'u0', 'u2'));
-  assert.equal(S.joinMatch(m.id, 'u2', 's', 'n'), null);
-  assert.equal(S.spectateMatch(m.id, 'u2', 's', 'n'), null);
+  assert.ok(S.joinMatch(m.id, 'u2', 's', 'n'), 'a removed player may come back');
+  assert.ok(S.spectateMatch(m.id, 'u2', 's', 'n'), 'a removed player may come back');
   assert.equal(S.endNow(m.id, 'u0', now).ok, false);
 });
 

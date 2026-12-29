@@ -102,8 +102,8 @@ test('the host may remove a player, staff may remove anyone, and nobody else may
   const out = kickFromTable(m.id, 't6_a', 't6_c');
   assert.equal(out?.target.userId, 't6_c');
   assert.equal(m.players.some(p => p.userId === 't6_c'), false);
-  assert.equal(joinMatch(m.id, 't6_c', 't6_sc2', 'C'), null, 'someone removed sat straight back down');
-  assert.equal(spectateMatch(m.id, 't6_c', 't6_sc2', 'C'), null, 'someone removed came back as a watcher');
+  assert.ok(joinMatch(m.id, 't6_c', 't6_sc2', 'C'), 'a removed player may come back');
+  assert.ok(spectateMatch(m.id, 't6_c', 't6_sc2', 'C'), 'a removed player may come back');
 
   // Staff at the table — here, a moderator who is only watching — may remove the host themselves.
   spectateMatch(m.id, 't6_mod', 't6_smod', 'Mod', { staff: true });
@@ -111,7 +111,7 @@ test('the host may remove a player, staff may remove anyone, and nobody else may
   const host = kickFromTable(m.id, 't6_mod', 't6_a');
   assert.equal(host?.target.userId, 't6_a');
   assert.ok(m.hostId !== 't6_a', 'the table was left without a host');
-  assert.equal(joinMatch(m.id, 't6_a', 't6_sa2', 'A'), null);
+  assert.ok(joinMatch(m.id, 't6_a', 't6_sa2', 'A'));
 });
 
 test('a watcher can be removed too, and the audience is told who is left', () => {

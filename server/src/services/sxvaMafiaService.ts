@@ -48,6 +48,9 @@ export type XmWinner = 'town' | 'mafia' | 'maniac' | 'cult' | null;
 export const XM_FOULS_TO_ELIMINATE = 4;
 
 export interface XmSeat {
+  /** Removed by the host mid-game; `replaced` once they are back as a watcher. */
+  removed?: boolean;
+  replaced?: boolean;
   userId: string;
   socketId: string;
   nickname: string;
@@ -549,7 +552,8 @@ export function isHostedMatch(id: string): boolean {
   return matches.has(id);
 }
 
-function findByUser(m: XmMatch, userId: string): XmSeat | null { return m.seats.find(s => s.userId === userId) ?? null; }
+// A seat whose owner was removed and has come back to watch is history: it is nobody's any more.
+function findByUser(m: XmMatch, userId: string): XmSeat | null { return m.seats.find(s => s.userId === userId && !s.replaced) ?? null; }
 function aliveSeats(m: XmMatch): XmSeat[] { return m.seats.filter(s => s.alive); }
 function isMafiaRole(r: XmRole | null): boolean { return r === 'mafia' || r === 'don'; }
 function aliveMafia(m: XmMatch): XmSeat[] { return m.seats.filter(s => s.alive && isMafiaRole(s.role)); }
@@ -625,10 +629,12 @@ export function joinMatch(matchId: string, userId: string, socketId: string, nic
   }
   const seat = findByUser(m, userId);
   if (seat) {
-    // A player the host removed does not get back in by re-joining.
-    if (seat.left && seat.eliminatedBy === 'fouls') return null;
-    seat.socketId = socketId; seat.connected = true; seat.left = false;
-    return { match: m, isNew: false };
+    // A player the host removed from a running game does not get the seat back: they return to watch.
+    if (!seat.removed) {
+      seat.socketId = socketId; seat.connected = true; seat.left = false;
+      return { match: m, isNew: false };
+    }
+    seat.replaced = true;
   }
   const spec = m.spectators.find(s => s.userId === userId);
   if (spec) { spec.socketId = socketId; spec.connected = true; return { match: m, isNew: false }; }
@@ -731,7 +737,9 @@ export function kickPlayer(matchId: string, byUserId: string, targetUserId: stri
   }
 
   seat.left = true;
+  seat.removed = true;
   seat.connected = false;
+  seat.socketId = '';
   if (seat.alive) {
     seat.alive = false;
     seat.eliminatedRound = m.round;
@@ -763,7 +771,7 @@ export function resumeForUser(userId: string, socketId: string): XmMatch | null 
       m.hostConnected = true;
       return m;
     }
-    const seat = m.seats.find(s => s.userId === userId);
+    const seat = findByUser(m, userId);
     if (seat) {
       if (seat.left) continue;
       seat.socketId = socketId;

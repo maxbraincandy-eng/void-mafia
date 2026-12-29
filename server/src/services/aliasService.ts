@@ -158,8 +158,6 @@ export interface AliasMatch {
   maxPlayers: number;
   players: AliasPlayer[];
   spectators: AliasSpectator[];
-  /** Removed by the host or by staff: they do not get back in. */
-  kicked: Set<string>;
   /** When each "wake up" was last sent, by `from>to`, so nobody can be buzzed over and over. */
   nudgedAt: Map<string, number>;
   pack: AliasPack;
@@ -283,7 +281,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
     maxPlayers: Math.min(12, Math.max(2, Number(opts.maxPlayers ?? 8))),
     players: [{ userId: hostId, socketId, nickname, seat: 0, connected: true, team: 0, ...person(who) }],
     spectators: [],
-    kicked: new Set(), ...bornPrivate('alias', hostId),
+    ...bornPrivate('alias', hostId),
     nudgedAt: new Map(),
     settings: {
       targetScore: Math.min(100, Math.max(10, Number(opts.targetScore ?? 30))),
@@ -330,7 +328,7 @@ export function listWatchable(): AliasWatchItem[] {
 
 export function joinMatch(matchId: string, userId: string, socketId: string, nickname: string, who?: AliasWho): { match: AliasMatch; isNew: boolean } | null {
   const m = matches.get(matchId);
-  if (!m || m.kicked.has(userId)) return null;
+  if (!m) return null;
   const ex = m.players.find(p => p.userId === userId);
   if (ex) { ex.socketId = socketId; ex.connected = true; playerMatch.set(userId, matchId); return { match: m, isNew: false }; }
   if (m.status !== 'waiting') {   // a game is going on: watch it, and sit down when the next one starts
@@ -361,7 +359,7 @@ export function joinMatch(matchId: string, userId: string, socketId: string, nic
  */
 export function spectateMatch(matchId: string, userId: string, socketId: string, nickname: string, who?: AliasWho): { match: AliasMatch; isNew: boolean } | null {
   const m = matches.get(matchId);
-  if (!m || m.status === 'finished' || m.kicked.has(userId)) return null;
+  if (!m || m.status === 'finished') return null;
   const player = m.players.find(p => p.userId === userId);
   if (player) { player.socketId = socketId; player.connected = true; playerMatch.set(userId, matchId); return { match: m, isNew: false }; }
   const ex = m.spectators.find(s => s.userId === userId);
@@ -449,11 +447,10 @@ export function kickFromTable(matchId: string, byUserId: string, targetUserId: s
   const m = matches.get(matchId);
   if (!m || targetUserId === byUserId) return null;
   const by = m.players.find(p => p.userId === byUserId) ?? m.spectators.find(s => s.userId === byUserId);
-  if (byUserId !== m.hostId && !by?.staff) return null;
+  if (byUserId !== m.hostId && !by?.staff && byUserId !== 'staff:panel') return null;
   const player = m.players.find(p => p.userId === targetUserId);
   const target = player ?? m.spectators.find(s => s.userId === targetUserId);
   if (!target) return null;
-  m.kicked.add(targetUserId);
   return { match: player ? removePlayer(m, targetUserId) : leaveSpectator(matchId, targetUserId), target };
 }
 

@@ -42,8 +42,6 @@ export interface Table<P extends Seat = Seat> {
   players: P[];
   /** Watching: at the table's screen and on its voice, not at the table. */
   spectators: Seat[];
-  /** Removed by the host or by staff: they do not get back in. */
-  kicked: Set<string>;
   /** When each "wake up" was last sent, by `from>to`, so nobody can be buzzed over and over. */
   nudgedAt: Map<string, number>;
   /** Watchers who came in while a game was going on and take a seat when the next game starts (subset of `spectators`; made on first use). */
@@ -53,6 +51,9 @@ export interface Table<P extends Seat = Seat> {
   /** A private table that whoever has the code may also watch. */
   allowWatch?: boolean;
 }
+
+/** The staff console removing somebody without sitting at the table. Only server code can pass it: a person's id is their account or socket. */
+export const STAFF_PANEL = 'staff:panel';
 
 /** A table has room for this many watchers; past it the screen is a crowd, not an audience. */
 export const MAX_SPECTATORS = 30;
@@ -74,7 +75,6 @@ export const hasSomeoneIn = (people: Array<{ connected: boolean }>): boolean => 
  * Whether this table may be watched *now* (not over, a game that allows it) is the game's to decide first.
  */
 export function addWatcher(m: Table, userId: string, socketId: string, nickname: string, who?: Who): { isNew: boolean } | null {
-  if (m.kicked.has(userId)) return null;
   const player = m.players.find(p => p.userId === userId);
   if (player) { player.socketId = socketId; player.connected = true; return { isNew: false }; }
   const there = m.spectators.find(s => s.userId === userId);
@@ -127,7 +127,7 @@ export function seatWaiting<P extends Seat>(m: Table<P>, max: number, make: (s: 
   if (!m.waiting?.size) return out;
   for (const s of m.spectators.slice()) {
     if (!m.waiting.has(s.userId)) continue;
-    if (m.kicked.has(s.userId) || !s.connected) { dropWatcher(m, s.userId); continue; }
+    if (!s.connected) { dropWatcher(m, s.userId); continue; }
     if (m.players.length >= max) break;
     const p = make(s);
     m.players.push(p); out.push(p);
@@ -144,10 +144,9 @@ export function seatWaiting<P extends Seat>(m: Table<P>, max: number, make: (s: 
 export function kickTarget<P extends Seat>(m: Table<P>, byUserId: string, targetUserId: string): P | Seat | null {
   if (targetUserId === byUserId) return null;
   const by = m.players.find(p => p.userId === byUserId) ?? m.spectators.find(s => s.userId === byUserId);
-  if (byUserId !== m.hostId && !by?.staff) return null;
+  if (byUserId !== m.hostId && !by?.staff && byUserId !== STAFF_PANEL) return null;
   const target = m.players.find(p => p.userId === targetUserId) ?? m.spectators.find(s => s.userId === targetUserId);
   if (!target) return null;
-  m.kicked.add(targetUserId);
   return target;
 }
 

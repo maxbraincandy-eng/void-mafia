@@ -103,6 +103,7 @@ function TableCard({ t, open, toggle }: { t: BoardTable; open: boolean; toggle: 
               sub={[p.seat != null ? `ადგილი ${p.seat}` : null, p.watching ? 'მაყურებელი' : null, p.connected ? null : 'კავშირგაწყვეტილი', p.profileId ? null : 'ბოტი / სტუმარი'].filter(Boolean).join(' · ') || undefined}
               onClick={p.profileId ? () => openCard(p.profileId!, p.name) : undefined} />
           ))}
+          <Button accent="#ff5c7a" size="sm" icon="settings" data-testid="mx-room-open" onClick={() => useModQuickStore.getState().setRoom(t.key)}>ოთახის მართვა</Button>
           <TableActions t={t} />
         </>
       )}
@@ -113,7 +114,7 @@ function TableCard({ t, open, toggle }: { t: BoardTable; open: boolean; toggle: 
 const PHASES: Phase[] = ['night', 'morning', 'day', 'speech', 'voting'];
 
 /** Only what the server can do to a table: classic mafia has all of it, hosted tables can be closed, other games neither. */
-function TableActions({ t }: { t: BoardTable }) {
+export function TableActions({ t }: { t: BoardTable }) {
   const rank = useRank();
   const { setAsk } = useModQuickStore.getState();
   const { busy, run } = useDo();

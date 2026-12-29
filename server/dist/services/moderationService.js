@@ -278,8 +278,8 @@ export async function getBannedPlayers() {
 export async function logKick(modProfileId, modName, targetId, targetName, roomId, reason, privateRoom = false) {
     await addLog({ actionType: 'kick', moderatorId: modProfileId, moderatorName: modName, targetPlayerId: targetId, targetName, roomId, reason, duration: null }, privateRoom);
 }
-export async function addModLog(actionType, moderatorId, moderatorName, targetPlayerId, targetName, roomId, reason, duration = null) {
-    await addLog({ actionType, moderatorId, moderatorName, targetPlayerId, targetName, roomId, reason, duration });
+export async function addModLog(actionType, moderatorId, moderatorName, targetPlayerId, targetName, roomId, reason, duration = null, privateRoom = false) {
+    await addLog({ actionType, moderatorId, moderatorName, targetPlayerId, targetName, roomId, reason, duration }, privateRoom);
 }
 // ── Mod Notes ─────────────────────────────────────────────────────────
 export async function addModNote(modId, modName, targetId, note) {

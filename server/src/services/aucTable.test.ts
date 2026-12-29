@@ -271,7 +271,7 @@ test('leaving, dropping and coming back; a room nobody is in is swept; a kicked 
   assert.equal(getMatch(m.id), null);
   const k = twoPlayers();
   assert.ok(kickFromTable(k.id, 'h0', 'h1'));
-  assert.equal(joinMatch(k.id, 'h1', 's1', 'Beta'), null);
+  assert.ok(joinMatch(k.id, 'h1', 's1', 'Beta'), 'a removed player may come back');
   spectateMatch(k.id, 'w', 'sw', 'W');
   assert.ok(kickFromTable(k.id, 'h0', 'w'));
   assert.equal(k.spectators.some(s => s.userId === 'w'), false);

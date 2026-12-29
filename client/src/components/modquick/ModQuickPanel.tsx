@@ -12,6 +12,8 @@ import { useAuthStore } from '@/store/authStore';
 import { useModQuickStore, readFloatY, writeFloatY, type ModQuickCounts } from '@/store/modQuickStore';
 import { Flash } from '@/components/mod/modUi';
 import { AskSheet } from '@/components/mod/AskSheet';
+import { RoomControl } from '@/components/mod/RoomControl';
+import { UndoBar } from '@/components/mod/UndoBar';
 import { PlayerCard } from '@/components/mod/PlayerCard';
 import type { Res } from '@/components/mod/modShared';
 
@@ -62,7 +64,7 @@ export function ModQuickPanel() {
   // The side menu has the panels and the shield's switch itself; the floating one would lie on top of its rows.
   // Messages are a full screen too: the shield covered the chat.
   const menuOpen = useSocialStore(s => s.morePanelOpen || s.dmPanelOpen);
-  const over = useModQuickStore(s => s.open || s.full || !!s.card || !!s.ask);
+  const over = useModQuickStore(s => s.open || s.full || !!s.card || !!s.ask || !!s.room);
 
   // The profile sheet raises itself above the panels while one is open (PlayerSheet reads this).
   useEffect(() => {
@@ -71,7 +73,7 @@ export function ModQuickPanel() {
     return () => { delete document.body.dataset.mxOpen; };
   }, [over]);
   // Somebody whose role was taken away keeps nothing open.
-  useEffect(() => { if (!isMod) useModQuickStore.setState({ open: false, full: false, card: null, ask: null }); }, [isMod]);
+  useEffect(() => { if (!isMod) useModQuickStore.setState({ open: false, full: false, card: null, ask: null, room: null, undo: null }); }, [isMod]);
 
   // Badge: poll every 45 s while the panel is closed, plus the server's push when a report arrives.
   useEffect(() => {
@@ -97,9 +99,10 @@ export function ModQuickPanel() {
         {full && <ModConsole />}
         {open && <QuickSheet />}
       </Suspense>
+      <RoomControl />
       <PlayerCard />
       <AskSheet />
-      {createPortal(<div className="mx"><Flash /></div>, document.body)}
+      {createPortal(<div className="mx"><Flash /><UndoBar /></div>, document.body)}
     </>
   );
 }

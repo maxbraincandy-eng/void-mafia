@@ -40,6 +40,7 @@ import { lkVoiceRights } from '../services/lkService.js';
 import { guessVoiceRights } from '../services/guessService.js';
 import { eventVoiceRights } from '../services/eventRoom.js';
 import { isUnseen, isSilenced } from '../lib/stealth.js';
+import { voiceBlocked } from '../services/roomLocks.js';
 import { getRoom } from '../services/roomService.js';
 /**
  * Who may be heard in a game's own voice room, for the games that decide it themselves: the players,
@@ -211,7 +212,8 @@ export function createLiveKitRouter() {
         try {
             // A listener who is the owner in stealth is not shown to the others in the room either (lib/stealth.ts).
             const { token, url } = await createAccessToken(identity, room, silenced ? { subscribeOnly: true, hidden: true }
-                : game ? { subscribeOnly: !game.canPublish, hidden: !game.canPublish && isUnseen(identity) } : { canPublish });
+                : voiceBlocked(room, identity) ? { subscribeOnly: true }
+                    : game ? { subscribeOnly: !game.canPublish, hidden: !game.canPublish && isUnseen(identity) } : { canPublish });
             res.json({ ok: true, token, url });
         }
         catch (e) {

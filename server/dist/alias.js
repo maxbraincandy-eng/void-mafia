@@ -1,6 +1,6 @@
 import { ok, err, } from './types/index.js';
 import { createMatch, getMatch, getMatchByCode, listMatches, joinMatch, switchTeam, leaveMatch, startMatch, startTurn, markWord, endTurn, rematch, disconnectSocket, getSafeState, resumeForUser, allMatches, spectateMatch, leaveSpectator, isSpectator, listWatchable, kickFromTable, transferHost, nudge, tableOf, setAliasSettings, callForbidden, setVorSettings, importVorWords, resetVorWords, markVor, flipVorCard, confirmVorReview, } from './services/aliasService.js';
-import { registerTableLobbyChat } from './lib/tableSockets.js';
+import { registerTableLobbyChat, registerSeats } from './lib/tableSockets.js';
 import { emitToPlayers, socketForUser } from './lib/liveSocket.js';
 import { trackCompletion, ADAPTERS } from './services/gameProgressService.js';
 import { getPlayer, getActiveMute } from './services/playerService.js';
@@ -223,6 +223,18 @@ export function registerAliasHandlers(io, socket) {
         }
     });
     /** Remove someone from the table: the host may, and so may staff (a moderator or admin at the table). */
+    registerSeats('alias', {
+        kick(server, matchId, targetUserId) {
+            const res = kickFromTable(matchId, 'staff:panel', targetUserId);
+            if (!res)
+                throw new Error('ვერ მოხერხდა.');
+            const gone = socketForUser(server, res.target.userId, res.target.socketId);
+            gone?.emit('alias:kicked', { by: 'staff' });
+            if (gone)
+                leaveRooms(gone, matchId);
+            settle(server, matchId, res.match);
+        },
+    });
     socket.on('alias:kick', (data, cb) => {
         try {
             const matchId = String(data?.matchId);

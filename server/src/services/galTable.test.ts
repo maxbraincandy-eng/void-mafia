@@ -283,7 +283,7 @@ test('removing: the host may, a stranger may not, and a removed person cannot si
   const m = room(3);
   assert.equal(kickFromTable(m.id, 'u1', 'u2'), null);
   assert.ok(kickFromTable(m.id, 'u0', 'u2'));
-  assert.equal(joinMatch(m.id, 'u2', 's2', 'P2', {}), null);
+  assert.ok(joinMatch(m.id, 'u2', 's2', 'P2', {}), 'a removed player may come back');
 });
 
 test('what a screen is sent, and voice: players speak, a watcher only listens; a shout is one of the few allowed', () => {

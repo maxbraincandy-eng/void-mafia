@@ -34,6 +34,7 @@ import { NewYearMidnight } from '@/components/newyear/NewYearMidnight';
 import { isMafiaNewYear } from '@/lib/newYear';
 import { GiftHost } from '@/components/gifts/GiftHost';
 import { ModAlertPanel } from '@/components/ui/ModAlertPanel';
+import { RoomNotices } from '@/components/RoomNotices';
 import { useBlackoutStore } from '@/store/blackoutStore';
 import { AliasNotice } from '@/components/alias/AliasNotice';
 import { TableClosedNotice } from '@/components/owner/TableClosedNotice';
@@ -1073,6 +1074,7 @@ export default function App() {
       {/* New Year: the calendar's sheet, and 00:00 for whoever is online. */}
       {isMafiaNewYear() && <><CalendarSheet /><NewYearMidnight /></>}
       <ModAlertPanel />
+      <RoomNotices />
       {profile?.isModerator && <ModQuickPanel />}
       <GiftHost />
       <Once when={shopOpen}><CoinShopModal open={shopOpen} onClose={() => setShopOpen(false)} profileId={profile?.id ?? ''} /></Once>

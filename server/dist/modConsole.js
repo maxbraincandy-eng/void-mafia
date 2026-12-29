@@ -129,8 +129,11 @@ export async function playerCard(io, me, targetId) {
     const owner = me.moderatorLevel === 'owner';
     const online = isOnlineRaw(targetId) && !hiddenOnlineFrom(targetId, me.id);
     let where = null;
+    let roomKey = null;
     if (online) {
-        where = whereOf(tables(io, me.id, owner), atPrivate(io, me.id, owner)).get(targetId)
+        const list = tables(io, me.id, owner);
+        roomKey = list.find(t => t.people.some(p => p.profileId === targetId))?.key ?? null;
+        where = whereOf(list, atPrivate(io, me.id, owner)).get(targetId)
             ?? (getPlayerStatus(targetId) === 'in_lounge' ? 'სივრცეში' : null);
     }
     const [reports, history] = await Promise.all([
@@ -143,7 +146,7 @@ export async function playerCard(io, me, targetId) {
             : Promise.resolve(null),
     ]);
     return {
-        online, where,
+        online, where, roomKey,
         reports: reports.map(r => ({ id: String(r.id), reporterName: String(r.reporter_name), reason: String(r.reason), details: cleanText(r.details, 200), status: String(r.status), at: Number(r.created_at) })),
         history: history && history.map(r => ({ id: String(r.id), action: String(r.action_type), by: String(r.moderator_name), reason: cleanText(r.reason, 160), duration: r.duration != null ? Number(r.duration) : null, at: Number(r.created_at) })),
     };

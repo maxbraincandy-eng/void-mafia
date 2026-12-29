@@ -93,7 +93,7 @@ export function createMatch(hostId, socketId, nickname, opts = {}, who, now = Da
         id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, rounds: pickRounds(opts.rounds), drawSecs: pickTime(opts.time), twists: opts.twists !== false,
         round: 0, prompt: '', twist: 'normal', phase: 'count', deadline: 0, drawings: new Map(), votes: new Map(), order: [], last: null, history: [],
         usedPrompts: new Set(), winnerIds: [], createdAt: now, emoteAt: new Map(), idleSince: null, startedAt: 0,
-        players: [], spectators: [], kicked: new Set(), ...bornPrivate('gal', hostId), nudgedAt: new Map(),
+        players: [], spectators: [], ...bornPrivate('gal', hostId), nudgedAt: new Map(),
     };
     m.players.push(seatOf(hostId, socketId, nickname, who));
     matches.set(id, m);
@@ -113,7 +113,7 @@ function closeMatch(m) {
 /** Sit down in a room. In its lobby, only; somebody already in it (who dropped, say) is simply back on a new socket. */
 export function joinMatch(matchId, userId, socketId, nickname, who) {
     const m = matches.get(matchId);
-    if (!m || m.kicked.has(userId))
+    if (!m)
         return null;
     const there = m.players.find(p => p.userId === userId);
     if (there) {

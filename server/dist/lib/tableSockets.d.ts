@@ -65,6 +65,14 @@ export interface TableAdapter<M extends Table> {
         };
     };
 }
+/** Removing and moving somebody from the staff console, without being at the table (modRoom.ts). One per game, filled as games register. */
+export interface TableSeats {
+    kick(io: AppServer, matchId: string, targetUserId: string): void;
+    /** Lobby only (the caller checks): out of the seat and into the watchers. */
+    spectate?(io: AppServer, matchId: string, targetUserId: string, socketId: string, nickname: string): Promise<void>;
+}
+export declare const tableSeats: (prefix: string) => TableSeats | null;
+export declare const registerSeats: (prefix: string, s: TableSeats) => void;
 /**
  * Watching a table, removing somebody from it, handing it over, and waking somebody up — the events every table
  * game answers the same way (`<prefix>:spectate`, `:watch_list`, `:kick`, `:transfer_host`, `:nudge`). The game

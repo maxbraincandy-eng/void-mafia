@@ -12,6 +12,7 @@
  */
 import type { Server, Socket } from 'socket.io';
 import { gameVoiceRights, isPrivateRoom } from './routes/livekitRoutes.js';
+import { voiceBlocked } from './services/roomLocks.js';
 import { bnkVoiceNow, bnkNoteAudio } from './services/bnkService.js';
 import { courtVoiceNow } from './services/courtService.js';
 import { mfnVoiceNow, mfnNoteAudio, mfnMayHear } from './services/mfnService.js';
@@ -105,7 +106,7 @@ export function registerP2PVoice(io: AnyServer, socket: AnySocket, opts: P2POpti
     }
     // The transport of a room is the server's decision (voiceRoomMode.ts), never a phone's: while the Cloudflare SFU is the chosen way,
     // a room that is still on the SFU is NOT joined phone-to-phone by one phone alone — those phones could never hear the others.
-    if (isSilenced(socket.data?.profileId)) publish = false;   // the owner unseen: listens only
+    if (isSilenced(socket.data?.profileId) || voiceBlocked(room, identity)) publish = false;   // the owner unseen, or frozen by staff: listens only
     noteJoinAttempt(socket.id, room, publish, typeof socket.data?.profileId === 'string' ? socket.data.profileId as string : identity);
     if (voiceMode() === 'cfsfu') {
       const rm = roomMode(room, { create: true });
@@ -146,7 +147,7 @@ export function registerP2PVoice(io: AnyServer, socket: AnySocket, opts: P2POpti
   socket.on('p2p:audio', (data: { to?: unknown; d?: unknown }) => {
     const room = roomOf.get(socket.id);
     const me = room ? rooms.get(room)?.get(socket.id) : undefined;
-    if (!room || !me?.publish) return;
+    if (!room || !me?.publish || voiceBlocked(room, me.identity)) return;
     const now = Date.now();
     // The Azazel, ჭორიანი სოფელი and ბუნკერი games close their voice room in the middle of a session (only the day is spoken): ask again, at most once a second. Other rooms are untouched.
     const mfnRoom = room.startsWith('mfn_'); // Mafia night: the speaker changes every turn, the same way

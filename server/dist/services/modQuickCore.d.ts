@@ -68,6 +68,19 @@ export declare const SCORE_WEIGHTS: {
     readonly newAccount: 3;
 };
 export declare function suspicionScore(i: ScoreInput): number;
+/** How long after an action its author may take it back. The button shows for 10 s; the rest is for a slow line. */
+export declare const UNDO_WINDOW_MS = 30000;
+export interface Step {
+    action: 'warn' | 'mute' | 'ban';
+    minutes: number;
+}
+/** warning → 1 hour → 1 day → longer. */
+export declare const STEPS: readonly Step[];
+/** The step a history asks for, lowered to what this rank may hand out. `capped` says it was lowered. */
+export declare function suggestStep(prior: number, rank: number): Step & {
+    index: number;
+    capped: boolean;
+};
 /** Escape a user's search text for use inside a SQL LIKE pattern (with ESCAPE '\'). */
 export declare function likeEscape(q: string): string;
 /** Clamp free text coming from a client. */

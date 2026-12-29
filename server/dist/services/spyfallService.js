@@ -43,7 +43,7 @@ export function createMatch(hostId, socketId, nickname, opts, who) {
         id, code: code6(), status: 'waiting', hostId,
         maxPlayers: Math.min(10, Math.max(3, Number(opts.maxPlayers ?? 8))),
         players: [newPlayer(hostId, socketId, nickname, 0, who)],
-        spectators: [], kicked: new Set(), ...bornPrivate('spy', hostId), nudgedAt: new Map(),
+        spectators: [], ...bornPrivate('spy', hostId), nudgedAt: new Map(),
         settings: {
             rounds: Math.min(10, Math.max(1, Number(opts.rounds ?? 3))),
             discussSeconds: Math.min(600, Math.max(120, Number(opts.discussSeconds ?? 300))),
@@ -83,7 +83,7 @@ export function listWatchable() {
 }
 export function joinMatch(matchId, userId, socketId, nickname, who) {
     const m = matches.get(matchId);
-    if (!m || m.kicked.has(userId))
+    if (!m)
         return null;
     const ex = m.players.find(p => p.userId === userId);
     if (ex) {

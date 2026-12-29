@@ -252,7 +252,7 @@ export const HOST_GRACE_MS = 90000;
  * `kicked`/`nudgedAt`. A fresh view each time — never stored — so it cannot go stale.
  */
 export function tableView(m) {
-    return { id: m.id, hostId: m.hostId, players: Object.values(m.players), spectators: m.spectators, kicked: m.kicked, nudgedAt: m.nudgedAt, match: m };
+    return { id: m.id, hostId: m.hostId, players: Object.values(m.players), spectators: m.spectators, nudgedAt: m.nudgedAt, match: m };
 }
 /** Run a kit call on a match, then keep what the kit may have replaced: the host, and the watcher list. */
 function withTable(m, fn) {
@@ -330,7 +330,7 @@ export function createMatch(hostId, socketId, nickname, opts = {}, who) {
         id, code: code6(), status: 'waiting', hostId,
         // The creator is the HOST / moderator — on no team. Participants pick Team A or Team B in the lobby.
         players: { [hostId]: { userId: hostId, socketId, nickname, teamId: null, isCaptain: false, connected: true, ...person(who) } },
-        spectators: [], kicked: new Set(), ...bornPrivate('www', hostId), nudgedAt: new Map(),
+        spectators: [], ...bornPrivate('www', hostId), nudgedAt: new Map(),
         settings, teams, questions: [],
         currentQuestionIndex: 0, answers: {}, scores,
         timerEndsAt: null, voiceSessionId: randomBytes(6).toString('hex'),
@@ -425,7 +425,7 @@ function playerToWatcher(m, p) {
 }
 export function joinMatch(matchId, userId, socketId, nickname, who) {
     const m = matches.get(matchId);
-    if (!m || m.kicked.has(userId))
+    if (!m)
         return null;
     const ex = m.players[userId];
     if (ex) {
@@ -608,7 +608,7 @@ export function assignCaptain(matchId, hostId, teamId, newCaptainId) {
  */
 export function setRole(matchId, userId, role) {
     const m = matches.get(matchId);
-    if (!m || m.status !== 'waiting' || userId === m.hostId || m.kicked.has(userId))
+    if (!m || m.status !== 'waiting' || userId === m.hostId)
         return null;
     const player = m.players[userId];
     if (role === 'spectator') {

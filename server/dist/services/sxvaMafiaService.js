@@ -186,7 +186,8 @@ export function listMatchesForMod() {
 export function isHostedMatch(id) {
     return matches.has(id);
 }
-function findByUser(m, userId) { return m.seats.find(s => s.userId === userId) ?? null; }
+// A seat whose owner was removed and has come back to watch is history: it is nobody's any more.
+function findByUser(m, userId) { return m.seats.find(s => s.userId === userId && !s.replaced) ?? null; }
 function aliveSeats(m) { return m.seats.filter(s => s.alive); }
 function isMafiaRole(r) { return r === 'mafia' || r === 'don'; }
 function aliveMafia(m) { return m.seats.filter(s => s.alive && isMafiaRole(s.role)); }
@@ -264,13 +265,14 @@ export function joinMatch(matchId, userId, socketId, nickname) {
     }
     const seat = findByUser(m, userId);
     if (seat) {
-        // A player the host removed does not get back in by re-joining.
-        if (seat.left && seat.eliminatedBy === 'fouls')
-            return null;
-        seat.socketId = socketId;
-        seat.connected = true;
-        seat.left = false;
-        return { match: m, isNew: false };
+        // A player the host removed from a running game does not get the seat back: they return to watch.
+        if (!seat.removed) {
+            seat.socketId = socketId;
+            seat.connected = true;
+            seat.left = false;
+            return { match: m, isNew: false };
+        }
+        seat.replaced = true;
     }
     const spec = m.spectators.find(s => s.userId === userId);
     if (spec) {
@@ -382,7 +384,9 @@ export function kickPlayer(matchId, byUserId, targetUserId) {
         return m;
     }
     seat.left = true;
+    seat.removed = true;
     seat.connected = false;
+    seat.socketId = '';
     if (seat.alive) {
         seat.alive = false;
         seat.eliminatedRound = m.round;
@@ -416,7 +420,7 @@ export function resumeForUser(userId, socketId) {
             m.hostConnected = true;
             return m;
         }
-        const seat = m.seats.find(s => s.userId === userId);
+        const seat = findByUser(m, userId);
         if (seat) {
             if (seat.left)
                 continue;

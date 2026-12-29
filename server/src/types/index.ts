@@ -60,6 +60,11 @@ export type ReportReason =
   | 'inappropriate_chat'
   | 'toxic_behavior';
 export type ModActionType =
+  | 'unwarn'
+  | 'room_freeze'
+  | 'room_mute'
+  | 'room_spectate'
+  | 'room_chat_view'
   | 'role_change'
   | 'kick'
   | 'ban'

@@ -144,7 +144,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
   const settings = cleanSettings(opts, base);
   const m: MfnMatch = {
     id, code: code6(), status: 'lobby', hostId, maxPlayers: settings.maxPlayers, settings, phase: 'deal', deadline: 0, game: null, gameNo: 0, past: [], lastRoles: {},
-    createdAt: now, idleSince: null, players: [], spectators: [], kicked: new Set(), ...bornPrivate('mfn', hostId), nudgedAt: new Map(),
+    createdAt: now, idleSince: null, players: [], spectators: [], ...bornPrivate('mfn', hostId), nudgedAt: new Map(),
   };
   m.isPrivate = !!m.isPrivate || settings.isPrivate; settings.isPrivate = m.isPrivate;   // one flag, two doors: the kit's and the lobby's settings
   m.players.push(seatOf(hostId, socketId, nickname, who));
@@ -162,10 +162,10 @@ function closeMatch(m: MfnMatch): void {
 
 export function joinMatch(matchId: string, userId: string, socketId: string, nickname: string, who?: Who): { match: MfnMatch; isNew: boolean } | null {
   const m = matches.get(matchId);
-  if (!m || m.kicked.has(userId)) return null;
+  if (!m) return null;
   const there = m.players.find(p => p.userId === userId);
   if (there) {
-    if (there.left) return null;
+    if (there.left) return watchAgain(m, userId, socketId, nickname, who);
     there.socketId = socketId; there.connected = true; playerMatch.set(userId, matchId); m.idleSince = null;
     if (m.game) delete m.game.dropAt[userId];
     return { match: m, isNew: false };
@@ -185,9 +185,20 @@ export function joinMatch(matchId: string, userId: string, socketId: string, nic
   return { match: m, isNew: true };
 }
 
+/** Out of the running game (removed or left) and back: watches it, and takes a seat when the next one starts. */
+function watchAgain(m: MfnMatch, userId: string, socketId: string, nickname: string, who?: Who): { match: MfnMatch; isNew: boolean } | null {
+  if (m.status === 'lobby' || !m.settings.spectators) return null;
+  const isNew = !m.spectators.some(s => s.userId === userId);
+  m.spectators = [...m.spectators.filter(s => s.userId !== userId), { userId, socketId, nickname, connected: true, ...person(who) }];
+  (m.waiting ??= new Set()).add(userId);
+  playerMatch.set(userId, m.id); m.idleSince = null;
+  return { match: m, isNew };
+}
+
 export function spectateMatch(matchId: string, userId: string, socketId: string, nickname: string, who?: Who): { match: MfnMatch; isNew: boolean } | null {
   const m = matches.get(matchId);
   if (!m || !hasSomeoneIn(real(m))) return null;
+  if (m.players.some(p => p.userId === userId && p.left)) return watchAgain(m, userId, socketId, nickname, who);
   if (!m.settings.spectators && !m.players.some(p => p.userId === userId)) return null;
   const r = addWatcher(m, userId, socketId, nickname, who);
   if (!r) return null;
@@ -245,8 +256,8 @@ export function resumeForUser(userId: string, socketId: string): MfnMatch | null
   const id = playerMatch.get(userId);
   const m = id ? matches.get(id) : null;
   if (!m) { if (id) playerMatch.delete(userId); return null; }
-  const p = m.players.find(x => x.userId === userId) ?? m.spectators.find(s => s.userId === userId);
-  if (!p || (p as MfnPlayer).left) { playerMatch.delete(userId); return null; }
+  const p = m.players.find(x => x.userId === userId && !x.left) ?? m.spectators.find(s => s.userId === userId);
+  if (!p) { playerMatch.delete(userId); return null; }
   p.socketId = socketId; p.connected = true; m.idleSince = null;
   if (m.game) delete m.game.dropAt[userId];
   return m;

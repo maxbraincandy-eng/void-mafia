@@ -97,3 +97,19 @@ body[data-mx-open] .pl-root { z-index: 8600; }
   .mx-nav button, .mx-qtabs button { font-size: 9.5px; }
 }
 @media (prefers-reduced-motion: reduce) { .mx-root { animation: none; } }
+
+/* Room control, the penalty sheet, the timeline, undo. */
+.mx-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.mx-grid2 > * { min-width: 0; min-height: 44px; }
+.mx-person { padding: 6px; }
+.mx-person > .mx-row { border: 0; background: transparent; }
+.mx-suggest { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 14px; border: 1px solid rgba(255,193,90,.45); background: rgba(255,193,90,.1); color: #fff; font-size: 13px; cursor: pointer; }
+.mx-suggest span { font-size: 11.5px; color: var(--mx-dim); }
+.mx-timeline { display: flex; flex-direction: column; margin-left: 6px; }
+.mx-tl { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 0 0 12px 18px; border-left: 2px solid var(--mx-line); min-width: 0; }
+.mx-tl::before { content: ''; position: absolute; left: -6px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--mx-dim); }
+.mx-tl > b { font-size: 13px; }
+.mx-tl[data-kind="warn"]::before, .mx-tl[data-kind="mute"]::before { background: var(--mx-warn); }
+.mx-tl[data-kind="ban"]::before, .mx-tl[data-kind="kick"]::before { background: var(--mx-danger); }
+.mx-tl[data-kind="report"]::before { background: var(--mx-info); }
+.mx-undo { position: fixed; left: 10px; right: 10px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); z-index: 9000; max-width: 620px; margin: 0 auto; display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 14px; border-radius: 14px; background: #1b1830; border: 1px solid var(--ui-accent-line); font-size: 13px; box-shadow: 0 8px 30px rgba(0,0,0,.5); }

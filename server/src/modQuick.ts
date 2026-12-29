@@ -20,6 +20,7 @@ import {
 } from './services/moderationService.js';
 import { hiddenOnlineFrom, hiddenAtTableFrom } from './lib/stealth.js';
 import { liveBoard, playerCard } from './modConsole.js';
+import { registerModRoomHandlers, registerWarningHandlers, installRoomGate, type ModRoomDeps } from './modRoom.js';
 import { E_PRIVATE_ROOM } from './ownerRooms.js';
 import { getOnlineProfileIds, isOnlineRaw } from './services/friendService.js';
 import {
@@ -42,6 +43,7 @@ export interface ModQuickDeps {
   kickAnywhere: (mod: PlayerProfile, targetProfileId: string, reason: string) => Promise<void>;
   /** Take a socket out of its classic room (used before disconnecting a banned player). */
   dropFromRoom: (targetSocketId: string) => void;
+  room: ModRoomDeps;
 }
 
 const DAY = 86_400_000;
@@ -197,6 +199,10 @@ export function registerModQuickHandlers(io: AnyServer, socket: AnySocket, deps:
       return me;
     } catch (e: any) { cb(err(e?.message ?? 'შეცდომა')); return null; }
   }
+
+  installRoomGate(socket as any);
+  registerModRoomHandlers(io as any, socket as any, gate, deps.room);
+  registerWarningHandlers(socket as any);
 
   socket.on('modq:counts' as any, async (_d: any, cb?: any) => {
     if (typeof _d === 'function') cb = _d;
@@ -403,10 +409,11 @@ export function registerModQuickHandlers(io: AnyServer, socket: AnySocket, deps:
       if (!check.ok) throw new Error(check.error);
       const why = reason || 'მოდერატორის გადაწყვეტილება';
 
+      let undo: { kind: 'warn' | 'mute' | 'ban'; id: string } | null = null;
       switch (action) {
         case 'warn': {
           const category = WARN_CATEGORIES.find(c => c === d?.category) ?? 'other';
-          await warnPlayer(me.id, me.username, target!.id, why, category);
+          undo = { kind: 'warn', id: (await warnPlayer(me.id, me.username, target!.id, why, category)).id };
           const sock = findSock(io, target!.id);
           if (sock) sock.emit('warning:received', { reason: why, category, moderatorName: me.username });
           deps.notifyMods('mod_warn', `${me.username} warned ${target!.username}`, target!.username).catch(() => {});
@@ -414,6 +421,7 @@ export function registerModQuickHandlers(io: AnyServer, socket: AnySocket, deps:
         }
         case 'mute': {
           const mute = await mutePlayer(me.id, me.username, target!.id, why, check.seconds);
+          undo = { kind: 'mute', id: mute.id };
           const sock = findSock(io, target!.id);
           if (sock) sock.emit('mute:received', { reason: why, expiresAt: mute.expiresAt });
           deps.notifyMods('mod_mute', `${me.username} muted ${target!.username}`, target!.username).catch(() => {});
@@ -434,6 +442,7 @@ export function registerModQuickHandlers(io: AnyServer, socket: AnySocket, deps:
           break;
         case 'ban': {
           const ban = await banPlayer(me.id, me.username, target!.id, why, check.seconds);
+          undo = { kind: 'ban', id: ban.id };
           const sock = findSock(io, target!.id);
           if (sock) {
             sock.emit('ban:received', { reason: why, expiresAt: ban.expiresAt });
@@ -462,7 +471,7 @@ export function registerModQuickHandlers(io: AnyServer, socket: AnySocket, deps:
       }
       bust();
       pushModBadge(io as any);
-      cb(ok({ done: action, targetName: target?.username ?? null }));
+      cb(ok({ done: action, targetName: target?.username ?? null, undo }));
     } catch (e: any) { cb(err(e?.message ?? 'შეცდომა')); }
   });
 }

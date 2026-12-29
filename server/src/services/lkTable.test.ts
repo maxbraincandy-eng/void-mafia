@@ -273,8 +273,8 @@ test('host: hand over, kick (a person, not a bot), wake up; a stranger cannot; a
   const k = kickFromTable(m.id, 'p1', 'p2')!;
   assert.equal(k.target.userId, 'p2');
   assert.equal(m.players.some(p => p.userId === 'p2'), false);
-  assert.equal(joinMatch(m.id, 'p2', 's2', 'P2'), null, 'kicked: not back in');
-  assert.equal(spectateMatch(m.id, 'p2', 's2', 'P2'), null, 'nor to watch');
+  assert.ok(joinMatch(m.id, 'p2', 's2', 'P2'), 'a removed player may come back');
+  assert.ok(spectateMatch(m.id, 'p2', 's2', 'P2'), 'a removed player may come back');
 });
 
 test('the host ends the game: everybody back in the lobby, the seats kept; only the host, only in play', () => {

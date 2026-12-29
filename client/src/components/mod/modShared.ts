@@ -136,6 +136,11 @@ export function describeLog(l: { action: string; targetName: string; reason: str
     case 'mute': return out('sanction', 'micOff', 'warn', 'დაამუტა');
     case 'ban': return out('sanction', 'ban', 'danger', 'დაბანა');
     case 'freeze': return out('sanction', 'lock', 'danger', 'გაყინა ანგარიში');
+    case 'unwarn': return out('lift', 'check', 'good', 'გაფრთხილება გააუქმა');
+    case 'room_freeze': return out('table', 'lock', 'info', 'ოთახის ჩატი / ხმა შეცვალა:');
+    case 'room_mute': return out('table', 'micOff', 'warn', 'ოთახში შეზღუდა');
+    case 'room_spectate': return out('table', 'eye', 'info', 'მაყურებლებში გადაიყვანა');
+    case 'room_chat_view': return out('table', 'chat', 'info', 'წაიკითხა ოთახის ჩატი:', '');
     case 'unmute': return out('lift', 'mic', 'good', 'მუტი მოხსნა');
     case 'unban': return out('lift', 'check', 'good', 'ბანი მოხსნა');
     case 'unfreeze': return out('lift', 'check', 'good', 'გაყინვა მოხსნა');
@@ -181,3 +186,9 @@ export function describeLog(l: { action: string; targetName: string; reason: str
     default: return out('account', 'info', 'info', l.action.replace(/_/g, ' '));
   }
 }
+
+/** The body of the warning screen: one sentence, the same in the moderator's preview and on the player's phone. */
+export const warningText = (reason: string): string => `მოდერაციისგან გაფრთხილება მიიღე. მიზეზი: ${niceReason(reason) || 'წესების დარღვევა'}. გამეორების შემთხვევაში ანგარიში შეიზღუდება.`;
+
+export interface TimelineItem { id: string; kind: 'warn' | 'mute' | 'ban' | 'kick' | 'report' | 'note'; at: number; by: string; text: string; seconds: number | null; active: boolean; status: string | null }
+export const TIMELINE_WORD: Record<TimelineItem['kind'], string> = { warn: 'გაფრთხილება', mute: 'მუტი', ban: 'ბანი', kick: 'გაგდება', report: 'ჩივილი', note: 'ჩანაწერი' };

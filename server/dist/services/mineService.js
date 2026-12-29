@@ -84,7 +84,7 @@ export function createMatch(hostId, socketId, nickname, who, now = Date.now()) {
     const m = {
         id, code: code6(), status: 'lobby', phase: 'lobby', hostId, maxPlayers: MAX_PLAYERS, settings: copySettings(DEFAULT_SETTINGS),
         ...cleanSlate(), idleSince: null, createdAt: now,
-        players: [], spectators: [], kicked: new Set(), ...bornPrivate('mine', hostId), nudgedAt: new Map(),
+        players: [], spectators: [], ...bornPrivate('mine', hostId), nudgedAt: new Map(),
     };
     m.players.push(seatOf(hostId, socketId, nickname, who));
     matches.set(id, m);
@@ -111,7 +111,7 @@ function sitBack(m, p, socketId) {
 }
 export function joinMatch(matchId, userId, socketId, nickname, who) {
     const m = matches.get(matchId);
-    if (!m || m.kicked.has(userId))
+    if (!m)
         return null;
     const there = m.players.find(p => p.userId === userId);
     if (there) {
@@ -149,7 +149,7 @@ export function dropForbiddenWatchers(m) {
 }
 export function spectateMatch(matchId, userId, socketId, nickname, who) {
     const m = matches.get(matchId);
-    if (!m || !hasSomeoneIn(present(m)) || m.kicked.has(userId))
+    if (!m || !hasSomeoneIn(present(m)))
         return null;
     const seat = m.players.find(p => p.userId === userId);
     if (seat) {

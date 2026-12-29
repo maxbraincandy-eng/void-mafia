@@ -125,8 +125,6 @@ export interface AliasMatch {
     maxPlayers: number;
     players: AliasPlayer[];
     spectators: AliasSpectator[];
-    /** Removed by the host or by staff: they do not get back in. */
-    kicked: Set<string>;
     /** When each "wake up" was last sent, by `from>to`, so nobody can be buzzed over and over. */
     nudgedAt: Map<string, number>;
     pack: AliasPack;

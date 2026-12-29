@@ -50,6 +50,7 @@ export declare function liveBoard(io: AnyServer, me: PlayerProfile): Promise<{
 export declare function playerCard(io: AnyServer, me: PlayerProfile, targetId: string): Promise<{
     online: boolean;
     where: string | null;
+    roomKey: string | null;
     reports: {
         id: string;
         reporterName: string;

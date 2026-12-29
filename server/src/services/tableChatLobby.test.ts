@@ -11,7 +11,7 @@ import * as lies from './liesService.js';
 import * as www from './wwwService.js';
 
 const seat = (userId: string, staff = false) => ({ userId, socketId: `s_${userId}`, nickname: userId.toUpperCase(), connected: true, avatar: '', avatarUrl: null, frame: null, staff });
-const table = () => ({ id: 't', hostId: 'h', players: [seat('h'), seat('p')], spectators: [] as ReturnType<typeof seat>[], kicked: new Set<string>(), nudgedAt: new Map<string, number>() });
+const table = () => ({ id: 't', hostId: 'h', players: [seat('h'), seat('p')], spectators: [] as ReturnType<typeof seat>[], nudgedAt: new Map<string, number>() });
 
 test('players and watchers write; strangers do not; lines are cleaned and capped', () => {
   const m = table(); addWatcher(m, 'w', 'sw', 'Watcher');

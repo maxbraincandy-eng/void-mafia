@@ -4,6 +4,7 @@ import { getPlayer } from '../services/playerService.js';
 import { lightAvatar } from './avatarUrl.js';
 import { canDo, logKick } from '../services/moderationService.js';
 import { chatSay, chatMute, chatHistory } from '../services/tableChat.js';
+import { STAFF_PANEL } from '../services/tableKit.js';
 import { reactSay, DropNotices } from '../services/tableFx.js';
 import { registerPrivacy } from './tablePrivacySockets.js';
 import { terminateToLobby, returnToLobby, sweepFinished } from '../services/tableLobby.js';
@@ -41,12 +42,52 @@ function startSweeper(io, a) {
     }, 5000).unref?.();
 }
 const userId = (s) => s.data.profileId ?? s.id;
+const seatsByGame = new Map();
+export const tableSeats = (prefix) => seatsByGame.get(prefix) ?? null;
+export const registerSeats = (prefix, s) => { seatsByGame.set(prefix, s); };
+function kitSeats(a) {
+    const remove = (matchId, targetUserId) => {
+        const res = a.kick(matchId, STAFF_PANEL, targetUserId);
+        if (!res)
+            throw new Error('ვერ მოხერხდა.');
+        return res;
+    };
+    return {
+        kick(io, matchId, targetUserId) {
+            const res = remove(matchId, targetUserId);
+            const gone = socketForUser(io, res.target.userId, res.target.socketId);
+            gone?.emit(`${a.prefix}:kicked`, { by: 'staff' });
+            gone?.leave(a.room(matchId));
+            a.settle(io, matchId, res.match);
+        },
+        async spectate(io, matchId, targetUserId, socketId, nickname) {
+            const m = a.getMatch(matchId);
+            if (!m || m.hostId === targetUserId)
+                throw new Error('ჰოსტი მაყურებლებში ვერ გადავა.');
+            const who = await whoIsProfile(targetUserId);
+            remove(matchId, targetUserId);
+            const res = a.spectate(matchId, targetUserId, socketId, nickname, who);
+            const sock = io.sockets.sockets.get(socketId);
+            if (!res) {
+                sock?.emit(`${a.prefix}:kicked`, { by: 'staff' });
+                sock?.leave(a.room(matchId));
+            }
+            else {
+                sock?.join(a.room(matchId));
+                if (sock)
+                    a.onWatch?.(sock, res.match);
+            }
+            a.settle(io, matchId, a.getMatch(matchId));
+        },
+    };
+}
 /**
  * Watching a table, removing somebody from it, handing it over, and waking somebody up — the events every table
  * game answers the same way (`<prefix>:spectate`, `:watch_list`, `:kick`, `:transfer_host`, `:nudge`). The game
  * still answers its own (create, join, leave, start, …) and sends its own states.
  */
 export function registerTableExtras(io, socket, a) {
+    registerSeats(a.prefix, kitSeats(a));
     const uid = () => userId(socket);
     const on = (event, handler) => socket.on(`${a.prefix}:${event}`, (data, cb) => {
         // A client with nothing to say sends the acknowledgement alone.

@@ -11,6 +11,9 @@ export type XmPhase = 'lobby' | 'assign' | 'mafia_meet' | 'night' | 'day_announc
 export type XmWinner = 'town' | 'mafia' | 'maniac' | 'cult' | null;
 export declare const XM_FOULS_TO_ELIMINATE = 4;
 export interface XmSeat {
+    /** Removed by the host mid-game; `replaced` once they are back as a watcher. */
+    removed?: boolean;
+    replaced?: boolean;
     userId: string;
     socketId: string;
     nickname: string;

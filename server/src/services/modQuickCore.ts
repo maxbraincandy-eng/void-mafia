@@ -123,6 +123,23 @@ export function suspicionScore(i: ScoreInput): number {
   return s;
 }
 
+// ── stepped penalties ────────────────────────────────────────────────
+
+/** How long after an action its author may take it back. The button shows for 10 s; the rest is for a slow line. */
+export const UNDO_WINDOW_MS = 30_000;
+
+export interface Step { action: 'warn' | 'mute' | 'ban'; minutes: number }
+/** warning → 1 hour → 1 day → longer. */
+export const STEPS: readonly Step[] = [{ action: 'warn', minutes: 0 }, { action: 'mute', minutes: 60 }, { action: 'mute', minutes: 1440 }, { action: 'mute', minutes: 10080 }];
+
+/** The step a history asks for, lowered to what this rank may hand out. `capped` says it was lowered. */
+export function suggestStep(prior: number, rank: number): Step & { index: number; capped: boolean } {
+  const index = Math.min(Math.max(0, prior | 0), STEPS.length - 1);
+  const step = STEPS[index]!;
+  const max = step.action === 'mute' ? maxMuteSeconds(rank) / 60 : step.minutes;
+  return { index, action: step.action, minutes: Math.min(step.minutes, max), capped: step.minutes > max };
+}
+
 /** Escape a user's search text for use inside a SQL LIKE pattern (with ESCAPE '\'). */
 export function likeEscape(q: string): string {
   return q.replace(/[\\%_]/g, m => '\\' + m);

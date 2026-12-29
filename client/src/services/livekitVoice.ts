@@ -889,7 +889,17 @@ let _micPermRetry = false;
  * speaking again). Mirrors the Mafia phase voice logic so LiveKit users are
  * only heard when it's their turn. Dead players stay listen-only regardless.
  */
+/** Staff froze this room's voice (or this person's): no game rule may lift it. Unfrozen, the line is joined again (the server had let it in as a listener). */
+let staffLock = false;
+export async function setStaffVoiceLock(on: boolean, reason = '❄️ ხმა გათიშულია მოდერაციის მიერ'): Promise<void> {
+  if (on === staffLock) return;
+  staffLock = on;
+  await setLiveKitForceMuted(on, reason);
+  if (!on && state.room) await retryLiveKitVoice();
+}
+
 export async function setLiveKitForceMuted(muted: boolean, reason?: string | null, opts: { resumeMic?: boolean } = {}): Promise<void> {
+  if (!muted && staffLock) return;
   // The moment the lock comes: was the microphone wanted but not open (it waited for a tap)? Then lifting the lock must open it — whatever the gate
   // remembered (it saw "off" and used to restore "off": the speaker then talked to nobody for his whole turn).
   if (muted && !state.forceMuted) lockOwed = state.micNeedsTap || (micIntent && !state.micEnabled);

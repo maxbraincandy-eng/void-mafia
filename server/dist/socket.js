@@ -6,7 +6,7 @@ import { mentionsToPlain } from './services/mentionCore.js';
 import { z } from 'zod';
 import { randomUUID } from 'crypto';
 import { ok, err, } from './types/index.js';
-import { createRoom, getRoom, getRoomByCode, deleteRoom, addPlayer, addSpectatorPlayer, removePlayer, reseatForDonModerator, getPlayerBySocket, toPublicRoom, getHostPlayer, toRoomListItem, isPrivateRoom, openUnlessAllowed, getAllRooms, getPlayerByProfile, transferHost, rematchRoom, resetGameState, isEjected, isEjectedId, setPlayerAvatarUrl, enqueueForNextRound, dequeueFromNextRound, promoteQueuedPlayers, becomeSpectator, becomePlayer, } from './services/roomService.js';
+import { createRoom, getRoom, getRoomByCode, deleteRoom, addPlayer, addSpectatorPlayer, removePlayer, reseatForDonModerator, getPlayerBySocket, toPublicRoom, getHostPlayer, toRoomListItem, isPrivateRoom, openUnlessAllowed, getAllRooms, getPlayerByProfile, transferHost, rematchRoom, resetGameState, isEjectedId, reassignSeats, setPlayerAvatarUrl, enqueueForNextRound, dequeueFromNextRound, promoteQueuedPlayers, becomeSpectator, becomePlayer, } from './services/roomService.js';
 import { startGame, setPhase, advancePhase, submitNightAction, submitVote, submitNomination, checkWin, ejectPlayer, QUIET_CYCLES_DRAW, isWinner, buildGameOverResult, nightCanEndEarly, takeInvestigations, voteWeight, skipNight, doubleElimView, classicTie, getTrackResult, resolveVotes, submitDonCheck, submitSheriffCheck, submitMafiaKillVote, submitDoubleEliminationVote, allMafiaKillVotesSubmitted, allDoubleElimVotesSubmitted, } from './services/gameService.js';
 import { createPlayerMessage, createSystemMessage, addMessage, validateChat, } from './services/chatService.js';
 import { registerCheckersHandlers, handleCheckersDisconnect } from './checkers.js';
@@ -2892,9 +2892,9 @@ export function attachSocketHandlers(io) {
                 }
                 // The owner let in to a private room (ownerRooms.ts): a watcher and nothing else — no password, no seat,
                 // no queue, nobody told.
-                if (profileId && hasWatchPass(profileId, `mafia:${room.id}`) && ![...room.players.values()].some(p => p.profileId === profileId && !p.isSpectator)) {
+                if (profileId && hasWatchPass(profileId, `mafia:${room.id}`) && ![...room.players.values()].some(p => p.profileId === profileId && !isEjectedId(room, p.id) && !p.isSpectator)) {
                     const me = await getPlayer(profileId);
-                    let player = [...room.players.values()].find(p => p.profileId === profileId);
+                    let player = [...room.players.values()].find(p => p.profileId === profileId && !isEjectedId(room, p.id));
                     if (!player)
                         player = addSpectatorPlayer(room, socket.id, me?.username ?? parsed.name, profileId);
                     Object.assign(player, { socketId: socket.id, isConnected: true, invisibleSpectator: true, avatarUrl: me?.avatarUrl ?? null, isModerator: me?.isModerator, moderatorLevel: me?.moderatorLevel });
@@ -2908,18 +2908,15 @@ export function attachSocketHandlers(io) {
                 }
                 // Password check
                 if (room.settings.password) {
-                    const existing = room.players ? [...room.players.values()].find(p => p.profileId === profileId && p.isConnected) : null;
+                    const existing = room.players ? [...room.players.values()].find(p => p.profileId === profileId && p.isConnected && !isEjectedId(room, p.id)) : null;
                     if (!existing && parsed.password !== room.settings.password) {
                         throw new Error('Wrong room password.');
                     }
                 }
-                if (room.phase !== 'lobby' && isEjected(room, profileId, parsed.name)) {
-                    throw new Error('მოდერატორმა ამ თამაშიდან გაგაძევა.');
-                }
                 // Check if this is a re-join attempt (existing player reconnecting)
                 const isRejoinActive = profileId
-                    ? [...room.players.values()].some(p => p.profileId === profileId)
-                    : [...room.players.values()].some(p => !p.profileId && p.name === parsed.name.trim());
+                    ? [...room.players.values()].some(p => p.profileId === profileId && !isEjectedId(room, p.id))
+                    : [...room.players.values()].some(p => !p.profileId && p.name === parsed.name.trim() && !isEjectedId(room, p.id));
                 const isRejoinQueued = profileId
                     ? room.nextRoundQueue.some(p => p.profileId === profileId)
                     : room.nextRoundQueue.some(p => p.name === parsed.name.trim());
@@ -10395,6 +10392,33 @@ export function attachSocketHandlers(io) {
             rateOk, ok, err,
             notifyMods: (type, message, targetName) => notifyMods(io, type, message, targetName),
             kickAnywhere: (mod, targetId, reason) => kickProfileFromAnyRoom(io, mod, mod.id, targetId, reason),
+            room: {
+                kickClassic: (mod, targetId, reason) => kickProfileFromAnyRoom(io, mod, mod.id, targetId, reason),
+                spectateClassic: (roomId, targetId) => {
+                    const room = getRoom(roomId);
+                    const p = room && room.phase === 'lobby' ? getPlayerByProfile(room, targetId) : undefined;
+                    if (!room || !p || p.isSpectator)
+                        throw new Error('მაყურებლებში გადაყვანა მხოლოდ ლობიდან შეიძლება.');
+                    if (p.isHost)
+                        throw new Error('ჰოსტი მაყურებლებში ვერ გადავა.');
+                    p.isSpectator = true;
+                    p.isAlive = false;
+                    p.isReady = false;
+                    p.seat = 0;
+                    reassignSeats(room);
+                    if (p.socketId)
+                        io.sockets.sockets.get(p.socketId)?.join(`spec:${room.id}`);
+                    broadcastSystemMsg(io, room, `👁 ${shown(p)} მოდერატორმა მაყურებლებში გადაიყვანა.`);
+                    broadcastRoom(io, room);
+                },
+                afterXm: (_io, matchId, sid) => {
+                    const sock = sid ? io.sockets.sockets.get(sid) : undefined;
+                    sock?.emit('xm:kicked', { matchId });
+                    sock?.leave(`xm:${matchId}`);
+                    broadcastHostedState(io, matchId);
+                    broadcastHostedList(io);
+                },
+            },
             dropFromRoom: (socketId) => {
                 const sock = io.sockets.sockets.get(socketId);
                 const { roomId, playerId } = (sock?.data ?? {});

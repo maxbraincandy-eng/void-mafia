@@ -83,7 +83,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
     id, code: code6(), status: 'waiting', hostId,
     maxPlayers: Math.min(16, Math.max(4, Number(opts.maxPlayers ?? 8))),
     players: [{ userId: hostId, socketId, nickname, seat: 0, connected: true, team: 0, isSpymaster: false, ...person(who) }],
-    spectators: [], kicked: new Set(), ...bornPrivate('cn', hostId), nudgedAt: new Map(),
+    spectators: [], ...bornPrivate('cn', hostId), nudgedAt: new Map(),
     board: [], startingTeam: 0, turnTeam: 0, clue: null, guessesLeft: 0, remaining: [0, 0], winner: null, assassinFired: false, dissolved: false, log: [], createdAt: Date.now(),
   };
   matches.set(id, m);
@@ -112,7 +112,7 @@ export function listWatchable(): CnWatchItem[] {
 
 export function joinMatch(matchId: string, userId: string, socketId: string, nickname: string, who?: Who): { match: CnMatch; isNew: boolean } | null {
   const m = matches.get(matchId);
-  if (!m || m.kicked.has(userId)) return null;
+  if (!m) return null;
   const ex = m.players.find(p => p.userId === userId);
   if (ex) { ex.socketId = socketId; ex.connected = true; playerMatch.set(userId, matchId); return { match: m, isNew: false }; }
   if (m.status !== 'waiting' || m.players.length >= m.maxPlayers) return null;

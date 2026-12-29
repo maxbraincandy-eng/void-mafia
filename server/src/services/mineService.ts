@@ -143,7 +143,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
   const m: MineMatch = {
     id, code: code6(), status: 'lobby', phase: 'lobby', hostId, maxPlayers: MAX_PLAYERS, settings: copySettings(DEFAULT_SETTINGS),
     ...cleanSlate(), idleSince: null, createdAt: now,
-    players: [], spectators: [], kicked: new Set(), ...bornPrivate('mine', hostId), nudgedAt: new Map(),
+    players: [], spectators: [], ...bornPrivate('mine', hostId), nudgedAt: new Map(),
   };
   m.players.push(seatOf(hostId, socketId, nickname, who));
   matches.set(id, m);
@@ -165,7 +165,7 @@ function sitBack(m: MineMatch, p: MinePlayer, socketId: string): void {
 
 export function joinMatch(matchId: string, userId: string, socketId: string, nickname: string, who?: Who): { match: MineMatch; isNew: boolean } | null {
   const m = matches.get(matchId);
-  if (!m || m.kicked.has(userId)) return null;
+  if (!m) return null;
   const there = m.players.find(p => p.userId === userId);
   if (there) { const back = there.left; sitBack(m, there, socketId); return { match: m, isNew: back }; }
   if (m.status !== 'lobby') {
@@ -195,7 +195,7 @@ export function dropForbiddenWatchers(m: MineMatch): Seat[] {
 
 export function spectateMatch(matchId: string, userId: string, socketId: string, nickname: string, who?: Who): { match: MineMatch; isNew: boolean } | null {
   const m = matches.get(matchId);
-  if (!m || !hasSomeoneIn(present(m)) || m.kicked.has(userId)) return null;
+  if (!m || !hasSomeoneIn(present(m))) return null;
   const seat = m.players.find(p => p.userId === userId);
   if (seat) { sitBack(m, seat, socketId); return { match: m, isNew: false }; }
   if (!unseenAllowed(m, userId)) return null;

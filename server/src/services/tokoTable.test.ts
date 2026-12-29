@@ -270,14 +270,13 @@ test('watching: any room with somebody in it, in any state; a watcher is not a p
   assert.ok(spectateMatch(m.id, 'eye2', 'se2', 'Eye2', {}), 'a round in progress could not be watched');
   assert.equal(applyCasts(m.id, 'eye', 0, [[1000, 1, 1]], T0 + COUNTDOWN_MS + 2000), null, 'a watcher threw a net');
   assert.equal(emote(m.id, 'eye', '🔥', T0), null, 'a watcher shouted');
-  // alice removes the first watcher; he cannot come back
+  // alice removes the first watcher; he may come back
   assert.ok(kickFromTable(m.id, 'alice', 'eye'));
-  assert.equal(spectateMatch(m.id, 'eye', 'se', 'Eye', {}), null);
-  assert.equal(joinMatch(m.id, 'eye', 'se', 'Eye', {}, true), null);
+  assert.ok(spectateMatch(m.id, 'eye', 'se', 'Eye', {}), 'a removed player may come back');
   // a player who asks to watch their own room is back at their seat
   const own = spectateMatch(m.id, 'bob', 's2b', 'Bob', {})!;
   assert.equal(own.isNew, false);
-  assert.equal(leaveSpectator(m.id, 'eye2')!.spectators.length, 0);
+  assert.equal(leaveSpectator(m.id, 'eye2')!.spectators.length, 1);
 });
 
 test('hand-over and removal are the host\'s; nobody else can', () => {
@@ -291,7 +290,7 @@ test('hand-over and removal are the host\'s; nobody else can', () => {
   const k = kickFromTable(m.id, 'bob', 'cat')!;
   assert.equal(k.target.userId, 'cat');
   assert.equal(getMatch(m.id)!.players.some(p => p.userId === 'cat'), false);
-  assert.equal(joinMatch(m.id, 'cat', 's3', 'Cat', {}, true), null, 'the one who was removed sat down again');
+  assert.ok(joinMatch(m.id, 'cat', 's3', 'Cat', {}, true), 'a removed player may come back');
 });
 
 test('a shout: from a player, one of a few, not more than once in a while', () => {

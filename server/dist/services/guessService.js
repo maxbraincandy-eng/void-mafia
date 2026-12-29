@@ -65,7 +65,7 @@ export function createMatch(hostId, socketId, nickname, who, now = Date.now()) {
         chosen: {}, team: {}, order: { red: [], blue: [] }, turnIdx: { red: 0, blue: 0 }, deck: [], deckPos: 0, turnTeam: 'red', turnNo: 0, describer: null,
         phase: 'ready', deadline: 0, current: null, score: { red: 0, blue: 0 }, per: {}, log: [], event: null, final: null,
         createdAt: now, emoteAt: new Map(), idleSince: null,
-        players: [], spectators: [], kicked: new Set(), ...bornPrivate('guess', hostId), nudgedAt: new Map(),
+        players: [], spectators: [], ...bornPrivate('guess', hostId), nudgedAt: new Map(),
     };
     m.players.push(seatOf(hostId, socketId, nickname, who));
     matches.set(id, m);
@@ -84,7 +84,7 @@ function closeMatch(m) {
 }
 export function joinMatch(matchId, userId, socketId, nickname, who) {
     const m = matches.get(matchId);
-    if (!m || m.kicked.has(userId))
+    if (!m)
         return null;
     const there = m.players.find(p => p.userId === userId);
     if (there) {

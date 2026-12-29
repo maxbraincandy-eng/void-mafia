@@ -109,7 +109,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
     id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, settings: { ...DEFAULT_SETTINGS },
     seats: [], plan: [], round: 0, phase: 'intro', deadline: 0, choices: new Map(), tallies: {}, history: [], final: null,
     createdAt: now, emoteAt: new Map(), idleSince: null, botAt: new Map(),
-    players: [], spectators: [], kicked: new Set(), ...bornPrivate('trust', hostId), nudgedAt: new Map(),
+    players: [], spectators: [], ...bornPrivate('trust', hostId), nudgedAt: new Map(),
   };
   m.players.push(seatOf(hostId, socketId, nickname, who));
   matches.set(id, m);
@@ -126,7 +126,7 @@ function closeMatch(m: TrustMatch): void {
 
 export function joinMatch(matchId: string, userId: string, socketId: string, nickname: string, who?: Who): { match: TrustMatch; isNew: boolean } | null {
   const m = matches.get(matchId);
-  if (!m || m.kicked.has(userId)) return null;
+  if (!m) return null;
   const there = m.players.find(p => p.userId === userId);
   if (there) {
     if (there.left) return null;

@@ -321,8 +321,8 @@ test('the host may remove a player, staff may remove anyone, nobody else may; th
   assert.equal(out?.target.userId, 'k1_e');
   assert.equal(m.status, 'play', 'removing an operative ended the game');
   m.status = 'finished'; rematch(m.id, 'k1_a');
-  assert.equal(joinMatch(m.id, 'k1_e', 'k1_se2', 'E'), null, 'the removed sat straight back down');
-  assert.equal(spectateMatch(m.id, 'k1_e', 'k1_se2', 'E'), null, 'the removed came back as a watcher');
+  assert.ok(joinMatch(m.id, 'k1_e', 'k1_se2', 'E'), 'a removed player may come back');
+  assert.ok(spectateMatch(m.id, 'k1_e', 'k1_se2', 'E'), 'a removed player may come back');
 
   watch(m, 'k1_mod', { staff: true });
   assert.equal(getSafeState(m, 'k1_mod').canModerate, true);

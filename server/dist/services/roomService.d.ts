@@ -44,12 +44,12 @@ export declare function openUnlessAllowed(settings: GameSettings): void;
 /** A closed room: the private flag, or a password. Staff below the owner have no access to one. */
 export declare const isPrivateRoom: (room: Room) => boolean;
 export declare function toRoomListItem(room: Room): RoomListItem;
+export declare function reassignSeats(room: Room): void;
 /** Renumber after the წამყვანი seat changes hands (claim/release). */
 export declare function reseatForDonModerator(room: Room): void;
 export declare function getAllRooms(): Room[];
 export declare function setPlayerAvatarUrl(room: Room, profileId: string, avatarUrl: string | null): void;
 export declare function markEjected(room: Room, p: Player): void;
-export declare function isEjected(room: Room, profileId: string | null, name?: string): boolean;
 export declare function isEjectedId(room: Room, playerId: string): boolean;
 export declare function resetGameState(room: Room): void;
 export declare function rematchRoom(room: Room): void;

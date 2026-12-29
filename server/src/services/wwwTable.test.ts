@@ -179,7 +179,7 @@ test('kick: the host or staff only; the removed cannot come back; a captain\'s a
   assert.equal(m.players.a2!.isCaptain, true);
   assert.equal(m.status, 'question', 'the game stopped although both teams can still play');
   assert.equal(joinMatch(m.id, 'a1', 's_a1', 'A1'), null);
-  assert.equal(spectateMatch(m.id, 'a1', 's_a1', 'A1'), null, 'the removed sat back down to watch');
+  assert.ok(spectateMatch(m.id, 'a1', 's_a1', 'A1'), 'a removed player may come back');
   // Staff at the table may remove a watcher too.
   assert.ok(kickFromTable(m.id, 'mod', 'eye'));
   assert.equal(m.spectators.some(s => s.userId === 'eye'), false);

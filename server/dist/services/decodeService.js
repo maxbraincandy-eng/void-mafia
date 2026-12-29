@@ -95,7 +95,7 @@ export function createMatch(hostId, socketId, nickname, who, now = Date.now()) {
         id, code: code6(), status: 'lobby', phase: 'lobby', hostId, maxPlayers: MAX_PLAYERS, settings: { ...DEFAULT_SETTINGS },
         queue: [], index: 0, round: null, log: [], answers: [], presenterId: null, autoOn: false, nextPresenter: null, wasPresented: false,
         competed: new Set(), phaseEndsAt: 0, shortSince: null, idleSince: null, final: null, createdAt: now,
-        players: [], spectators: [], kicked: new Set(), ...bornPrivate('decode', hostId), nudgedAt: new Map(),
+        players: [], spectators: [], ...bornPrivate('decode', hostId), nudgedAt: new Map(),
     };
     m.players.push(seatOf(hostId, socketId, nickname, who, 0));
     matches.set(id, m);
@@ -122,7 +122,7 @@ function sitBack(m, p, socketId) {
 }
 export function joinMatch(matchId, userId, socketId, nickname, who) {
     const m = matches.get(matchId);
-    if (!m || m.kicked.has(userId))
+    if (!m)
         return null;
     const there = m.players.find(p => p.userId === userId);
     if (there) {
@@ -158,7 +158,7 @@ export function dropForbiddenWatchers(m) {
 }
 export function spectateMatch(matchId, userId, socketId, nickname, who) {
     const m = matches.get(matchId);
-    if (!m || !hasSomeoneIn(present(m)) || m.kicked.has(userId))
+    if (!m || !hasSomeoneIn(present(m)))
         return null;
     const seat = m.players.find(p => p.userId === userId);
     if (seat) {

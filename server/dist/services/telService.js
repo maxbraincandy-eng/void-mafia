@@ -70,7 +70,7 @@ export function createMatch(hostId, socketId, nickname, opts = {}, who, now = Da
     const m = {
         id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, steps: pickSteps(opts.steps), drawSecs: pickTime(opts.time),
         order: [], totalSteps: 0, step: 0, phase: 'count', deadline: 0, chains: [], pending: new Map(), ri: 0, ei: 0, laughs: new Map(), winnerIds: [],
-        createdAt: now, emoteAt: new Map(), idleSince: null, players: [], spectators: [], kicked: new Set(), ...bornPrivate('tel', hostId), nudgedAt: new Map(),
+        createdAt: now, emoteAt: new Map(), idleSince: null, players: [], spectators: [], ...bornPrivate('tel', hostId), nudgedAt: new Map(),
     };
     m.players.push(seatOf(hostId, socketId, nickname, who));
     matches.set(id, m);
@@ -89,7 +89,7 @@ function closeMatch(m) {
 }
 export function joinMatch(matchId, userId, socketId, nickname, who) {
     const m = matches.get(matchId);
-    if (!m || m.kicked.has(userId))
+    if (!m)
         return null;
     const there = m.players.find(p => p.userId === userId);
     if (there) {

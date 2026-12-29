@@ -290,7 +290,8 @@ test('leaving: the last competitor gone ends it; a player comes back to their po
   assert.ok(S.joinMatch(m.id, 'u1', 'x', 'n1'));
   assert.equal(S.scoreOf(m, 'u1'), 100);
   assert.ok(S.kickFromTable(m.id, 'u0', 'u1'));
-  assert.equal(S.joinMatch(m.id, 'u1', 'x', 'n1'), null);
+  assert.ok(S.joinMatch(m.id, 'u1', 'x', 'n1'), 'a removed player may come back');
+  S.leaveMatch(m.id, 'u1');
   S.leaveMatch(m.id, 'u2');
   S.advance(m, now); S.advance(m, now + S.SHORT_MS + 1);
   assert.equal(m.status, 'results');

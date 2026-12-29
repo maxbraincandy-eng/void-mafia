@@ -8,6 +8,7 @@ import { lightAvatar } from './avatarUrl.js';
 import { canDo, logKick } from '../services/moderationService.js';
 import type { Who, Seat, Table } from '../services/tableKit.js';
 import { chatSay, chatMute, chatHistory } from '../services/tableChat.js';
+import { STAFF_PANEL } from '../services/tableKit.js';
 import { reactSay, DropNotices } from '../services/tableFx.js';
 import { registerPrivacy } from './tablePrivacySockets.js';
 import { terminateToLobby, returnToLobby, sweepFinished, type LobbyOps } from '../services/tableLobby.js';
@@ -81,12 +82,51 @@ function startSweeper<M extends Table>(io: AppServer, a: TableAdapter<M>): void 
 
 const userId = (s: AppSocket): string => s.data.profileId ?? s.id;
 
+/** Removing and moving somebody from the staff console, without being at the table (modRoom.ts). One per game, filled as games register. */
+export interface TableSeats {
+  kick(io: AppServer, matchId: string, targetUserId: string): void;
+  /** Lobby only (the caller checks): out of the seat and into the watchers. */
+  spectate?(io: AppServer, matchId: string, targetUserId: string, socketId: string, nickname: string): Promise<void>;
+}
+const seatsByGame = new Map<string, TableSeats>();
+export const tableSeats = (prefix: string): TableSeats | null => seatsByGame.get(prefix) ?? null;
+export const registerSeats = (prefix: string, s: TableSeats): void => { seatsByGame.set(prefix, s); };
+
+function kitSeats<M extends Table>(a: TableAdapter<M>): TableSeats {
+  const remove = (matchId: string, targetUserId: string) => {
+    const res = a.kick(matchId, STAFF_PANEL, targetUserId);
+    if (!res) throw new Error('ვერ მოხერხდა.');
+    return res;
+  };
+  return {
+    kick(io, matchId, targetUserId) {
+      const res = remove(matchId, targetUserId);
+      const gone = socketForUser(io, res.target.userId, res.target.socketId);
+      gone?.emit(`${a.prefix}:kicked` as any, { by: 'staff' });
+      gone?.leave(a.room(matchId));
+      a.settle(io, matchId, res.match);
+    },
+    async spectate(io, matchId, targetUserId, socketId, nickname) {
+      const m = a.getMatch(matchId);
+      if (!m || m.hostId === targetUserId) throw new Error('ჰოსტი მაყურებლებში ვერ გადავა.');
+      const who = await whoIsProfile(targetUserId);
+      remove(matchId, targetUserId);
+      const res = a.spectate(matchId, targetUserId, socketId, nickname, who);
+      const sock = io.sockets.sockets.get(socketId);
+      if (!res) { sock?.emit(`${a.prefix}:kicked` as any, { by: 'staff' }); sock?.leave(a.room(matchId)); }
+      else { sock?.join(a.room(matchId)); if (sock) a.onWatch?.(sock as AppSocket, res.match); }
+      a.settle(io, matchId, a.getMatch(matchId));
+    },
+  };
+}
+
 /**
  * Watching a table, removing somebody from it, handing it over, and waking somebody up — the events every table
  * game answers the same way (`<prefix>:spectate`, `:watch_list`, `:kick`, `:transfer_host`, `:nudge`). The game
  * still answers its own (create, join, leave, start, …) and sends its own states.
  */
 export function registerTableExtras<M extends Table>(io: AppServer, socket: AppSocket, a: TableAdapter<M>): void {
+  registerSeats(a.prefix, kitSeats(a));
   const uid = () => userId(socket);
   const on = (event: string, handler: (data: any, cb: (r: any) => void) => void | Promise<void>) =>
     socket.on(`${a.prefix}:${event}` as any, (data: any, cb: unknown) => {

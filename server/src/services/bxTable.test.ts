@@ -194,7 +194,7 @@ test('removing and handing over: the host may, a stranger may not; a removed per
   const r = kickFromTable(m.id, 'u0', 'u2')!;
   assert.equal(r.target.userId, 'u2');
   assert.equal(m.players.length, 2);
-  assert.equal(joinMatch(m.id, 'u2', 's2', 'P2', {}), null, 'removed');
+  assert.ok(joinMatch(m.id, 'u2', 's2', 'P2', {}), 'a removed player may come back');
   assert.ok(transferHost(m.id, 'u0', 'u1'));
   assert.equal(m.hostId, 'u1');
   assert.equal(transferHost(m.id, 'u0', 'u1'), null, 'not the host any more');

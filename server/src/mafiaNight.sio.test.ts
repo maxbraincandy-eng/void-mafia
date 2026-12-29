@@ -258,9 +258,13 @@ test('a moderator removes a player mid-game: out, no way back, winner judged aga
   assert.ok(c1.got['kicked']);
   const back = await socketFor();
   const r = await send(back.s, 'room:join', { code: room.code, name: c1.name });
-  assert.equal(r.ok, false);
-  assert.match(r.error!, /გაგაძევა/);
-  assert.equal((await send(back.s, 'room:join', { code: room.code, name: c1.name, joinMode: 'spectator' })).ok, false);
+  assert.equal(r.error, 'GAME_ALREADY_STARTED_CHOOSE_MODE', 'a newcomer again, never back into the old seat');
+  const watching = await send(back.s, 'room:join', { code: room.code, name: c1.name, joinMode: 'spectator' });
+  assert.equal(watching.ok, true, watching.error);
+  const mine = [...room.players.values()].filter(p => p.name === c1.name);
+  assert.equal(mine.length, 2);
+  assert.equal(mine.filter(p => p.isSpectator).length, 1);
+  assert.equal(c1.p.isAlive, false, 'the old seat stays out');
 
   // The host is removed: the role passes on, the game goes on.
   await ok(sheriff, 'room:kick', { playerId: host.p.id });

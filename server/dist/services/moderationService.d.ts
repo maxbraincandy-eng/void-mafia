@@ -56,7 +56,7 @@ export declare function getLogs(viewerIsOwner?: boolean): Promise<ModLog[]>;
 export declare function getModPlayers(): Promise<import("../types/index.js").PlayerProfilePublic[]>;
 export declare function getBannedPlayers(): Promise<BannedPlayerEntry[]>;
 export declare function logKick(modProfileId: string, modName: string, targetId: string, targetName: string, roomId: string | null, reason: string, privateRoom?: boolean): Promise<void>;
-export declare function addModLog(actionType: ModActionType, moderatorId: string, moderatorName: string, targetPlayerId: string, targetName: string, roomId: string | null, reason: string, duration?: number | null): Promise<void>;
+export declare function addModLog(actionType: ModActionType, moderatorId: string, moderatorName: string, targetPlayerId: string, targetName: string, roomId: string | null, reason: string, duration?: number | null, privateRoom?: boolean): Promise<void>;
 export declare function addModNote(modId: string, modName: string, targetId: string, note: string): Promise<ModNote>;
 export declare function getModNotes(targetId: string): Promise<ModNote[]>;
 export declare function freezeAccount(modId: string, modName: string, targetId: string, reason: string): Promise<void>;

@@ -201,8 +201,8 @@ test('removing: the host may, staff at the table may, nobody else; the removed d
   const r = kickFromTable(m.id, pid('lt8', 0), pid('lt8', 3));
   assert.equal(r?.target.userId, pid('lt8', 3));
   assert.equal(m.players.length, 3);
-  assert.equal(joinMatch(m.id, pid('lt8', 3), 'lt8_s3b', 'P3'), null, 'a removed player sat down again');
-  assert.equal(spectateMatch(m.id, pid('lt8', 3), 'lt8_s3b', 'P3'), null, 'a removed player sat down to watch');
+  assert.ok(joinMatch(m.id, pid('lt8', 3), 'lt8_s3b', 'P3'), 'a removed player may come back');
+  assert.ok(spectateMatch(m.id, pid('lt8', 3), 'lt8_s3b', 'P3'), 'a removed player may come back');
 
   // Staff may remove the host; the table passes on.
   assert.ok(kickFromTable(m.id, mod, pid('lt8', 0)));

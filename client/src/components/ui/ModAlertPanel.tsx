@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSocialStore } from '@/store/socialStore';
+import { useModQuickStore } from '@/store/modQuickStore';
 import { useAuthStore } from '@/store/authStore';
 
 const ACTION_CONFIG: Record<string, { color: string; borderColor: string; icon: string; label: string }> = {
@@ -57,7 +58,9 @@ export function ModAlertPanel() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -8, scale: 0.95, transition: { duration: 0.18 } }}
               transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-              className="pointer-events-auto rounded-xl flex items-start gap-2.5 px-3 py-2.5 shadow-lg"
+              className="pointer-events-auto rounded-xl flex items-start gap-2.5 px-3 py-2.5 shadow-lg cursor-pointer"
+              data-testid={`mod-alert-${alert.type}`}
+              onClick={() => { if (alert.type === 'new_report') useModQuickStore.getState().openPanel('reports'); dismissModAlert(alert.id); }}
               style={{
                 background: 'rgba(6,3,20,0.97)',
                 backdropFilter: 'blur(20px)',

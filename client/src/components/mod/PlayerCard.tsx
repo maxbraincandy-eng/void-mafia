@@ -5,13 +5,13 @@ import { useAuthStore } from '@/store/authStore';
 import { useSocialStore } from '@/store/socialStore';
 import { useModQuickStore } from '@/store/modQuickStore';
 import type { ModPlayerDetail, ModeratorLevel } from '@/types/index';
-import { Head, Loaded, LevelTag, Tag, call, useDo, useLoad, useRank, LogRow } from './modUi';
-import { ACTION_WORD, LEVEL_NAME, REPORT_REASON, REPORT_STATUS, actionsFor, ago, fmtDate, niceReason, rankOf, timeLeft, type QLog } from './modShared';
+import { Timeline } from './Timeline';
+import { Head, Loaded, LevelTag, Tag, call, useDo, useLoad, useRank } from './modUi';
+import { ACTION_WORD, LEVEL_NAME, actionsFor, ago, fmtDate, niceReason, rankOf, timeLeft } from './modShared';
 
 interface Extra {
-  online: boolean; where: string | null;
+  online: boolean; where: string | null; roomKey?: string | null;
   reports: Array<{ id: string; reporterName: string; reason: string; details: string; status: string; at: number }>;
-  history: Array<Omit<QLog, 'targetId' | 'targetName'>> | null;
 }
 interface AuthAccount { provider: string; email: string | null; display_name: string | null; provider_user_id: string }
 
@@ -92,11 +92,12 @@ function Content({ detail, extra }: { detail: ModPlayerDetail; extra: Extra }) {
         </div>
       ))}
 
+      {extra.roomKey && <Button accent="#ff5c7a" icon="settings" data-testid="mx-card-room" onClick={() => { const st = useModQuickStore.getState(); st.closeCard(); st.setRoom(extra.roomKey!); }}>ოთახის მართვა</Button>}
       <Head>სანქცია</Head>
       {actable ? (
-        <div className="mx-actions">
+        <div className="mx-grid2">
           {actionsFor(rank).map(a => (
-            <Button key={a} variant={a === 'ban' ? 'danger' : 'secondary'} size="sm" icon={ACTION_WORD[a].icon} data-testid={`mx-do-${a}`}
+            <Button key={a} variant={a === 'ban' ? 'danger' : 'secondary'} icon={ACTION_WORD[a].icon} data-testid={`mx-do-${a}`}
               onClick={() => setAsk({ kind: 'sanction', action: a, targetId: p.id, name: p.username })}>
               {a === 'kick' ? 'გაგდება' : ACTION_WORD[a].title}
             </Button>
@@ -126,6 +127,8 @@ function Content({ detail, extra }: { detail: ModPlayerDetail; extra: Extra }) {
         </div>
       )}
 
+      <Timeline id={p.id} />
+
       <Head>მოდერატორების ჩანაწერები</Head>
       <div className="mx-list" data-testid="modq-notes">
         {detail.notes.length === 0 && <p className="mx-note">ჩანაწერები ჯერ არ არის.</p>}
@@ -137,42 +140,6 @@ function Content({ detail, extra }: { detail: ModPlayerDetail; extra: Extra }) {
           <Button accent="#ff5c7a" disabled={!note.trim() || busy} onClick={() => void run('mod:add_note', { ...target, note: note.trim() }, 'ჩანაწერი დაემატა').then(ok => { if (ok) setNote(''); })}>დამატება</Button>
         </div>
       </div>
-
-      {detail.warnings.length > 0 && (
-        <>
-          <Head>გაფრთხილებები · {detail.warnings.length}</Head>
-          <div className="mx-list">
-            {detail.warnings.slice(0, 10).map(w => (
-              <div key={w.id} className="mx-card"><span className="mx-text">{niceReason(w.reason) || 'გაფრთხილება'}</span><span className="mx-time">{w.issuedByName} · {ago(w.issuedAt)}</span></div>
-            ))}
-          </div>
-        </>
-      )}
-
-      {extra.reports.length > 0 && (
-        <>
-          <Head>ჩივილები მასზე</Head>
-          <div className="mx-list">
-            {extra.reports.map(r => (
-              <div key={r.id} className="mx-card">
-                <span className="mx-tags"><Tag tone="danger">{REPORT_REASON[r.reason] ?? r.reason}</Tag><Tag>{REPORT_STATUS[r.status] ?? r.status}</Tag></span>
-                {r.details && <span className="mx-text">{r.details}</span>}
-                <span className="mx-time">{r.reporterName} · {ago(r.at)}</span>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-
-      {extra.history && (
-        <>
-          <Head>მოდერაციის ისტორია</Head>
-          <div className="mx-list">
-            {extra.history.length === 0 && <p className="mx-note">ამ მოთამაშეზე ქმედება არ ყოფილა.</p>}
-            {extra.history.map(h => <LogRow key={h.id} log={{ ...h, targetId: p.id, targetName: '' }} />)}
-          </div>
-        </>
-      )}
 
       {rank >= 3 && (
         <>

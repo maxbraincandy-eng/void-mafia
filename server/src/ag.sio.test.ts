@@ -88,7 +88,7 @@ test('a whole game over sockets, secrets staying home', { timeout: 120_000 }, as
   assert.ok(await until(() => states[0]?.status === 'lobby', 3000), states[0]?.status);
   assert.equal(states[0].final, null);
   assert.equal((await ask(people[0]!, 'ag:kick', { matchId: id, targetUserId: states[2].myUserId })).ok, true);
-  assert.equal((await ask(people[2]!, 'ag:join', { code, nickname: 'P2' })).ok, false, 'removed for good');
+  assert.equal((await ask(people[2]!, 'ag:join', { code, nickname: 'P2' })).ok, true, 'a removed player may come back');
   assert.equal((await ask(people[0]!, 'ag:transfer_host', { matchId: id, targetUserId: states[1].myUserId })).ok, true);
   assert.ok(await until(() => states[1]?.hostId === states[1]?.myUserId, 3000));
 });

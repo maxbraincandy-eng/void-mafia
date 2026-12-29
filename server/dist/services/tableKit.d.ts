@@ -35,8 +35,6 @@ export interface Table<P extends Seat = Seat> {
     players: P[];
     /** Watching: at the table's screen and on its voice, not at the table. */
     spectators: Seat[];
-    /** Removed by the host or by staff: they do not get back in. */
-    kicked: Set<string>;
     /** When each "wake up" was last sent, by `from>to`, so nobody can be buzzed over and over. */
     nudgedAt: Map<string, number>;
     /** Watchers who came in while a game was going on and take a seat when the next game starts (subset of `spectators`; made on first use). */
@@ -46,6 +44,8 @@ export interface Table<P extends Seat = Seat> {
     /** A private table that whoever has the code may also watch. */
     allowWatch?: boolean;
 }
+/** The staff console removing somebody without sitting at the table. Only server code can pass it: a person's id is their account or socket. */
+export declare const STAFF_PANEL = "staff:panel";
 /** A table has room for this many watchers; past it the screen is a crowd, not an audience. */
 export declare const MAX_SPECTATORS = 30;
 /** A player can be buzzed by the same person only this often. */

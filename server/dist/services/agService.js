@@ -107,7 +107,7 @@ export function createMatch(hostId, socketId, nickname, who, account = false, no
     const m = {
         id, code: code6(), status: 'lobby', hostId, maxPlayers: MAX_PLAYERS, settings: { ...DEFAULT_SETTINGS, challenges: [...CHALLENGE_TYPES] },
         phase: 'roles', deadline: 0, total: 0, game: null, gameNo: 0, createdAt: now, idleSince: null, lords: new Set(), dirty: false,
-        players: [], spectators: [], kicked: new Set(), ...bornPrivate('ag', hostId), nudgedAt: new Map(),
+        players: [], spectators: [], ...bornPrivate('ag', hostId), nudgedAt: new Map(),
     };
     if (account)
         accounts.add(hostId);
@@ -125,7 +125,7 @@ function closeMatch(m) {
 }
 export function joinMatch(matchId, userId, socketId, nickname, who, account = false) {
     const m = matches.get(matchId);
-    if (!m || m.kicked.has(userId))
+    if (!m)
         return null;
     if (account)
         accounts.add(userId);

@@ -590,7 +590,7 @@ test('host hand-over, kick, nudge, spectators (code, list, count), one table per
   assert.ok(transferHost(m.id, 'u0', 'u2'));
   assert.equal(m.hostId, 'u2');
   assert.ok(kickFromTable(m.id, 'u2', 'u4'));
-  assert.equal(joinMatch(m.id, 'u4', 's4', 'P4'), null, 'kicked: no way back');
+  assert.ok(joinMatch(m.id, 'u4', 's4', 'P4'), 'a removed player may come back');
   assert.equal(kickFromTable(m.id, 'u1', 'u3'), null, 'only the host / staff');
   assert.equal(nudge(m.id, 'u1', 'u3', now) !== null, true);
   assert.equal(nudge(m.id, 'u1', 'u3', now + 100), 'cooldown');
@@ -601,7 +601,7 @@ test('host hand-over, kick, nudge, spectators (code, list, count), one table per
   assert.equal(tableOf('u1')!.id, m.id);
   assert.ok(leaveSpectator(m.id, 'w1'));
   assert.equal(stateFor(m, 'u0').spectators.length, 0);
-  assert.equal(spectateMatch(m.id, 'u4', 'x', 'Kicked'), null, 'a removed person cannot watch either');
+  assert.ok(spectateMatch(m.id, 'u4', 'x', 'Kicked'), 'a removed player may come back');
 });
 
 test('soft leave and resume: a dropped player keeps the seat, cards and vote; the lobby seat goes; the host passes on', () => {

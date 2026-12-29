@@ -11,6 +11,7 @@
  * Never returned: emails, IPs, password hashes, auth accounts. Only what ModDashboardPage already shows.
  */
 import type { Server, Socket } from 'socket.io';
+import { type ModRoomDeps } from './modRoom.js';
 import type { PlayerProfile } from './types/index.js';
 type AnyServer = Pick<Server, 'emit' | 'to'> & {
     sockets: Server['sockets'];
@@ -28,6 +29,7 @@ export interface ModQuickDeps {
     kickAnywhere: (mod: PlayerProfile, targetProfileId: string, reason: string) => Promise<void>;
     /** Take a socket out of its classic room (used before disconnecting a banned player). */
     dropFromRoom: (targetSocketId: string) => void;
+    room: ModRoomDeps;
 }
 export interface Signals {
     n24: number;

@@ -550,7 +550,7 @@ test('kit: spectators (and the setting that closes them), the waiting seat for a
   assert.ok(transferHost(m.id, 'u0', 'u2')); assert.equal(m.hostId, 'u2');
   assert.equal(transferHost(m.id, 'u0', 'u3'), null, 'only the host');
   assert.ok(kickFromTable(m.id, 'u2', 'w2')); assert.equal(m.spectators.some(s => s.userId === 'w2'), false);
-  assert.equal(spectateMatch(m.id, 'w2', 'sw2', 'Watch'), null, 'removed people do not get back in');
+  assert.ok(spectateMatch(m.id, 'w2', 'sw2', 'Watch'), 'a removed player may come back');
   const r = terminateToLobby({ all: () => [m], get: () => m, over: 'results', lobby: 'lobby', rematch }, m.id, 'u2');
   assert.ok(r); assert.equal(m.status, 'lobby');
   assert.equal(m.players.length, 6, 'the waiting person sat down');

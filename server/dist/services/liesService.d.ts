@@ -62,8 +62,6 @@ export interface LiesMatch {
     players: LiesPlayer[];
     /** Watching: the screen and the sound, never a seat. */
     spectators: Seat[];
-    /** Removed by the host or by staff: they do not get back in. */
-    kicked: Set<string>;
     /** When each "wake up" was last sent, by `from>to`. */
     nudgedAt: Map<string, number>;
     /** Who left a game under way, with what they had scored (see LiesDeparted). */

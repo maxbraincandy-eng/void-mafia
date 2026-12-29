@@ -97,7 +97,7 @@ export function createMatch(hostId, socketId, nickname, opts, who) {
         maxPlayers: Math.min(12, Math.max(2, Number(opts.maxPlayers ?? 8))),
         players: [{ userId: hostId, socketId, nickname, seat: 0, connected: true, team: 0, ...person(who) }],
         spectators: [],
-        kicked: new Set(), ...bornPrivate('alias', hostId),
+        ...bornPrivate('alias', hostId),
         nudgedAt: new Map(),
         settings: {
             targetScore: Math.min(100, Math.max(10, Number(opts.targetScore ?? 30))),
@@ -147,7 +147,7 @@ export function listWatchable() {
 }
 export function joinMatch(matchId, userId, socketId, nickname, who) {
     const m = matches.get(matchId);
-    if (!m || m.kicked.has(userId))
+    if (!m)
         return null;
     const ex = m.players.find(p => p.userId === userId);
     if (ex) {
@@ -186,7 +186,7 @@ export function joinMatch(matchId, userId, socketId, nickname, who) {
  */
 export function spectateMatch(matchId, userId, socketId, nickname, who) {
     const m = matches.get(matchId);
-    if (!m || m.status === 'finished' || m.kicked.has(userId))
+    if (!m || m.status === 'finished')
         return null;
     const player = m.players.find(p => p.userId === userId);
     if (player) {
@@ -305,13 +305,12 @@ export function kickFromTable(matchId, byUserId, targetUserId) {
     if (!m || targetUserId === byUserId)
         return null;
     const by = m.players.find(p => p.userId === byUserId) ?? m.spectators.find(s => s.userId === byUserId);
-    if (byUserId !== m.hostId && !by?.staff)
+    if (byUserId !== m.hostId && !by?.staff && byUserId !== 'staff:panel')
         return null;
     const player = m.players.find(p => p.userId === targetUserId);
     const target = player ?? m.spectators.find(s => s.userId === targetUserId);
     if (!target)
         return null;
-    m.kicked.add(targetUserId);
     return { match: player ? removePlayer(m, targetUserId) : leaveSpectator(matchId, targetUserId), target };
 }
 /** The host hands the table to another player who is there. */

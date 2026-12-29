@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import { strict as assert } from 'assert';
 
-import { createRoom, addPlayer, toPublicRoom, rematchRoom, isEjected } from './roomService.js';
+import { createRoom, addPlayer, toPublicRoom, rematchRoom, isEjectedId, getPlayerByProfile } from './roomService.js';
 import {
   startGame, setPhase, advancePhase, checkWin, isWinner, resolveNight, submitNightAction, skipNight, submitVote,
   resolveVotes, allNightActionsSubmitted, nightCanEndEarly, takeInvestigations, getTrackResult, buildGameOverResult,
@@ -436,12 +436,12 @@ test('a removed player is out, their ballots go with them, and the winner is jud
   assert.equal(p[2]!.isAlive, false);
   assert.equal(room.votes.size, 0);
   assert.equal(p[1]!.voteTarget, null);
-  assert.equal(isEjected(room, null, 'P2'), true);
+  assert.equal(isEjectedId(room, p[2]!.id), true);
   assert.equal(ejectPlayer(room, p[0]!.id), 'game_over');
   assert.equal(room.winner, 'town');
   rematchRoom(room);
   assert.equal(room.players.has(p[2]!.id), false, 'their row leaves with the game');
-  assert.equal(isEjected(room, null, 'P2'), false);
+  assert.equal(isEjectedId(room, p[2]!.id), false);
 });
 
 test('removing the speaker, or the one giving last words, ends that turn', () => {

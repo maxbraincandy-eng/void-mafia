@@ -201,6 +201,7 @@ export function deleteRoom(id: string): void {
 export function addPlayer(room: Room, socketId: string, name: string, profileId: string | null): Player {
   // Re-join: find existing player by profileId or name (active players)
   for (const player of room.players.values()) {
+    if (isEjectedId(room, player.id)) continue;
     if (profileId && player.profileId === profileId) {
       player.socketId = socketId;
       player.isConnected = true;
@@ -266,6 +267,7 @@ export function addPlayer(room: Room, socketId: string, name: string, profileId:
 export function addSpectatorPlayer(room: Room, socketId: string, name: string, profileId: string | null): Player {
   // Re-join check
   for (const player of room.players.values()) {
+    if (isEjectedId(room, player.id)) continue;
     if (profileId && player.profileId === profileId) {
       player.socketId = socketId;
       player.isConnected = true;
@@ -500,6 +502,7 @@ export function getPlayerBySocket(room: Room, socketId: string): Player | undefi
 
 export function getPlayerByProfile(room: Room, profileId: string): Player | undefined {
   for (const p of room.players.values()) {
+    if (isEjectedId(room, p.id)) continue;
     if (p.profileId === profileId) return p;
   }
   for (const p of room.nextRoundQueue) {
@@ -752,7 +755,7 @@ function getNextSeat(room: Room): number {
   return seat;
 }
 
-function reassignSeats(room: Room): void {
+export function reassignSeats(room: Room): void {
   // The Don-mode წამყვანი sits outside the player order: they always take the
   // last seat so the playing 10 stay numbered 1..10 without gaps.
   const sorted = [...room.players.values()].sort((a, b) => {
@@ -787,17 +790,14 @@ export function setPlayerAvatarUrl(room: Room, profileId: string, avatarUrl: str
  * terminate) and the next start go through here: a leftover death speaker or
  * ballot would otherwise act in the next game.
  */
-/* Players a moderator removed from the running game. They keep their row (the roles are shown at the end) and cannot come back to it. */
-const ejected = new WeakMap<Room, Map<string, { profileId: string | null; name: string }>>();
+/* Players a moderator removed from the running game. They keep their row (the roles are shown at the end) and never get that seat back:
+ * coming in again they are a newcomer (watching, or queued for the next game), so every lookup by person skips the old row. */
+const ejected = new WeakMap<Room, Set<string>>();
 
 export function markEjected(room: Room, p: Player): void {
   let map = ejected.get(room);
-  if (!map) { map = new Map(); ejected.set(room, map); }
-  map.set(p.id, { profileId: p.profileId ?? null, name: p.name });
-}
-
-export function isEjected(room: Room, profileId: string | null, name = ''): boolean {
-  return [...(ejected.get(room)?.values() ?? [])].some(e => (profileId ? e.profileId === profileId : !e.profileId && e.name === name.trim()));
+  if (!map) { map = new Set(); ejected.set(room, map); }
+  map.add(p.id);
 }
 
 export function isEjectedId(room: Room, playerId: string): boolean {
@@ -808,7 +808,7 @@ export function isEjectedId(room: Room, playerId: string): boolean {
 function dropEjected(room: Room): void {
   const map = ejected.get(room);
   if (!map) return;
-  for (const id of map.keys()) room.players.delete(id);
+  for (const id of map) room.players.delete(id);
   ejected.delete(room);
   reassignSeats(room);
 }

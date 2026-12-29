@@ -122,7 +122,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
   const m: LkMatch = {
     id, code: code6(), status: 'lobby', hostId, settings: { ...DEFAULT_SETTINGS }, game: null, phase: 'roll', dead: false,
     actAt: null, deadline: 0, turnTotal: 0, rollSeq: 0, evSeq: 0, last: null, createdAt: now, emoteAt: new Map(), idleSince: null, results: null,
-    players: [], spectators: [], kicked: new Set(), ...bornPrivate('lk', hostId), nudgedAt: new Map(),
+    players: [], spectators: [], ...bornPrivate('lk', hostId), nudgedAt: new Map(),
   };
   m.players.push(seatOf(hostId, socketId, nickname, who, SEAT_ORDER[0]!));
   matches.set(id, m);
@@ -139,7 +139,7 @@ function closeMatch(m: LkMatch): void {
 
 export function joinMatch(matchId: string, userId: string, socketId: string, nickname: string, who?: Who): { match: LkMatch; isNew: boolean } | null {
   const m = matches.get(matchId);
-  if (!m || m.kicked.has(userId)) return null;
+  if (!m) return null;
   const there = m.players.find(p => p.userId === userId);
   if (there) {
     // somebody who walked out of a game still in progress may take the seat back

@@ -103,8 +103,6 @@ export interface WWWMatch {
   players: Record<string, WWWPlayer>;
   /** Watching (see the top of this file). */
   spectators: Seat[];
-  /** Removed by the host or by staff: they do not get back in. */
-  kicked: Set<string>;
   /** When each "wake up" was last sent, by `from>to`. */
   nudgedAt: Map<string, number>;
   settings: WWWSettings;
@@ -441,7 +439,7 @@ export type WWWTable = Table<WWWPlayer> & { match: WWWMatch };
  * `kicked`/`nudgedAt`. A fresh view each time — never stored — so it cannot go stale.
  */
 export function tableView(m: WWWMatch): WWWTable {
-  return { id: m.id, hostId: m.hostId, players: Object.values(m.players), spectators: m.spectators, kicked: m.kicked, nudgedAt: m.nudgedAt, match: m };
+  return { id: m.id, hostId: m.hostId, players: Object.values(m.players), spectators: m.spectators, nudgedAt: m.nudgedAt, match: m };
 }
 
 /** Run a kit call on a match, then keep what the kit may have replaced: the host, and the watcher list. */
@@ -521,7 +519,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
     id, code: code6(), status: 'waiting', hostId,
     // The creator is the HOST / moderator — on no team. Participants pick Team A or Team B in the lobby.
     players: { [hostId]: { userId: hostId, socketId, nickname, teamId: null, isCaptain: false, connected: true, ...person(who) } },
-    spectators: [], kicked: new Set(), ...bornPrivate('www', hostId), nudgedAt: new Map(),
+    spectators: [], ...bornPrivate('www', hostId), nudgedAt: new Map(),
     settings, teams, questions: [],
     currentQuestionIndex: 0, answers: {}, scores,
     timerEndsAt: null, voiceSessionId: randomBytes(6).toString('hex'),
@@ -618,7 +616,7 @@ function playerToWatcher(m: WWWMatch, p: WWWPlayer): void {
 
 export function joinMatch(matchId: string, userId: string, socketId: string, nickname: string, who?: Who): { match: WWWMatch; isNew: boolean } | null {
   const m = matches.get(matchId);
-  if (!m || m.kicked.has(userId)) return null;
+  if (!m) return null;
   const ex = m.players[userId];
   if (ex) {
     ex.socketId = socketId; ex.connected = true;
@@ -778,7 +776,7 @@ export function assignCaptain(matchId: string, hostId: string, teamId: string, n
  */
 export function setRole(matchId: string, userId: string, role: 'team_a' | 'team_b' | 'spectator'): WWWMatch | null {
   const m = matches.get(matchId);
-  if (!m || m.status !== 'waiting' || userId === m.hostId || m.kicked.has(userId)) return null;
+  if (!m || m.status !== 'waiting' || userId === m.hostId) return null;
   const player = m.players[userId];
   if (role === 'spectator') {
     if (!player) return isWatching(m, userId) ? m : null;

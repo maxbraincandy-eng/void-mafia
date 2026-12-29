@@ -3,6 +3,7 @@ import { getRoom } from './services/roomService.js';
 import { factionVoiceRoom } from './services/voiceService.js';
 import { isUnseen, isSilenced } from './lib/stealth.js';
 import { cfCreateSession, cfPushTrack, cfPullTracks, cfRenegotiate, cfCloseTracks, CfSfuError, cfIsAmbiguous } from './services/cfSfuService.js';
+import { voiceBlocked } from './services/roomLocks.js';
 import { roomMode, noteTrouble, noteJoinAttempt, registerVoiceMemberSource, onRoomDemoted, makeLimiter } from './voiceRoomMode.js';
 const rooms = new Map();
 const roomOf = new Map();
@@ -142,8 +143,8 @@ export function registerCfSfuVoice(io, socket, opts = { privateRoomFor: factionR
             if (game)
                 publish = game.canPublish;
         }
-        if (isSilenced(socket.data?.profileId))
-            publish = false; // the owner unseen: listens only
+        if (isSilenced(socket.data?.profileId) || voiceBlocked(room, identity))
+            publish = false; // the owner unseen, or frozen by staff: listens only
         const v2 = Number(data?.v) >= 2;
         noteJoinAttempt(socket.id, room, publish, cid ?? (typeof socket.data?.profileId === 'string' ? socket.data.profileId : identity)); // so a phone whose join fails may still ask for the room to be moved (voice:demote); `who` = the key its membership will carry
         leave(io, socket.id);
@@ -202,6 +203,11 @@ export function registerCfSfuVoice(io, socket, opts = { privateRoomFor: factionR
     };
     socket.on('cf:pushed', announce);
     socket.on('cf:push', async (data, cb) => {
+        {
+            const at = mine();
+            if (at && voiceBlocked(at.room, at.me.identity))
+                return void (typeof cb === 'function' && cb({ ok: false, error: 'voice locked' }));
+        }
         const reply = typeof cb === 'function' ? cb : () => { };
         if (voiceMode() !== 'cfsfu')
             return reply(off);

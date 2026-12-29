@@ -37,6 +37,13 @@ interface ModQuickStore {
   openCard: (id: string, name: string) => void;
   closeCard: () => void;
   ask: ModAsk | null;
+  /** The room control screen (components/mod/RoomControl): a live-board table key. */
+  room: string | null;
+  setRoom: (key: string | null) => void;
+  /** «გაუქმება» for the last reversible action, on screen for 10 seconds. */
+  undo: { text: string; run: () => Promise<unknown>; n: number } | null;
+  offerUndo: (text: string, run: () => Promise<unknown>) => void;
+  clearUndo: () => void;
   setAsk: (a: ModAsk | null) => void;
   /** Short result line shown over the panels. */
   flash: { text: string; bad: boolean; n: number } | null;
@@ -59,12 +66,17 @@ export const useModQuickStore = create<ModQuickStore>((set) => ({
   counts: null,
   full: false,
   // The quick sheet gives way to the full panel; closing the full panel closes what it had opened.
-  setFull: (full) => set(full ? { full, open: false } : { full, card: null, ask: null }),
+  setFull: (full) => set(full ? { full, open: false } : { full, card: null, ask: null, room: null }),
   card: null,
   openCard: (id, name) => set({ card: { id, name } }),
   closeCard: () => set({ card: null }),
   ask: null,
   setAsk: (ask) => set({ ask }),
+  room: null,
+  setRoom: (room) => set({ room }),
+  undo: null,
+  offerUndo: (text, run) => set(s => ({ undo: { text, run, n: (s.undo?.n ?? 0) + 1 } })),
+  clearUndo: () => set({ undo: null }),
   flash: null,
   say: (text, bad = false) => set(s => ({ flash: { text, bad, n: (s.flash?.n ?? 0) + 1 } })),
   rev: 0,

@@ -319,9 +319,9 @@ export async function logKick(
 
 export async function addModLog(
   actionType: ModActionType, moderatorId: string, moderatorName: string,
-  targetPlayerId: string, targetName: string, roomId: string | null, reason: string, duration: number | null = null,
+  targetPlayerId: string, targetName: string, roomId: string | null, reason: string, duration: number | null = null, privateRoom = false,
 ): Promise<void> {
-  await addLog({ actionType, moderatorId, moderatorName, targetPlayerId, targetName, roomId, reason, duration });
+  await addLog({ actionType, moderatorId, moderatorName, targetPlayerId, targetName, roomId, reason, duration }, privateRoom);
 }
 
 // ── Mod Notes ─────────────────────────────────────────────────────────

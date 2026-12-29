@@ -158,7 +158,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
     captains: [], lots: new Map(), auction: null,
     phase: 'intro', deadline: 0, lastSale: null, nextLotAt: 0, handedOut: [], final: null, vote: null, voteResult: null,
     createdAt: now, emoteAt: new Map(), idleSince: null, potato: null, allyOffer: null, muted: new Set(), sayAt: new Map(), saySeq: 0, botAt: new Map(), botSig: new Map(),
-    players: [], spectators: [], kicked: new Set(), ...bornPrivate('auc', hostId), nudgedAt: new Map(),
+    players: [], spectators: [], ...bornPrivate('auc', hostId), nudgedAt: new Map(),
   };
   m.players.push(seatOf(hostId, socketId, nickname, who));
   matches.set(id, m);
@@ -175,7 +175,7 @@ function closeMatch(m: AucMatch): void {
 
 export function joinMatch(matchId: string, userId: string, socketId: string, nickname: string, who?: Who): { match: AucMatch; isNew: boolean } | null {
   const m = matches.get(matchId);
-  if (!m || m.kicked.has(userId)) return null;
+  if (!m) return null;
   const there = m.players.find(p => p.userId === userId);
   if (there) {
     if (there.left) return null;

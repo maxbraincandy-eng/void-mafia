@@ -477,7 +477,7 @@ test('host hand-over, kick, nudge, spectators', () => {
   assert.ok(transferHost(m.id, 'u0', 'u2')); assert.equal(m.hostId, 'u2');
   assert.equal(kickFromTable(m.id, 'u1', 'u3'), null, 'a player cannot kick');
   const k = kickFromTable(m.id, 'u2', 'u3')!;
-  assert.equal(k.target.userId, 'u3'); assert.equal(joinMatch(m.id, 'u3', 's3', 'P3'), null, 'removed: not back in');
+  assert.equal(k.target.userId, 'u3'); assert.ok(joinMatch(m.id, 'u3', 's3', 'P3'), 'a removed player may come back');
   assert.ok(nudge(m.id, 'u0', 'u1', T0) && typeof nudge(m.id, 'u0', 'u1', T0) === 'string');
   const w = spectateMatch(m.id, 'w1', 'sw1', 'Eye')!;
   assert.equal(w.isNew, true); assert.equal(stateFor(m, 'w1').amSpectator, true);

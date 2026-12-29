@@ -22,7 +22,7 @@ const seat = (userId: string, extra: Partial<Seat> = {}): Seat =>
 
 /** A table of three: Ann hosts, Bo and Cy play. */
 function table(): Table {
-  return { id: 't1', hostId: 'ann', players: [seat('ann'), seat('bo'), seat('cy')], spectators: [], kicked: new Set(), nudgedAt: new Map() };
+  return { id: 't1', hostId: 'ann', players: [seat('ann'), seat('bo'), seat('cy')], spectators: [], nudgedAt: new Map() };
 }
 
 test('a watcher sits at the screen and not at the table', () => {
@@ -48,7 +48,7 @@ test('the same watcher twice is one pair of eyes; a player who asks to watch is 
   assert.equal(m.players.find(p => p.userId === 'bo')!.socketId, 's_new');
 });
 
-test('only so many can watch, and somebody who was removed cannot sit back down', () => {
+test('only so many can watch, and somebody who was removed may come back', () => {
   const m = table();
   for (let i = 0; i < MAX_SPECTATORS; i++) assert.ok(addWatcher(m, `w${i}`, `sw${i}`, `W${i}`));
   assert.equal(addWatcher(m, 'one_too_many', 'sx', 'X'), null);
@@ -56,9 +56,7 @@ test('only so many can watch, and somebody who was removed cannot sit back down'
   addWatcher(n, 'eve', 's', 'Eve');
   kickTarget(n, 'ann', 'eve');
   dropWatcher(n, 'eve');
-  assert.equal(addWatcher(n, 'eve', 's', 'Eve'), null, 'a removed watcher sat back down');
-  n.kicked.add('bo');
-  assert.equal(addWatcher(n, 'bo', 's', 'Bo'), null, 'a removed player sat down to watch');
+  assert.ok(addWatcher(n, 'eve', 's', 'Eve'), 'a removed watcher may come back');
 });
 
 test('a watcher getting up changes nothing but the audience', () => {
@@ -77,10 +75,8 @@ test('the host may remove anybody at the table, a player may not, and nobody may
   assert.equal(kickTarget(m, 'eve', 'cy'), null, 'a watcher removed a player');
   assert.equal(kickTarget(m, 'ann', 'ann'), null, 'the host removed themselves');
   assert.equal(kickTarget(m, 'ann', 'nobody'), null);
-  assert.equal(m.kicked.size, 0, 'something was written down that did not happen');
   assert.equal(kickTarget(m, 'ann', 'cy')!.userId, 'cy');
   assert.equal(kickTarget(m, 'ann', 'eve')!.userId, 'eve', 'the host cannot remove a watcher');
-  assert.deepEqual([...m.kicked].sort(), ['cy', 'eve']);
 });
 
 test('staff may remove people from a table they do not run — the host too — and only if they are at it', () => {

@@ -12,6 +12,8 @@
  */
 import { visibleWatchers } from '../lib/stealth.js';
 export const person = (who = {}) => ({ avatar: who.avatar ?? '', avatarUrl: who.avatarUrl ?? null, frame: who.frame ?? null, staff: !!who.staff });
+/** The staff console removing somebody without sitting at the table. Only server code can pass it: a person's id is their account or socket. */
+export const STAFF_PANEL = 'staff:panel';
 /** A table has room for this many watchers; past it the screen is a crowd, not an audience. */
 export const MAX_SPECTATORS = 30;
 /** A player can be buzzed by the same person only this often. */
@@ -29,8 +31,6 @@ export const hasSomeoneIn = (people) => people.some(p => p.connected);
  * Whether this table may be watched *now* (not over, a game that allows it) is the game's to decide first.
  */
 export function addWatcher(m, userId, socketId, nickname, who) {
-    if (m.kicked.has(userId))
-        return null;
     const player = m.players.find(p => p.userId === userId);
     if (player) {
         player.socketId = socketId;
@@ -90,7 +90,7 @@ export function seatWaiting(m, max, make) {
     for (const s of m.spectators.slice()) {
         if (!m.waiting.has(s.userId))
             continue;
-        if (m.kicked.has(s.userId) || !s.connected) {
+        if (!s.connected) {
             dropWatcher(m, s.userId);
             continue;
         }
@@ -112,12 +112,11 @@ export function kickTarget(m, byUserId, targetUserId) {
     if (targetUserId === byUserId)
         return null;
     const by = m.players.find(p => p.userId === byUserId) ?? m.spectators.find(s => s.userId === byUserId);
-    if (byUserId !== m.hostId && !by?.staff)
+    if (byUserId !== m.hostId && !by?.staff && byUserId !== STAFF_PANEL)
         return null;
     const target = m.players.find(p => p.userId === targetUserId) ?? m.spectators.find(s => s.userId === targetUserId);
     if (!target)
         return null;
-    m.kicked.add(targetUserId);
     return target;
 }
 /** The host hands the table to another player who is there. Whether it was handed over. */

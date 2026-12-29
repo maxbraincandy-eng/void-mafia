@@ -50,7 +50,6 @@ export interface SpyfallMatch extends Table<SpyfallPlayer> {
     players: SpyfallPlayer[];
     /** Watching: the table's screen and its voice (listening) — never a role, the location, a ballot or a jury seat. */
     spectators: Seat[];
-    kicked: Set<string>;
     nudgedAt: Map<string, number>;
     settings: {
         rounds: number;

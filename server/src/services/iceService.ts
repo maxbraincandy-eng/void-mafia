@@ -171,7 +171,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
   const m: IceMatch = {
     id, code: code6(), status: 'lobby', hostId, mode: opts.mode === 'duo' ? 'duo' : 'solo', maxPlayers: MAX_PLAYERS, round: 0,
     wins: [0, 0, 0, 0], world: null, lastAt: now, acc: 0, lastWinner: null, scored: false, winnerTeam: null, results: null, createdAt: now,
-    players: [], spectators: [], kicked: new Set(), ...bornPrivate('ice', hostId), nudgedAt: new Map(), emoteAt: new Map(), idleSince: null,
+    players: [], spectators: [], ...bornPrivate('ice', hostId), nudgedAt: new Map(), emoteAt: new Map(), idleSince: null,
   };
   m.players.push(seatOf(hostId, socketId, nickname, who, m));
   matches.set(id, m);
@@ -193,7 +193,7 @@ function closeMatch(m: IceMatch): void {
  */
 export function joinMatch(matchId: string, userId: string, socketId: string, nickname: string, who?: Who): { match: IceMatch; isNew: boolean } | null {
   const m = matches.get(matchId);
-  if (!m || m.kicked.has(userId)) return null;
+  if (!m) return null;
   const there = m.players.find(p => p.userId === userId);
   if (there) {
     if (there.left) return null;

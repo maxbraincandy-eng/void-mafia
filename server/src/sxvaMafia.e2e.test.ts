@@ -227,18 +227,23 @@ test('the host removes a player from the lobby, and they are told', async () => 
   host.close(); players.forEach(p => p.close());
 });
 
-test('a removed player cannot walk back in', async () => {
-  const { host, players, match } = await room('k2', 4);
+test('a removed player comes back only to watch', async () => {
+  const { host, players, match } = await room('k2', 7);
 
   // Start the game so the removal is a mid-game ruling rather than a lobby tidy-up.
   const started = await send(host, 'xm:start', { matchId: match.id });
-  assert.equal(started.ok, true, 'four players is enough to start');
+  assert.equal(started.ok, true, 'enough to start');
 
+  // As if the cards were dealt: a removal during the deal itself counts as „no mafia left“ and ends the game.
+  const live = getMatch(match.id)!;
+  live.seats.forEach((x, n) => { x.role = n === 1 || n === 2 ? 'mafia' : 'citizen' as any; });
+  live.phase = 'speech';
   await send(host, 'xm:kick', { matchId: match.id, targetId: 'k2_p0' });
   await settle();
 
   const again = await send(players[0]!, 'xm:join', { code: match.code, nickname: 'P0' });
-  assert.equal(again.ok, false, 'rejoining is refused');
+  assert.equal(again.ok, true, 'they may come back');
+  assert.equal(again.data.amSpectator, true, 'to watch, not into the old seat');
 
   host.close(); players.forEach(p => p.close());
 });

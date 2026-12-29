@@ -552,9 +552,9 @@ export async function getWarnings(uid: string): Promise<Warning[]> {
 
 export async function addWarning(uid: string, warning: Warning): Promise<void> {
   await sql`
-    INSERT INTO warnings (id, player_id, warned_by, warned_by_name, reason, category, issued_at)
+    INSERT INTO warnings (id, player_id, warned_by, warned_by_name, reason, category, issued_at, needs_ack)
     VALUES (${warning.id}, ${uid}, ${warning.issuedBy}, ${warning.issuedByName},
-            ${warning.reason}, ${warning.category ?? 'other'}, ${warning.issuedAt})
+            ${warning.reason}, ${warning.category ?? 'other'}, ${warning.issuedAt}, 1)
   `;
 }
 

@@ -192,8 +192,8 @@ test('the host removes a watcher, who cannot come back — to watch or to play',
   assert.ok(r);
   assert.equal(r.target.userId, eye);
   assert.equal(m.spectators.length, 0);
-  assert.equal(spectateMatch(m.id, eye, 'x', 'Eye1'), null);
-  assert.equal(joinMatch(m.id, eye, 'x', 'Eye1'), null);
+  assert.ok(spectateMatch(m.id, eye, 'x', 'Eye1'), 'a removed player may come back');
+  assert.ok(joinMatch(m.id, eye, 'x', 'Eye1'), 'a removed player may come back');
   assert.equal(kickFromTable(m.id, m.hostId, m.hostId), null, 'the host removed themselves');
 });
 

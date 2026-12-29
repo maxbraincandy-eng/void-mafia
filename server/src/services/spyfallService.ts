@@ -78,7 +78,6 @@ export interface SpyfallMatch extends Table<SpyfallPlayer> {
   players: SpyfallPlayer[];
   /** Watching: the table's screen and its voice (listening) — never a role, the location, a ballot or a jury seat. */
   spectators: Seat[];
-  kicked: Set<string>;
   nudgedAt: Map<string, number>;
   settings: { rounds: number; discussSeconds: number };
   round: number;
@@ -163,7 +162,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
     id, code: code6(), status: 'waiting', hostId,
     maxPlayers: Math.min(10, Math.max(3, Number(opts.maxPlayers ?? 8))),
     players: [newPlayer(hostId, socketId, nickname, 0, who)],
-    spectators: [], kicked: new Set(), ...bornPrivate('spy', hostId), nudgedAt: new Map(),
+    spectators: [], ...bornPrivate('spy', hostId), nudgedAt: new Map(),
     settings: {
       rounds: Math.min(10, Math.max(1, Number(opts.rounds ?? 3))),
       discussSeconds: Math.min(600, Math.max(120, Number(opts.discussSeconds ?? 300))),
@@ -202,7 +201,7 @@ export function listWatchable(): SpyfallWatchItem[] {
 
 export function joinMatch(matchId: string, userId: string, socketId: string, nickname: string, who?: Who): { match: SpyfallMatch; isNew: boolean } | null {
   const m = matches.get(matchId);
-  if (!m || m.kicked.has(userId)) return null;
+  if (!m) return null;
   const ex = m.players.find(p => p.userId === userId);
   if (ex) { ex.socketId = socketId; ex.connected = true; playerMatch.set(userId, matchId); return { match: m, isNew: false }; }
   if (m.status !== 'waiting' || m.players.length >= m.maxPlayers) return null;

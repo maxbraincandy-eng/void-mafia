@@ -91,8 +91,6 @@ export interface LiesMatch {
   players: LiesPlayer[];
   /** Watching: the screen and the sound, never a seat. */
   spectators: Seat[];
-  /** Removed by the host or by staff: they do not get back in. */
-  kicked: Set<string>;
   /** When each "wake up" was last sent, by `from>to`. */
   nudgedAt: Map<string, number>;
   /** Who left a game under way, with what they had scored (see LiesDeparted). */
@@ -170,7 +168,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
     id, code: code6(), status: 'waiting', hostId,
     maxPlayers: Math.min(12, Math.max(3, Number(opts.maxPlayers ?? 8))),
     players: [{ userId: hostId, socketId, nickname, seat: 0, connected: true, score: 0, bluff: null, guessId: null, ...person(who) }],
-    spectators: [], kicked: new Set(), ...bornPrivate('lies', hostId), nudgedAt: new Map(), departed: [], orphanBluffs: [],
+    spectators: [], ...bornPrivate('lies', hostId), nudgedAt: new Map(), departed: [], orphanBluffs: [],
     settings: {
       rounds: Math.min(12, Math.max(1, Number(opts.rounds ?? 5))),
       writeSeconds: 75,
@@ -208,7 +206,7 @@ export function listWatchable(): LiesWatchItem[] {
 
 export function joinMatch(matchId: string, userId: string, socketId: string, nickname: string, who?: Who): { match: LiesMatch; isNew: boolean } | null {
   const m = matches.get(matchId);
-  if (!m || m.kicked.has(userId)) return null;
+  if (!m) return null;
   const ex = m.players.find(p => p.userId === userId);
   if (ex) { ex.socketId = socketId; ex.connected = true; playerMatch.set(userId, matchId); return { match: m, isNew: false }; }
   if (m.status !== 'waiting') {   // a game is going on: watch it, and sit down when the next one starts

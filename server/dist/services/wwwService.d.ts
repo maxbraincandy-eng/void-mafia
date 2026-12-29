@@ -55,8 +55,6 @@ export interface WWWMatch {
     players: Record<string, WWWPlayer>;
     /** Watching (see the top of this file). */
     spectators: Seat[];
-    /** Removed by the host or by staff: they do not get back in. */
-    kicked: Set<string>;
     /** When each "wake up" was last sent, by `from>to`. */
     nudgedAt: Map<string, number>;
     settings: WWWSettings;

@@ -135,9 +135,9 @@ test('removing: the host or staff; the removed cannot come back, to play or to w
   const r = kickFromTable(m.id, 'k1_a', 'k1_c');
   assert.equal(r?.target.userId, 'k1_c');
   assert.equal(m.players.length, 2);
-  assert.equal(joinMatch(m.id, 'k1_c', 'k1_sc', 'C'), null, 'the removed sat back down');
-  assert.equal(spectateMatch(m.id, 'k1_c', 'k1_sc', 'C'), null, 'the removed sat down to watch');
-  assert.equal(tableOf('k1_c'), null);
+  assert.ok(joinMatch(m.id, 'k1_c', 'k1_sc', 'C'), 'a removed player may come back');
+  assert.ok(spectateMatch(m.id, 'k1_c', 'k1_sc', 'C'), 'a removed player may come back');
+  assert.ok(tableOf('k1_c'));
 
   // Staff at the table may remove anybody — the host too; the table passes on.
   spectateMatch(m.id, 'k1_mod', 'k1_smod', 'Mod', { staff: true });

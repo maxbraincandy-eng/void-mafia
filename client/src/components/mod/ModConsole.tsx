@@ -27,7 +27,7 @@ export default function ModConsole() {
   const setTab = (t: ConsoleTab) => { lastTab = t; setTabState(t); };
   const close = () => useModQuickStore.getState().setFull(false);
   // Escape closes what is on top: the sheets close themselves.
-  const ref = useOverlay(true, () => { const s = useModQuickStore.getState(); if (!s.card && !s.ask) close(); });
+  const ref = useOverlay(true, () => { const s = useModQuickStore.getState(); if (!s.card && !s.ask && !s.room) close(); });
   const stealth = useStealth(rank >= 3);
   const maintenance = useLoad(() => call<{ enabled: boolean }>('mod:get_maintenance'), 'maintenance').data?.enabled;
 

@@ -2,25 +2,24 @@
 import { useEffect, useState } from 'react';
 import { BottomSheet, Button, Chip } from '@/components/ui/kit';
 import { useModQuickStore, type ModAsk } from '@/store/modQuickStore';
-import { call, useRank } from './modUi';
-import { ACTION_WORD, REASON_TEMPLATES, durationsFor, fmtDur } from './modShared';
+import { call } from './modUi';
+import { PenaltySheet } from './PenaltySheet';
+import { ACTION_WORD, REASON_TEMPLATES } from './modShared';
 
 export function AskSheet() {
   const ask = useModQuickStore(s => s.ask);
   // A new question starts with empty fields.
-  return ask ? <Form key={ask.kind === 'sanction' ? `${ask.action}:${ask.targetId}` : ask.title} ask={ask} /> : null;
+  if (!ask) return null;
+  if (ask.kind === 'sanction' && ask.action !== 'kick') return <PenaltySheet key={`${ask.action}:${ask.targetId}`} ask={ask} />;
+  return <Form key={ask.kind === 'sanction' ? `${ask.action}:${ask.targetId}` : ask.title} ask={ask} />;
 }
 
 function Form({ ask }: { ask: ModAsk }) {
-  const rank = useRank();
   const { setAsk, say, bump } = useModQuickStore.getState();
-  const timed = ask.kind === 'sanction' && (ask.action === 'mute' || ask.action === 'ban') ? ask.action : null;
-  const durations = timed ? durationsFor(timed, rank) : [];
-  const [mins, setMins] = useState(timed === 'mute' ? 15 : 1440);
   const [text, setText] = useState(ask.kind === 'confirm' ? ask.input?.initial ?? '' : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { setError(null); }, [text, mins]);
+  useEffect(() => { setError(null); }, [text]);
 
   const word = ask.kind === 'sanction' ? ACTION_WORD[ask.action] : null;
   const input = ask.kind === 'confirm' ? ask.input : null;
@@ -34,10 +33,10 @@ function Form({ ask }: { ask: ModAsk }) {
       if (ask.kind === 'sanction') {
         const reason = text.trim();
         await call('modq:act', {
-          action: ask.action, targetId: ask.targetId, reason: reason || undefined, ...(timed ? { minutes: mins } : {}),
+          action: ask.action, targetId: ask.targetId, reason: reason || undefined,
           category: REASON_TEMPLATES.find(t => t.text === reason)?.category,
         });
-        done = `${ask.name} — ${ACTION_WORD[ask.action].done}${timed ? ` (${fmtDur(mins * 60)})` : ''}`;
+        done = `${ask.name} — ${ACTION_WORD[ask.action].done}`;
       } else done = await ask.run(text.trim());
       if (useModQuickStore.getState().ask === ask) setAsk(null);
       if (done) say(done);
@@ -57,14 +56,6 @@ function Form({ ask }: { ask: ModAsk }) {
       <div className="mx mx-sheet-body">
         {ask.kind === 'confirm' && ask.text && <p className="mx-text">{ask.text}</p>}
         {ask.kind === 'sanction' && ask.action === 'kick' && <p className="mx-note">გაგდება მუშაობს მხოლოდ კლასიკური მაფიის ოთახში. სხვა თამაშებში გამოიყენე მუტი ან ბანი.</p>}
-        {timed && (
-          <>
-            <div className="mx-head"><h3>ვადა</h3></div>
-            <div className="mx-chips" role="radiogroup" aria-label="ვადა">
-              {durations.map(d => <Chip key={d.mins} role="radio" accent="#ff5c7a" selected={mins === d.mins} onClick={() => setMins(d.mins)}>{d.label}</Chip>)}
-            </div>
-          </>
-        )}
         {(ask.kind === 'sanction' || input) && (
           <>
             <div className="mx-head"><h3>{ask.kind === 'sanction' ? 'მიზეზი (მოთამაშე დაინახავს)' : input!.label}</h3></div>

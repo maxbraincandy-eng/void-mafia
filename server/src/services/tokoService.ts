@@ -172,7 +172,7 @@ export function createMatch(hostId: string, socketId: string, nickname: string, 
   const id = randomBytes(8).toString('hex');
   const m: TkMatch = {
     id, code: code6(), status: 'lobby', hostId, maxPlayers: opts.duel ? 2 : MAX_PLAYERS, duel: !!opts.duel,
-    players: [seatOf(hostId, socketId, nickname, who, saved, 0)], spectators: [], kicked: new Set(), ...bornPrivate('toko', hostId), nudgedAt: new Map(),
+    players: [seatOf(hostId, socketId, nickname, who, saved, 0)], spectators: [], ...bornPrivate('toko', hostId), nudgedAt: new Map(),
     round: 0, seed: 0, startAt: 0, startedWith: 0, results: null, createdAt: now, emoteAt: new Map(),
   };
   matches.set(id, m);
@@ -194,7 +194,7 @@ function closeMatch(m: TkMatch): void {
  */
 export function joinMatch(matchId: string, userId: string, socketId: string, nickname: string, who?: Who, saved = false): { match: TkMatch; isNew: boolean } | null {
   const m = matches.get(matchId);
-  if (!m || m.kicked.has(userId)) return null;
+  if (!m) return null;
   const there = m.players.find(p => p.userId === userId);
   if (there) {
     if (there.left) return null;

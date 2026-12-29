@@ -240,7 +240,7 @@ test('a drop keeps the seat; coming back on a new socket is the same seat; a roo
   assert.deepEqual(sweepIdle(now + IDLE_CLOSE_MS + 2000), [m.id]);
   const k = room(4, 4);
   assert.ok(kickFromTable(k.id, 'u0', 'u3'));
-  assert.equal(joinMatch(k.id, 'u3', 's3', 'P3', {}), null);
+  assert.ok(joinMatch(k.id, 'u3', 's3', 'P3', {}), 'a removed player may come back');
 });
 
 test('what a screen is sent, voice and shouts', () => {

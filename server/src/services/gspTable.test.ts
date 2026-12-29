@@ -483,7 +483,7 @@ test('kit: host hand-over, kick, spectators see no secret, idle sweep, terminate
   assert.ok(transferHost(m.id, 'u0', 'u2')); assert.equal(m.hostId, 'u2');
   assert.ok(transferHost(m.id, 'u2', 'u0'));
   assert.ok(kickFromTable(m.id, 'u0', 'u4')); assert.equal(m.players.length, 4);
-  assert.equal(joinMatch(m.id, 'u4', 's4', 'P4'), null, 'kicked players cannot come back');
+  assert.ok(joinMatch(m.id, 'u4', 's4', 'P4'), 'a removed player may come back');
   joinMatch(m.id, 'u5', 's5', 'P5');
   assert.ok(spectateMatch(m.id, 'w1', 'sw1', 'W'));
   setPrivacy(m.id, 'u3', true);

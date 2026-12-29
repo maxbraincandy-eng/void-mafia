@@ -4,7 +4,7 @@ import { reactSay, DropNotices, REACTIONS } from './tableFx.js';
 import { setWatchHidden } from '../lib/stealth.js';
 
 const seat = (userId: string) => ({ userId, socketId: 's' + userId, nickname: userId, connected: true } as any);
-const table = (): any => ({ id: 't', hostId: 'a', players: [seat('a')], spectators: [seat('w'), seat('h')], kicked: new Set(), nudgedAt: new Map() });
+const table = (): any => ({ id: 't', hostId: 'a', players: [seat('a')], spectators: [seat('w'), seat('h')], nudgedAt: new Map() });
 
 test('reaction whitelist, rate limit, outsiders', () => {
   const m = table();
