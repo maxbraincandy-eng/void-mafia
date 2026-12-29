@@ -53,6 +53,7 @@ import { registerGamesLive, noteList } from './gamesLive.js';
 import { registerTrustHandlers, handleTrustDisconnect } from './trust.js';
 import { registerIdentityHandlers, handleIdentityDisconnect } from './identity.js';
 import { registerDecodeHandlers, handleDecodeDisconnect } from './decode.js';
+import { registerRingHandlers, handleRingDisconnect } from './ring.js';
 import { registerOneHandlers, handleOneDisconnect } from './one.js';
 import { registerGspHandlers, handleGspDisconnect } from './gsp.js';
 import { registerCourtHandlers, handleCourtDisconnect } from './court.js';
@@ -1423,6 +1424,7 @@ const INVITABLE_GAMES: Record<string, { name: string; emoji: string }> = {
   trust:     { name: 'ნდობა თუ ღალატი',          emoji: '🤝' },
   identity:  { name: 'ვინ ვარ მე?',              emoji: '🪪' },
   decode:    { name: 'გაშიფრე',                  emoji: '🧩' },
+  ring:      { name: 'ბეჭედი',                   emoji: '💍' },
   bnk:       { name: 'ბუნკერი',                  emoji: '☢️' },
   one:       { name: 'აზაზელი',                  emoji: '😈' },
   gsp:       { name: 'ჭორიანი სოფელი',           emoji: '🗣️' },
@@ -9053,6 +9055,7 @@ export function attachSocketHandlers(io: AppServer): void {
     registerTrustHandlers(io, socket);
     registerIdentityHandlers(io, socket);
     registerDecodeHandlers(io, socket);
+    registerRingHandlers(io, socket);
     registerOneHandlers(io, socket);
     registerGspHandlers(io, socket);
     registerCourtHandlers(io, socket);
@@ -10394,6 +10397,7 @@ export function attachSocketHandlers(io: AppServer): void {
       handleTrustDisconnect(io, socket.id);
       handleIdentityDisconnect(io, socket.id);
       handleDecodeDisconnect(io, socket.id);
+      handleRingDisconnect(io, socket.id);
       handleOneDisconnect(io, socket.id);
       handleGspDisconnect(io, socket.id);
       handleCourtDisconnect(io, socket.id);

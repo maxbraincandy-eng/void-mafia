@@ -14,7 +14,7 @@ type AnySocket = Socket<any, any, any, any>;
 
 /** The prefixes of the games' socket rooms (see each game's ROOM helper). */
 export const GAME_ROOM_PREFIXES = [
-  'alias', 'auc', 'blackout', 'bx', 'ck', 'cn', 'deathrun', 'draw', 'gal', 'guess', 'ice', 'identity', 'jk', 'lies', 'lk', 'ld', 'one', 'gsp', 'mfn', 'bnk', 'court', 'ag', 'decode',
+  'alias', 'auc', 'blackout', 'bx', 'ck', 'cn', 'deathrun', 'draw', 'gal', 'guess', 'ice', 'identity', 'jk', 'lies', 'lk', 'ld', 'one', 'gsp', 'mfn', 'bnk', 'court', 'ag', 'decode', 'ring',
   'sensei', 'spyfall', 'vor', 'xm', 'tel', 'toko', 'trust', 'uno', 'wp', 'whosaid', 'www', 'yavela',
 ] as const;
 
@@ -32,6 +32,7 @@ export const GAME_TITLES: Record<string, { title: string; emoji: string }> = {
   xm: { title: 'მაფია ჰოსტით', emoji: '🎬' }, tel: { title: 'გატეხილი ტელეფონი', emoji: '📞' }, toko: { title: 'თოკო და ქაშაყუნები', emoji: '🎣' },
   identity: { title: 'ვინ ვარ მე?', emoji: '🪪' },
   decode: { title: 'გაშიფრე', emoji: '🧩' },
+  ring: { title: 'ბეჭედი', emoji: '💍' },
   trust: { title: 'ნდობა თუ ღალატი', emoji: '🤝' }, one: { title: 'აზაზელი', emoji: '😈' }, gsp: { title: 'ჭორიანი სოფელი', emoji: '🗣️' }, mfn: { title: 'მაფიის ღამე', emoji: '🌙' }, bnk: { title: 'ბუნკერი', emoji: '☢️' }, court: { title: 'სასამართლო', emoji: '⚖️' }, ag: { title: 'არისტოკრატები და გლეხები', emoji: '🌾' }, uno: { title: 'UNO', emoji: '🎴' }, wp: { title: 'ერთად ყურება', emoji: '📺' },
   whosaid: { title: 'ვინ თქვა?', emoji: '💬' }, www: { title: 'ვინ იქნება მილიონერი', emoji: '❓' }, yavela: { title: 'ყაველას თავგადასავალი', emoji: '🏆' },
 };

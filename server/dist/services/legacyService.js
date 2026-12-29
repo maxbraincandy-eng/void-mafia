@@ -76,6 +76,7 @@ export const SOURCES = [
     { id: 'trust', label: 'ნდობა თუ ღალატი', emoji: '🤝', color: '#4fd1a5', kind: 'game' },
     { id: 'identity', label: 'ვინ ვარ მე?', emoji: '🪪', color: '#34d399', kind: 'game' },
     { id: 'decode', label: 'გაშიფრე', emoji: '🧩', color: '#ffb347', kind: 'game' },
+    { id: 'ring', label: 'ბეჭედი', emoji: '💍', color: '#e8b64c', kind: 'game' },
     { id: 'one', label: 'აზაზელი', emoji: '😈', color: '#ff5d6c', kind: 'game' },
     { id: 'gsp', label: 'ჭორიანი სოფელი', emoji: '🗣️', color: '#c9a227', kind: 'game' },
     { id: 'mfn', label: 'მაფიის ღამე', emoji: '🌙', color: '#8b7cff', kind: 'game' },

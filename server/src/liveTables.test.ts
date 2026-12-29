@@ -16,7 +16,7 @@ const HANDLERS: Record<string, string[]> = {
   Event: [], Live: [], News: [], Crowd: [], Logic: [], Merge: [], IQ: [], Dumb: [], Word: [], TrickOrTreat: [], MaxPuzzle: [], ModQuick: [],
   Checkers: ['ck'], Joker: ['jk'], Ludo: ['ld'], WWW: ['www'], Uno: ['uno'], Blackout: ['blackout'], Deathrun: ['deathrun'],
   Alias: ['alias', 'vor'], Yavela: ['yavela'], Toko: ['toko'], Ice: ['ice'], Bx: ['bx'], Gal: ['gal'], Tel: ['tel'], Auc: ['auc'],
-  Trust: ['trust'], Identity: ['identity'], Decode: ['decode'], One: ['one'], Gsp: ['gsp'], Court: ['court'], Ag: ['ag'], Mfn: ['mfn'], Bnk: ['bnk'], Lk: ['lk'], Guess: ['guess'],
+  Trust: ['trust'], Identity: ['identity'], Decode: ['decode'], Ring: ['ring'], One: ['one'], Gsp: ['gsp'], Court: ['court'], Ag: ['ag'], Mfn: ['mfn'], Bnk: ['bnk'], Lk: ['lk'], Guess: ['guess'],
   SenseiCoop: ['sensei'], Draw: ['draw'], Codenames: ['cn'], Spyfall: ['spyfall'], Lies: ['lies'], Poker: ['poker'],
   SxvaMafia: ['xm'], WatchParty: ['wp'], WhoSaid: ['whosaid'],
 };

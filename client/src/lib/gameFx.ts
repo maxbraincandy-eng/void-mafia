@@ -58,6 +58,8 @@ export const fx = {
   error() { tone(180, 0.18, 0, { type: 'square', gain: 0.12 }); fxHaptic.error(); },
   chat() { tone(1040, 0.07, 0, { gain: 0.14 }); fxHaptic.chat(); },
   tick() { tone(1200, 0.05, 0, { type: 'square', gain: 0.08 }); fxHaptic.tick(); },
+  /** A ring in the air: a rising sweep, and a small bright ping as it lands. */
+  ringFly() { tone(420, 0.5, 0, { gain: 0.16, to: 1500 }); [1568, 2093].forEach((f, i) => tone(f, 0.3, 0.78 + i * 0.08, { type: 'triangle', gain: 0.18 })); buzz([12, 700, 35]); },
   join() { tone(500, 0.08, 0, { gain: 0.16 }); tone(750, 0.1, 0.08, { gain: 0.16 }); fxHaptic.join(); },
   /** A gift arrives (a soft two-note chime). */
   giftArrive() { tone(784, 0.16, 0, { type: 'triangle', gain: 0.2 }); tone(1175, 0.28, 0.12, { type: 'triangle', gain: 0.2 }); buzz([18, 40, 30]); },

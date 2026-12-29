@@ -256,7 +256,7 @@ const byScore = <T extends { userId: string; score: number; won?: boolean }>(ps:
  * The one line each game calls from its match recorder: `void kingRecord('lk', rec)`.
  * Mirrors each game's own `countable` (the caller already checked it inside recordMatch, so this repeats the rule).
  */
-export async function kingRecord(game: 'lk' | 'trust' | 'one' | 'gsp' | 'mfn' | 'bnk' | 'auc' | 'gal' | 'tel' | 'guess' | 'bx' | 'vor' | 'court' | 'ag' | 'identity' | 'decode', rec: any): Promise<void> {
+export async function kingRecord(game: 'lk' | 'trust' | 'one' | 'gsp' | 'mfn' | 'bnk' | 'auc' | 'gal' | 'tel' | 'guess' | 'bx' | 'vor' | 'court' | 'ag' | 'identity' | 'decode' | 'ring', rec: any): Promise<void> {
   const ps: any[] = Array.isArray(rec?.players) ? rec.players : [];
   const at = Number(rec?.at) || Date.now();
   // Played together: people only, once per finished game (also when the table had a bot and earns no points).
@@ -269,6 +269,8 @@ export async function kingRecord(game: 'lk' | 'trust' | 'one' | 'gsp' | 'mfn' | 
     else if (game === 'trust') { if (ps.length >= 2) await awardKingMatch(game, ps.map(p => ({ userId: p.userId, place: p.place, won: p.won })), { at }); }
     else if (game === 'identity') { if (ps.length >= 2 && ps.some(p => p.score > 0)) await awardKingMatch(game, ps.map(p => ({ userId: p.userId, place: p.place, won: p.won })), { at, team: !!rec.team }); }
     else if (game === 'decode') { if (ps.length >= 2 && ps.some(p => p.score > 0)) await awardKingMatch(game, ps.map(p => ({ userId: p.userId, place: p.place, won: p.won })), { at, team: !!rec.team }); }
+    // only a table where hands did the passing gets here (ringService.finish); the open game places nobody
+    else if (game === 'ring') { if (ps.length >= 3) await awardKingMatch(game, ps.map(p => ({ userId: p.userId, place: p.place, won: p.won })), { at }); }
     else if (game === 'bnk') { if (ps.length >= 4) await awardKingMatch(game, ps.map(p => ({ userId: p.userId, won: p.won })), { at, team: true }); }
     else if (game === 'one') { if (ps.length >= 3) await awardKingMatch(game, ps.map(p => ({ userId: p.userId, won: p.won })), { at, team: true }); }
     else if (game === 'mfn') { if (ps.length >= 4) await awardKingMatch(game, ps.map(p => ({ userId: p.userId, won: p.won })), { at, team: true }); }

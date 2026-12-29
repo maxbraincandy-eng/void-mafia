@@ -4,6 +4,7 @@
 export const GAME_META: Record<string, { name: string; emoji: string; color: string }> = {
   lk:    { name: 'ლუდო კინგი',       emoji: '🎲', color: '#ffb020' },
   decode: { name: 'გაშიფრე', emoji: '🧩', color: '#ffb347' },
+  ring: { name: 'ბეჭედი', emoji: '💍', color: '#f0b849' },
   identity: { name: 'ვინ ვარ მე?', emoji: '🪪', color: '#34d399' },
   trust: { name: 'ნდობა',            emoji: '🤝', color: '#4fd1a5' },
   one:   { name: 'აზაზელი',          emoji: '😈', color: '#ff5d6c' },

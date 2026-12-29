@@ -30,6 +30,7 @@ import * as guess from './services/guessService.js';
 import * as ice from './services/iceService.js';
 import * as identity from './services/identityService.js';
 import * as decode from './services/decodeService.js';
+import * as ring from './services/ringService.js';
 import * as joker from './services/jokerService.js';
 import * as lies from './services/liesService.js';
 import * as lk from './services/lkService.js';
@@ -101,7 +102,7 @@ export const TABLE_ADAPTERS: Record<string, TableAdapter> = {
   auc: simple('auc', auc), bx: simple('bx', bx), gal: simple('gal', gal), guess: simple('guess', guess), ice: simple('ice', ice),
   lies: simple('lies', lies), lk: simple('lk', lk), one: simple('one', one), gsp: simple('gsp', gsp), mfn: simple('mfn', mfn),
   bnk: simple('bnk', bnk), court: simple('court', court), ag: simple('ag', ag), tel: simple('tel', tel), toko: simple('toko', toko),
-  trust: simple('trust', trust), identity: simple('identity', identity), decode: simple('decode', decode), www: simple('www', www), cn: simple('cn', cn), draw: simple('draw', draw), spyfall: simple('spy', spyfall),
+  trust: simple('trust', trust), identity: simple('identity', identity), decode: simple('decode', decode), ring: simple('ring', ring), www: simple('www', www), cn: simple('cn', cn), draw: simple('draw', draw), spyfall: simple('spy', spyfall),
   sensei: simple('sensei', { getMatch: sensei.getRoom, removeMatch: sensei.removeMatch, listMatches: sensei.listRooms }, { event: 'gone' }),
   yavela: simple('yavela', yavela, { event: 'gone' }),
   uno: simple('uno', uno, { event: null }),
