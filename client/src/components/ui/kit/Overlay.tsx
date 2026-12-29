@@ -14,7 +14,7 @@ interface OverlayProps {
   /** Art/avatar shown before the title (a game logo, an icon). */
   lead?: ReactNode; subtitle?: ReactNode;
   /** The one control at the head is a back arrow (it still calls onClose): a sheet showing a step of a flow. */
-  backArrow?: boolean; size?: 'sm' | 'md' | 'lg';
+  backArrow?: boolean; size?: 'sm' | 'md' | 'lg' | 'chat';
   /** z-index, when it has to open above another full-screen layer (the player profile). */
   layer?: number;
 }
@@ -25,7 +25,9 @@ function Overlay({ kind, open, onClose, title, accent, footer, children, dismiss
   const vh = useVisualViewportHeight(mounted);
   const tid = useId();
   if (!mounted) return null;
-  const scrim: CSSProperties = vh ? ({ '--ui-vh': `${vh}px`, height: vh } as CSSProperties) : {};
+  // iOS pans the visible part down when the keyboard opens: a chat drawer goes with it, so its input stays in view.
+  const top = size === 'chat' ? window.visualViewport?.offsetTop ?? 0 : 0;
+  const scrim: CSSProperties = vh ? ({ '--ui-vh': `${vh}px`, height: vh, ...(top ? { top } : {}) } as CSSProperties) : {};
   return createPortal(
     <div className="vmk vmk-scrim" data-kind={kind} data-closing={closing ? 'true' : undefined} style={accentVars(accent, layer ? { ...scrim, zIndex: layer } : scrim)}
       onMouseDown={e => { if (dismissible && e.target === e.currentTarget) onClose(); }}

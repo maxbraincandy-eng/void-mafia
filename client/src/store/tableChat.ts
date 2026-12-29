@@ -10,8 +10,8 @@ export interface TableChatLine { n: number; u: string; name: string; text: strin
 interface ChatStore { lines: Record<string, TableChatLine[]>; push: (key: string, l: TableChatLine) => void; set: (key: string, ls: TableChatLine[]) => void }
 export const useTableChat = create<ChatStore>(set => ({
   lines: {},
-  push: (key, l) => set(s => { const cur = s.lines[key] ?? []; return cur.some(x => x.n === l.n) ? s : { lines: { ...s.lines, [key]: [...cur, l].slice(-60) } }; }),
-  set: (key, ls) => set(s => ({ lines: { ...s.lines, [key]: ls.slice(-60) } })),
+  push: (key, l) => set(s => { const cur = s.lines[key] ?? []; return cur.some(x => x.n === l.n) ? s : { lines: { ...s.lines, [key]: [...cur, l].slice(-100) } }; }),
+  set: (key, ls) => set(s => ({ lines: { ...s.lines, [key]: ls.slice(-100) } })),
 }));
 
 const bound = new Set<string>();
@@ -25,7 +25,10 @@ export function bindTableChat(prefix: string): void {
 export async function loadTableChat(prefix: string, matchId: string): Promise<void> {
   try {
     const r = await emitWithAck<any, any>(`${prefix}:tchat_hist`, { matchId });
-    if (r?.ok) useTableChat.getState().set(`${prefix}:${matchId}`, (r.data as TableChatLine[]).map(l => ({ ...l, at: Date.now() })));
+    if (!r?.ok) return;
+    const key = `${prefix}:${matchId}`;
+    const had = new Map((useTableChat.getState().lines[key] ?? []).map(l => [l.n, l.at]));
+    useTableChat.getState().set(key, (r.data as TableChatLine[]).map(l => ({ ...l, at: had.get(l.n) ?? Date.now() })));
   } catch { /* the lines that come are enough */ }
 }
 

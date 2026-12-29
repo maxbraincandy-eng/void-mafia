@@ -1,5 +1,5 @@
 import { ok, err, } from './types/index.js';
-import { setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, addBot, removeBot, startMatch, advance, bid, passBid, vetoBid, stealPlayer, setSettings, rematch, abortMatch, castVote, endVote, allyPropose, allyAnswer, giftTo, takeTimeout, say, muteUser, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches, stateFor, tableOf, ENGINE, } from './services/aucService.js';
+import { setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch, kickFromTable, transferHost, nudge, addBot, removeBot, startMatch, advance, bid, passBid, vetoBid, stealPlayer, setSettings, rematch, abortMatch, castVote, endVote, allyPropose, allyAnswer, giftTo, takeTimeout, say, sayHistory, muteUser, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches, stateFor, tableOf, ENGINE, } from './services/aucService.js';
 import { kingRecord } from './services/kingStats.js';
 import { recordMatch, getBoard, importPool, loadPool, poolCount, removeFromPool, setStrength, addToPool, marketFor, getMarket } from './services/aucStats.js';
 import { isOwner } from './services/testBots.js';
@@ -305,6 +305,10 @@ export function registerAucHandlers(io, socket) {
             return ack(ok(null));
         io.to(ROOM(id)).emit('auc:say', { id, ...line });
         ack(ok(null));
+    });
+    on('say_hist', (d, ack) => {
+        const lines = sayHistory(String(d.matchId ?? ''), uid());
+        ack(lines ? ok(lines) : err('ოთახი ვერ ვიპოვე.'));
     });
     on('mute', (d, ack) => {
         const id = String(d.matchId ?? '');

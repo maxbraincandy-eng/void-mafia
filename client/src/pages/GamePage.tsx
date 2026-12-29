@@ -42,6 +42,7 @@ import { TutorialOverlay } from '@/components/ui/TutorialOverlay';
 import { InGamePlayersPanel } from '@/components/game/InGamePlayersPanel';
 import { SpectatorTheater } from '@/components/game/SpectatorTheater';
 import { SpectatorTheaterPanel } from '@/components/game/SpectatorTheaterPanel';
+import { SpectatorChat } from '@/components/game/SpectatorChat';
 import { SpectatorInvisibilityBar } from '@/components/game/SpectatorInvisibilityBar';
 import { DetectiveNotebook } from '@/components/game/DetectiveNotebook';
 import { DynamicEventBanner } from '@/components/game/DynamicEventBanner';
@@ -1859,6 +1860,7 @@ export function GamePage() {
                 <div className="space-y-3">
                   <SpectatorTheater room={room} myPlayer={myPlayer} />
                   <SpectatorTheaterPanel room={room} myPlayer={myPlayer} />
+                  <ChatPanel compact />
                 </div>
               ) : rightTab === 'chat' ? (
                 <ChatPanel compact />
@@ -2077,16 +2079,18 @@ export function GamePage() {
             )}
           </div>
 
-          {/* Floating chat bubble */}
+          {amSpectator && <SpectatorChat title={t.mafia.chat} />}
+
+          {/* Floating chat bubble (a watcher's opens the theater; his chat is the drawer above) */}
           <button
             onClick={() => { setShowChat(true); setUnreadChat(0); }}
             className={clsx(
               'fixed right-4 z-40 w-14 h-14 rounded-full flex items-center justify-center transition-all active:scale-90',
-              unreadChat > 0 && 'animate-pulse',
+              unreadChat > 0 && !amSpectator && 'animate-pulse',
             )}
             style={{
-              bottom: 'max(1.5rem, calc(env(safe-area-inset-bottom) + 0.75rem))',
-              ...(unreadChat > 0 ? {
+              bottom: amSpectator ? 'calc(max(1.5rem, calc(env(safe-area-inset-bottom) + 0.75rem)) + 4rem)' : 'max(1.5rem, calc(env(safe-area-inset-bottom) + 0.75rem))',
+              ...(unreadChat > 0 && !amSpectator ? {
                 background: 'rgba(255,45,85,0.18)',
                 border: '1.5px solid rgba(255,45,85,0.6)',
                 boxShadow: '0 0 22px rgba(255,45,85,0.35), 0 4px 16px rgba(0,0,0,0.5)',
@@ -2110,7 +2114,7 @@ export function GamePage() {
                 <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
               </svg>
             )}
-            {unreadChat > 0 && (
+            {unreadChat > 0 && !amSpectator && (
               <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-neon-red text-white text-[12px] flex items-center justify-center font-bold">
                 {unreadChat > 9 ? '9+' : unreadChat}
               </span>
@@ -2154,7 +2158,7 @@ export function GamePage() {
                       <SpectatorTheaterPanel room={room} myPlayer={myPlayer} />
                     </div>
                   )}
-                  <ChatPanel />
+                  {!amSpectator && <ChatPanel />}
                 </div>
               </motion.div>
             )}

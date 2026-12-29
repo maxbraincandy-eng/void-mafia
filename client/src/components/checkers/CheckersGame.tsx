@@ -1,3 +1,4 @@
+import { GameChat, ChatBadge, useUnread, type DrawerLine } from '@/components/chat/ChatDrawer';
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useT } from '@/store/langStore';
@@ -23,12 +24,10 @@ export function CheckersGame() {
     makeMove, resign, rematch, leaveMatch, sendChat, selectCell,
   } = useCheckersStore();
 
-  const [chatInput, setChatInput] = useState('');
-  const chatRef = useRef<HTMLDivElement>(null);
+  const [chatOpen, setChatOpen] = useState(false);
 
-  useEffect(() => {
-    if (chatRef.current) chatRef.current.scrollTop = chatRef.current.scrollHeight;
-  }, [match?.chat]);
+  const chatLines: DrawerLine[] = (match?.chat ?? []).map(m => ({ key: `${m.ts}:${m.senderId}`, name: m.senderName, text: m.text }));
+  const unread = useUnread(chatLines, chatOpen);
 
   // ── Voice ──────────────────────────────────────────────────────────
   // Must be called before any conditional return to satisfy Rules of Hooks
@@ -88,12 +87,6 @@ export function CheckersGame() {
 
   const turnColor = isFinished ? '#c084fc' : isMyTurn ? '#00f5ff' : 'rgba(255,255,255,0.4)';
 
-  async function handleSendChat() {
-    const txt = chatInput.trim();
-    if (!txt) return;
-    setChatInput('');
-    await sendChat(txt);
-  }
 
   // From each player's perspective: "me" on the left, "opponent" on the right.
   // Spectators see red on the left and black on the right.
@@ -139,9 +132,15 @@ export function CheckersGame() {
               {t.games.checkers.resign}
             </Button>
           )}
+          <span className="relative flex-shrink-0">
+            <IconButton icon="chat" label="ჩატი" variant="soft" onClick={() => setChatOpen(true)} data-testid="checkers-chat" />
+            <ChatBadge n={unread} />
+          </span>
           <IconButton icon="close" label="გასვლა" variant="soft" onClick={leaveMatch} data-testid="checkers-leave" />
         </div>
       </div>
+
+      <GameChat open={chatOpen} onClose={() => setChatOpen(false)} lines={chatLines} onSend={sendChat} accent={CK_ACCENT} placeholder={t.games.checkers.chatPlaceholder} emptyText={t.games.checkers.noMessages} />
 
       {/* Main content */}
       <div className="flex-1 overflow-hidden flex flex-col relative">
@@ -248,35 +247,7 @@ export function CheckersGame() {
           )}
         </AnimatePresence>
 
-        {/* Chat */}
-        <div
-          className="flex-shrink-0 border-t"
-          style={{ borderColor: 'rgba(155,0,255,0.15)', maxHeight: 160 }}
-        >
-          <div ref={chatRef} className="overflow-y-auto px-3 py-2 space-y-1" style={{ maxHeight: 110 }}>
-            {match.chat.length === 0 && (
-              <p className="font-mono text-[12px] text-white/50 text-center py-2">{t.games.checkers.noMessages}</p>
-            )}
-            {match.chat.map((msg, i) => (
-              <div key={i} className="flex gap-2 items-start">
-                <span className="font-mono text-[12px] text-white/55 flex-shrink-0 mt-0.5">{msg.senderName}</span>
-                <span className="font-mono text-[12px] text-white/75 break-words min-w-0">{msg.text}</span>
-              </div>
-            ))}
-          </div>
-          <div className="flex gap-2 px-3 pb-3">
-            <input
-              value={chatInput}
-              onChange={e => setChatInput(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') handleSendChat(); }}
-              placeholder={t.games.checkers.chatPlaceholder}
-              maxLength={200}
-              className="flex-1 min-w-0 bg-transparent font-mono text-white placeholder-white/35 outline-none rounded-xl border border-white/15 focus:border-white/30 transition-colors px-3"
-              style={{ fontSize: 16, minHeight: 44 }}
-            />
-            <IconButton icon="send" label="გაგზავნა" variant="tonal" accent={CK_ACCENT} onClick={handleSendChat} disabled={!chatInput.trim()} data-testid="checkers-chat-send" />
-          </div>
-        </div>
+
       </div>
     </motion.div>
   );

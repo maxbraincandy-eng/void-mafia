@@ -11,7 +11,7 @@ import {
 } from './types/index.js';
 import {
   setMatchRecorder, createMatch, getMatch, getMatchByCode, listMatches, listWatchable, joinMatch, spectateMatch, leaveSpectator, isSpectator, leaveMatch,
-  kickFromTable, transferHost, nudge, addBot, removeBot, startMatch, advance, bid, passBid, vetoBid, stealPlayer, setSettings, rematch, abortMatch, castVote, endVote, allyPropose, allyAnswer, giftTo, takeTimeout, say, muteUser, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches,
+  kickFromTable, transferHost, nudge, addBot, removeBot, startMatch, advance, bid, passBid, vetoBid, stealPlayer, setSettings, rematch, abortMatch, castVote, endVote, allyPropose, allyAnswer, giftTo, takeTimeout, say, sayHistory, muteUser, emote, resumeForUser, disconnectSocket, sweepIdle, activeMatches,
   stateFor, tableOf, ENGINE, type AucMatch,
 } from './services/aucService.js';
 import { kingRecord } from './services/kingStats.js';
@@ -298,6 +298,10 @@ export function registerAucHandlers(io: AppServer, socket: AppSocket): void {
     if (!line) return ack(ok(null));
     io.to(ROOM(id)).emit('auc:say' as any, { id, ...line });
     ack(ok(null));
+  });
+  on('say_hist', (d, ack) => {
+    const lines = sayHistory(String(d.matchId ?? ''), uid());
+    ack(lines ? ok(lines) : err('ოთახი ვერ ვიპოვე.'));
   });
   on('mute', (d, ack) => {
     const id = String(d.matchId ?? '');

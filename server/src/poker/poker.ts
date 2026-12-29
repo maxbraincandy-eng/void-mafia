@@ -137,6 +137,9 @@ function identity(socket: AppSocket, name?: unknown): PlayerRef | null {
   };
 }
 
+/** Each table's last lines; dropped with the table. */
+const chatLogs = new WeakMap<object, Array<{ tableId: string; playerId: string; name: string; text: string; at: number }>>();
+
 // ─── Handlers ────────────────────────────────────────────────────────────────
 
 export function registerPokerHandlers(io: AppServer, socket: AppSocket): void {
@@ -319,10 +322,21 @@ export function registerPokerHandlers(io: AppServer, socket: AppSocket): void {
 
     const body = text(d.text, 200);
     if (!body) throw new TableError('EMPTY', 'Nothing to say.');
-    io.to(room(tableId)).emit('poker:chat' as any, {
-      tableId, playerId: me.playerId, name: me.name, text: body, at: Date.now(),
-    });
+    const line = { tableId, playerId: me.playerId, name: me.name, text: body, at: Date.now() };
+    const log = chatLogs.get(table) ?? [];
+    log.push(line);
+    if (log.length > 100) log.shift();
+    chatLogs.set(table, log);
+    io.to(room(tableId)).emit('poker:chat' as any, line);
     return { ok: true };
+  }));
+
+  /** The table's talk so far, for whoever sits down, watches or comes back. */
+  socket.on('poker:chat_hist' as any, handle('resume', (me, d) => {
+    const table = svc.getTable(text(d.tableId, 64));
+    if (!table) throw new TableError('NO_TABLE', 'That table is not open.');
+    if (!table.seats.some(s => s.player.playerId === me.playerId) && !table.observers.has(me.playerId)) throw new TableError('NOT_AT_TABLE', 'You are not at this table.');
+    return { lines: chatLogs.get(table) ?? [] };
   }));
 
   /**

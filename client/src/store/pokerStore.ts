@@ -1,3 +1,4 @@
+import { sendLine } from '@/components/chat/sendLine';
 import { create } from 'zustand';
 import { socket, emitWithAck } from '@/lib/socket';
 import { registerMatchResume } from '@/lib/matchResume';
@@ -72,7 +73,7 @@ export interface PokerStore {
   rebuy: () => Promise<void>;
   leave: () => Promise<void>;
   act: (type: 'fold' | 'check' | 'call' | 'raise' | 'allIn', amount?: number) => Promise<void>;
-  sendChat: (text: string) => Promise<void>;
+  sendChat: (text: string) => Promise<string | null | void>;
   clearError: () => void;
   dismissClosed: () => void;
 
@@ -177,12 +178,12 @@ export const usePokerStore = create<PokerStore>((set, get) => ({
     }
   },
 
-  sendChat: async text => {
+  sendChat: async (text) => {
     const { table } = get();
     if (!table || !text.trim()) return;
-    try { await emitWithAck<any, any>('poker:chat', { tableId: table.id, text: text.trim() }); }
-    catch (e: any) { set({ error: pokerErrorText(e.message) }); }
+    return sendLine('poker:chat', { tableId: table.id, text: text.trim() });
   },
+
 
   addBot: async () => {
     const { table } = get();
@@ -231,7 +232,7 @@ socket.on('poker:hand_start', () => {
 socket.on('poker:chat', (message: PokerChatMessage) => {
   const table = usePokerStore.getState().table;
   if (!table || table.id !== message.tableId) return;
-  usePokerStore.setState(state => ({ chat: [...state.chat, message].slice(-60) }));
+  usePokerStore.setState(state => ({ chat: [...state.chat, message].slice(-100) }));
 });
 
 socket.on('poker:closed', (payload: { tableId: string; reason: string }) => {
@@ -264,3 +265,18 @@ registerMatchResume<{ tables: PokerTableView[] }>('poker:resume', data => {
   const mine = tables.find(t => t.id === current?.id) ?? tables[0]!;
   usePokerStore.setState({ table: mine });
 });
+
+/** The table's talk so far: on arriving at a table and again after a dropped connection. */
+async function loadPokerChat(tableId: string): Promise<void> {
+  try {
+    const r = await emitWithAck<any, any>('poker:chat_hist', { tableId });
+    const past: PokerChatMessage[] = r?.ok ? (r.data?.lines ?? []) : [];
+    if (!past.length || usePokerStore.getState().table?.id !== tableId) return;
+    usePokerStore.setState(state => {
+      const seen = new Set(past.map(m => `${m.at}:${m.playerId}`));
+      return { chat: [...past, ...state.chat.filter(m => !seen.has(`${m.at}:${m.playerId}`))].slice(-100) };
+    });
+  } catch { /* the lines that come are enough */ }
+}
+usePokerStore.subscribe((s, prev) => { if (s.table && s.table.id !== prev.table?.id) void loadPokerChat(s.table.id); });
+socket.on('connect', () => { window.setTimeout(() => { const id = usePokerStore.getState().table?.id; if (id) void loadPokerChat(id); }, 1500); });

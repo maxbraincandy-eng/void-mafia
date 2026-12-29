@@ -64,7 +64,8 @@ export function useVisualViewportHeight(active: boolean): number | null {
     const on = () => setH(Math.round(vv.height));
     on();
     vv.addEventListener('resize', on);
-    return () => { vv.removeEventListener('resize', on); setH(null); };
+    vv.addEventListener('scroll', on);
+    return () => { vv.removeEventListener('resize', on); vv.removeEventListener('scroll', on); setH(null); };
   }, [active]);
   return h;
 }

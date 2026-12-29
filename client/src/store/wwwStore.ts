@@ -1,3 +1,4 @@
+import { sendLine } from '@/components/chat/sendLine';
 import { create } from 'zustand';
 import { socket, emitWithAck } from '@/lib/socket';
 import { registerMatchResume } from '@/lib/matchResume';
@@ -38,7 +39,7 @@ interface WWWStore extends TableStore, WatchableStore<WWWWatchItem> {
   submitAnswer: (answerText: string) => Promise<void>;
   judgeAnswer: (teamId: string, isCorrect: boolean) => Promise<void>;
   nextQuestion: () => Promise<void>;
-  sendChat: (text: string, nickname?: string) => Promise<void>;
+  sendChat: (text: string, nickname?: string) => Promise<string | null | void>;
   clearError: () => void;
 }
 
@@ -183,8 +184,9 @@ export const useWWWStore = create<WWWStore>((set, get) => ({
   sendChat: async (text) => {
     const { match } = get();
     if (!match || match.amSpectator) return;
-    try { await emitWithAck<any, any>('www:chat', { matchId: match.id, text }); } catch { /* ignore */ }
+    return sendLine('www:chat', { matchId: match.id, text });
   },
+
 
   clearError: () => set({ error: null }),
 }));
@@ -198,7 +200,7 @@ export const useWWWStore = create<WWWStore>((set, get) => ({
 (socket as any).on('www:chat', (msg: WWWChatMsg) => {
   const { match } = useWWWStore.getState();
   if (!match) return;
-  useWWWStore.setState({ match: { ...match, chat: [...match.chat, msg].slice(-60) } });
+  useWWWStore.setState({ match: { ...match, chat: [...match.chat, msg].slice(-100) } });
 });
 
 (socket as any).on('www:list_update', (list: WWWListItem[]) => {

@@ -1,3 +1,4 @@
+import { GameChat, ChatBadge, useUnread, type DrawerLine } from '@/components/chat/ChatDrawer';
 import { TableName } from '@/components/ui/tableUi';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -351,65 +352,6 @@ function WinScreen({
   );
 }
 
-// ── Chat panel ────────────────────────────────────────────────────────────────
-function ChatPanel({
-  match, myUserId, myNickname, onClose, onSend,
-}: {
-  match: UnoPublicState; myUserId: string; myNickname: string;
-  onClose: () => void; onSend: (t: string) => void;
-}) {
-  const t = useT();
-  const [text, setText] = useState('');
-  const chatRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (chatRef.current) chatRef.current.scrollTop = chatRef.current.scrollHeight;
-  }, [match.chat]);
-
-  function send() {
-    if (!text.trim()) return;
-    onSend(text.trim());
-    setText('');
-  }
-
-  return (
-    <motion.div
-      initial={{ y: '100%' }}
-      animate={{ y: 0 }}
-      exit={{ y: '100%' }}
-      transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-      className="absolute bottom-0 left-0 right-0 flex flex-col rounded-t-2xl"
-      style={{ background: 'rgba(8,4,20,0.97)', border: '1px solid rgba(168,85,247,0.2)', maxHeight: '55vh', zIndex: 30 }}
-    >
-      <div className="flex items-center justify-between px-4 py-3 border-b" style={{ borderColor: 'rgba(168,85,247,0.1)' }}>
-        <span className="font-mono text-sm text-white/70">{t.unoGame.chat}</span>
-        <IconButton icon="close" label="დახურვა" size="sm" onClick={onClose} className="vmk-hit" />
-      </div>
-      <div ref={chatRef} className="flex-1 overflow-y-auto px-4 py-2 space-y-1" style={{ maxHeight: '30vh' }}>
-        {match.chat.length === 0 ? (
-          <p className="font-mono text-xs text-white/50 text-center py-4">{t.unoGame.chatEmpty}</p>
-        ) : match.chat.map((msg, i) => (
-          <div key={i} className="flex gap-2 text-xs font-mono">
-            <span style={{ color: UNO_ACCENT }}>{msg.nickname}:</span>
-            <span className="text-white/70 flex-1 break-words">{msg.text}</span>
-          </div>
-        ))}
-      </div>
-      <div className="flex gap-2 px-4 py-3 border-t" style={{ borderColor: 'rgba(168,85,247,0.1)' }}>
-        <input
-          value={text}
-          onChange={e => setText(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter') send(); }}
-          placeholder={t.unoGame.messagePlaceholder}
-          className="flex-1 min-w-0 bg-transparent text-white font-mono outline-none placeholder-white/35 px-3 rounded-xl border border-white/15 focus:border-white/30"
-          style={{ fontSize: 16, minHeight: 44 }}
-        />
-        <IconButton icon="send" label="გაგზავნა" variant="tonal" accent={UNO_ACCENT} onClick={send} />
-      </div>
-    </motion.div>
-  );
-}
-
 // ── Main UnoGame component ───────────────────────────────────────────────────
 export function UnoGame() {
   const {
@@ -421,6 +363,8 @@ export function UnoGame() {
   const t = useT();
   const voice = useUnoVoice();
   const [chatOpen, setChatOpen] = useState(false);
+  const chatLines: DrawerLine[] = (match?.chat ?? []).map(m => ({ key: `${m.ts}:${m.userId}`, name: m.nickname, text: m.text, mine: m.userId === match?.myUserId }));
+  const unread = useUnread(chatLines, chatOpen);
   const [pendingWildCard, setPendingWildCard] = useState<UnoCard | null>(null);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
 
@@ -594,9 +538,7 @@ export function UnoGame() {
 
         <span className="relative flex-shrink-0">
           <IconButton icon="chat" label="ჩატი" variant="tonal" accent={UNO_ACCENT} onClick={() => setChatOpen(o => !o)} data-testid="uno-chat" aria-pressed={chatOpen} />
-          {match.chat.length > 0 && (
-            <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-purple-500 pointer-events-none" />
-          )}
+          <ChatBadge n={unread} />
         </span>
       </div>
 
@@ -771,18 +713,7 @@ export function UnoGame() {
           )}
         </AnimatePresence>
 
-        {/* ── Chat panel ── */}
-        <AnimatePresence>
-          {chatOpen && (
-            <ChatPanel
-              match={match}
-              myUserId={myUserId}
-              myNickname={myNickname}
-              onClose={() => setChatOpen(false)}
-              onSend={t => sendChat(t, myNickname)}
-            />
-          )}
-        </AnimatePresence>
+        <GameChat open={chatOpen} onClose={() => setChatOpen(false)} lines={chatLines} onSend={x => sendChat(x, myNickname)} accent={UNO_ACCENT} title={t.unoGame.chat} emptyText={t.unoGame.chatEmpty} />
       </div>
     </motion.div>
   );

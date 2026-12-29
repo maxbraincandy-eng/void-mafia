@@ -7,7 +7,7 @@ import { getPlayer } from '../services/playerService.js';
 import { lightAvatar } from './avatarUrl.js';
 import { canDo, logKick } from '../services/moderationService.js';
 import type { Who, Seat, Table } from '../services/tableKit.js';
-import { chatSay, chatMute, chatHistory } from '../services/tableChat.js';
+import { chatSay, chatMute, chatHistory, CHAT_KEEP } from '../services/tableChat.js';
 import { STAFF_PANEL } from '../services/tableKit.js';
 import { reactSay, DropNotices } from '../services/tableFx.js';
 import { registerPrivacy } from './tablePrivacySockets.js';
@@ -298,7 +298,7 @@ export function registerTableLobbyChat<M extends Table>(io: AppServer, socket: A
   });
   on('tchat_hist', (data: { matchId?: string }, cb) => {
     const m = a.getMatch(String(data?.matchId));
-    cb(m && (m.players.some(p => p.userId === uid()) || m.spectators.some(s => s.userId === uid())) ? ok(chatHistory(m)) : err('Match not found'));
+    cb(m && (m.players.some(p => p.userId === uid()) || m.spectators.some(s => s.userId === uid())) ? ok(chatHistory(m, CHAT_KEEP)) : err('Match not found'));
   });
   /** 🔇 The host or staff silences somebody. */
   on('tchat_mute', (data: { matchId?: string; targetUserId?: string; on?: boolean }, cb) => {

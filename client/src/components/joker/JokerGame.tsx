@@ -1,3 +1,4 @@
+import { GameChat, ChatBadge, useUnread, type DrawerLine } from '@/components/chat/ChatDrawer';
 import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -209,24 +210,11 @@ export function JokerGame() {
     isLoading,
   } = useJokerStore();
 
-  const [chatInput, setChatInput] = useState('');
   const [showChat, setShowChat] = useState(false);
-  const [unreadChat, setUnreadChat] = useState(0);
   const [showScoreboard, setShowScoreboard] = useState(false);
   const [jokerPendingCard, setJokerPendingCard] = useState<Card | null>(null);
-  const chatRef = useRef<HTMLDivElement>(null);
-
-  const chatLen = match?.chat?.length ?? 0;
-  const seenChat = useRef(0);
-  useEffect(() => {
-    if (showChat) {
-      seenChat.current = chatLen;
-      setUnreadChat(0);
-      if (chatRef.current) chatRef.current.scrollTop = chatRef.current.scrollHeight;
-    } else {
-      setUnreadChat(Math.max(0, chatLen - seenChat.current));
-    }
-  }, [chatLen, showChat]);
+  const chatLines: DrawerLine[] = (match?.chat ?? []).map((m: any) => ({ key: `${m.ts}:${m.senderId}`, name: m.senderName, text: m.text, mine: m.senderName === match?.players.find(p => p.id === match.myPlayerId)?.name }));
+  const unreadChat = useUnread(chatLines, showChat);
 
   // ── Voice (must be before conditional return) ──────────────────────
   /*
@@ -298,12 +286,6 @@ export function JokerGame() {
     return new Set(myHand.map(c => cardKey(c)));
   }, [isMyPlayTurn, myHand, match.currentTrick]);
 
-  async function handleChatSend() {
-    const txt = chatInput.trim();
-    if (!txt) return;
-    setChatInput('');
-    await sendChat(txt);
-  }
 
   async function handleCardClick(card: Card) {
     if (!isMyPlayTurn) return;
@@ -380,12 +362,7 @@ export function JokerGame() {
           <span className="relative flex-shrink-0">
             <IconButton icon="chat" label="ჩატი" variant="soft" accent={showChat ? '#c084fc' : undefined}
               onClick={() => setShowChat(c => !c)} data-testid="joker-chat" aria-pressed={showChat} />
-            {!showChat && unreadChat > 0 && (
-              <span style={{
-                position: 'absolute', top: 6, right: 6, width: 8, height: 8,
-                borderRadius: '50%', background: '#c084fc', pointerEvents: 'none',
-              }} />
-            )}
+            <ChatBadge n={unreadChat} />
           </span>
           {match.status !== 'waiting' && (
             <IconButton icon="trophy" label={t.games.joker.score} variant="soft" onClick={() => setShowScoreboard(s => !s)} data-testid="joker-score" />
@@ -687,50 +664,7 @@ export function JokerGame() {
         </AnimatePresence>
       </div>
 
-      {/* ── Chat drawer ── */}
-      <AnimatePresence>
-        {showChat && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
-            className="flex-shrink-0 border-t overflow-hidden"
-            style={{ borderColor: 'rgba(155,0,255,0.12)', background: 'rgba(8,4,22,0.98)' }}
-          >
-            <div ref={chatRef} className="overflow-y-auto px-3 py-1.5 space-y-0.5" style={{ maxHeight: 108 }}>
-              {match.chat.length === 0 && (
-                <p className="font-mono text-[12px] text-white/45 text-center py-2">…</p>
-              )}
-              {match.chat.map((msg: any, i: number) => (
-                <div key={i} className="flex gap-2 items-start">
-                  <span className="font-mono text-[12px] text-white/55 flex-shrink-0 mt-0.5">{msg.senderName}</span>
-                  <span className="font-mono text-[12px] text-white/60 break-words min-w-0">{msg.text}</span>
-                </div>
-              ))}
-            </div>
-            <div className="flex gap-2 px-3 pb-2.5 items-center">
-              <input value={chatInput} onChange={e => setChatInput(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter') handleChatSend(); }}
-                placeholder={t.games.joker.chatPlaceholder} maxLength={200}
-                className="flex-1 min-w-0 font-mono text-white placeholder-white/25 outline-none transition-colors"
-                style={{
-                  fontSize: 16, minHeight: 44, padding: '0 16px', borderRadius: 999,
-                  background: 'rgba(255,255,255,0.05)',
-                  border: '1px solid rgba(255,255,255,0.1)',
-                }} />
-              {/* A filled circle with an arrow in it. The old one was a bare
-                  "↵" that nobody read as a button at all. */}
-              <button onClick={handleChatSend} disabled={!chatInput.trim()}
-                aria-label="გაგზავნა"
-                className="rounded-full flex items-center justify-center transition-all active:scale-90 disabled:opacity-30 flex-shrink-0"
-                style={{
-                  width: 44, height: 44,
-                  background: chatInput.trim() ? 'linear-gradient(135deg,#9b00ff,#00e5ff)' : 'rgba(255,255,255,0.06)',
-                  border: '1px solid rgba(155,0,255,0.35)',
-                  color: '#fff',
-                }}><Icon name="send" size={20} /></button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <GameChat open={showChat} onClose={() => setShowChat(false)} lines={chatLines} onSend={sendChat} accent="#9b00ff" placeholder={t.games.joker.chatPlaceholder} />
     </motion.div>
   );
 }

@@ -1,3 +1,4 @@
+import { GameChat, ChatBadge, useUnread, type DrawerLine } from '@/components/chat/ChatDrawer';
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useT } from '@/store/langStore';
@@ -235,8 +236,6 @@ export function LudoGame() {
   const pendingRollRef   = useRef<number|null>(null);
 
   const [chatOpen,  setChatOpen]   = useState(false);
-  const [chatInput, setChatInput]  = useState('');
-  const chatRef = useRef<HTMLDivElement>(null);
 
   const [showResign, setShowResign] = useState(false);
   const [flashCell, setFlashCell]   = useState<{row:number;col:number}|null>(null);
@@ -250,9 +249,8 @@ export function LudoGame() {
   // Track last roll per color for player card display
   const [lastRolls, setLastRolls] = useState<Record<LudoColor, number|null>>({ red:null, blue:null, green:null, yellow:null });
 
-  useEffect(() => {
-    if (chatRef.current) chatRef.current.scrollTop = chatRef.current.scrollHeight;
-  }, [match?.chat]);
+  const chatLines: DrawerLine[] = (match?.chat ?? []).map(m => ({ key: m.id, name: m.name, text: m.text }));
+  const unread = useUnread(chatLines, chatOpen);
 
   // Detect game events
   useEffect(() => {
@@ -350,12 +348,6 @@ export function LudoGame() {
     await movePiece(id);
   }, [movePiece, isAnimating]);
 
-  const handleSendChat = useCallback(async () => {
-    const txt = chatInput.trim();
-    if (!txt) return;
-    setChatInput('');
-    await sendChat(txt);
-  }, [chatInput, sendChat]);
 
   const toggleSound = useCallback(() => {
     const next = !soundOn;
@@ -692,56 +684,13 @@ export function LudoGame() {
                       border:`1px solid ${chatOpen?'rgba(0,245,255,0.3)':'rgba(255,255,255,0.08)'}`,
                       position:'relative', touchAction:'manipulation'}}>
               <span style={{fontSize:16}}>💬</span>
-              {match.chat.length>0 && !chatOpen && (
-                <div style={{position:'absolute',top:4,right:4,width:6,height:6,borderRadius:'50%',
-                             background:'#c084fc',boxShadow:'0 0 6px #c084fc'}} />
-              )}
+              <ChatBadge n={unread} />
             </button>
           </div>
         </div>
       </div>
 
-      {/* ── Chat ────────────────────────────────────────────────────── */}
-      <AnimatePresence>
-        {chatOpen && (
-          <motion.div
-            initial={{height:0,opacity:0}} animate={{height:140,opacity:1}} exit={{height:0,opacity:0}}
-            transition={{duration:0.22,ease:'easeOut'}}
-            style={{position:'relative',zIndex:10,flexShrink:0,
-                    borderTop:'1px solid rgba(0,245,255,0.08)',overflow:'hidden',
-                    background:'rgba(2,5,18,0.8)',backdropFilter:'blur(8px)'}}>
-            <div ref={chatRef} style={{overflowY:'auto',padding:'6px 12px',maxHeight:100}}>
-              {match.chat.length===0 && (
-                <p style={{fontFamily:'monospace',fontSize: 12,color:'rgba(255,255,255,0.18)'}}>
-                  {t.games.ludo.noMessages}
-                </p>
-              )}
-              {match.chat.map(msg=>(
-                <div key={msg.id} style={{display:'flex',gap:6,marginBottom:3}}>
-                  <span style={{fontFamily:'monospace',fontSize: 12,color:'rgba(0,245,255,0.5)',flexShrink:0}}>
-                    {msg.name}:
-                  </span>
-                  <span style={{fontFamily:'monospace',fontSize: 12,color:'rgba(255,255,255,0.7)',wordBreak:'break-word'}}>
-                    {msg.text}
-                  </span>
-                </div>
-              ))}
-            </div>
-            <div style={{display:'flex',gap:8,padding:'0 12px 8px'}}>
-              <input value={chatInput} onChange={e=>setChatInput(e.target.value)}
-                onKeyDown={e=>{if(e.key==='Enter')handleSendChat();}}
-                placeholder={t.games.ludo.chatPlaceholder} maxLength={300}
-                style={{flex:1,minWidth:0,background:'transparent',fontFamily:'monospace',fontSize:16,color:'#fff',
-                        outline:'none',padding:'5px 12px',minHeight:44,borderRadius:10,
-                        border:'1px solid rgba(0,245,255,0.12)'}} />
-              <button onClick={handleSendChat} disabled={!chatInput.trim()}
-                aria-label="გაგზავნა" style={{padding:'5px 14px',minWidth:44,minHeight:44,borderRadius:10,fontFamily:'monospace',fontSize:14,
-                        color:'rgba(0,245,255,0.8)',border:'1px solid rgba(0,245,255,0.15)',
-                        background:'transparent',cursor:'pointer'}}>↑</button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <GameChat open={chatOpen} onClose={()=>setChatOpen(false)} lines={chatLines} onSend={sendChat} accent="#0891b2" placeholder={t.games.ludo.chatPlaceholder} emptyText={t.games.ludo.noMessages} maxLength={300} />
 
       {/* ── Toasts ──────────────────────────────────────────────────── */}
       <div style={{position:'absolute',top:68,left:0,right:0,display:'flex',flexDirection:'column',

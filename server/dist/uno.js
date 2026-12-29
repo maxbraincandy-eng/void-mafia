@@ -180,12 +180,15 @@ export function registerUnoHandlers(io, socket) {
         }
     });
     // ── chat ──────────────────────────────────────────────────────────────
-    socket.on('uno:chat', (data) => {
+    socket.on('uno:chat', (data, cb) => {
         try {
             const result = sendChat(String(data?.matchId), uid(), String(data?.nickname ?? 'Player').slice(0, 24), String(data?.text ?? ''));
-            if (!result)
+            if (!result) {
+                cb?.(err('Match not found.'));
                 return;
+            }
             io.to(UNO_ROOM(result.match.id)).emit('uno:chat', result.msg);
+            cb?.(ok(null));
         }
         catch { /* ignore */ }
     });

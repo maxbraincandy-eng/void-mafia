@@ -1,3 +1,4 @@
+import { sendLine } from '@/components/chat/sendLine';
 import { create } from 'zustand';
 import { socket, emitWithAck } from '@/lib/socket';
 import type { CheckersMatchPublic, CheckersMatchListItem, CheckersChatMsg, PieceColor } from '@/types/checkers';
@@ -40,7 +41,7 @@ interface CheckersStore {
   makeMove: (from: { row: number; col: number }, to: { row: number; col: number }) => Promise<void>;
   resign: () => Promise<void>;
   rematch: () => Promise<void>;
-  sendChat: (text: string) => Promise<void>;
+  sendChat: (text: string) => Promise<string | null | void>;
   selectCell: (cell: { row: number; col: number } | null) => void;
   clearError: () => void;
 }
@@ -131,10 +132,9 @@ export const useCheckersStore = create<CheckersStore>((set, get) => ({
   sendChat: async (text: string) => {
     const { match } = get();
     if (!match) return;
-    try {
-      await emitWithAck<any, any>('checkers:chat', { matchId: match.id, text });
-    } catch { /* ignore */ }
+    return sendLine('checkers:chat', { matchId: match.id, text });
   },
+
 
   selectCell: (cell) => set({ selectedCell: cell }),
   clearError: () => set({ error: null }),
@@ -150,7 +150,7 @@ export const useCheckersStore = create<CheckersStore>((set, get) => ({
 (socket as any).on('checkers:chat', (msg: CheckersChatMsg) => {
   const { match } = useCheckersStore.getState();
   if (!match) return;
-  useCheckersStore.setState({ match: { ...match, chat: [...match.chat, msg].slice(-80) } });
+  useCheckersStore.setState({ match: { ...match, chat: [...match.chat, msg].slice(-100) } });
 });
 
 (socket as any).on('checkers:list_update', (list: CheckersMatchListItem[]) => {

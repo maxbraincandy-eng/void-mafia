@@ -35,7 +35,7 @@ function toPublic(match) {
         movablePieceIds: match.movablePieceIds,
         consecutiveSixes: match.consecutiveSixes,
         winnerColor: match.winnerColor,
-        chat: match.chat.slice(-80),
+        chat: match.chat.slice(-100),
         spectatorCount: visibleSocketIds(match.spectatorSocketIds).length,
     };
 }

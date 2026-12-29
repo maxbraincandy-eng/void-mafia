@@ -1,3 +1,4 @@
+import { sendLine } from '@/components/chat/sendLine';
 import { create } from 'zustand';
 import { socket, emitWithAck } from '@/lib/socket';
 import type { UnoPublicState, UnoListItem, UnoChatMsg, GameColor } from '@/types/uno';
@@ -23,7 +24,7 @@ interface UnoStore {
   drawCard: () => Promise<void>;
   callUno: () => Promise<void>;
   rematch: () => Promise<void>;
-  sendChat: (text: string, nickname: string) => Promise<void>;
+  sendChat: (text: string, nickname: string) => Promise<string | null | void>;
   clearError: () => void;
 }
 
@@ -119,8 +120,9 @@ export const useUnoStore = create<UnoStore>((set, get) => ({
   sendChat: async (text, nickname) => {
     const { match } = get();
     if (!match) return;
-    try { (socket as any).emit('uno:chat', { matchId: match.id, text, nickname }); } catch { /* ignore */ }
+    return sendLine('uno:chat', { matchId: match.id, text, nickname });
   },
+
 
   clearError: () => set({ error: null }),
 }));
@@ -133,7 +135,7 @@ export const useUnoStore = create<UnoStore>((set, get) => ({
 (socket as any).on('uno:chat', (msg: UnoChatMsg) => {
   const { match } = useUnoStore.getState();
   if (!match) return;
-  useUnoStore.setState({ match: { ...match, chat: [...match.chat, msg].slice(-60) } });
+  useUnoStore.setState({ match: { ...match, chat: [...match.chat, msg].slice(-100) } });
 });
 
 (socket as any).on('uno:list_update', (list: UnoListItem[]) => {

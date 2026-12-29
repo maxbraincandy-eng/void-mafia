@@ -48,7 +48,7 @@ function toPublic(match: CheckersMatch) {
     capturedByBlack: match.capturedByBlack,
     winnerColor: match.winnerColor,
     settings: match.settings,
-    chat: match.chat.slice(-80),
+    chat: match.chat.slice(-100),
     spectatorCount: visibleSocketIds(match.spectatorSocketIds).length,
     mustContinueFrom: match.mustContinueFrom,
   };

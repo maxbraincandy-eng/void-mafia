@@ -733,7 +733,20 @@ export function say(matchId: string, userId: string, text: unknown, now: number 
   if (now - (m.sayAt.get(userId) ?? 0) < SAY_GAP_MS) return 'slow';
   m.sayAt.set(userId, now);
   m.saySeq += 1;
-  return { n: m.saySeq, u: userId, name: who.nickname, text: clean, watcher: !player };
+  const line: SayLine = { n: m.saySeq, u: userId, name: who.nickname, text: clean, watcher: !player };
+  const log = sayLogs.get(m) ?? [];
+  log.push(line);
+  if (log.length > 100) log.shift();
+  sayLogs.set(m, log);
+  return line;
+}
+
+const sayLogs = new WeakMap<object, SayLine[]>();
+/** The room's talk so far, for somebody in the room; null for anybody else. */
+export function sayHistory(matchId: string, userId: string): SayLine[] | null {
+  const m = matches.get(matchId);
+  if (!m || !(m.players.some(p => p.userId === userId && !p.left) || m.spectators.some(w => w.userId === userId))) return null;
+  return sayLogs.get(m) ?? [];
 }
 
 /** 🔇 The host (or the staff) silences somebody at this table, or lets them speak again. The host cannot be silenced. */

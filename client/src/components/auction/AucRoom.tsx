@@ -1,3 +1,5 @@
+import { useSilenced } from '@/store/ownerStore';
+import { GameChat, ChatBadge, useUnread, type DrawerLine } from '@/components/chat/ChatDrawer';
 import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '@/components/ui/kit';
@@ -647,49 +649,29 @@ function ChatDock({ chat, canModerate, meId, hostId }: { chat: AucChatLine[]; ca
   const slot = useRoomChrome(s => s.slot);
   const topPx = useSlotBottom(slot);
   const [open, setOpen] = useState(false);
-  const [text, setText] = useState('');
-  const [note, setNote] = useState<string | null>(null);
-  useTick(1000);
-  const now = Date.now();
-  const recent = chat.filter(l => now - l.at < 10000).slice(-3); // a line shows for 10 s, then it is gone
-  const send = async () => {
-    const t = text.trim();
-    if (!t) return;
-    setText('');
-    const bad = await say(t);
-    setNote(bad);
-    if (bad) window.setTimeout(() => setNote(null), 2500);
-  };
+  const silent = useSilenced();
+  const lines: DrawerLine[] = chat.map(l => ({
+    key: l.n, mine: l.u === meId, text: l.text, color: l.watcher ? '#a58bff' : C.gold, tag: l.watcher ? <span>👁</span> : undefined, name: <TableName userId={l.u} name={l.name} />,
+    action: canModerate && l.u !== meId && l.u !== hostId ? (
+      <button onClick={() => { if (window.confirm(`გავაჩუმო ${l.name}?`)) void mute(l.u, true); }} aria-label={`გაჩუმება ${l.name}`} className="vmk-hit" style={{ fontSize: 12, flexShrink: 0 }}>🔇</button>
+    ) : undefined,
+  }));
+  const unread = useUnread(lines, open);
+  const button = (size: number) => (
+    <button onClick={() => setOpen(true)} data-testid="auc-chat-open" aria-label="ჩატი" className="relative vmk-hit flex items-center justify-center active:scale-90 transition-transform"
+      style={{ width: size, height: size, borderRadius: size / 2, flexShrink: 0, color: '#fff', pointerEvents: 'auto', background: slot ? 'rgba(255,255,255,0.05)' : 'rgba(10,31,22,0.94)', border: `1px solid ${slot ? 'rgba(255,255,255,0.2)' : C.line}` }}>
+      <Icon name="chat" size={18} />
+      <ChatBadge n={unread} />
+    </button>
+  );
   return (
     <>
-      <div className="fixed pointer-events-none flex flex-col" style={slot ? { left: 10, right: 10, top: topPx + (open ? 52 : 0), gap: 4, zIndex: 745, alignItems: 'flex-start' } : { left: 10, right: 60, bottom: `calc(env(safe-area-inset-bottom, 0px) + ${open ? 62 : 14}px)`, gap: 4, zIndex: 745, alignItems: 'flex-start' }} data-testid="auc-chat-feed">
-        {recent.map(l => (
-          <div key={l.n} className="flex items-center" style={{ gap: 6, maxWidth: '100%', padding: '5px 10px', borderRadius: 14, fontSize: 12.5, background: 'rgba(10,31,22,0.92)', border: `1px solid ${l.watcher ? 'rgba(165,139,255,.5)' : C.line}`, animation: 'aucIn .3s ease-out', pointerEvents: 'auto' }}>
-            <span className="font-display font-bold" style={{ color: l.watcher ? '#a58bff' : C.gold, flexShrink: 0 }}>{l.watcher ? '👁 ' : ''}<TableName userId={l.u} name={l.name} />:</span>
-            <span className="font-mono" style={{ color: C.ink, wordBreak: 'break-word' }} data-testid="auc-chat-line">{l.text}</span>
-            {canModerate && l.u !== meId && l.u !== hostId && (
-              <button onClick={() => { if (window.confirm(`გავაჩუმო ${l.name}?`)) void mute(l.u, true); }} aria-label={`გაჩუმება ${l.name}`} style={{ fontSize: 12, flexShrink: 0 }}>🔇</button>
-            )}
-          </div>
-        ))}
-      </div>
-      {slot && createPortal(
-        <button onClick={() => setOpen(o => !o)} data-testid="auc-chat-open" aria-label="ჩატი" aria-expanded={open} className="vmk vmk-hit flex items-center justify-center active:scale-90 transition-transform"
-          style={{ width: 40, height: 40, borderRadius: 20, flexShrink: 0, color: '#fff', background: open ? 'rgba(255,210,74,.18)' : 'rgba(255,255,255,0.05)', border: `1px solid ${open ? C.gold : 'rgba(255,255,255,0.2)'}` }}>
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg>
-        </button>, slot)}
-      <div className="fixed flex items-center" style={{ left: 10, right: 10, ...(slot ? { top: topPx } : { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 10px)' }), gap: 6, zIndex: 746, pointerEvents: 'none', justifyContent: open ? 'stretch' : 'flex-end' }}>
-        {open ? (
-          <div className="flex items-center flex-1" style={{ gap: 6, pointerEvents: 'auto', maxWidth: 460, margin: '0 auto' }}>
-            <input value={text} onChange={e => setText(e.target.value.slice(0, 90))} onKeyDown={e => { if (e.key === 'Enter') void send(); }} autoFocus onBlur={e => { const to = e.relatedTarget as HTMLElement | null; if (!text.trim() && !to?.closest?.('[data-testid^="auc-chat-"]')) window.setTimeout(() => setOpen(false), 150); }} placeholder={note ?? 'დაწერე ყველასთვის…'} data-testid="auc-chat-input" maxLength={90}
-              style={{ flex: 1, minWidth: 0, height: 44, borderRadius: 21, padding: '0 14px', fontSize: 14, color: '#fff', background: 'rgba(10,31,22,0.96)', border: `1.5px solid ${note ? C.red : C.line}`, outline: 'none' }} />
-            <button onClick={() => { void send(); }} disabled={!text.trim()} data-testid="auc-chat-send" aria-label="გაგზავნა" className="font-display font-black" style={{ width: 44, height: 44, borderRadius: 21, color: '#2a1204', background: 'linear-gradient(135deg,#ffd24a,#ff9f1c)', opacity: text.trim() ? 1 : 0.5 }}>➤</button>
-            <button onClick={() => setOpen(false)} aria-label="ჩატის დახურვა" data-testid="auc-chat-close" style={{ height: 44, padding: '0 12px', borderRadius: 21, color: '#fff', fontSize: 12.5, whiteSpace: 'nowrap', background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.3)' }} className="font-display font-bold">▾ დახურვა</button>
-          </div>
-        ) : slot ? null : (
-          <button onClick={() => setOpen(true)} data-testid="auc-chat-open" aria-label="ჩატი" style={{ pointerEvents: 'auto', width: 46, height: 46, borderRadius: 23, fontSize: 20, background: 'rgba(10,31,22,0.94)', border: `1.5px solid ${C.line}`, boxShadow: '0 4px 14px rgba(0,0,0,.4)' }}>💬</button>
-        )}
-      </div>
+      {slot ? createPortal(button(40), slot) : (
+        <div className="fixed" style={{ right: 10, bottom: 'calc(env(safe-area-inset-bottom, 0px) + 10px)', zIndex: 746 }}>{button(46)}</div>
+      )}
+      <GameChat open={open} onClose={() => setOpen(false)} lines={lines} onSend={say} accent="#ff9f1c" maxLength={90}
+        readOnlyNote={silent ? 'მხოლოდ კითხვა შეგიძლია' : undefined}
+        floatStyle={slot ? { top: topPx } : { top: 'auto', right: 66, bottom: 'calc(env(safe-area-inset-bottom, 0px) + 14px)' }} />
     </>
   );
 }

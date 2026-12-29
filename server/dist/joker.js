@@ -59,7 +59,7 @@ function toPublic(match) {
         currentPlaySeat: match.currentPlaySeat,
         scores: match.scores,
         roundHistory: match.roundHistory,
-        chat: match.chat.slice(-80),
+        chat: match.chat.slice(-100),
         dissolved: match.dissolved,
         winnerPlayerId: match.status === 'finished'
             ? Object.entries(match.scores).sort(([, a], [, b]) => b - a)[0]?.[0] ?? null

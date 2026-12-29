@@ -7,6 +7,8 @@ import { TableName } from '@/components/ui/tableUi';
 import { useRoomChrome, useSlotBottom } from '@/store/roomChrome';
 import { ReactionLayer, ReactionButton } from '@/components/ui/TableFx';
 import { fx, useTurnFx, useCountdownFx } from '@/lib/gameFx';
+import { ChatDrawer, ChatBadge, useUnread, type DrawerLine } from '@/components/chat/ChatDrawer';
+import { useChatFloat } from '@/components/chat/chatFloat';
 import { bindTableChat, loadTableChat, muteAtTable, sayAtTable, terminateTable, toLobbyTable, useTableChat } from '@/store/tableChat';
 
 /**
@@ -64,10 +66,7 @@ export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing,
   const key = `${prefix}:${matchId}`;
   const lines = useTableChat(s => s.lines[key]);
   const [open, setOpen] = useState(false);
-  const [text, setText] = useState('');
-  const [note, setNote] = useState<string | null>(null);
   const [ask, setAsk] = useState(false);
-  const [seen, setSeen] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
   const silent = useSilenced();   // the owner unseen: reads, but neither writes nor reacts
@@ -82,7 +81,15 @@ export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing,
     return () => { useRoomChrome.getState().setDock(null); };
   }, [prefix, matchId, meId, hostId, accent, isHost, playing, over]);
 
-  useEffect(() => { if (!noChat) { bindTableChat(prefix); void loadTableChat(prefix, matchId); } }, [prefix, matchId, noChat]);
+  useEffect(() => {
+    if (noChat) return;
+    bindTableChat(prefix); void loadTableChat(prefix, matchId);
+    // A dropped phone missed lines: fetch the history again once it has been let back in.
+    let t: number | undefined;
+    const again = () => { window.clearTimeout(t); t = window.setTimeout(() => { void loadTableChat(prefix, matchId); }, 1500); };
+    (socket as any).on('connect', again);
+    return () => { window.clearTimeout(t); (socket as any).off('connect', again); };
+  }, [prefix, matchId, noChat]);
   useEffect(() => {
     let t: number | undefined;
     const h = (d: { id?: string; text?: string; clear?: string; ms?: number }) => {
@@ -105,43 +112,34 @@ export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing,
     if (seenFx.current !== null && Date.now() - born.current > 2000 && lastLine && lastLine.n !== seenFx.current && lastLine.u !== meId) fx.chat();
     seenFx.current = lastLine?.n ?? 0;
   }, [lastLine?.n]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (open) setSeen(lines?.length ?? 0); }, [open, lines]);
   useEffect(() => { if (!playing) setAsk(false); }, [playing]);
 
   const all = lines ?? [];
-  const unread = open ? 0 : Math.max(0, all.length - seen);
-  // A line stays on screen for 10 s and then fades away — nothing piles up and nothing keeps its place (open or not).
-  const recent = all.filter(l => now - l.at < 10000).slice(-3);
-  const send = async () => {
-    const t = text.trim();
-    if (!t) return;
-    setText('');
-    const bad = await sayAtTable(prefix, matchId, t);
-    setNote(bad);
-    if (bad) window.setTimeout(() => setNote(null), 2500);
-  };
+  const drawerLines: DrawerLine[] = all.map(l => ({
+    key: l.n, mine: l.u === meId, text: l.text, name: <TableName userId={l.u} name={l.name} />,
+    tag: l.watcher ? <Icon name="eye" size={13} /> : undefined,
+    action: canModerate && l.u !== meId && l.u !== hostId ? (
+      <button onClick={() => { if (window.confirm(`გავაჩუმო ${l.name}?`)) void muteAtTable(prefix, matchId, l.u, true); }} aria-label={`გაჩუმება ${l.name}`} className="vmk vmk-hit" style={{ flexShrink: 0, width: 24, height: 24, display: 'grid', placeItems: 'center', color: 'rgba(255,255,255,.55)' }}><Icon name="micOff" size={15} /></button>
+    ) : undefined,
+  }));
+  const unread = useUnread(drawerLines, open);
+  const float = useChatFloat(s => s.on);
+  // A line stays on screen for 10 s and then fades away — nothing piles up. Off with the drawer's switch or while it is open.
+  const recent = float && !open ? all.filter(l => now - l.at < 10000).slice(-3) : [];
   const bottom = 'calc(env(safe-area-inset-bottom, 0px) + 10px)';
 
   // ── "top" placement (opt-in, see DockProps.slot): the buttons live in the game's own top bar ──
   const chip: React.CSSProperties = { position: 'relative', width: 40, height: 40, borderRadius: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: '#fff', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.2)' };
-  const chatBtn = !noChat && !readOnly ? (
+  const chatBtn = !noChat ? (
     <button onClick={() => setOpen(o => !o)} data-testid="tchat-open" aria-label="ჩატი" aria-expanded={open} className="vmk vmk-hit active:scale-90 transition-transform"
       style={{ ...chip, borderColor: open ? accent : 'rgba(255,255,255,0.2)', background: open ? `${accent}26` : chip.background }}>
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg>
-      {unread > 0 && <span className="absolute min-w-[17px] h-[17px] px-1 rounded-full font-mono text-[10px] text-white flex items-center justify-center" style={{ top: -5, right: -5, background: '#ff5d6c', border: '1.5px solid #0a0a18' }} data-testid="tchat-unread">{unread > 9 ? '9+' : unread}</span>}
+      <ChatBadge n={unread} />
     </button>
   ) : null;
   const topUi = slot ? (
     <>
       {createPortal(<>{!noReact && <ReactionButton prefix={prefix} matchId={matchId} accent={accent} dir="down" size={40} top={`${topPx}px`} />}{chatBtn}</>, slot)}
-      {open && !noChat && !readOnly && (
-        <div className="fixed flex items-center" style={{ left: 10, right: 10, top: topPx, gap: 6, zIndex: 746, maxWidth: 460, margin: '0 auto' }} data-testid="tchat-panel">
-          <input value={text} onChange={e => setText(e.target.value.slice(0, 200))} onKeyDown={e => { if (e.key === 'Enter') void send(); }} autoFocus placeholder={chatHint ?? 'დაწერე ჩატში…'} maxLength={200} data-testid="tchat-input"
-            style={{ flex: 1, minWidth: 0, height: 44, borderRadius: 22, padding: '0 16px', fontSize: 16, color: '#fff', background: PANEL, border: `1.5px solid ${note ? '#ff5d6c' : `${accent}80`}`, outline: 'none', boxShadow: '0 6px 18px rgba(0,0,0,.45)' }} />
-          <button onClick={() => { void send(); }} disabled={!text.trim()} data-testid="tchat-send" aria-label="გაგზავნა" className="font-display font-black text-white" style={{ width: 44, height: 44, borderRadius: 22, background: accent, opacity: text.trim() ? 1 : 0.4, flexShrink: 0 }}><Icon name="send" size={20} style={{ margin: '0 auto' }} /></button>
-          <button onClick={() => setOpen(false)} aria-label="ჩატის დახურვა" data-testid="tchat-close" className="flex items-center justify-center text-white/80" style={{ width: 44, height: 44, borderRadius: 22, background: PANEL, border: '1.5px solid rgba(255,255,255,.2)', flexShrink: 0 }}><Icon name="close" size={20} /></button>
-        </div>
-      )}
     </>
   ) : null;
 
@@ -150,7 +148,7 @@ export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing,
       {notice && <div className="fixed left-1/2 -translate-x-1/2 z-[748] px-3.5 py-2 rounded-full font-mono text-[13px] text-white pointer-events-none" style={{ top: slot ? topPx : 'calc(env(safe-area-inset-top, 0px) + 58px)', background: PANEL, border: `1px solid ${accent}80` }}>{notice}</div>}
 
       {!noChat && !noFeed && recent.length > 0 && (
-        <div className="fixed pointer-events-none flex flex-col items-start" style={slot ? { left: 10, right: 10, top: topPx + (open ? 52 : 0), gap: 4, zIndex: 745 } : { left: 10, right: 60, bottom: `calc(env(safe-area-inset-bottom, 0px) + ${open ? 62 : 58}px)`, gap: 4, zIndex: 745 }} data-testid="tchat-feed">
+        <div className="fixed pointer-events-none flex flex-col items-start" style={slot ? { left: 10, right: 10, top: topPx, gap: 4, zIndex: 745 } : { left: 10, right: 60, bottom: 'calc(env(safe-area-inset-bottom, 0px) + 58px)', gap: 4, zIndex: 745 }} data-testid="tchat-feed">
           {recent.map(l => (
             <div key={l.n} className="flex items-center" style={{ gap: 6, maxWidth: '100%', padding: '4px 10px', borderRadius: 14, fontSize: 12.5, background: PANEL, border: `1px solid ${l.watcher ? 'rgba(165,139,255,.5)' : `${accent}59`}`, pointerEvents: canModerate ? 'auto' : 'none', opacity: now - l.at > 8500 ? 0.35 : 1, transition: 'opacity .8s ease' }}>
               <span className="font-display font-bold flex-shrink-0 text-white/90">{l.watcher && <Icon name="eye" size={13} style={{ display: 'inline', marginRight: 4, verticalAlign: -2 }} />}<TableName userId={l.u} name={l.name} />:</span>
@@ -165,30 +163,22 @@ export function TableDock({ prefix, matchId, meId, hostId, canModerate, playing,
 
       <ReactionLayer prefix={prefix} matchId={matchId} />
       {!slot && (
-      <div className="fixed flex items-center" style={{ left: 10, right: 10, bottom, gap: 6, zIndex: 746, pointerEvents: 'none', justifyContent: open ? 'stretch' : 'space-between' }}>
-        {open ? (
-          <div className="flex items-center flex-1" style={{ gap: 6, pointerEvents: 'auto', maxWidth: 460, margin: '0 auto', minWidth: 0 }}>
-            <input value={text} onChange={e => setText(e.target.value.slice(0, 200))} onKeyDown={e => { if (e.key === 'Enter') void send(); }} autoFocus onBlur={e => { const to = e.relatedTarget as HTMLElement | null; if (!text.trim() && !to?.closest?.('[data-testid^="tchat-"]')) window.setTimeout(() => setOpen(false), 150); }} placeholder={note ?? chatHint ?? 'დაწერე ყველასთვის…'} data-testid="tchat-input" maxLength={200}
-              style={{ flex: 1, minWidth: 0, height: 44, borderRadius: 22, padding: '0 16px', fontSize: 16, color: '#fff', background: PANEL, border: `1.5px solid ${note ? '#ff5d6c' : `${accent}80`}`, outline: 'none' }} />
-            <button onClick={() => { void send(); }} disabled={!text.trim()} data-testid="tchat-send" aria-label="გაგზავნა" className="font-display font-black text-white" style={{ width: 44, height: 44, borderRadius: 22, background: accent, opacity: text.trim() ? 1 : 0.5 }}><Icon name="send" size={20} style={{ margin: '0 auto' }} /></button>
-            <button onClick={() => setOpen(false)} aria-label="ჩატის დახურვა" data-testid="tchat-close" className="flex items-center justify-center font-display font-bold text-white" style={{ height: 44, padding: '0 14px', borderRadius: 22, fontSize: 13, background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.3)', whiteSpace: 'nowrap' }}>დახურვა</button>
-          </div>
-        ) : (
-          <>
-            {over ? <ReturnButton prefix={prefix} matchId={matchId} accent={accent} /> : <span />}
-            <span className="flex items-center" style={{ gap: 4, marginLeft: 'auto', marginRight: noChat || readOnly ? 0 : 4 }}>
-              {!noReact && <ReactionButton prefix={prefix} matchId={matchId} accent={accent} />}
-            </span>
-            {!noChat && !readOnly && (
-              <button onClick={() => setOpen(true)} data-testid="tchat-open" aria-label="ჩატი" className="relative flex items-center justify-center text-white" style={{ pointerEvents: 'auto', width: 44, height: 44, borderRadius: 22, background: PANEL, border: `1.5px solid ${accent}80`, boxShadow: '0 4px 14px rgba(0,0,0,.4)' }}>
-                <Icon name="chat" size={21} />
-                {unread > 0 && <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full font-mono text-[11px] text-white flex items-center justify-center" style={{ background: '#ff5d6c' }}>{unread > 9 ? '9+' : unread}</span>}
-              </button>
-            )}
-          </>
+      <div className="fixed flex items-center" style={{ left: 10, right: 10, bottom, gap: 6, zIndex: 746, pointerEvents: 'none', justifyContent: 'space-between' }}>
+        {over ? <ReturnButton prefix={prefix} matchId={matchId} accent={accent} /> : <span />}
+        <span className="flex items-center" style={{ gap: 4, marginLeft: 'auto', marginRight: noChat ? 0 : 4 }}>
+          {!noReact && <ReactionButton prefix={prefix} matchId={matchId} accent={accent} />}
+        </span>
+        {!noChat && (
+          <button onClick={() => setOpen(true)} data-testid="tchat-open" aria-label="ჩატი" className="relative flex items-center justify-center text-white" style={{ pointerEvents: 'auto', width: 44, height: 44, borderRadius: 22, background: PANEL, border: `1.5px solid ${accent}80`, boxShadow: '0 4px 14px rgba(0,0,0,.4)' }}>
+            <Icon name="chat" size={21} />
+            <ChatBadge n={unread} />
+          </button>
         )}
       </div>
       )}
+
+      <ChatDrawer open={open && !noChat} onClose={() => setOpen(false)} lines={drawerLines} accent={accent} placeholder={chatHint}
+        readOnlyNote={readOnly ? 'მხოლოდ კითხვა შეგიძლია' : undefined} onSend={t => sayAtTable(prefix, matchId, t)} />
 
       {topUi}
 

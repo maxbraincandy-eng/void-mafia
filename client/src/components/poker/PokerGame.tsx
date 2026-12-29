@@ -1,3 +1,4 @@
+import { GameChat, ChatBadge, useUnread, type DrawerLine } from '@/components/chat/ChatDrawer';
 import { OwnerRinged } from '@/components/ui/OwnerRing';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -179,7 +180,8 @@ export function PokerGame() {
   const [now, setNow] = useState(Date.now());
   const [raiseTo, setRaiseTo] = useState(0);
   const [chatOpen, setChatOpen] = useState(false);
-  const [chatDraft, setChatDraft] = useState('');
+  const chatLines: DrawerLine[] = chat.map(m => ({ key: `${m.at}:${m.playerId}`, name: m.name, text: m.text }));
+  const unread = useUnread(chatLines, chatOpen);
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [speaking, setSpeaking] = useState<Set<string>>(new Set());
@@ -319,9 +321,7 @@ export function PokerGame() {
         <span className="relative flex-shrink-0">
           <IconButton icon="chat" label="ჩატი" variant="soft" accent={chatOpen ? ACCENT : undefined} aria-pressed={chatOpen}
             onClick={() => setChatOpen(v => !v)} data-testid="poker-chat" />
-          {chat.length > 0 && !chatOpen && (
-            <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full pointer-events-none" style={{ background: ACCENT }} />
-          )}
+          <ChatBadge n={unread} />
         </span>
       </div>
 
@@ -522,63 +522,13 @@ export function PokerGame() {
 
       </div>
 
-      {/* ── Chat ───────────────────────────────────────────────────────── */}
-      <AnimatePresence>
-        {chatOpen && (
-          <motion.div
-            initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
-            transition={{ type: 'spring', damping: 30, stiffness: 320 }}
-            className="absolute inset-x-0 bottom-0 z-10 rounded-t-3xl flex flex-col"
-            style={{
-              maxHeight: '58%', background: 'rgba(8,13,24,0.97)',
-              border: '1px solid rgba(255,255,255,0.08)', backdropFilter: 'blur(16px)',
-              paddingBottom: 'env(safe-area-inset-bottom)',
-            }}
-          >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.06]">
-              <p className="font-display font-bold text-white text-sm">ხმა და ჩატი</p>
-              <IconButton icon="close" label="დახურვა" variant="soft" size="sm" className="vmk-hit" onClick={() => setChatOpen(false)} />
-            </div>
-
-            {livekitEnabled && (
-              <div className="px-4 py-3 border-b border-white/[0.06] space-y-2">
-                <LiveKitVoiceBarView voice={voice} />
-                <div className="flex items-center gap-2">
-                  {table.yourSeat === null && (
-                    <span className="font-mono text-[12px] text-white/60">მხოლოდ მოსმენა — დაჯექი, რომ ილაპარაკო</span>
-                  )}
-                </div>
-              </div>
-            )}
-            <div className="flex-1 overflow-y-auto px-4 py-2 space-y-1.5">
-              {chat.length === 0 && <p className="font-mono text-[12px] text-white/50 py-6 text-center">ჯერ არაფერია</p>}
-              {chat.map((message, i) => (
-                <p key={i} className="text-[13px] text-white/80 leading-snug break-words">
-                  <span style={{ color: ACCENT }} className="font-semibold">{message.name}</span>
-                  <span className="text-white/50"> · </span>
-                  {message.text}
-                </p>
-              ))}
-            </div>
-            <div className="flex gap-2 p-3 border-t border-white/[0.06]">
-              <input
-                value={chatDraft}
-                onChange={e => setChatDraft(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === 'Enter' && chatDraft.trim()) { void sendChat(chatDraft); setChatDraft(''); }
-                }}
-                placeholder="დაწერე…"
-                maxLength={200}
-                className="flex-1 min-w-0 bg-white/[0.04] rounded-xl px-3 text-white placeholder-white/35 outline-none border border-white/15 focus:border-white/30 transition-colors"
-                style={{ fontSize: 16, minHeight: 44 }}
-              />
-              <Button accent={ACCENT} icon="send" onClick={() => { if (chatDraft.trim()) { void sendChat(chatDraft); setChatDraft(''); } }} disabled={!chatDraft.trim()} data-testid="poker-chat-send">
-                გაგზავნა
-              </Button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <GameChat open={chatOpen} onClose={() => setChatOpen(false)} lines={chatLines} onSend={sendChat} accent={ACCENT} title="ხმა და ჩატი"
+        extra={livekitEnabled ? (
+          <div style={{ marginBottom: 8 }} className="space-y-2">
+            <LiveKitVoiceBarView voice={voice} />
+            {table.yourSeat === null && <span className="font-mono text-[12px] text-white/60">მხოლოდ მოსმენა — დაჯექი, რომ ილაპარაკო</span>}
+          </div>
+        ) : undefined} />
 
       {/* ── Overlays ───────────────────────────────────────────────────── */}
       <AnimatePresence>

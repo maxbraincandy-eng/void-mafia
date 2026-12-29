@@ -294,7 +294,7 @@ export function toPublic(m, viewerId = '') {
     }
     const answerKnown = isHost || m.status === 'judging' || m.status === 'round_result';
     const currentQuestion = !showQuestion || !q ? null : answerKnown ? q : { ...q, correctAnswer: '', explanation: '' };
-    const chat = m.chat.filter(c => seesChat(m, viewerId, c)).slice(-60);
+    const chat = m.chat.filter(c => seesChat(m, viewerId, c)).slice(-100);
     const players = {};
     for (const p of Object.values(m.players))
         players[p.userId] = publicPlayer(p);

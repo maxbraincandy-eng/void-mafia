@@ -1,3 +1,4 @@
+import { sendLine } from '@/components/chat/sendLine';
 import { create } from 'zustand';
 import { socket, emitWithAck } from '@/lib/socket';
 import type {
@@ -39,7 +40,7 @@ interface JokerStore {
   resign: () => Promise<void>;
   rematch: () => Promise<void>;
   leaveMatch: () => Promise<void>;
-  sendChat: (text: string) => Promise<void>;
+  sendChat: (text: string) => Promise<string | null | void>;
   selectCard: (card: Card | null) => void;
   clearError: () => void;
 }
@@ -151,10 +152,9 @@ export const useJokerStore = create<JokerStore>((set, get) => ({
   sendChat: async (text) => {
     const { match } = get();
     if (!match) return;
-    try {
-      await emitWithAck<any, any>('joker:chat', { matchId: match.id, text });
-    } catch { /* ignore */ }
+    return sendLine('joker:chat', { matchId: match.id, text });
   },
+
 
   selectCard: (card) => set({ selectedCard: card }),
   clearError: () => set({ error: null }),
@@ -174,7 +174,7 @@ export const useJokerStore = create<JokerStore>((set, get) => ({
   const { match } = useJokerStore.getState();
   if (!match) return;
   useJokerStore.setState({
-    match: { ...match, chat: [...match.chat, msg].slice(-80) },
+    match: { ...match, chat: [...match.chat, msg].slice(-100) },
   });
 });
 

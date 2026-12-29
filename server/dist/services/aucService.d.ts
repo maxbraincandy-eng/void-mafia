@@ -232,6 +232,8 @@ export interface SayLine {
 }
 /** 💬 A line from a player or a watcher: short, not too often, and not from somebody the host has silenced. */
 export declare function say(matchId: string, userId: string, text: unknown, now?: number): SayLine | 'slow' | 'muted' | null;
+/** The room's talk so far, for somebody in the room; null for anybody else. */
+export declare function sayHistory(matchId: string, userId: string): SayLine[] | null;
 /** 🔇 The host (or the staff) silences somebody at this table, or lets them speak again. The host cannot be silenced. */
 export declare function muteUser(matchId: string, byUserId: string, target: unknown, on: unknown): Done;
 export declare const activeMatches: () => AucMatch[];

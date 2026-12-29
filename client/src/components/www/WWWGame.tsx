@@ -1,3 +1,4 @@
+import { GameChat, ChatBadge, useUnread, type DrawerLine } from '@/components/chat/ChatDrawer';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { RoomGuide } from '@/components/ui/GameGuide';
 import { TableDock } from '@/components/ui/TableDock';
@@ -773,7 +774,13 @@ export function WWWGame() {
   });
 
   const [chatOpen, setChatOpen] = useState(false);
-  const [chatText, setChatText] = useState('');
+  const chatLines: DrawerLine[] = (match?.chat ?? []).map((msg, i) => {
+    const ch = msg.channel ?? 'broadcast';
+    const team = ch === 'team_a' || ch === 'team_b' ? match!.teams.find(x => x.id === ch) : null;
+    return { key: `${(msg as any).id ?? (msg as any).ts ?? i}:${msg.userId}`, mine: msg.userId === myId, text: msg.text, color: team ? team.color : ACCENT,
+      tag: <span style={{ fontSize: 12 }}>{ch === 'broadcast' ? '📢' : team ? `● ${team.name}` : ''}</span>, name: <TableName userId={msg.userId} name={msg.nickname} /> };
+  });
+  const unread = useUnread(chatLines, chatOpen);
   const [answerText, setAnswerText] = useState('');
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [showExit, setShowExit] = useState(false);
@@ -809,11 +816,6 @@ export function WWWGame() {
     return () => { if (timerRef.current) clearInterval(timerRef.current); };
   }, [match?.timerEndsAt]);
 
-  const handleSendChat = useCallback(() => {
-    if (!chatText.trim()) return;
-    sendChat(chatText.trim(), myNickname);
-    setChatText('');
-  }, [chatText, sendChat, myNickname]);
 
   const handleSubmitAnswer = useCallback(() => {
     if (!answerText.trim()) return;
@@ -909,9 +911,7 @@ export function WWWGame() {
         <WatchBadge count={match.spectators.length} ids={[...Object.keys(match.players), ...match.spectators.map(w => w.userId)]} onClick={() => setShowWatchers(true)} accent={TABLE_ACCENT} />
         <span className="relative flex-shrink-0">
           <IconButton icon="chat" label="ჩატი" variant="soft" accent={ACCENT} onClick={() => setChatOpen(o => !o)} style={{ color: chatOpen ? ACCENT : undefined }} />
-          {match.chat.length > 0 && (
-            <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-purple-500 pointer-events-none" />
-          )}
+          <ChatBadge n={unread} />
         </span>
       </div>
 
@@ -991,41 +991,8 @@ export function WWWGame() {
         )}
       </div>
 
-      {/* Chat panel */}
-      <BottomSheet open={chatOpen} onClose={() => setChatOpen(false)} accent={ACCENT} title={t.wwwGame.chat} testId="www-chat"
-        footer={amSpectator ? (
-          <p className="font-mono text-[13px] text-white/65 text-center w-full">უყურებ — ჩატში წერა მხოლოდ მოთამაშეებს შეუძლიათ</p>
-        ) : (
-          <>
-            <input
-              value={chatText}
-              onChange={e => setChatText(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') handleSendChat(); }}
-              placeholder={t.wwwGame.messagePlaceholder}
-              className="flex-1 min-w-0 bg-transparent text-[16px] text-white font-mono outline-none placeholder-white/40 px-3 min-h-[48px] rounded-xl border border-white/15 focus:border-white/35"
-            />
-            <Button accent={ACCENT} icon="send" aria-label="გაგზავნა" onClick={handleSendChat} style={{ minWidth: 52, padding: 0 }} />
-          </>
-        )}>
-        <div className="space-y-1.5">
-          {match.chat.length === 0 && (
-            <p className="font-mono text-[13px] text-white/65 text-center py-4">{t.wwwGame.chatEmpty}</p>
-          )}
-          {match.chat.map((msg, i) => {
-            const ch = msg.channel ?? 'broadcast';
-            const team = ch === 'team_a' || ch === 'team_b' ? match.teams.find(t => t.id === ch) : null;
-            const nameColor = team ? team.color : ACCENT;
-            const tag = ch === 'broadcast' ? '📢' : team ? `● ${team.name}` : '';
-            return (
-              <div key={i} className="flex gap-2 text-[13px] font-mono items-baseline">
-                {tag && <span style={{ color: nameColor, fontSize: 12, flexShrink: 0 }}>{tag}</span>}
-                <span style={{ color: nameColor }}><TableName userId={msg.userId} name={msg.nickname} />:</span>
-                <span className="text-white/85 flex-1">{msg.text}</span>
-              </div>
-            );
-          })}
-        </div>
-      </BottomSheet>
+      <GameChat open={chatOpen} onClose={() => setChatOpen(false)} lines={chatLines} accent={ACCENT} title={t.wwwGame.chat} emptyText={t.wwwGame.chatEmpty} placeholder={t.wwwGame.messagePlaceholder}
+        readOnlyNote={amSpectator ? 'უყურებ — ჩატში წერა მხოლოდ მოთამაშეებს შეუძლიათ' : undefined} onSend={x => sendChat(x, myNickname)} />
 
       <RoomGuide game="www" accent={ACCENT} spectator={amSpectator} phase={match.status === 'waiting' ? 'lobby' : match.status === 'finished' ? 'over' : 'playing'} />
       <TableDock prefix="www" matchId={match.id} meId={myId} hostId={match.hostId} canModerate={!!match.canModerate} playing={match.status !== 'waiting' && match.status !== 'finished'} over={match.status === 'finished'} noChat />

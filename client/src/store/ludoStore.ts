@@ -1,3 +1,4 @@
+import { sendLine } from '@/components/chat/sendLine';
 import { create } from 'zustand';
 import { socket, emitWithAck } from '@/lib/socket';
 import type { LudoMatchPublic, LudoMatchListItem, LudoChatMsg, LudoColor } from '@/types/ludo';
@@ -40,7 +41,7 @@ interface LudoStore {
   movePiece: (pieceId: number) => Promise<void>;
   resign: () => Promise<void>;
   rematch: () => Promise<void>;
-  sendChat: (text: string) => Promise<void>;
+  sendChat: (text: string) => Promise<string | null | void>;
   clearError: () => void;
 }
 
@@ -149,8 +150,9 @@ export const useLudoStore = create<LudoStore>((set, get) => ({
   sendChat: async (text: string) => {
     const { match } = get();
     if (!match) return;
-    try { await emitWithAck<any, any>('ludo:chat', { matchId: match.id, text }); } catch { /* ignore */ }
+    return sendLine('ludo:chat', { matchId: match.id, text });
   },
+
 
   clearError: () => set({ error: null }),
 }));
@@ -163,7 +165,7 @@ export const useLudoStore = create<LudoStore>((set, get) => ({
 (socket as any).on('ludo:chat', (msg: LudoChatMsg) => {
   const { match } = useLudoStore.getState();
   if (!match) return;
-  useLudoStore.setState({ match: { ...match, chat: [...match.chat, msg].slice(-80) } });
+  useLudoStore.setState({ match: { ...match, chat: [...match.chat, msg].slice(-100) } });
 });
 
 (socket as any).on('ludo:list_update', (list: LudoMatchListItem[]) => {

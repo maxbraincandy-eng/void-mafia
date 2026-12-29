@@ -243,7 +243,7 @@ export const useAucStore = create<AucStore>((set, get) => ({
   });
 });
 (socket as any).on('auc:say', (d: { id: string; n: number; u: string; name: string; text: string; watcher: boolean }) => {
-  useAucStore.setState(s => (s.room?.id !== d.id ? {} : { chat: [...s.chat, { n: d.n, u: d.u, name: d.name, text: d.text, watcher: d.watcher, at: Date.now() }].slice(-40) }));
+  useAucStore.setState(s => (s.room?.id !== d.id ? {} : { chat: [...s.chat, { n: d.n, u: d.u, name: d.name, text: d.text, watcher: d.watcher, at: Date.now() }].slice(-100) }));
 });
 (socket as any).on('auc:list_update', (l: AucListItem[]) => useAucStore.setState({ list: l }));
 (socket as any).on('auc:gone', (d: { id: string }) => {
@@ -275,3 +275,18 @@ registerMatchResume<AucState>('auc:resume', d => {
   if (stale.status === 'lobby') void useAucStore.getState().joinRoom(stale.code, name);
   else useAucStore.setState({ room: null, emotes: [], chat: [] });
 });
+
+/** The room's talk so far: on coming into a room and again after a dropped connection. */
+async function loadAucChat(matchId: string): Promise<void> {
+  try {
+    const r = await emitWithAck<any, any>('auc:say_hist', { matchId });
+    if (!r?.ok || useAucStore.getState().room?.id !== matchId) return;
+    useAucStore.setState(s => {
+      const past = (r.data as Omit<AucChatLine, 'at'>[]).map(l => ({ ...l, at: s.chat.find(x => x.n === l.n)?.at ?? 0 }));
+      const seen = new Set(past.map(l => l.n));
+      return { chat: [...past, ...s.chat.filter(l => !seen.has(l.n))].slice(-100) };
+    });
+  } catch { /* the lines that come are enough */ }
+}
+useAucStore.subscribe((s, prev) => { if (s.room && s.room.id !== prev.room?.id) void loadAucChat(s.room.id); });
+(socket as any).on('connect', () => { window.setTimeout(() => { const id = useAucStore.getState().room?.id; if (id) void loadAucChat(id); }, 1500); });
