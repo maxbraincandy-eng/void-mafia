@@ -56,7 +56,7 @@ test('3 to 16 sit down; nobody starts with two', () => {
   assert.equal(S.joinMatch(m.id, 'p16', 's16', 'n16'), null);
 });
 
-test('never to oneself, never straight back — unless there are only three', () => {
+test('never to oneself; straight back to whoever gave it is allowed', () => {
   const { m, at } = table(5);
   const a = m.holder!;
   assert.equal(S.give(m.id, a, m.turn, a, at()).ok, false);
@@ -66,14 +66,8 @@ test('never to oneself, never straight back — unless there are only three', ()
   assert.equal(m.phase, 'defend');
   assert.ok(S.defended(m.id, b, m.turn, at()).ok);
   assert.equal(m.holder, b);
-  assert.ok(!S.targets(m, b).includes(a));
-  assert.equal(S.targets(m, b).length, 3);
-  assert.equal(S.give(m.id, b, m.turn, a, at()).ok, false);
-
-  const three = table(3);
-  const x = three.m.holder!; giveFirst(three.m, three.at());
-  const y = three.m.pass!.to; S.defended(three.m.id, y, three.m.turn, three.at());
-  assert.ok(S.targets(three.m, y).includes(x), 'with three the ring may go back');
+  assert.equal(S.targets(m, b).length, 4);
+  assert.ok(S.give(m.id, b, m.turn, a, at()).ok, 'back to the giver');
 });
 
 test('an old turn is refused; the question can be swapped once a game', () => {

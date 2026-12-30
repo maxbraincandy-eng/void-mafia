@@ -163,10 +163,7 @@ export declare function startBlock(m: RingMatch): string | null;
 export declare function setSettings(matchId: string, byUserId: string, input: unknown): Done;
 export declare function setReady(matchId: string, userId: string, on: unknown): Done;
 export declare function startMatch(matchId: string, byUserId: string, now?: number): Done;
-/**
- * Who may be given the ring: never oneself, and not straight back to whoever gave it — unless there are only three
- * (the ring would only ever go round one way) or nobody else is here.
- */
+/** Who may be given the ring: anyone but oneself — also straight back to whoever gave it (the owner's rule). */
 export declare function targets(m: RingMatch, holder: string): string[];
 export declare function advance(m: RingMatch, now?: number): {
     changed: boolean;

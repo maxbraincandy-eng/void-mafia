@@ -131,7 +131,6 @@ function Play({ room, stateAt, meId, onPick }: { room: RingState; stateAt: numbe
   const onSeat = (p: RingPlayerView) => {
     if (!mine) return onPick(p);
     if (room.me.targets.includes(p.userId)) { haptic('selection'); setSelected(p.userId); }
-    else if (p.userId === room.giverId) useRingStore.setState({ error: 'ბეჭედს იქვე ვერ დააბრუნებ — აირჩიე სხვა.' });
     else if (p.userId !== meId) onPick(p);
   };
   const give = () => { if (selected) void act('give', { turn: room.turn, to: selected }); };

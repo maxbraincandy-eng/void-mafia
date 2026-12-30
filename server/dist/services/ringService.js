@@ -352,18 +352,11 @@ function draw(m) {
     m.used.add(got.q);
     return got;
 }
-/**
- * Who may be given the ring: never oneself, and not straight back to whoever gave it — unless there are only three
- * (the ring would only ever go round one way) or nobody else is here.
- */
+/** Who may be given the ring: anyone but oneself — also straight back to whoever gave it (the owner's rule). */
 export function targets(m, holder) {
     const others = circle(m).filter(id => id !== holder);
     const here = others.filter(id => seatIn(m, id).connected);
-    const from = here.length ? here : others;
-    if (circle(m).length <= MIN_PLAYERS)
-        return from;
-    const fresh = from.filter(id => id !== m.giver);
-    return fresh.length ? fresh : from;
+    return here.length ? here : others;
 }
 function hold(m, holder, giver, now) {
     m.holder = holder;
@@ -483,7 +476,7 @@ export function give(matchId, userId, turn, to, now = Date.now()) {
     if (to === userId)
         return no('საკუთარ თავს ვერ გადასცემ.');
     if (typeof to !== 'string' || !targets(m, userId).includes(to))
-        return no(to === m.giver ? 'ბეჭედს იქვე ვერ დააბრუნებ — აირჩიე სხვა.' : 'ამ მოთამაშეს ვერ გადასცემ.');
+        return no('ამ მოთამაშეს ვერ გადასცემ.');
     makePass(m, to, false, now);
     return { ok: true, match: m };
 }
