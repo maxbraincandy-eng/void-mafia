@@ -313,21 +313,7 @@ export function SettingsPanel({ open, onClose }: Props) {
           </div>
         </Group>
 
-        <Group title={t.privacy} n={2}>
-          <div className="vmm-card">
-            <ControlRow icon="userPlus" color="#60a5fa" label={t.friendReq} sub={t.friendReqSub}>
-              <SegmentedControl<'everyone' | 'nobody'> label={t.friendReq} value={s.friendRequestsFrom} onChange={v => s.update({ friendRequestsFrom: v })}
-                options={[{ value: 'everyone', label: t.everyone }, { value: 'nobody', label: t.nobody }]} />
-            </ControlRow>
-            <ControlRow icon="chat" color="#818cf8" label={t.dms} sub={t.dmsSub}>
-              <SegmentedControl<'everyone' | 'friends' | 'nobody'> label={t.dms} value={s.dmsFrom} onChange={v => s.update({ dmsFrom: v })}
-                options={[{ value: 'everyone', label: t.everyone }, { value: 'friends', label: t.friends }, { value: 'nobody', label: t.nobody }]} />
-            </ControlRow>
-            <SwitchRow icon="globe" color="#34d399" label={t.online} sub={t.onlineSub} on={s.showOnlineStatus} onChange={v => s.update({ showOnlineStatus: v })} />
-          </div>
-        </Group>
-
-        <Group title={t.notifications} n={3}>
+        <Group title={t.notifications} n={2}>
           <div className="vmm-card">
             {push.isSupported && (
               <SwitchRow icon="bell" color="#fbbf24" label={t.push}
@@ -340,14 +326,14 @@ export function SettingsPanel({ open, onClose }: Props) {
           </div>
         </Group>
 
-        <Group title={t.access} n={4}>
+        <Group title={t.access} n={3}>
           <div className="vmm-card">
             <SwitchRow icon="wind" color="#94a3b8" label={t.motion} sub={t.motionSub} on={s.reduceAnimations} onChange={v => s.update({ reduceAnimations: v })} />
             <SwitchRow icon="textSize" color="#22d3ee" label={t.large} sub={t.largeSub} on={s.largeText} onChange={v => s.update({ largeText: v })} />
           </div>
         </Group>
 
-        <Group title={t.account} n={5}>
+        <Group title={t.account} n={4}>
           <div className="vmm-card">
             <ChangeName />
             {!!profile && <ChangePassword />}
